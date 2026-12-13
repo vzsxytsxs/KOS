@@ -159,6 +159,8 @@ public sealed class GamesPageViewModel : PageViewModel
     public string EveryGameText { get => _everyText ?? Txt.EveryGameRow(Txt.EveryGameNothing); private set => Set(ref _everyText, value); }
     public string? Status { get => _status; private set => Set(ref _status, value); }
     public string CountText => Txt.GameCount(Tiles.Count, _all.Count);
+    /// <summary>There are games and the search hides them all.</summary>
+    public bool NoMatches => Tiles.Count == 0 && _all.Count > 0;
     public string NotReadNote => Txt.GamesNotRead;
 
     public string SearchText { get => _search; set { if (Set(ref _search, value ?? "")) Fill(); } }
@@ -308,6 +310,7 @@ public sealed class GamesPageViewModel : PageViewModel
         Tiles.Clear();
         foreach (var t in list) Tiles.Add(t);
         Raise(nameof(CountText));
+        Raise(nameof(NoMatches));
     }
 
     void Add()

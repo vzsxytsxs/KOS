@@ -82,7 +82,7 @@ public sealed class AppsPageViewModel : PageViewModel
             Raise(nameof(ShowPrograms));
             Raise(nameof(ShowStore));
             Raise(nameof(ShowFeatures));
-            Raise(nameof(CountText));
+            Raise(nameof(CountText)); Raise(nameof(NoMatches));
             PendingBar = ShowPrograms ? _bar : null;
             ShowDrawer();
             if (ShowFeatures && !_featuresLoaded && Elevation.IsAdmin) MainViewModel.Fire(LoadFeaturesAsync());
@@ -121,7 +121,7 @@ public sealed class AppsPageViewModel : PageViewModel
     public bool FeaturesNeedAdmin => !Elevation.IsAdmin;
     public ICommand TurnOnCommand { get; }
     public ICommand TurnOffCommand { get; }
-    public IReadOnlyList<FeatureRowViewModel> Features { get => _features; private set { Set(ref _features, value); Raise(nameof(CountText)); } }
+    public IReadOnlyList<FeatureRowViewModel> Features { get => _features; private set { Set(ref _features, value); Raise(nameof(CountText)); Raise(nameof(NoMatches)); } }
     public string? FeaturesError { get => _featuresError; private set => Set(ref _featuresError, value); }
     public string? FeatureDetail => _selectedFeature is null ? null : _featureInfo is { } i
         ? Txt.FeatureDetail(i.DisplayName, i.Description, i.Restart) : _selectedFeature.Name;
@@ -190,8 +190,8 @@ public sealed class AppsPageViewModel : PageViewModel
     public ICommand SearchStoreCommand { get; }
     public ICommand ClearSearchCommand { get; }
 
-    public IReadOnlyList<ProgramRowViewModel> Programs { get => _programs; private set { Set(ref _programs, value); Raise(nameof(CountText)); } }
-    public IReadOnlyList<StoreAppRowViewModel> Apps { get => _apps; private set { Set(ref _apps, value); Raise(nameof(CountText)); } }
+    public IReadOnlyList<ProgramRowViewModel> Programs { get => _programs; private set { Set(ref _programs, value); Raise(nameof(CountText)); Raise(nameof(NoMatches)); } }
+    public IReadOnlyList<StoreAppRowViewModel> Apps { get => _apps; private set { Set(ref _apps, value); Raise(nameof(CountText)); Raise(nameof(NoMatches)); } }
     public ProgramRowViewModel? SelectedProgram { get => _selectedProgram; set { if (Set(ref _selectedProgram, value)) ShowDrawer(); } }
     public StoreAppRowViewModel? SelectedApp { get => _selectedApp; set { if (Set(ref _selectedApp, value)) ShowDrawer(); } }
     /// <summary>Remove for every user and deprovision (administrator); also allows system apps.</summary>
@@ -199,6 +199,9 @@ public sealed class AppsPageViewModel : PageViewModel
     public OptionItem SelectedKind { get => _kind; set { if (value is not null && Set(ref _kind, value)) Filter(); } }
     public string CountText => ShowPrograms ? Txt.ProgramsCount(_programs.Count, _allPrograms.Count)
         : ShowStore ? Txt.PackagesCount(_apps.Count, _allApps.Count) : Txt.FeaturesCount(_features.Count, _allFeatures.Count);
+    /// <summary>The tab that shows has rows and the search or the kind hides them all: its list says so.</summary>
+    public bool NoMatches => ShowPrograms ? _programs.Count == 0 && _allPrograms.Count > 0
+        : ShowStore ? _apps.Count == 0 && _allApps.Count > 0 : _features.Count == 0 && _allFeatures.Count > 0;
     public bool IsLoading { get => _loading; private set { if (Set(ref _loading, value)) CommandManager.InvalidateRequerySuggested(); } }
     public string? Message { get => _message; private set => Set(ref _message, value); }
     public bool IsError { get => _isError; private set => Set(ref _isError, value); }

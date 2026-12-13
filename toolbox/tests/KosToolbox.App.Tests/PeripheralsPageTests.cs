@@ -23,6 +23,8 @@ public sealed class PeripheralsPageTests : IDisposable
     readonly string _oldRoot = AppPaths.TheKosRoot, _oldData = AppPaths.DataRoot;
     readonly Func<List<HidDevice>> _oldSource = PeripheralsPageViewModel.Source;
     readonly Func<HidDevice, PeripheralDriver?> _oldClaim = PeripheralsPageViewModel.Claim;
+    readonly Func<HidDevice, IReadOnlyList<PeripheralDriver>> _oldChannels = PeripheralsPageViewModel.Channels;
+    readonly string _oldAura = KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath;
     readonly Func<bool> _oldAdmin = PeripheralRowViewModel.IsAdmin;
     readonly List<(string Message, ToastKind Kind)> _toasts = new();
 
@@ -41,6 +43,8 @@ public sealed class PeripheralsPageTests : IDisposable
         PeripheralRowViewModel.IsAdmin = _oldAdmin;
         PeripheralsPageViewModel.Source = _oldSource;
         PeripheralsPageViewModel.Claim = _oldClaim;
+        PeripheralsPageViewModel.Channels = _oldChannels;
+        KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath = _oldAura;
         AppPaths.TheKosRoot = _oldRoot;
         AppPaths.DataRoot = _oldData;
         try { Directory.Delete(_dir, true); } catch (IOException) { /* temp folder cleanup: a locked folder is left to the OS */ }
@@ -931,4 +935,64 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.All(bench.Drivers.Values, d => Assert.Empty(d.Setters));
         Assert.Contains(Toasted(), t => t.Kind == ToastKind.Error && t.Message.Contains(Txt.PeripheralSyncNone));
     }
+    // ---------- ASUS Aura: one controller, one row per channel of its table ----------
+
+    [Fact]
+    public void AnAuraControllerIsOneRowPerChannel_TheLightingIsTheLastKosSet_NeverClaimedAsRead() => AudioPageTests.OnStaAsync(async () =>
+    {
+        KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath = Path.Combine(_dir, "aura.json");
+        var col = new HidCollection(@"\?\hid#vid_0b05&pid_18f3&mi_02#7&2&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", 0x0B05, 0x18F3, 0x0100, 0xFF72, 0x00A1, 65, 65, 0, "AURA LED Controller", null, false);
+        var board = new HidDevice("aura", new[] { col });
+        var table = new byte[60];
+        table[0x02] = 1; table[0x1B] = 5; table[0x1D] = 2;               // the friend's board: 1 ARGB header, 5 mainboard LEDs, 2 of them 12 V headers
+        PeripheralsPageViewModel.Source = () => [board];
+        PeripheralsPageViewModel.Claim = _ => null;
+        PeripheralsPageViewModel.Channels = d => KosToolbox.Core.Peripherals.Asus.AuraDriver.Layout(d, col, "AULA3-6K75-0222", new KosToolbox.Core.Peripherals.Asus.AuraTable(table));
+        var page = new PeripheralsPageViewModel();
+        Assert.Contains(Txt.PeripheralsAuraScope, page.Subtitle);              // what isn't supported (SMBus, other hubs), with or without a controller
+        await page.RefreshAsync();
+        Assert.Equal(["ASUS Aura · ARGB header 1", "ASUS Aura · Motherboard"], page.Tiles.Select(r => r.Name));
+        var row = page.Tiles[1];
+        Assert.Equal((Txt.PeripheralAuraNote(true), Txt.PeripheralNotSetByKos), (row.HeadNote, row.LedText));
+        Assert.Equal(Txt.PeripheralAuraNote(false), page.Tiles[0].HeadNote);  // the ARGB header says its own
+        Assert.Equal(["Off", "Static", "Breathing", "Spectrum"], row.Effects.Select(e => e.Key));
+        Assert.DoesNotContain(row.Effects, e => e.IsSelected);              // nothing read, nothing selected
+        File.WriteAllText(KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath, """{ "AULA3-6K75-0222#0#0": { "Effect": 1, "Color": 16711680 } }""");
+        await row.ReadAsync();
+        Assert.Equal(Txt.PeripheralLastSetByKos("Static · #FF0000"), row.LedText);
+
+        PeripheralsPageViewModel.Channels = _ => [];                           // the controller didn't answer: listed without support, saying why
+        await page.RefreshAsync();
+        Assert.Equal(Txt.PeripheralAuraNotRead, Assert.Single(page.Unsupported).Note);
+    });
+
+    [Fact]
+    public async Task TheRgbSlidersFollowTheColorBoxAndRewriteIt_OnlyAReleaseWrites()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();                                              // the device's color: #00FF00
+        Assert.Equal((0d, 255d, 0d), (row.RedSlider, row.GreenSlider, row.BlueSlider));
+        row.ColorText = "#123456";
+        Assert.Equal((18d, 52d, 86d), (row.RedSlider, row.GreenSlider, row.BlueSlider));
+        row.GreenSlider = 255.4;                                            // a drag: the box follows, rounded
+        row.BlueSlider = -3;                                                // clamped
+        Assert.Equal("#12FF00", row.ColorText);
+        Assert.Empty(driver.Setters);                                       // moving writes nothing
+        await Run(row.ApplyColorCommand);                                   // the slider's release
+        Assert.Equal(["SetLighting Static," + 0x12FF00], driver.Setters);
+    }
+
+    [Fact]
+    public void ADeviceWhoseChannelsCantBeReadIsListedAsItself_TheOthersStay() => AudioPageTests.OnStaAsync(async () =>
+    {
+        var bad = Device("bad", 7, "Odd controller");
+        var good = Device("good", 8, "Mouse G");
+        PeripheralsPageViewModel.Source = () => [bad, good];
+        PeripheralsPageViewModel.Channels = d => d == bad ? throw new InvalidOperationException("odd") : [];
+        PeripheralsPageViewModel.Claim = d => d == good ? new FakeDriver(d, model: "Mouse G") : null;
+        var page = new PeripheralsPageViewModel();
+        await page.RefreshAsync();
+        Assert.Null(page.LoadError);
+        Assert.Equal(["Mouse G", "Odd controller"], page.Devices.Select(r => r.Name));
+    });
 }

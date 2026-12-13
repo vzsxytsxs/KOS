@@ -148,6 +148,163 @@ public class BuildLibTests : IDisposable
         Assert.DoesNotContain("MADE", o);
     }
 
+    /// <summary>A standard user can't create as Administrators, so the tests below stop early there. CI must never be that run.</summary>
+    static void AssertNotCi() => Assert.NotEqual("true", Environment.GetEnvironmentVariable("GITHUB_ACTIONS"));
+
+    [Fact]
+    public async Task WhatTheBuildCreatesIsOwnedByAdministratorsWhateverTheSessionsDefaultOwnerWas()
+    {
+        // ISO 20261212b: the build ran in a session whose default owner was the user's own account, and everything it copied or wrote
+        // carried that account into the image. Here that session is made on purpose first (the control), then the build's own call.
+        Directory.CreateDirectory(Path.Combine(_root, @"src\ProgramData\TheKOS"));
+        File.WriteAllText(Path.Combine(_root, @"src\ProgramData\TheKOS\a.txt"), "x");
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                $sid = [Security.Principal.SecurityIdentifier]
+                function Owner($p) { $a = Get-Acl -LiteralPath $p; "$($a.GetOwner($sid).Value)/$($a.GetGroup($sid).Value)" }
+                function KeyOwner($p) { $k = Get-Item -LiteralPath $p; $a = $k.GetAccessControl('Owner, Group'); $k.Close(); "$($a.GetOwner($sid).Value)/$($a.GetGroup($sid).Value)" }
+                $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                try { Set-BuildOwner } catch { "failed: $($_.Exception.Message)"; return }
+                [KosTokenOwner]::Set($me, $me)
+                foreach ($when in 'before', 'after') {
+                    if ($when -eq 'after') { Set-BuildOwner }
+                    # as 10-copy-src (a child process), a cmd step and a registry write of this process
+                    robocopy '{{_root}}\src' "{{_root}}\$when" /E /B /R:0 /W:0 /NFL /NDL /NP /NJH /NJS | Out-Null
+                    cmd.exe /c "mkdir `"{{_root}}\$when\by-cmd`""
+                    New-Item "HKCU:\{{key}}\$when" -Force | Out-Null
+                    $owners = @((Owner "{{_root}}\$when\ProgramData\TheKOS"), (Owner "{{_root}}\$when\ProgramData\TheKOS\a.txt"), (Owner "{{_root}}\$when\by-cmd"), (KeyOwner "HKCU:\{{key}}\$when"))
+                    "$when=$(($owners | ForEach-Object { $_.Replace($me, 'me') }) -join ',')"
+                }
+                """);
+            if (!Elevated) { Assert.Contains("failed:", o); AssertNotCi(); return; } // a standard user can't create as Administrators: the build stops there
+            // owner/primary group of each; the control first: that session really gives the account
+            Assert.Contains("before=me/me,me/me,me/me,me/me", o);
+            Assert.Contains("after=S-1-5-32-544/S-1-5-32-544,S-1-5-32-544/S-1-5-32-544,S-1-5-32-544/S-1-5-32-544,S-1-5-32-544/S-1-5-32-544", o);
+        }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public async Task AnImageThatNamesAnAccountIsFoundAndNeverSaved()
+    {
+        // image\tests\image-owners.ps1, which the build runs before it saves the image and check-release-iso.ps1 runs on the ISO: two small
+        // "images" made as the build makes one, the first in the session of ISO 20261212b, the second after the build's own call
+        Directory.CreateDirectory(Path.Combine(_root, @"src\ProgramData\TheKOS\bin"));
+        File.WriteAllText(Path.Combine(_root, @"src\ProgramData\TheKOS\bin\a.txt"), "x");
+        Directory.CreateDirectory(Path.Combine(_root, @"src\Windows\Web"));
+        File.WriteAllText(Path.Combine(_root, @"src\Windows\Web\img0.jpg"), "x");
+        // what data\image\registry.json is to the real build: the keys it writes in the SOFTWARE hive (the other hives are not looked at)
+        File.WriteAllText(Path.Combine(_root, "registry.json"), """
+            [ { "hive": "SOFTWARE", "key": "Microsoft\\Made\\ByTheBuild", "name": "V", "type": "dword", "value": 1 },
+              { "hive": "SOFTWARE", "key": "Microsoft\\NotInThisImage", "name": "V", "type": "dword", "value": 1 },
+              { "hive": "DEFAULTUSER", "key": "Software\\Other", "name": "V", "type": "dword", "value": 1 } ]
+            """);
+        var key = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            var o = await Run($$"""
+                . (Join-Path (Split-Path '{{Lib}}') '..\tests\image-owners.ps1')
+                $me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+                try { Set-BuildOwner } catch { "failed: $($_.Exception.Message)"; return }
+                # A key under HKCU that only SYSTEM may read (a new security object each time: one that was applied once applies nothing again).
+                function Close-Key([string]$sub) {
+                    $acl = New-Object Security.AccessControl.RegistrySecurity
+                    $acl.SetAccessRuleProtection($true, $false)
+                    $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule((New-Object Security.Principal.SecurityIdentifier 'S-1-5-18'), 'ReadKey', 'Allow')))
+                    $rk = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($sub); $rk.SetAccessControl($acl); $rk.Close()
+                }
+                # no inherited rights: the temp folder's own permissions name this user
+                New-ProtectedFolder '{{_root}}\images'
+                foreach ($case in 'account', 'administrators') {
+                    if ($case -eq 'account') { [KosTokenOwner]::Set($me, $me) } else { Set-BuildOwner }
+                    $img = "{{_root}}\images\$case"
+                    cmd.exe /c "mkdir `"$img\Program Files\KOS\engine`" & mkdir `"$img\Windows`""
+                    Set-Content -LiteralPath "$img\Windows\co.pow" -Value 'x'
+                    robocopy '{{_root}}\src' $img /E /B /R:0 /W:0 /NFL /NDL /NP /NJH /NJS | Out-Null
+                    $hive = "HKCU:\{{key}}\$case"
+                    New-Item $hive -Force | Out-Null
+                    $acl = New-Object Security.AccessControl.RegistrySecurity
+                    $acl.SetAccessRuleProtection($true, $false)
+                    foreach ($s in 'S-1-5-18', 'S-1-5-32-544') { $acl.AddAccessRule((New-Object Security.AccessControl.RegistryAccessRule((New-Object Security.Principal.SecurityIdentifier $s), 'FullControl', 'ContainerInherit', 'None', 'Allow'))) }
+                    $rk = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("{{key}}\$case", 'ReadWriteSubTree', 'ChangePermissions'); $rk.SetAccessControl($acl); $rk.Close()
+                    New-Item "$hive\TheKOS\Sub" -Force | Out-Null
+                    New-Item "$hive\Policies\Microsoft\Windows" -Force | Out-Null
+                    New-Item "$hive\Microsoft\Made\ByTheBuild" -Force | Out-Null
+                    # as Windows' own keys in an offline hive: Administrators can't open it (only SYSTEM may read), and the check goes on
+                    Close-Key "{{key}}\$case\Policies\Locked"
+                    try { [void](Get-Item -LiteralPath "$hive\Policies\Locked" -ErrorAction Stop); "[$case] locked=opened" } catch { "[$case] locked=refused" }
+                    $found = @(Find-ImageOwners -Root $img -Src '{{_root}}\src' -Software $hive -RegistryJson '{{_root}}\registry.json')
+                    "[$case] count=$($found.Count)"
+                    $found | ForEach-Object { "[$case] $($_ -replace [regex]::Escape($me), 'ME')" }
+                    try { Assert-ImageOwners $img $hive; "[$case] build: saved" } catch { "[$case] build: refused, $(($_.Exception.Message -split "`n")[0])" }
+                }
+                Set-BuildOwner
+                # owned by Administrators, but a permission still names the account (what CREATOR OWNER became when the account made the folder)
+                & icacls.exe "{{_root}}\images\administrators\Program Files\KOS" /grant "*${me}:(OI)(CI)F" | Out-Null
+                Find-ImageOwners -Root '{{_root}}\images\administrators' | ForEach-Object { "[grant] $($_ -replace [regex]::Escape($me), 'ME')" }
+                & icacls.exe "{{_root}}\images\administrators\Program Files\KOS" /remove "*${me}" | Out-Null
+                # a link in a KOS folder and one where src copies to: findings, never read (their permissions would be their target's) or entered
+                cmd.exe /c "mklink /J `"{{_root}}\images\administrators\ProgramData\TheKOS\link`" `"{{_root}}\images\account\ProgramData`"" | Out-Null
+                cmd.exe /c "rmdir /s /q `"{{_root}}\images\administrators\Windows\Web`" & mklink /J `"{{_root}}\images\administrators\Windows\Web`" `"{{_root}}\images\account\Windows\Web`"" | Out-Null
+                Find-ImageOwners -Root '{{_root}}\images\administrators' -Src '{{_root}}\src' | ForEach-Object { "[link] $($_ -replace [regex]::Escape($me), 'ME')" }
+                cmd.exe /c "rmdir `"{{_root}}\images\administrators\ProgramData\TheKOS\link`" & rmdir `"{{_root}}\images\administrators\Windows\Web`""
+                # a KOS key Administrators can't open: there it is a finding (under Policies, where Windows has such keys, it is passed over)
+                Close-Key "{{key}}\administrators\TheKOS\Closed"
+                try { [void](Get-Item -LiteralPath "HKCU:\{{key}}\administrators\TheKOS\Closed" -ErrorAction Stop); '[closed] control=opened' } catch { '[closed] control=refused' }
+                Find-ImageOwners -Root '{{_root}}\images\administrators' -Software "HKCU:\{{key}}\administrators" | ForEach-Object { "[closed] $_" }
+                # an Entra ID user (S-1-12-1-...) is an account too
+                $entra = New-Object Security.AccessControl.DirectorySecurity
+                $entra.SetSecurityDescriptorSddlForm('O:S-1-12-1-1-2-3-4G:S-1-12-1-1-2-3-4D:(A;;FA;;;S-1-12-1-1-2-3-4)(A;;FA;;;BA)')
+                "[entra] $((Get-OwnerProblems $entra -Group) -join '; ')"
+                # not a KOS image
+                New-Item -ItemType Directory '{{_root}}\images\empty\Windows' | Out-Null
+                Find-ImageOwners -Root '{{_root}}\images\empty' | ForEach-Object { "[empty] $_" }
+                """);
+            if (!Elevated) { Assert.Contains("failed:", o); AssertNotCi(); return; }
+            foreach (var place in new[] { @"\ProgramData\TheKOS", @"\ProgramData\TheKOS\bin", @"\ProgramData\TheKOS\bin\a.txt", @"\Program Files\KOS", @"\Program Files\KOS\engine",
+                         @"\Windows\co.pow", @"\Windows\Web\img0.jpg", @"registry SOFTWARE\TheKOS", @"registry SOFTWARE\TheKOS\Sub", @"registry SOFTWARE\Policies\Microsoft\Windows",
+                         @"registry SOFTWARE\Microsoft", @"registry SOFTWARE\Microsoft\Made\ByTheBuild" })
+            {
+                Assert.Contains($"[account] {place}: owner ME", o);
+                // the group only in what is KOS's alone: Microsoft's own files carry the group of the machine that made them
+                var kos = place.StartsWith(@"\ProgramData\TheKOS") || place.StartsWith(@"\Program Files\KOS") || place.StartsWith(@"registry SOFTWARE\TheKOS");
+                if (kos) Assert.Contains($"[account] {place}: group ME", o); else Assert.DoesNotContain($"[account] {place}: group", o);
+            }
+            Assert.DoesNotContain("NotInThisImage", o);
+            Assert.Contains("[account] build: refused, The image names an account of a build PC in", o);
+            Assert.Contains("[administrators] locked=refused", o); // the control: the key really refuses
+            Assert.Contains("[administrators] count=0", o);
+            Assert.Contains("[administrators] build: saved", o);
+            Assert.Contains(@"[grant] \Program Files\KOS: a permission for ME", o);
+            Assert.DoesNotContain("[grant] \\Program Files\\KOS: owner", o);
+            Assert.Contains(@"[link] \ProgramData\TheKOS\link: a link", o);
+            Assert.Contains(@"[link] \Windows\Web: a link", o);
+            Assert.Equal(2, o.Split('\n').Count(l => l.StartsWith("[link] "))); // nothing read through them: their targets are the account's
+            Assert.Contains("[closed] control=refused", o);
+            Assert.Contains(@"[closed] registry SOFTWARE\TheKOS: a subkey was not read", o);
+            Assert.Contains("[entra] owner S-1-12-1-1-2-3-4; group S-1-12-1-1-2-3-4; a permission for S-1-12-1-1-2-3-4", o);
+            Assert.Contains(@"[empty] \ProgramData\TheKOS: not in the image", o);
+            Assert.Contains(@"[empty] \Program Files\KOS: not in the image", o);
+        }
+        finally { await DeleteHostKey(key); }
+    }
+
+    [Fact]
+    public void TheBuildSetsItsOwnerBeforeItCreatesAnythingAndLooksAtTheImageBeforeSavingIt()
+    {
+        var build = File.ReadAllText(Path.Combine(Engine.Folder, "build.ps1"));
+        // right after the library loads, at the top of the script: before the mount folder, the mount and every step (T, R and the menu's keys)
+        Assert.Matches(@"build-lib\.ps1'\)\r?\n(#[^\n]*\n)?Set-BuildOwner\r?\n", build);
+        Assert.True(build.IndexOf("\nSet-BuildOwner", StringComparison.Ordinal) < build.IndexOf("\nfunction ", StringComparison.Ordinal));
+        // in the last stage before the unmount saves the image, with the hive still loaded
+        Assert.Matches(@"Invoke-Stage 'mark' \{ Edit-ImageRegistry \$MountDir 'SOFTWARE' \{[^\n]*Assert-ImageOwners \$MountDir \$root \} \}\r?\n\s*Invoke-Stage 'unmount'", build);
+        // and the ISO check refuses the same things
+        var check = File.ReadAllText(Path.Combine(Engine.Folder, @"..\tests\check-release-iso.ps1"));
+        Assert.Matches(@"\$owners = @\(Find-ImageOwners -Root \$mount [^\n]*-Software ""HKLM:\\\$hive"" -RegistryJson [^\n]*\)\r?\n\s*foreach \(\$f in \$owners\) \{ \$found\.Add\(", check);
+    }
+
     [Fact]
     public async Task EsdToBaseRefusesAnEsdThatIsNotTheCatalogsBeforeWritingAnything()
     {

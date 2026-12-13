@@ -219,6 +219,7 @@
         <StackPanel>
             <!-- What ticking does and why the boxes are read every time is this line's tooltip. -->
             <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.DebloatReadNote}" ToolTip="{x:Static t:Txt.DebloatIntro}" Margin="0,0,0,10" />
+            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.Reading}" Visibility="{Binding IsReading, Converter={StaticResource BoolToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DebloatNoApps}" TextWrapping="Wrap"
                        Visibility="{Binding ShowNoApps, Converter={StaticResource BoolToVis}}" />
             <ItemsControl ItemsSource="{Binding DebloatApps}" Focusable="False" />
