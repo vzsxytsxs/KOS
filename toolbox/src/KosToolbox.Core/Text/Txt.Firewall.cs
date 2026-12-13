@@ -123,7 +123,7 @@ public static partial class Txt
     public static string FwAddRule => L("Add rule", "Adicionar regra");
     public static string FwNewRule => L("New rule", "Nova regra");
     public static string FwRuleNeedsName => L("Give the rule a name.", "Dê um nome à regra.");
-    public static string FwCustomEmpty => L("No custom rules yet.", "Nenhuma regra personalizada ainda.");
+    public static string FwCustomEmpty => L("No custom rules yet. New rule adds one.", "Nenhuma regra personalizada ainda. Nova regra adiciona uma.");
     public static string FwPresets => L("Presets", "Predefinições");
     public static string FwPresetNtp => "NTP";
     public static string FwPresetWindowsUpdate => "Windows Update";

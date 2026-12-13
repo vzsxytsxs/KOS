@@ -462,6 +462,7 @@ public sealed class FirewallPageViewModel : PageViewModel, IAppNav
     async Task LoadLogAsync()
     {
         if (_bfe is not null) { (Events, LogNote) = ([], _bfe); return; }
+        if (Events.Count == 0) LogNote = Txt.FwLoading;   // the first read: the tab would be blank
         try
         {
             var known = _kosIds.ToHashSet();

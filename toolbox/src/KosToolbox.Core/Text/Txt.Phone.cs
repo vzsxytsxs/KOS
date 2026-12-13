@@ -26,7 +26,7 @@ public static partial class Txt
     public static string PhoneCodeValid(DateTime expiresLocal) => L($"Valid until {expiresLocal:t}.", $"Válido até {expiresLocal:t}.");
     public static string PhoneCodeExpired => L("This code has expired or was used: make a new one.", "Este código expirou ou já foi usado: crie um novo.");
     public static string PhoneDevicesTitle => L("Paired phones", "Celulares pareados");
-    public static string PhoneNoDevices => L("No phone is paired.", "Nenhum celular pareado.");
+    public static string PhoneNoDevices => L("No phone is paired. New QR code shows the code to scan with the phone.", "Nenhum celular pareado. Novo código QR mostra o código para ler com o celular.");
     public static string PhoneDeviceLine(DateTime pairedLocal, DateTime lastSeenLocal, DateTime expiresLocal, bool expired) =>
         L($"Paired {pairedLocal:d} · last seen {lastSeenLocal:g} · ", $"Pareado em {pairedLocal:d} · visto por último em {lastSeenLocal:g} · ")
         + (expired ? L("token expired: pair it again", "token expirado: pareie de novo") : L($"token valid until {expiresLocal:d}", $"token válido até {expiresLocal:d}"));
@@ -49,7 +49,7 @@ public static partial class Txt
     // Stream Deck
     public static string DeckTitle => "Stream Deck";
     public static string DeckHelp => L("Buttons for the phone. Tap opens the program as you, without administrator rights, or closes it politely when it runs; hold ends it. The phone only sees the name and icon: the program and its arguments stay on this PC.", "Botões para o celular. Tocar abre o programa como você, sem direitos de administrador, ou o fecha educadamente quando está rodando; segurar o encerra. O celular só vê o nome e o ícone: o programa e os argumentos ficam neste PC.");
-    public static string DeckEmpty => L("No buttons yet.", "Nenhum botão ainda.");
+    public static string DeckEmpty => L("No buttons yet. Add button creates the first one.", "Nenhum botão ainda. Adicionar botão cria o primeiro.");
     public static string DeckCount(int count, int max) => L($"{count} of {max} buttons", $"{count} de {max} botões");
     public static string PhoneCan => L("What a phone can do", "O que um celular pode fazer");
     public static string DeckName => L("Name", "Nome");
