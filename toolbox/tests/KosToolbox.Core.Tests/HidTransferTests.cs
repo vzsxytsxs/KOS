@@ -26,9 +26,12 @@ public class HidTransferTests
         using var client = CreateFileW(@"\\.\pipe\" + name, 0xC0000000, 0, IntPtr.Zero, 3, 0x40000000, IntPtr.Zero);
         Assert.False(client.IsInvalid);
         server.WaitForConnection();
-        var read = Task.Run(() => HidHandle.Transfer(client, new byte[16], write: false, timeoutMs));
-        Assert.True(read.Wait(5000), "the read never ended");
-        Assert.Equal(-1, read.Result); // timed out and cancelled, nothing read
+        // a thread of its own, not the pool's: with the whole suite running, the pool can take seconds to start a task
+        object? result = null;
+        var read = new Thread(() => { try { result = HidHandle.Transfer(client, new byte[16], write: false, timeoutMs); } catch (Exception ex) { result = ex; } }) { IsBackground = true };
+        read.Start();
+        Assert.True(read.Join(5000), "the read never ended");
+        Assert.Equal(-1, result); // timed out and cancelled, nothing read
     }
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
