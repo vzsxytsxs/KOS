@@ -124,7 +124,7 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         var (keep, tab) = (_selected?.Device.Key, _selected?.TabTitle);
         try
         {
-            var devices = await Task.Run(() => Source().SelectMany(d => Channels(d) is { Count: > 0 } channels
+            var devices = await Task.Run(() => Source().SelectMany(d => SafeChannels(d) is { Count: > 0 } channels
                 ? channels.Select(c => (c.Device, Driver: (PeripheralDriver?)c)) : new[] { (Device: d, Driver: SafeClaim(d)) }).ToList());
             Devices = devices.Select(d => new PeripheralRowViewModel(d.Device, d.Driver))
                 .OrderBy(r => r.IsSupported ? 0 : 1).ThenBy(r => r.Kind).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -150,6 +150,17 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         foreach (var row in _devices.Where(r => r.IsSupported).ToList()) await row.ReadAsync();
         Raise(nameof(SyncRows));
         Raise(nameof(HasSync));
+    }
+
+    /// <summary>One device that fails while its channels are read is listed as itself; the others stay.</summary>
+    static IReadOnlyList<PeripheralDriver> SafeChannels(HidDevice d)
+    {
+        try { return Channels(d); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Peripherals: reading the channels of {d.VendorId:X4}:{d.ProductId:X4} failed: {ex.Message}");
+            return [];
+        }
     }
 
     static PeripheralDriver? SafeClaim(HidDevice d)

@@ -82,7 +82,7 @@ public static class AuraLink
     {
         var text = reply.AsSpan(2, Math.Min(FirmwareLength, reply.Length - 2));
         var end = text.IndexOf((byte)0);
-        return System.Text.Encoding.ASCII.GetString(end >= 0 ? text[..end] : text).Trim();
+        return AuraReport.Printable(System.Text.Encoding.ASCII.GetString(end >= 0 ? text[..end] : text)).Trim();
     }
 
     /// <summary>The configuration table in a table reply, or null when the reply is too short to hold it.</summary>

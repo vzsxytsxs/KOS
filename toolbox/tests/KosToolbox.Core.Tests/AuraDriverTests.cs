@@ -68,9 +68,6 @@ public sealed class AuraDriverTests : IDisposable
         return channels;
     }
 
-    // EC 52 53 00 01 first on every write: the ARGB headers in Gen1 mode (the friend's fans set to white lit red without it, 2026-12-12).
-    static readonly byte[] Gen1 = Report((1, 0x52), (2, 0x53), (3, 0x00), (4, 0x01));
-
     /// <summary>A full 65-byte report from its first bytes, zeros after.</summary>
     static byte[] Report(params (int At, byte Value)[] bytes)
     {
@@ -113,7 +110,7 @@ public sealed class AuraDriverTests : IDisposable
         offColor[4] = 1;
         Assert.Equal(new[]
         {
-            Gen1, Report((1, 0x35), (2, 0), (4, 0), (5, 1)), color,
+            Report((1, 0x35), (2, 0), (4, 0), (5, 1)), color,
             Report((1, 0x35), (2, 0), (4, 1), (5, 1)), offColor,
             Report((1, 0x3F), (2, 0x55)),
         }, _written);
@@ -125,7 +122,7 @@ public sealed class AuraDriverTests : IDisposable
         var header = FriendChannels()[1];
         header.SetLighting(LightingEffect.Breathing, 0xFF0080);
         var color = Report((1, 0x36), (2, 0x00), (3, 0x20), (5 + 15, 0xFF), (6 + 15, 0x00), (7 + 15, 0x80));
-        Assert.Equal(new[] { Gen1, Report((1, 0x35), (2, 1), (5, 2)), color, Report((1, 0x3F), (2, 0x55)) }, _written);
+        Assert.Equal(new[] { Report((1, 0x35), (2, 1), (5, 2)), color, Report((1, 0x3F), (2, 0x55)) }, _written);
     }
 
     [Theory]
@@ -135,9 +132,8 @@ public sealed class AuraDriverTests : IDisposable
     {
         var header = FriendChannels()[1];
         header.SetLighting(effect, 0xFFFFFF);
-        Assert.Equal(Gen1, _written[0]);
-        Assert.Equal(Report((1, 0x35), (2, 1), (5, mode)), _written[1]);
-        Assert.Equal(Report((1, 0x36), (3, 0x20)), _written[2]);
+        Assert.Equal(Report((1, 0x35), (2, 1), (5, mode)), _written[0]);
+        Assert.Equal(Report((1, 0x36), (3, 0x20)), _written[1]);
     }
 
     [Fact]
@@ -176,4 +172,26 @@ public sealed class AuraDriverTests : IDisposable
 
     [Fact]
     public void ArmouryCrateIsTheVendorApp() => Assert.True(PeripheralRegistry.IsVendorApp("LightingService.exe"));
+    [Fact]
+    public void AnUnknownFirmwareOrAnOddTableGivesNoChannelToWrite()
+    {
+        var table = AuraLink.Table(Hex(TableReply))!;
+        Assert.Empty(AuraDriver.Layout(Friend(), Col(0x18F3), "", table));
+        Assert.Empty(AuraDriver.Layout(Friend(), Col(0x18F3), "AUTA0-S072-0101", table));
+        var odd = (byte[])table.Bytes.Clone();
+        odd[0x02] = 200;                                                    // 200 ARGB headers: the mainboard's AR32 channel byte would be 200
+        Assert.Empty(AuraDriver.Layout(Friend(), Col(0x18F3), "AULA3-AR32-0207", new AuraTable(odd)));
+        odd[0x02] = 8;
+        Assert.Equal(9, AuraDriver.Layout(Friend(), Col(0x18F3), "AULA3-AR32-0207", new AuraTable(odd)).Count);
+    }
+
+    [Theory]
+    [InlineData("""{ "AULA3-6K75-0222#0#0": null }""")]
+    [InlineData("""{ "AULA3-6K75-0222#0#0": { "Effect": 99, "Color": 1 } }""")]
+    [InlineData("""{ "AULA3-6K75-0222#0#0": { "Effect": 4 } }""")]                // Other: never written by KOS
+    public void ALastSetFileKosDidntWriteReadsAsNotSet(string json)
+    {
+        File.WriteAllText(_store, json);
+        Assert.Equal(new PeripheralLighting(LightingEffect.Other, null, LastSetByKos: true), FriendChannels()[0].Read().Lighting);
+    }
 }

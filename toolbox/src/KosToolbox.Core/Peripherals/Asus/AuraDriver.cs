@@ -18,7 +18,7 @@ public sealed record AuraLastSet(LightingEffect Effect, int? Color);
 public sealed class AuraDriver : PeripheralDriver
 {
     public const byte EffectCommand = 0x35, ColorCommand = 0x36, SaveCommand = 0x3F, SaveKey = 0x55;
-    const int MaskBits = 16; // the color mask is two bytes
+    const int MaskBits = 16, MaxArgbHeaders = 8; // the color mask is two bytes; boards have 1 to 4 ARGB headers
 
     /// <summary>Where the last written effects are kept, by controller firmware and channel. Tests point it elsewhere.</summary>
     public static string LastSetPath { get; set; } = Path.Combine(AppPaths.DataRoot, "aura-last-set.json");
@@ -77,6 +77,8 @@ public sealed class AuraDriver : PeripheralDriver
     /// </summary>
     public static IReadOnlyList<PeripheralDriver> Layout(HidDevice device, HidCollection collection, string firmware, AuraTable table)
     {
+        // Only the firmware family the channel numbering is known for, and a sane header count: the effect channel byte is written to flash.
+        if (!firmware.StartsWith(AuraReport.ExpectedFirmwarePrefix, StringComparison.Ordinal) || table.ArgbHeaders > MaxArgbHeaders) return [];
         var argbFirst = firmware.StartsWith("AULA3-AR32", StringComparison.Ordinal);
         var list = new List<PeripheralDriver>();
         var channel = 0;
@@ -93,8 +95,9 @@ public sealed class AuraDriver : PeripheralDriver
     public override PeripheralState Read() => new()
     {
         Firmware = Firmware,
-        Lighting = Saved().TryGetValue(SaveKeyName, out var last)
-            ? new PeripheralLighting(last.Effect, last.Color, LastSetByKos: true)
+        // The file is the user's: an entry that isn't one of the effects KOS writes reads as not set.
+        Lighting = Saved().TryGetValue(SaveKeyName, out var last) && last is { Effect: LightingEffect.Off or LightingEffect.Static or LightingEffect.Breathing or LightingEffect.Spectrum }
+            ? new PeripheralLighting(last.Effect, last.Color is >= 0 and <= 0xFFFFFF ? last.Color : null, LastSetByKos: true)
             : new PeripheralLighting(LightingEffect.Other, null, LastSetByKos: true),
     };
 
@@ -119,15 +122,12 @@ public sealed class AuraDriver : PeripheralDriver
     }
 
     /// <summary>
-    /// Puts the ARGB headers in Gen1 mode (the controller can be left in Gen2, its LED-count detection mode, by Armoury Crate; Gen1 fans
-    /// then show wrong colors: the friend's fans set to white lit red, in Armoury Crate too). OpenRGB sends it the same way since 2025-09.
+    /// The reports a write sends, in order, after the report id: effect, color, (mainboard: both again for the PC off), save. No Gen1 switch
+    /// (52 53 00 01): tried on the friend's board 2026-12-12, it didn't change his fans' colors, and the fans took colors without it.
     /// </summary>
-    public static readonly byte[] Gen1 = { 0x52, 0x53, 0x00, 0x01 };
-
-    /// <summary>The reports a write sends, in order, after the report id: Gen1, effect, color, (mainboard: both again for the PC off), save.</summary>
     public IReadOnlyList<byte[]> Reports(byte mode, int rgb)
     {
-        var list = new List<byte[]> { Gen1, Effect(mode, shutdown: false), Color(rgb, shutdown: false) };
+        var list = new List<byte[]> { Effect(mode, shutdown: false), Color(rgb, shutdown: false) };
         if (IsMainboard) list.AddRange(new[] { Effect(mode, shutdown: true), Color(rgb, shutdown: true) });
         list.Add(new[] { SaveCommand, SaveKey });
         return list;

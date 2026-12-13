@@ -20,14 +20,14 @@ public static class AuraReport
         var problems = new List<string>();
 
         Say("== All HID devices (VID:PID, name)");
-        foreach (var d in devices) Say($"  {d.VendorId:X4}:{d.ProductId:X4} {d.Product}");
+        foreach (var d in devices) Say($"  {d.VendorId:X4}:{d.ProductId:X4} {Printable(d.Product)}");
 
         var asus = devices.Where(d => d.VendorId == AuraLink.AsusVendorId).ToList();
         Say();
         Say($"== ASUS (0B05) devices: {asus.Count}");
         foreach (var d in asus)
         {
-            Say($"-- {d.VendorId:X4}:{d.ProductId:X4} rev {d.Version:X4} '{d.Product}'");
+            Say($"-- {d.VendorId:X4}:{d.ProductId:X4} rev {d.Version:X4} '{Printable(d.Product)}'");
             foreach (var c in d.Collections)
                 Say($"   MI {c.Interface,2} col {c.Collection,2} page {c.UsagePage:X4} usage {c.Usage:X4} in {c.InputLength} out {c.OutputLength} feature {c.FeatureLength}"
                     + (AuraLink.IsCandidate(c) ? "  <- Aura candidate" : ""));
@@ -94,6 +94,9 @@ public static class AuraReport
             + (found.All(f => f.Contains($"'{ExpectedFirmwarePrefix}")) ? "" : $". UNEXPECTED firmware (not {ExpectedFirmwarePrefix}...)")
             + (problems.Count > 0 ? $". Also: {string.Join("; ", problems)}" : "");
     }
+
+    /// <summary>Device text with control characters shown as ? (a pasted report stays one line per device).</summary>
+    public static string Printable(string? s) => new((s ?? "").Select(ch => char.IsControl(ch) ? '?' : ch).ToArray());
 
     static string Hex(ReadOnlySpan<byte> b) => string.Join(' ', b.ToArray().Select(x => x.ToString("X2")));
 }

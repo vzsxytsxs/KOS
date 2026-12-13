@@ -161,4 +161,10 @@ public class AuraTests
     public void UnexpectedFirmwareIsFlagged() =>
         Assert.EndsWith("UNEXPECTED firmware (not AULA3-...)",
             AuraReport.Summary(new[] { "18F3 'AUTA0-S072-0101' ARGB 1" }, Array.Empty<string>(), new[] { "0B05:18F3" }, false));
+    [Fact]
+    public void DeviceTextIsPrintedWithoutControlCharacters()
+    {
+        Assert.Equal("Mouse?2", AuraReport.Printable("Mouse\n2"));
+        Assert.Equal("AULA3-?X", AuraLink.Firmware(Hex("EC 02 41 55 4C 41 33 2D 07 58 00")));
+    }
 }
