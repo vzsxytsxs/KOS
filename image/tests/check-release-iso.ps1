@@ -1,7 +1,7 @@
 # Checks a built KOS ISO, offline, for the test-only things of test-artifacts.ps1 (test agent, its task, automatic sign-in, test
 # accounts, an answer file or start-up script that signs in or runs the agent). Mounts the ISO and its install image read-only (an
 # install.esd is exported to a WIM first) and loads a copy of each image's SOFTWARE hive; changes nothing in the ISO. Also fails when what
-# the build put in the image names an account of the build PC as owner or in its permissions (image-owners.ps1). Not checked:
+# the build put in the image names an account of the build PC as owner, group or in its permissions (image-owners.ps1 says where it looks). Not checked:
 # boot.wim (Setup's own environment). Run before an ISO is released or installed in a VM; anything but exit 0 is not a pass.
 # Usage (PowerShell as administrator): powershell -NoProfile -ExecutionPolicy Bypass -File check-release-iso.ps1 -Iso D:\out.iso
 # Exit code: 0 nothing found, 1 something found (listed), 2 could not check.
@@ -67,15 +67,14 @@ try {
         $answer = @(@('Windows\Panther\unattend.xml', 'Windows\Panther\autounattend.xml', 'Windows\System32\Sysprep\unattend.xml') | ForEach-Object { Join-Path $mount $_ } | Where-Object { Test-Path -LiteralPath $_ })
         $answer += @(Get-ChildItem -LiteralPath (Join-Path $mount 'Windows\Panther\Unattend') -Filter *.xml -File -ErrorAction SilentlyContinue | ForEach-Object FullName)
         foreach ($f in (Find-TestArtifacts -Software "HKLM:\$hive" -Root $mount -Unattend $answer)) { $found.Add("install image $($img.Name): $f") }
-        # the checkout's src tells which of Windows' own folders the build copied into; the first findings are enough to refuse the ISO
-        $owners = @(Find-ImageOwners -Root $mount -Src (Join-Path $PSScriptRoot '..\src') -Software "HKLM:\$hive")
-        foreach ($f in ($owners | Select-Object -First 15)) { $found.Add("install image $($img.Name): $f") }
-        if ($owners.Count -gt 15) { $found.Add("install image $($img.Name): and $($owners.Count - 15) more findings like these") }
+        # the checkout's src and registry list tell where the build wrote in Windows' own folders and in the hive
+        $owners = @(Find-ImageOwners -Root $mount -Src (Join-Path $PSScriptRoot '..\src') -Software "HKLM:\$hive" -RegistryJson (Join-Path $PSScriptRoot '..\..\data\image\registry.json'))
+        foreach ($f in $owners) { $found.Add("install image $($img.Name): $f") }
         Unload-Hive; $loaded = $false
         Dismount-WindowsImage -Path $mount -Discard | Out-Null; $mounted = $false
     }
     if ($found.Count) { $found | ForEach-Object { Write-Host "[FAIL] $_" }; $code = 1 }
-    else { Write-Host "[OK] $Iso has no test agent, automatic sign-in, test account or test answer file, and names no account of the build PC ($($wims.Count) image(s) checked)"; $code = 0 }
+    else { Write-Host "[OK] $Iso has no test agent, automatic sign-in, test account or test answer file, and no account of the build PC where image-owners.ps1 looks ($($wims.Count) image(s) checked)"; $code = 0 }
 } catch {
     Write-Host "[ERROR] not checked: $($_.Exception.Message)"
     $code = 2
