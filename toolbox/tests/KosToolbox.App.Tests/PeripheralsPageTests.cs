@@ -957,9 +957,14 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.Equal(Txt.PeripheralAuraNote(false), page.Tiles[0].HeadNote);  // the ARGB header says its own
         Assert.Equal(["Off", "Static", "Breathing", "Spectrum"], row.Effects.Select(e => e.Key));
         Assert.DoesNotContain(row.Effects, e => e.IsSelected);              // nothing read, nothing selected
+        Assert.Equal(("", "", "", ""), (row.ColorText ?? "", row.Picker.Field1, row.Picker.Field2, row.Picker.Field3)); // no color: all empty, none 0
+        Assert.Null(row.Picker.Swatch);
+        await Run(row.ApplyColorCommand);                                   // a release on it writes and says nothing
+        Assert.True(string.IsNullOrEmpty(row.Result));
         File.WriteAllText(KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath, """{ "AULA3-6K75-0222#0#0": { "Effect": 1, "Color": 16711680 } }""");
         await row.ReadAsync();
         Assert.Equal(Txt.PeripheralLastSetByKos("Static · #FF0000"), row.LedText);
+        Assert.Equal(("#FF0000", "255", "0", "0"), (row.ColorText, row.Picker.Field1, row.Picker.Field2, row.Picker.Field3));
 
         PeripheralsPageViewModel.Channels = _ => [];                           // the controller didn't answer: listed without support, saying why
         await page.RefreshAsync();
@@ -990,6 +995,27 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.Empty(driver.Setters);                                       // choosing writes nothing
         await Run(row.ApplyColorCommand);                                   // a release
         Assert.Equal(["SetLighting Static," + 0xFF8040], driver.Setters);   // exactly the RGB the swatch showed
+    }
+
+    [Fact]
+    public async Task WithNoColorYetTheBoxNumbersAndSwatchAreAllEmpty_AReleaseWritesNothing_ANumberStartsAColor()
+    {
+        var (row, driver) = NewRow();                                       // nothing read yet: no color (as a board KOS hasn't set)
+        var p = row.Picker;
+        Assert.Equal(("", "", "", ""), (row.ColorText ?? "", p.Field1, p.Field2, p.Field3));
+        Assert.Null(p.Swatch);
+        Assert.False(p.Invalid);
+        await Run(row.ApplyColorCommand);                                   // a release (Tab's key up, a click): nothing to write
+        Assert.Empty(driver.Setters);
+        p.ModeIndex = 1;
+        Assert.Equal(("", "", ""), (p.Field1, p.Field2, p.Field3));
+        p.ModeIndex = 0;
+        p.Field1 = "255";                                                   // a number typed starts from black
+        Assert.Equal("#FF0000", row.ColorText);
+        Assert.Equal(("255", "0", "0"), (p.Field1, p.Field2, p.Field3));    // the other boxes fill in
+        Assert.False(p.Invalid);
+        p.Hue = 120;
+        Assert.Equal(("#00FF00", "0", "255", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3));
     }
 
     [Fact]

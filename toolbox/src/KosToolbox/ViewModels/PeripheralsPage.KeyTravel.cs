@@ -136,7 +136,7 @@ public sealed partial class PeripheralRowViewModel
     /// <summary>The picker under the box: it edits the box (from the box's color, or the device's while the box isn't a color).</summary>
     public ColorPicker Picker => _picker ??= new(() => ShownColor, rgb => ColorText = Hsv.Hex(rgb));
     ColorPicker? _picker;
-    int ShownColor => Hex(_colorText) ?? _state?.Lighting?.Color ?? 0;
+    int? ShownColor => Hex(_colorText) ?? _state?.Lighting?.Color; // none: nothing read and nothing typed
 
     /// <summary>Reads everything the driver knows (getters only). Runs off the UI thread; the result is applied on it.</summary>
     public async Task ReadAsync()
