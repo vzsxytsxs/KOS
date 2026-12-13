@@ -381,7 +381,7 @@ public static class ServiceSnapshots
     /// <summary>One service of a restore: skipped, refused, or written through <paramref name="write"/> (the registry; tests record instead).</summary>
     internal static ServiceRestoreItem RestoreOne(string n, ServiceState item, Action<string, ServiceState> write)
     {
-        if (RestoreSkipped(item) is { } skipped)
+        if (RestoreSkipped(n, item) is { } skipped)
         {
             Log.Info($"Service restore: {n} skipped ({FormatState(item)} in the snapshot)");
             return new ServiceRestoreItem(n, false, skipped);
@@ -406,9 +406,9 @@ public static class ServiceSnapshots
     /// (snapshots of older KOS images have it so), means Windows stops saving the display configuration. Restore and
     /// <see cref="Verify"/> both ask this.
     /// </summary>
-    public static string? RestoreSkipped(ServiceState saved) =>
+    public static string? RestoreSkipped(string service, ServiceState saved) =>
         (saved.Start == 4 || saved.StartOverride.Values.Contains(4))
-        && string.Equals(saved.Name, Display.Monitors.DisplayPolicyService, StringComparison.OrdinalIgnoreCase) ? Txt.RestoreSkippedDisplayPolicy : null;
+        && string.Equals(service, Display.Monitors.DisplayPolicyService, StringComparison.OrdinalIgnoreCase) ? Txt.RestoreSkippedDisplayPolicy : null;
 
     static void Write(RegistryKey root, string n, ServiceState item)
     {
@@ -453,7 +453,7 @@ public static class ServiceSnapshots
         var map = snapshot.Services.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
         return names.Select(n =>
         {
-            if (map.TryGetValue(n, out var saved) && RestoreSkipped(saved) is { } skipped) return new ServiceRestoreItem(n, false, skipped);
+            if (map.TryGetValue(n, out var saved) && RestoreSkipped(n, saved) is { } skipped) return new ServiceRestoreItem(n, false, skipped);
             try
             {
                 var live = ReadLive(n);

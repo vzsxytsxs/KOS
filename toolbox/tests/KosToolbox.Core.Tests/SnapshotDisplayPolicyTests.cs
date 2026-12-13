@@ -20,7 +20,7 @@ public class SnapshotDisplayPolicyTests
     [InlineData("DispBrokerDesktopSvc", 3, 3, false)]
     [InlineData("Spooler", 4, null, false)]
     public void OnlyDisablingTheDisplayPolicyServiceIsSkipped(string service, int start, int? overrideStart, bool skipped) =>
-        Assert.Equal(skipped ? Txt.RestoreSkippedDisplayPolicy : null, ServiceSnapshots.RestoreSkipped(State(service, start, overrideStart)));
+        Assert.Equal(skipped ? Txt.RestoreSkippedDisplayPolicy : null, ServiceSnapshots.RestoreSkipped(service, State(service, start, overrideStart)));
 
     [Fact]
     public void RestoreWritesTheOthers_NeverTheDisabledDisplayPolicyService()
@@ -31,7 +31,10 @@ public class SnapshotDisplayPolicyTests
         var overridden = ServiceSnapshots.RestoreOne("DispBrokerDesktopSvc", State("DispBrokerDesktopSvc", 2, 4), Write);
         var other = ServiceSnapshots.RestoreOne("Spooler", State("Spooler", 4), Write);
         var on = ServiceSnapshots.RestoreOne("DispBrokerDesktopSvc", State("DispBrokerDesktopSvc", 2), Write);
+        // The service being restored decides, not the name inside the saved state.
+        var named = ServiceSnapshots.RestoreOne("DispBrokerDesktopSvc", State("Other", 4), Write);
         Assert.Equal(["Spooler=4", "DispBrokerDesktopSvc=2"], written);
+        Assert.False(named.Ok);
         Assert.Equal(new ServiceRestoreItem("DispBrokerDesktopSvc", false, Txt.RestoreSkippedDisplayPolicy), skipped);
         Assert.Equal(new ServiceRestoreItem("DispBrokerDesktopSvc", false, Txt.RestoreSkippedDisplayPolicy), overridden);
         Assert.Equal(new ServiceRestoreItem("Spooler", true, null), other);
