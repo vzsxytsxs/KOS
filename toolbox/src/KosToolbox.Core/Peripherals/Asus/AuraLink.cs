@@ -28,13 +28,19 @@ public static class AuraLink
     public static readonly ushort[] MainboardPids = { 0x18F3, 0x1939, 0x19AF, 0x1AA6, 0x1BED };
     public static readonly ushort[] AddressablePids = { 0x1867, 0x1872, 0x18A3, 0x18A5 };
 
-    /// <summary>
-    /// A collection that may be the controller: ASUS, a vendor usage page, 65-byte output and input reports, and either a known Aura PID
-    /// or a product name with AURA in it. Every other ASUS device (keyboards, mice, headsets) is never sent anything.
-    /// </summary>
-    public static bool IsCandidate(HidCollection c) =>
-        c.VendorId == AsusVendorId && c.UsagePage >= 0xFF00 && c.OutputLength == ReportLength && c.InputLength == ReportLength
+    /// <summary>A known Aura PID, or an ASUS device whose name has AURA in it.</summary>
+    public static bool IsAura(HidCollection c) => c.VendorId == AsusVendorId
         && (MainboardPids.Contains(c.ProductId) || AddressablePids.Contains(c.ProductId) || c.Product?.Contains("AURA", StringComparison.OrdinalIgnoreCase) == true);
+
+    /// <summary>
+    /// A collection that may be the controller: <see cref="IsAura"/>, a vendor usage page, and output and input reports that hold the
+    /// 65-byte one (Windows gives the longest report of the collection; exactly 65 when only the name says AURA). Every other ASUS device
+    /// (keyboards, mice, headsets) is never sent anything.
+    /// </summary>
+    public static bool IsCandidate(HidCollection c) => IsAura(c) && c.UsagePage >= 0xFF00
+        && (MainboardPids.Contains(c.ProductId) || AddressablePids.Contains(c.ProductId)
+            ? c.OutputLength >= ReportLength && c.InputLength >= ReportLength
+            : c.OutputLength == ReportLength && c.InputLength == ReportLength);
 
     static byte ReplyOf(byte request) => request switch
     {

@@ -104,7 +104,9 @@ public class AuraTests
         Assert.True(AuraLink.IsCandidate(Col(0x1ABC, 0xFF72, 65, 65, "AURA LED Controller"))); // an unknown PID that names itself
         Assert.False(AuraLink.IsCandidate(Col(0x1866, 0xFF31, 65, 65, "ROG keyboard")));       // another ASUS device
         Assert.False(AuraLink.IsCandidate(Col(0x18F3, 0x0001, 65, 65)));                        // not a vendor page
-        Assert.False(AuraLink.IsCandidate(Col(0x18F3, 0xFF72, 64, 64)));                        // not the 65-byte reports
+        Assert.False(AuraLink.IsCandidate(Col(0x18F3, 0xFF72, 64, 64)));                        // can't hold the 65-byte reports
+        Assert.True(AuraLink.IsCandidate(Col(0x18F3, 0xFF72, 65, 129)));                        // a known PID with a longer report too
+        Assert.False(AuraLink.IsCandidate(Col(0x1ABC, 0xFF72, 65, 129, "AURA thing")));         // by name only: exactly 65
         Assert.False(AuraLink.IsCandidate(Col(0x18F3, 0xFF72, 65, 65) with { VendorId = 0x1B1C }));
     }
 
@@ -115,7 +117,7 @@ public class AuraTests
         var opened = 0;
         var text = AuraReport.Build(new[] { keyboard }, c => { opened++; throw new InvalidOperationException(); }, "ASUSTeK X", Array.Empty<string>());
         Assert.Equal(0, opened); // the keyboard is listed, never opened
-        Assert.Contains("RESULT: NO Aura USB controller answered", text);
+        Assert.Contains("RESULT: NO Aura USB controller found. The board's lights may be on SMBus", text);
         Assert.Contains("0B05:1866 rev 0100 'ROG keyboard'", text);
         Assert.DoesNotContain(@"\\?\", text); // no device path
     }
@@ -140,6 +142,23 @@ public class AuraTests
     }
 
     [Fact]
+    public void ControllerThatIsThereButSilentIsNeverCalledSmbus()
+    {
+        var board = new HidDevice("mb", new[] { Col(0x18F3, 0xFF72, 65, 65) });
+        var silent = AuraReport.Build(new[] { board }, c => new AuraSim(c, _ => null), "b", new[] { "LightingService (running)" });
+        Assert.Contains("RESULT: Aura device 0B05:18F3 FOUND but NOT READ: 18F3 MI 2 gave no reply. ASUS lighting software is running", silent);
+        Assert.DoesNotContain("SMBus", silent);
+
+        var locked = AuraReport.Build(new[] { board }, _ => throw new System.ComponentModel.Win32Exception(5), "b", Array.Empty<string>());
+        Assert.Contains("FOUND but NOT READ: 18F3 MI 2 failed (", locked); // the Win32 message is in the PC's language
+
+        var oddShape = new HidDevice("mb", new[] { Col(0x18F3, 0xFF72, 33, 33) });
+        var odd = AuraReport.Build(new[] { oddShape }, _ => throw new InvalidOperationException("never opened"), "b", Array.Empty<string>());
+        Assert.Contains("FOUND but NOT READ: no collection with the expected reports (see the caps below)", odd);
+    }
+
+    [Fact]
     public void UnexpectedFirmwareIsFlagged() =>
-        Assert.EndsWith("UNEXPECTED firmware (not AULA3-...)", AuraReport.Summary(new[] { "18F3 'AUTA0-S072-0101' ARGB 1" }));
+        Assert.EndsWith("UNEXPECTED firmware (not AULA3-...)",
+            AuraReport.Summary(new[] { "18F3 'AUTA0-S072-0101' ARGB 1" }, Array.Empty<string>(), new[] { "0B05:18F3" }, false));
 }

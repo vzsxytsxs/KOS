@@ -17,6 +17,7 @@ public static class AuraReport
         var body = new StringBuilder();
         void Say(string line = "") => body.AppendLine(line);
         var found = new List<string>();
+        var problems = new List<string>();
 
         Say("== All HID devices (VID:PID, name)");
         foreach (var d in devices) Say($"  {d.VendorId:X4}:{d.ProductId:X4} {d.Product}");
@@ -56,25 +57,43 @@ public static class AuraReport
                         Say("  per-header ARGB LED counts: not in the table (the controller doesn't report how many LEDs a fan has)");
                         found.Add($"{c.ProductId:X4} '{name}' ARGB {table.ArgbHeaders}, mainboard LEDs {table.MainboardLeds} (12 V headers {table.RgbHeaders})");
                     }
-                    else found.Add($"{c.ProductId:X4} '{name}' without a configuration table");
+                    else if (name is not null) found.Add($"{c.ProductId:X4} '{name}' without a configuration table");
+                    else problems.Add($"{c.ProductId:X4} MI {c.Interface} gave no reply");
                 }
                 finally { (transport as IDisposable)?.Dispose(); }
             }
-            catch (Exception ex) { Say($"  failed: {ex.GetType().Name}: {ex.Message}"); }
+            catch (Exception ex)
+            {
+                Say($"  failed: {ex.GetType().Name}: {ex.Message}");
+                problems.Add($"{c.ProductId:X4} MI {c.Interface} failed ({ex.Message})");
+            }
         }
 
+        var aura = asus.Where(d => d.Collections.Any(AuraLink.IsAura)).Select(d => $"{d.VendorId:X4}:{d.ProductId:X4}").ToList();
         var head = new StringBuilder();
         head.AppendLine($"Board: {board}");
         head.AppendLine("ASUS software running: " + (asusSoftware.Count == 0 ? "none" : string.Join(", ", asusSoftware)));
-        head.AppendLine("RESULT: " + Summary(found));
+        head.AppendLine("RESULT: " + Summary(found, problems, aura, asusSoftware.Count > 0));
         head.AppendLine();
         return head.Append(body).ToString();
     }
 
-    /// <summary>The one line at the top: what was found and whether it is what the driver expects.</summary>
-    public static string Summary(IReadOnlyList<string> found) => found.Count == 0
-        ? "NO Aura USB controller answered. The board's lights may be on SMBus (not controllable without a kernel driver)."
-        : string.Join("; ", found) + (found.All(f => f.Contains($"'{ExpectedFirmwarePrefix}")) ? "" : $". UNEXPECTED firmware (not {ExpectedFirmwarePrefix}...)");
+    /// <summary>
+    /// The one line at the top: what was read and whether it is what the driver expects; else whether an Aura device is there at all
+    /// (none: the lights may be on SMBus) or is there but didn't answer (then never "SMBus").
+    /// </summary>
+    public static string Summary(IReadOnlyList<string> found, IReadOnlyList<string> problems, IReadOnlyList<string> auraDevices, bool asusSoftware)
+    {
+        var busy = asusSoftware ? " ASUS lighting software is running: close it and run the probe again." : "";
+        if (found.Count == 0 && auraDevices.Count == 0)
+            return "NO Aura USB controller found. The board's lights may be on SMBus (not controllable without a kernel driver).";
+        if (found.Count == 0)
+            return $"Aura device {string.Join(", ", auraDevices)} FOUND but NOT READ: "
+                + (problems.Count > 0 ? string.Join("; ", problems) : "no collection with the expected reports (see the caps below)") + "." + busy;
+        return string.Join("; ", found)
+            + (found.All(f => f.Contains($"'{ExpectedFirmwarePrefix}")) ? "" : $". UNEXPECTED firmware (not {ExpectedFirmwarePrefix}...)")
+            + (problems.Count > 0 ? $". Also: {string.Join("; ", problems)}" : "");
+    }
 
     static string Hex(ReadOnlySpan<byte> b) => string.Join(' ', b.ToArray().Select(x => x.ToString("X2")));
 }
