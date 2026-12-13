@@ -90,7 +90,7 @@ public static class HyperXBattery
     static void Prime(IHidTransport t)
     {
         try { t.GetInputReport(0x06); }
-        catch (System.ComponentModel.Win32Exception) { }
+        catch (System.ComponentModel.Win32Exception) { } // a failed fetch is ignored: the query after it tells
     }
 
     static PeripheralBattery? Alpha(IHidTransport t)

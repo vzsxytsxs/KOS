@@ -458,7 +458,7 @@ internal sealed class PeripheralBatteryMonitor
         foreach (var gone in _drivers.Keys.Except(present.Select(d => d.Key)).ToList()) { _drivers.Remove(gone); _shown.Remove(gone); _low.TryRemove(gone, out _); }
         // A file that can't be read now (the toolbox writing it) keeps the last options: a warned device isn't re-armed, a hidden one stays hidden
         try { _options = GamemodePeripheral.Load() ?? new(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { } // the last options stay
         var options = _options;
         IReadOnlyCollection<uint> hidden = options.TrayHidden ?? new List<uint>();
         var parts = new List<string>();
