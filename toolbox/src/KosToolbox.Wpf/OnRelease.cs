@@ -6,7 +6,7 @@ using System.Windows.Input;
 namespace KosToolbox.Wpf;
 
 /// <summary>
-/// Runs a command when the user lets go of a control: a slider on mouse up (the end of a drag or of a click on its track) and on key up,
+/// Runs a command when the user lets go of a control: a slider (or a <see cref="ColorSquare"/>) on mouse up (the end of a drag or of a click on its track) and on key up,
 /// a text box when it loses focus (Enter releases it: <see cref="FocusRelease"/>), a list when a choice made on it changes its selection.
 /// The control's own binding has updated by then; the command writes what the control shows and decides by itself whether there is
 /// anything to write (it is run whatever its CanExecute says: a release while the last one is still being written must not be lost).
@@ -25,9 +25,10 @@ public static class OnRelease
         if (e.OldValue is not null) return; // hooked once; the command is read when a release happens
         switch (d)
         {
-            case Slider slider:
-                slider.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => Run(slider)), handledEventsToo: true);
-                slider.KeyUp += (_, _) => Run(slider);
+            case Slider or ColorSquare:
+                var drag = (UIElement)d;
+                drag.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => Run(drag)), handledEventsToo: true);
+                drag.KeyUp += (_, _) => Run(drag);
                 break;
             case TextBox box:
                 box.LostFocus += (_, _) => Run(box);

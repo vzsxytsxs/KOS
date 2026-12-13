@@ -20,6 +20,14 @@ public static partial class Txt
     public static string PeripheralRed => L("Red", "Vermelho");
     public static string PeripheralGreen => L("Green", "Verde");
     public static string PeripheralBlue => L("Blue", "Azul");
+    public static string PeripheralHue => L("Hue", "Matiz");
+    public static string PeripheralSaturation => L("Saturation", "Saturação");
+    public static string PeripheralValue => L("Value", "Valor");
+    public static string PeripheralHueSaturation => L("Hue and saturation", "Matiz e saturação");
+    public static string PeripheralColorModel => L("Color model", "Modelo de cor");
+    public static string PeripheralHex => L("Hex", "Hex");
+    public static string ColorModeRgb => L("RGB", "RGB");
+    public static string ColorModeHsv => L("HSV", "HSV");
     public static string PeripheralLastSetByKos(string what) => L($"Last set by KOS: {what}", $"Última gravada pelo KOS: {what}");
     public static string PeripheralNotSetByKos => L("Not set by KOS yet (the board can't report its effect)", "Ainda não gravada pelo KOS (a placa não informa o efeito)");
     public static string PeripheralsAuraScope => L(
