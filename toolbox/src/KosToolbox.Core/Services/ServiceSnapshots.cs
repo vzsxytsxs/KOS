@@ -377,6 +377,12 @@ public static class ServiceSnapshots
         foreach (var n in names)
         {
             var item = map[n];
+            if (RestoreSkipped(n, item.Start) is { } skipped)
+            {
+                results.Add(new ServiceRestoreItem(n, false, skipped));
+                Log.Info($"Service restore: {n} skipped ({FormatState(item)} in the snapshot)");
+                continue;
+            }
             try
             {
                 if (Firewall.KosFirewall.ServiceStartRefused(n, item.Start) is { } refused) throw new InvalidOperationException(refused);
@@ -399,6 +405,13 @@ public static class ServiceSnapshots
         }
         return new RestoreResult(safety, results);
     }
+
+    /// <summary>
+    /// Why a restore leaves this service as it is, or null: the Display Policy Service disabled (snapshots of older KOS images
+    /// have it so) means Windows stops saving the display configuration. Restore and <see cref="Verify"/> both ask this.
+    /// </summary>
+    public static string? RestoreSkipped(string service, int start) =>
+        start == 4 && string.Equals(service, Display.Monitors.DisplayPolicyService, StringComparison.OrdinalIgnoreCase) ? Txt.RestoreSkippedDisplayPolicy : null;
 
     static void RestoreDirect(RegistryKey root, string n, ServiceState item)
     {
@@ -432,6 +445,7 @@ public static class ServiceSnapshots
         var map = snapshot.Services.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
         return names.Select(n =>
         {
+            if (map.TryGetValue(n, out var saved) && RestoreSkipped(n, saved.Start) is { } skipped) return new ServiceRestoreItem(n, false, skipped);
             try
             {
                 var live = ReadLive(n);
