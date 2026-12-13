@@ -521,6 +521,14 @@ public static partial class Txt
     public static string GpuOutputColorUpdated => L("Output color updated.", "Cor de saída atualizada.");
     public static string GpuScalingUpdated => L("Scaling updated.", "Dimensionamento atualizado.");
     public static string GpuScalingNotKept => L("The video driver didn't keep this scaling: reading it back gives another one.", "O driver de vídeo não manteve este dimensionamento: ao ler de novo, vem outro.");
+    public static string DisplayPolicyOffLine => L("The Display Policy Service is disabled: Windows doesn't save the scaling, so full screen goes back to aspect ratio.",
+        "O Serviço de Política de Exibição está desativado: o Windows não salva o dimensionamento, então tela cheia volta para proporção.");
+    public static string DisplayPolicyFix => L("Turn it on", "Ativar");
+    public static string DisplayPolicyFixTip => L("Sets the Display Policy Service to Automatic (Windows' default), starts it and writes the scaling again.",
+        "Põe o Serviço de Política de Exibição em Automático (o padrão do Windows), o inicia e grava o dimensionamento de novo.");
+    public static string DisplayPolicyOn => L("Display Policy Service on (Automatic); the scaling stays.", "Serviço de Política de Exibição ativado (Automático); o dimensionamento fica.");
+    public static string DisplayPolicyRestart => L("Display Policy Service on (Automatic), but the scaling doesn't stay yet: restart the PC and choose it again.",
+        "Serviço de Política de Exibição ativado (Automático), mas o dimensionamento ainda não fica: reinicie o PC e escolha de novo.");
     public static string VfVoltageLocked(double mv) => L($"Voltage locked to {mv:0.##} mV", $"Tensão travada em {mv:0.##} mV");
     public static string VfClockLocked(int mhz) => L($"Clock locked to {mhz} MHz", $"Clock travado em {mhz} MHz");
     public static string VfUnlocked => L("Unlocked", "Destravado");
