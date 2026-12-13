@@ -5,7 +5,8 @@
 #                                         file's size and SHA-256 first, then extracts what the image needs and checks every
 #                                         extracted file's SHA-256 too. Fails closed: a file is placed only when its own hash
 #                                         matches, and nothing else is written.
-# An entry whose download is "manual" (its vendor forbids downloaders) is never downloaded: the script names the official page.
+# An entry whose download is "manual" is never downloaded (its vendor forbids downloaders, or no longer offers the pinned version): the
+# script names the official page, or says what download.manual says. A file placed by hand is checked against the manifest like any other.
 # If the entry is "optional", the build works without it and that is not counted as a problem.
 # The restored paths are listed in image/.gitignore, so they never show up as changes and are never committed.
 # Network: only the download.url of each entry (see docs/network.md). Nothing runs from what is downloaded.
@@ -92,7 +93,8 @@ foreach ($dep in $doc.dependencies) {
     # -Download
     if (-not $dep.download -or $dep.download.archive -eq 'manual') {
         $page = if ($dep.download) { $dep.download.page } else { $dep.url }
-        Write-Output "MANUAL $($dep.id): get it from $page and run with -Source (its terms forbid automatic downloads)$(if ($dep.optional) { '; optional, the build works without it' })"
+        $how = if ($dep.download -and $dep.download.manual) { $dep.download.manual } else { "get it from $page and run with -Source (its terms forbid automatic downloads)" }
+        Write-Output "MANUAL $($dep.id): $how$(if ($dep.optional) { '; optional, the build works without it' })"
         $manual++; if (-not $dep.optional) { $problems += $missing.Count }
         continue
     }

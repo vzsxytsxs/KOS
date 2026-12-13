@@ -208,6 +208,8 @@ public sealed class DebloatPageViewModel : PageViewModel
     public bool HasDebloatApps => _debloatApps.Count > 0;
     /// <summary>"None of the supported apps is installed" is said after looking, not while the page is still reading.</summary>
     public bool ShowNoApps => _read && !HasDebloatApps;
+    /// <summary>The first look for the apps is still running (the page would be blank).</summary>
+    public bool IsReading => !_read;
 
     public override Task RefreshAsync() => RefreshDebloaterAsync();
 
@@ -218,6 +220,7 @@ public sealed class DebloatPageViewModel : PageViewModel
             .Select(x => (x.App, Version: x.App.InstalledVersion(x.Exe!))).ToList());
         _read = true;
         Raise(nameof(ShowNoApps));
+        Raise(nameof(IsReading));
         if (!found.Select(f => f.App.Id).SequenceEqual(_debloatApps.Select(a => a.App.Id)))
             DebloatApps = found.Select((f, i) => new DebloatAppViewModel(f.App, f.Version, expanded: i == 0, _host)).ToList();
         else for (var i = 0; i < found.Count; i++) _debloatApps[i].Header = Txt.DebloatHeader(found[i].App.Name, found[i].Version);

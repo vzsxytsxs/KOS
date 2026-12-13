@@ -182,6 +182,7 @@ public class TestArtifactsTests : IDisposable
     [InlineData("check-release-iso.ps1")]
     [InlineData("verify-iso.ps1")]
     [InlineData("test-artifacts.ps1")]
+    [InlineData("image-owners.ps1")]
     public async Task TheScriptsParseInWindowsPowerShell(string name)
     {
         // they only run elevated against an ISO or an installed system; a parse error ("$hive:") would show only there

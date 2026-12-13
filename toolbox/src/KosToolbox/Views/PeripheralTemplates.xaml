@@ -349,6 +349,23 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBox Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" w:OnRelease.Command="{Binding ApplyColorCommand}" IsEnabled="{Binding CanLighting}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
                         </StackPanel>
+                        <!-- Red, green and blue, 0-255: they move the color box as they go and write it when let go, as the box does. -->
+                        <Grid Margin="0,8,0,0" IsEnabled="{Binding CanLighting}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="10" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="32" /></Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions><RowDefinition /><RowDefinition /><RowDefinition /></Grid.RowDefinitions>
+                            <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralRed}" VerticalAlignment="Center" />
+                            <Slider x:Name="RedSlider" Grid.Column="2" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="255" SmallChange="1" LargeChange="16" IsSnapToTickEnabled="True" TickFrequency="1"
+                                    Value="{Binding RedSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplyColorCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralRed}" />
+                            <TextBlock Grid.Column="4" Style="{StaticResource Secondary}" Text="{Binding Value, ElementName=RedSlider, StringFormat={}{0:0}}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="1" Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralGreen}" VerticalAlignment="Center" />
+                            <Slider x:Name="GreenSlider" Grid.Row="1" Grid.Column="2" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="255" SmallChange="1" LargeChange="16" IsSnapToTickEnabled="True" TickFrequency="1"
+                                    Value="{Binding GreenSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplyColorCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGreen}" />
+                            <TextBlock Grid.Row="1" Grid.Column="4" Style="{StaticResource Secondary}" Text="{Binding Value, ElementName=GreenSlider, StringFormat={}{0:0}}" VerticalAlignment="Center" />
+                            <TextBlock Grid.Row="2" Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralBlue}" VerticalAlignment="Center" />
+                            <Slider x:Name="BlueSlider" Grid.Row="2" Grid.Column="2" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="255" SmallChange="1" LargeChange="16" IsSnapToTickEnabled="True" TickFrequency="1"
+                                    Value="{Binding BlueSlider, Mode=TwoWay}" w:OnRelease.Command="{Binding ApplyColorCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralBlue}" />
+                            <TextBlock Grid.Row="2" Grid.Column="4" Style="{StaticResource Secondary}" Text="{Binding Value, ElementName=BlueSlider, StringFormat={}{0:0}}" VerticalAlignment="Center" />
+                        </Grid>
                     </StackPanel>
                     <!-- Dock only: KOS Governor sets the ring's live color from the mouse battery. -->
                     <StackPanel Visibility="{Binding IsDock, Converter={StaticResource BoolToVis}}">
@@ -899,7 +916,8 @@
                             Visibility="{Binding HasSync, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
             </Grid>
-            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralsNone}" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.Reading}" Visibility="{Binding IsLoading, Converter={StaticResource BoolToVis}}" />
+            <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PeripheralsNone}" TextWrapping="Wrap" Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVis}}" />
             <TextBlock DockPanel.Dock="Top" Style="{StaticResource Secondary}" Text="{Binding LoadError}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap"
                        Visibility="{Binding LoadError, Converter={StaticResource NotEmptyToVis}}" />
             <Grid Visibility="{Binding Selected, Converter={StaticResource NotEmptyToVis}}">

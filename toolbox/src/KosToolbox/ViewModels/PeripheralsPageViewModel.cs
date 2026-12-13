@@ -41,8 +41,10 @@ public sealed class PeripheralsPageViewModel : PageViewModel
     public static Func<List<HidDevice>> Source { get; set; } = HidDevices.List;
     /// <summary>Which driver claims a device; the ui-shot probe swaps in sample drivers (records only, nothing opened).</summary>
     public static Func<HidDevice, PeripheralDriver?> Claim { get; set; } = PeripheralRegistry.Claim;
+    /// <summary>A device that is several on the page (the ASUS Aura controller: one row per channel); empty for the others.</summary>
+    public static Func<HidDevice, IReadOnlyList<PeripheralDriver>> Channels { get; set; } = Core.Peripherals.Asus.AuraDriver.Channels;
 
-    public PeripheralsPageViewModel() : base("peripherals", Txt.PagePeripherals, "", Txt.PagePeripheralsSubtitle) // a mouse (escaped: private-use glyph)
+    public PeripheralsPageViewModel() : base("peripherals", Txt.PagePeripherals, "", Txt.PagePeripheralsSubtitle + " " + Txt.PeripheralsAuraScope) // a mouse (escaped: private-use glyph)
     {
         SelectCommand = new RelayCommand(p => { if (p is PeripheralRowViewModel row) Selected = row; });
         _sync = new PeripheralsSyncDrawer(this);
@@ -122,7 +124,8 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         var (keep, tab) = (_selected?.Device.Key, _selected?.TabTitle);
         try
         {
-            var devices = await Task.Run(() => Source().Select(d => (Device: d, Driver: SafeClaim(d))).ToList());
+            var devices = await Task.Run(() => Source().SelectMany(d => SafeChannels(d) is { Count: > 0 } channels
+                ? channels.Select(c => (c.Device, Driver: (PeripheralDriver?)c)) : new[] { (Device: d, Driver: SafeClaim(d)) }).ToList());
             Devices = devices.Select(d => new PeripheralRowViewModel(d.Device, d.Driver))
                 .OrderBy(r => r.IsSupported ? 0 : 1).ThenBy(r => r.Kind).ThenBy(r => r.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             Raise(nameof(HasSupported));
@@ -147,6 +150,17 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         foreach (var row in _devices.Where(r => r.IsSupported).ToList()) await row.ReadAsync();
         Raise(nameof(SyncRows));
         Raise(nameof(HasSync));
+    }
+
+    /// <summary>One device that fails while its channels are read is listed as itself; the others stay.</summary>
+    static IReadOnlyList<PeripheralDriver> SafeChannels(HidDevice d)
+    {
+        try { return Channels(d); }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or NotSupportedException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Peripherals: reading the channels of {d.VendorId:X4}:{d.ProductId:X4} failed: {ex.Message}");
+            return [];
+        }
     }
 
     static PeripheralDriver? SafeClaim(HidDevice d)

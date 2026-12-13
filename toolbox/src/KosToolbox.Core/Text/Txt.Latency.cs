@@ -9,7 +9,7 @@ public static partial class Txt
         "Clique em Iniciar e use o PC como de costume por alguns minutos (jogue, ouça música, assista a um vídeo) e volte. Medir só lê: nada é mudado. A medição continua em outras páginas e para com Parar ou quando o Toolbox fecha.");
     public static string LatencyNeedsAdmin => L("Measuring uses a kernel trace, which only an administrator can start.", "A medição usa um rastreamento do kernel, que só um administrador pode iniciar.");
     public static string LatencyStart => L("Start", "Iniciar");
-    public static string LatencyNothingYet => L("Nothing measured yet.", "Nada medido ainda.");
+    public static string LatencyNothingYet => L("Nothing measured yet. Press Start and use the PC as you normally do.", "Nada medido ainda. Aperte Iniciar e use o PC como de costume.");
     public static string LatencyAllColumns => L("All columns", "Todas as colunas");
     public static string LatencyFewerColumns => L("Fewer columns", "Menos colunas");
     public static string HowItWorks => L("How this test works", "Como este teste funciona");
@@ -129,6 +129,7 @@ public static partial class Txt
     public static string TimerRun => L("Run", "Executar");
     public static string TimerRequestLabel => L("Resolution", "Resolução");
     public static string TimerCountLabel => L("Calls", "Chamadas");
+    public static string TimerAxisCall => L("Call", "Chamada");
     public static string TimerRuns => L("Runs", "Execuções");
     public static string TimerNow(double current, double finest, double coarsest) => L($"Timer resolution now {current:0.####} ms (finest {finest:0.####} ms, coarsest {coarsest:0.####} ms).",
         $"Resolução do timer agora {current:0.####} ms (mais fina {finest:0.####} ms, mais grossa {coarsest:0.####} ms).");

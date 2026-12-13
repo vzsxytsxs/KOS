@@ -45,7 +45,7 @@ image/
 `- tests/      verify-iso.ps1 and the check-kos-*.ps1 scripts
 ```
 
-The third-party programs of the image (7-Zip, ViVeTool, PowerRun, DevManView, DeviceCleanupCmd, Microsoft Edit, PresentMon, NVIDIA Profile Inspector and Radeon Software Slimmer) are **not in Git**: they are listed in `manifests/dependencies.json` (see [THIRD-PARTY.md](../THIRD-PARTY.md), which also says what left the image and why) and `scripts/restore-dependencies.ps1 -Download` fetches them from their vendors into `image/`. The Visual C++ and DirectX runtimes, the browsers and the other tools are no longer in the image: the first-boot assistant, Install and Tools › Get tools download them from their vendors on request. Windows Notepad (classic) is the default for .txt and the other text types; VLC and Notepad++ are gone. Images are in `docs/assets/`.
+The third-party programs of the image (7-Zip, ViVeTool, PowerRun, DevManView, DeviceCleanupCmd, Microsoft Edit, PresentMon, NVIDIA Profile Inspector and Radeon Software Slimmer) are **not in Git**: they are listed in `manifests/dependencies.json` (see [THIRD-PARTY.md](../THIRD-PARTY.md), which also says what left the image and why) and `scripts/restore-dependencies.ps1 -Download` fetches them from their vendors into `image/` (PowerRun 1.6.0.0 and DeviceCleanupCmd are placed by hand: [building.md](building.md), step 0). The Visual C++ and DirectX runtimes, the browsers and the other tools are no longer in the image: the first-boot assistant, Install and Tools › Get tools download them from their vendors on request. Windows Notepad (classic) is the default for .txt and the other text types; VLC and Notepad++ are gone. Images are in `docs/assets/`.
 
 The configuration menu installed in `ProgramData\TheKOS\Setup` has these steps:
 
@@ -84,7 +84,7 @@ Until these validations are implemented, manually review the origin and integrit
 
 ## Recommended testing
 
-Every release must be validated first in a virtual machine, covering at least the following. Most of the system state is checked by `tests/verify-iso.ps1` (read-only; `[OK]`/`[FAIL]` per item, exit code = number of failures; `test-artifacts.ps1` must be next to it). It fails on the test VMs' agent, automatic sign-in and test accounts unless run with `-TestVm`; `tests/check-release-iso.ps1 -Iso <file>` (administrator) checks a built ISO for the same things offline, read-only, before it is released.
+Every release must be validated first in a virtual machine, covering at least the following. Most of the system state is checked by `tests/verify-iso.ps1` (read-only; `[OK]`/`[FAIL]` per item, exit code = number of failures; `test-artifacts.ps1` must be next to it). It fails on the test VMs' agent, automatic sign-in and test accounts unless run with `-TestVm`; `tests/check-release-iso.ps1 -Iso <file>` (administrator) checks a built ISO for the same things offline, read-only, before it is released; it also fails when what the build put in the image names an account of the build PC as owner or in its permissions, or as the group of a KOS folder (`tests/image-owners.ps1`, which must be next to it and says where it looks; [building.md](building.md)).
 
 - Clean installation and first boot, in both security profiles.
 - Restart and shutdown.
