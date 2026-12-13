@@ -520,6 +520,7 @@ public static partial class Txt
     public static string GpuSettingsProfileDeleted(string name) => L($"Settings profile \"{name}\" deleted. The display keeps its current settings.", $"Perfil de ajustes \"{name}\" excluído. A tela mantém os ajustes atuais.");
     public static string GpuOutputColorUpdated => L("Output color updated.", "Cor de saída atualizada.");
     public static string GpuScalingUpdated => L("Scaling updated.", "Dimensionamento atualizado.");
+    public static string GpuScalingNotKept => L("The video driver didn't keep this scaling: reading it back gives another one.", "O driver de vídeo não manteve este dimensionamento: ao ler de novo, vem outro.");
     public static string VfVoltageLocked(double mv) => L($"Voltage locked to {mv:0.##} mV", $"Tensão travada em {mv:0.##} mV");
     public static string VfClockLocked(int mhz) => L($"Clock locked to {mhz} MHz", $"Clock travado em {mhz} MHz");
     public static string VfUnlocked => L("Unlocked", "Destravado");
