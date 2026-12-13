@@ -953,11 +953,16 @@ public sealed class PeripheralsPageTests : IDisposable
         await page.RefreshAsync();
         Assert.Equal(["ASUS Aura · ARGB header 1", "ASUS Aura · Motherboard"], page.Tiles.Select(r => r.Name));
         var row = page.Tiles[1];
-        Assert.Equal((Txt.PeripheralAuraNote, Txt.PeripheralNotSetByKos), (row.HeadNote, row.LedText));
+        Assert.Equal((Txt.PeripheralAuraNote(true), Txt.PeripheralNotSetByKos), (row.HeadNote, row.LedText));
+        Assert.Equal(Txt.PeripheralAuraNote(false), page.Tiles[0].HeadNote);  // the ARGB header says its own
         Assert.Equal(["Off", "Static", "Breathing", "Spectrum"], row.Effects.Select(e => e.Key));
         Assert.DoesNotContain(row.Effects, e => e.IsSelected);              // nothing read, nothing selected
         File.WriteAllText(KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath, """{ "AULA3-6K75-0222#0#0": { "Effect": 1, "Color": 16711680 } }""");
         await row.ReadAsync();
         Assert.Equal(Txt.PeripheralLastSetByKos("Static · #FF0000"), row.LedText);
+
+        PeripheralsPageViewModel.Channels = _ => [];                           // the controller didn't answer: listed without support, saying why
+        await page.RefreshAsync();
+        Assert.Equal(Txt.PeripheralAuraNotRead, Assert.Single(page.Unsupported).Note);
     });
 }
