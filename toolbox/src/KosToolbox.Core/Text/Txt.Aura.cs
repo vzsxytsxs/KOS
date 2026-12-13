@@ -17,6 +17,9 @@ public static partial class Txt
     public static string PeripheralAuraVendorApp => L(
         "Armoury Crate's lighting service is running: it and KOS both write to these lights and the last one wins. Close Armoury Crate and stop its lighting service, or uninstall Armoury Crate, then refresh this page.",
         "O serviço de iluminação do Armoury Crate está rodando: ele e o KOS gravam nestas luzes e vale o último. Feche o Armoury Crate e pare o serviço de iluminação dele, ou desinstale o Armoury Crate, e atualize esta página.");
+    public static string PeripheralRed => L("Red", "Vermelho");
+    public static string PeripheralGreen => L("Green", "Verde");
+    public static string PeripheralBlue => L("Blue", "Azul");
     public static string PeripheralLastSetByKos(string what) => L($"Last set by KOS: {what}", $"Última gravada pelo KOS: {what}");
     public static string PeripheralNotSetByKos => L("Not set by KOS yet (the board can't report its effect)", "Ainda não gravada pelo KOS (a placa não informa o efeito)");
     public static string PeripheralsAuraScope => L(

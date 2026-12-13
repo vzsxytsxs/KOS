@@ -118,10 +118,16 @@ public sealed class AuraDriver : PeripheralDriver
         return Read();
     }
 
-    /// <summary>The reports a write sends, in order, after the report id: effect, color, (mainboard: both again for the PC off), save.</summary>
+    /// <summary>
+    /// Puts the ARGB headers in Gen1 mode (the controller can be left in Gen2, its LED-count detection mode, by Armoury Crate; Gen1 fans
+    /// then show wrong colors: the friend's fans set to white lit red, in Armoury Crate too). OpenRGB sends it the same way since 2025-09.
+    /// </summary>
+    public static readonly byte[] Gen1 = { 0x52, 0x53, 0x00, 0x01 };
+
+    /// <summary>The reports a write sends, in order, after the report id: Gen1, effect, color, (mainboard: both again for the PC off), save.</summary>
     public IReadOnlyList<byte[]> Reports(byte mode, int rgb)
     {
-        var list = new List<byte[]> { Effect(mode, shutdown: false), Color(rgb, shutdown: false) };
+        var list = new List<byte[]> { Gen1, Effect(mode, shutdown: false), Color(rgb, shutdown: false) };
         if (IsMainboard) list.AddRange(new[] { Effect(mode, shutdown: true), Color(rgb, shutdown: true) });
         list.Add(new[] { SaveCommand, SaveKey });
         return list;

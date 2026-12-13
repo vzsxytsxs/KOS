@@ -123,7 +123,26 @@ public sealed partial class PeripheralRowViewModel
     public string? LowText { get => _lowText; set => Set(ref _lowText, value); }
     public string? BrightnessText { get => _brightText; set { if (Set(ref _brightText, value)) { Raise(nameof(BrightnessSlider)); Raise(nameof(LedBrush)); Raise(nameof(LedText)); } } }
     public double BrightnessSlider { get => Int(_brightText) ?? _state?.Brightness ?? 0; set => BrightnessText = ((int)Math.Round(value)).ToString(); }
-    public string? ColorText { get => _colorText; set { if (Set(ref _colorText, value)) Raise(nameof(LedBrush)); } }
+    public string? ColorText
+    {
+        get => _colorText;
+        set
+        {
+            if (!Set(ref _colorText, value)) return;
+            foreach (var n in new[] { nameof(LedBrush), nameof(RedSlider), nameof(GreenSlider), nameof(BlueSlider) }) Raise(n);
+        }
+    }
+    /// <summary>The color's red, green and blue (0-255), from the box (or the device's color while the box isn't a color); a move rewrites the box.</summary>
+    public double RedSlider { get => ColorPart(16); set => SetColorPart(16, value); }
+    public double GreenSlider { get => ColorPart(8); set => SetColorPart(8, value); }
+    public double BlueSlider { get => ColorPart(0); set => SetColorPart(0, value); }
+    int ShownColor => Hex(_colorText) ?? _state?.Lighting?.Color ?? 0;
+    double ColorPart(int shift) => (ShownColor >> shift) & 0xFF;
+    void SetColorPart(int shift, double value)
+    {
+        var part = (int)Math.Clamp(Math.Round(value), 0, 255);
+        if (part != (int)ColorPart(shift)) ColorText = $"#{(ShownColor & ~(0xFF << shift)) | part << shift:X6}";
+    }
 
     /// <summary>Reads everything the driver knows (getters only). Runs off the UI thread; the result is applied on it.</summary>
     public async Task ReadAsync()

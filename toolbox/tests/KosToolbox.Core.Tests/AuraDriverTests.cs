@@ -68,6 +68,9 @@ public sealed class AuraDriverTests : IDisposable
         return channels;
     }
 
+    // EC 52 53 00 01 first on every write: the ARGB headers in Gen1 mode (the friend's fans set to white lit red without it, 2026-12-12).
+    static readonly byte[] Gen1 = Report((1, 0x52), (2, 0x53), (3, 0x00), (4, 0x01));
+
     /// <summary>A full 65-byte report from its first bytes, zeros after.</summary>
     static byte[] Report(params (int At, byte Value)[] bytes)
     {
@@ -110,7 +113,7 @@ public sealed class AuraDriverTests : IDisposable
         offColor[4] = 1;
         Assert.Equal(new[]
         {
-            Report((1, 0x35), (2, 0), (4, 0), (5, 1)), color,
+            Gen1, Report((1, 0x35), (2, 0), (4, 0), (5, 1)), color,
             Report((1, 0x35), (2, 0), (4, 1), (5, 1)), offColor,
             Report((1, 0x3F), (2, 0x55)),
         }, _written);
@@ -122,7 +125,7 @@ public sealed class AuraDriverTests : IDisposable
         var header = FriendChannels()[1];
         header.SetLighting(LightingEffect.Breathing, 0xFF0080);
         var color = Report((1, 0x36), (2, 0x00), (3, 0x20), (5 + 15, 0xFF), (6 + 15, 0x00), (7 + 15, 0x80));
-        Assert.Equal(new[] { Report((1, 0x35), (2, 1), (5, 2)), color, Report((1, 0x3F), (2, 0x55)) }, _written);
+        Assert.Equal(new[] { Gen1, Report((1, 0x35), (2, 1), (5, 2)), color, Report((1, 0x3F), (2, 0x55)) }, _written);
     }
 
     [Theory]
@@ -132,8 +135,9 @@ public sealed class AuraDriverTests : IDisposable
     {
         var header = FriendChannels()[1];
         header.SetLighting(effect, 0xFFFFFF);
-        Assert.Equal(Report((1, 0x35), (2, 1), (5, mode)), _written[0]);
-        Assert.Equal(Report((1, 0x36), (3, 0x20)), _written[1]);
+        Assert.Equal(Gen1, _written[0]);
+        Assert.Equal(Report((1, 0x35), (2, 1), (5, mode)), _written[1]);
+        Assert.Equal(Report((1, 0x36), (3, 0x20)), _written[2]);
     }
 
     [Fact]

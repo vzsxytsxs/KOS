@@ -965,4 +965,20 @@ public sealed class PeripheralsPageTests : IDisposable
         await page.RefreshAsync();
         Assert.Equal(Txt.PeripheralAuraNotRead, Assert.Single(page.Unsupported).Note);
     });
+
+    [Fact]
+    public async Task TheRgbSlidersFollowTheColorBoxAndRewriteIt_OnlyAReleaseWrites()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();                                              // the device's color: #00FF00
+        Assert.Equal((0d, 255d, 0d), (row.RedSlider, row.GreenSlider, row.BlueSlider));
+        row.ColorText = "#123456";
+        Assert.Equal((18d, 52d, 86d), (row.RedSlider, row.GreenSlider, row.BlueSlider));
+        row.GreenSlider = 255.4;                                            // a drag: the box follows, rounded
+        row.BlueSlider = -3;                                                // clamped
+        Assert.Equal("#12FF00", row.ColorText);
+        Assert.Empty(driver.Setters);                                       // moving writes nothing
+        await Run(row.ApplyColorCommand);                                   // the slider's release
+        Assert.Equal(["SetLighting Static," + 0x12FF00], driver.Setters);
+    }
 }
