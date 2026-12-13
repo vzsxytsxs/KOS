@@ -207,9 +207,13 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             return Frozen(brush);
         }
     }
-    public string LedText => !HasLight ? "" : LedBrush is null ? Txt.PeripheralLightOff
-        : _state?.Lighting is { } l ? Txt.LightingEffectName(l.Effect) + (l.Effect is LightingEffect.Static or LightingEffect.Breathing && l.Color is { } c ? $" · #{c:X6}" : "")
+    public string LedText => _state?.Lighting is { LastSetByKos: true } k
+        ? k.Effect == LightingEffect.Other ? Txt.PeripheralNotSetByKos : Txt.PeripheralLastSetByKos(EffectText(k))
+        : !HasLight ? "" : LedBrush is null ? Txt.PeripheralLightOff
+        : _state?.Lighting is { } l ? EffectText(l)
         : Txt.PeripheralLightOn;
+    static string EffectText(PeripheralLighting l) =>
+        Txt.LightingEffectName(l.Effect) + (l.Effect is LightingEffect.Static or LightingEffect.Breathing && l.Color is { } c ? $" · #{c:X6}" : "");
     static Color Rgb(int c) => Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c);
     static Brush Frozen(Brush b) { b.Freeze(); return b; }
     /// <summary>Color presets: a click fills the color box and writes it.</summary>
@@ -239,10 +243,11 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         PeripheralKind.Controller => "", _ => "", // mouse, keyboard, headphones, gamepad, a USB plug (escaped: the glyphs are private-use characters)
     };
     public string StatusText => Driver is null ? Txt.PeripheralNotSupported : Driver.Tested ? Driver.Family : Txt.PeripheralUntested;
-    public string? Note => Driver is null ? Txt.PeripheralNotSupportedNote
+    public string? Note => Driver is null ? Device.Collections.Any(KosToolbox.Core.Peripherals.Asus.AuraLink.IsAura) ? Txt.PeripheralAuraNotRead : Txt.PeripheralNotSupportedNote
         : _state?.Battery?.Asleep == true ? Txt.PeripheralAsleepNote
         : IsBatteryOnly ? Txt.PeripheralBatteryOnlyNote
         : Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver { HasLightBar: true } ? Txt.PeripheralLightBarNote
+        : Driver is KosToolbox.Core.Peripherals.Asus.AuraDriver a ? Txt.PeripheralAuraNote(a.IsMainboard)
         : IsUntested ? Txt.PeripheralUntestedNote : null;
     /// <summary>A vendor app for this brand is running (it may overwrite what the toolbox writes).</summary>
     public string? VendorNote { get; private set; }
