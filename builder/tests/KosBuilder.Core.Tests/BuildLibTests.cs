@@ -257,7 +257,7 @@ public class BuildLibTests : IDisposable
                 # an Entra ID user (S-1-12-1-...) is an account too
                 $entra = New-Object Security.AccessControl.DirectorySecurity
                 $entra.SetSecurityDescriptorSddlForm('O:S-1-12-1-1-2-3-4G:S-1-12-1-1-2-3-4D:(A;;FA;;;S-1-12-1-1-2-3-4)(A;;FA;;;BA)')
-                "[entra] $((Get-OwnerProblems $entra) -join '; ')"
+                "[entra] $((Get-OwnerProblems $entra -Group) -join '; ')"
                 # not a KOS image
                 New-Item -ItemType Directory '{{_root}}\images\empty\Windows' | Out-Null
                 Find-ImageOwners -Root '{{_root}}\images\empty' | ForEach-Object { "[empty] $_" }
@@ -268,7 +268,9 @@ public class BuildLibTests : IDisposable
                          @"registry SOFTWARE\Microsoft", @"registry SOFTWARE\Microsoft\Made\ByTheBuild" })
             {
                 Assert.Contains($"[account] {place}: owner ME", o);
-                Assert.Contains($"[account] {place}: group ME", o);
+                // the group only in what is KOS's alone: Microsoft's own files carry the group of the machine that made them
+                var kos = place.StartsWith(@"\ProgramData\TheKOS") || place.StartsWith(@"\Program Files\KOS") || place.StartsWith(@"registry SOFTWARE\TheKOS");
+                if (kos) Assert.Contains($"[account] {place}: group ME", o); else Assert.DoesNotContain($"[account] {place}: group", o);
             }
             Assert.DoesNotContain("NotInThisImage", o);
             Assert.Contains("[account] build: refused, The image names an account of a build PC in", o);

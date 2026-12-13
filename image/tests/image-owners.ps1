@@ -10,21 +10,24 @@
 # returns one line per finding (nothing = clean). Looked at:
 #   ProgramData\TheKOS and Program Files\KOS, everything in them: the owner must be SYSTEM or Administrators, no account as group or in
 #     the permissions (a missing folder is a finding: it is not a KOS image);
-#   the files directly in Windows\ and every path -Src has, where the image has it: no account as owner, group or in the permissions
+#   the files directly in Windows\ and every path -Src has, where the image has it: no account as owner or in the permissions
 #     (Windows' own folders, owned by TrustedInstaller, pass);
 #   a link (junction, symbolic link) at any of those paths is a finding and is not read: its permissions would be its target's;
-#   the SOFTWARE hive: the TheKOS and Policies keys with their subkeys, and every key -RegistryJson writes there with the keys above it.
+#   the SOFTWARE hive: the TheKOS key with its subkeys (owner, group, permissions), and the Policies key with its subkeys and every key
+#     -RegistryJson writes there with the keys above it (owner, permissions).
+# The group is looked at only in what is KOS's alone (the two folders, the TheKOS key): Microsoft's own files carry the group of the
+# machine that made them (Windows\Professional.xml of the 26H2 base has an S-1-5-21-...-513 that is no build PC of KOS).
 # Not looked at: the rest of the image and of the hive, and the other hives (SYSTEM, the default profile): the build's owner is one
 # setting of one process, so these places stand for the rest. A registry key an administrator can't open is passed over (Windows' own,
 # in an offline hive), except under TheKOS, where it is a finding.
 
-function Get-OwnerProblems($Security, [string[]]$Owners) {
+function Get-OwnerProblems($Security, [string[]]$Owners, [switch]$Group) {
     $sid = [Security.Principal.SecurityIdentifier]
     $account = '^S-1-(5-21|12-1)-'
     $owner = $Security.GetOwner($sid).Value
     if ($owner -match $account -or ($Owners -and $owner -notin $Owners)) { "owner $owner" }
-    $group = $Security.GetGroup($sid).Value
-    if ($group -match $account) { "group $group" }
+    $primary = $Security.GetGroup($sid).Value
+    if ($Group -and $primary -match $account) { "group $primary" }
     $Security.GetAccessRules($true, $true, $sid) | ForEach-Object { $_.IdentityReference.Value } | Where-Object { $_ -match $account } | Sort-Object -Unique | ForEach-Object { "a permission for $_" }
 }
 
@@ -45,7 +48,8 @@ function Find-ImageOwners {
         if ($seen.ContainsKey($Path)) { return }
         $seen[$Path] = $true
         if (& $isLink $Path) { "$($Path.Substring($Root.Length)): a link"; return }
-        try { $problems = @(Get-OwnerProblems (Get-Acl -LiteralPath $Path) $Owners) } catch { $problems = @("not read ($($_.Exception.Message))") }
+        # with a list of owners: a path inside a KOS folder
+        try { $problems = @(Get-OwnerProblems (Get-Acl -LiteralPath $Path) $Owners -Group:([bool]$Owners)) } catch { $problems = @("not read ($($_.Exception.Message))") }
         foreach ($p in $problems) { "$($Path.Substring($Root.Length)): $p" }
     }
     foreach ($tree in 'ProgramData\TheKOS', 'Program Files\KOS') {
@@ -89,7 +93,7 @@ function Find-ImageOwners {
             $name = $Key.Name.Substring($hive)
             if ($keys.ContainsKey($name)) { $Key.Close(); return }
             $keys[$name] = $true
-            try { $problems = @(Get-OwnerProblems $Key.GetAccessControl('Owner, Group, Access')) } catch { $problems = @("not read ($($_.Exception.Message))") }
+            try { $problems = @(Get-OwnerProblems $Key.GetAccessControl('Owner, Group, Access') -Group:("$name\" -like '\TheKOS\*')) } catch { $problems = @("not read ($($_.Exception.Message))") }
             $Key.Close()
             foreach ($p in $problems) { "registry SOFTWARE${name}: $p" }
         }
