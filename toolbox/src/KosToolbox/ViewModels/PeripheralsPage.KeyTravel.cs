@@ -135,7 +135,7 @@ public sealed partial class PeripheralRowViewModel
         try
         {
             var (state, vendor) = await Task.Run(() => (driver.Read(), PeripheralRegistry.RunningVendorApp(driver.Family)));
-            VendorNote = vendor is null ? null : Txt.PeripheralVendorApp(vendor);
+            VendorNote = vendor is null ? null : driver is KosToolbox.Core.Peripherals.Asus.AuraDriver ? Txt.PeripheralAuraVendorApp : Txt.PeripheralVendorApp(vendor);
             Show(state);
             Error = null;
         }
