@@ -37,6 +37,7 @@ public sealed class BarTests
     [DllImport(D)] static extern uint KosBarReadSpot(long value);
     [DllImport(D)] static extern int KosBarSpotX(long spot, int lo, int hi, int width, int dpi);
     [DllImport(D)] static extern uint KosBarSpotAt(int x, int lo, int hi, int width, int dpi);
+    [DllImport(D)] static extern int KosBarArrangeClassic(int lo, int hi, int[] blocked, int blockedCount, int[] parts, int count, int gap, int between, int[] output, int[] buttons);
     [DllImport(D)] static extern void KosBarArrange(int lo, int hi, int[] blocked, int blockedCount, int[] parts, int count, int gap, int between, int[] output);
     [DllImport(D)] static extern void KosBarPlaceOrder(uint[] spots, int count, int held, int[] output);
     [DllImport(D)] static extern void KosBarPackEnd(int end, int left, int[] widths, int count, int between, int[] output);
@@ -467,6 +468,50 @@ public sealed class BarTests
         Assert.Equal(500u, KosBarClassicTurn(450, 100, 0, 1000, 1, 1));
         Assert.Equal(850u, KosBarClassicTurn(100, 100, 0, 1000, 0, 0));
         Assert.Equal(new[] { 0, 2, 1 }, ClassicOrder(0, 990)); // dragged past the end: still the first there
+    }
+
+    // ---- the classic taskbar (the user on main 4ef208b: on ExplorerPatcher's taskbar a part only went to the two ends) ----
+    /// <summary>The parts' left edges in the order given ("-" = not shown), then the stretch the buttons get.</summary>
+    static string ArrangedClassic(int[][] blocked, params (int X, int Width, bool Left)[] parts)
+    {
+        // the user's taskbar: the buttons' run 48..1700, a gap of 6 inside each end, 2 between two parts
+        int[] placed = new int[parts.Length], buttons = new int[2];
+        Assert.Equal(1, KosBarArrangeClassic(54, 1694, blocked.SelectMany(b => b).ToArray(), blocked.Length, parts.SelectMany(p => new[] { p.X, p.Width, p.Left ? 1 : 0 }).ToArray(), parts.Length, 6, 2, placed, buttons));
+        return $"{string.Join(' ', placed.Select(x => x == NoRoom ? "-" : $"{x}"))} | {buttons[0]}..{buttons[1]}";
+    }
+
+    [Fact]
+    public void OnAClassicTaskbarAPartStaysAnywhereAndTheButtonsGetTheWidestStretchLeft()
+    {
+        // As it was on the user's PC (now playing at the left end, three parts at the right one, their spots as kept there):
+        // nothing moves, and the buttons keep what they had (400..1522).
+        int music = KosBarSpotX(OnTheLeft, 54, 1694, 340, 96), cpu = KosBarSpotX(0x378, 54, 1694, 55, 96), ram = KosBarSpotX(0x198, 54, 1694, 58, 96), last = KosBarSpotX(0, 54, 1694, 49, 96);
+        Assert.Equal("1645 54 1585 1528 | 400..1522", ArrangedClassic([], (last, 49, false), (music, 340, true), (ram, 58, false), (cpu, 55, false)));
+        // now playing dropped in the middle stays there; the buttons are one window, so they end at it: the wider side is theirs
+        Assert.Equal("600 1645 1585 1528 | 946..1522", ArrangedClassic([], (600, 340, true), (last, 49, false), (ram, 58, false), (cpu, 55, false)));
+        Assert.Equal("700 1645 1585 1528 | 48..694", ArrangedClassic([], (700, 340, true), (last, 49, false), (ram, 58, false), (cpu, 55, false)));
+        Assert.Equal("615 1645 1585 1528 | 48..609", ArrangedClassic([], (615, 340, true), (last, 49, false), (ram, 58, false), (cpu, 55, false))); // as wide on both sides: the left one, after the Start button
+        // no part: all of the run; a part at each end: what is between them
+        Assert.Equal(" | 48..1700", ArrangedClassic([]));
+        Assert.Equal("54 1594 | 160..1588", ArrangedClassic([], (54, 100, true), (1594, 100, false)));
+        // another program's window on the taskbar: the buttons aren't under it either, and a part is pushed off it as on Windows 11's
+        Assert.Equal(" | 906..1700", ArrangedClassic([Box(800, 0, 900, 40)]));
+        Assert.Equal("906 | 48..794", ArrangedClassic([Box(800, 0, 900, 40)], (850, 100, false))); // 1012..1700 is narrower now
+    }
+
+    [Fact]
+    public void OnAClassicTaskbarThePartsTakeHalfOfTheButtonsRunAtMost()
+    {
+        // the run is 1640 wide: 820 for the parts, the 2 between them counted
+        Assert.Equal("54 - 1394 | 560..1388", ArrangedClassic([], (54, 500, true), (700, 400, true), (1394, 300, false))); // 500 + 400 is over; 500 + 300 is not
+        Assert.Equal("54 | 880..1700", ArrangedClassic([], (54, 820, true)));
+        Assert.Equal("- | 48..1700", ArrangedClassic([], (54, 821, true))); // a part not shown takes nothing from the buttons
+        Assert.Equal("54 1285 | 469..1279", ArrangedClassic([], (54, 409, true), (1285, 409, false))); // 409 + 2 + 409
+        Assert.Equal("54 - | 469..1700", ArrangedClassic([], (54, 409, true), (1284, 410, false)));
+        // a count that is no count
+        Assert.Equal(0, KosBarArrangeClassic(54, 1694, [], 0, [], -1, 6, 2, [], new int[2]));
+        Assert.Equal(0, KosBarArrangeClassic(54, 1694, [], 0, new int[195], 65, 6, 2, new int[65], new int[2]));
+        Assert.Equal(0, KosBarArrangeClassic(54, 1694, [], -1, [], 0, 6, 2, [], new int[2]));
     }
 
     [Fact]

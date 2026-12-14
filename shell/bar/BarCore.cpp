@@ -213,6 +213,30 @@ namespace KosBar
         return placed;
     }
 
+    std::vector<int> ArrangeClassic(int lo, int hi, const std::vector<Box>& blocked, std::vector<Want> parts, int gap, int between, Box& buttons)
+    {
+        int used = 0;
+        for (auto& p : parts)
+            if (used + p.Width > (hi - lo) / 2) p.Width = 0; // Arrange shows no part without a width
+            else used += p.Width + between;
+        const auto placed = Arrange(lo, hi, blocked, parts, gap, between);
+        std::vector<std::pair<int, int>> taken; // where the buttons can't be
+        for (const auto& b : blocked) taken.push_back({ b.Left - gap, b.Right + gap });
+        for (size_t i = 0; i < parts.size(); i++)
+            if (placed[i] != NoRoom) taken.push_back({ placed[i] - gap, placed[i] + parts[i].Width + gap });
+        taken.push_back({ hi + gap, hi + gap }); // the run's end closes the last stretch
+        std::sort(taken.begin(), taken.end());
+        buttons = { lo - gap, 0, lo - gap, 0 };
+        int from = lo - gap;
+        for (const auto& [left, right] : taken)
+        {
+            const int end = std::min(left, hi + gap);
+            if (end - from > buttons.Width()) { buttons.Left = from; buttons.Right = end; }
+            from = std::max(from, right);
+        }
+        return placed;
+    }
+
     std::vector<int> PlaceOrder(const std::vector<Spot>& spots, int held)
     {
         std::vector<int> order;
@@ -413,6 +437,22 @@ extern "C" __declspec(dllexport) void KosBarArrange(int lo, int hi, const int* b
     for (int i = 0; i < count; i++) wants.push_back({ parts[i * 3], parts[i * 3 + 1], parts[i * 3 + 2] ? KosBar::Side::Left : KosBar::Side::Right });
     const auto placed = KosBar::Arrange(lo, hi, boxes, wants, gap, between);
     for (int i = 0; i < count; i++) out[i] = placed[i];
+}
+
+/// As KosBarArrange; buttons: the stretch the apps' buttons get (left, right). False for a count that is no count.
+extern "C" __declspec(dllexport) int KosBarArrangeClassic(int lo, int hi, const int* blocked, int blockedCount, const int* parts, int count, int gap, int between, int* out, int* buttons)
+{
+    if (blockedCount < 0 || blockedCount > 64 || count < 0 || count > 64) return 0;
+    std::vector<KosBar::Box> boxes;
+    for (int i = 0; i < blockedCount; i++) boxes.push_back({ blocked[i * 4], blocked[i * 4 + 1], blocked[i * 4 + 2], blocked[i * 4 + 3] });
+    std::vector<KosBar::Want> wants;
+    for (int i = 0; i < count; i++) wants.push_back({ parts[i * 3], parts[i * 3 + 1], parts[i * 3 + 2] ? KosBar::Side::Left : KosBar::Side::Right });
+    KosBar::Box stretch;
+    const auto placed = KosBar::ArrangeClassic(lo, hi, boxes, wants, gap, between, stretch);
+    for (int i = 0; i < count; i++) out[i] = placed[i];
+    buttons[0] = stretch.Left;
+    buttons[1] = stretch.Right;
+    return 1;
 }
 
 /// spots: count packed spots in Layout's order. out: the indices in the order they are placed.
