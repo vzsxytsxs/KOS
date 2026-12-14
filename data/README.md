@@ -27,7 +27,7 @@ The build of `KosToolbox.Core` runs the check and **fails** with the command abo
 | Part | State |
 |---|---|
 | every tweak of the main list (Windows and Power pages, 129 entries incl. the High-risk ones) | in `tweaks/*.json`, one file per category: `plain-*` (no script, delegate or High risk, by tab), `with-scripts`, `with-delegates`, `high-risk`, `high-risk-critical` (Windows Update, Defender, Firewall) |
-| Services page (7 start-type choices) | `tweaks/services.json` |
+| Services page (9 start-type choices) | `tweaks/services.json` |
 | `tweaks/order.json` | the order the UI shows the main list in |
 | the NVIDIA and AMD Radeon entries | stay C# (`KosCatalog.Nvidia.cs`, `KosCatalog.Amd.cs`): they are built from the GPUs found on the PC |
 | the 22 actions (buttons) | stay C# (`KosCatalog.cs`, Nvidia, Amd): each is a function |

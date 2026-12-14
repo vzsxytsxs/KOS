@@ -227,6 +227,7 @@ The Services page opens on *Options*: Windows services and drivers that KOS leav
 | Credential Manager (`VaultSvc`) | Manual / Disabled | Manual | Manual |
 | Protected Environment Authentication (`PEAUTH`) | Automatic / Manual / Disabled | Automatic | Automatic |
 | Device Setup Manager (`DsmSvc`) | Automatic / Manual / Disabled | Manual | Manual |
+| Display Policy Service (`DispBrokerDesktopSvc`) | Automatic / Disabled | Automatic | Automatic |
 | ACPI wake alarm (`acpitime`) | Manual / Disabled | Disabled | Manual |
 | ACPI processor aggregator (`acpipagr`) | Manual / Disabled | Disabled | Manual |
 | ACPI power meter (`acpipmi`) | Manual / Disabled | Disabled | Manual |
@@ -242,7 +243,7 @@ Same format as the script (SchemaVersion 1) and in the same folder: `%ProgramDat
 | Full export (`reg export`) | `.full.reg` generated in C# (RegEnumValue, exact types); keys without read permission are listed as a comment. |
 | Compare / Show-State | snapshot × current state list with filter, check/uncheck (only visible, restorable rows) and a Services/Differ/Checked count. |
 | Export-Csv | *Export CSV* (UTF-8 with BOM, quotes around every field; name `Diff.<snapshot>.vs.Current.csv`). |
-| Restore | only the checked services. Saves `PreRestore.<date>` first, restores Start, DelayedAutoStart and StartOverride, continues if a service fails, rereads the Registry service by service and shows the summary in a notification (those that failed, with the reason, in an error notification). Never says it restored everything if something failed. Removed services are not recreated. |
+| Restore | only the checked services. Saves `PreRestore.<date>` first, restores Start, DelayedAutoStart and StartOverride, continues if a service fails, rereads the Registry service by service and shows the summary in a notification (those that failed, with the reason, in an error notification). Never says it restored everything if something failed. Removed services are not recreated. A snapshot that has the Display Policy Service (`DispBrokerDesktopSvc`, disabled by older KOS images) Disabled leaves it as it is and lists it as skipped: without it Windows doesn't save the display configuration. |
 | Organize | *Move to Backups* for old files left in the script's folder (never overwrites). |
 
 On the screen: *Open folder* and *Create snapshot* at the top right of the Snapshots tab, the saved snapshots in a card on the left, what differs from the current state in a card on the right. The checked services wait on the window's bar (*N services checked*, *Discard* unchecks every one, *Restore checked*), which shows only on this tab. One line at the foot says what a snapshot is (whole in its tooltip): it stores only the startup type of services; it is not a system image or a restore point (it does not save files, drivers, apps or other settings).

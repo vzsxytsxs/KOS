@@ -12,7 +12,8 @@ internal static partial class Nvapi
     // NV_DISPLAYCONFIG_PATH_INFO_V2 (48 bytes on x64), _PATH_TARGET_INFO_V2 (24), _SOURCE_MODE_INFO_V1 (32), _PATH_ADVANCED_TARGET_INFO_V1 (128).
     const int PathSize = 48, PathVersion = 2, TargetSize = 24, SourceSize = 32, DetailsSize = 128, DetailsVersion = 1;
     const int ScalingAt = 8; // NV_DISPLAYCONFIG_PATH_ADVANCED_TARGET_INFO: version, rotation, scaling
-    const uint SaveToPersistence = 1;
+    // NV_DISPLAYCONFIG_FLAGS in nvapi.h: 1 is VALIDATE_ONLY, 2 SAVE_TO_PERSISTENCE (with 1 the driver never keeps full screen vs aspect ratio).
+    internal const uint SaveToPersistence = 2;
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int GetConfigFn(ref uint count, IntPtr paths);
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate int SetConfigFn(uint count, IntPtr paths, uint flags);

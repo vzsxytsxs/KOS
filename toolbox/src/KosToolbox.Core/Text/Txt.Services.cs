@@ -19,6 +19,8 @@ public static partial class Txt
     public static string InvalidServiceName(string name) => L($"Invalid service name: {name}", $"Nome de serviço inválido: {name}");
     public static string ServiceNotInSnapshot(string name) => L($"The service {name} isn't in the snapshot.", $"O serviço {name} não está no snapshot.");
     public static string ServiceDeleted(string name) => L($"The service {name} no longer exists; deleted services are never recreated.", $"O serviço {name} não existe mais; serviços excluídos nunca são recriados.");
+    public static string RestoreSkippedDisplayPolicy => L("Skipped: the snapshot has it Disabled, and without it Windows doesn't save the display configuration (full-screen scaling goes back to aspect ratio).",
+        "Pulado: o snapshot o tem Desativado, e sem ele o Windows não salva a configuração de tela (a escala tela cheia volta para proporção).");
     public static string RestoreMismatch(string actual, string expected) => L($"Now {actual}, expected {expected}.", $"Agora {actual}, esperado {expected}.");
     public static string ServiceMissingState => L("Missing (deleted)", "Ausente (excluído)");
 }
