@@ -104,7 +104,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         _rows = QuickPanelModel.Rows(data, _items);
         var before = Shape(_layout);
         Relayout();
-        _selected = was is null ? -1 : _rows.FindIndex(r => r.Item == was.Item && r.Id == was.Id && r.Label == was.Label);
+        _selected = was is null ? -1 : QuickPanelModel.Find(_rows, was);
         if (_selected < 0 || !_rows[_selected].Interactive) _selected = QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home);
         if (_hover >= _rows.Count) _hover = -1;
         Render(all: Shape(_layout) != before); // the same places: only the cards are drawn again

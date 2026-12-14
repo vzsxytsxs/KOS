@@ -14,7 +14,7 @@ public static partial class Txt
     public static string PanelOutput => L("Output", "Saída");
     public static string PanelSaveClip => L("Save clip", "Salvar clipe");
     public static string PanelScreenshot => L("Screenshot", "Captura de tela");
-    public static string PanelGpuProfile => L("GPU profile", "Perfil da GPU");
+    public static string PanelGpuProfile => L("GPU profile", "Perfil GPU");
     public static string PanelOn => L("On", "Ligado");
     public static string PanelOff => L("Off", "Desligado");
     public static string PanelNone => "—";

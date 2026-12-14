@@ -24,6 +24,24 @@ public sealed class QuickPanelTests
     static (int X, int Y) Mid(PanelBox b) => (b.X + b.W / 2, b.Y + b.H / 2);
 
     [Fact]
+    public void TheSelectionFindsItsRowInFreshData()
+    {
+        var rows = All(Data);
+        // another output chosen: the output row has the new device's id and is still the selected row (it was lost and the selection
+        // went to the top in real use, so Left could not choose the first output again)
+        var output = rows[R(rows, "output")];
+        var after = All(Data with { Outputs = [new("o1", "Speakers", true), new("o2", "Headset", false)] });
+        Assert.Equal(R(after, "output"), QuickPanelModel.Find(after, output));
+        // a program's row is found by its own id when two share a name; a row that is gone is -1
+        var app = rows[R(rows, "apps", "a3")];
+        var renamed = All(Data with { Apps = [.. Data.Apps.Select(a => a with { Name = "Same" })] });
+        Assert.Equal(-1, QuickPanelModel.Find(renamed, app));
+        var same = All(Data with { Apps = [new("a9", "App 3", 50, false), .. Data.Apps] });
+        Assert.Equal(R(same, "apps", "a3"), QuickPanelModel.Find(same, app));
+        Assert.Equal(-1, QuickPanelModel.Find(All(Data with { Deck = [] }), rows[R(rows, "deck", "d2")]));
+    }
+
+    [Fact]
     public void TheRowsFollowTheChosenPartsInTheirOrderWithAtMost5ProgramsAnd6Buttons()
     {
         var rows = All(Data);
@@ -79,6 +97,11 @@ public sealed class QuickPanelTests
         Assert.Equal((inner, inner), (Cell(lf, few, "gamemode").Box.W, Cell(lf, few, "screenshot").Box.W));
         var tiles = QuickPanelModel.Rows(Data, ["clip", "screenshot", "deck"]);
         Assert.Equal((inner - QuickPanelModel.TileGap) / 2, Cell(Layout(tiles), tiles, "screenshot").Box.W); // an even run: halves
+        // Save clip saying why it can't be used takes the whole line (its reason is read, not cut), and so does Screenshot after it
+        var waiting = QuickPanelModel.Rows(Data with { Recording = false, ReplayState = "On: waits for gamemode" }, ["clip", "screenshot"]);
+        var lw = Layout(waiting);
+        Assert.Equal((inner, inner), (Cell(lw, waiting, "clip").Box.W, Cell(lw, waiting, "screenshot").Box.W));
+        Assert.Equal((0, 1), (Cell(lw, waiting, "clip").Line, Cell(lw, waiting, "screenshot").Line));
         var one = QuickPanelModel.Rows(Data with { Deck = [new("d1", "Button 1")] }, ["deck"]);
         Assert.Equal((inner - 2 * QuickPanelModel.TileGap) / 3, Layout(one).Cells.Single().Box.W); // a Stream Deck button stays a third
     }

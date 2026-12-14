@@ -271,7 +271,9 @@ public static class QuickPanelModel
         var groups = new List<PanelGroup>();
         var cells = new List<PanelCell>();
         int y = BlockPad + TitleHeight, line = 0, inner = BlockWidth - 2 * BlockPad;
-        string Kind(int i) => rows[i].Item == "deck" ? "deck" : rows[i].Steps ? "line" : rows[i].Kind == PanelRowKind.Toggle ? "toggle" : "button";
+        // a button that says why it can't be used (Save clip with the replay off) has a run of its own, so the whole line: that reason is
+        // longer than half a line holds ("Ligado: espera o Gamemode" was cut in real use)
+        string Kind(int i) => rows[i].Item == "deck" ? "deck" : rows[i].Steps ? "line" : rows[i].Kind == PanelRowKind.Toggle ? "toggle" : rows[i].Value.Length > 0 ? "state" : "button";
         for (var i = 0; i < mine.Count;)
         {
             var kind = Kind(mine[i]);
@@ -338,6 +340,14 @@ public static class QuickPanelModel
             if (x >= next.X && x < next.Right) return (cell.Row, PanelPart.Next, -1);
         }
         return (cell.Row, PanelPart.Row, -1);
+    }
+
+    /// <summary>Where a row is in fresh rows, or -1 when it is gone: the same part, id and name, else the same part and name (the output's
+    /// id is the device playing, which choosing another one replaces).</summary>
+    public static int Find(List<PanelRow> rows, PanelRow was)
+    {
+        var i = rows.FindIndex(r => r.Item == was.Item && r.Id == was.Id && r.Label == was.Label);
+        return i >= 0 ? i : rows.FindIndex(r => r.Item == was.Item && r.Label == was.Label);
     }
 
     /// <summary>
