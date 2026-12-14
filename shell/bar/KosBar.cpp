@@ -658,9 +658,9 @@ namespace
                     if (!media.Cover.empty()) pieces.push_back({ Zone::Title, 0, NowPlaying, L"", nullptr, 22, Ink(), true, false, 0, 0 });
                     const auto title = TitleLine(media.Title, media.Artist);
                     pieces.push_back({ Zone::Title, 0, NowPlaying, title, text.get(), std::min<float>(TitleMaxDip, TextWidth(text.get(), title)), Ink(), false, false, 0, 0 });
-                    pieces.push_back({ Zone::Previous, 0, NowPlaying, L"", icons.get(), 22, Ink(media.CanPrevious ? 1.0f : 0.35f), false, true, ButtonsGap, 0 });
-                    pieces.push_back({ Zone::Toggle, 0, NowPlaying, media.Playing ? L"" : L"", icons.get(), 22, Ink(media.CanToggle ? 1.0f : 0.35f), false, true, 0, 0 });
-                    pieces.push_back({ Zone::Next, 0, NowPlaying, L"", icons.get(), 22, Ink(media.CanNext ? 1.0f : 0.35f), false, true, 0, 0 });
+                    pieces.push_back({ Zone::Previous, 0, NowPlaying, L"\uE892", icons.get(), 22, Ink(media.CanPrevious ? 1.0f : 0.35f), false, true, ButtonsGap, 0 });
+                    pieces.push_back({ Zone::Toggle, 0, NowPlaying, media.Playing ? L"\uE769" : L"\uE768", icons.get(), 22, Ink(media.CanToggle ? 1.0f : 0.35f), false, true, 0, 0 });
+                    pieces.push_back({ Zone::Next, 0, NowPlaying, L"\uE893", icons.get(), 22, Ink(media.CanNext ? 1.0f : 0.35f), false, true, 0, 0 });
                 }
                 break;
             case Cpu: reading(Cpu, value(L"CPU", g_cpu, L"%")); break;
@@ -668,7 +668,7 @@ namespace
             case Gpu: reading(Gpu, value(L"GPU", g_engine.GpuLoad, L"%")); break;
             case Temperatures:
             {
-                const auto cpu = value(L"CPU", g_engine.CpuTemp, L"°"), gpu = value(L"GPU", g_engine.GpuTemp, L"°");
+                const auto cpu = value(L"CPU", g_engine.CpuTemp, L"\u00B0"), gpu = value(L"GPU", g_engine.GpuTemp, L"\u00B0");
                 reading(Temperatures, cpu + (cpu.empty() || gpu.empty() ? L"" : L"  ") + gpu);
                 break;
             }
@@ -678,7 +678,7 @@ namespace
                     // Red is the only colour: at or under the device's warning level. Asleep = dimmed. Charging = a bolt after the level.
                     const auto color = b.Low && !b.Charging ? D2D1::ColorF(0.93f, 0.26f, 0.26f, 1) : Ink(b.Asleep ? 0.4f : 1.0f);
                     pieces.push_back({ Zone::Battery, b.Id, Batteries, GlyphFor(b.Kind), icons.get(), 18, color, false, true, pieces.size() > first ? 4.0f : 0.0f, DeviceInk });
-                    const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"⚡" : L"");
+                    const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"\u26A1" : L"");
                     pieces.push_back({ Zone::Battery, b.Id, Batteries, level, label.get(), TextWidth(label.get(), level), color, false, false, 0, 0 });
                 }
                 break;
