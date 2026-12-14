@@ -11,6 +11,9 @@
 #include <d2d1.h>
 #include <dwrite.h>
 #include <shellapi.h>
+#include <shobjidl.h>
+#include <propsys.h>
+#include <appmodel.h>
 #include <shcore.h>
 #include <wincodec.h>
 #include <algorithm>
@@ -800,7 +803,21 @@ namespace
         ShellExecuteExW(&run);
     }
 
-    /// The program that is playing: its window comes forward, else it is opened by its app id.
+    /// The app id a window carries itself (a browser gives each of its windows one), empty when it has none.
+    std::wstring WindowAppId(HWND h)
+    {
+        static const PROPERTYKEY appId{ { 0x9F4C2855, 0x9F79, 0x4B39, { 0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3 } }, 5 }; // PKEY_AppUserModel_ID
+        std::wstring id;
+        com_ptr<IPropertyStore> store;
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        if (SUCCEEDED(SHGetPropertyStoreForWindow(h, IID_PPV_ARGS(store.put()))) && SUCCEEDED(store->GetValue(appId, &value)) && value.vt == VT_LPWSTR && value.pwszVal)
+            id = value.pwszVal;
+        PropVariantClear(&value);
+        return id;
+    }
+
+    /// The program that is playing: its window comes forward (the first one in front when it has several), else it is opened by its app id.
     void ShowPlayer(const std::wstring& app)
     {
         if (app.empty()) return;
@@ -809,24 +826,23 @@ namespace
         EnumWindows([](HWND h, LPARAM p) -> BOOL {
             auto& [want, out] = *reinterpret_cast<std::pair<const std::wstring*, HWND*>*>(p);
             if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+            std::wstring image, packaged;
             DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
             if (const auto process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid))
             {
-                wchar_t image[MAX_PATH]; DWORD size = MAX_PATH;
-                const bool ok = QueryFullProcessImageNameW(process, 0, image, &size);
+                wchar_t text[MAX_PATH]; DWORD size = MAX_PATH;
+                if (QueryFullProcessImageNameW(process, 0, text, &size)) { image = text; image = image.substr(image.find_last_of(L'\\') + 1); }
+                wchar_t id[APPLICATION_USER_MODEL_ID_MAX_LENGTH]; UINT32 length = ARRAYSIZE(id);
+                if (GetApplicationUserModelId(process, &length, id) == ERROR_SUCCESS) packaged = id;
                 CloseHandle(process);
-                if (ok)
-                {
-                    std::wstring name(image);
-                    name = name.substr(name.find_last_of(L'\\') + 1);
-                    if (_wcsicmp(name.c_str(), want->c_str()) == 0) { *out = h; return FALSE; }
-                }
             }
-            return TRUE;
+            if (!PlayerWindow(*want, WindowAppId(h), packaged, image)) return TRUE;
+            *out = h;
+            return FALSE;
         }, reinterpret_cast<LPARAM>(&search));
         if (found)
         {
-            if (IsIconic(found)) ShowWindow(found, SW_RESTORE);
+            if (IsIconic(found)) ShowWindowAsync(found, SW_RESTORE); // never waits on a program that stopped answering
             SetForegroundWindow(found);
             return;
         }

@@ -34,6 +34,7 @@ public sealed class BarTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPackagedAppId(string? id);
     [DllImport(D)] static extern int KosBarClassicRoom(int width, int left, int right);
     [DllImport(D)] static extern int KosBarRuns(uint[] targets, int count, int[] output);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPlayerWindow(string? app, string? windowId, string? processId, string? image);
     [DllImport(D)] static extern uint KosBarLayout(long value, int allLeft);
     [DllImport(D)] static extern uint KosBarMovePart(uint packed, uint part, int left, uint before);
     [DllImport(D)] static extern int KosBarDropAt(int x, int split, int[] shown, int count, uint dragged);
@@ -341,6 +342,27 @@ public sealed class BarTests
     [InlineData("", false)]
     [InlineData(null, false)]
     public void OnlyAPackagedAppIdIsOpened(string? id, bool opened) => Assert.Equal(opened ? 1 : 0, KosBarPackagedAppId(id));
+
+    /// <summary>
+    /// A click on the title brings the playing program's window forward: the media session's app id against a window's own app id,
+    /// its process's packaged app id and its program file. A browser's id is not a file name (the click did nothing there).
+    /// </summary>
+    [Theory]
+    [InlineData("Spotify.exe", "", "", "Spotify.exe", true)]                     // a program without an app id: its file's name
+    [InlineData("spotify.EXE", "", "", "Spotify.exe", true)]
+    [InlineData("Chrome", "", "", "chrome.exe", true)]                           // a browser: its name without ".exe"
+    [InlineData("MSEdge", "MSEdge", "", "msedge.exe", true)]
+    [InlineData("Helium.PMC4JU7I635EHG3UNVE4PGETEA", "Helium.PMC4JU7I635EHG3UNVE4PGETEA", "", "chrome.exe", true)] // the window's own id, whatever the file
+    [InlineData("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify.exe", true)] // a packaged app
+    [InlineData("Chrome", "", "", "chromedriver.exe", false)]
+    [InlineData("Chrome", "Chrome.Other", "", "other.exe", false)]
+    [InlineData("308046B0AF4A39CB", "", "", "firefox.exe", false)]               // a number names no window (a known limit)
+    [InlineData("Spotify.exe", "", "", "", false)]                               // a process that can't be read
+    [InlineData("", "", "", "", false)]
+    [InlineData("", "", "", ".exe", false)]
+    [InlineData(null, null, null, null, false)]
+    public void TheTitlesClickFindsThePlayingProgramsWindow(string? app, string? windowId, string? processId, string? image, bool its) =>
+        Assert.Equal(its ? 1 : 0, KosBarPlayerWindow(app, windowId, processId, image));
 
     /// <summary>The mouse sees one rectangle over a device's icon and its level, and over the cover and the title (the user saw two); each music button and each device stays its own.</summary>
     [Fact]

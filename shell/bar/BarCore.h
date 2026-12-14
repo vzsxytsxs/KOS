@@ -157,6 +157,12 @@ namespace KosBar
     /// "Title — Artist", or the one that exists; empty when both are.
     std::wstring TitleLine(const std::wstring& title, const std::wstring& artist);
 
+    /// Whether a window is the media app's (a click on the title brings it forward). app: the id the media session gives, which is
+    /// what the program calls itself: "Spotify.exe", "Chrome", "MSEdge", a browser's "Name.Profile", a packaged "Family!App".
+    /// It is the window's when it equals the window's own app id, its process's packaged app id, or its program file's name with or
+    /// without ".exe" (letters' case doesn't count). An id that is none of these (Firefox's is a number) finds no window.
+    bool PlayerWindow(const std::wstring& app, const std::wstring& windowId, const std::wstring& processId, const std::wstring& image);
+
     /// A media app's id KosBar may open through shell:AppsFolder: a packaged app's "PackageFamilyName!AppId" and nothing else (letters,
     /// digits, '.', '-', '_' and one '!'; no path, no "..", at most 256 characters). Any app can name itself in a media session.
     bool PackagedAppId(const std::wstring& id);

@@ -1,6 +1,7 @@
 #include "BarCore.h"
 #include <algorithm>
 #include <cstring>
+#include <cwctype>
 
 namespace KosBar
 {
@@ -166,6 +167,15 @@ namespace KosBar
         return runs;
     }
 
+    bool PlayerWindow(const std::wstring& app, const std::wstring& windowId, const std::wstring& processId, const std::wstring& image)
+    {
+        const auto same = [](const std::wstring& a, const std::wstring& b) {
+            return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](wchar_t x, wchar_t y) { return towlower(x) == towlower(y); });
+        };
+        if (app.empty()) return false;
+        return same(app, windowId) || same(app, processId) || same(app, image) || same(app + L".exe", image);
+    }
+
     bool PackagedAppId(const std::wstring& id)
     {
         if (id.empty() || id.size() > 256 || id.find(L"..") != std::wstring::npos) return false;
@@ -271,6 +281,11 @@ extern "C" __declspec(dllexport) int KosBarRuns(const unsigned* targets, int cou
     const auto runs = KosBar::Runs(pieces);
     for (size_t i = 0; i < runs.size(); i++) { out[i * 2] = runs[i].First; out[i * 2 + 1] = runs[i].Last; }
     return static_cast<int>(runs.size());
+}
+
+extern "C" __declspec(dllexport) int KosBarPlayerWindow(const wchar_t* app, const wchar_t* windowId, const wchar_t* processId, const wchar_t* image)
+{
+    return KosBar::PlayerWindow(app ? app : L"", windowId ? windowId : L"", processId ? processId : L"", image ? image : L"") ? 1 : 0;
 }
 
 extern "C" __declspec(dllexport) int KosBarPackagedAppId(const wchar_t* id) { return KosBar::PackagedAppId(id ? id : L"") ? 1 : 0; }
