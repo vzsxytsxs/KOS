@@ -108,13 +108,19 @@ internal sealed class BarHost : IDisposable
             case BarRestarts.Next.GiveUp: return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
         }
         var startup = new UserLaunch.StartupInfoEx();
-        // At Explorer's own level, not a lowered one: with UAC off Explorer is an administrator's, and a KosBar under it gets no window on the taskbar.
-        var (process, thread, pid) = UserLaunch.CreateAsShell(exe, $"\"{exe}\"", 0, Path.GetDirectoryName(exe), ref startup);
+        var (process, thread, pid) = StartBar(exe, ref startup);
         BarChannel.CloseHandle(thread);
         (_process, _pid, _handed) = (process, pid, false);
         Log.Info($"KOS Bar: KosBar.exe started (pid {pid}).");
         return true;
     }
+
+    /// <summary>
+    /// KosBar.exe as the engine starts it: at Explorer's own level, not a lowered one (with UAC off Explorer is an administrator's, and a
+    /// KosBar under it gets no window on the taskbar).
+    /// </summary>
+    internal static (IntPtr Process, IntPtr Thread, int Pid) StartBar(string exe, ref UserLaunch.StartupInfoEx startup) =>
+        UserLaunch.CreateAsShell(exe, $"\"{exe}\"", 0, Path.GetDirectoryName(exe), ref startup);
 
     bool GiveUp(string why)
     {

@@ -48,15 +48,15 @@ public sealed class UserLaunchTests
     [Fact]
     public void KOS_Bar_is_started_at_Explorer_s_own_level_whatever_it_is()
     {
-        var si = new UserLaunch.StartupInfoEx { Flags = 0x1, ShowWindow = 0 }; // STARTF_USESHOWWINDOW, SW_HIDE
-        const string cmd = @"C:\Windows\System32\cmd.exe", line = "cmd.exe /d /c ping -n 3 127.0.0.1 >nul";
+        var si = new UserLaunch.StartupInfoEx { Flags = 0x1, ShowWindow = 0 }; // STARTF_USESHOWWINDOW, SW_HIDE: cmd, in KosBar's place, waits with no window
+        const string cmd = @"C:\Windows\System32\cmd.exe";
         if (UserLaunch.ShellSession() is null)
         {
-            Assert.Throws<InvalidOperationException>(() => UserLaunch.CreateAsShell(cmd, line, 0x08000000, null, ref si));
+            Assert.Throws<InvalidOperationException>(() => BarHost.StartBar(cmd, ref si));
             return;
         }
         GetWindowThreadProcessId(GetShellWindow(), out var explorer);
-        var (process, thread, pid) = UserLaunch.CreateAsShell(cmd, line, 0x08000000, null, ref si); // CREATE_NO_WINDOW
+        var (process, thread, pid) = BarHost.StartBar(cmd, ref si); // the engine's own start of KosBar.exe
         try
         {
             Assert.NotNull(UserLaunch.TokenOf(explorer));
@@ -65,7 +65,7 @@ public sealed class UserLaunchTests
         }
         finally
         {
-            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or AggregateException) { }
+            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or AggregateException) { } // already ended
             CloseHandle(process);
             CloseHandle(thread);
         }
