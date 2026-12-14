@@ -28,6 +28,8 @@ public interface IPhoneService
     IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory();
     /// <summary>Why the terminal can't open on this PC (an error code), or null.</summary>
     string? TerminalAccountProblem();
+    /// <summary>UAC is off: the terminal still opens, as a full administrator's account (the warning next to its switch).</summary>
+    bool UacOff();
     /// <summary>Power from the phone: its own switch.</summary>
     void SetPower(bool on);
     void SetShot(bool on);
@@ -54,6 +56,7 @@ sealed class RealPhoneService : IPhoneService
     public void AllowTerminal(string id, bool allow) => PhoneControl.AllowTerminal(id, allow);
     public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => PhoneTerminal.History();
     public string? TerminalAccountProblem() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
+    public bool UacOff() => !PhoneTerminal.ReadAccount().UacOn;
     public void SetPower(bool on) => PhoneControl.SetPower(on);
     public void SetShot(bool on) => PhoneControl.SetShot(on);
     public void SetClip(bool on) => PhoneControl.SetClip(on);

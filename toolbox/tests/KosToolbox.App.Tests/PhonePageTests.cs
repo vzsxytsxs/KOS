@@ -47,6 +47,8 @@ public sealed class PhonePageTests : IDisposable
         public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
         public string? Account;
         public string? TerminalAccountProblem() => Account;
+        public bool Uac = true;
+        public bool UacOff() => !Uac;
         public void SetPower(bool on) { Change("power " + on); State.PowerEnabled = on; }
         public void SetShot(bool on) { Change("shot " + on); State.ShotEnabled = on; }
         public void SetClip(bool on) { Change("clip " + on); State.ClipEnabled = on; }
@@ -97,8 +99,8 @@ public sealed class PhonePageTests : IDisposable
         svc.State.TerminalPin = pin;
         Assert.Equal(Txt.On, page.TerminalState);
         Assert.Equal(["terminal True", "pin", "allow dev1 True"], svc.Calls);
-        svc.Account = "term-uac-off"; // this account can't have a terminal without administrator rights
-        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+        svc.Account = "term-uac-off"; // Explorer elevated with UAC on: this account can't have a terminal without administrator rights
+        Assert.Equal(Txt.TermElevatedShell, page.TerminalStatus);
         Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
     }
 
@@ -267,13 +269,20 @@ public sealed class PhonePageTests : IDisposable
     }
 
     [Fact]
-    public async Task With_UAC_off_the_terminal_card_says_it_can_t_open()
+    public async Task With_UAC_off_the_terminal_card_opens_and_warns_that_it_is_administrator_access()
     {
-        var svc = new FakeService { Account = "term-uac-off" };
+        var svc = new FakeService { Uac = false }; // the engine's check lets UAC off through (Account null)
         svc.State.TerminalEnabled = true;
+        svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30), Terminal = true });
+        PhoneTerminal.SetPin(svc.State, "482916");
         var page = new PhonePageViewModel(svc, () => Now);
         await page.RefreshAsync();
-        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+        Assert.Equal("On for 1 phone.", page.TerminalStatus);
+        Assert.Equal(Txt.On, page.TerminalState);
+        Assert.Equal(Txt.TermUacOffWarning, page.TerminalUacWarning);
+        Assert.Contains("administrator access", page.TerminalUacWarning);
+        svc.Uac = true;
+        Assert.Null(page.TerminalUacWarning); // UAC on: no warning line
     }
 
     [Theory]

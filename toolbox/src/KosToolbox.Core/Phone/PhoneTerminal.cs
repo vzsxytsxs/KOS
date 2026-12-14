@@ -126,14 +126,16 @@ public static class PhoneTerminal
     public readonly record struct ShellAccount(bool UacOn, int ConsentPromptAdmin, bool Found, bool Elevated, int ElevationType);
 
     /// <summary>
-    /// Null when the terminal may open; otherwise the phone's error code. The terminal is a security boundary only for a standard account:
-    /// with UAC off (or Explorer elevated) the account is a full administrator's ("term-uac-off"); an administrator's filtered token with UAC
-    /// on still reaches the administrator half (a silent RunAs at "Never notify", auto-elevating programs at the default level), so only
-    /// "Always notify" is taken ("term-admin-account"). No user signed in: "term-failed".
+    /// Null when the terminal may open; otherwise the phone's error code. The terminal is a security boundary only for a standard account.
+    /// With UAC off the account is a full administrator's, so the terminal amounts to administrator access to the PC: it opens anyway (the
+    /// user's decision, 2026-12-13; the toolbox warns, <see cref="ShellAccount.UacOn"/>). With UAC on, Explorer elevated is a full
+    /// administrator's too ("term-uac-off", kept: not part of that decision); an administrator's filtered token still reaches the
+    /// administrator half (a silent RunAs at "Never notify", auto-elevating programs at the default level), so only "Always notify" is taken
+    /// ("term-admin-account"). No user signed in: "term-failed".
     /// </summary>
     public static string? AccountProblem(ShellAccount a) =>
-        !a.UacOn ? "term-uac-off"
-        : !a.Found ? "term-failed"
+        !a.Found ? "term-failed"
+        : !a.UacOn ? null
         : a.Elevated || a.ElevationType == 2 ? "term-uac-off"
         : a.ElevationType == 3 && a.ConsentPromptAdmin != 2 ? "term-admin-account"
         : null;
