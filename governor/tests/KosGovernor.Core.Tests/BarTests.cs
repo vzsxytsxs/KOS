@@ -33,6 +33,7 @@ public sealed class BarTests
     [DllImport(D)] static extern void KosBarSettings(long parts, long allMonitors, long where, long backdrop, int[] output);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPackagedAppId(string? id);
     [DllImport(D)] static extern int KosBarClassicRoom(int width, int left, int right);
+    [DllImport(D)] static extern int KosBarRuns(uint[] targets, int count, int[] output);
     [DllImport(D)] static extern uint KosBarLayout(long value, int allLeft);
     [DllImport(D)] static extern uint KosBarMovePart(uint packed, uint part, int left, uint before);
     [DllImport(D)] static extern int KosBarDropAt(int x, int split, int[] shown, int count, uint dragged);
@@ -340,6 +341,17 @@ public sealed class BarTests
     [InlineData("", false)]
     [InlineData(null, false)]
     public void OnlyAPackagedAppIdIsOpened(string? id, bool opened) => Assert.Equal(opened ? 1 : 0, KosBarPackagedAppId(id));
+
+    /// <summary>The mouse sees one rectangle over a device's icon and its level, and over the cover and the title (the user saw two); each music button and each device stays its own.</summary>
+    [Fact]
+    public void PiecesThatDoTheSameOnAClickAreOneHoverRectangle()
+    {
+        // what, id per piece: cover, title, previous, play, next, two devices (icon and level each), two pieces that do nothing
+        uint[] targets = [4, 0, 4, 0, 1, 0, 2, 0, 3, 0, 6, 7, 6, 7, 6, 9, 6, 9, 0, 0, 0, 0];
+        var runs = new int[targets.Length];
+        var count = KosBarRuns(targets, targets.Length / 2, runs);
+        Assert.Equal(new[] { 0, 1, 2, 2, 3, 3, 4, 4, 5, 6, 7, 8, 9, 9, 10, 10 }, runs[..(count * 2)]);
+    }
 
     [Fact]
     public void LongAppIdsAreNotOpened()

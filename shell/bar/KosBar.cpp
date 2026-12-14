@@ -696,17 +696,33 @@ namespace
             brush->SetColor(g_light ? D2D1::ColorF(1, 1, 1, 0.75f) : D2D1::ColorF(0.08f, 0.08f, 0.08f, 0.75f));
             g_rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(0.5f, 2, width - 0.5f, height - 2), 7, 7), brush.get());
         }
+        // Where each piece goes, then one rectangle for the mouse over each run of pieces that do the same on a click.
+        std::vector<float> lefts;
+        std::vector<Target> targets;
         float x = 8;
         for (const auto& p : pieces)
         {
             x += p.Before;
             if (device(p)) x = OnPixel(x, scale);
+            lefts.push_back(x);
+            targets.push_back({ static_cast<uint32_t>(p.What), p.Id });
+            x += p.Width + PieceGap;
+        }
+        for (const auto& run : Runs(targets))
+        {
+            const auto& first = pieces[run.First];
+            const auto box = D2D1::RectF(lefts[run.First] - 2, 2, lefts[run.Last] + pieces[run.Last].Width + 2, height - 2);
+            if (first.What == Zone::None) continue;
+            w.Hits.push_back({ first.What, box, first.Id, first.Part });
+            if (w.Hover != first.What || w.HoverId != first.Id) continue;
+            brush->SetColor(Ink(0.12f));
+            g_rt->FillRoundedRectangle(D2D1::RoundedRect(box, 7, 7), brush.get());
+        }
+        for (size_t i = 0; i < pieces.size(); i++)
+        {
+            const auto& p = pieces[i];
+            x = lefts[i];
             const auto box = D2D1::RectF(x - 2, 2, x + p.Width + 2, height - 2);
-            if (w.Hover == p.What && w.HoverId == p.Id && p.What != Zone::None)
-            {
-                brush->SetColor(Ink(0.12f));
-                g_rt->FillRoundedRectangle(D2D1::RoundedRect(box, 7, 7), brush.get());
-            }
             brush->SetColor(p.Color);
             if (p.Cover)
             {
@@ -717,10 +733,8 @@ namespace
             else if (device(p)) DrawDeviceIcon(g_rt.get(), Device(g_d2d.get(), g_dw.get(), p.Text, p.Font, scale), x, middle, scale, brush.get());
             else if (p.Icon) DrawIcon(p.Text, p.Font, x, p.Width, height, scale, brush.get());
             else if (p.Font) DrawLine(g_dw.get(), g_rt.get(), p.Text, p.Font, x, p.Width, height, brush.get());
-            if (p.What != Zone::None) w.Hits.push_back({ p.What, box, p.Id, p.Part });
             if (w.Spans.empty() || w.Spans.back().Part != p.Part) w.Spans.push_back({ p.Part, box.left, box.right });
             else w.Spans.back().Right = box.right;
-            x += p.Width + PieceGap;
         }
         if (FAILED(g_rt->EndDraw())) { g_rt = nullptr; return; }
         w.Size = px;

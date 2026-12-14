@@ -144,6 +144,14 @@ namespace KosBar
     /// half of it at most: over that the left side gets none, and the right side none either if it alone is over half.
     void ClassicRoom(int width, int& left, int& right);
 
+    // ---- what the mouse is over ----
+    /// What a piece does on a click (0 = nothing) and the id it carries (a device).
+    struct Target { uint32_t What, Id; };
+    struct Run { int First, Last; };
+    /// Pieces in a row that do the same on a click (a device's icon and its level, the cover and the title) are one thing to the
+    /// mouse: one hover rectangle and one place to click, from the first piece to the last. A piece that does nothing is alone.
+    std::vector<Run> Runs(const std::vector<Target>& pieces);
+
     // ---- text ----
     /// "72 %"-style battery line pieces and the CPU/memory readings are formatted by the drawing code; the title is one line:
     /// "Title — Artist", or the one that exists; empty when both are.

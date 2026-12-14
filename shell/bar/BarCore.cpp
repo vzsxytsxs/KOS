@@ -157,6 +157,15 @@ namespace KosBar
         if (right > width / 2) right = 0;
     }
 
+    std::vector<Run> Runs(const std::vector<Target>& pieces)
+    {
+        std::vector<Run> runs;
+        for (int i = 0; i < static_cast<int>(pieces.size()); i++)
+            if (!runs.empty() && pieces[i].What != 0 && pieces[i].What == pieces[runs.back().First].What && pieces[i].Id == pieces[runs.back().First].Id) runs.back().Last = i;
+            else runs.push_back({ i, i });
+        return runs;
+    }
+
     bool PackagedAppId(const std::wstring& id)
     {
         if (id.empty() || id.size() > 256 || id.find(L"..") != std::wstring::npos) return false;
@@ -252,6 +261,16 @@ extern "C" __declspec(dllexport) int KosBarClassicRoom(int width, int left, int 
 {
     KosBar::ClassicRoom(width, left, right);
     return left << 16 | right;
+}
+
+/// targets: count pairs of what, id. out: a pair of first, last per run. Returns the number of runs.
+extern "C" __declspec(dllexport) int KosBarRuns(const unsigned* targets, int count, int* out)
+{
+    std::vector<KosBar::Target> pieces;
+    for (int i = 0; i < count; i++) pieces.push_back({ targets[i * 2], targets[i * 2 + 1] });
+    const auto runs = KosBar::Runs(pieces);
+    for (size_t i = 0; i < runs.size(); i++) { out[i * 2] = runs[i].First; out[i * 2 + 1] = runs[i].Last; }
+    return static_cast<int>(runs.size());
 }
 
 extern "C" __declspec(dllexport) int KosBarPackagedAppId(const wchar_t* id) { return KosBar::PackagedAppId(id ? id : L"") ? 1 : 0; }
