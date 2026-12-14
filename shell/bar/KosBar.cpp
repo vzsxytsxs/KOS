@@ -107,6 +107,12 @@ namespace
     };
     Drag g_drag;
 
+    // Moving a window of the taskbar waits for Explorer's thread, and while it waits Windows hands this thread the messages other
+    // threads send it. One that makes the windows again (TaskbarCreated) or draws (a settings change) in the middle of a drawing or
+    // a drag would pull the widgets from under it: while anything here is at work, HostProc puts those back in the queue.
+    int g_busy;
+    struct Busy { Busy() { g_busy++; } ~Busy() { g_busy--; } };
+
     std::wstring ReadString(HKEY root, const wchar_t* path, const wchar_t* name)
     {
         wchar_t buffer[512]; DWORD size = sizeof buffer;
@@ -356,6 +362,12 @@ namespace
         const auto list = rebar ? FindWindowExW(rebar, nullptr, L"MSTaskSwWClass", nullptr) : nullptr;
         const auto tray = FindWindowExW(taskbar, nullptr, L"TrayNotifyWnd", nullptr);
         if (!list || !tray || !IsWindowVisible(rebar)) return false;
+        // Only Explorer's own windows are narrowed: another program's window with these class names is left alone.
+        DWORD explorer = 0, rebarPid = 0, listPid = 0;
+        GetWindowThreadProcessId(taskbar, &explorer);
+        GetWindowThreadProcessId(rebar, &rebarPid);
+        GetWindowThreadProcessId(list, &listPid);
+        if (rebarPid != explorer || listPid != explorer) return false;
         const auto bar = ChildBox(taskbar, rebar);
         if (bar.Right < ChildBox(taskbar, tray).Left - 8) return false; // free room after the buttons: not the classic layout
         // A KosBar that was killed left the buttons narrowed: one pixel narrower and back makes the rebar lay its band out again,
@@ -906,8 +918,9 @@ namespace
     {
         const DWORD packed = PackLayout(next);
         if (packed == PackLayout(g_layout)) return false;
+        // Not kept (the registry refused): the order stays as it was, so what shows is always what the next start shows.
+        if (RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"Layout", REG_DWORD, &packed, sizeof packed) != ERROR_SUCCESS) return false;
         g_layout = next;
-        RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"Layout", REG_DWORD, &packed, sizeof packed);
         return true;
     }
 
@@ -915,6 +928,7 @@ namespace
 
     LRESULT CALLBACK BarProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     {
+        const Busy busy;
         auto* w = Find(h);
         switch (m)
         {
@@ -1010,6 +1024,10 @@ namespace
 
     LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     {
+        const bool changes = (m == g_taskbarCreated && g_taskbarCreated != 0) || m == WM_TIMER || m == WmMedia || m == WmSettings || m == WM_SETTINGCHANGE
+                             || m == WM_DISPLAYCHANGE || m == WM_DPICHANGED || m == ChannelMessage;
+        if (changes && g_busy > 0) { PostMessageW(h, m, wp, lp); return 0; } // arrived in the middle of a drawing: after it
+        const Busy busy;
         if (m == g_taskbarCreated && g_taskbarCreated != 0) { CreateWidgets(); PaintAll(true); Schedule(); return 0; } // Explorer restarted: back on the new taskbars
         switch (m)
         {
@@ -1050,6 +1068,8 @@ namespace
 
     void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD)
     {
+        if (g_busy > 0) return; // in the middle of a drawing: the next tick or event sees it
+        const Busy busy;
         // A full-screen program came or went: the widget on that monitor stops or comes back, and the tick follows.
         if (g_drag.Pressed)
             if (const auto* from = Find(g_drag.From); !from || !Showing(*from)) ForgetDrag(); // its taskbar is covered: nothing moves
