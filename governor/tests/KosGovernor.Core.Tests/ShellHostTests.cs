@@ -12,11 +12,25 @@ public class ShellHostTests
     public void ExplorerEndingRightAfterTheDllLoadsTripsTheGuardForGood()
     {
         var g = new GuardState(4242, Loaded, Crashed: false);
-        Assert.Equal(GuardVerdict.Wait, Judge(g, alive: true, Loaded.AddSeconds(10)));   // still in the window
-        Assert.Equal(GuardVerdict.Trip, Judge(g, alive: false, Loaded.AddSeconds(10)));  // ended inside it
-        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: true, Loaded.AddMinutes(1)));   // outlived it
-        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddMinutes(1)));  // ended later: not KOS Shell's doing
-        Assert.Equal(GuardVerdict.Tripped, Judge(g with { Crashed = true }, alive: true, Loaded.AddDays(3))); // until turned off and on
+        var boot = Loaded.AddMinutes(-2);
+        Assert.Equal(GuardVerdict.Wait, Judge(g, alive: true, Loaded.AddSeconds(10), boot));   // still in the window
+        Assert.Equal(GuardVerdict.Trip, Judge(g, alive: false, Loaded.AddSeconds(10), boot));  // ended inside it
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: true, Loaded.AddMinutes(1), boot));   // outlived it
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddMinutes(1), boot));  // ended later: not KOS Shell's doing
+        Assert.Equal(GuardVerdict.Tripped, Judge(g with { Crashed = true }, alive: true, Loaded.AddDays(3), boot)); // until turned off and on
+    }
+
+    [Fact]
+    public void AClockSetBackOrARestart_IsNotACrash()
+    {
+        var g = new GuardState(4736, Loaded, Crashed: false);
+        // A friend's PC: the clock went back 5 h 12 s after the load (time synced after the first sign-in), then the PC restarted.
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: true, Loaded.AddHours(-5), Loaded.AddHours(-5).AddMinutes(-2)));
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddHours(-5).AddMinutes(3), Loaded.AddHours(-5).AddMinutes(2)));
+        // Restarted inside the window: that Explorer ended with the boot before this one.
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddSeconds(25), Loaded.AddSeconds(5)));
+        // A real crash in this boot still trips.
+        Assert.Equal(GuardVerdict.Trip, Judge(g, alive: false, Loaded.AddSeconds(25), Loaded.AddSeconds(-40)));
     }
 
     [Fact]

@@ -332,9 +332,12 @@ internal sealed class ShellHost
     internal sealed record GuardState(int Pid, DateTime Loaded, bool Crashed);
     internal enum GuardVerdict { Wait, Clear, Trip, Tripped }
 
-    /// <summary>Its Explorer outlived the window: cleared; ended inside it: tripped (a later end isn't KOS Shell's doing).</summary>
-    internal static GuardVerdict Judge(GuardState g, bool alive, DateTime now) =>
-        g.Crashed ? GuardVerdict.Tripped : now - g.Loaded > GuardWindow ? GuardVerdict.Clear : alive ? GuardVerdict.Wait : GuardVerdict.Trip;
+    /// <summary>Its Explorer outlived the window: cleared; ended inside it: tripped (a later end isn't KOS Shell's doing). A load dated
+    /// after now (the clock was set back) or before <paramref name="boot"/> (that Explorer ended with the PC) is cleared too: neither is a crash.</summary>
+    internal static GuardVerdict Judge(GuardState g, bool alive, DateTime now, DateTime boot) =>
+        g.Crashed ? GuardVerdict.Tripped
+        : now - g.Loaded > GuardWindow || g.Loaded > now || g.Loaded < boot ? GuardVerdict.Clear
+        : alive ? GuardVerdict.Wait : GuardVerdict.Trip;
 
     static GuardState? Guard()
     {
@@ -353,7 +356,8 @@ internal sealed class ShellHost
     string? CheckGuard()
     {
         if (!File.Exists(GuardPath) || Guard() is not { } g) return null;
-        switch (Judge(g, ProcessControl.Open(g.Pid, Native.ProcessQueryLimited) is { } h && Alive(h), DateTime.UtcNow))
+        var now = DateTime.UtcNow;
+        switch (Judge(g, ProcessControl.Open(g.Pid, Native.ProcessQueryLimited) is { } h && Alive(h), now, now - TimeSpan.FromMilliseconds(Environment.TickCount64)))
         {
             case GuardVerdict.Tripped: return "Taskbar style: Explorer closed right after KOS Shell loaded, so " + GuardTripped;
             case GuardVerdict.Clear: File.Delete(GuardPath); return null;
