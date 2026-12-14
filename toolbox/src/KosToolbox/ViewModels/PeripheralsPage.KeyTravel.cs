@@ -130,13 +130,11 @@ public sealed partial class PeripheralRowViewModel
         {
             if (!Set(ref _colorText, value)) return;
             Raise(nameof(LedBrush));
-            _picker?.Sync();
         }
     }
     /// <summary>The picker under the box: it edits the box (from the box's color, or the device's while the box isn't a color).</summary>
-    public ColorPicker Picker => _picker ??= new(() => ShownColor, rgb => ColorText = Hsv.Hex(rgb));
+    public ColorPicker Picker => _picker ??= new(this, nameof(ColorText), () => _colorText, v => ColorText = v, () => _state?.Lighting?.Color, ApplyColorCommand);
     ColorPicker? _picker;
-    int? ShownColor => Hex(_colorText) ?? _state?.Lighting?.Color; // none: nothing read and nothing typed
 
     /// <summary>Reads everything the driver knows (getters only). Runs off the UI thread; the result is applied on it.</summary>
     public async Task ReadAsync()

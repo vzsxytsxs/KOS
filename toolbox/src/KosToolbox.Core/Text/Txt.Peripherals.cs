@@ -249,6 +249,7 @@ public static partial class Txt
     public static string SharkMacroNote => L("The mouse can't report macros: the button runs this one now, but the steps themselves can't be read back.", "O mouse não informa macros: o botão executa esta agora, mas os passos em si não podem ser lidos de volta.");
     public static string SharkStage(int n) => L($"DPI stage {n}", $"Nível de DPI {n}");
     public static string SharkStageLabel(int n) => L($"Stage {n}", $"Nível {n}");
+    public static string SharkStageColor(int n) => L($"Stage {n} color (click a stage's color to choose it)", $"Cor do nível {n} (clique na cor de um nível para escolhê-lo)");
     public static string SharkButton(string label) => L($"Button {label}", $"Botão {label}");
     public static string SharkMacro(string label) => L($"Macro on button {label}", $"Macro no botão {label}");
     public static string PeripheralProfile => L("Onboard profile", "Perfil interno");
