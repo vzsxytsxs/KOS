@@ -215,8 +215,6 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         Txt.LightingEffectName(l.Effect) + (l.Effect is LightingEffect.Static or LightingEffect.Breathing && l.Color is { } c ? $" · #{c:X6}" : "");
     static Color Rgb(int c) => Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c);
     static Brush Frozen(Brush b) { b.Freeze(); return b; }
-    /// <summary>Color presets: a click fills the color box and writes it.</summary>
-
     public HidDevice Device { get; }
     public PeripheralDriver? Driver { get; }
     public string Name { get; private set; }
