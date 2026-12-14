@@ -22,7 +22,7 @@ public sealed partial class PhonePageViewModel
     public string TerminalState => !TerminalOn ? Txt.Off
         : _state.TerminalPin is not null && _state.Devices.Any(d => d.Terminal) && _svc.TerminalAccountProblem() is null ? Txt.On : Txt.TermStateBlocked;
     public string TerminalStatus => Txt.TermStatus(TerminalOn, _state.TerminalPin is not null, _state.Devices.Count(d => d.Terminal), _svc.TerminalAccountProblem());
-    public string? TerminalUacWarning => _svc.UacOff() ? Txt.TermUacOffWarning : null;
+    public string? TerminalUacWarning => _svc.TerminalIsAdministrator() ? Txt.TermUacOffWarning : null;
     public IReadOnlyList<string> History { get => _history; private set { Set(ref _history, value); Raise(nameof(HistoryIsEmpty)); } }
     public bool HistoryIsEmpty => _history.Count == 0;
 

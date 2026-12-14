@@ -48,7 +48,7 @@ public sealed class PhonePageTests : IDisposable
         public string? Account;
         public string? TerminalAccountProblem() => Account;
         public bool Uac = true;
-        public bool UacOff() => !Uac;
+        public bool TerminalIsAdministrator() => !Uac;
         public void SetPower(bool on) { Change("power " + on); State.PowerEnabled = on; }
         public void SetShot(bool on) { Change("shot " + on); State.ShotEnabled = on; }
         public void SetClip(bool on) { Change("clip " + on); State.ClipEnabled = on; }
