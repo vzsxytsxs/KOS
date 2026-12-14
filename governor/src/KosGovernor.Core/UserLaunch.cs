@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using KosToolbox.Core.Phone;
 using Microsoft.Win32.SafeHandles;
 
 namespace KosGovernor.Core;
@@ -260,13 +259,6 @@ public static class UserLaunch
             throw Error($"starting {path}");
         return pi;
     }
-
-    /// <summary>
-    /// Whether what runs as the logged-in user is really without administrator rights (<see cref="PhoneTerminal.AccountProblem"/>): a
-    /// standard account with UAC on, or an administrator's at "Always notify". Otherwise a restricted copy of the token still runs as an
-    /// account that can get something run as administrator, so the phone's terminal refuses to open.
-    /// </summary>
-    internal static bool UserIsStandard() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount()) is null;
 
     /// <summary>The session of the logged-in user's Explorer; null when it doesn't run.</summary>
     internal static int? ShellSession()

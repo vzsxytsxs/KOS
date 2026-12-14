@@ -734,16 +734,16 @@ public sealed class PhoneServerTests : IDisposable
     }
 
     [Fact]
-    public void With_UAC_off_the_terminal_never_opens_and_no_PIN_is_tried()
+    public void While_the_account_check_refuses_the_terminal_never_opens_and_no_PIN_is_tried()
     {
         var (c, id) = TerminalPhone();
-        _host.Blocked = "term-uac-off";
+        _host.Blocked = "term-admin-account"; // an administrator at UAC's default level (UAC off no longer refuses: PhoneTerminalTests)
         using (c)
         {
             c.Send("""{"t":"term-open","n":90,"pin":"000000"}""");
-            Assert.Equal("term-uac-off", c.Expect("error").GetProperty("error").GetString());
+            Assert.Equal("term-admin-account", c.Expect("error").GetProperty("error").GetString());
             c.Send("""{"t":"term-open","n":91,"pin":"482916"}""");
-            Assert.Equal("term-uac-off", c.Expect("error").GetProperty("error").GetString());
+            Assert.Equal("term-admin-account", c.Expect("error").GetProperty("error").GetString());
         }
         Assert.Null(_host.Terminal);
         Assert.Equal(0, _store.State.Devices.Single(d => d.Id == id).PinFailures);

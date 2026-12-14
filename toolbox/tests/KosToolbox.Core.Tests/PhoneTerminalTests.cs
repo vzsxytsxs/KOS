@@ -128,16 +128,40 @@ public sealed class PhoneTerminalTests
     }
 
     [Theory]
-    [InlineData(false, 5, true, true, 1, "term-uac-off")]       // UAC off: the account is a full administrator's
-    [InlineData(true, 5, true, true, 2, "term-uac-off")]        // Explorer elevated (built-in Administrator, unfiltered)
+    [InlineData(false, 0, true, true, 1, null)]                  // UAC off (this PC's own reading): opens, as a full administrator's account (user's decision 2026-12-13)
+    [InlineData(false, 5, true, true, 1, null)]                  // ... whatever ConsentPromptBehaviorAdmin was left at
+    [InlineData(false, 5, false, false, 0, "term-failed")]       // ... but nobody signed in
+    [InlineData(false, 0, true, false, 3, "term-admin-account")] // UAC turned off, not restarted yet: the split token, elevating silently
+    [InlineData(false, 0, true, true, 2, "term-uac-off")]        // ... with Explorer elevated
+    [InlineData(false, 5, true, false, 1, null)]                 // a standard account with UAC off: opens, not as an administrator
+    [InlineData(true, 5, true, true, 2, "term-uac-off")]        // UAC on, Explorer elevated (built-in Administrator, unfiltered): still refused
     [InlineData(true, 5, true, false, 3, "term-admin-account")] // an administrator at UAC's default
     [InlineData(true, 0, true, false, 3, "term-admin-account")] // ... at "Never notify": RunAs elevates silently
     [InlineData(true, -1, true, false, 3, "term-admin-account")]
     [InlineData(true, 2, true, false, 3, null)]                  // ... at "Always notify"
     [InlineData(true, 5, true, false, 1, null)]                  // a standard account
     [InlineData(true, 5, false, false, 0, "term-failed")]        // nobody signed in
-    public void The_terminal_opens_only_for_a_standard_account_or_an_administrator_at_Always_notify(bool uac, int consent, bool found, bool elevated, int type, string? problem) =>
+    public void The_terminal_opens_for_a_standard_account_an_administrator_at_Always_notify_or_with_UAC_off(bool uac, int consent, bool found, bool elevated, int type, string? problem) =>
         Assert.Equal(problem, PhoneTerminal.AccountProblem(new(uac, consent, found, elevated, type)));
+
+    [Theory]
+    [InlineData(false, 0, true, true, 1, true)]    // UAC off, an administrator (this PC): the warning
+    [InlineData(false, 5, true, false, 1, false)]  // UAC off, a standard account
+    [InlineData(false, 0, true, false, 3, false)]  // UAC off, not restarted yet: refused, so no warning
+    [InlineData(true, 2, true, false, 3, false)]   // UAC on at "Always notify"
+    [InlineData(false, 0, false, false, 0, false)] // nobody signed in
+    public void The_toolbox_warns_only_when_the_terminal_opens_for_a_full_administrator(bool uac, int consent, bool found, bool elevated, int type, bool warn) =>
+        Assert.Equal(warn, PhoneTerminal.OpensAsAdministrator(new(uac, consent, found, elevated, type)));
+
+    [Fact]
+    public void Only_a_DWORD_0_in_EnableLUA_is_UAC_off()
+    {
+        Assert.False(PhoneTerminal.UacOnFrom(0));
+        Assert.True(PhoneTerminal.UacOnFrom(1));
+        Assert.True(PhoneTerminal.UacOnFrom(null));  // missing
+        Assert.True(PhoneTerminal.UacOnFrom("0"));   // a string, not a DWORD
+        Assert.True(PhoneTerminal.UacOnFrom(0L));    // a QWORD
+    }
 
     [Fact]
     public void This_PC_s_account_is_read() => Assert.True(PhoneTerminal.ReadAccount().Found || Environment.GetEnvironmentVariable("CI") is not null);
