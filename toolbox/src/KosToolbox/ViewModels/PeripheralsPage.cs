@@ -112,9 +112,14 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         EffectCommand = new AsyncCommand(p => p is string k && Enum.TryParse<LightingEffect>(k, out var e) && e != _state?.Lighting?.Effect
             ? Write(Txt.PeripheralEffect, d => d.SetLighting(e, Hex(_colorText) ?? _state?.Lighting?.Color ?? 0x00FF00)) : Task.CompletedTask);
         // A color on an effect without one (off, spectrum) switches to static
-        // A wrong number in the picker is said and taken back (the box still has the color, so nothing would be written and nothing said)
-        ApplyColorCommand = new AsyncCommand(() => _picker?.TakeInvalid() == true
-            ? Write(Txt.PeripheralColor, () => throw new FormatException(Txt.PeripheralColorInvalid))
+        // A wrong number in the picker is said, and the picker goes back to the device's color (typing "999" passed through 9 and 99 first)
+        ApplyColorCommand = new AsyncCommand(() => _picker?.Invalid == true
+            ? Write(Txt.PeripheralColor, () =>
+            {
+                ColorText = _state?.Lighting?.Color is { } had ? Hsv.Hex(had) : null;
+                _picker.TakeInvalid();
+                throw new FormatException(Txt.PeripheralColorNumberInvalid);
+            })
             : Release("color", Txt.PeripheralColor, () => Hex(_colorText) is { } c
             ? d => d.SetLighting(_state?.Lighting?.Effect == LightingEffect.Breathing ? LightingEffect.Breathing : LightingEffect.Static, c)
             : null, Txt.PeripheralColorInvalid));

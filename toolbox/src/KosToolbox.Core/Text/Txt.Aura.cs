@@ -23,7 +23,9 @@ public static partial class Txt
     public static string PeripheralHue => L("Hue", "Matiz");
     public static string PeripheralSaturation => L("Saturation", "Saturação");
     public static string PeripheralValue => L("Value", "Valor");
-    public static string PeripheralHueSaturation => L("Hue and saturation", "Matiz e saturação");
+    public static string PeripheralColorNumberInvalid => L("red, green and blue go from 0 to 255; hue from 0 to 360; saturation and value from 0 to 100",
+        "vermelho, verde e azul vão de 0 a 255; matiz de 0 a 360; saturação e valor de 0 a 100");
+    public static string PeripheralHueSaturation =>L("Hue and saturation", "Matiz e saturação");
     public static string PeripheralColorModel => L("Color model", "Modelo de cor");
     public static string PeripheralHex => L("Hex", "Hex");
     public static string ColorModeRgb => L("RGB", "RGB");

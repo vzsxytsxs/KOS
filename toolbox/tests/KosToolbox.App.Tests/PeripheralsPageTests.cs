@@ -1055,9 +1055,14 @@ public sealed class PeripheralsPageTests : IDisposable
             Assert.Equal("#00FF00", row.ColorText);                         // the color doesn't move
             await Run(row.ApplyColorCommand);                               // let go
             Assert.Empty(driver.Setters);
-            Assert.Contains(Txt.PeripheralColorInvalid, row.Result);
+            Assert.Contains(Txt.PeripheralColorNumberInvalid, row.Result);  // the numbers' own ranges, not the hex box's format
             Assert.Equal("0", p.Field1);                                    // the box shows the color again
         }
+        foreach (var keystroke in new[] { "9", "99", "999" }) p.Field1 = keystroke; // typed key by key: 9 and 99 move the color first
+        Assert.Equal("#63FF00", row.ColorText);
+        await Run(row.ApplyColorCommand);
+        Assert.Empty(driver.Setters);
+        Assert.Equal(("#00FF00", "0", "255", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3)); // back to the device's color, not 99's
         p.ModeIndex = 1;
         p.Field1 = "361";                                                   // hue past 360
         p.Field3 = "101";
