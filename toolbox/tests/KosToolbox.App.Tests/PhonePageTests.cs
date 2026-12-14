@@ -323,12 +323,12 @@ public sealed class PhonePageTests : IDisposable
         Assert.Equal(Txt.RiskMessage(Txt.TermRisk(uacOff, administrator)), message);
         Assert.Equal(Txt.TermRiskApply, apply);
         Assert.Contains("command prompt", message);
-        // An administrator's account: with UAC off now, the card's own warning; with UAC on, what turning it off would make of it.
-        // A standard user's: neither (it isn't an administrator's account either way).
-        if (administrator) Assert.Contains(uacOff ? Txt.TermUacOffWarning : "If UAC is turned off, it amounts to administrator access to this PC.", message);
-        else Assert.DoesNotContain("administrator", message);
-        Assert.Equal(administrator && !uacOff, message.Contains("If UAC is turned off"));
+        // An administrator's account: with UAC off now, the card's own warning; with UAC on, a UAC prompt approved later and what turning UAC off
+        // would make of it. A standard user's: the switch is for the whole PC, and an administrator signing in with UAC off gets administrator access.
         Assert.Equal(administrator && uacOff, message.Contains(Txt.TermUacOffWarning));
+        Assert.Equal(administrator && !uacOff, message.Contains("a UAC prompt you approve later") && message.Contains("if UAC is turned off it amounts to administrator access to this PC"));
+        Assert.Equal(!administrator, message.Contains("The switch is for the whole PC: when an administrator signs in with UAC off, the terminal is administrator access to this PC."));
+        Assert.Contains("administrator access to this PC", message); // every account is told
 
         // Yes: turned on, once.
         var yes = new Confirmer(true);
