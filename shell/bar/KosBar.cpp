@@ -34,7 +34,7 @@ namespace
 {
     constexpr wchar_t HostClass[] = L"KosBar.Host", BarClass[] = L"KosBar.Widget";
     constexpr wchar_t SettingsKey[] = L"Software\\TheKOS\\Bar";
-    constexpr UINT WmMedia = WM_APP + 1, WmSettings = WM_APP + 2;
+    constexpr UINT WmMedia = WM_APP + 1, WmSettings = WM_APP + 2, WmClick = WM_APP + 3;
     constexpr UINT_PTR TickTimer = 1;
     constexpr int TitleMaxDip = 220, Gap = 6;
 
@@ -110,6 +110,8 @@ namespace
     // Moving a window of the taskbar waits for Explorer's thread, and while it waits Windows hands this thread the messages other
     // threads send it. One that makes the windows again (TaskbarCreated) or draws (a settings change) in the middle of a drawing or
     // a drag would pull the widgets from under it: while anything here is at work, HostProc puts those back in the queue.
+    // So nothing that waits with messages running (opening a program) may happen while it counts: a click's action is posted
+    // to HostProc, which runs it before it counts itself.
     int g_busy;
     struct Busy { Busy() { g_busy++; } ~Busy() { g_busy--; } };
 
@@ -347,6 +349,14 @@ namespace
     std::vector<ClassicBar> g_classic;
 
     /// The classic taskbar's windows, or false on Windows 11's own taskbar (drawn in XAML, with free room read from its windows).
+    /// Both windows belong to the taskbar's own process (Explorer): nothing of another program is ever resized.
+    bool Explorers(HWND taskbar, HWND rebar, HWND list)
+    {
+        DWORD explorer = 0, rebarPid = 0, listPid = 0;
+        return GetWindowThreadProcessId(taskbar, &explorer) && GetWindowThreadProcessId(rebar, &rebarPid) && GetWindowThreadProcessId(list, &listPid)
+               && rebarPid == explorer && listPid == explorer;
+    }
+
     bool Classic(HWND taskbar, ClassicBar& out)
     {
         const auto forget = [&] { g_classic.erase(std::remove_if(g_classic.begin(), g_classic.end(), [&](const ClassicBar& c) { return c.Taskbar == taskbar; }), g_classic.end()); };
@@ -354,7 +364,7 @@ namespace
         for (const auto& c : g_classic)
             if (c.Taskbar == taskbar)
             {
-                if (IsWindow(c.List) && IsWindow(c.Rebar)) { out = c; return true; }
+                if (Explorers(taskbar, c.Rebar, c.List)) { out = c; return true; } // a handle may have gone and come back as another window
                 forget();
                 break;
             }
@@ -363,11 +373,7 @@ namespace
         const auto tray = FindWindowExW(taskbar, nullptr, L"TrayNotifyWnd", nullptr);
         if (!list || !tray || !IsWindowVisible(rebar)) return false;
         // Only Explorer's own windows are narrowed: another program's window with these class names is left alone.
-        DWORD explorer = 0, rebarPid = 0, listPid = 0;
-        GetWindowThreadProcessId(taskbar, &explorer);
-        GetWindowThreadProcessId(rebar, &rebarPid);
-        GetWindowThreadProcessId(list, &listPid);
-        if (rebarPid != explorer || listPid != explorer) return false;
+        if (!Explorers(taskbar, rebar, list)) return false;
         const auto bar = ChildBox(taskbar, rebar);
         if (bar.Right < ChildBox(taskbar, tray).Left - 8) return false; // free room after the buttons: not the classic layout
         // A KosBar that was killed left the buttons narrowed: one pixel narrower and back makes the rebar lay its band out again,
@@ -414,7 +420,7 @@ namespace
         for (const auto& c : g_classic)
         {
             RECT client{};
-            if (!IsWindow(c.List) || !IsWindow(c.Rebar) || !GetClientRect(c.Rebar, &client)) continue;
+            if (!Explorers(c.Taskbar, c.Rebar, c.List) || !GetClientRect(c.Rebar, &client)) continue;
             const auto now = ChildBox(c.Rebar, c.List);
             SetWindowPos(c.List, nullptr, c.Inset, now.Top, client.right - c.Inset, now.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
         }
@@ -781,10 +787,21 @@ namespace
 
     void PaintAll(bool force = false)
     {
-        if (!EnsureTarget()) return;
-        MediaState media;
-        { std::lock_guard lock(g_mediaLock); media = g_media; }
-        for (auto& w : g_widgets) Paint(w, media, force);
+        // A drawing moves windows on Explorer's taskbar, and a message sent meanwhile (the capture lost, a click from another
+        // program) may ask for a drawing too: that one runs when this one ends, once, never inside it (they share the bitmap).
+        static bool painting, again, againForce;
+        if (painting) { again = true; againForce |= force; return; }
+        painting = true;
+        for (bool first = true; first || again; first = false)
+        {
+            const bool all = (first && force) || againForce;
+            again = againForce = false;
+            if (!EnsureTarget()) break;
+            MediaState media;
+            { std::lock_guard lock(g_mediaLock); media = g_media; }
+            for (auto& w : g_widgets) Paint(w, media, all);
+        }
+        painting = again = againForce = false;
     }
 
     /// The 1 s tick runs only while something on screen changes by itself (CPU, memory, the engine's part) and a taskbar shows.
@@ -804,7 +821,12 @@ namespace
         std::wstring path(self);
         path = path.substr(0, path.find_last_of(L'\\'));
         path = path.substr(0, path.find_last_of(L'\\')) + L"\\toolbox\\KosToolbox.exe";
-        ShellExecuteW(nullptr, nullptr, path.c_str(), arguments.c_str(), nullptr, SW_SHOWNORMAL);
+        SHELLEXECUTEINFOW run{ sizeof run };
+        run.fMask = SEE_MASK_FLAG_NO_UI; // no "Windows cannot find" box: without the Toolbox a click does nothing
+        run.lpFile = path.c_str();
+        run.lpParameters = arguments.c_str();
+        run.nShow = SW_SHOWNORMAL;
+        ShellExecuteExW(&run);
     }
 
     /// The program that is playing: its window comes forward, else it is opened by its app id.
@@ -837,7 +859,13 @@ namespace
             SetForegroundWindow(found);
             return;
         }
-        if (PackagedAppId(app)) ShellExecuteW(nullptr, nullptr, (L"shell:AppsFolder\\" + app).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        if (!PackagedAppId(app)) return;
+        const auto target = L"shell:AppsFolder\\" + app;
+        SHELLEXECUTEINFOW run{ sizeof run };
+        run.fMask = SEE_MASK_FLAG_NO_UI; // an app id that names nothing opens nothing, without a box
+        run.lpFile = target.c_str();
+        run.nShow = SW_SHOWNORMAL;
+        ShellExecuteExW(&run);
     }
 
     Widget* Find(HWND h)
@@ -965,6 +993,7 @@ namespace
                     POINT screen = p;
                     ClientToScreen(h, &screen);
                     DragTo(*w, screen);
+                    if (!g_drag.Pressed) { ForgetDrag(); PaintAll(); return 0; } // the drag ended inside that call (a message sent meanwhile): no marker stays
                     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32646))); // IDC_SIZEALL
                     if (began) PaintAll(); // the held part dims
                 }
@@ -1010,18 +1039,7 @@ namespace
                 }
                 const auto* hit = HitAt(*w, lp);
                 if (!hit || hit->What != what || hit->Id != id) return 0; // released on something else: not a click
-                MediaState media;
-                { std::lock_guard lock(g_mediaLock); media = g_media; }
-                switch (hit->What)
-                {
-                case Zone::Previous: if (media.CanPrevious) Command(Zone::Previous); break;
-                case Zone::Toggle: if (media.CanToggle) Command(Zone::Toggle); break;
-                case Zone::Next: if (media.CanNext) Command(Zone::Next); break;
-                case Zone::Title: ShowPlayer(media.App); break;
-                case Zone::Readings: Open(L"--page home"); break;
-                case Zone::Battery: Open(L"--page peripherals"); break;
-                default: break;
-                }
+                PostMessageW(g_host, WmClick, static_cast<WPARAM>(hit->What), 0); // what it does runs in HostProc, outside the guard
             }
             return 0;
         case WM_NCHITTEST: return HTCLIENT;
@@ -1031,9 +1049,29 @@ namespace
 
     LRESULT CALLBACK HostProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     {
-        const bool changes = (m == g_taskbarCreated && g_taskbarCreated != 0) || m == WM_TIMER || m == WmMedia || m == WmSettings || m == WM_SETTINGCHANGE
-                             || m == WM_DISPLAYCHANGE || m == WM_DPICHANGED || m == ChannelMessage;
-        if (changes && g_busy > 0) { PostMessageW(h, m, wp, lp); return 0; } // arrived in the middle of a drawing: after it
+        if (m == WmClick) // a click on the bar. Before the guard below: opening a program may wait with messages running
+        {
+            MediaState media;
+            { std::lock_guard lock(g_mediaLock); media = g_media; }
+            switch (static_cast<Zone>(wp))
+            {
+            case Zone::Previous: if (media.CanPrevious) Command(Zone::Previous); break;
+            case Zone::Toggle: if (media.CanToggle) Command(Zone::Toggle); break;
+            case Zone::Next: if (media.CanNext) Command(Zone::Next); break;
+            case Zone::Title: ShowPlayer(media.App); break;
+            case Zone::Readings: Open(L"--page home"); break;
+            case Zone::Battery: Open(L"--page peripherals"); break;
+            default: break;
+            }
+            return 0;
+        }
+        if (g_busy > 0) // arrived in the middle of a drawing or a drag step: after it
+        {
+            if (m == WM_TIMER) return 0; // the next tick comes anyway
+            // These three carry pointers that end with the message, so they can't be posted: WmSettings does what they do.
+            if (m == WM_SETTINGCHANGE || m == WM_DISPLAYCHANGE || m == WM_DPICHANGED) { PostMessageW(h, WmSettings, 0, 0); return 0; }
+            if ((m == g_taskbarCreated && g_taskbarCreated != 0) || m == WmMedia || m == WmSettings || m == ChannelMessage) { PostMessageW(h, m, wp, lp); return 0; }
+        }
         const Busy busy;
         if (m == g_taskbarCreated && g_taskbarCreated != 0) { CreateWidgets(); PaintAll(true); Schedule(); return 0; } // Explorer restarted: back on the new taskbars
         switch (m)
@@ -1116,12 +1154,16 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     std::thread(WatchSettings).detach();
     std::thread(MediaThread).detach();
     SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, OnForeground, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
-    CreateWidgets();
-    ReadCpuMemory();
-    PaintAll(true);
-    Schedule();
+    {
+        const Busy busy; // a TaskbarCreated sent during the first drawing waits for it
+        CreateWidgets();
+        ReadCpuMemory();
+        PaintAll(true);
+        Schedule();
+    }
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    const Busy busy; // closing: nothing sent meanwhile makes the windows again
     RestoreClassic();
     for (auto& w : g_widgets) if (w.Window && IsWindow(w.Window)) DestroyWindow(w.Window);
     return 0;
