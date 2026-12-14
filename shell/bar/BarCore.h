@@ -12,7 +12,8 @@ namespace KosBar
     // ---- the block (KOS Engine → KosBar, one way) ----
     // KOS Engine (an administrator) makes an unnamed section, writes this block into it about once a second, and hands KosBar a
     // read-only duplicate of its handle (a WM_APP message to KosBar's window): there is no name another program could take first, and
-    // KosBar can't write nor ask for more access (the section's security allows only SYSTEM and administrators). KosBar never sends
+    // KosBar can't write nor ask for more access (the section's security allows only SYSTEM and administrators; with UAC off KosBar
+    // runs as Explorer does, an administrator's, and nothing there keeps one administrator's program from another). KosBar never sends
     // anything back. A block that fails any check in Parse is ignored as a whole (the widget shows what it reads itself).
     constexpr uint32_t Magic = 0x5241424B; // "KBAR"
     constexpr uint32_t Version = 1;

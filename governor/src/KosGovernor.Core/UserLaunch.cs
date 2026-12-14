@@ -116,6 +116,19 @@ public static class UserLaunch
         return (pi.hProcess, pi.hThread, pi.dwProcessId);
     }
 
+    /// <summary>
+    /// Starts a program with Explorer's token as it is, so at Explorer's own integrity level (KOS Bar: Windows lets only a program at
+    /// the taskbar's level, or above it, put a window on the taskbar and move its windows). With UAC on that is a standard user's token;
+    /// with UAC off (KOS's Advanced profile) it is a full administrator's, like everything else Explorer starts there. The caller closes the handles.
+    /// </summary>
+    internal static (IntPtr Process, IntPtr Thread, int Pid) CreateAsShell(string path, string commandLine, uint flags, string? directory, ref StartupInfoEx startup)
+    {
+        var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>(), dwFlags = startup.Flags, wShowWindow = startup.ShowWindow,
+            hStdInput = startup.StdInput, hStdOutput = startup.StdOutput, hStdError = startup.StdError };
+        var pi = CreateAsShell(path, commandLine, flags, directory, ref si);
+        return (pi.hProcess, pi.hThread, pi.dwProcessId);
+    }
+
     /// <summary>The parts of STARTUPINFO a caller of <see cref="CreateUnelevated(string,string,uint,string?,ref StartupInfoEx)"/> may set.</summary>
     internal struct StartupInfoEx { public int Flags; public short ShowWindow; public IntPtr StdInput, StdOutput, StdError; }
 
@@ -253,9 +266,14 @@ public static class UserLaunch
 
     static ProcessInformation Create(string path, string commandLine)
     {
-        using var primary = ShellToken(impersonation: false);
         var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>() };
-        if (!CreateProcessWithTokenW(primary, 0, path, commandLine, 0, IntPtr.Zero, Path.GetDirectoryName(path), ref si, out var pi))
+        return CreateAsShell(path, commandLine, 0, Path.GetDirectoryName(path), ref si);
+    }
+
+    static ProcessInformation CreateAsShell(string path, string commandLine, uint flags, string? directory, ref StartupInfo si)
+    {
+        using var primary = ShellToken(impersonation: false);
+        if (!CreateProcessWithTokenW(primary, 0, path, commandLine, flags, IntPtr.Zero, directory, ref si, out var pi))
             throw Error($"starting {path}");
         return pi;
     }
