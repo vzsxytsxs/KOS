@@ -433,12 +433,13 @@ namespace
     /// The drag ends without a drop: the capture was lost, the taskbars were made again, a full-screen program came.
     void ForgetDrag()
     {
-        const bool captured = g_drag.Pressed;
+        const bool captured = g_drag.Pressed, moved = g_drag.Moving;
         if (g_drag.Marker) DestroyWindow(g_drag.Marker);
         if (g_drag.MarkerDc) DeleteDC(g_drag.MarkerDc);
         if (g_drag.MarkerDib) DeleteObject(g_drag.MarkerDib);
         g_drag = {}; // before the release: WM_CAPTURECHANGED finds nothing pressed
         if (captured) ReleaseCapture();
+        if (moved) SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32512))); // IDC_ARROW: the move cursor would stay until the mouse moves
     }
 
     void CreateWidgets()
@@ -935,15 +936,21 @@ namespace
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
         case WM_LBUTTONDOWN:
             if (w)
-                if (const auto* hit = HitAt(*w, lp))
+            {
+                // Between a part's pieces (two devices, the music buttons) nothing is clicked, but the part is held there too.
+                const auto* hit = HitAt(*w, lp);
+                const float x = GET_X_LPARAM(lp) * 96.0f / w->Dpi;
+                const auto span = std::find_if(w->Spans.begin(), w->Spans.end(), [&](const Span& s) { return x >= s.Left && x < s.Right; });
+                if (hit || span != w->Spans.end())
                 {
                     ForgetDrag();
                     g_drag.Pressed = true;
                     g_drag.From = h;
                     g_drag.Start = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
-                    g_drag.What = hit->What; g_drag.Id = hit->Id; g_drag.Part = hit->Part;
+                    g_drag.What = hit ? hit->What : Zone::None; g_drag.Id = hit ? hit->Id : 0; g_drag.Part = hit ? hit->Part : span->Part;
                     SetCapture(h); // until the release: the part can be dragged anywhere on the taskbar
                 }
+            }
             return 0;
         case WM_MOUSEMOVE:
             if (w && g_drag.Pressed && g_drag.From == h)
