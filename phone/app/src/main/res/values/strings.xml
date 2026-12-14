@@ -214,8 +214,8 @@
     <string name="reply_term_bad">That line can\'t be sent (one line, no control characters, at most 900 characters).</string>
     <string name="reply_term_history">The PC couldn\'t write its terminal history, so nothing ran.</string>
     <string name="reply_term_failed">The PC couldn\'t start the terminal (see KOS Engine\'s log).</string>
-    <string name="reply_term_uac_off">UAC is off on the PC: the terminal can\'t run there without administrator rights, so it stays closed.</string>
-    <string name="reply_term_admin_account">The PC is signed in with an administrator account: the terminal opens only for a standard account (or with UAC at \"Always notify\").</string>
+    <string name="reply_term_uac_off">Windows on the PC runs with full administrator rights (Explorer elevated): the terminal can\'t run there without them, so it stays closed.</string>
+    <string name="reply_term_admin_account">The PC is signed in with an administrator account and UAC isn\'t at \"Always notify\" (or UAC was just turned off and the PC not restarted): the terminal stays closed. A standard account, \"Always notify\" or UAC off (after a restart) opens it.</string>
     <string name="reply_game_unknown">That game isn\'t in the PC\'s library any more.</string>
     <string name="reply_game_failed">The PC couldn\'t start that game (see KOS Engine\'s log).</string>
     <string name="reply_power_off">Turn on Power from the phone in KOS Toolbox (Settings › Phone).</string>

@@ -121,7 +121,7 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
 
     public IPhoneTerminal OpenTerminal(Action<string> output, Action<string> ended) => new PhoneTerminalProcess(output, ended);
 
-    /// <summary>Only for a standard account (or an administrator's at UAC's "Always notify"): docs/phone-api.md, Terminal.</summary>
+    /// <summary>A standard account, an administrator's at UAC's "Always notify", or any with UAC off: docs/phone-api.md, Terminal.</summary>
     public string? TerminalBlocked() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
 
     public void Record(string deviceName, string deviceId, string what) => PhoneTerminal.Record(deviceName, deviceId, what, DateTime.UtcNow);

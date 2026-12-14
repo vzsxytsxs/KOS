@@ -226,6 +226,8 @@
                                   ToolTip="{Binding TerminalToggleText}" AutomationProperties.Name="{x:Static t:Txt.TermTitle}" AutomationProperties.HelpText="{x:Static t:Txt.TermHelp}" />
                         <TextBlock Style="{StaticResource Secondary}" Text="{Binding TerminalStatus}" TextWrapping="Wrap" VerticalAlignment="Center" />
                     </DockPanel>
+                    <TextBlock Style="{StaticResource Secondary}" Text="{Binding TerminalUacWarning}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                               Visibility="{Binding TerminalUacWarning, Converter={StaticResource NotEmptyToVis}}" />
                     <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.TermHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <TextBlock Text="{x:Static t:Txt.TermPin}" VerticalAlignment="Center" Margin="0,0,12,0" />

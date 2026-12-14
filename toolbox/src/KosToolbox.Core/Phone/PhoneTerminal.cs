@@ -121,22 +121,32 @@ public static class PhoneTerminal
     }
 
     /// <summary>What decides whether the terminal can run without administrator rights: UAC, and the logged-in user's (Explorer's) token.</summary>
+    /// <param name="UacOn">False only when EnableLUA is a DWORD 0; missing or anything else is on, as Windows reads it.</param>
     /// <param name="ConsentPromptAdmin">ConsentPromptBehaviorAdmin: 2 is "Always notify"; -1 when missing.</param>
     /// <param name="ElevationType">TokenElevationType of Explorer's token: 1 default (a standard user, or no UAC), 2 full, 3 limited (an administrator's filtered half).</param>
     public readonly record struct ShellAccount(bool UacOn, int ConsentPromptAdmin, bool Found, bool Elevated, int ElevationType);
 
     /// <summary>
-    /// Null when the terminal may open; otherwise the phone's error code. The terminal is a security boundary only for a standard account:
-    /// with UAC off (or Explorer elevated) the account is a full administrator's ("term-uac-off"); an administrator's filtered token with UAC
-    /// on still reaches the administrator half (a silent RunAs at "Never notify", auto-elevating programs at the default level), so only
-    /// "Always notify" is taken ("term-admin-account"). No user signed in: "term-failed".
+    /// Null when the terminal may open; otherwise the phone's error code. The terminal is a security boundary only for a standard account.
+    /// With UAC off the account is a full administrator's, so the terminal amounts to administrator access to the PC: it opens anyway (the
+    /// user's decision, 2026-12-13; the toolbox warns, <see cref="OpensAsAdministrator"/>), but only once Explorer's token is unsplit
+    /// (type 1): UAC turned off and the PC not restarted yet still has the split token, checked as UAC on. With UAC on, Explorer elevated is a full
+    /// administrator's too ("term-uac-off", kept: not part of that decision); an administrator's filtered token still reaches the
+    /// administrator half (a silent RunAs at "Never notify", auto-elevating programs at the default level), so only "Always notify" is taken
+    /// ("term-admin-account"). No user signed in: "term-failed".
     /// </summary>
     public static string? AccountProblem(ShellAccount a) =>
-        !a.UacOn ? "term-uac-off"
-        : !a.Found ? "term-failed"
+        !a.Found ? "term-failed"
+        : !a.UacOn && a.ElevationType == 1 ? null
         : a.Elevated || a.ElevationType == 2 ? "term-uac-off"
         : a.ElevationType == 3 && a.ConsentPromptAdmin != 2 ? "term-admin-account"
         : null;
+
+    /// <summary>The terminal opens for a full administrator's account (UAC off): the toolbox's warning next to its switch.</summary>
+    public static bool OpensAsAdministrator(ShellAccount a) => AccountProblem(a) is null && !a.UacOn && a.Elevated;
+
+    /// <summary>EnableLUA as Windows reads it: only a DWORD 0 turns UAC off; missing, another type or another number is on.</summary>
+    internal static bool UacOnFrom(object? enableLua) => enableLua is not int l || l != 0;
 
     /// <summary>Reads UAC's settings and the token of the shell's process (Explorer) as it is now.</summary>
     public static ShellAccount ReadAccount()
@@ -144,7 +154,7 @@ public static class PhoneTerminal
         bool lua; int consent;
         using (var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
         {
-            lua = key?.GetValue("EnableLUA") is int l && l != 0;
+            lua = UacOnFrom(key?.GetValue("EnableLUA"));
             consent = key?.GetValue("ConsentPromptBehaviorAdmin") is int c ? c : -1;
         }
         var shell = GetShellWindow();
