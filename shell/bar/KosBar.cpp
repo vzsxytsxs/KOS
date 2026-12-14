@@ -69,23 +69,43 @@ namespace
     HANDLE g_section;
     const uint8_t* g_view;
 
-    // ---- one widget per taskbar ----
+    // ---- two windows per taskbar: the parts on the right (by the notification area) and the parts on the left ----
     enum class Zone { None, Previous, Toggle, Next, Title, Readings, Battery };
-    struct Hit { Zone What; D2D1_RECT_F Box; uint32_t Id; };
+    struct Hit { Zone What; D2D1_RECT_F Box; uint32_t Id; uint32_t Part; };
+    struct Span { uint32_t Part; float Left, Right; }; // a part's pieces in the window, in DIPs
     struct Widget
     {
         HWND Taskbar = nullptr, Window = nullptr;
-        bool Main = false, Hidden = false;
+        Side Where = Side::Right;
+        bool Main = false, Hidden = false, Empty = false;
+        bool Ready = false; // it has a picture to show now (a classic taskbar keeps room for it)
         UINT Dpi = 96;
         SIZE Size{};
         HBITMAP Dib = nullptr;
         SIZE DibSize{};
         std::vector<Hit> Hits;
+        std::vector<Span> Spans;
         Zone Hover = Zone::None;
         uint32_t HoverId = 0;
         std::wstring Drawn; // what the last picture showed: nothing changed = no new picture
     };
     std::vector<Widget> g_widgets;
+    Layout g_layout;
+
+    // ---- dragging a part to another place or side (the mouse is captured from the press to the release) ----
+    struct Drag
+    {
+        bool Pressed = false, Moving = false;
+        HWND From = nullptr;
+        POINT Start{};
+        Zone What = Zone::None; // what was pressed: a release on the same piece without a drag is a click
+        uint32_t Id = 0, Part = 0;
+        Drop To{};
+        HWND Marker = nullptr; // where it would be dropped: a bar of its own on the taskbar
+        HDC MarkerDc = nullptr;
+        HBITMAP MarkerDib = nullptr;
+    };
+    Drag g_drag;
 
     std::wstring ReadString(HKEY root, const wchar_t* path, const wchar_t* name)
     {
@@ -102,6 +122,7 @@ namespace
     void LoadSettings()
     {
         g_settings = ReadSettings(ReadDword(L"Parts"), ReadDword(L"AllMonitors"), ReadDword(L"Place"), ReadDword(L"Backdrop"));
+        g_layout = ReadLayout(ReadDword(L"Layout"), g_settings.Where == Place::LeftEdge);
         DWORD light = 0, size = sizeof light;
         g_light = RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"SystemUsesLightTheme",
                                RRF_RT_REG_DWORD, nullptr, &light, &size) == ERROR_SUCCESS && light != 0;
@@ -309,8 +330,109 @@ namespace
         return { r.left, r.top, r.right, r.bottom };
     }
 
+    // ---- the classic taskbar (Windows 10's own, and ExplorerPatcher's on Windows 11) ----
+    // There the apps' buttons (MSTaskSwWClass, the only band of ReBarWindow32) take everything between the Start button and the
+    // notification area, so nothing is free. KosBar makes room the way taskbar monitors always did on that taskbar: it narrows that
+    // one window of Explorer's (SetWindowPos from here; nothing runs inside Explorer) by what each side needs, and puts its own
+    // windows in the room. Explorer lays the band out again by itself (a tray icon comes, the resolution changes): every look puts the
+    // room back. When KosBar closes, the buttons get their width back; when it is killed, they get it at the next start (the nudge
+    // below) or at Explorer's next layout. A classic taskbar on a second monitor has another structure: it shows no widget.
+    struct ClassicBar { HWND Taskbar, Rebar, List; int Inset; };
+    std::vector<ClassicBar> g_classic;
+
+    /// The classic taskbar's windows, or false on Windows 11's own taskbar (drawn in XAML, with free room read from its windows).
+    bool Classic(HWND taskbar, ClassicBar& out)
+    {
+        const auto forget = [&] { g_classic.erase(std::remove_if(g_classic.begin(), g_classic.end(), [&](const ClassicBar& c) { return c.Taskbar == taskbar; }), g_classic.end()); };
+        if (FindWindowExW(taskbar, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr)) { forget(); return false; }
+        for (const auto& c : g_classic)
+            if (c.Taskbar == taskbar)
+            {
+                if (IsWindow(c.List) && IsWindow(c.Rebar)) { out = c; return true; }
+                forget();
+                break;
+            }
+        const auto rebar = FindWindowExW(taskbar, nullptr, L"ReBarWindow32", nullptr);
+        const auto list = rebar ? FindWindowExW(rebar, nullptr, L"MSTaskSwWClass", nullptr) : nullptr;
+        const auto tray = FindWindowExW(taskbar, nullptr, L"TrayNotifyWnd", nullptr);
+        if (!list || !tray || !IsWindowVisible(rebar)) return false;
+        const auto bar = ChildBox(taskbar, rebar);
+        if (bar.Right < ChildBox(taskbar, tray).Left - 8) return false; // free room after the buttons: not the classic layout
+        // A KosBar that was killed left the buttons narrowed: one pixel narrower and back makes the rebar lay its band out again,
+        // so what is read next is Explorer's own layout.
+        SetWindowPos(rebar, nullptr, 0, 0, bar.Width() - 1, bar.Height(), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        SetWindowPos(rebar, nullptr, 0, 0, bar.Width(), bar.Height(), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        out = { taskbar, rebar, list, ChildBox(rebar, list).Left };
+        g_classic.push_back(out);
+        return true;
+    }
+
+    /// Both sides of a classic taskbar at once: the buttons give each side its width (ClassicRoom: never more than half of theirs),
+    /// and each window goes into its room, the left one after the Start button, the right one before the notification area.
+    void PlaceClassic(HWND taskbar, const ClassicBar& c, int gap)
+    {
+        Widget* left = nullptr;
+        Widget* right = nullptr;
+        for (auto& o : g_widgets)
+            if (o.Taskbar == taskbar) (o.Where == Side::Left ? left : right) = &o;
+        RECT bar{}, client{};
+        GetClientRect(taskbar, &bar);
+        GetClientRect(c.Rebar, &client);
+        const bool flat = bar.right - bar.left >= bar.bottom - bar.top; // a vertical taskbar never has it
+        int l = flat && left && left->Ready ? left->Size.cx + 2 * gap : 0, r = flat && right && right->Ready ? right->Size.cx + 2 * gap : 0;
+        ClassicRoom(client.right - c.Inset, l, r);
+        const auto now = ChildBox(c.Rebar, c.List);
+        if (now.Left != c.Inset + l || now.Right != client.right - r)
+            SetWindowPos(c.List, nullptr, c.Inset + l, now.Top, client.right - r - c.Inset - l, now.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
+        POINT origin{};
+        MapWindowPoints(c.Rebar, taskbar, &origin, 1);
+        const auto put = [&](Widget* o, int room, int x) {
+            if (!o || !o->Ready) return;
+            o->Hidden = room == 0;
+            if (o->Hidden) { ShowWindow(o->Window, SW_HIDE); return; }
+            SetWindowPos(o->Window, HWND_TOP, origin.x + x, bar.top + (bar.bottom - bar.top - o->Size.cy) / 2, o->Size.cx, o->Size.cy, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        };
+        put(left, l, c.Inset + gap);
+        put(right, r, client.right - r + gap);
+    }
+
+    /// The buttons of every classic taskbar get their whole width back (KosBar closes, or its windows are made again).
+    void RestoreClassic()
+    {
+        for (const auto& c : g_classic)
+        {
+            RECT client{};
+            if (!IsWindow(c.List) || !IsWindow(c.Rebar) || !GetClientRect(c.Rebar, &client)) continue;
+            const auto now = ChildBox(c.Rebar, c.List);
+            SetWindowPos(c.List, nullptr, c.Inset, now.Top, client.right - c.Inset, now.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
+        }
+        g_classic.clear();
+    }
+
+    /// A window stopped showing anything (its parts went away, a full-screen program came): on a classic taskbar its room goes back.
+    void Unplace(Widget& w)
+    {
+        if (!w.Ready) return;
+        w.Ready = false;
+        ClassicBar c;
+        if (Classic(w.Taskbar, c)) PlaceClassic(w.Taskbar, c, MulDiv(Gap, static_cast<int>(w.Dpi), 96));
+    }
+
+    /// The drag ends without a drop: the capture was lost, the taskbars were made again, a full-screen program came.
+    void ForgetDrag()
+    {
+        const bool captured = g_drag.Pressed;
+        if (g_drag.Marker) DestroyWindow(g_drag.Marker);
+        if (g_drag.MarkerDc) DeleteDC(g_drag.MarkerDc);
+        if (g_drag.MarkerDib) DeleteObject(g_drag.MarkerDib);
+        g_drag = {}; // before the release: WM_CAPTURECHANGED finds nothing pressed
+        if (captured) ReleaseCapture();
+    }
+
     void CreateWidgets()
     {
+        ForgetDrag();
+        RestoreClassic();
         for (auto& w : g_widgets) if (w.Window && IsWindow(w.Window)) DestroyWindow(w.Window);
         for (auto& w : g_widgets) if (w.Dib) DeleteObject(w.Dib);
         g_widgets.clear();
@@ -319,14 +441,16 @@ namespace
         if (g_settings.AllMonitors)
             for (HWND h = nullptr; (h = FindWindowExW(nullptr, h, L"Shell_SecondaryTrayWnd", nullptr)) != nullptr;) bars.push_back(h);
         for (const auto bar : bars)
-        {
-            Widget w;
-            w.Taskbar = bar;
-            w.Main = bar == bars[0];
-            // A child of the taskbar, made by this process: Explorer runs none of our code; layered for per-pixel transparency.
-            w.Window = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, BarClass, L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 1, 1, bar, nullptr, g_instance, nullptr);
-            if (w.Window) g_widgets.push_back(std::move(w));
-        }
+            for (const auto side : { Side::Right, Side::Left }) // the right one first: the left one is placed around it
+            {
+                Widget w;
+                w.Taskbar = bar;
+                w.Where = side;
+                w.Main = bar == bars[0];
+                // A child of the taskbar, made by this process: Explorer runs none of our code; layered for per-pixel transparency.
+                w.Window = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY, BarClass, L"", WS_CHILD | WS_CLIPSIBLINGS, 0, 0, 1, 1, bar, nullptr, g_instance, nullptr);
+                if (w.Window) g_widgets.push_back(std::move(w));
+            }
     }
 
     // ---- drawing ----
@@ -364,18 +488,27 @@ namespace
         }
     }
 
+    /// Whether this window shows a part: turned on, and on this window's side.
+    bool Shows(const Widget& w, uint32_t part)
+    {
+        if (!(g_settings.Show & part)) return false;
+        for (const auto& slot : g_layout) if (slot.Part == part) return slot.Where == w.Where;
+        return false;
+    }
+
     /// What the widget would show now, as one string: equal = nothing to draw again.
     std::wstring Describe(const MediaState& media, const Widget& w)
     {
-        std::wstring s = std::to_wstring(w.Dpi) + L"|" + std::to_wstring(g_light) + std::to_wstring(g_settings.Backdrop) + L"|" + std::to_wstring(static_cast<int>(w.Hover)) + L"," + std::to_wstring(w.HoverId);
-        if ((g_settings.Show & NowPlaying) && media.Present)
+        std::wstring s = std::to_wstring(w.Dpi) + L"|" + std::to_wstring(g_light) + std::to_wstring(g_settings.Backdrop) + L"|" + std::to_wstring(static_cast<int>(w.Hover)) + L"," + std::to_wstring(w.HoverId)
+                         + L"|" + std::to_wstring(PackLayout(g_layout)) + L"," + std::to_wstring(g_drag.Moving ? g_drag.Part : 0);
+        if (Shows(w, NowPlaying) && media.Present)
             s += L"|m" + media.Title + L"\x1F" + media.Artist + std::to_wstring(media.Playing) + std::to_wstring(media.CanPrevious) + std::to_wstring(media.CanToggle)
                  + std::to_wstring(media.CanNext) + std::to_wstring(media.Cover.size());
-        if (g_settings.Show & Cpu) s += L"|c" + std::to_wstring(g_cpu);
-        if (g_settings.Show & Memory) s += L"|r" + std::to_wstring(g_memory);
-        if (g_settings.Show & Gpu) s += L"|g" + std::to_wstring(g_engine.GpuLoad);
-        if (g_settings.Show & Temperatures) s += L"|t" + std::to_wstring(g_engine.CpuTemp) + L"," + std::to_wstring(g_engine.GpuTemp);
-        if (g_settings.Show & Batteries)
+        if (Shows(w, Cpu)) s += L"|c" + std::to_wstring(g_cpu);
+        if (Shows(w, Memory)) s += L"|r" + std::to_wstring(g_memory);
+        if (Shows(w, Gpu)) s += L"|g" + std::to_wstring(g_engine.GpuLoad);
+        if (Shows(w, Temperatures)) s += L"|t" + std::to_wstring(g_engine.CpuTemp) + L"," + std::to_wstring(g_engine.GpuTemp);
+        if (Shows(w, Batteries))
             for (const auto& b : g_engine.Batteries)
                 s += L"|b" + std::to_wstring(b.Id) + L"," + std::to_wstring(b.Percent) + std::to_wstring(b.Charging) + std::to_wstring(b.Asleep) + std::to_wstring(b.Low) + b.Name;
         return s;
@@ -393,93 +526,173 @@ namespace
         return true;
     }
 
-    void Place(Widget& w, int width, int height)
+    /// What is around the widget on its taskbar, in the taskbar's coordinates.
+    /// Split: left of it a dragged part goes to the left side. LeftStart: where the left side begins.
+    struct Around { Box Bar, Tray, Tasks; bool Centred = true, Classic = false; std::vector<Box> Taken; int Gap = 0, Split = 0, LeftStart = 0; ClassicBar Buttons{}; };
+
+    Around Look(const Widget& w)
     {
+        Around a;
         RECT bar{};
         GetClientRect(w.Taskbar, &bar);
-        const Box barBox{ bar.left, bar.top, bar.right, bar.bottom };
+        a.Bar = { bar.left, bar.top, bar.right, bar.bottom };
         const auto trayWnd = FindWindowExW(w.Taskbar, nullptr, L"TrayNotifyWnd", nullptr);
-        Box tray = trayWnd ? ChildBox(w.Taskbar, trayWnd) : Box{ bar.right, bar.top, bar.right, bar.bottom };
+        a.Tray = trayWnd ? ChildBox(w.Taskbar, trayWnd) : Box{ bar.right, bar.top, bar.right, bar.bottom };
         if (!w.Main)
-            if (const auto clock = FindWindowExW(w.Taskbar, nullptr, L"ClockButton", nullptr)) tray = ChildBox(w.Taskbar, clock);
+            if (const auto clock = FindWindowExW(w.Taskbar, nullptr, L"ClockButton", nullptr)) a.Tray = ChildBox(w.Taskbar, clock);
         // The Start button and the running apps' buttons. Windows 11's taskbar draws them in XAML but keeps ReBarWindow32 (and the hidden
         // Start window) sized to where they are, left-aligned or centred (seen in the KOS-test VM on 26300); the classic taskbar stretches
         // ReBarWindow32 to the notification area, which leaves no room there (the widget isn't shown).
-        Box tasks{ bar.left, bar.top, bar.left, bar.bottom };
+        a.Tasks = { bar.left, bar.top, bar.left, bar.bottom };
         bool found = false;
         auto take = [&](HWND child) {
             const auto b = ChildBox(w.Taskbar, child);
             if (b.Width() <= 0) return;
-            tasks = found ? Box{ std::min(tasks.Left, b.Left), bar.top, std::max(tasks.Right, b.Right), bar.bottom } : Box{ b.Left, bar.top, b.Right, bar.bottom };
+            a.Tasks = found ? Box{ std::min(a.Tasks.Left, b.Left), bar.top, std::max(a.Tasks.Right, b.Right), bar.bottom } : Box{ b.Left, bar.top, b.Right, bar.bottom };
             found = true;
         };
         if (const auto rebar = FindWindowExW(w.Taskbar, nullptr, L"ReBarWindow32", nullptr); rebar && IsWindowVisible(rebar)) take(rebar);
         if (const auto start = FindWindowExW(w.Taskbar, nullptr, L"Start", nullptr)) take(start);
         DWORD centredValue = 1, size = sizeof centredValue;
         RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", RRF_RT_REG_DWORD, nullptr, &centredValue, &size);
-        const bool centred = centredValue != 0;
-        if (centred && !found) tasks = { barBox.Width() / 2, bar.top, barBox.Width() / 2, bar.bottom }; // nothing to read: the middle
+        a.Centred = centredValue != 0;
+        if (a.Centred && !found) a.Tasks = { a.Bar.Width() / 2, bar.top, a.Bar.Width() / 2, bar.bottom }; // nothing to read: the middle
         // Other programs' windows on the taskbar (another widget): not ours, not Explorer's own.
-        std::vector<Box> taken;
         DWORD explorer = 0; GetWindowThreadProcessId(w.Taskbar, &explorer);
         for (HWND c = nullptr; (c = FindWindowExW(w.Taskbar, c, nullptr, nullptr)) != nullptr;)
         {
             DWORD pid = 0; GetWindowThreadProcessId(c, &pid);
-            if (pid != explorer && pid != GetCurrentProcessId() && IsWindowVisible(c)) taken.push_back(ChildBox(w.Taskbar, c));
+            if (pid != explorer && pid != GetCurrentProcessId() && IsWindowVisible(c)) a.Taken.push_back(ChildBox(w.Taskbar, c));
         }
-        const auto x = PlaceX(barBox, tray, tasks, taken, width, g_settings.Where, centred, MulDiv(Gap, static_cast<int>(w.Dpi), 96));
+        a.Gap = MulDiv(Gap, static_cast<int>(w.Dpi), 96);
+        a.Classic = Classic(w.Taskbar, a.Buttons);
+        if (a.Classic)
+        {
+            POINT origin{};
+            MapWindowPoints(a.Buttons.Rebar, w.Taskbar, &origin, 1);
+            a.LeftStart = origin.x + a.Buttons.Inset + a.Gap;
+            a.Split = (origin.x + a.Tray.Left) / 2;
+        }
+        else if (a.Centred) { a.LeftStart = a.Bar.Left + a.Gap; a.Split = (a.Tasks.Left + a.Tasks.Right) / 2; }
+        else { a.LeftStart = a.Tasks.Right + a.Gap; a.Split = (a.Tasks.Right + a.Tray.Left) / 2; }
+        return a;
+    }
+
+    void Place(Widget& w, int width, int height)
+    {
+        const auto a = Look(w);
+        if (a.Classic) { PlaceClassic(w.Taskbar, a.Buttons, a.Gap); return; }
+        // A second monitor's taskbar that isn't Windows 11's own (the classic one there has another structure): nothing is known
+        // about where its buttons are, so it shows no widget.
+        if (!w.Main && !FindWindowExW(w.Taskbar, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr)) { w.Hidden = true; ShowWindow(w.Window, SW_HIDE); return; }
+        int x;
+        if (w.Where == Side::Right) x = PlaceX(a.Bar, a.Tray, a.Tasks, a.Taken, width, KosBar::Place::NearTray, a.Centred, a.Gap);
+        else
+        {
+            // The right side keeps its place; the left one gives way when both don't fit in the same free span.
+            int rightX = NoRoom;
+            for (const auto& o : g_widgets)
+                if (o.Taskbar == w.Taskbar && o.Where == Side::Right && !o.Hidden && !o.Empty && IsWindowVisible(o.Window)) rightX = ChildBox(w.Taskbar, o.Window).Left;
+            x = PlaceLeft(a.Bar, a.Tray, a.Tasks, a.Taken, width, a.Centred, a.Gap, rightX);
+        }
         w.Hidden = x == NoRoom;
         if (w.Hidden) { ShowWindow(w.Window, SW_HIDE); return; }
-        SetWindowPos(w.Window, HWND_TOP, x, bar.top + (barBox.Height() - height) / 2, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+        SetWindowPos(w.Window, HWND_TOP, x, a.Bar.Top + (a.Bar.Height() - height) / 2, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+
+    /// An icon in the middle of its slot by its ink, not by the font's box (each glyph sits differently in its own: the mouse came out
+    /// high and to the left). ink > 0: also sized until its larger side is that many DIPs, so every device looks the same size.
+    void DrawIcon(const std::wstring& glyph, IDWriteTextFormat* font, float left, float width, float height, float ink, float scale, ID2D1Brush* brush)
+    {
+        constexpr float Room = 64;
+        const DWRITE_TEXT_RANGE all{ 0, static_cast<UINT32>(glyph.size()) };
+        com_ptr<IDWriteTextLayout> layout;
+        if (FAILED(g_dw->CreateTextLayout(glyph.c_str(), all.length, font, Room, Room, layout.put()))) return;
+        layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
+        DWRITE_OVERHANG_METRICS over{}; // how far the ink goes past the layout's box on each side (negative: inside it)
+        if (FAILED(layout->GetOverhangMetrics(&over))) return;
+        float w = Room + over.left + over.right, h = Room + over.top + over.bottom;
+        if (ink > 0 && w > 0 && h > 0)
+        {
+            layout->SetFontSize(std::clamp(font->GetFontSize() * ink / std::max(w, h), 8.0f, 18.0f), all);
+            if (FAILED(layout->GetOverhangMetrics(&over))) return;
+            w = Room + over.left + over.right; h = Room + over.top + over.bottom;
+        }
+        const auto snap = [scale](float v) { return std::round(v * scale) / scale; }; // whole pixels: the icon stays sharp
+        g_rt->DrawTextLayout(D2D1::Point2F(snap(left + (width - w) / 2) + over.left, snap((height - h) / 2) + over.top), layout.get(), brush);
     }
 
     void Paint(Widget& w, const MediaState& media, bool force)
     {
         w.Dpi = GetDpiForWindow(w.Taskbar);
-        if (!Showing(w)) { if (IsWindowVisible(w.Window)) ShowWindow(w.Window, SW_HIDE); w.Drawn.clear(); return; }
+        if (!Showing(w)) { if (IsWindowVisible(w.Window)) ShowWindow(w.Window, SW_HIDE); w.Drawn.clear(); Unplace(w); return; }
         const auto described = Describe(media, w);
-        if (!force && described == w.Drawn && IsWindowVisible(w.Window) == !w.Hidden) return;
+        if (!force && described == w.Drawn)
+        {
+            if (w.Empty) return; // none of this side's parts has anything to show
+            // Nothing new to draw, but the apps' buttons and the other side move: the place is looked at again.
+            if (!w.Hidden) { Place(w, w.Size.cx, w.Size.cy); if (!w.Hidden) return; }
+        }
         const float scale = w.Dpi / 96.0f;
         RECT bar{};
         GetClientRect(w.Taskbar, &bar);
         const float height = std::max(24.0f, (bar.bottom - bar.top) / scale - 4);
         auto text = Format(g_textFont, 12), label = Format(g_textFont, 11), icons = Format(g_iconFont, 12);
-        // Layout, in DIPs, left to right.
-        struct Piece { Zone What; uint32_t Id; std::wstring Text; IDWriteTextFormat* Font; float Width; D2D1_COLOR_F Color; bool Cover; };
+        // Layout, in DIPs, left to right: this side's parts in the user's order. Before = extra room before a piece; Ink = an icon's size.
+        struct Piece { Zone What; uint32_t Id, Part; std::wstring Text; IDWriteTextFormat* Font; float Width; D2D1_COLOR_F Color; bool Cover, Icon; float Before, Ink; };
+        constexpr float PartGap = 8, ButtonsGap = 6, DeviceInk = 12;
         std::vector<Piece> pieces;
-        const bool showMedia = (g_settings.Show & NowPlaying) && media.Present;
-        if (showMedia)
-        {
-            if (!media.Cover.empty()) pieces.push_back({ Zone::Title, 0, L"", nullptr, 22, Ink(), true });
-            const auto title = TitleLine(media.Title, media.Artist);
-            pieces.push_back({ Zone::Title, 0, title, text.get(), std::min<float>(TitleMaxDip, TextWidth(text.get(), title)), Ink(), false });
-            pieces.push_back({ Zone::Previous, 0, L"\uE892", icons.get(), 22, Ink(media.CanPrevious ? 1.0f : 0.35f), false });
-            pieces.push_back({ Zone::Toggle, 0, media.Playing ? L"\uE769" : L"\uE768", icons.get(), 22, Ink(media.CanToggle ? 1.0f : 0.35f), false });
-            pieces.push_back({ Zone::Next, 0, L"\uE893", icons.get(), 22, Ink(media.CanNext ? 1.0f : 0.35f), false });
-        }
-        std::wstring readings;
-        auto add = [&](const std::wstring& label, int value, const wchar_t* unit) {
-            if (value < 0) return;
-            if (!readings.empty()) readings += L"  ";
-            readings += label + L" " + std::to_wstring(value) + unit;
+        auto value = [](const wchar_t* name, int v, const wchar_t* unit) { return v < 0 ? std::wstring() : std::wstring(name) + L" " + std::to_wstring(v) + unit; };
+        auto reading = [&](uint32_t part, const std::wstring& line) {
+            if (!line.empty()) pieces.push_back({ Zone::Readings, part, part, line, label.get(), TextWidth(label.get(), line), Ink(), false, false, 0, 0 });
         };
-        if (g_settings.Show & Cpu) add(L"CPU", g_cpu, L"%");
-        if (g_settings.Show & Memory) add(L"RAM", g_memory, L"%");
-        if (g_settings.Show & Gpu) add(L"GPU", g_engine.GpuLoad, L"%");
-        if (g_settings.Show & Temperatures) { add(L"CPU", g_engine.CpuTemp, L"\u00B0"); add(L"GPU", g_engine.GpuTemp, L"\u00B0"); }
-        if (!readings.empty()) pieces.push_back({ Zone::Readings, 0, readings, label.get(), TextWidth(label.get(), readings), Ink(), false });
-        if (g_settings.Show & Batteries)
-            for (const auto& b : g_engine.Batteries)
+        for (const auto& slot : g_layout)
+        {
+            if (!Shows(w, slot.Part)) continue;
+            const auto first = pieces.size();
+            switch (slot.Part)
             {
-                // Red is the only colour: at or under the device's warning level. Asleep = dimmed. Charging = a bolt after the level.
-                const auto color = b.Low && !b.Charging ? D2D1::ColorF(0.93f, 0.26f, 0.26f, 1) : Ink(b.Asleep ? 0.4f : 1.0f);
-                pieces.push_back({ Zone::Battery, b.Id, GlyphFor(b.Kind), icons.get(), 18, color, false });
-                const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"\u26A1" : L"");
-                pieces.push_back({ Zone::Battery, b.Id, level, label.get(), TextWidth(label.get(), level), color, false });
+            case NowPlaying:
+                if (media.Present)
+                {
+                    if (!media.Cover.empty()) pieces.push_back({ Zone::Title, 0, NowPlaying, L"", nullptr, 22, Ink(), true, false, 0, 0 });
+                    const auto title = TitleLine(media.Title, media.Artist);
+                    pieces.push_back({ Zone::Title, 0, NowPlaying, title, text.get(), std::min<float>(TitleMaxDip, TextWidth(text.get(), title)), Ink(), false, false, 0, 0 });
+                    pieces.push_back({ Zone::Previous, 0, NowPlaying, L"", icons.get(), 22, Ink(media.CanPrevious ? 1.0f : 0.35f), false, true, ButtonsGap, 0 });
+                    pieces.push_back({ Zone::Toggle, 0, NowPlaying, media.Playing ? L"" : L"", icons.get(), 22, Ink(media.CanToggle ? 1.0f : 0.35f), false, true, 0, 0 });
+                    pieces.push_back({ Zone::Next, 0, NowPlaying, L"", icons.get(), 22, Ink(media.CanNext ? 1.0f : 0.35f), false, true, 0, 0 });
+                }
+                break;
+            case Cpu: reading(Cpu, value(L"CPU", g_cpu, L"%")); break;
+            case Memory: reading(Memory, value(L"RAM", g_memory, L"%")); break;
+            case Gpu: reading(Gpu, value(L"GPU", g_engine.GpuLoad, L"%")); break;
+            case Temperatures:
+            {
+                const auto cpu = value(L"CPU", g_engine.CpuTemp, L"°"), gpu = value(L"GPU", g_engine.GpuTemp, L"°");
+                reading(Temperatures, cpu + (cpu.empty() || gpu.empty() ? L"" : L"  ") + gpu);
+                break;
             }
-        if (pieces.empty()) { ShowWindow(w.Window, SW_HIDE); w.Drawn = described; return; }
+            case Batteries:
+                for (const auto& b : g_engine.Batteries)
+                {
+                    // Red is the only colour: at or under the device's warning level. Asleep = dimmed. Charging = a bolt after the level.
+                    const auto color = b.Low && !b.Charging ? D2D1::ColorF(0.93f, 0.26f, 0.26f, 1) : Ink(b.Asleep ? 0.4f : 1.0f);
+                    pieces.push_back({ Zone::Battery, b.Id, Batteries, GlyphFor(b.Kind), icons.get(), 18, color, false, true, pieces.size() > first ? 4.0f : 0.0f, DeviceInk });
+                    const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"⚡" : L"");
+                    pieces.push_back({ Zone::Battery, b.Id, Batteries, level, label.get(), TextWidth(label.get(), level), color, false, false, 0, 0 });
+                }
+                break;
+            }
+            if (pieces.size() > first && first > 0) pieces[first].Before += PartGap;
+            if (g_drag.Moving && g_drag.Part == slot.Part)
+                for (auto i = first; i < pieces.size(); i++) pieces[i].Color.a *= 0.35f; // the part being dragged
+        }
+        w.Hits.clear();
+        w.Spans.clear();
+        w.Empty = pieces.empty();
+        if (w.Empty) { ShowWindow(w.Window, SW_HIDE); w.Drawn = described; Unplace(w); return; }
         float width = 8;
-        for (const auto& p : pieces) width += p.Width + 4;
+        for (const auto& p : pieces) width += p.Before + p.Width + 4;
         width += 4;
         const SIZE px{ static_cast<LONG>(std::ceil(width * scale)), static_cast<LONG>(std::ceil(height * scale)) };
         if (!Surface(w, px)) return;
@@ -497,25 +710,26 @@ namespace
             brush->SetColor(g_light ? D2D1::ColorF(1, 1, 1, 0.75f) : D2D1::ColorF(0.08f, 0.08f, 0.08f, 0.75f));
             g_rt->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(0.5f, 2, width - 0.5f, height - 2), 7, 7), brush.get());
         }
-        w.Hits.clear();
         float x = 8;
         for (const auto& p : pieces)
         {
+            x += p.Before;
             const auto box = D2D1::RectF(x - 2, 2, x + p.Width + 2, height - 2);
             if (w.Hover == p.What && w.HoverId == p.Id && p.What != Zone::None)
             {
                 brush->SetColor(Ink(0.12f));
                 g_rt->FillRoundedRectangle(D2D1::RoundedRect(box, 7, 7), brush.get());
             }
+            brush->SetColor(p.Color);
             if (p.Cover)
             {
                 com_ptr<ID2D1Bitmap> bitmap;
                 if (SUCCEEDED(g_rt->CreateBitmap(D2D1::SizeU(32, 32), media.Cover.data(), 32 * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), bitmap.put())))
-                    g_rt->DrawBitmap(bitmap.get(), D2D1::RectF(x, height / 2 - 10, x + 20, height / 2 + 10));
+                    g_rt->DrawBitmap(bitmap.get(), D2D1::RectF(x, height / 2 - 10, x + 20, height / 2 + 10), p.Color.a);
             }
+            else if (p.Icon) DrawIcon(p.Text, p.Font, x, p.Width, height, p.Ink, scale, brush.get());
             else if (p.Font)
             {
-                brush->SetColor(p.Color);
                 com_ptr<IDWriteTextLayout> layout;
                 if (SUCCEEDED(g_dw->CreateTextLayout(p.Text.c_str(), static_cast<UINT32>(p.Text.size()), p.Font, p.Width, height, layout.put())))
                 {
@@ -527,16 +741,19 @@ namespace
                     g_rt->DrawTextLayout(D2D1::Point2F(x, 0), layout.get(), brush.get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
                 }
             }
-            if (p.What != Zone::None) w.Hits.push_back({ p.What, box, p.Id });
+            if (p.What != Zone::None) w.Hits.push_back({ p.What, box, p.Id, p.Part });
+            if (w.Spans.empty() || w.Spans.back().Part != p.Part) w.Spans.push_back({ p.Part, box.left, box.right });
+            else w.Spans.back().Right = box.right;
             x += p.Width + 4;
         }
         if (FAILED(g_rt->EndDraw())) { g_rt = nullptr; return; }
+        w.Size = px;
+        w.Ready = true;
         Place(w, px.cx, px.cy);
         if (w.Hidden) return;
         POINT src{};
         BLENDFUNCTION blend{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
         UpdateLayeredWindow(w.Window, nullptr, nullptr, const_cast<SIZE*>(&px), g_memDc, &src, 0, &blend, ULW_ALPHA);
-        w.Size = px;
         w.Drawn = described;
     }
 
@@ -625,13 +842,113 @@ namespace
         return nullptr;
     }
 
+    /// Every part a taskbar shows, in its coordinates (each side in the order shown).
+    std::vector<PartBox> Shown(HWND taskbar)
+    {
+        std::vector<PartBox> shown;
+        for (const auto& w : g_widgets)
+        {
+            if (w.Taskbar != taskbar || w.Hidden || w.Empty || !IsWindowVisible(w.Window)) continue;
+            const auto box = ChildBox(taskbar, w.Window);
+            const float scale = w.Dpi / 96.0f;
+            for (const auto& s : w.Spans) shown.push_back({ s.Part, w.Where, box.Left + static_cast<int>(s.Left * scale), box.Left + static_cast<int>(s.Right * scale) });
+        }
+        return shown;
+    }
+
+    /// The drop marker: a thin bar where the part would go. A window of its own on the taskbar, so it also shows on a side that has
+    /// no part yet. Made at the first move of a drag, gone with the drag.
+    void MoveMarker(const Widget& w, int x)
+    {
+        const int width = std::max(2, MulDiv(3, static_cast<int>(w.Dpi), 96)), height = std::max(8, static_cast<int>(w.Size.cy) - MulDiv(8, static_cast<int>(w.Dpi), 96));
+        if (!g_drag.Marker)
+        {
+            g_drag.Marker = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY | WS_EX_TRANSPARENT, BarClass, L"", WS_CHILD, 0, 0, 1, 1, w.Taskbar, nullptr, g_instance, nullptr);
+            g_drag.MarkerDc = CreateCompatibleDC(nullptr);
+            BITMAPINFO bi{ { sizeof(BITMAPINFOHEADER), width, -height, 1, 32, BI_RGB } };
+            void* bits = nullptr;
+            if (g_drag.MarkerDc) g_drag.MarkerDib = CreateDIBSection(g_drag.MarkerDc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+            if (!g_drag.Marker || !g_drag.MarkerDib) return;
+            std::fill_n(static_cast<uint32_t*>(bits), width * height, g_light ? 0xFF000000u : 0xFFFFFFFFu);
+            SelectObject(g_drag.MarkerDc, g_drag.MarkerDib);
+            SIZE size{ width, height };
+            POINT src{};
+            BLENDFUNCTION blend{ AC_SRC_OVER, 0, 255, AC_SRC_ALPHA };
+            UpdateLayeredWindow(g_drag.Marker, nullptr, nullptr, &size, g_drag.MarkerDc, &src, 0, &blend, ULW_ALPHA);
+        }
+        if (!g_drag.MarkerDib) return;
+        RECT bar{};
+        GetClientRect(w.Taskbar, &bar);
+        SetWindowPos(g_drag.Marker, HWND_TOP, x - width / 2, bar.top + (bar.bottom - bar.top - height) / 2, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    }
+
+    /// The mouse moved with a part held: where it would be dropped now, and the marker goes there. The drag stays on the taskbar it began on.
+    void DragTo(const Widget& w, POINT screen)
+    {
+        ScreenToClient(w.Taskbar, &screen);
+        const auto a = Look(w);
+        const auto shown = Shown(w.Taskbar);
+        g_drag.To = DropAt(screen.x, a.Split, shown, g_drag.Part);
+        // The marker: before the part it would go before, else after that side's last part, else where that side begins.
+        int x = g_drag.To.Where == Side::Left ? a.LeftStart : a.Tray.Left - a.Gap;
+        for (const auto& b : shown)
+        {
+            if (b.Where != g_drag.To.Where || b.Part == g_drag.Part) continue;
+            if (b.Part == g_drag.To.Before) { x = b.Left - a.Gap / 2; break; }
+            x = b.Right + a.Gap / 2;
+        }
+        MoveMarker(w, x);
+    }
+
+    /// The part goes where the marker is. The new order is kept under "Layout" (HKCU, this user's own key), only when it changed:
+    /// the write wakes WatchSettings.
+    bool KeepLayout(const Layout& next)
+    {
+        const DWORD packed = PackLayout(next);
+        if (packed == PackLayout(g_layout)) return false;
+        g_layout = next;
+        RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"Layout", REG_DWORD, &packed, sizeof packed);
+        return true;
+    }
+
+    bool DropPart() { return KeepLayout(MovePart(g_layout, g_drag.Part, g_drag.To.Where, g_drag.To.Before)); }
+
     LRESULT CALLBACK BarProc(HWND h, UINT m, WPARAM wp, LPARAM lp)
     {
         auto* w = Find(h);
         switch (m)
         {
         case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_LBUTTONDOWN:
+            if (w)
+                if (const auto* hit = HitAt(*w, lp))
+                {
+                    ForgetDrag();
+                    g_drag.Pressed = true;
+                    g_drag.From = h;
+                    g_drag.Start = { GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+                    g_drag.What = hit->What; g_drag.Id = hit->Id; g_drag.Part = hit->Part;
+                    SetCapture(h); // until the release: the part can be dragged anywhere on the taskbar
+                }
+            return 0;
         case WM_MOUSEMOVE:
+            if (w && g_drag.Pressed && g_drag.From == h)
+            {
+                if (GetAsyncKeyState(VK_ESCAPE) < 0) { ForgetDrag(); PaintAll(); return 0; } // Esc: nothing moves
+                const POINT p{ GET_X_LPARAM(lp), GET_Y_LPARAM(lp) };
+                // A press that moves past Windows' drag distance is a drag; under it, the release is a click as before.
+                const bool began = !g_drag.Moving && (std::abs(p.x - g_drag.Start.x) > GetSystemMetricsForDpi(SM_CXDRAG, w->Dpi) || std::abs(p.y - g_drag.Start.y) > GetSystemMetricsForDpi(SM_CYDRAG, w->Dpi));
+                if (began) { g_drag.Moving = true; w->Hover = Zone::None; w->HoverId = 0; }
+                if (g_drag.Moving)
+                {
+                    POINT screen = p;
+                    ClientToScreen(h, &screen);
+                    DragTo(*w, screen);
+                    SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32646))); // IDC_SIZEALL
+                    if (began) PaintAll(); // the held part dims
+                }
+                return 0;
+            }
             if (w)
             {
                 const auto* hit = HitAt(*w, lp);
@@ -645,23 +962,46 @@ namespace
         case WM_MOUSELEAVE:
             if (w && w->Hover != Zone::None) { w->Hover = Zone::None; w->HoverId = 0; PaintAll(); }
             return 0;
+        case WM_CAPTURECHANGED:
+            if (g_drag.Pressed && g_drag.From == h) { ForgetDrag(); PaintAll(); } // another window took the mouse: nothing moves
+            return 0;
         case WM_LBUTTONUP:
-            if (w)
-                if (const auto* hit = HitAt(*w, lp))
+            if (w && g_drag.Pressed && g_drag.From == h)
+            {
+                const bool moved = g_drag.Moving;
+                const auto what = g_drag.What;
+                const auto id = g_drag.Id;
+                const auto side = g_drag.To.Where;
+                const auto was = g_layout;
+                const bool dropped = moved && GetAsyncKeyState(VK_ESCAPE) >= 0 && DropPart();
+                ForgetDrag();
+                if (moved) // a drag never clicks
                 {
-                    MediaState media;
-                    { std::lock_guard lock(g_mediaLock); media = g_media; }
-                    switch (hit->What)
+                    PaintAll(true);
+                    // No room for that side with the part on it: the whole side would vanish, the part with it, and nothing would be
+                    // left to drag back. The part returns to where it was.
+                    if (dropped && std::any_of(g_widgets.begin(), g_widgets.end(), [&](const Widget& o) { return o.Taskbar == w->Taskbar && o.Where == side && o.Hidden; }))
                     {
-                    case Zone::Previous: if (media.CanPrevious) Command(Zone::Previous); break;
-                    case Zone::Toggle: if (media.CanToggle) Command(Zone::Toggle); break;
-                    case Zone::Next: if (media.CanNext) Command(Zone::Next); break;
-                    case Zone::Title: ShowPlayer(media.App); break;
-                    case Zone::Readings: Open(L"--page home"); break;
-                    case Zone::Battery: Open(L"--page peripherals"); break;
-                    default: break;
+                        KeepLayout(was);
+                        PaintAll(true);
                     }
+                    return 0;
                 }
+                const auto* hit = HitAt(*w, lp);
+                if (!hit || hit->What != what || hit->Id != id) return 0; // released on something else: not a click
+                MediaState media;
+                { std::lock_guard lock(g_mediaLock); media = g_media; }
+                switch (hit->What)
+                {
+                case Zone::Previous: if (media.CanPrevious) Command(Zone::Previous); break;
+                case Zone::Toggle: if (media.CanToggle) Command(Zone::Toggle); break;
+                case Zone::Next: if (media.CanNext) Command(Zone::Next); break;
+                case Zone::Title: ShowPlayer(media.App); break;
+                case Zone::Readings: Open(L"--page home"); break;
+                case Zone::Battery: Open(L"--page peripherals"); break;
+                default: break;
+                }
+            }
             return 0;
         case WM_NCHITTEST: return HTCLIENT;
         }
@@ -711,6 +1051,8 @@ namespace
     void CALLBACK OnForeground(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD)
     {
         // A full-screen program came or went: the widget on that monitor stops or comes back, and the tick follows.
+        if (g_drag.Pressed)
+            if (const auto* from = Find(g_drag.From); !from || !Showing(*from)) ForgetDrag(); // its taskbar is covered: nothing moves
         PaintAll();
         Schedule();
     }
@@ -753,6 +1095,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)
     Schedule();
     MSG msg;
     while (GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    RestoreClassic();
     for (auto& w : g_widgets) if (w.Window && IsWindow(w.Window)) DestroyWindow(w.Window);
     return 0;
 }

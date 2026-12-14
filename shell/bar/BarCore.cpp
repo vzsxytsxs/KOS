@@ -1,4 +1,5 @@
 #include "BarCore.h"
+#include <algorithm>
 #include <cstring>
 
 namespace KosBar
@@ -75,6 +76,87 @@ namespace KosBar
         return s;
     }
 
+    Layout ReadLayout(int64_t value, bool allLeft)
+    {
+        auto unpack = [](uint32_t packed, bool left) {
+            Layout layout;
+            for (int i = 0; i < PartCount; i++)
+            {
+                const auto digit = (packed >> (4 * i)) & 0xF;
+                layout.push_back({ 1u << ((digit & 7) - 1), left || (digit & 8) ? Side::Left : Side::Right });
+            }
+            return layout;
+        };
+        if (value < 0 || value > 0xFFFFFF) return unpack(DefaultLayout, allLeft);
+        uint32_t seen = 0;
+        for (int i = 0; i < PartCount; i++)
+        {
+            const auto number = (static_cast<uint32_t>(value) >> (4 * i)) & 7;
+            if (number < 1 || number > PartCount || (seen & (1u << number))) return unpack(DefaultLayout, allLeft);
+            seen |= 1u << number;
+        }
+        return unpack(static_cast<uint32_t>(value), false);
+    }
+
+    uint32_t PackLayout(const Layout& layout)
+    {
+        uint32_t packed = 0;
+        for (size_t i = 0; i < layout.size() && i < PartCount; i++)
+        {
+            uint32_t number = 1;
+            while ((1u << (number - 1)) != layout[i].Part && number < PartCount) number++;
+            packed |= (number | (layout[i].Where == Side::Left ? 8u : 0u)) << (4 * i);
+        }
+        return packed;
+    }
+
+    Layout MovePart(Layout layout, uint32_t part, Side side, uint32_t before)
+    {
+        const auto same = [](uint32_t p) { return [p](const Slot& s) { return s.Part == p; }; };
+        const auto from = std::find_if(layout.begin(), layout.end(), same(part));
+        if (from == layout.end() || before == part) return layout;
+        layout.erase(from);
+        auto at = before != 0 ? std::find_if(layout.begin(), layout.end(), same(before)) : layout.end();
+        if (at == layout.end())
+        {
+            // after the side's last part (a side without parts: at the end)
+            for (auto i = layout.begin(); i != layout.end(); ++i)
+                if (i->Where == side) at = i + 1;
+        }
+        layout.insert(at, { part, side });
+        return layout;
+    }
+
+    Drop DropAt(int x, int split, const std::vector<PartBox>& shown, uint32_t dragged)
+    {
+        Drop drop{ x < split ? Side::Left : Side::Right, 0 };
+        for (const auto& b : shown)
+            if (b.Part != dragged && b.Where == drop.Where && x < (b.Left + b.Right) / 2) { drop.Before = b.Part; break; }
+        return drop;
+    }
+
+    int PlaceLeft(const Box& bar, const Box& tray, const Box& tasks, const std::vector<Box>& taken, int width, bool centred, int gap, int rightX)
+    {
+        if (centred) return PlaceX(bar, tray, tasks, taken, width, Place::LeftEdge, true, gap);
+        if (bar.Height() > bar.Width() || width <= 0) return NoRoom;
+        auto over = [&](int x) -> const Box* {
+            for (const auto& t : taken)
+                if (x < t.Right && x + width > t.Left) return &t;
+            return nullptr;
+        };
+        int x = tasks.Right + gap;
+        for (size_t i = 0; i <= taken.size(); i++)
+            if (const auto* t = over(x)) x = t->Right + gap; else break;
+        const int end = rightX != NoRoom ? std::min(rightX, tray.Left) : tray.Left;
+        return over(x) == nullptr && x + width + gap <= end ? x : NoRoom;
+    }
+
+    void ClassicRoom(int width, int& left, int& right)
+    {
+        if (left + right > width / 2) left = 0;
+        if (right > width / 2) right = 0;
+    }
+
     bool PackagedAppId(const std::wstring& id)
     {
         if (id.empty() || id.size() > 256 || id.find(L"..") != std::wstring::npos) return false;
@@ -138,6 +220,38 @@ extern "C" __declspec(dllexport) void KosBarSettings(long long parts, long long 
     out[1] = s.AllMonitors ? 1 : 0;
     out[2] = s.Where == KosBar::Place::LeftEdge ? 1 : 0;
     out[3] = s.Backdrop ? 1 : 0;
+}
+
+/// The layout a registry value means, packed again (see DefaultLayout).
+extern "C" __declspec(dllexport) unsigned KosBarLayout(long long value, int allLeft) { return KosBar::PackLayout(KosBar::ReadLayout(value, allLeft != 0)); }
+
+extern "C" __declspec(dllexport) unsigned KosBarMovePart(unsigned packed, unsigned part, int left, unsigned before)
+{
+    return KosBar::PackLayout(KosBar::MovePart(KosBar::ReadLayout(packed, false), part, left ? KosBar::Side::Left : KosBar::Side::Right, before));
+}
+
+/// shown: count rows of part, left side (0/1), left, right. Returns the part to drop before (0 = after the last), plus 0x100 for the left side.
+extern "C" __declspec(dllexport) int KosBarDropAt(int x, int split, const int* shown, int count, unsigned dragged)
+{
+    std::vector<KosBar::PartBox> boxes;
+    for (int i = 0; i < count; i++) boxes.push_back({ static_cast<uint32_t>(shown[i * 4]), shown[i * 4 + 1] ? KosBar::Side::Left : KosBar::Side::Right, shown[i * 4 + 2], shown[i * 4 + 3] });
+    const auto drop = KosBar::DropAt(x, split, boxes, dragged);
+    return static_cast<int>(drop.Before) | (drop.Where == KosBar::Side::Left ? 0x100 : 0);
+}
+
+extern "C" __declspec(dllexport) int KosBarPlaceLeft(const int* bar, const int* tray, const int* tasks, const int* taken, int takenCount, int width, int centred, int gap, int rightX)
+{
+    auto box = [](const int* v) { return KosBar::Box{ v[0], v[1], v[2], v[3] }; };
+    std::vector<KosBar::Box> others;
+    for (int i = 0; i < takenCount; i++) others.push_back(box(taken + i * 4));
+    return KosBar::PlaceLeft(box(bar), box(tray), box(tasks), others, width, centred != 0, gap, rightX);
+}
+
+/// Returns left << 16 | right after ClassicRoom.
+extern "C" __declspec(dllexport) int KosBarClassicRoom(int width, int left, int right)
+{
+    KosBar::ClassicRoom(width, left, right);
+    return left << 16 | right;
 }
 
 extern "C" __declspec(dllexport) int KosBarPackagedAppId(const wchar_t* id) { return KosBar::PackagedAppId(id ? id : L"") ? 1 : 0; }

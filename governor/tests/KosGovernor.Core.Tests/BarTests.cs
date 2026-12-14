@@ -32,6 +32,11 @@ public sealed class BarTests
     [DllImport(D)] static extern int KosBarPlaceX(int[] bar, int[] tray, int[] tasks, int[] taken, int takenCount, int width, int where, int centred, int gap);
     [DllImport(D)] static extern void KosBarSettings(long parts, long allMonitors, long where, long backdrop, int[] output);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPackagedAppId(string? id);
+    [DllImport(D)] static extern int KosBarClassicRoom(int width, int left, int right);
+    [DllImport(D)] static extern uint KosBarLayout(long value, int allLeft);
+    [DllImport(D)] static extern uint KosBarMovePart(uint packed, uint part, int left, uint before);
+    [DllImport(D)] static extern int KosBarDropAt(int x, int split, int[] shown, int count, uint dragged);
+    [DllImport(D)] static extern int KosBarPlaceLeft(int[] bar, int[] tray, int[] tasks, int[] taken, int takenCount, int width, int centred, int gap, int rightX);
 
     static (bool Ok, string Text) Parse(byte[] block, int? length = null)
     {
@@ -153,6 +158,106 @@ public sealed class BarTests
         KosBarSettings(parts, all, where, backdrop, output);
         Assert.Equal(new[] { show, allMonitors, leftEdge, withBackdrop }, output);
         Assert.Equal((uint)show, BarHost.Parts(parts < 0 ? null : (int)parts)); // the engine reads the parts the same way
+    }
+
+    // ---- the order of the parts and their side (the user drags a part on the taskbar; KosBar keeps it under "Layout") ----
+    const uint Music = 1, Cpu = 2, Memory = 4, Gpu = 8, Temps = 16, Devices = 32;
+
+    [Theory] // one hex digit per part in the order shown (1 = music ... 6 = devices), plus 8 when on the left
+    [InlineData(-1L, 0, 0x654321u)]            // nothing written: the default order, everything on the right
+    [InlineData(-1L, 1, 0xEDCBA9u)]            // nothing written and the older "Place" asked for the left edge: everything on the left
+    [InlineData(0x123456L, 0, 0x123456u)]      // a written order is kept
+    [InlineData(0x1A3C5EL, 1, 0x1A3C5Eu)]      // with its sides, whatever the older value says
+    [InlineData(0x654322L, 0, 0x654321u)]      // a part twice: the default
+    [InlineData(0x65432AL, 1, 0xEDCBA9u)]      // a part twice, once on each side
+    [InlineData(0x654320L, 0, 0x654321u)]      // a part that doesn't exist: 0
+    [InlineData(0x654327L, 0, 0x654321u)]      // 7
+    [InlineData(0x65432FL, 0, 0x654321u)]      // 7 on the left
+    [InlineData(0x54321L, 0, 0x654321u)]       // five parts
+    [InlineData(0x1123456L, 0, 0x654321u)]     // a seventh digit over a good order
+    [InlineData(0x100123456L, 0, 0x654321u)]   // more than the value holds
+    [InlineData(long.MinValue, 0, 0x654321u)]
+    public void ALayoutIsEveryPartOnceOrTheDefault(long written, int placeLeft, uint layout) => Assert.Equal(layout, KosBarLayout(written, placeLeft));
+
+    [Theory]
+    [InlineData(0x654321u, Cpu, 0, Music, 0x654312u)]    // before another part of the same side
+    [InlineData(0x654321u, Music, 0, 0u, 0x165432u)]     // after the side's last part
+    [InlineData(0x654321u, Music, 1, 0u, 0x965432u)]     // to the other side, which had nothing
+    [InlineData(0x965432u, Cpu, 1, Music, 0x9A6543u)]    // to the other side, before the part there
+    [InlineData(0x9A6543u, Memory, 1, 0u, 0xB9A654u)]    // to the other side, after its last part
+    [InlineData(0x9A6543u, Gpu, 0, 0u, 0x9A4653u)]       // after its own side's last part, which isn't the last of all
+    [InlineData(0x965432u, Music, 0, Cpu, 0x654321u)]    // and back
+    [InlineData(0x654321u, Memory, 0, Gpu, 0x654321u)]   // dropped where it was: nothing changes
+    [InlineData(0x654321u, Memory, 0, Memory, 0x654321u)]
+    [InlineData(0x654321u, Devices, 0, 0u, 0x654321u)]
+    [InlineData(0x654321u, 64u, 1, 0u, 0x654321u)]       // not a part
+    public void ADroppedPartGoesBeforeTheOneNamedOrAfterItsSidesLast(uint layout, uint part, int left, uint before, uint after)
+    {
+        Assert.Equal(after, KosBarMovePart(layout, part, left, before));
+        Assert.Equal(after, KosBarLayout(after, 0)); // what KosBar writes reads back as the same order
+    }
+
+    [Theory]
+    // left side: CPU 10..60, memory 70..120; right side: music 500..700, devices 710..800; the sides split at 300
+    [InlineData(5, 0u, 0x100 | 2)]      // left of everything: before the CPU
+    [InlineData(20, 0u, 0x100 | 2)]     // on the CPU, left of its middle: still before it
+    [InlineData(40, 0u, 0x100 | 4)]     // past the CPU's middle: before memory
+    [InlineData(200, 0u, 0x100)]        // past the left side's last part: after it
+    [InlineData(299, 0u, 0x100)]
+    [InlineData(300, 0u, 1)]            // the other side of the split: the right side, before music
+    [InlineData(650, 0u, 32)]
+    [InlineData(900, 0u, 0)]            // past the last part: after it
+    [InlineData(550, Music, 32)]        // the dragged part never counts: music dropped on itself goes before devices
+    [InlineData(5, Cpu, 0x100 | 4)]
+    [InlineData(100, Memory, 0x100)]
+    public void ADragDropsOnTheSideOfTheSplitBeforeTheFirstPartPastTheMouse(int x, uint dragged, int drop)
+    {
+        int[] shown = [(int)Music, 0, 500, 700, (int)Devices, 0, 710, 800, (int)Cpu, 1, 10, 60, (int)Memory, 1, 70, 120];
+        Assert.Equal(drop, KosBarDropAt(x, 300, shown, 4, dragged));
+    }
+
+    [Fact]
+    public void ADragOverASideWithoutPartsDropsThere()
+    {
+        int[] shown = [(int)Music, 0, 500, 700];
+        Assert.Equal(0x100, KosBarDropAt(20, 300, shown, 1, Music));
+        Assert.Equal(0x100, KosBarDropAt(20, 300, [], 0, Cpu));
+    }
+
+    [Theory]
+    // bar 0..1024, tray from 846; the left side 100 wide, gap 4; rightX = where the right side begins (NoRoom = it isn't shown)
+    [InlineData(418, 605, 1, NoRoom, 0, 0, 4)]        // centred icons: against the left edge
+    [InlineData(418, 605, 1, 742, 0, 0, 4)]
+    [InlineData(60, 605, 1, NoRoom, 0, 0, NoRoom)]    // the centred icons start too far left
+    [InlineData(55, 187, 0, NoRoom, 0, 0, 191)]       // left-aligned icons: right after the apps' buttons
+    [InlineData(55, 187, 0, 742, 0, 0, 191)]          // with the right side by the tray
+    [InlineData(55, 187, 0, 295, 0, 0, 191)]          // it just fits before the right side
+    [InlineData(55, 187, 0, 294, 0, 0, NoRoom)]       // it would touch the right side: the left one gives way
+    [InlineData(55, 738, 0, NoRoom, 0, 0, 742)]       // it just fits before the tray
+    [InlineData(55, 739, 0, NoRoom, 0, 0, NoRoom)]
+    [InlineData(55, 187, 0, NoRoom, 180, 250, 254)]   // another program's window after the buttons: beside it
+    public void TheLeftSideGoesAtTheLeftEdgeOrAfterTheButtonsAndGivesWayToTheRightSide(int tasksLeft, int tasksRight, int centred, int rightX, int takenLeft, int takenRight, int x)
+    {
+        int[] taken = takenRight > 0 ? Box(takenLeft, 720, takenRight, 768) : [];
+        Assert.Equal(x, KosBarPlaceLeft(Box(0, 720, 1024, 768), Box(846, 720, 1024, 768), Box(tasksLeft, 720, tasksRight, 768), taken, taken.Length / 4, 100, centred, 4, rightX));
+    }
+
+    [Theory] // the classic taskbar: the apps' buttons (1000 wide here) give each side its room, half of their width at most
+    [InlineData(200, 300, 200, 300)]
+    [InlineData(0, 500, 0, 500)]      // exactly half
+    [InlineData(200, 301, 0, 301)]    // over half together: the left side gets none
+    [InlineData(600, 100, 0, 100)]
+    [InlineData(100, 501, 0, 0)]      // the right side alone is over half: none either
+    [InlineData(0, 0, 0, 0)]
+    public void OnAClassicTaskbarTheSidesTakeHalfOfTheButtonsWidthAtMost(int left, int right, int leftRoom, int rightRoom) =>
+        Assert.Equal(leftRoom << 16 | rightRoom, KosBarClassicRoom(1000, left, right));
+
+    [Fact]
+    public void AVerticalTaskbarHasNoLeftSideEither()
+    {
+        Assert.Equal(NoRoom, KosBarPlaceLeft(Box(0, 0, 48, 1080), Box(0, 900, 48, 1080), Box(0, 0, 48, 400), [], 0, 40, 0, 4, NoRoom));
+        // nothing read on it (no buttons, the tray taken as its right edge): there would be room across it
+        Assert.Equal(NoRoom, KosBarPlaceLeft(Box(0, 0, 48, 1080), Box(48, 0, 48, 1080), Box(0, 0, 0, 1080), [], 0, 30, 0, 4, NoRoom));
     }
 
     [Fact]

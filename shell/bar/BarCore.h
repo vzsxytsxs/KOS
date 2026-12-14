@@ -100,7 +100,7 @@ namespace KosBar
     /// window: it moves beside it, and gives up when there is no room left. A vertical taskbar never has it.
     int PlaceX(const Box& bar, const Box& tray, const Box& tasks, const std::vector<Box>& taken, int width, Place where, bool centred, int gap);
 
-    // ---- settings (HKCU\Software\TheKOS\Bar, written by the toolbox) ----
+    // ---- settings (HKCU\Software\TheKOS\Bar, written by the toolbox; "Layout" by KosBar itself when the user drops a part) ----
     enum Parts : uint32_t { NowPlaying = 1, Cpu = 2, Memory = 4, Gpu = 8, Temperatures = 16, Batteries = 32, AllParts = 63, DefaultParts = NowPlaying | Cpu | Memory | Batteries };
     struct Settings
     {
@@ -111,6 +111,37 @@ namespace KosBar
     };
     /// From the registry values as read (-1 = missing); anything out of range falls back to the default.
     Settings ReadSettings(int64_t parts, int64_t allMonitors, int64_t where, int64_t backdrop);
+
+    // ---- the order of the parts and their side of the taskbar (the user drags a part on the taskbar; KosBar writes "Layout") ----
+    /// Right = beside the notification area; Left = the left edge (centred icons) or right after the apps' buttons (left-aligned icons).
+    enum class Side : uint8_t { Right, Left };
+    struct Slot { uint32_t Part; Side Where; };
+    /// Every part once, in the order shown (each side shows its own parts in this order).
+    using Layout = std::vector<Slot>;
+    constexpr int PartCount = 6;
+    /// One hex digit per part, the first shown lowest: the part's number (1 = NowPlaying ... 6 = Batteries), plus 8 when on the left.
+    constexpr uint32_t DefaultLayout = 0x654321;
+    /// From the registry value as read (-1 = missing). Any program of this user can write it: anything but every part exactly once
+    /// is the default. allLeft: the default has every part on the left (the older "Place" value asked for the left edge).
+    Layout ReadLayout(int64_t value, bool allLeft);
+    uint32_t PackLayout(const Layout& layout);
+    /// The layout after dropping part on a side before another part of that side (0 = after the side's last part).
+    Layout MovePart(Layout layout, uint32_t part, Side side, uint32_t before);
+
+    /// A part as shown on a taskbar (left and right in the taskbar's coordinates), in the order shown.
+    struct PartBox { uint32_t Part; Side Where; int Left, Right; };
+    struct Drop { Side Where; uint32_t Before; };
+    /// Where a part dragged to x would go: the side by the split (the middle of the centred icons, or of the free span after
+    /// left-aligned ones), then before the first part of that side whose middle is right of x. The dragged part itself never counts.
+    Drop DropAt(int x, int split, const std::vector<PartBox>& shown, uint32_t dragged);
+
+    /// The left side's left edge, or NoRoom. Centred icons: PlaceX's LeftEdge. Left-aligned icons: right after the apps' buttons, and
+    /// it gives way (NoRoom) when it would reach the right side (rightX = its left edge, NoRoom = it isn't shown) or the notification area.
+    int PlaceLeft(const Box& bar, const Box& tray, const Box& tasks, const std::vector<Box>& taken, int width, bool centred, int gap, int rightX);
+
+    /// The classic taskbar (the apps' buttons take all of it): the room each side asks of the buttons' width. Together they may take
+    /// half of it at most: over that the left side gets none, and the right side none either if it alone is over half.
+    void ClassicRoom(int width, int& left, int& right);
 
     // ---- text ----
     /// "72 %"-style battery line pieces and the CPU/memory readings are formatted by the drawing code; the title is one line:
