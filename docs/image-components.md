@@ -20,7 +20,7 @@ These come from the NTLite preset and were already in every KOS image. Reviewed 
 
 | Value (registry.json) | Effect |
 |---|---|
-| `Policies\System\EnableLUA` = 0 and the other UAC values (`ConsentPromptBehaviorAdmin` 0, `PromptOnSecureDesktop` 0, `EnableSecureUIAPaths` 0, `FilterAdministratorToken` 0, `EnableInstallerDetection` 0, `EnableVirtualization` 0) | Kept. UAC is off in the image so RunOnce runs with full rights at the first sign-in; the security profile then sets it: on in Basic, off in Advanced (`Security Profile Basic-Advanced.cmd`). It depends on the profile, so `kos-expected.json` holds no UAC value. |
+| `Policies\System\EnableLUA` = 0 and the other UAC values (`ConsentPromptBehaviorAdmin` 0, `PromptOnSecureDesktop` 0, `EnableSecureUIAPaths` 0, `FilterAdministratorToken` 0, `EnableInstallerDetection` 0, `EnableVirtualization` 0) | Kept. UAC is off in the image so RunOnce runs with full rights at the first sign-in; the security profile then writes it again: off in both Basic and Advanced (`Security Profile Basic-Advanced.cmd`). That script writes it, so `kos-expected.json` holds no UAC value. |
 | `RDP-Tcp\UserAuthentication` | **Now 1**: Remote Desktop requires Network Level Authentication (the preset had 0) |
 | `Ole\AppCompat\RequireIntegrityActivationAuthenticationLevel` | **Now 1**: DCOM activation hardening on (the preset had 0) |
 | `PointAndPrint\RestrictDriverInstallationToAdministrators` | **Now 1**: only administrators install printer drivers through Point and Print (the preset had 0) |
@@ -60,7 +60,7 @@ last NTLite ISO and on new VMs from this build:
 
 - Apps, capabilities and features: as set, on every VM.
 - Registry values: the same 14 differ on the NTLite VM and on the new ones, all changed after setup by KOS itself (the Basic security
-  profile turns UAC back on; RunOnce sets UsoSvc to disabled; Windows rewrites DirectX's and Delivery Optimization's values), so a
+  profile turned UAC back on then, which it no longer does since 2026-12-13; RunOnce sets UsoSvc to disabled; Windows rewrites DirectX's and Delivery Optimization's values), so a
   KOS install ends the same either way.
 - The first-sign-in values: missing in the first round (written to the default user's NTUSER.DAT), read back correctly after the
   Active Setup change.

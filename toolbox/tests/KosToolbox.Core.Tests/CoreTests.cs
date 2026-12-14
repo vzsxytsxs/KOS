@@ -709,12 +709,16 @@ public class CatalogTests
     public void KosDefaultsFollowProfile()
     {
         Tweak T(string id) => KosCatalog.Tweaks.Single(t => t.Id == id);
-        foreach (var id in new[] { "uac", "dep", "cfg", "hypervisor", "process-mitigations", "dma-remapping", "firewall-rules" })
+        foreach (var id in new[] { "dep", "cfg", "hypervisor", "process-mitigations", "dma-remapping", "firewall-rules" })
         {
             Assert.Equal(Tweak.On, T(id).DefaultFor(KosProfile.Basic));
             Assert.Equal(Tweak.Off, T(id).DefaultFor(KosProfile.Advanced));
             Assert.Null(T(id).DefaultFor(null));
         }
+        // UAC is off in both profiles (user decision 2026-12-13), and still no default when the profile can't be read.
+        Assert.Equal(Tweak.Off, T("uac").DefaultFor(KosProfile.Basic));
+        Assert.Equal(Tweak.Off, T("uac").DefaultFor(KosProfile.Advanced));
+        Assert.Null(T("uac").DefaultFor(null));
         Assert.Null(T("vbs").DefaultFor(KosProfile.Basic));
         Assert.Null(T("hvci").DefaultFor(KosProfile.Basic));
         Assert.Equal(Tweak.Off, T("vbs").DefaultFor(KosProfile.Advanced));

@@ -10,11 +10,12 @@ namespace KosToolbox.Core.Tests;
 public class HighRiskCatalogTests
 {
     // The CLAUDE.md list: VBS and memory integrity, Windows Firewall <-> KOS Firewall, Windows Update off or paused, Utilman -> cmd,
-    // CFG, mitigations, DEP. (The Defender entry arrives with the Defender work and must be High too.)
+    // CFG, mitigations, DEP. (The Defender entry arrives with the Defender work and must be High too.) UAC since 2026-12-13 (user decision):
+    // both profiles default it to off, so on a PC installed as Basic with UAC on the Doctor and "Apply KOS defaults" must ask before turning it off.
     static readonly string[] Expected =
     [
         "vbs", "hvci", "firewall", "windows-update", "login-screen-command-prompt", "cfg", "process-mitigations", "spectre-meltdown", "dep",
-        "driver-blocklist", "xhci-imod", "defender",
+        "driver-blocklist", "xhci-imod", "defender", "uac",
     ];
 
     static IEnumerable<Tweak> High => KosCatalog.Tweaks.Where(t => t.Risk == TweakRisk.High);
@@ -69,6 +70,8 @@ public class HighRiskCatalogTests
     [InlineData("spectre-meltdown", "on", false)]
     [InlineData("vbs", "off", true)]
     [InlineData("vbs", "on", false)]
+    [InlineData("uac", "off", true)]
+    [InlineData("uac", "on", false)]
     public void OnlyTheRiskyOptionAsksForConfirmation(string id, string option, bool asks)
     {
         var t = KosCatalog.Tweaks.Single(x => x.Id == id);

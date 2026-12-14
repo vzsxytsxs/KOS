@@ -7834,19 +7834,21 @@ tweak uac
   ]
   Page = "windows"
   Prepare = null
-  ProfileDefaults = (on, off)
+  ProfileDefaults = (off, off)
   Refuse = null
   RequiresReboot = True
   RestartExplorer = False
   Restorable = True
-  Risk = Normal
+  Risk = High
   RiskAlsoOptions = []
-  RiskNote = null
-  RiskyOptions = []
+  RiskNote = "Without UAC, every program an administrator starts runs with full rights and no prompt, malware included, and with the phone terminal on it amounts to administrator access to this PC. A restart applies it."
+  RiskyOptions = [
+    "off"
+  ]
   Scripts = {}
   SearchText = "User Account Control (UAC) Confirmation prompts before administrative changes, and file virtualization (luafv). Security Windows protections"
   SecurityDetail = null
-  SecurityNote = "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware."
+  SecurityNote = "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware. With the phone terminal on, it amounts to administrator access to this PC."
   Source = "Setup\\3-Support\\Windows Features\\LUA Enable-Disable.bat; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"
   Specs = [
     { SettingSpec
