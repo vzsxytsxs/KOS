@@ -97,7 +97,7 @@ internal sealed class BarHost : IDisposable
     {
         var exe = ExePath;
         if (!File.Exists(exe)) return GiveUp("KosBar.exe isn't beside the engine.");
-        // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files), even though it starts it unelevated.
+        // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files), even though it starts it with Explorer's token (unelevated while UAC is on).
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return GiveUp(owner);
         if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
         // A KosBar this engine didn't start (left by an engine that crashed) holds the one-copy lock and has no channel: asked to close first.

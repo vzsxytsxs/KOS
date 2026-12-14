@@ -4,7 +4,7 @@ using Microsoft.Win32.SafeHandles;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// Opens gamemode programs with Explorer's token (standard user), not the elevated engine's: a game or
+/// Opens gamemode programs with Explorer's token (a standard user's while UAC is on), not the elevated engine's: a game or
 /// Discord opened this way is the same as one opened from the Start menu.
 /// </summary>
 public static class UserLaunch
