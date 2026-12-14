@@ -1,5 +1,7 @@
 #include "BarCore.h"
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <cwctype>
 
@@ -152,6 +154,103 @@ namespace KosBar
         return over(x) == nullptr && x + width + gap <= end ? x : NoRoom;
     }
 
+    bool ReadSpot(int64_t value, Spot& out)
+    {
+        if (value < 0 || value > (0x10000 | MaxOffset)) return false;
+        out = { (value & 0x10000) ? Side::Left : Side::Right, static_cast<int>(value & MaxOffset) };
+        return true;
+    }
+
+    uint32_t PackSpot(const Spot& spot) { return static_cast<uint32_t>(std::clamp(spot.Offset, 0, MaxOffset)) | (spot.From == Side::Left ? 0x10000u : 0u); }
+
+    namespace
+    {
+        int Pixels(int eighths, int dpi) { return static_cast<int>(std::lround(eighths * (dpi / 96.0) / 8)); }
+        int Eighths(int pixels, int dpi) { return std::clamp(static_cast<int>(std::lround(pixels * 8 * 96.0 / dpi)), 0, MaxOffset); }
+    }
+
+    int SpotX(const Spot& spot, int lo, int hi, int width, int dpi)
+    {
+        return spot.From == Side::Left ? lo + Pixels(spot.Offset, dpi) : hi - Pixels(spot.Offset, dpi) - width;
+    }
+
+    Spot SpotAt(int x, int lo, int hi, int width, int dpi)
+    {
+        const int left = x - lo, right = hi - (x + width);
+        return left < right ? Spot{ Side::Left, Eighths(left, dpi) } : Spot{ Side::Right, Eighths(right, dpi) };
+    }
+
+    std::vector<int> Arrange(int lo, int hi, const std::vector<Box>& blocked, const std::vector<Want>& parts, int gap, int between)
+    {
+        struct Span { int Left, Right; };
+        std::vector<Span> taken; // where no part may be
+        for (const auto& b : blocked) taken.push_back({ b.Left - gap, b.Right + gap });
+        std::vector<int> placed;
+        for (const auto& p : parts)
+        {
+            int best = NoRoom;
+            if (p.Width > 0 && hi - lo >= p.Width)
+            {
+                const auto fits = [&](int x) {
+                    if (x < lo || x + p.Width > hi) return false;
+                    for (const auto& t : taken)
+                        if (x < t.Right && x + p.Width > t.Left) return false;
+                    return true;
+                };
+                const int wanted = std::clamp(p.X, lo, hi - p.Width);
+                std::vector<int> tries{ wanted };
+                for (const auto& t : taken) { tries.push_back(t.Left - p.Width); tries.push_back(t.Right); }
+                for (const int x : tries)
+                {
+                    if (!fits(x)) continue;
+                    const int far = std::abs(x - wanted), bestFar = best == NoRoom ? 0 : std::abs(best - wanted);
+                    if (best == NoRoom || far < bestFar || (far == bestFar && (p.From == Side::Left ? x < best : x > best))) best = x;
+                }
+            }
+            placed.push_back(best);
+            if (best != NoRoom) taken.push_back({ best - between, best + p.Width + between });
+        }
+        return placed;
+    }
+
+    std::vector<int> PlaceOrder(const std::vector<Spot>& spots, int held)
+    {
+        std::vector<int> order;
+        for (int i = 0; i < static_cast<int>(spots.size()); i++) order.push_back(i);
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+            if ((a == held) != (b == held)) return a == held;
+            if (spots[a].Offset != spots[b].Offset) return spots[a].Offset < spots[b].Offset;
+            if (spots[a].From != spots[b].From) return spots[a].From == Side::Right;
+            return spots[a].From == Side::Right ? a > b : a < b;
+        });
+        return order;
+    }
+
+    std::vector<int> PackEnd(int end, Side from, const std::vector<int>& widths, int between)
+    {
+        std::vector<int> lefts;
+        for (const int width : widths)
+        {
+            lefts.push_back(from == Side::Left ? end : end - width);
+            end += from == Side::Left ? width + between : -(width + between);
+        }
+        return lefts;
+    }
+
+    Box TasksRun(const Box& bar, const Box& start, const Box& buttons, bool centred)
+    {
+        const bool hasStart = start.Width() > 0, hasButtons = buttons.Width() > 0;
+        if (!hasStart && !hasButtons)
+        {
+            const int at = centred ? (bar.Left + bar.Right) / 2 : bar.Left;
+            return { at, bar.Top, at, bar.Bottom };
+        }
+        Box run{ hasStart ? start.Left : buttons.Left, bar.Top, hasStart ? start.Right : buttons.Right, bar.Bottom };
+        if (hasStart && hasButtons) { run.Left = std::min(start.Left, buttons.Left); run.Right = std::max(start.Right, buttons.Right); }
+        if (centred && hasStart && start.Left - bar.Left >= start.Width()) run.Right = std::max(run.Right, bar.Left + bar.Right - start.Left);
+        return run;
+    }
+
     void ClassicRoom(int width, int& left, int& right)
     {
         if (left + right > width / 2) left = 0;
@@ -271,6 +370,55 @@ extern "C" __declspec(dllexport) int KosBarClassicRoom(int width, int left, int 
 {
     KosBar::ClassicRoom(width, left, right);
     return left << 16 | right;
+}
+
+/// The spot a registry value means, packed again, or 0xFFFFFFFF for none.
+extern "C" __declspec(dllexport) unsigned KosBarReadSpot(long long value)
+{
+    KosBar::Spot spot;
+    return KosBar::ReadSpot(value, spot) ? KosBar::PackSpot(spot) : 0xFFFFFFFFu;
+}
+
+extern "C" __declspec(dllexport) int KosBarSpotX(long long spot, int lo, int hi, int width, int dpi)
+{
+    KosBar::Spot s;
+    return KosBar::ReadSpot(spot, s) ? KosBar::SpotX(s, lo, hi, width, dpi) : KosBar::NoRoom;
+}
+
+extern "C" __declspec(dllexport) unsigned KosBarSpotAt(int x, int lo, int hi, int width, int dpi) { return KosBar::PackSpot(KosBar::SpotAt(x, lo, hi, width, dpi)); }
+
+/// blocked: blockedCount boxes of left, top, right, bottom. parts: count rows of x, width, left side (0/1). out: the left edge of each (NoRoom = INT32_MIN).
+extern "C" __declspec(dllexport) void KosBarArrange(int lo, int hi, const int* blocked, int blockedCount, const int* parts, int count, int gap, int between, int* out)
+{
+    std::vector<KosBar::Box> boxes;
+    for (int i = 0; i < blockedCount; i++) boxes.push_back({ blocked[i * 4], blocked[i * 4 + 1], blocked[i * 4 + 2], blocked[i * 4 + 3] });
+    std::vector<KosBar::Want> wants;
+    for (int i = 0; i < count; i++) wants.push_back({ parts[i * 3], parts[i * 3 + 1], parts[i * 3 + 2] ? KosBar::Side::Left : KosBar::Side::Right });
+    const auto placed = KosBar::Arrange(lo, hi, boxes, wants, gap, between);
+    for (int i = 0; i < count; i++) out[i] = placed[i];
+}
+
+/// spots: count packed spots in Layout's order. out: the indices in the order they are placed.
+extern "C" __declspec(dllexport) void KosBarPlaceOrder(const unsigned* spots, int count, int held, int* out)
+{
+    std::vector<KosBar::Spot> all(count);
+    for (int i = 0; i < count; i++) KosBar::ReadSpot(spots[i], all[i]);
+    const auto order = KosBar::PlaceOrder(all, held);
+    for (int i = 0; i < count; i++) out[i] = order[i];
+}
+
+extern "C" __declspec(dllexport) void KosBarPackEnd(int end, int left, const int* widths, int count, int between, int* out)
+{
+    const auto lefts = KosBar::PackEnd(end, left ? KosBar::Side::Left : KosBar::Side::Right, std::vector<int>(widths, widths + count), between);
+    for (int i = 0; i < count; i++) out[i] = lefts[i];
+}
+
+/// Boxes as left, top, right, bottom.
+extern "C" __declspec(dllexport) void KosBarTasksRun(const int* bar, const int* start, const int* buttons, int centred, int* out)
+{
+    auto box = [](const int* v) { return KosBar::Box{ v[0], v[1], v[2], v[3] }; };
+    const auto run = KosBar::TasksRun(box(bar), box(start), box(buttons), centred != 0);
+    out[0] = run.Left; out[1] = run.Top; out[2] = run.Right; out[3] = run.Bottom;
 }
 
 /// targets: count pairs of what, id. out: a pair of first, last per run. Returns the number of runs.

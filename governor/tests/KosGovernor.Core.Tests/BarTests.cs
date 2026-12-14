@@ -34,6 +34,13 @@ public sealed class BarTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPackagedAppId(string? id);
     [DllImport(D)] static extern int KosBarClassicRoom(int width, int left, int right);
     [DllImport(D)] static extern int KosBarRuns(uint[] targets, int count, int[] output);
+    [DllImport(D)] static extern uint KosBarReadSpot(long value);
+    [DllImport(D)] static extern int KosBarSpotX(long spot, int lo, int hi, int width, int dpi);
+    [DllImport(D)] static extern uint KosBarSpotAt(int x, int lo, int hi, int width, int dpi);
+    [DllImport(D)] static extern void KosBarArrange(int lo, int hi, int[] blocked, int blockedCount, int[] parts, int count, int gap, int between, int[] output);
+    [DllImport(D)] static extern void KosBarPlaceOrder(uint[] spots, int count, int held, int[] output);
+    [DllImport(D)] static extern void KosBarPackEnd(int end, int left, int[] widths, int count, int between, int[] output);
+    [DllImport(D)] static extern void KosBarTasksRun(int[] bar, int[] start, int[] buttons, int centred, int[] output);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPlayerWindow(string? app, string? windowId, string? processId, string? image);
     [DllImport(D)] static extern uint KosBarLayout(long value, int allLeft);
     [DllImport(D)] static extern uint KosBarMovePart(uint packed, uint part, int left, uint before);
@@ -242,6 +249,213 @@ public sealed class BarTests
     {
         int[] taken = takenRight > 0 ? Box(takenLeft, 720, takenRight, 768) : [];
         Assert.Equal(x, KosBarPlaceLeft(Box(0, 720, 1024, 768), Box(846, 720, 1024, 768), Box(tasksLeft, 720, tasksRight, 768), taken, taken.Length / 4, 100, centred, 4, rightX));
+    }
+
+    // ---- every part where the user left it (the user's feedback on main 5666847: "drag each widget to any spot and have it stay exactly there") ----
+    const uint OnTheLeft = 0x10000, NoSpot = 0xFFFFFFFF;
+
+    static int[] Arranged(int lo, int hi, int[][] blocked, int gap, int between, params (int X, int Width, bool Left)[] parts)
+    {
+        var placed = new int[parts.Length];
+        KosBarArrange(lo, hi, blocked.SelectMany(b => b).ToArray(), blocked.Length, parts.SelectMany(p => new[] { p.X, p.Width, p.Left ? 1 : 0 }).ToArray(), parts.Length, gap, between, placed);
+        return placed;
+    }
+
+    /// <summary>Persist: where a part is dropped is kept as a spot, and the spot gives the same pixel back, at every scale and for every pixel of the run.</summary>
+    [Theory]
+    [InlineData(96)]
+    [InlineData(120)]
+    [InlineData(144)]
+    [InlineData(168)]
+    [InlineData(192)]
+    [InlineData(240)]
+    [InlineData(480)]
+    public void APartComesBackOnThePixelItWasDroppedOnAtEveryScale(int dpi)
+    {
+        int lo = 6 * dpi / 96, hi = 1682 * dpi / 96 - lo;
+        foreach (var width in new[] { 41, 171, 334 })
+            for (var x = lo; x + width <= hi; x++)
+            {
+                var spot = KosBarSpotAt(x, lo, hi, width, dpi);
+                Assert.Equal(spot, KosBarReadSpot(spot)); // what is written is read back as it is
+                Assert.True(x == KosBarSpotX(spot, lo, hi, width, dpi), $"{dpi} dpi, width {width}: dropped at {x}, back at {KosBarSpotX(spot, lo, hi, width, dpi)}");
+            }
+    }
+
+    [Fact]
+    public void ASpotIsTheDistanceFromTheNearerEndInEighthsOfADip()
+    {
+        // the run 6..1676; a part 100 wide
+        Assert.Equal(OnTheLeft | 800, KosBarSpotAt(106, 6, 1676, 100, 96));   // 100 px from the left edge
+        Assert.Equal(800u, KosBarSpotAt(1476, 6, 1676, 100, 96));             // its right edge 100 px from the notification area
+        Assert.Equal(6280u, KosBarSpotAt(791, 6, 1676, 100, 96));             // as near to both: the notification area's
+        Assert.Equal(OnTheLeft | 6272, KosBarSpotAt(790, 6, 1676, 100, 96));
+        Assert.Equal(OnTheLeft | 400, KosBarSpotAt(106, 6, 3352, 200, 192));  // 100 px at 200 % are 50 DIPs
+    }
+
+    [Fact]
+    public void APartThatGrowsKeepsTheEdgeNearestItsEnd()
+    {
+        Assert.Equal(1576, KosBarSpotX(0, 6, 1676, 100, 96));                 // against the notification area
+        Assert.Equal(1526, KosBarSpotX(0, 6, 1676, 150, 96));                 // a longer title: it grows to the left
+        Assert.Equal(106, KosBarSpotX(OnTheLeft | 800, 6, 1676, 100, 96));
+        Assert.Equal(106, KosBarSpotX(OnTheLeft | 800, 6, 1676, 150, 96));    // and to the right on the left
+    }
+
+    [Fact]
+    public void ASpotHoldsWhenTheNotificationAreaTheResolutionOrTheScaleChanges()
+    {
+        const uint right = 800, left = OnTheLeft | 800; // 100 DIPs from each end
+        Assert.Equal(1476, KosBarSpotX(right, 6, 1676, 100, 96));
+        Assert.Equal(1444, KosBarSpotX(right, 6, 1644, 100, 96));             // a tray icon came: it stays 100 px from the tray
+        Assert.Equal(2116, KosBarSpotX(right, 6, 2316, 100, 96));             // a wider screen
+        Assert.Equal(3052, KosBarSpotX(right, 12, 3352, 100, 192));           // 200 %: its right edge 200 px from the tray
+        Assert.Equal(106, KosBarSpotX(left, 6, 2316, 100, 96));
+        Assert.Equal(159, KosBarSpotX(left, 9, 2514, 150, 144));              // 150 %: 150 px from the left edge's gap
+    }
+
+    [Theory] // "Spot1" ... "Spot6": any program of this user can write them
+    [InlineData(-1L, NoSpot)]            // missing
+    [InlineData(0L, 0u)]
+    [InlineData(0xFFFFL, 0xFFFFu)]
+    [InlineData(0x10000L, 0x10000u)]
+    [InlineData(0x1FFFFL, 0x1FFFFu)]
+    [InlineData(0x20000L, NoSpot)]
+    [InlineData(0x80010000L, NoSpot)]
+    [InlineData(0xFFFFFFFFL, NoSpot)]
+    [InlineData(0x100000000L, NoSpot)]
+    [InlineData(long.MaxValue, NoSpot)]
+    [InlineData(long.MinValue, NoSpot)]
+    public void ASpotOutOfRangeIsNoSpot(long value, uint spot) => Assert.Equal(spot, KosBarReadSpot(value));
+
+    // The run 6..1676 of a 1920 taskbar, the Start button and the apps' buttons at 762..1159 as on the user's PC, 6 px kept from them.
+    static readonly int[][] Buttons = [[762, 0, 1159, 48]];
+
+    [Theory]
+    [InlineData(300, 300)]      // free: exactly where it is wanted
+    [InlineData(6, 6)]
+    [InlineData(1476, 1476)]    // against the notification area (1676 - 200)
+    [InlineData(-50, 6)]        // clamp: never past the taskbar's left edge
+    [InlineData(5000, 1476)]    // nor into the notification area
+    [InlineData(556, 556)]      // its right edge 6 px before the Start button: free
+    [InlineData(557, 556)]      // push: one pixel nearer and it goes back beside the buttons
+    [InlineData(700, 556)]      // over the buttons: to the nearer side
+    [InlineData(860, 556)]
+    [InlineData(861, 1165)]     // nearer the right side now
+    [InlineData(1164, 1165)]
+    [InlineData(1165, 1165)]
+    public void APartIsNeverOverTheButtonsNorOutsideTheRun(int wanted, int shown) =>
+        Assert.Equal(shown, Arranged(6, 1676, Buttons, 6, 2, (wanted, 200, true))[0]);
+
+    [Fact]
+    public void AsNearOnBothSidesAPartGoesTowardsItsEnd()
+    {
+        int[][] blocked = [[800, 0, 1000, 48]];
+        Assert.Equal(700, Arranged(0, 2000, blocked, 0, 0, (850, 100, true))[0]);
+        Assert.Equal(1000, Arranged(0, 2000, blocked, 0, 0, (850, 100, false))[0]);
+    }
+
+    /// <summary>Restore: a part pushed aside is back on its place when the place is free again; where it is wanted is never changed by a push.</summary>
+    [Fact]
+    public void APartPushedAsideIsBackWhenItsPlaceIsFree()
+    {
+        const uint spot = OnTheLeft | (600 * 8);
+        var wanted = KosBarSpotX(spot, 6, 1676, 200, 96);
+        Assert.Equal(606, wanted);
+        Assert.Equal(606, Arranged(6, 1676, [[850, 0, 1070, 48]], 6, 2, (wanted, 200, true))[0]);   // five buttons: free
+        Assert.Equal(556, Arranged(6, 1676, Buttons, 6, 2, (wanted, 200, true))[0]);                // nine: pushed to their left
+        Assert.Equal(606, Arranged(6, 1676, [[850, 0, 1070, 48]], 6, 2, (KosBarSpotX(spot, 6, 1676, 200, 96), 200, true))[0]); // five again: back
+    }
+
+    [Fact]
+    public void PartsNeverOverlapEachOtherTheFirstPlacedKeepsItsPlace()
+    {
+        // three parts wanted against the notification area (never dragged): side by side, 2 px between them
+        Assert.Equal(new[] { 1626, 1564, 1462 }, Arranged(6, 1676, Buttons, 6, 2, (1626, 50, false), (1616, 60, false), (1576, 100, false)));
+        // a title grew over its neighbour: the neighbour gives way, the title stays
+        Assert.Equal(new[] { 300, 502 }, Arranged(6, 1676, Buttons, 6, 2, (300, 200, true), (450, 50, true)));
+        Assert.Equal(new[] { 300, 248 }, Arranged(6, 1676, Buttons, 6, 2, (300, 200, true), (320, 50, true)));
+    }
+
+    [Fact]
+    public void APartWithNoRoomIsNotShownAndTheOthersStillAre()
+    {
+        Assert.Equal(new[] { NoRoom, 6 }, Arranged(6, 1676, Buttons, 6, 2, (300, 2000, true), (0, 50, true)));
+        // no free span is wide enough: 6..756 and 1165..1676
+        Assert.Equal(new[] { NoRoom }, Arranged(6, 1676, Buttons, 6, 2, (300, 751, true)));
+        Assert.Equal(new[] { 6 }, Arranged(6, 1676, Buttons, 6, 2, (300, 750, true)));
+        Assert.Equal(new[] { NoRoom }, Arranged(6, 1676, Buttons, 6, 2, (300, 0, true)));
+        // a vertical taskbar has no run
+        Assert.Equal(new[] { NoRoom }, Arranged(6, 6, [], 6, 2, (0, 40, false)));
+    }
+
+    /// <summary>Against every place a part could have: what Arrange gives is inside the run, over nothing, and no free place is nearer to where the part is wanted.</summary>
+    [Fact]
+    public void EveryPartGetsTheNearestFreePlaceInAThousandTaskbars()
+    {
+        var random = new Random(19);
+        for (var round = 0; round < 1000; round++)
+        {
+            int lo = random.Next(0, 40), hi = lo + random.Next(50, 900), gap = random.Next(0, 9), between = random.Next(0, 5);
+            var blocked = Enumerable.Range(0, random.Next(0, 4)).Select(_ => { var l = random.Next(lo - 30, hi); return new[] { l, 0, l + random.Next(0, 200), 48 }; }).ToArray();
+            var parts = Enumerable.Range(0, random.Next(1, 7)).Select(_ => (X: random.Next(lo - 60, hi + 60), Width: random.Next(1, 220), Left: random.Next(2) == 0)).ToArray();
+            var placed = Arranged(lo, hi, blocked, gap, between, parts);
+            for (var i = 0; i < parts.Length; i++)
+            {
+                bool Free(int x) => x >= lo && x + parts[i].Width <= hi
+                    && blocked.All(b => x >= b[2] + gap || x + parts[i].Width <= b[0] - gap)
+                    && Enumerable.Range(0, i).All(j => placed[j] == NoRoom || x >= placed[j] + parts[j].Width + between || x + parts[i].Width <= placed[j] - between);
+                var wanted = Math.Clamp(parts[i].X, lo, Math.Max(lo, hi - parts[i].Width));
+                var free = Enumerable.Range(lo, Math.Max(0, hi - lo)).Where(Free).ToList();
+                var what = $"round {round}, part {i}";
+                if (free.Count == 0) { Assert.True(placed[i] == NoRoom, what); continue; }
+                Assert.True(Free(placed[i]), what);
+                var nearest = free.Min(x => Math.Abs(x - wanted));
+                Assert.True(Math.Abs(placed[i] - wanted) == nearest, what);
+                var asNear = free.Where(x => Math.Abs(x - wanted) == nearest);
+                Assert.True(placed[i] == (parts[i].Left ? asNear.Min() : asNear.Max()), what);
+            }
+        }
+    }
+
+    [Fact]
+    public void PartsArePlacedFromTheirEndsInwardsTheOneHeldFirst()
+    {
+        static int[] Order(int held, params uint[] spots) { var o = new int[spots.Length]; KosBarPlaceOrder(spots, spots.Length, held, o); return o; }
+        // never dragged, in Layout's order: the right end's parts first, the last of Layout nearest the notification area; then the left end's, the first nearest the edge
+        Assert.Equal(new[] { 5, 3, 1, 0, 2, 4 }, Order(-1, 0, 0, OnTheLeft, 0, OnTheLeft, 0));
+        // the nearest to its end first, whichever end
+        Assert.Equal(new[] { 1, 2, 3, 0 }, Order(-1, 640, 0, OnTheLeft, OnTheLeft | 320));
+        // the part under the mouse goes where the mouse is: the others make room
+        Assert.Equal(new[] { 0, 1, 2, 3 }, Order(0, 640, 0, OnTheLeft, OnTheLeft | 320));
+        Assert.Equal(new[] { 4, 5, 3, 1, 0, 2 }, Order(4, 0, 0, OnTheLeft, 0, OnTheLeft, 0));
+    }
+
+    [Fact]
+    public void OnAClassicTaskbarASidesPartsAreSideBySideFromItsEnd()
+    {
+        static int[] Packed(int end, bool left, int between, params int[] widths) { var o = new int[widths.Length]; KosBarPackEnd(end, left ? 1 : 0, widths, widths.Length, between, o); return o; }
+        Assert.Equal(new[] { 54, 156, 208 }, Packed(54, true, 2, 100, 50, 30));
+        Assert.Equal(new[] { 1594, 1542, 1510 }, Packed(1694, false, 2, 100, 50, 30));
+        Assert.Empty(Packed(54, true, 2));
+    }
+
+    [Theory] // Windows 11's taskbar, 1920 wide: where its windows say the Start button and the apps' buttons are, and where they are
+    [InlineData(761, 806, 806, 1070, 1, 761, 1159)]   // the user's PC: eight buttons shown, the buttons' window six wide (UI Automation: 762..1159)
+    [InlineData(783, 828, 828, 1048, 1, 783, 1137)]   // the same PC with seven
+    [InlineData(761, 806, 806, 1200, 1, 761, 1200)]   // the buttons' window reaches further than the mirror image: taken
+    [InlineData(0, 45, 45, 400, 0, 0, 400)]           // left-aligned icons: the windows as they are
+    [InlineData(0, 45, 45, 400, 1, 0, 400)]           // a Start button at the edge is no centred run, whatever the setting says
+    [InlineData(761, 806, 806, 1070, 0, 761, 1070)]
+    [InlineData(0, 0, 806, 1070, 1, 806, 1070)]       // no Start button window: the buttons' window alone
+    [InlineData(761, 806, 0, 0, 1, 761, 1159)]
+    [InlineData(0, 0, 0, 0, 1, 960, 960)]             // neither: an empty box in the middle
+    [InlineData(0, 0, 0, 0, 0, 0, 0)]                 // or at the left edge
+    public void TheButtonsRunOnWindows11sTaskbar(int startLeft, int startRight, int buttonsLeft, int buttonsRight, int centred, int left, int right)
+    {
+        var run = new int[4];
+        KosBarTasksRun(Box(0, 0, 1920, 48), Box(startLeft, 0, startRight, 48), Box(buttonsLeft, 0, buttonsRight, 48), centred, run);
+        Assert.Equal(new[] { left, 0, right, 48 }, run);
     }
 
     [Theory] // the classic taskbar: the apps' buttons (1000 wide here) give each side its room, half of their width at most

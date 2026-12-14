@@ -144,6 +144,42 @@ namespace KosBar
     /// half of it at most: over that the left side gets none, and the right side none either if it alone is over half.
     void ClassicRoom(int width, int& left, int& right);
 
+    // ---- every part where the user left it (the user drags a part anywhere on the taskbar; KosBar writes "Spot1" ... "Spot6") ----
+    /// Where a part is wanted: its distance from one end of the run the parts may use (Left: the taskbar's left edge; Right: the
+    /// notification area), in eighths of a DIP, so the same pixel comes back at every scale up to 500 % and the place holds when the
+    /// resolution, the scale or the monitor changes. Left: to the part's left edge; Right: to its right edge. A part that grows (a
+    /// longer title, another device) keeps the edge nearest its end.
+    struct Spot { Side From = Side::Right; int Offset = 0; };
+    constexpr int MaxOffset = 0xFFFF;
+    /// A registry value as read (-1 = missing): the offset, plus 0x10000 on the left. Any program of this user can write it: anything
+    /// else is no spot (false), and the part stays at its end (offset 0) on the side "Layout" gives it.
+    bool ReadSpot(int64_t value, Spot& out);
+    uint32_t PackSpot(const Spot& spot);
+    /// A part's left edge for its spot. lo..hi: the run (the taskbar's left edge and the notification area, a gap inside each).
+    int SpotX(const Spot& spot, int lo, int hi, int width, int dpi);
+    /// The spot of a part shown at x: from the nearer end (the notification area when both are as near).
+    Spot SpotAt(int x, int lo, int hi, int width, int dpi);
+
+    /// A part to place: where its left edge is wanted, its width, and the end it belongs to.
+    struct Want { int X, Width; Side From; };
+    /// Places the parts, the first first, each at the free place nearest to where it is wanted (as near on both sides: the one towards
+    /// its end): inside lo..hi, never over a blocked box (the Start button and the apps' buttons, another program's window; `gap` is
+    /// kept from them) nor over a part placed before it (`between` is kept). So a part is pushed aside while something is in its
+    /// place and is back when the place is free: where it is wanted never changes here. A part that fits nowhere gets NoRoom (it isn't
+    /// shown); the ones after it are still placed.
+    std::vector<int> Arrange(int lo, int hi, const std::vector<Box>& blocked, const std::vector<Want>& parts, int gap, int between);
+    /// The order the parts are placed in (indices into spots, which are in Layout's order): the one the user holds first (held, -1 =
+    /// none), then the nearest to its end first. As near: the right end's parts before the left end's, and in Layout's order from
+    /// each end inwards (the last of Layout nearest the notification area, the first nearest the left edge), as the two sides were drawn.
+    std::vector<int> PlaceOrder(const std::vector<Spot>& spots, int held);
+    /// The classic taskbar has only its two ends: a side's parts side by side from its end inwards, in the order given. Their left edges.
+    std::vector<int> PackEnd(int end, Side from, const std::vector<int>& widths, int between);
+    /// The Start button and the apps' buttons on Windows 11's taskbar, from its windows. With centred icons the run is centred on the
+    /// taskbar, and the window Windows keeps for the apps' buttons was seen two buttons short on a real PC: the run reaches from the
+    /// Start button to its mirror image (or to that window's right edge, when it is further). A Start button at the taskbar's edge is
+    /// not a centred run. Neither window: an empty box in the middle (centred) or at the left edge.
+    Box TasksRun(const Box& bar, const Box& start, const Box& buttons, bool centred);
+
     // ---- what the mouse is over ----
     /// What a piece does on a click (0 = nothing) and the id it carries (a device).
     struct Target { uint32_t What, Id; };
