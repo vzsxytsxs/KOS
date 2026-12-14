@@ -226,4 +226,35 @@ public class ShellHostTests
         BitConverter.GetBytes(0x7FFFFFFF).CopyTo(header, 0x3C); // would overflow an offset check
         Assert.Null(DarkApps.Stamp(header));
     }
+    [Fact]
+    public void AnExplorerWhoseTaskbarXamlIsntReadyYet_IsTriedAgainWithBackoff()
+    {
+        const uint notFound = 0x80070490; // what XAML diagnostics answers 2 s into a fast PC's new Explorer
+        Assert.Equal(TimeSpan.FromSeconds(1), RetryAfter(notFound, tries: 0, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(2), RetryAfter(notFound, tries: 1, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(16), RetryAfter(notFound, tries: 4, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(30), RetryAfter(notFound, tries: 6, xaml: true)); // capped
+        Assert.Null(RetryAfter(notFound, tries: MaxRetries, xaml: true));                   // about 1.5 min in all: given up as before
+        Assert.Null(RetryAfter(0u, tries: 0, xaml: true));                                   // anything else isn't retried
+        Assert.Null(RetryAfter(0x80070005u, tries: 0, xaml: true));
+        Assert.Null(RetryAfter(null, tries: 0, xaml: true));                                // no answer
+        Assert.Null(RetryAfter(notFound, tries: 0, xaml: false));                           // the Win32 taskbar's hook is left as it is
+    }
+    [Fact]
+    public void TheRetriesCountOnForOneExplorer_StartOverForANewOne_AndWaitTheirTurn()
+    {
+        const uint notFound = 0x80070490;
+        var r = NextRetry(null, 8264, notFound, xaml: true, now: 0);
+        Assert.Equal(new Retry(8264, 1, 1000), r);
+        Assert.True(Waiting(r, 8264, 999));
+        Assert.False(Waiting(r, 8264, 1000));      // due
+        Assert.False(Waiting(r, 9000, 0));         // another Explorer isn't held up
+        Assert.False(Waiting(null, 8264, 0));
+        r = NextRetry(r, 8264, notFound, xaml: true, now: 1000);
+        Assert.Equal(new Retry(8264, 2, 3000), r);
+        Assert.Equal(new Retry(9000, 1, 6000), NextRetry(r, 9000, notFound, xaml: true, now: 5000)); // a new Explorer starts over
+        for (var now = 3000L; r is { } x; now = x.At) r = NextRetry(x, 8264, notFound, xaml: true, now);
+        Assert.Null(NextRetry(new Retry(8264, MaxRetries, 0), 8264, notFound, xaml: true, now: 0));  // given up after the last try
+        Assert.Null(NextRetry(new Retry(8264, 3, 0), 8264, 0x80070005, xaml: true, now: 0));        // another answer ends it at once
+    }
 }
