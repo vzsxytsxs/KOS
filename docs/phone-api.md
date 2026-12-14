@@ -83,7 +83,7 @@ The mice, keyboards and docks the toolbox's Peripherals page supports, through t
 
 ## Terminal
 
-A command prompt on the phone. **Off by default**, with its own switch in KOS Toolbox (Settings › Phone › Terminal), apart from the API's.
+A command prompt on the phone. **Off by default**, with its own switch in KOS Toolbox (Settings › Phone › Terminal), apart from the API's. Turning it on asks once first, in the toolbox's High-risk dialog (the user's request, 2026-12-14): it says what the allowed phones can then do, and, with UAC off, that the terminal is administrator access to this PC (with UAC on, that it becomes that if UAC is turned off). Turning it off never asks.
 
 - **Which accounts.** A restricted token keeps cmd itself from administrator rights, but cmd still runs as the signed-in account, and on an administrator's account that is not a security boundary. The engine checks the account before any PIN is tried, and the toolbox shows the same check's answer:
   - a standard user's account with UAC on, or an administrator's with UAC at "Always notify" (elevating asks on the PC's own screen, which the phone can't answer): it opens, and cmd can't get administrator rights;

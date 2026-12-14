@@ -37,7 +37,15 @@ public sealed partial class PhonePageViewModel
         foreach (var name in new[] { nameof(TerminalOn), nameof(TerminalToggleText), nameof(TerminalState), nameof(TerminalStatus), nameof(TerminalUacWarning) }) Raise(name);
     }
 
-    async Task ToggleTerminalAsync() => await Change(() => _svc.SetTerminal(!TerminalOn), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);
+    /// <summary>The question before turning the terminal on (the High-risk dialog; the user asked for it, 2026-12-14). Tests replace it.</summary>
+    internal IRiskConfirmer TerminalConfirmer { get; set; } = new DialogRiskConfirmer();
+
+    async Task ToggleTerminalAsync()
+    {
+        // Turning it off never asks. A no leaves it off and puts the switch back (bound one way, it already moved with the click).
+        if (!TerminalOn && !TerminalConfirmer.Confirm(Txt.RiskTitle(Txt.TermRiskName), Txt.RiskMessage(Txt.TermRisk(_svc.UacOff())), Txt.TermRiskApply)) { ShowTerminal(); return; }
+        await Change(() => _svc.SetTerminal(!TerminalOn), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);
+    }
 
     async Task SetPinAsync(object? box)
     {

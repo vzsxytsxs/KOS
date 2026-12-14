@@ -49,6 +49,7 @@ public sealed class PhonePageTests : IDisposable
         public string? TerminalAccountProblem() => Account;
         public bool Uac = true;
         public bool TerminalIsAdministrator() => !Uac;
+        public bool UacOff() => !Uac;
         public void SetPower(bool on) { Change("power " + on); State.PowerEnabled = on; }
         public void SetShot(bool on) { Change("shot " + on); State.ShotEnabled = on; }
         public void SetClip(bool on) { Change("clip " + on); State.ClipEnabled = on; }
@@ -70,7 +71,7 @@ public sealed class PhonePageTests : IDisposable
         svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
         svc.Lines.Add(new(Now.AddMinutes(-2), "Pixel", "dev1", "terminal opened"));
         svc.Lines.Add(new(Now.AddMinutes(-1), "Pixel", "dev1", "dir"));
-        var page = new PhonePageViewModel(svc, () => Now);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
         await page.RefreshAsync();
         Assert.False(page.TerminalOn); // off by default
         Assert.Equal(Txt.Off, page.TerminalState);
@@ -285,6 +286,61 @@ public sealed class PhonePageTests : IDisposable
         Assert.Null(page.TerminalUacWarning); // UAC on: no warning line
     }
 
+    /// <summary>Answers the High-risk question and keeps what it was asked (the real one is the toolbox's dialog).</summary>
+    sealed class Confirmer(bool answer) : IRiskConfirmer
+    {
+        public readonly List<(string Title, string Message, string Apply)> Asked = new();
+        public bool Confirm(string title, string consequence, string applyText) { lock (Asked) Asked.Add((title, consequence, applyText)); return answer; }
+        public int Count { get { lock (Asked) return Asked.Count; } }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Turning_the_terminal_on_asks_once_first_a_no_leaves_it_off_and_turning_it_off_never_asks(bool uacOff)
+    {
+        var svc = new FakeService { Uac = !uacOff };
+        var no = new Confirmer(false);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = no };
+        await page.RefreshAsync();
+        var told = new List<string>();
+        page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
+        bool Told(string name) { lock (told) return told.Contains(name); }
+
+        // No: nothing is changed or toasted, and the switch (bound one way, already moved by the click) is told to go back.
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => Told(nameof(page.TerminalOn)));
+        Assert.Equal(1, no.Count);
+        Assert.False(page.TerminalOn);
+        Assert.Empty(svc.Calls);
+        Assert.Empty(Toasted());
+        var (title, message, apply) = no.Asked[0];
+        Assert.Equal(Txt.RiskTitle(Txt.TermRiskName), title);
+        Assert.Equal(Txt.RiskMessage(Txt.TermRisk(uacOff)), message);
+        Assert.Equal(Txt.TermRiskApply, apply);
+        Assert.Contains("command prompt", message);
+        // UAC off now: the card's own warning; UAC on: what turning it off would make of it
+        Assert.Contains(uacOff ? Txt.TermUacOffWarning : "If UAC is turned off, it amounts to administrator access to this PC.", message);
+        Assert.Equal(!uacOff, message.Contains("If UAC is turned off"));
+
+        // Yes: turned on, once.
+        var yes = new Confirmer(true);
+        page.TerminalConfirmer = yes;
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => page.TerminalOn && Toasted().Count == 1); // the toast comes after the state: wait for it, or it lands in the next test
+        Assert.Equal(Txt.TermTurnedOn, Toasted()[0].Message);
+        Assert.Equal(1, yes.Count);
+        Assert.Equal(["terminal True"], svc.Calls);
+
+        // Off: no question.
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => !page.TerminalOn && Toasted().Count == 2);
+        Assert.Equal(Txt.TermTurnedOff, Toasted()[1].Message);
+        Assert.Equal(1, yes.Count);
+        Assert.Equal(1, no.Count);
+        Assert.Equal(["terminal True", "terminal False"], svc.Calls);
+    }
+
     [Theory]
     [InlineData("term-admin-account")]
     [InlineData("term-failed")]
@@ -385,7 +441,7 @@ public sealed class PhonePageTests : IDisposable
     {
         var svc = new FakeService { Refuse = true, Fail = true };
         svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
-        var page = new PhonePageViewModel(svc, () => Now);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
         await page.RefreshAsync();
         var told = new List<string>();
         page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
@@ -422,7 +478,7 @@ public sealed class PhonePageTests : IDisposable
     public async Task The_closed_groups_are_told_when_their_count_and_their_state_change()
     {
         var svc = new FakeService();
-        var page = new PhonePageViewModel(svc, () => Now);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
         await page.RefreshAsync();
         var told = new List<string>();
         page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
