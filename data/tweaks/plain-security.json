@@ -11,7 +11,8 @@
     "pt": {
       "name": "Controle de Conta de Usuário (UAC)",
       "description": "Avisos de confirmação antes de mudanças administrativas, e virtualização de arquivos (luafv).",
-      "securityNote": "Sem o UAC, todo programa que um administrador inicia roda com privilégios totais e sem aviso. O malware também. Com o terminal do celular ligado, ele equivale a acesso de administrador a este PC."
+      "securityNote": "Sem o UAC, todo programa que um administrador inicia roda com privilégios totais e sem aviso. O malware também. Com o terminal do celular ligado, ele equivale a acesso de administrador a este PC.",
+      "risk": "Sem o UAC, todo programa que um administrador inicia roda com direitos totais e sem aviso, malware incluído, e com o terminal do celular ligado ele equivale a acesso de administrador a este PC. Uma reinicialização aplica."
     },
     "page": "windows",
     "tab": "Security",
@@ -27,7 +28,8 @@
     "securityNote": "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware. With the phone terminal on, it amounts to administrator access to this PC.",
     "lessSecureOption": "off",
     "profileDefaults": {"basic": "off", "advanced": "off"},
-    "source": "Setup\\3-Support\\Windows Features\\LUA Enable-Disable.bat; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"
+    "source": "Setup\\3-Support\\Windows Features\\LUA Enable-Disable.bat; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd",
+    "risk": {"note": "Without UAC, every program an administrator starts runs with full rights and no prompt, malware included, and with the phone terminal on it amounts to administrator access to this PC. A restart applies it."}
   },
   {
     "type": "tweak",

@@ -7839,10 +7839,12 @@ tweak uac
   RequiresReboot = True
   RestartExplorer = False
   Restorable = True
-  Risk = Normal
+  Risk = High
   RiskAlsoOptions = []
-  RiskNote = null
-  RiskyOptions = []
+  RiskNote = "Without UAC, every program an administrator starts runs with full rights and no prompt, malware included, and with the phone terminal on it amounts to administrator access to this PC. A restart applies it."
+  RiskyOptions = [
+    "off"
+  ]
   Scripts = {}
   SearchText = "User Account Control (UAC) Confirmation prompts before administrative changes, and file virtualization (luafv). Security Windows protections"
   SecurityDetail = null

@@ -8,7 +8,7 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 
 | | Basic (default) | Advanced |
 |---|---|---|
-| UAC (and `luafv` file virtualization) | off (the same values as Advanced; user decision 2026-12-13). To turn it on, KOS Toolbox › Tweaks › Security › *User Account Control (UAC)*; running the profile script again turns it off again | off |
+| UAC (and `luafv` file virtualization) | off (the same values as Advanced; user decision 2026-12-13). To turn it on, KOS Toolbox › Tweaks › Security › *User Account Control (UAC)*; running the profile script again turns it off again. A PC installed as Basic before this has UAC on, which the KOS state check now lists as different from the default: turning it off, by hand, through KOS Doctor or *Apply KOS defaults*, asks for one confirmation first (High risk) | off |
 | DEP (`bcdedit nx`) | `OptIn` (default) | `AlwaysOff` |
 | Control Flow Guard (CFG) | Windows default | off for the system |
 | Spectre/Meltdown mitigations (`FeatureSettingsOverride`) | on (`FeatureSettingsOverride` 0, mask 3, the documented values) | off on Intel processors |
@@ -60,4 +60,4 @@ The Basic and Advanced profiles let you choose the protections during installati
 - Defender and SmartScreen: always removed from the image (`DefenderMode` = `Removed`); the Toolbox control is for a regular Windows (decision of 2026-12-02).
 - The RW driver has left the image (Phase 1): the Toolbox offers it as an opt-in, high-risk feature. One check (`RwDriver.Blocked`: blocklist, Smart App Control, VBS, HVCI, unreadable) gates it; `Rw.exe` is installed on demand from a pinned SHA-256 (`RwPackage`; the download URL is empty until it is verified, so the file is placed by hand in `%ProgramData%\TheKOS\Toolbox\RwDrop`).
 - KOS Shell is off by default.
-- High-risk changes (VBS and memory integrity, Windows Firewall to KOS Firewall, Windows Update off or paused, Defender, Utilman to cmd, CFG, mitigations, DEP) will ask for one confirmation.
+- High-risk changes (VBS and memory integrity, Windows Firewall to KOS Firewall, Windows Update off or paused, Defender, Utilman to cmd, CFG, mitigations, DEP, and UAC off since 2026-12-13) will ask for one confirmation.
