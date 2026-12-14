@@ -59,6 +59,8 @@ public sealed record EngineFacts
     public string Panel { get; init; } = Txt.Off;
     /// <summary>The quick panel is on and has its key.</summary>
     public bool PanelOn { get; init; }
+    /// <summary>The taskbar widget's state ("Off", "On", "Starting", "Waiting for the desktop", or why it gave up); its process is KosBar.exe.</summary>
+    public string Bar { get; init; } = Txt.Off;
 }
 
 public static class EngineStatus
@@ -91,6 +93,7 @@ public static class EngineStatus
                 f.LibraryGames > 0, EngineTask.Library),
             new(Txt.GameReplayLabel, f.ReplayRecording ? f.Replay + Txt.EngStReplayOwnProcess : f.Replay, f.ReplayRecording),
             new(Txt.PanelNoticeTitle, f.PanelOn ? Txt.EngStPanelOn : f.Panel, f.PanelOn),
+            new("Taskbar widget", f.Bar, f.Bar == "On"), // TODO Txt (phase 19, with item 12's page); its process is KosBar.exe
             Line(Txt.EngStTray, Txt.EngStOpen, true, EngineTask.Tray),
         };
         // What no task accounts for: the runtime, the configuration in memory, threads waiting.
