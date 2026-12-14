@@ -262,7 +262,8 @@ internal sealed class ShellHost
             else if (NextRetry(_retry, (int)pid, code, entry.StartsWith("Inject ", StringComparison.Ordinal), Environment.TickCount64) is { } next)
             {
                 _retry = next;
-                File.Delete(GuardPath); // nothing went in this way: that Explorer ending before the next try isn't KOS Shell's doing
+                // Nothing went in this way (its events aren't there): that Explorer ending before the next try isn't KOS Shell's doing.
+                if (!Switch((int)pid, on, _parts)) File.Delete(GuardPath);
                 Log.Info($"Taskbar style: Explorer (pid {pid}) has no taskbar XAML to load KOS Shell through yet; trying again in {(next.At - Environment.TickCount64 + 500) / 1000} s (try {next.Tries + 1}).");
             }
             else { Log.Warn($"Taskbar style: KOS Shell didn't load into Explorer (pid {pid}, {(code is { } c ? $"0x{c:X8}" : "no answer")}); not tried again in this Explorer."); _failedInto = (int)pid; }
