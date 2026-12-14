@@ -5,7 +5,8 @@ namespace KosGovernor.Core;
 
 /// <summary>
 /// The taskbar widget (shell\bar\KosBar.exe), off by default: while <c>HKCU\Software\TheKOS\Bar</c> <c>Enabled</c> = 1 the engine keeps
-/// it running as the signed-in user without administrator rights (<see cref="UserLaunch.CreateUnelevated(string,string,uint,string?,ref UserLaunch.StartupInfoEx)"/>), hands it the
+/// it running as the signed-in user with Explorer's own token (<see cref="UserLaunch.CreateAsShell(string,string,uint,string?,ref UserLaunch.StartupInfoEx)"/>: without
+/// administrator rights while UAC is on; with UAC off Explorer's is an administrator's, and the taskbar takes no window from a program under its level), hands it the
 /// <see cref="BarChannel"/> section once its window is up, and writes the block once a second (GPU load and temperatures only when the
 /// widget shows them, the batteries the tray already reads). It restarts it when it ends, at most as often as KOS Start's limit allows,
 /// then gives up with the reason in <see cref="State"/> until the switch is turned off and on. Turned off: its window is asked to close.
@@ -96,7 +97,7 @@ internal sealed class BarHost : IDisposable
     {
         var exe = ExePath;
         if (!File.Exists(exe)) return GiveUp("KosBar.exe isn't beside the engine.");
-        // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files), even though it starts it unelevated.
+        // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files), even though it starts it with Explorer's token (unelevated while UAC is on).
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return GiveUp(owner);
         if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
         // A KosBar this engine didn't start (left by an engine that crashed) holds the one-copy lock and has no channel: asked to close first.
@@ -107,12 +108,19 @@ internal sealed class BarHost : IDisposable
             case BarRestarts.Next.GiveUp: return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
         }
         var startup = new UserLaunch.StartupInfoEx();
-        var (process, thread, pid) = UserLaunch.CreateUnelevated(exe, $"\"{exe}\"", 0, Path.GetDirectoryName(exe), ref startup);
+        var (process, thread, pid) = StartBar(exe, ref startup);
         BarChannel.CloseHandle(thread);
         (_process, _pid, _handed) = (process, pid, false);
         Log.Info($"KOS Bar: KosBar.exe started (pid {pid}).");
         return true;
     }
+
+    /// <summary>
+    /// KosBar.exe as the engine starts it: at Explorer's own level, not a lowered one (with UAC off Explorer is an administrator's, and a
+    /// KosBar under it gets no window on the taskbar).
+    /// </summary>
+    internal static (IntPtr Process, IntPtr Thread, int Pid) StartBar(string exe, ref UserLaunch.StartupInfoEx startup) =>
+        UserLaunch.CreateAsShell(exe, $"\"{exe}\"", 0, Path.GetDirectoryName(exe), ref startup);
 
     bool GiveUp(string why)
     {
