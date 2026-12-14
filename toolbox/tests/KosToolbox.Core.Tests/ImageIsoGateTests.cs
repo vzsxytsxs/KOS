@@ -50,7 +50,7 @@ public class ImageIsoGateTests
     public void ACutOffSecurityProfilePromptNeverSelectsAdvanced()
     {
         // `if errorlevel 2` is true for every code from 2 up, and `choice` returns 255 when it fails or is cut off (the second ISO gate run saw RunOnce killed in this prompt by a
-        // restart): only the exact answer A (code 2) may pick the profile that turns UAC, DEP and the firewall rules off.
+        // restart): only the exact answer A (code 2) may pick the profile that turns DEP, the mitigations and the firewall rules off.
         var lines = Read(Src("Windows", "RunOnce.cmd")).Split('\n').Select(l => l.Trim()).ToList();
         var choose = lines.FindIndex(l => l.StartsWith("choice /c BA", StringComparison.Ordinal));
         Assert.True(choose >= 0, "the profile prompt was not found");

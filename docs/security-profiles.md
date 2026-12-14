@@ -8,7 +8,7 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 
 | | Basic (default) | Advanced |
 |---|---|---|
-| UAC (and `luafv` file virtualization) | on, Windows default values | off |
+| UAC (and `luafv` file virtualization) | off (the same values as Advanced; user decision 2026-12-13) | off |
 | DEP (`bcdedit nx`) | `OptIn` (default) | `AlwaysOff` |
 | Control Flow Guard (CFG) | Windows default | off for the system |
 | Spectre/Meltdown mitigations (`FeatureSettingsOverride`) | on (`FeatureSettingsOverride` 0, mask 3, the documented values) | off on Intel processors |
@@ -31,7 +31,7 @@ Advanced turns CFG off system-wide. When going back to Basic, the script removes
 
 ## Security and compatibility warnings
 
-The current configuration contains aggressive options. In all profiles, Microsoft Defender and SmartScreen are removed (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)). In the Advanced profile, UAC, DEP, CFG, the hypervisor, other mitigations and VBS are also turned off (see [Security profiles](#security-profiles)). The Windows recovery environment (WinRE, with automatic startup repair) is kept, unless the ISO is generated with the `winre` extra.
+The current configuration contains aggressive options. In all profiles, Microsoft Defender and SmartScreen are removed (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)) and UAC is off: every program an administrator starts runs with full rights and no prompt. In the Advanced profile, DEP, CFG, the hypervisor, other mitigations and VBS are also turned off (see [Security profiles](#security-profiles)). The Windows recovery environment (WinRE, with automatic startup repair) is kept, unless the ISO is generated with the `winre` extra.
 
 These changes may:
 

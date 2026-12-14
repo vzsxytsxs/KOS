@@ -26,7 +26,7 @@
     "requiresReboot": true,
     "securityNote": "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware.",
     "lessSecureOption": "off",
-    "profileDefaults": {"basic": "on", "advanced": "off"},
+    "profileDefaults": {"basic": "off", "advanced": "off"},
     "source": "Setup\\3-Support\\Windows Features\\LUA Enable-Disable.bat; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"
   },
   {

@@ -7834,7 +7834,7 @@ tweak uac
   ]
   Page = "windows"
   Prepare = null
-  ProfileDefaults = (on, off)
+  ProfileDefaults = (off, off)
   Refuse = null
   RequiresReboot = True
   RestartExplorer = False

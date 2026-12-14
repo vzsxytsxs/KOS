@@ -424,7 +424,7 @@ For the tweaks marked "Basic / Advanced", the KOS default depends on the install
 
 | Setting | Options | Applied by | Restart | KOS default | Source |
 |---|---|---|---|---|---|
-| User Account Control (UAC) | Disabled / Enabled | C# | yes | Basic: Enabled · Advanced: Disabled | Setup\3-Support\Windows Features\LUA Enable-Disable.bat; Security Profile Basic-Advanced.cmd |
+| User Account Control (UAC) | Disabled / Enabled | C# | yes | Basic: Disabled · Advanced: Disabled | Setup\3-Support\Windows Features\LUA Enable-Disable.bat; Security Profile Basic-Advanced.cmd |
 | Data Execution Prevention (DEP) | Disabled / Enabled | C# | yes | Basic: Enabled · Advanced: Disabled | Setup\3-Support\Windows Features\DEP-Disable-Enable.bat; Security Profile Basic-Advanced.cmd |
 | Control Flow Guard (CFG) | Disabled / Enabled | KOS script | yes | Basic: Enabled · Advanced: Disabled | Setup\3-Support\Windows Features\CFG Enable-Disable.cmd; Security Profile Basic-Advanced.cmd |
 | Process mitigations | Disabled / Enabled | KOS script | yes | Basic: Enabled · Advanced: Disabled | Setup\3-Support\Windows Features\Security Feature Toggle.ps1; Security Profile Basic-Advanced.cmd |
