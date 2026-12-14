@@ -8,7 +8,7 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 
 | | Basic (default) | Advanced |
 |---|---|---|
-| UAC (and `luafv` file virtualization) | off (the same values as Advanced; user decision 2026-12-13) | off |
+| UAC (and `luafv` file virtualization) | off (the same values as Advanced; user decision 2026-12-13). To turn it on, KOS Toolbox › Tweaks › Security › *User Account Control (UAC)*; running the profile script again turns it off again | off |
 | DEP (`bcdedit nx`) | `OptIn` (default) | `AlwaysOff` |
 | Control Flow Guard (CFG) | Windows default | off for the system |
 | Spectre/Meltdown mitigations (`FeatureSettingsOverride`) | on (`FeatureSettingsOverride` 0, mask 3, the documented values) | off on Intel processors |

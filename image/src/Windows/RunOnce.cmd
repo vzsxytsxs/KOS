@@ -177,7 +177,8 @@ echo      VBS and memory integrity off, hypervisor off, DMA remapping off,
 echo      firewall rules cleared. Some anti-cheats such as FACEIT and Vanguard
 echo      may refuse to run.
 echo.
-echo  UAC is off in both profiles.
+echo  UAC is off in both profiles: programs you start run as administrator without asking.
+echo  To turn it on: KOS Toolbox, Tweaks, Security, User Account Control (UAC).
 echo  Both get the same debloat, privacy, services and performance tweaks.
 echo  Defender and SmartScreen: as chosen when this image was built (removed unless the build kept them).
 echo  To switch later: Setup\3-Support\Windows Features\Security Profile Basic-Advanced.cmd

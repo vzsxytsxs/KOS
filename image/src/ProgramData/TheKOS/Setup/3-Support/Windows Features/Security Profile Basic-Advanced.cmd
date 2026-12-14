@@ -33,7 +33,8 @@ echo  [1] Basic   - keeps DEP, CFG, Spectre/Meltdown and process mitigations, VB
 echo                sets it, the hypervisor, DMA remapping and the firewall rules.
 echo  [2] Advanced - turns all of those off for the lowest overhead. Some anti-cheats
 echo                such as FACEIT and Vanguard may refuse to run.
-echo  UAC is off in both profiles.
+echo  UAC is off in both profiles: programs you start run as administrator without asking.
+echo  Applying either profile turns UAC off again; to turn it on: KOS Toolbox, Tweaks, Security, User Account Control (UAC).
 echo  Restart the computer after switching.
 set /p "input=: "
 :choose

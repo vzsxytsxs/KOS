@@ -47,6 +47,23 @@ public class ImageIsoGateTests
     }
 
     [Fact]
+    public void BasicAndAdvancedWriteTheSameUacOffValues()
+    {
+        // User decision 2026-12-13: Basic leaves UAC off exactly as Advanced does. Only the ISO runs the script, so the two branches are compared as text here.
+        var lines = Read(Src("ProgramData", "TheKOS", "Setup", "3-Support", "Windows Features", "Security Profile Basic-Advanced.cmd")).Split('\n').Select(l => l.Trim()).ToList();
+        List<string> Uac(string label)
+        {
+            var body = lines.Skip(lines.IndexOf(label) + 1).TakeWhile(l => l != "goto done").ToList();
+            return body.Where(l => l.Contains("\"EnableLUA ", StringComparison.Ordinal) || l.Contains(@"Services\luafv"" /v Start", StringComparison.Ordinal)).ToList();
+        }
+        var basic = Uac(":basic");
+        Assert.Equal(2, basic.Count);
+        Assert.Equal(Uac(":advanced"), basic);
+        Assert.Contains("\"EnableLUA 0\" \"ConsentPromptBehaviorAdmin 0\" \"ConsentPromptBehaviorUser 0\" \"PromptOnSecureDesktop 0\"", basic[0]);
+        Assert.Contains("/v Start /t REG_DWORD /d 4 ", basic[1]);
+    }
+
+    [Fact]
     public void ACutOffSecurityProfilePromptNeverSelectsAdvanced()
     {
         // `if errorlevel 2` is true for every code from 2 up, and `choice` returns 255 when it fails or is cut off (the second ISO gate run saw RunOnce killed in this prompt by a
