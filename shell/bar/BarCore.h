@@ -179,6 +179,10 @@ namespace KosBar
     /// buttons: that stretch, Left to Right (gap is kept from a part or a blocked box, none from the run's two ends, which are
     /// lo - gap and hi + gap). So a part in the middle of the taskbar ends the buttons there: they are never under a part.
     std::vector<int> ArrangeClassic(int lo, int hi, const std::vector<Box>& blocked, std::vector<Want> parts, int gap, int between, Box& buttons);
+    /// One entry of a classic taskbar's buttons' list as the list itself gives it (MSAA; another process's numbers): whether it is a
+    /// button that is shown, and its box. Not one: an invisible entry (a group's own; state 0x8000), the empty slot the list ends
+    /// with (role 59, "whitespace"), an entry without a width. The box is kept where no sum of its numbers overflows.
+    bool ShownButton(long state, long role, long left, long top, long width, long height, Box& out);
     /// PackEnd, ClassicTurn, ClassicRoom and DropKeeps' classic rule are not used by KosBar.exe any more (a classic taskbar's
     /// parts go anywhere now, ArrangeClassic); they are kept with their tests.
     /// The classic taskbar has only its two ends: a side's parts side by side from its end inwards, in the order given. Their left edges.

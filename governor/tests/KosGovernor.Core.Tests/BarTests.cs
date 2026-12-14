@@ -37,6 +37,7 @@ public sealed class BarTests
     [DllImport(D)] static extern uint KosBarReadSpot(long value);
     [DllImport(D)] static extern int KosBarSpotX(long spot, int lo, int hi, int width, int dpi);
     [DllImport(D)] static extern uint KosBarSpotAt(int x, int lo, int hi, int width, int dpi);
+    [DllImport(D)] static extern int KosBarShownButton(int state, int role, int left, int top, int width, int height, int[] box);
     [DllImport(D)] static extern int KosBarArrangeClassic(int lo, int hi, int[] blocked, int blockedCount, int[] parts, int count, int gap, int between, int[] output, int[] buttons);
     [DllImport(D)] static extern void KosBarArrange(int lo, int hi, int[] blocked, int blockedCount, int[] parts, int count, int gap, int between, int[] output);
     [DllImport(D)] static extern void KosBarPlaceOrder(uint[] spots, int count, int held, int[] output);
@@ -499,10 +500,37 @@ public sealed class BarTests
         Assert.Equal("906 | 48..794", ArrangedClassic([Box(800, 0, 900, 40)], (850, 100, false))); // 1012..1700 is narrower now
     }
 
-    /// <summary>ExplorerPatcher's centred icons stay in the middle of the taskbar however wide their window is (a narrowed window
-    /// cut them off in the VM), so there the buttons' place is read from their list and the parts keep off it, as on Windows 11's taskbar.</summary>
+    /// <summary>What the classic taskbar's list said of its entries in the VM (ExplorerPatcher, four buttons): which of them are buttons to keep off.</summary>
+    [Theory]
+    [InlineData(0x40100000, 43, 865, 1040, 49, 40, true)]   // a running app's button
+    [InlineData(0x00100000, 43, 914, 1040, 49, 40, true)]   // a pinned one
+    [InlineData(0x40108000, 43, 0, 0, 0, 0, false)]         // a group's own entry: invisible, no place
+    [InlineData(0x40108000, 43, 865, 1040, 49, 40, false)]  // invisible, whatever place it gives
+    [InlineData(0, 59, 1061, 1040, 49, 40, false)]          // the empty slot the list ends with
+    [InlineData(0x40100000, 43, 865, 1040, 0, 40, false)]   // no width
+    [InlineData(0x40100000, 43, 865, 1040, -5, 40, false)]
+    public void AClassicTaskbarsListEntryIsAButtonOnlyWhenItIsShown(int state, int role, int left, int top, int width, int height, bool shown)
+    {
+        var box = new int[4];
+        Assert.Equal(shown ? 1 : 0, KosBarShownButton(state, role, left, top, width, height, box));
+        if (shown) Assert.Equal([left, top, left + width, top + height], box);
+    }
+
     [Fact]
-    public void OnAClassicTaskbarWithCentredIconsThePartsKeepOffTheButtonsReadFromTheirList()
+    public void AButtonsBoxFromAnotherProcessNeverOverflows()
+    {
+        var box = new int[4];
+        Assert.Equal(1, KosBarShownButton(0, 43, int.MaxValue, int.MinValue, int.MaxValue, int.MaxValue, box));
+        Assert.Equal([1 << 20, -(1 << 20), 2 << 20, 0], box);
+        Assert.Equal(1, KosBarShownButton(0, 43, int.MinValue, 5, 10, -3, box));
+        Assert.Equal([-(1 << 20), 5, -(1 << 20) + 10, 5], box);
+    }
+
+    /// <summary>ExplorerPatcher's centred icons stay in the middle of the taskbar however wide their window is (a narrowed window
+    /// cut them off in the VM), so there the parts keep off the buttons' box through Arrange, as on Windows 11's taskbar. This is
+    /// Arrange with that box only: reading the box from the list and choosing this path are the widget's own (checked in the VM).</summary>
+    [Fact]
+    public void OnAClassicTaskbarWithCentredIconsThePartsKeepOffTheButtonsBox()
     {
         int[][] buttons = [Box(865, 0, 1061, 40)]; // four buttons in the middle of 1920
         // the user's PC, as it was: nothing moves

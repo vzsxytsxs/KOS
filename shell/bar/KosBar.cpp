@@ -424,39 +424,49 @@ namespace
         static HWND asked;
         static ULONGLONG when;
         static Box last;
-        static bool said;
+        static bool said, asking;
         const auto now = GetTickCount64();
-        if (asked != buttons || now - when >= 500)
+        // The calls below wait for Explorer and let messages sent to this thread in meanwhile (a drag that loses the mouse looks
+        // at the taskbar again): that look gets the answer before this one.
+        if (!asking && (asked != buttons || now - when >= 500))
         {
-            asked = buttons; when = now; last = {}; said = false;
+            asking = true;
+            Box box;
+            bool answered = false;
             winrt::com_ptr<IAccessible> list;
             long count = 0;
+            DWORD explorer = 0, owner = 0;
             const auto window = FindWindowExW(buttons, nullptr, L"MSTaskListWClass", nullptr);
-            if (window && SUCCEEDED(AccessibleObjectFromWindow(window, static_cast<DWORD>(OBJID_CLIENT), IID_IAccessible, list.put_void())) && list && SUCCEEDED(list->get_accChildCount(&count)))
+            // Only Explorer's own list is asked: another program's window with that class name would have this thread call into it.
+            if (window && GetWindowThreadProcessId(taskbar, &explorer) && GetWindowThreadProcessId(window, &owner) && owner == explorer
+                && SUCCEEDED(AccessibleObjectFromWindow(window, static_cast<DWORD>(OBJID_CLIENT), IID_IAccessible, list.put_void())) && list && SUCCEEDED(list->get_accChildCount(&count)))
             {
                 count = std::min(count, 1024L); // what another process says: never a long walk
-                const auto place = [&](long child, RECT& box) {
+                const auto place = [&](long child, RECT& r) {
                     VARIANT id{}, state{}, role{};
                     id.vt = VT_I4; id.lVal = child;
                     long left = 0, top = 0, width = 0, height = 0;
-                    if (FAILED(list->get_accState(id, &state)) || state.vt != VT_I4 || (state.lVal & STATE_SYSTEM_INVISIBLE)) return false;
-                    if (FAILED(list->get_accRole(id, &role)) || role.vt != VT_I4 || role.lVal == ROLE_SYSTEM_WHITESPACE) return false; // the empty slot after the last button
-                    if (list->accLocation(&left, &top, &width, &height, id) != S_OK || width <= 0) return false;
-                    box = { left, top, left + width, top + height };
-                    return true;
+                    Box box;
+                    const bool shown = SUCCEEDED(list->get_accState(id, &state)) && state.vt == VT_I4 && SUCCEEDED(list->get_accRole(id, &role)) && role.vt == VT_I4
+                                       && list->accLocation(&left, &top, &width, &height, id) == S_OK && ShownButton(state.lVal, role.lVal, left, top, width, height, box);
+                    VariantClear(&state); // either may come back as text
+                    VariantClear(&role);
+                    if (shown) r = { box.Left, box.Top, box.Right, box.Bottom };
+                    return shown;
                 };
                 RECT ends[2]{};
                 long first = 1, final = count;
                 while (first <= count && !place(first, ends[0])) first++;
                 while (final > first && !place(final, ends[1])) final--;
-                said = true;
+                answered = true;
                 if (first <= count)
                 {
                     if (final <= first) ends[1] = ends[0];
                     MapWindowPoints(nullptr, taskbar, reinterpret_cast<POINT*>(ends), 4);
-                    last = { std::min(ends[0].left, ends[1].left), ends[0].top, std::max(ends[0].right, ends[1].right), ends[0].bottom };
+                    box = { std::min(ends[0].left, ends[1].left), ends[0].top, std::max(ends[0].right, ends[1].right), ends[0].bottom };
                 }
             }
+            asked = buttons; when = now; last = box; said = answered; asking = false;
         }
         out = last;
         return said;
@@ -654,7 +664,8 @@ namespace
             POINT origin{};
             MapWindowPoints(a.Buttons.Rebar, taskbar, &origin, 1);
             const auto now = ChildBox(a.Buttons.Rebar, a.Buttons.List);
-            if (now.Left != buttons.Left - origin.x || now.Right != buttons.Right - origin.x)
+            // (No stretch at all, when other programs' windows take every one: the buttons' window stays as it is, never 0 wide.)
+            if (buttons.Width() > 0 && (now.Left != buttons.Left - origin.x || now.Right != buttons.Right - origin.x))
                 SetWindowPos(a.Buttons.List, nullptr, buttons.Left - origin.x, now.Top, buttons.Width(), now.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
         }
         // A second monitor's taskbar that isn't Windows 11's own (the classic one there has another structure): nothing is known

@@ -213,6 +213,16 @@ namespace KosBar
         return placed;
     }
 
+    bool ShownButton(long state, long role, long left, long top, long width, long height, Box& out)
+    {
+        constexpr long Invisible = 0x8000, Whitespace = 59, Far = 1 << 20; // STATE_SYSTEM_INVISIBLE, ROLE_SYSTEM_WHITESPACE
+        if ((state & Invisible) || role == Whitespace || width <= 0) return false;
+        left = std::clamp(left, -Far, Far);
+        top = std::clamp(top, -Far, Far);
+        out = { left, top, left + std::min(width, Far), top + std::clamp(height, 0L, Far) };
+        return true;
+    }
+
     std::vector<int> ArrangeClassic(int lo, int hi, const std::vector<Box>& blocked, std::vector<Want> parts, int gap, int between, Box& buttons)
     {
         int used = 0;
@@ -439,6 +449,15 @@ extern "C" __declspec(dllexport) void KosBarArrange(int lo, int hi, const int* b
     for (int i = 0; i < count; i++) wants.push_back({ parts[i * 3], parts[i * 3 + 1], parts[i * 3 + 2] ? KosBar::Side::Left : KosBar::Side::Right });
     const auto placed = KosBar::Arrange(lo, hi, boxes, wants, gap, between);
     for (int i = 0; i < count; i++) out[i] = placed[i];
+}
+
+/// out: the button's box (left, top, right, bottom) when it is one that is shown.
+extern "C" __declspec(dllexport) int KosBarShownButton(long state, long role, long left, long top, long width, long height, int* out)
+{
+    KosBar::Box box;
+    if (!KosBar::ShownButton(state, role, left, top, width, height, box)) return 0;
+    out[0] = box.Left; out[1] = box.Top; out[2] = box.Right; out[3] = box.Bottom;
+    return 1;
 }
 
 /// As KosBarArrange; buttons: the stretch the apps' buttons get (left, right). False for a count that is no count.
