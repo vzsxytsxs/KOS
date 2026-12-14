@@ -41,6 +41,8 @@ public sealed class BarTests
     [DllImport(D)] static extern void KosBarPlaceOrder(uint[] spots, int count, int held, int[] output);
     [DllImport(D)] static extern void KosBarPackEnd(int end, int left, int[] widths, int count, int between, int[] output);
     [DllImport(D)] static extern void KosBarTasksRun(int[] bar, int[] start, int[] buttons, int centred, int[] output);
+    [DllImport(D)] static extern uint KosBarClassicTurn(int x, int width, int lo, int hi, int left, int held);
+    [DllImport(D)] static extern uint KosBarDropKeeps(int[] before, int[] now, int count, int held, int classic);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPlayerWindow(string? app, string? windowId, string? processId, string? image);
     [DllImport(D)] static extern uint KosBarLayout(long value, int allLeft);
     [DllImport(D)] static extern uint KosBarMovePart(uint packed, uint part, int left, uint before);
@@ -438,6 +440,71 @@ public sealed class BarTests
         Assert.Equal(new[] { 54, 156, 208 }, Packed(54, true, 2, 100, 50, 30));
         Assert.Equal(new[] { 1594, 1542, 1510 }, Packed(1694, false, 2, 100, 50, 30));
         Assert.Empty(Packed(54, true, 2));
+    }
+
+    /// <summary>A classic taskbar, 0..1000, three parts 100 wide at the right end, never dragged: shown from the notification area as C, B, A.</summary>
+    static readonly int[] ClassicBefore = [696, 798, 900]; // A, B, C in Layout's order
+
+    static int[] ClassicOrder(int held, int heldX)
+    {
+        var turns = new uint[3];
+        for (var i = 0; i < 3; i++) turns[i] = KosBarClassicTurn(i == held ? heldX : ClassicBefore[i], 100, 0, 1000, 0, i == held ? 1 : 0);
+        var order = new int[3];
+        KosBarPlaceOrder(turns, 3, -1, order);
+        return order;
+    }
+
+    [Fact]
+    public void OnAClassicTaskbarTheHeldPartGoesBeforeAnotherWhenItsMiddlePassesThatOnes()
+    {
+        Assert.Equal(new[] { 2, 1, 0 }, ClassicOrder(2, 900)); // C held where it is: nothing changes
+        Assert.Equal(new[] { 2, 1, 0 }, ClassicOrder(2, 800)); // its middle (850) not yet past B's (848)
+        Assert.Equal(new[] { 1, 2, 0 }, ClassicOrder(2, 790)); // past B's: B, C, A
+        Assert.Equal(new[] { 1, 0, 2 }, ClassicOrder(2, 600)); // past A's too
+        Assert.Equal(new[] { 0, 2, 1 }, ClassicOrder(0, 905)); // A dragged past the part at the end takes the end
+        // held, it belongs to the end its middle is nearer to (the notification area when as near); the others keep their end
+        Assert.Equal(OnTheLeft | 150u, KosBarClassicTurn(100, 100, 0, 1000, 0, 1));
+        Assert.Equal(500u, KosBarClassicTurn(450, 100, 0, 1000, 1, 1));
+        Assert.Equal(850u, KosBarClassicTurn(100, 100, 0, 1000, 0, 0));
+        Assert.Equal(0u, KosBarClassicTurn(990, 100, 0, 1000, 0, 0)); // never under 0
+    }
+
+    [Fact]
+    public void ADropKeepsTheHeldPartsPlaceAndThePlacesOfThePartsItPushed()
+    {
+        static uint Keeps(int held, bool classic, int[] before, int[] now) => KosBarDropKeeps(before, now, now.Length, held, classic ? 1 : 0);
+        // Windows 11's taskbar: part 1 dropped where part 2 was, which it pushed; part 0 never moved (the buttons may hold it aside)
+        Assert.Equal(0b110u, Keeps(1, false, [300, 900, 1200], [300, 1200, 1302]));
+        Assert.Equal(0b010u, Keeps(1, false, [300, 900, 1200], [300, 950, 1200]));
+        Assert.Equal(0b010u, Keeps(1, false, [300, 900, 1200], [300, 900, 1200])); // let go where it was: its place all the same
+        // a part that came or went during the drag was not pushed by it
+        Assert.Equal(0b010u, Keeps(1, false, [NoRoom, 900, 1200], [300, 950, NoRoom]));
+        // no room where it was let go: nothing is kept, everything returns
+        Assert.Equal(0u, Keeps(1, false, [300, 900, 1200], [310, NoRoom, 1200]));
+        Assert.Equal(0u, Keeps(1, true, [300, 900, 1200], [310, NoRoom, 1200]));
+        Assert.Equal(0u, Keeps(-1, false, [300], [310]));
+        // a classic taskbar: every part shown, or two never dragged would still both be "at the end" and trade places
+        Assert.Equal(0b111u, Keeps(2, true, ClassicBefore, [696, 900, 798]));
+        Assert.Equal(0b101u, Keeps(2, true, [696, NoRoom, 900], [696, NoRoom, 798]));
+    }
+
+    [Fact]
+    public void OnAClassicTaskbarADropStaysAsItWasShown()
+    {
+        // C dragged inwards past B: shown as B, C, A, and let go. With the places kept as spots, the next look gives the same.
+        var order = ClassicOrder(2, 790);
+        var widths = new[] { 100, 100, 100 };
+        var lefts = new int[3];
+        KosBarPackEnd(1000, 0, widths, 3, 2, lefts);
+        var now = new int[3];
+        for (var k = 0; k < 3; k++) now[order[k]] = lefts[k];
+        Assert.Equal(new[] { 696, 798, 900 }, new[] { now[0], now[2], now[1] }); // A, C, B from the left
+        var keeps = KosBarDropKeeps(ClassicBefore, now, 3, 2, 1);
+        var spots = new uint[3]; // never dragged: at its end
+        for (var i = 0; i < 3; i++) if ((keeps & 1u << i) != 0) spots[i] = KosBarSpotAt(now[i], 0, 1000, 100, 96);
+        var next = new int[3];
+        KosBarPlaceOrder(spots, 3, -1, next);
+        Assert.Equal(order, next);
     }
 
     [Theory] // Windows 11's taskbar, 1920 wide: where its windows say the Start button and the apps' buttons are, and where they are

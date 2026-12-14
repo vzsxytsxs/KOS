@@ -251,6 +251,22 @@ namespace KosBar
         return run;
     }
 
+    Spot ClassicTurn(int x, int width, int lo, int hi, Side from, bool held)
+    {
+        const int middle = x + width / 2;
+        if (held) from = middle - lo < hi - middle ? Side::Left : Side::Right;
+        return { from, std::clamp(from == Side::Left ? middle - lo : hi - middle, 0, MaxOffset) };
+    }
+
+    std::vector<bool> DropKeeps(const std::vector<int>& before, const std::vector<int>& now, int held, bool classic)
+    {
+        std::vector<bool> keeps(now.size(), false);
+        if (held < 0 || held >= static_cast<int>(now.size()) || now[held] == NoRoom) return keeps;
+        for (int i = 0; i < static_cast<int>(now.size()); i++)
+            keeps[i] = now[i] != NoRoom && (i == held || classic || (before[i] != NoRoom && before[i] != now[i]));
+        return keeps;
+    }
+
     void ClassicRoom(int width, int& left, int& right)
     {
         if (left + right > width / 2) left = 0;
@@ -411,6 +427,20 @@ extern "C" __declspec(dllexport) void KosBarPackEnd(int end, int left, const int
 {
     const auto lefts = KosBar::PackEnd(end, left ? KosBar::Side::Left : KosBar::Side::Right, std::vector<int>(widths, widths + count), between);
     for (int i = 0; i < count; i++) out[i] = lefts[i];
+}
+
+extern "C" __declspec(dllexport) unsigned KosBarClassicTurn(int x, int width, int lo, int hi, int left, int held)
+{
+    return KosBar::PackSpot(KosBar::ClassicTurn(x, width, lo, hi, left ? KosBar::Side::Left : KosBar::Side::Right, held != 0));
+}
+
+/// Returns one bit per part (bit i = part i's place is kept).
+extern "C" __declspec(dllexport) unsigned KosBarDropKeeps(const int* before, const int* now, int count, int held, int classic)
+{
+    const auto keeps = KosBar::DropKeeps(std::vector<int>(before, before + count), std::vector<int>(now, now + count), held, classic != 0);
+    unsigned bits = 0;
+    for (int i = 0; i < count; i++) bits |= keeps[i] ? 1u << i : 0;
+    return bits;
 }
 
 /// Boxes as left, top, right, bottom.

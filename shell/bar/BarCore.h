@@ -174,6 +174,16 @@ namespace KosBar
     std::vector<int> PlaceOrder(const std::vector<Spot>& spots, int held);
     /// The classic taskbar has only its two ends: a side's parts side by side from its end inwards, in the order given. Their left edges.
     std::vector<int> PackEnd(int end, Side from, const std::vector<int>& widths, int between);
+    /// A classic taskbar while a part is dragged: a part's turn at its end is by its middle (the held part's under the mouse, the
+    /// others' where they were when the drag began), so the held part goes before another one when its middle passes that one's.
+    /// The held part's end is the one its middle is nearer to (the notification area when as near); the others keep theirs.
+    /// Offset here is that distance in pixels: it only orders the parts (PlaceOrder), it is never kept.
+    Spot ClassicTurn(int x, int width, int lo, int hi, Side from, bool held);
+    /// The drop: which parts' places are kept as their spots. before: each part's left edge when the drag began; now: as it is let
+    /// go (NoRoom = not shown). The held part, and every part it pushed out of its place; one that is where it was keeps its spot
+    /// (the apps' buttons may have it pushed aside, and it goes back when they leave). On a classic taskbar every part shown: side
+    /// by side, a part's place is its turn among the others. Nothing when the held part has no room where it was let go.
+    std::vector<bool> DropKeeps(const std::vector<int>& before, const std::vector<int>& now, int held, bool classic);
     /// The Start button and the apps' buttons on Windows 11's taskbar, from its windows. With centred icons the run is centred on the
     /// taskbar, and the window Windows keeps for the apps' buttons was seen two buttons short on a real PC: the run reaches from the
     /// Start button to its mirror image (or to that window's right edge, when it is further). A Start button at the taskbar's edge is
