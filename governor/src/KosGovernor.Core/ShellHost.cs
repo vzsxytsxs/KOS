@@ -40,6 +40,7 @@ internal sealed class ShellHost
 
     readonly Action<string> _warn;
     int _loadedInto, _failedInto; // the Explorer that has KosShell.dll (its switch as last set), and one it didn't load into
+    int _retryPid, _retries; long _retryAt; // an Explorer whose taskbar XAML wasn't ready yet: tried again at _retryAt (TickCount64)
     bool _dllOn, _refusalLogged;
 
     /// <param name="warn">A balloon for the user (the crash guard tripped).</param>
@@ -239,7 +240,7 @@ internal sealed class ShellHost
             CheckGuard();
             return;
         }
-        if (pid == _failedInto) return;
+        if (pid == _failedInto || pid == _retryPid && Environment.TickCount64 < _retryAt) return;
         if (CheckGuard() is { } refused)
         {
             if (!_refusalLogged) { Log.Warn(refused); _refusalLogged = true; }
@@ -258,10 +259,23 @@ internal sealed class ShellHost
             var there = false;
             for (var i = 0; code == 0 && i < 10 && !(there = Switch((int)pid, on, _parts)); i++) Thread.Sleep(100);
             if (there && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}){(on ? ": taskbar background clear" : " for KOS Start's Start button")}."); }
+            else if (RetryAfter(code, _retryPid == pid ? _retries : 0, entry.StartsWith("Inject ", StringComparison.Ordinal)) is { } wait)
+            {
+                (_retries, _retryPid, _retryAt) = (_retryPid == pid ? _retries + 1 : 1, (int)pid, Environment.TickCount64 + (long)wait.TotalMilliseconds);
+                Log.Info($"Taskbar style: Explorer (pid {pid}) has no taskbar XAML to load KOS Shell through yet; trying again in {wait.TotalSeconds:0} s.");
+            }
             else { Log.Warn($"Taskbar style: KOS Shell didn't load into Explorer (pid {pid}, {(code is { } c ? $"0x{c:X8}" : "no answer")}); not tried again in this Explorer."); _failedInto = (int)pid; }
         }
         catch (Exception ex) { Log.Warn($"Taskbar style: loading KOS Shell failed: {ex.Message}; not tried again in this Explorer."); _failedInto = (int)pid; }
     }
+
+    internal const int MaxRetries = 7;
+
+    /// <summary>XAML diagnostics answers ERROR_NOT_FOUND while a new Explorer's taskbar XAML isn't up yet, though its window already has
+    /// the XAML bridge (about 2 s in on a fast PC): tried again after 1, 2, 4 … 30 s, about 1.5 min in all. Anything else, and the Win32
+    /// taskbar's hook, isn't retried. Null: given up.</summary>
+    internal static TimeSpan? RetryAfter(uint? code, int tries, bool xaml) =>
+        xaml && code == 0x80070490 && tries < MaxRetries ? TimeSpan.FromSeconds(Math.Min(1 << tries, 30)) : null;
 
     internal static bool HasModule(int pid, string name)
     {

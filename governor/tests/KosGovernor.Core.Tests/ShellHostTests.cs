@@ -226,4 +226,18 @@ public class ShellHostTests
         BitConverter.GetBytes(0x7FFFFFFF).CopyTo(header, 0x3C); // would overflow an offset check
         Assert.Null(DarkApps.Stamp(header));
     }
+    [Fact]
+    public void AnExplorerWhoseTaskbarXamlIsntReadyYet_IsTriedAgainWithBackoff()
+    {
+        const uint notFound = 0x80070490; // what XAML diagnostics answers 2 s into a fast PC's new Explorer
+        Assert.Equal(TimeSpan.FromSeconds(1), RetryAfter(notFound, tries: 0, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(2), RetryAfter(notFound, tries: 1, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(16), RetryAfter(notFound, tries: 4, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(30), RetryAfter(notFound, tries: 6, xaml: true)); // capped
+        Assert.Null(RetryAfter(notFound, tries: MaxRetries, xaml: true));                   // about 1.5 min in all: given up as before
+        Assert.Null(RetryAfter(0u, tries: 0, xaml: true));                                   // anything else isn't retried
+        Assert.Null(RetryAfter(0x80070005u, tries: 0, xaml: true));
+        Assert.Null(RetryAfter(null, tries: 0, xaml: true));                                // no answer
+        Assert.Null(RetryAfter(notFound, tries: 0, xaml: false));                           // the Win32 taskbar's hook is left as it is
+    }
 }
