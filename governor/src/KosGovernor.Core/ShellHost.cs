@@ -251,7 +251,7 @@ internal sealed class ShellHost
         try
         {
             ConfigStore.PrepareDirectory();
-            File.WriteAllText(GuardPath, $"{pid} {DateTime.UtcNow.Ticks}");
+            File.WriteAllText(GuardPath, FormatGuard(new GuardState((int)pid, DateTime.UtcNow, Crashed: false)));
             var rundll = Path.Combine(Environment.SystemDirectory, "rundll32.exe");
             var code = UserLaunch.Run(rundll, $"\"{rundll}\" \"{DllPath}\",{entry}", 15000);
             // XAML diagnostics can answer before the DLL has made its switch: a second at most for it.
@@ -345,12 +345,21 @@ internal sealed class ShellHost
         if ((ConfigStore.FolderProblem() ?? ConfigStore.OwnerProblem(GuardPath)) is { } problem) { Log.Warn($"Taskbar style: {problem}"); return null; }
         try
         {
-            var parts = File.ReadAllText(GuardPath).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return parts.Length >= 2 && int.TryParse(parts[0], out var pid) && long.TryParse(parts[1], out var ticks)
-                ? new GuardState(pid, new DateTime(ticks, DateTimeKind.Utc), parts.Length > 2 && parts[2] == "crashed") : null;
+            return ParseGuard(File.ReadAllText(GuardPath));
         }
         catch { return null; }
     }
+
+    /// <summary>"pid ticks", with " tripped" once tripped. Engines before this one wrote " crashed", also for a clock set back or a
+    /// restart (<see cref="Judge"/>): that mark isn't kept, so the load is judged again (and cleared, its window being long past).</summary>
+    internal static GuardState? ParseGuard(string text)
+    {
+        var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 && int.TryParse(parts[0], out var pid) && long.TryParse(parts[1], out var ticks) && ticks >= 0 && ticks <= DateTime.MaxValue.Ticks
+            ? new GuardState(pid, new DateTime(ticks, DateTimeKind.Utc), parts.Length > 2 && parts[2] == "tripped") : null;
+    }
+
+    internal static string FormatGuard(GuardState g) => $"{g.Pid} {g.Loaded.Ticks}{(g.Crashed ? " tripped" : "")}";
 
     /// <summary>Clears the guard once its Explorer outlived the window; trips it when that Explorer ended inside it. The refusal, or null.</summary>
     string? CheckGuard()
@@ -363,7 +372,7 @@ internal sealed class ShellHost
             case GuardVerdict.Clear: File.Delete(GuardPath); return null;
             case GuardVerdict.Wait: return null;
         }
-        File.WriteAllText(GuardPath, $"{g.Pid} {g.Loaded.Ticks} crashed");
+        File.WriteAllText(GuardPath, FormatGuard(g with { Crashed = true }));
         Log.Warn($"Taskbar style: Explorer (pid {g.Pid}) ended within {GuardWindow.TotalSeconds:0} s of loading KOS Shell; " + GuardTripped);
         _warn(GuardBalloon);
         return "Taskbar style: refused after Explorer closed.";

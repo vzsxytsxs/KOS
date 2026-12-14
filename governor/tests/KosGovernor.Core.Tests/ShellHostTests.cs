@@ -34,6 +34,19 @@ public class ShellHostTests
     }
 
     [Fact]
+    public void TheGuardFile_ReadsBack_AndAnOlderEnginesCrashedMarkIsNotKept()
+    {
+        Assert.Equal(new GuardState(4736, Loaded, false), ParseGuard($"4736 {Loaded.Ticks}"));
+        Assert.Equal(new GuardState(4736, Loaded, true), ParseGuard($"4736 {Loaded.Ticks} tripped"));
+        // Engines before this fix tripped on a clock set back or a restart: their mark is read as a plain load, which Judge clears.
+        Assert.Equal(new GuardState(4736, Loaded, false), ParseGuard($"4736 {Loaded.Ticks} crashed"));
+        Assert.Equal($"4736 {Loaded.Ticks} tripped", FormatGuard(new GuardState(4736, Loaded, true)));
+        Assert.Equal($"4736 {Loaded.Ticks}", FormatGuard(new GuardState(4736, Loaded, false)));
+        Assert.Null(ParseGuard("4736"));
+        Assert.Null(ParseGuard("x 1"));
+    }
+
+    [Fact]
     public void ATrippedGuard_ClearsOnlyWhenNothingWantsTheDll_AndSaysSo()
     {
         Assert.True(GuardClears(styleWanted: false, kosStart: false));
