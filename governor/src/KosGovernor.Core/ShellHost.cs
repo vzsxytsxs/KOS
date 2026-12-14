@@ -40,7 +40,7 @@ internal sealed class ShellHost
 
     readonly Action<string> _warn;
     int _loadedInto, _failedInto; // the Explorer that has KosShell.dll (its switch as last set), and one it didn't load into
-    int _retryPid, _retries; long _retryAt; // an Explorer whose taskbar XAML wasn't ready yet: tried again at _retryAt (TickCount64)
+    Retry? _retry; // an Explorer whose taskbar XAML wasn't up yet, and when it's tried again
     bool _dllOn, _refusalLogged;
 
     /// <param name="warn">A balloon for the user (the crash guard tripped).</param>
@@ -122,7 +122,7 @@ internal sealed class ShellHost
             if (GuardClears(styleWanted: false, kosStart: startMenu))
             {
                 if (File.Exists(GuardPath) && Guard() is { Crashed: true }) { File.Delete(GuardPath); Log.Info("Taskbar style and KOS Start off: KOS Shell may load into Explorer again."); }
-                (_refusalLogged, _failedInto) = (false, 0);
+                (_refusalLogged, _failedInto, _retry) = (false, 0, null);
                 return;
             }
             LoadFor(FindWindow("Shell_TrayWnd", null), styleWanted: false, startMenu);
@@ -240,7 +240,7 @@ internal sealed class ShellHost
             CheckGuard();
             return;
         }
-        if (pid == _failedInto || pid == _retryPid && Environment.TickCount64 < _retryAt) return;
+        if (pid == _failedInto || Waiting(_retry, (int)pid, Environment.TickCount64)) return;
         if (CheckGuard() is { } refused)
         {
             if (!_refusalLogged) { Log.Warn(refused); _refusalLogged = true; }
@@ -259,10 +259,11 @@ internal sealed class ShellHost
             var there = false;
             for (var i = 0; code == 0 && i < 10 && !(there = Switch((int)pid, on, _parts)); i++) Thread.Sleep(100);
             if (there && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}){(on ? ": taskbar background clear" : " for KOS Start's Start button")}."); }
-            else if (RetryAfter(code, _retryPid == pid ? _retries : 0, entry.StartsWith("Inject ", StringComparison.Ordinal)) is { } wait)
+            else if (NextRetry(_retry, (int)pid, code, entry.StartsWith("Inject ", StringComparison.Ordinal), Environment.TickCount64) is { } next)
             {
-                (_retries, _retryPid, _retryAt) = (_retryPid == pid ? _retries + 1 : 1, (int)pid, Environment.TickCount64 + (long)wait.TotalMilliseconds);
-                Log.Info($"Taskbar style: Explorer (pid {pid}) has no taskbar XAML to load KOS Shell through yet; trying again in {wait.TotalSeconds:0} s.");
+                _retry = next;
+                File.Delete(GuardPath); // nothing went in this way: that Explorer ending before the next try isn't KOS Shell's doing
+                Log.Info($"Taskbar style: Explorer (pid {pid}) has no taskbar XAML to load KOS Shell through yet; trying again in {(next.At - Environment.TickCount64 + 500) / 1000} s (try {next.Tries + 1}).");
             }
             else { Log.Warn($"Taskbar style: KOS Shell didn't load into Explorer (pid {pid}, {(code is { } c ? $"0x{c:X8}" : "no answer")}); not tried again in this Explorer."); _failedInto = (int)pid; }
         }
@@ -276,6 +277,20 @@ internal sealed class ShellHost
     /// taskbar's hook, isn't retried. Null: given up.</summary>
     internal static TimeSpan? RetryAfter(uint? code, int tries, bool xaml) =>
         xaml && code == 0x80070490 && tries < MaxRetries ? TimeSpan.FromSeconds(Math.Min(1 << tries, 30)) : null;
+
+    /// <summary>The Explorer to try again, how many tries it has had, and when (<see cref="Environment.TickCount64"/>, which a clock change doesn't move).</summary>
+    internal readonly record struct Retry(int Pid, int Tries, long At);
+
+    /// <summary>After a load into <paramref name="pid"/> answered <paramref name="code"/> at <paramref name="now"/>: its next try, counted on from
+    /// <paramref name="last"/> when that was the same Explorer (a new one starts over), or null when it's given up.</summary>
+    internal static Retry? NextRetry(Retry? last, int pid, uint? code, bool xaml, long now)
+    {
+        var tries = last is { } r && r.Pid == pid ? r.Tries : 0;
+        return RetryAfter(code, tries, xaml) is { } wait ? new Retry(pid, tries + 1, now + (long)wait.TotalMilliseconds) : null;
+    }
+
+    /// <summary>That Explorer isn't tried before its next try is due.</summary>
+    internal static bool Waiting(Retry? retry, int pid, long now) => retry is { } r && r.Pid == pid && now < r.At;
 
     internal static bool HasModule(int pid, string name)
     {

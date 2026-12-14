@@ -240,4 +240,21 @@ public class ShellHostTests
         Assert.Null(RetryAfter(null, tries: 0, xaml: true));                                // no answer
         Assert.Null(RetryAfter(notFound, tries: 0, xaml: false));                           // the Win32 taskbar's hook is left as it is
     }
+    [Fact]
+    public void TheRetriesCountOnForOneExplorer_StartOverForANewOne_AndWaitTheirTurn()
+    {
+        const uint notFound = 0x80070490;
+        var r = NextRetry(null, 8264, notFound, xaml: true, now: 0);
+        Assert.Equal(new Retry(8264, 1, 1000), r);
+        Assert.True(Waiting(r, 8264, 999));
+        Assert.False(Waiting(r, 8264, 1000));      // due
+        Assert.False(Waiting(r, 9000, 0));         // another Explorer isn't held up
+        Assert.False(Waiting(null, 8264, 0));
+        r = NextRetry(r, 8264, notFound, xaml: true, now: 1000);
+        Assert.Equal(new Retry(8264, 2, 3000), r);
+        Assert.Equal(new Retry(9000, 1, 6000), NextRetry(r, 9000, notFound, xaml: true, now: 5000)); // a new Explorer starts over
+        for (var now = 3000L; r is { } x; now = x.At) r = NextRetry(x, 8264, notFound, xaml: true, now);
+        Assert.Null(NextRetry(new Retry(8264, MaxRetries, 0), 8264, notFound, xaml: true, now: 0));  // given up after the last try
+        Assert.Null(NextRetry(new Retry(8264, 3, 0), 8264, 0x80070005, xaml: true, now: 0));        // another answer ends it at once
+    }
 }
