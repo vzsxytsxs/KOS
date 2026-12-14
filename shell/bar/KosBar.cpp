@@ -25,6 +25,7 @@
 #include <winrt/Windows.Media.Control.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include "BarCore.h"
+#include "BarDraw.h"
 
 using winrt::com_ptr;
 using namespace KosBar;
@@ -475,37 +476,9 @@ namespace
     // ---- drawing ----
     D2D1_COLOR_F Ink(float alpha = 1) { return g_light ? D2D1::ColorF(0, 0, 0, alpha) : D2D1::ColorF(1, 1, 1, alpha); }
 
-    com_ptr<IDWriteTextFormat> Format(const std::wstring& family, float size)
-    {
-        com_ptr<IDWriteTextFormat> f;
-        g_dw->CreateTextFormat(family.c_str(), nullptr, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", f.put());
-        if (f)
-        {
-            f->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
-            f->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
-        }
-        return f;
-    }
+    com_ptr<IDWriteTextFormat> Format(const std::wstring& family, float size) { return KosBar::Format(g_dw.get(), family, size); }
 
-    float TextWidth(IDWriteTextFormat* f, const std::wstring& text, float max = 4096)
-    {
-        com_ptr<IDWriteTextLayout> layout;
-        DWRITE_TEXT_METRICS m{};
-        if (!f || FAILED(g_dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), f, max, 100, layout.put())) || FAILED(layout->GetMetrics(&m))) return 0;
-        return std::min(max, m.widthIncludingTrailingWhitespace);
-    }
-
-    const wchar_t* GlyphFor(Glyph kind)
-    {
-        switch (kind)
-        {
-        case Glyph::Mouse: return L"\uE962";
-        case Glyph::Headset: return L"\uE7F6";
-        case Glyph::Keyboard: return L"\uE765";
-        case Glyph::Controller: return L"\uE7FC";
-        default: return L"\uE83F";
-        }
-    }
+    float TextWidth(IDWriteTextFormat* f, const std::wstring& text, float max = 4096) { return KosBar::TextWidth(g_dw.get(), f, text, max); }
 
     /// Whether this window shows a part: turned on, and on this window's side.
     bool Shows(const Widget& w, uint32_t part)
@@ -619,26 +592,13 @@ namespace
         SetWindowPos(w.Window, HWND_TOP, x, a.Bar.Top + (a.Bar.Height() - height) / 2, width, height, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     }
 
-    /// An icon in the middle of its slot by its ink, not by the font's box (each glyph sits differently in its own: the mouse came out
-    /// high and to the left). ink > 0: also sized until its larger side is that many DIPs, so every device looks the same size.
-    void DrawIcon(const std::wstring& glyph, IDWriteTextFormat* font, float left, float width, float height, float ink, float scale, ID2D1Brush* brush)
+    /// A music button's icon in the middle of its slot by its ink, on whole pixels. (A device's icon: DrawDeviceIcon in BarDraw.h.)
+    void DrawIcon(const std::wstring& glyph, IDWriteTextFormat* font, float left, float width, float height, float scale, ID2D1Brush* brush)
     {
-        constexpr float Room = 64;
-        const DWRITE_TEXT_RANGE all{ 0, static_cast<UINT32>(glyph.size()) };
-        com_ptr<IDWriteTextLayout> layout;
-        if (FAILED(g_dw->CreateTextLayout(glyph.c_str(), all.length, font, Room, Room, layout.put()))) return;
-        layout->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_NEAR);
-        DWRITE_OVERHANG_METRICS over{}; // how far the ink goes past the layout's box on each side (negative: inside it)
-        if (FAILED(layout->GetOverhangMetrics(&over))) return;
-        float w = Room + over.left + over.right, h = Room + over.top + over.bottom;
-        if (ink > 0 && w > 0 && h > 0)
-        {
-            layout->SetFontSize(std::clamp(font->GetFontSize() * ink / std::max(w, h), 8.0f, 18.0f), all);
-            if (FAILED(layout->GetOverhangMetrics(&over))) return;
-            w = Room + over.left + over.right; h = Room + over.top + over.bottom;
-        }
-        const auto snap = [scale](float v) { return std::round(v * scale) / scale; }; // whole pixels: the icon stays sharp
-        g_rt->DrawTextLayout(D2D1::Point2F(snap(left + (width - w) / 2) + over.left, snap((height - h) / 2) + over.top), layout.get(), brush);
+        const auto icon = SizeIcon(g_dw.get(), glyph, font, 0);
+        if (!icon.Layout) return;
+        const auto snap = [scale](float v) { return std::round(v * scale) / scale; };
+        g_rt->DrawTextLayout(D2D1::Point2F(snap(left + (width - icon.Width) / 2) - icon.Left, snap((height - icon.Height) / 2) - icon.Top), icon.Layout.get(), brush);
     }
 
     void Paint(Widget& w, const MediaState& media, bool force)
@@ -659,7 +619,7 @@ namespace
         auto text = Format(g_textFont, 12), label = Format(g_textFont, 11), icons = Format(g_iconFont, 12);
         // Layout, in DIPs, left to right: this side's parts in the user's order. Before = extra room before a piece; Ink = an icon's size.
         struct Piece { Zone What; uint32_t Id, Part; std::wstring Text; IDWriteTextFormat* Font; float Width; D2D1_COLOR_F Color; bool Cover, Icon; float Before, Ink; };
-        constexpr float PartGap = 8, ButtonsGap = 6, DeviceInk = 12;
+        constexpr float PartGap = 8, ButtonsGap = 6;
         std::vector<Piece> pieces;
         auto value = [](const wchar_t* name, int v, const wchar_t* unit) { return v < 0 ? std::wstring() : std::wstring(name) + L" " + std::to_wstring(v) + unit; };
         auto reading = [&](uint32_t part, const std::wstring& line) {
@@ -696,7 +656,7 @@ namespace
                 {
                     // Red is the only colour: at or under the device's warning level. Asleep = dimmed. Charging = a bolt after the level.
                     const auto color = b.Low && !b.Charging ? D2D1::ColorF(0.93f, 0.26f, 0.26f, 1) : Ink(b.Asleep ? 0.4f : 1.0f);
-                    pieces.push_back({ Zone::Battery, b.Id, Batteries, GlyphFor(b.Kind), icons.get(), 18, color, false, true, pieces.size() > first ? 4.0f : 0.0f, DeviceInk });
+                    pieces.push_back({ Zone::Battery, b.Id, Batteries, GlyphFor(b.Kind), icons.get(), DeviceIconWidth(Device(g_d2d.get(), g_dw.get(), GlyphFor(b.Kind), icons.get(), scale), scale), color, false, true, pieces.size() > first ? 4.0f : 0.0f, DeviceInk });
                     const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"\u26A1" : L"");
                     pieces.push_back({ Zone::Battery, b.Id, Batteries, level, label.get(), TextWidth(label.get(), level), color, false, false, 0, 0 });
                 }
@@ -710,9 +670,16 @@ namespace
         w.Spans.clear();
         w.Empty = pieces.empty();
         if (w.Empty) { ShowWindow(w.Window, SW_HIDE); w.Drawn = described; Unplace(w); return; }
+        const auto device = [](const Piece& p) { return p.Icon && p.Ink > 0; }; // drawn by its ink beside its level (BarDraw.h)
         float width = 8;
-        for (const auto& p : pieces) width += p.Before + p.Width + 4;
+        for (const auto& p : pieces)
+        {
+            width += p.Before;
+            if (device(p)) width = OnPixel(width, scale);
+            width += p.Width + PieceGap;
+        }
         width += 4;
+        const float middle = DigitsMiddle(g_d2d.get(), g_dw.get(), label.get(), height, scale);
         const SIZE px{ static_cast<LONG>(std::ceil(width * scale)), static_cast<LONG>(std::ceil(height * scale)) };
         if (!Surface(w, px)) return;
         SelectObject(g_memDc, w.Dib);
@@ -733,6 +700,7 @@ namespace
         for (const auto& p : pieces)
         {
             x += p.Before;
+            if (device(p)) x = OnPixel(x, scale);
             const auto box = D2D1::RectF(x - 2, 2, x + p.Width + 2, height - 2);
             if (w.Hover == p.What && w.HoverId == p.Id && p.What != Zone::None)
             {
@@ -746,24 +714,13 @@ namespace
                 if (SUCCEEDED(g_rt->CreateBitmap(D2D1::SizeU(32, 32), media.Cover.data(), 32 * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), bitmap.put())))
                     g_rt->DrawBitmap(bitmap.get(), D2D1::RectF(x, height / 2 - 10, x + 20, height / 2 + 10), p.Color.a);
             }
-            else if (p.Icon) DrawIcon(p.Text, p.Font, x, p.Width, height, p.Ink, scale, brush.get());
-            else if (p.Font)
-            {
-                com_ptr<IDWriteTextLayout> layout;
-                if (SUCCEEDED(g_dw->CreateTextLayout(p.Text.c_str(), static_cast<UINT32>(p.Text.size()), p.Font, p.Width, height, layout.put())))
-                {
-                    // One line that ends in an ellipsis when it doesn't fit; never wraps.
-                    com_ptr<IDWriteInlineObject> ellipsis;
-                    g_dw->CreateEllipsisTrimmingSign(p.Font, ellipsis.put());
-                    const DWRITE_TRIMMING trimming{ DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
-                    layout->SetTrimming(&trimming, ellipsis.get());
-                    g_rt->DrawTextLayout(D2D1::Point2F(x, 0), layout.get(), brush.get(), D2D1_DRAW_TEXT_OPTIONS_CLIP);
-                }
-            }
+            else if (device(p)) DrawDeviceIcon(g_rt.get(), Device(g_d2d.get(), g_dw.get(), p.Text, p.Font, scale), x, middle, scale, brush.get());
+            else if (p.Icon) DrawIcon(p.Text, p.Font, x, p.Width, height, scale, brush.get());
+            else if (p.Font) DrawLine(g_dw.get(), g_rt.get(), p.Text, p.Font, x, p.Width, height, brush.get());
             if (p.What != Zone::None) w.Hits.push_back({ p.What, box, p.Id, p.Part });
             if (w.Spans.empty() || w.Spans.back().Part != p.Part) w.Spans.push_back({ p.Part, box.left, box.right });
             else w.Spans.back().Right = box.right;
-            x += p.Width + 4;
+            x += p.Width + PieceGap;
         }
         if (FAILED(g_rt->EndDraw())) { g_rt = nullptr; return; }
         w.Size = px;
@@ -1122,12 +1079,7 @@ namespace
         Schedule();
     }
 
-    bool HasFont(const wchar_t* family)
-    {
-        com_ptr<IDWriteFontCollection> fonts;
-        UINT32 index = 0; BOOL exists = FALSE;
-        return SUCCEEDED(g_dw->GetSystemFontCollection(fonts.put())) && SUCCEEDED(fonts->FindFamilyName(family, &index, &exists)) && exists;
-    }
+    bool HasFont(const wchar_t* family) { return KosBar::HasFont(g_dw.get(), family); }
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int)

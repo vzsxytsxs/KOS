@@ -348,6 +348,78 @@ public sealed class BarTests
         Assert.Equal(0, KosBarPackagedAppId("P_x!" + new string('a', 253)));
     }
 
+    // ---- a device's icon beside its level, measured in the pixels KOS Bar draws (BarDraw.h, through the test DLL's KosBarRenderDevices) ----
+
+    [DllImport(D, CharSet = CharSet.Unicode)]
+    static extern int KosBarRenderDevices(string textFont, string iconFont, int dpi, int barHeight, int kindA, int kindB, string level, byte[] pixels, int capacity, int[] size, int[] marks);
+
+    /// <summary>A piece's ink in pixels. Before: from where the piece begins to its ink. Middle: the row the ink's weight is on (the mean
+    /// of its rows, each counted by the ink it holds), which is where the eye puts an icon and isn't the middle of its box.</summary>
+    readonly record struct PieceInk(int Before, int Left, int Right, double Middle);
+
+    /// <summary>[icon A][level][icon B][level] as KOS Bar draws two devices on a taskbar barDips high: the ink of the four pieces.</summary>
+    static PieceInk[] DrawnDevices(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB, string level)
+    {
+        var pixels = new byte[4000 * 200];
+        var size = new int[2];
+        var marks = new int[5];
+        Assert.Equal(1, KosBarRenderDevices(textFont, iconFont, dpi, barDips * dpi / 96, kindA, kindB, level, pixels, pixels.Length, size, marks));
+        var pieces = new PieceInk[4];
+        for (var piece = 0; piece < 4; piece++)
+        {
+            int left = int.MaxValue, right = -1;
+            double all = 0, byRow = 0;
+            for (var y = 0; y < size[1]; y++)
+                for (var x = marks[piece]; x < marks[piece + 1]; x++)
+                {
+                    var ink = pixels[y * size[0] + x];
+                    if (ink <= 12) continue; // of 255: fainter isn't seen
+                    left = Math.Min(left, x); right = Math.Max(right, x);
+                    all += ink; byRow += ink * (y + 0.5);
+                }
+            Assert.True(right >= 0, $"piece {piece} has no ink");
+            pieces[piece] = new(left - marks[piece], left, right, byRow / all);
+        }
+        return pieces;
+    }
+
+    /// <summary>Text font, icon font (KOS Bar's first choice and its fallback; where the first isn't installed the test DLL falls back as
+    /// KOS Bar does, and the row tests the fallback again), dpi, the taskbar's height in DIPs (Windows 11's, the classic one), two
+    /// devices (BarCore.h's Glyph: 0 other, 1 mouse, 2 headset, 3 keyboard, 4 controller).</summary>
+    public static TheoryData<string, string, int, int, int, int> DevicePairs()
+    {
+        var rows = new TheoryData<string, string, int, int, int, int>();
+        foreach (var text in new[] { "Segoe UI Variable Text", "Segoe UI" })
+            foreach (var icons in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
+                foreach (var dpi in new[] { 96, 120, 144, 168, 192 })
+                    foreach (var bar in new[] { 48, 40 })
+                        foreach (var (a, b) in new[] { (2, 1), (3, 4), (0, 2) })
+                            rows.Add(text, icons, dpi, bar, a, b);
+        return rows;
+    }
+
+    [Theory] // what the user saw wrong twice: the mouse higher than the headset and than its level, and further from its level
+    [MemberData(nameof(DevicePairs))]
+    public void TwoDevicesIconsSitOnTheSameRowsAsTheirLevelsAndAsCloseToThem(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB)
+    {
+        var p = DrawnDevices(textFont, iconFont, dpi, barDips, kindA, kindB, "78%");
+        Assert.Equal(p[1].Middle, p[3].Middle, 3); // the same text twice is on the same rows
+        Assert.True(Math.Abs(p[0].Middle - p[1].Middle) <= 1, $"the first icon's weight is {p[0].Middle - p[1].Middle:+0.00;-0.00} px from its level's");
+        Assert.True(Math.Abs(p[2].Middle - p[3].Middle) <= 1, $"the second icon's weight is {p[2].Middle - p[3].Middle:+0.00;-0.00} px from its level's");
+        Assert.True(Math.Abs(p[0].Middle - p[2].Middle) <= 1, $"the icons' weights are {p[0].Middle - p[2].Middle:+0.00;-0.00} px apart");
+        Assert.Equal(p[0].Before, p[2].Before);                                   // each ink begins as far into its piece
+        Assert.Equal(p[1].Left - p[0].Right - 1, p[3].Left - p[2].Right - 1);     // and ends as far before its level
+    }
+
+    [Theory] // the rows: the lowest that leave the icon's weight on the middle of a digit's ink or above it (an eighth of a pixel is forgiven)
+    [MemberData(nameof(DevicePairs))]
+    public void ADevicesIconIsNeverUnderTheDigitsMiddleNorAPixelOverIt(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB)
+    {
+        var p = DrawnDevices(textFont, iconFont, dpi, barDips, kindA, kindB, "0");
+        Assert.InRange(p[0].Middle - p[1].Middle, -0.876, 0.126);
+        Assert.InRange(p[2].Middle - p[3].Middle, -0.876, 0.126);
+    }
+
     [Fact]
     public void TheSectionIsForSystemAndAdministratorsAndKosBarsCopyIsReadOnly()
     {
