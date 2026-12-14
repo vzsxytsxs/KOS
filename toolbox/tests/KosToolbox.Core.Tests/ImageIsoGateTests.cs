@@ -53,7 +53,9 @@ public class ImageIsoGateTests
         var lines = Read(Src("ProgramData", "TheKOS", "Setup", "3-Support", "Windows Features", "Security Profile Basic-Advanced.cmd")).Split('\n').Select(l => l.Trim()).ToList();
         List<string> Uac(string label)
         {
-            var body = lines.Skip(lines.IndexOf(label) + 1).TakeWhile(l => l != "goto done").ToList();
+            var start = lines.IndexOf(label);
+            Assert.True(start >= 0, $"{label} was not found");
+            var body = lines.Skip(start + 1).TakeWhile(l => l != "goto done").ToList();
             return body.Where(l => l.Contains("\"EnableLUA ", StringComparison.Ordinal) || l.Contains(@"Services\luafv"" /v Start", StringComparison.Ordinal)).ToList();
         }
         var basic = Uac(":basic");
