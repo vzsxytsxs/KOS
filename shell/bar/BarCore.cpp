@@ -255,7 +255,7 @@ namespace KosBar
     {
         const int middle = x + width / 2;
         if (held) from = middle - lo < hi - middle ? Side::Left : Side::Right;
-        return { from, std::clamp(from == Side::Left ? middle - lo : hi - middle, 0, MaxOffset) };
+        return { from, from == Side::Left ? middle - lo : hi - middle };
     }
 
     std::vector<bool> DropKeeps(const std::vector<int>& before, const std::vector<int>& now, int held, bool classic)
@@ -282,13 +282,14 @@ namespace KosBar
         return runs;
     }
 
-    bool PlayerWindow(const std::wstring& app, const std::wstring& windowId, const std::wstring& processId, const std::wstring& image)
+    int PlayerWindow(const std::wstring& app, const std::wstring& windowId, const std::wstring& processId, const std::wstring& image)
     {
         const auto same = [](const std::wstring& a, const std::wstring& b) {
             return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](wchar_t x, wchar_t y) { return towlower(x) == towlower(y); });
         };
-        if (app.empty()) return false;
-        return same(app, windowId) || same(app, processId) || same(app, image) || same(app + L".exe", image);
+        if (app.empty()) return 0;
+        if (same(app, processId) || same(app, image) || same(app + L".exe", image)) return 2;
+        return same(app, windowId) ? 1 : 0;
     }
 
     bool PackagedAppId(const std::wstring& id)
@@ -437,6 +438,7 @@ extern "C" __declspec(dllexport) unsigned KosBarClassicTurn(int x, int width, in
 /// Returns one bit per part (bit i = part i's place is kept).
 extern "C" __declspec(dllexport) unsigned KosBarDropKeeps(const int* before, const int* now, int count, int held, int classic)
 {
+    if (count < 0 || count > 32) return 0;
     const auto keeps = KosBar::DropKeeps(std::vector<int>(before, before + count), std::vector<int>(now, now + count), held, classic != 0);
     unsigned bits = 0;
     for (int i = 0; i < count; i++) bits |= keeps[i] ? 1u << i : 0;
@@ -463,7 +465,7 @@ extern "C" __declspec(dllexport) int KosBarRuns(const unsigned* targets, int cou
 
 extern "C" __declspec(dllexport) int KosBarPlayerWindow(const wchar_t* app, const wchar_t* windowId, const wchar_t* processId, const wchar_t* image)
 {
-    return KosBar::PlayerWindow(app ? app : L"", windowId ? windowId : L"", processId ? processId : L"", image ? image : L"") ? 1 : 0;
+    return KosBar::PlayerWindow(app ? app : L"", windowId ? windowId : L"", processId ? processId : L"", image ? image : L"");
 }
 
 extern "C" __declspec(dllexport) int KosBarPackagedAppId(const wchar_t* id) { return KosBar::PackagedAppId(id ? id : L"") ? 1 : 0; }

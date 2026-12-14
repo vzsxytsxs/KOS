@@ -3,7 +3,7 @@
 // one per part: what is playing (Windows' media session, with previous / play-pause / next), CPU and memory (read here), and what
 // only the engine knows (GPU, temperatures, device batteries) from a read-only block the engine hands it. Each part stays where
 // the user drags it on the taskbar (PlaceAll), never over the taskbar's own buttons.
-// It runs as the user, without privileges, and never sends anything to the engine. If it ends, its windows go with it; the engine
+// It runs as the user at Explorer's own level (an administrator's only with UAC off) and never sends anything to the engine. If it ends, its windows go with it; the engine
 // starts it again later. Its window thread never waits on anything slow: the media session lives on its own thread.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
@@ -24,6 +24,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <vector>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Media.Control.h>
@@ -636,6 +637,7 @@ namespace
     void Paint(Widget& w, const MediaState& media, bool force)
     {
         w.Dpi = GetDpiForWindow(w.Taskbar);
+        if (!w.Dpi) w.Dpi = 96; // the taskbar is gone: nothing is drawn below, and nothing divides by it
         if (!Showing(w)) { if (IsWindowVisible(w.Window)) ShowWindow(w.Window, SW_HIDE); w.Drawn.clear(); w.Ready = false; return; }
         const auto described = Describe(media, w);
         if (!force && described == w.Drawn) return;
@@ -850,10 +852,10 @@ namespace
     void ShowPlayer(const std::wstring& app)
     {
         if (app.empty()) return;
-        HWND found = nullptr;
-        std::pair<const std::wstring*, HWND*> search(&app, &found);
+        HWND found = nullptr, saysSo = nullptr; // by its process; only by the id the window gives itself (the first of each, front to back)
+        std::tuple<const std::wstring*, HWND*, HWND*> search(&app, &found, &saysSo);
         EnumWindows([](HWND h, LPARAM p) -> BOOL {
-            auto& [want, out] = *reinterpret_cast<std::pair<const std::wstring*, HWND*>*>(p);
+            auto& [want, out, second] = *reinterpret_cast<std::tuple<const std::wstring*, HWND*, HWND*>*>(p);
             if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
             std::wstring image, packaged;
             DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
@@ -865,10 +867,11 @@ namespace
                 if (GetApplicationUserModelId(process, &length, id) == ERROR_SUCCESS) packaged = id;
                 CloseHandle(process);
             }
-            if (!PlayerWindow(*want, WindowAppId(h), packaged, image)) return TRUE;
-            *out = h;
-            return FALSE;
+            if (PlayerWindow(*want, L"", packaged, image)) { *out = h; return FALSE; }
+            if (!*second && PlayerWindow(*want, WindowAppId(h), L"", L"")) *second = h;
+            return TRUE;
         }, reinterpret_cast<LPARAM>(&search));
+        if (!found) found = saysSo;
         if (found)
         {
             if (IsIconic(found)) ShowWindowAsync(found, SW_RESTORE); // never waits on a program that stopped answering

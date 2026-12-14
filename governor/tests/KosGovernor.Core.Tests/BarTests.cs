@@ -466,7 +466,7 @@ public sealed class BarTests
         Assert.Equal(OnTheLeft | 150u, KosBarClassicTurn(100, 100, 0, 1000, 0, 1));
         Assert.Equal(500u, KosBarClassicTurn(450, 100, 0, 1000, 1, 1));
         Assert.Equal(850u, KosBarClassicTurn(100, 100, 0, 1000, 0, 0));
-        Assert.Equal(0u, KosBarClassicTurn(990, 100, 0, 1000, 0, 0)); // never under 0
+        Assert.Equal(new[] { 0, 2, 1 }, ClassicOrder(0, 990)); // dragged past the end: still the first there
     }
 
     [Fact]
@@ -513,6 +513,8 @@ public sealed class BarTests
     [InlineData(761, 806, 806, 1200, 1, 761, 1200)]   // the buttons' window reaches further than the mirror image: taken
     [InlineData(0, 45, 45, 400, 0, 0, 400)]           // left-aligned icons: the windows as they are
     [InlineData(0, 45, 45, 400, 1, 0, 400)]           // a Start button at the edge is no centred run, whatever the setting says
+    [InlineData(45, 90, 90, 400, 1, 45, 1875)]        // one button's width from the edge: a centred run already
+    [InlineData(44, 89, 89, 400, 1, 44, 400)]         // nearer than that: at the edge
     [InlineData(761, 806, 806, 1070, 0, 761, 1070)]
     [InlineData(0, 0, 806, 1070, 1, 806, 1070)]       // no Start button window: the buttons' window alone
     [InlineData(761, 806, 0, 0, 1, 761, 1159)]
@@ -629,21 +631,22 @@ public sealed class BarTests
     /// its process's packaged app id and its program file. A browser's id is not a file name (the click did nothing there).
     /// </summary>
     [Theory]
-    [InlineData("Spotify.exe", "", "", "Spotify.exe", true)]                     // a program without an app id: its file's name
-    [InlineData("spotify.EXE", "", "", "Spotify.exe", true)]
-    [InlineData("Chrome", "", "", "chrome.exe", true)]                           // a browser: its name without ".exe"
-    [InlineData("MSEdge", "MSEdge", "", "msedge.exe", true)]
-    [InlineData("Helium.PMC4JU7I635EHG3UNVE4PGETEA", "Helium.PMC4JU7I635EHG3UNVE4PGETEA", "", "chrome.exe", true)] // the window's own id, whatever the file
-    [InlineData("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify.exe", true)] // a packaged app
-    [InlineData("Chrome", "", "", "chromedriver.exe", false)]
-    [InlineData("Chrome", "Chrome.Other", "", "other.exe", false)]
-    [InlineData("308046B0AF4A39CB", "", "", "firefox.exe", false)]               // a number names no window (a known limit)
-    [InlineData("Spotify.exe", "", "", "", false)]                               // a process that can't be read
-    [InlineData("", "", "", "", false)]
-    [InlineData("", "", "", ".exe", false)]
-    [InlineData(null, null, null, null, false)]
-    public void TheTitlesClickFindsThePlayingProgramsWindow(string? app, string? windowId, string? processId, string? image, bool its) =>
-        Assert.Equal(its ? 1 : 0, KosBarPlayerWindow(app, windowId, processId, image));
+    [InlineData("Spotify.exe", "", "", "Spotify.exe", 2)]                        // a program without an app id: its file's name
+    [InlineData("spotify.EXE", "", "", "Spotify.exe", 2)]
+    [InlineData("Chrome", "", "", "chrome.exe", 2)]                           // a browser: its name without ".exe"
+    [InlineData("MSEdge", "MSEdge", "", "msedge.exe", 2)]                            // its process is the app's: by that
+    [InlineData("MSEdge", "MSEdge", "", "other.exe", 1)]                             // only the window says so: when no process matches
+    [InlineData("Helium.PMC4JU7I635EHG3UNVE4PGETEA", "Helium.PMC4JU7I635EHG3UNVE4PGETEA", "", "chrome.exe", 1)] // the window's own id, whatever the file
+    [InlineData("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify", "Spotify.exe", 2)] // a packaged app
+    [InlineData("Chrome", "", "", "chromedriver.exe", 0)]
+    [InlineData("Chrome", "Chrome.Other", "", "other.exe", 0)]
+    [InlineData("308046B0AF4A39CB", "", "", "firefox.exe", 0)]               // a number names no window (a known limit)
+    [InlineData("Spotify.exe", "", "", "", 0)]                               // a process that can't be read
+    [InlineData("", "", "", "", 0)]
+    [InlineData("", "", "", ".exe", 0)]
+    [InlineData(null, null, null, null, 0)]
+    public void TheTitlesClickFindsThePlayingProgramsWindow(string? app, string? windowId, string? processId, string? image, int how) =>
+        Assert.Equal(how, KosBarPlayerWindow(app, windowId, processId, image));
 
     /// <summary>The mouse sees one rectangle over a device's icon and its level, and over the cover and the title (the user saw two); each music button and each device stays its own.</summary>
     [Fact]

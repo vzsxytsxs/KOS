@@ -177,7 +177,7 @@ namespace KosBar
     /// A classic taskbar while a part is dragged: a part's turn at its end is by its middle (the held part's under the mouse, the
     /// others' where they were when the drag began), so the held part goes before another one when its middle passes that one's.
     /// The held part's end is the one its middle is nearer to (the notification area when as near); the others keep theirs.
-    /// Offset here is that distance in pixels: it only orders the parts (PlaceOrder), it is never kept.
+    /// Offset here is that distance in pixels (under 0 past the end): it only orders the parts (PlaceOrder), it is never kept.
     Spot ClassicTurn(int x, int width, int lo, int hi, Side from, bool held);
     /// The drop: which parts' places are kept as their spots. before: each part's left edge when the drag began; now: as it is let
     /// go (NoRoom = not shown). The held part, and every part it pushed out of its place; one that is where it was keeps its spot
@@ -207,7 +207,9 @@ namespace KosBar
     /// what the program calls itself: "Spotify.exe", "Chrome", "MSEdge", a browser's "Name.Profile", a packaged "Family!App".
     /// It is the window's when it equals the window's own app id, its process's packaged app id, or its program file's name with or
     /// without ".exe" (letters' case doesn't count). An id that is none of these (Firefox's is a number) finds no window.
-    bool PlayerWindow(const std::wstring& app, const std::wstring& windowId, const std::wstring& processId, const std::wstring& image);
+    /// Returns how: 2 by its process (the packaged id or the file), 1 only by the window's own id, 0 not the app's. A program can
+    /// give its window any id, so a window that only says so comes forward when no window's process is the app's.
+    int PlayerWindow(const std::wstring& app, const std::wstring& windowId, const std::wstring& processId, const std::wstring& image);
 
     /// A media app's id KosBar may open through shell:AppsFolder: a packaged app's "PackageFamilyName!AppId" and nothing else (letters,
     /// digits, '.', '-', '_' and one '!'; no path, no "..", at most 256 characters). Any app can name itself in a media session.
