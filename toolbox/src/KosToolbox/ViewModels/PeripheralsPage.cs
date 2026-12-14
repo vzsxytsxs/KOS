@@ -112,7 +112,15 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         EffectCommand = new AsyncCommand(p => p is string k && Enum.TryParse<LightingEffect>(k, out var e) && e != _state?.Lighting?.Effect
             ? Write(Txt.PeripheralEffect, d => d.SetLighting(e, Hex(_colorText) ?? _state?.Lighting?.Color ?? 0x00FF00)) : Task.CompletedTask);
         // A color on an effect without one (off, spectrum) switches to static
-        ApplyColorCommand = new AsyncCommand(() => Release("color", Txt.PeripheralColor, () => Hex(_colorText) is { } c
+        // A wrong number in the picker is said, and the picker goes back to the device's color (typing "999" passed through 9 and 99 first)
+        ApplyColorCommand = new AsyncCommand(() => _picker?.Invalid == true
+            ? Write(Txt.PeripheralColor, () =>
+            {
+                ColorText = _state?.Lighting?.Color is { } had ? Hsv.Hex(had) : null;
+                _picker.TakeInvalid();
+                throw new FormatException(Txt.PeripheralColorNumberInvalid);
+            })
+            : Release("color", Txt.PeripheralColor, () => Hex(_colorText) is { } c
             ? d => d.SetLighting(_state?.Lighting?.Effect == LightingEffect.Breathing ? LightingEffect.Breathing : LightingEffect.Static, c)
             : null, Txt.PeripheralColorInvalid));
         GmLightCommand = new RelayCommand(p => { if (p is string k) { _gmLight = k; Raise(nameof(GmLights)); Raise(nameof(GmHasColor)); } });
@@ -298,8 +306,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         System.Globalization.CultureInfo.InvariantCulture, out var m) && m is > 0 and < 1000 ? (int)Math.Round(m * 60) : null;
 
     /// <summary>#RRGGBB (the # is optional) as 0xRRGGBB.</summary>
-    internal static int? Hex(string? s) => s?.Trim().TrimStart('#') is { Length: 6 } h
-        && int.TryParse(h, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    internal static int? Hex(string? s) => Hsv.ParseHex(s);
 
     Task Write(string what, Func<PeripheralDriver, PeripheralState> set, string? success = null, string? warning = null) =>
         Write(what, () => set, success, warning);

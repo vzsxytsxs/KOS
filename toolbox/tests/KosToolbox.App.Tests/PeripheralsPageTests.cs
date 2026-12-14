@@ -957,9 +957,14 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.Equal(Txt.PeripheralAuraNote(false), page.Tiles[0].HeadNote);  // the ARGB header says its own
         Assert.Equal(["Off", "Static", "Breathing", "Spectrum"], row.Effects.Select(e => e.Key));
         Assert.DoesNotContain(row.Effects, e => e.IsSelected);              // nothing read, nothing selected
+        Assert.Equal(("", "", "", ""), (row.ColorText ?? "", row.Picker.Field1, row.Picker.Field2, row.Picker.Field3)); // no color: all empty, none 0
+        Assert.Null(row.Picker.Swatch);
+        await Run(row.ApplyColorCommand);                                   // a release on it writes and says nothing
+        Assert.True(string.IsNullOrEmpty(row.Result));
         File.WriteAllText(KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath, """{ "AULA3-6K75-0222#0#0": { "Effect": 1, "Color": 16711680 } }""");
         await row.ReadAsync();
         Assert.Equal(Txt.PeripheralLastSetByKos("Static · #FF0000"), row.LedText);
+        Assert.Equal(("#FF0000", "255", "0", "0"), (row.ColorText, row.Picker.Field1, row.Picker.Field2, row.Picker.Field3));
 
         PeripheralsPageViewModel.Channels = _ => [];                           // the controller didn't answer: listed without support, saying why
         await page.RefreshAsync();
@@ -967,19 +972,111 @@ public sealed class PeripheralsPageTests : IDisposable
     });
 
     [Fact]
-    public async Task TheRgbSlidersFollowTheColorBoxAndRewriteIt_OnlyAReleaseWrites()
+    public async Task ThePickerFollowsTheColorBox_ItsMarksAndNumbersRewriteIt_OnlyAReleaseWritesTheRgbShown()
     {
         var (row, driver) = NewRow();
         await row.ReadAsync();                                              // the device's color: #00FF00
-        Assert.Equal((0d, 255d, 0d), (row.RedSlider, row.GreenSlider, row.BlueSlider));
-        row.ColorText = "#123456";
-        Assert.Equal((18d, 52d, 86d), (row.RedSlider, row.GreenSlider, row.BlueSlider));
-        row.GreenSlider = 255.4;                                            // a drag: the box follows, rounded
-        row.BlueSlider = -3;                                                // clamped
-        Assert.Equal("#12FF00", row.ColorText);
-        Assert.Empty(driver.Setters);                                       // moving writes nothing
-        await Run(row.ApplyColorCommand);                                   // the slider's release
-        Assert.Equal(["SetLighting Static," + 0x12FF00], driver.Setters);
+        var p = row.Picker;
+        Assert.Equal((120d, 1d, 100d), (p.Hue, p.Saturation, p.Value));
+        Assert.Equal(("0", "255", "0"), (p.Field1, p.Field2, p.Field3));
+        Assert.Equal((Txt.PeripheralRed, Txt.PeripheralGreen, Txt.PeripheralBlue), (p.Label1, p.Label2, p.Label3));
+        row.ColorText = "#123456";                                          // typed in the hex box (or a preset)
+        Assert.Equal(("18", "52", "86"), (p.Field1, p.Field2, p.Field3));
+        p.Hue = 0;                                                          // a drag on the square and the value bar
+        p.Saturation = 1;
+        p.Value = 100;
+        Assert.Equal("#FF0000", row.ColorText);
+        Assert.Equal(("255", "0", "0"), (p.Field1, p.Field2, p.Field3));
+        p.Field2 = "128";                                                   // a number typed: the color follows at once
+        p.Field3 = "64";
+        Assert.Equal("#FF8040", row.ColorText);
+        Assert.Equal(System.Windows.Media.Color.FromRgb(0xFF, 0x80, 0x40), ((System.Windows.Media.SolidColorBrush)p.Swatch).Color);
+        Assert.Equal(System.Windows.Media.Color.FromRgb(0xFF, 0x80, 0x40), ((System.Windows.Media.SolidColorBrush)p.Full).Color); // at full value already
+        Assert.Empty(driver.Setters);                                       // choosing writes nothing
+        await Run(row.ApplyColorCommand);                                   // a release
+        Assert.Equal(["SetLighting Static," + 0xFF8040], driver.Setters);   // exactly the RGB the swatch showed
+    }
+
+    [Fact]
+    public async Task WithNoColorYetTheBoxNumbersAndSwatchAreAllEmpty_AReleaseWritesNothing_ANumberStartsAColor()
+    {
+        var (row, driver) = NewRow();                                       // nothing read yet: no color (as a board KOS hasn't set)
+        var p = row.Picker;
+        Assert.Equal(("", "", "", ""), (row.ColorText ?? "", p.Field1, p.Field2, p.Field3));
+        Assert.Null(p.Swatch);
+        Assert.False(p.Invalid);
+        await Run(row.ApplyColorCommand);                                   // a release (Tab's key up, a click): nothing to write
+        Assert.Empty(driver.Setters);
+        p.ModeIndex = 1;
+        Assert.Equal(("", "", ""), (p.Field1, p.Field2, p.Field3));
+        p.ModeIndex = 0;
+        p.Field1 = "255";                                                   // a number typed starts from black
+        Assert.Equal("#FF0000", row.ColorText);
+        Assert.Equal(("255", "0", "0"), (p.Field1, p.Field2, p.Field3));    // the other boxes fill in
+        Assert.False(p.Invalid);
+        p.Hue = 120;
+        Assert.Equal(("#00FF00", "0", "255", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3));
+    }
+
+    [Fact]
+    public void HsvNumbersShowTheMarks_SwitchingTheModelNeverChangesTheColor_AGreyOrBlackKeepsItsHue()
+    {
+        var (row, _) = NewRow();
+        row.ColorText = "#6699CC";
+        var p = row.Picker;
+        p.ModeIndex = 1;
+        Assert.Equal((Txt.PeripheralHue, Txt.PeripheralSaturation, Txt.PeripheralValue), (p.Label1, p.Label2, p.Label3));
+        Assert.Equal(("210", "50", "80"), (p.Field1, p.Field2, p.Field3));
+        Assert.Equal("#6699CC", row.ColorText);                             // only the numbers changed
+        p.Field2 = "0";                                                     // a grey
+        Assert.Equal("#CCCCCC", row.ColorText);
+        Assert.Equal(("210", "0", "80"), (p.Field1, p.Field2, p.Field3));
+        p.Field2 = "50";
+        Assert.Equal("#6699CC", row.ColorText);                             // its hue came back with it
+        p.Value = 0;
+        Assert.Equal(("#000000", "210", "50", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3));
+        p.Value = 80;
+        Assert.Equal("#6699CC", row.ColorText);                             // black kept the hue and the saturation
+        row.ColorText = "#808080";                                          // a grey typed: the hue mark stays put
+        Assert.Equal((210d, 0d), (p.Hue, p.Saturation));
+        p.ModeIndex = 0;
+        Assert.Equal(("128", "128", "128", "#808080"), (p.Field1, p.Field2, p.Field3, row.ColorText));
+    }
+
+    [Fact]
+    public async Task AWrongNumberIsSaidAndTakenBack_AWrongHexIsSaid_NeitherWrites()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();                                              // #00FF00
+        var p = row.Picker;
+        foreach (var wrong in new[] { "256", "-1", "1.5", "abc", "", " " })
+        {
+            p.Field1 = wrong;
+            Assert.Equal("#00FF00", row.ColorText);                         // the color doesn't move
+            await Run(row.ApplyColorCommand);                               // let go
+            Assert.Empty(driver.Setters);
+            Assert.Contains(Txt.PeripheralColorNumberInvalid, row.Result);  // the numbers' own ranges, not the hex box's format
+            Assert.Equal("0", p.Field1);                                    // the box shows the color again
+        }
+        foreach (var keystroke in new[] { "9", "99", "999" }) p.Field1 = keystroke; // typed key by key: 9 and 99 move the color first
+        Assert.Equal("#63FF00", row.ColorText);
+        await Run(row.ApplyColorCommand);
+        Assert.Empty(driver.Setters);
+        Assert.Equal(("#00FF00", "0", "255", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3)); // back to the device's color, not 99's
+        p.ModeIndex = 1;
+        p.Field1 = "361";                                                   // hue past 360
+        p.Field3 = "101";
+        Assert.True(p.Invalid);
+        p.Field1 = "360";
+        p.Field3 = "100";
+        Assert.False(p.Invalid);
+        Assert.Equal("#FF0000", row.ColorText);                             // 360 is red again
+        row.ColorText = "#12";                                              // half typed: the picker shows the device's color meanwhile
+        Assert.Equal(("120", "100", "100"), (p.Field1, p.Field2, p.Field3));
+        row.ColorText = "#12345G";
+        await Run(row.ApplyColorCommand);
+        Assert.Contains(Txt.PeripheralColorInvalid, row.Result);
+        Assert.Empty(driver.Setters);
     }
 
     [Fact]

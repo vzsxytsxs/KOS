@@ -1,1 +1,4 @@
-# Txt.Aura.cs: the same in English and Portuguese on purpose (none)
+# Txt.Aura.cs: the same in English and Portuguese on purpose
+PeripheralHex          # the notation's own name
+ColorModeRgb
+ColorModeHsv
