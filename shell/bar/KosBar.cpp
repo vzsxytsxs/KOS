@@ -17,6 +17,7 @@
 #include <appmodel.h>
 #include <shcore.h>
 #include <wincodec.h>
+#include <oleacc.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -406,6 +407,61 @@ namespace
         return true;
     }
 
+    /// ExplorerPatcher's taskbar with centred icons ("OldTaskbarAl", any value but 0): the buttons are centred on the taskbar,
+    /// not in their window, so a narrowed window cuts them off instead of moving them.
+    bool CentredClassic()
+    {
+        DWORD centred = 0, size = sizeof centred;
+        return RegGetValueW(HKEY_CURRENT_USER, L"Software\\ExplorerPatcher", L"OldTaskbarAl", RRF_RT_REG_DWORD, nullptr, &centred, &size) == ERROR_SUCCESS && centred != 0;
+    }
+
+    /// Where the apps' buttons are on a classic taskbar, in the taskbar's coordinates: from the first one shown to the last (an
+    /// empty box with none). The buttons' list says so itself (MSAA: the buttons are its children, in their order; a group's own
+    /// entry is invisible and has no place, and the list ends with an empty slot). A few calls into Explorer, under a millisecond each in the VM; a drag looks at every
+    /// move of the mouse, so an answer is kept for half a second. False when the list doesn't say.
+    bool ClassicButtons(HWND taskbar, HWND buttons, Box& out)
+    {
+        static HWND asked;
+        static ULONGLONG when;
+        static Box last;
+        static bool said;
+        const auto now = GetTickCount64();
+        if (asked != buttons || now - when >= 500)
+        {
+            asked = buttons; when = now; last = {}; said = false;
+            winrt::com_ptr<IAccessible> list;
+            long count = 0;
+            const auto window = FindWindowExW(buttons, nullptr, L"MSTaskListWClass", nullptr);
+            if (window && SUCCEEDED(AccessibleObjectFromWindow(window, static_cast<DWORD>(OBJID_CLIENT), IID_IAccessible, list.put_void())) && list && SUCCEEDED(list->get_accChildCount(&count)))
+            {
+                count = std::min(count, 1024L); // what another process says: never a long walk
+                const auto place = [&](long child, RECT& box) {
+                    VARIANT id{}, state{}, role{};
+                    id.vt = VT_I4; id.lVal = child;
+                    long left = 0, top = 0, width = 0, height = 0;
+                    if (FAILED(list->get_accState(id, &state)) || state.vt != VT_I4 || (state.lVal & STATE_SYSTEM_INVISIBLE)) return false;
+                    if (FAILED(list->get_accRole(id, &role)) || role.vt != VT_I4 || role.lVal == ROLE_SYSTEM_WHITESPACE) return false; // the empty slot after the last button
+                    if (list->accLocation(&left, &top, &width, &height, id) != S_OK || width <= 0) return false;
+                    box = { left, top, left + width, top + height };
+                    return true;
+                };
+                RECT ends[2]{};
+                long first = 1, final = count;
+                while (first <= count && !place(first, ends[0])) first++;
+                while (final > first && !place(final, ends[1])) final--;
+                said = true;
+                if (first <= count)
+                {
+                    if (final <= first) ends[1] = ends[0];
+                    MapWindowPoints(nullptr, taskbar, reinterpret_cast<POINT*>(ends), 4);
+                    last = { std::min(ends[0].left, ends[1].left), ends[0].top, std::max(ends[0].right, ends[1].right), ends[0].bottom };
+                }
+            }
+        }
+        out = last;
+        return said;
+    }
+
     /// The buttons of every classic taskbar get their whole width back (KosBar closes, or its windows are made again).
     void RestoreClassic()
     {
@@ -494,8 +550,9 @@ namespace
     }
 
     /// What is around the parts on their taskbar, in the taskbar's coordinates. Lo..Hi: the run the parts may use (on a classic
-    /// taskbar, the run of the apps' buttons as Explorer lays it out, which gives the parts room).
-    struct Around { Box Bar, Tray, Tasks; bool Centred = true, Classic = false; std::vector<Box> Taken; int Gap = 0, Lo = 0, Hi = 0; ClassicBar Buttons{}; };
+    /// taskbar, the run of the apps' buttons as Explorer lays it out, which gives the parts room). Known: a classic taskbar with
+    /// centred icons whose buttons' place was read (Tasks).
+    struct Around { Box Bar, Tray, Tasks; bool Centred = true, Classic = false, Known = false; std::vector<Box> Taken; int Gap = 0, Lo = 0, Hi = 0; ClassicBar Buttons{}; };
 
     Around Look(const Widget& w)
     {
@@ -534,6 +591,7 @@ namespace
             MapWindowPoints(a.Buttons.Rebar, w.Taskbar, &origin, 1);
             a.Lo = origin.x + a.Buttons.Inset + a.Gap;
             a.Hi = origin.x + client.right - a.Gap;
+            a.Known = CentredClassic() && ClassicButtons(w.Taskbar, a.Buttons.List, a.Tasks);
         }
         return a;
     }
@@ -542,7 +600,8 @@ namespace
     /// nearest to that (BarCore's Arrange): never over the Start button, the apps' buttons, the notification area, another
     /// program's window or another part. A part with no room at all isn't shown.
     /// On a classic taskbar the apps' buttons take everything: the parts go where they are wanted all the same, taking half of
-    /// that run at most, and the buttons' window is narrowed to the widest stretch they leave free (ArrangeClassic).
+    /// that run at most, and the buttons' window is narrowed to the widest stretch they leave free (ArrangeClassic). With
+    /// ExplorerPatcher's centred icons the buttons are read from their list instead and their window is left whole.
     void PlaceAll(HWND taskbar)
     {
         const Widget* any = nullptr;
@@ -579,8 +638,18 @@ namespace
         {
             // The buttons' window gets the widest stretch the parts leave (all of its run when none is shown), also while one is
             // dragged: what is seen under the mouse is what a drop gives.
-            Box buttons;
-            const auto placed = ArrangeClassic(a.Lo, a.Hi, a.Taken, wants, a.Gap, between, buttons);
+            Box buttons{ a.Lo - a.Gap, 0, a.Hi + a.Gap, 0 };
+            std::vector<int> placed;
+            if (a.Known)
+            {
+                // ExplorerPatcher's centred icons stay in the middle of the taskbar however wide their window is: it keeps all of
+                // its run, and the parts keep off the buttons (and a Start button centred with them) as on Windows 11's taskbar.
+                auto blocked = a.Taken;
+                blocked.push_back(a.Tasks);
+                blocked.push_back(ChildBox(taskbar, FindWindowExW(taskbar, nullptr, L"Start", nullptr)));
+                placed = Arrange(a.Lo, a.Hi, blocked, wants, a.Gap, between);
+            }
+            else placed = ArrangeClassic(a.Lo, a.Hi, a.Taken, wants, a.Gap, between, buttons);
             for (size_t k = 0; k < placed.size(); k++) xs[order[k]] = placed[k];
             POINT origin{};
             MapWindowPoints(a.Buttons.Rebar, taskbar, &origin, 1);

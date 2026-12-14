@@ -226,6 +226,8 @@ namespace KosBar
             if (placed[i] != NoRoom) taken.push_back({ placed[i] - gap, placed[i] + parts[i].Width + gap });
         taken.push_back({ hi + gap, hi + gap }); // the run's end closes the last stretch
         std::sort(taken.begin(), taken.end());
+        // shortcut: two stretches within a few pixels of each other trade the buttons when a part's text changes width; keep the
+        // one the buttons are in (hysteresis) if that shows on a real taskbar.
         buttons = { lo - gap, 0, lo - gap, 0 };
         int from = lo - gap;
         for (const auto& [left, right] : taken)

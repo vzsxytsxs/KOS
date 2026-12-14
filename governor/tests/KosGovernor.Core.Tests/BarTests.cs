@@ -499,6 +499,22 @@ public sealed class BarTests
         Assert.Equal("906 | 48..794", ArrangedClassic([Box(800, 0, 900, 40)], (850, 100, false))); // 1012..1700 is narrower now
     }
 
+    /// <summary>ExplorerPatcher's centred icons stay in the middle of the taskbar however wide their window is (a narrowed window
+    /// cut them off in the VM), so there the buttons' place is read from their list and the parts keep off it, as on Windows 11's taskbar.</summary>
+    [Fact]
+    public void OnAClassicTaskbarWithCentredIconsThePartsKeepOffTheButtonsReadFromTheirList()
+    {
+        int[][] buttons = [Box(865, 0, 1061, 40)]; // four buttons in the middle of 1920
+        // the user's PC, as it was: nothing moves
+        int music = KosBarSpotX(OnTheLeft, 54, 1694, 340, 96), cpu = KosBarSpotX(0x378, 54, 1694, 55, 96), ram = KosBarSpotX(0x198, 54, 1694, 58, 96), last = KosBarSpotX(0, 54, 1694, 49, 96);
+        Assert.Equal([1645, 54, 1585, 1528], Arranged(54, 1694, buttons, 6, 2, (last, 49, false), (music, 340, true), (ram, 58, false), (cpu, 55, false)));
+        // a part stays anywhere that is free, also right beside the buttons; dropped onto them it goes to the nearer side of them
+        Assert.Equal([600], Arranged(54, 1694, buttons, 6, 2, (600, 55, true)));
+        Assert.Equal([1067], Arranged(54, 1694, buttons, 6, 2, (1067, 55, false)));
+        Assert.Equal([1067], Arranged(54, 1694, buttons, 6, 2, (960, 55, false)));
+        Assert.Equal([804], Arranged(54, 1694, buttons, 6, 2, (900, 55, true)));
+    }
+
     [Fact]
     public void OnAClassicTaskbarThePartsTakeHalfOfTheButtonsRunAtMost()
     {
