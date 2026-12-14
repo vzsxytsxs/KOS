@@ -483,6 +483,9 @@ public sealed class BarTests
         Assert.Equal(0u, Keeps(1, false, [300, 900, 1200], [310, NoRoom, 1200]));
         Assert.Equal(0u, Keeps(1, true, [300, 900, 1200], [310, NoRoom, 1200]));
         Assert.Equal(0u, Keeps(-1, false, [300], [310]));
+        // the answer is 32 bits: a count it cannot hold (or under 0) keeps nothing
+        Assert.Equal(0u, KosBarDropKeeps(new int[33], new int[33], 33, 32, 0));
+        Assert.Equal(0u, KosBarDropKeeps([300], [310], -1, 0, 0));
         // a classic taskbar: every part shown, or two never dragged would still both be "at the end" and trade places
         Assert.Equal(0b111u, Keeps(2, true, ClassicBefore, [696, 900, 798]));
         Assert.Equal(0b101u, Keeps(2, true, [696, NoRoom, 900], [696, NoRoom, 798]));

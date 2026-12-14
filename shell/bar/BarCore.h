@@ -208,7 +208,9 @@ namespace KosBar
     /// It is the window's when it equals the window's own app id, its process's packaged app id, or its program file's name with or
     /// without ".exe" (letters' case doesn't count). An id that is none of these (Firefox's is a number) finds no window.
     /// Returns how: 2 by its process (the packaged id or the file), 1 only by the window's own id, 0 not the app's. A program can
-    /// give its window any id, so a window that only says so comes forward when no window's process is the app's.
+    /// give its window any id, so a window that only says so comes forward when no window's process is the app's. A file's name
+    /// is no proof either (any program may be called "Spotify.exe"): the order only prefers the likelier window, and all a wrong
+    /// one gets is to be brought forward.
     int PlayerWindow(const std::wstring& app, const std::wstring& windowId, const std::wstring& processId, const std::wstring& image);
 
     /// A media app's id KosBar may open through shell:AppsFolder: a packaged app's "PackageFamilyName!AppId" and nothing else (letters,
