@@ -144,6 +144,9 @@ public static class PhoneTerminal
 
     /// <summary>The terminal opens for a full administrator's account (UAC off): the toolbox's warning next to its switch.</summary>
     public static bool OpensAsAdministrator(ShellAccount a) => AccountProblem(a) is null && !a.UacOn && a.Elevated;
+    /// <summary>The signed-in account is an administrator's: elevated, or a split token (UAC on, or off without a restart yet). A standard
+    /// user's token is neither. Unread counts as one, so the question before turning the terminal on never understates it.</summary>
+    public static bool AdministratorAccount(ShellAccount a) => !a.Found || a.Elevated || a.ElevationType != 1;
 
     /// <summary>EnableLUA as Windows reads it: only a DWORD 0 turns UAC off; missing, another type or another number is on.</summary>
     internal static bool UacOnFrom(object? enableLua) => enableLua is not int l || l != 0;

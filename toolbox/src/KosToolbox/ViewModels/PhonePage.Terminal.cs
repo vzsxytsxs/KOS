@@ -43,8 +43,14 @@ public sealed partial class PhonePageViewModel
     async Task ToggleTerminalAsync()
     {
         // Turning it off never asks. A no leaves it off and puts the switch back (bound one way, it already moved with the click).
-        if (!TerminalOn && !TerminalConfirmer.Confirm(Txt.RiskTitle(Txt.TermRiskName), Txt.RiskMessage(Txt.TermRisk(_svc.UacOff())), Txt.TermRiskApply)) { ShowTerminal(); return; }
-        await Change(() => _svc.SetTerminal(!TerminalOn), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);
+        // Read once: the page's refresh can replace the state while the question is open, and what is written must be what was asked.
+        var on = !TerminalOn;
+        if (on)
+        {
+            var (uacOff, administrator) = _svc.TerminalRisk();
+            if (!TerminalConfirmer.Confirm(Txt.RiskTitle(Txt.TermRiskName), Txt.RiskMessage(Txt.TermRisk(uacOff, administrator)), Txt.TermRiskApply)) { ShowTerminal(); return; }
+        }
+        await Change(() => _svc.SetTerminal(on), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);
     }
 
     async Task SetPinAsync(object? box)
@@ -71,6 +77,8 @@ public sealed partial class PhonePageViewModel
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException)
         {
             Toasts.Show(Txt.PhoneFailed(ex.Message), ToastKind.Error);
+            // The change may have been saved before the failure (waking the engine comes after): show what the file says now.
+            try { _state = await Task.Run(_svc.Load); } catch (Exception again) when (again is InvalidOperationException or IOException or UnauthorizedAccessException) { /* kept as last read */ }
         }
         finally
         {

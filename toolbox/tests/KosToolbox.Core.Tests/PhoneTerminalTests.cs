@@ -153,6 +153,17 @@ public sealed class PhoneTerminalTests
     public void The_toolbox_warns_only_when_the_terminal_opens_for_a_full_administrator(bool uac, int consent, bool found, bool elevated, int type, bool warn) =>
         Assert.Equal(warn, PhoneTerminal.OpensAsAdministrator(new(uac, consent, found, elevated, type)));
 
+    [Theory]
+    [InlineData(false, 0, true, true, 1, true)]    // UAC off, an administrator (this PC)
+    [InlineData(false, 0, true, false, 3, true)]   // UAC off, not restarted yet: still the split token
+    [InlineData(true, 5, true, false, 3, true)]    // UAC on, an administrator's filtered token
+    [InlineData(true, 5, true, true, 2, true)]     // UAC on, Explorer elevated
+    [InlineData(false, 0, false, false, 0, true)]  // nobody signed in: not read, so counted as one
+    [InlineData(false, 5, true, false, 1, false)]  // UAC off, a standard account
+    [InlineData(true, 5, true, false, 1, false)]   // UAC on, a standard account
+    public void An_account_is_an_administrator_s_when_elevated_or_split(bool uac, int consent, bool found, bool elevated, int type, bool admin) =>
+        Assert.Equal(admin, PhoneTerminal.AdministratorAccount(new(uac, consent, found, elevated, type)));
+
     [Fact]
     public void Only_a_DWORD_0_in_EnableLUA_is_UAC_off()
     {

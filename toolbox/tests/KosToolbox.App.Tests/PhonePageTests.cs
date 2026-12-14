@@ -40,7 +40,8 @@ public sealed class PhonePageTests : IDisposable
         public void RemoveDeck(string id) { Calls.Add("remove " + id); PhoneDeck.Remove(State, id); }
         public void MoveDeck(string id, int by) { Calls.Add($"move {id} {by}"); PhoneDeck.Move(State, id, by); }
         void Change(string call) { Calls.Add(call); if (Refuse) throw new InvalidOperationException("refused"); }
-        public void SetTerminal(bool on) { Change("terminal " + on); State.TerminalEnabled = on; }
+        public bool FailAfterSave; // saved, then waking the engine fails
+        public void SetTerminal(bool on) { Change("terminal " + on); State.TerminalEnabled = on; if (FailAfterSave) throw new System.IO.IOException("engine not woken"); }
         public string? SetTerminalPin(string pin) { Calls.Add("pin"); return PhoneTerminal.SetPin(State, pin); }
         public void AllowTerminal(string id, bool allow) { Change($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
         public List<PhoneTerminal.HistoryLine> Lines = new();
@@ -49,7 +50,8 @@ public sealed class PhonePageTests : IDisposable
         public string? TerminalAccountProblem() => Account;
         public bool Uac = true;
         public bool TerminalIsAdministrator() => !Uac;
-        public bool UacOff() => !Uac;
+        public bool Admin = true;
+        public (bool UacOff, bool Administrator) TerminalRisk() => (!Uac, Admin);
         public void SetPower(bool on) { Change("power " + on); State.PowerEnabled = on; }
         public void SetShot(bool on) { Change("shot " + on); State.ShotEnabled = on; }
         public void SetClip(bool on) { Change("clip " + on); State.ClipEnabled = on; }
@@ -295,11 +297,13 @@ public sealed class PhonePageTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Turning_the_terminal_on_asks_once_first_a_no_leaves_it_off_and_turning_it_off_never_asks(bool uacOff)
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task Turning_the_terminal_on_asks_once_first_a_no_leaves_it_off_and_turning_it_off_never_asks(bool uacOff, bool administrator)
     {
-        var svc = new FakeService { Uac = !uacOff };
+        var svc = new FakeService { Uac = !uacOff, Admin = administrator };
         var no = new Confirmer(false);
         var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = no };
         await page.RefreshAsync();
@@ -316,12 +320,15 @@ public sealed class PhonePageTests : IDisposable
         Assert.Empty(Toasted());
         var (title, message, apply) = no.Asked[0];
         Assert.Equal(Txt.RiskTitle(Txt.TermRiskName), title);
-        Assert.Equal(Txt.RiskMessage(Txt.TermRisk(uacOff)), message);
+        Assert.Equal(Txt.RiskMessage(Txt.TermRisk(uacOff, administrator)), message);
         Assert.Equal(Txt.TermRiskApply, apply);
         Assert.Contains("command prompt", message);
-        // UAC off now: the card's own warning; UAC on: what turning it off would make of it
-        Assert.Contains(uacOff ? Txt.TermUacOffWarning : "If UAC is turned off, it amounts to administrator access to this PC.", message);
-        Assert.Equal(!uacOff, message.Contains("If UAC is turned off"));
+        // An administrator's account: with UAC off now, the card's own warning; with UAC on, what turning it off would make of it.
+        // A standard user's: neither (it isn't an administrator's account either way).
+        if (administrator) Assert.Contains(uacOff ? Txt.TermUacOffWarning : "If UAC is turned off, it amounts to administrator access to this PC.", message);
+        else Assert.DoesNotContain("administrator", message);
+        Assert.Equal(administrator && !uacOff, message.Contains("If UAC is turned off"));
+        Assert.Equal(administrator && uacOff, message.Contains(Txt.TermUacOffWarning));
 
         // Yes: turned on, once.
         var yes = new Confirmer(true);
@@ -339,6 +346,20 @@ public sealed class PhonePageTests : IDisposable
         Assert.Equal(1, yes.Count);
         Assert.Equal(1, no.Count);
         Assert.Equal(["terminal True", "terminal False"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task A_change_saved_before_it_failed_is_shown_as_saved()
+    {
+        var svc = new FakeService { FailAfterSave = true };
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
+        await page.RefreshAsync();
+        var loads = svc.Loads;
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 1 && svc.Loads > loads);
+        Assert.Equal((Txt.PhoneFailed("engine not woken"), ToastKind.Error), Toasted()[0]);
+        await WaitUntil(() => page.TerminalOn); // read back after the failure: the file says on, so the card does too
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
     }
 
     [Theory]
