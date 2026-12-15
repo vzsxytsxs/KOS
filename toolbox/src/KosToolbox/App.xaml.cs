@@ -35,7 +35,7 @@ public partial class App : Application
             if (FirstBootViewModel.ShouldOpen(e.Args, first))
             {
                 // A fresh install: this user never had the older KOS, so What's new is marked seen without showing.
-                WhatsNewViewModel.Due(AppSettings.Current, freshInstall: true);
+                _ = WhatsNewViewModel.AtStart(e.Args, AppSettings.Current, firstBoot: true); // only marks it seen
                 AppSettings.Current.Save();
                 _ = ShowFirstBootAsync(first);
             }
@@ -90,7 +90,7 @@ public partial class App : Application
         window.Show();
         Phase("window");
         // What's new, once per newer content, over the first frame; not when another app opened a page or the equalizer (args), which waits for a plain start.
-        if (args is not { Length: > 0 } && WhatsNewViewModel.Due(AppSettings.Current, freshInstall: false))
+        if (WhatsNewViewModel.AtStart(args ?? [], AppSettings.Current, firstBoot: false))
         {
             AppSettings.Current.Save();
             window.ContentRendered += (_, _) => Dispatcher.InvokeAsync(() => WhatsNewWindow.ShowOver(window));

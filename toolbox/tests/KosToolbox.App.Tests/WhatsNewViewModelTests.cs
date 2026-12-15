@@ -41,6 +41,45 @@ public sealed class WhatsNewViewModelTests
     }
 
     [Fact]
+    public void AtStart_TheAssistantsStartOnlyMarks_AStartWithArgumentsWaits_APlainStartShows()
+    {
+        var s = new AppSettings();
+        Assert.False(WhatsNewViewModel.AtStart(["--page", "gpu"], s, firstBoot: false)); // KOS Start's button: not now
+        Assert.Null(s.WhatsNewSeen);                                                       // and not marked: the next plain start shows it
+        Assert.False(WhatsNewViewModel.AtStart(["--equalizer"], s, firstBoot: false));
+        Assert.Null(s.WhatsNewSeen);
+        Assert.True(WhatsNewViewModel.AtStart([], s, firstBoot: false));
+        Assert.Equal(WhatsNew.Release, s.WhatsNewSeen);
+        Assert.False(WhatsNewViewModel.AtStart([], s, firstBoot: false)); // once
+
+        var fresh = new AppSettings();
+        Assert.False(WhatsNewViewModel.AtStart(["--first-boot"], fresh, firstBoot: true));
+        Assert.Equal(WhatsNew.Release, fresh.WhatsNewSeen);
+        Assert.False(WhatsNewViewModel.AtStart([], fresh, firstBoot: false)); // "Open KOS Toolbox" after the assistant
+    }
+
+    [Fact]
+    public void TheAppAsksAtStartOnBothPaths_SavesBeforeShowing_AndTheWindowAndAboutAreWired()
+    {
+        var app = AppsBaselineTests.Read("toolbox/src/KosToolbox/App.xaml.cs");
+        Assert.Contains("WhatsNewViewModel.AtStart(e.Args, AppSettings.Current, firstBoot: true);", app);
+        Assert.Matches(@"if \(WhatsNewViewModel\.AtStart\(args \?\? \[\], AppSettings\.Current, firstBoot: false\)\)\s*\{\s*AppSettings\.Current\.Save\(\);\s*window\.ContentRendered \+=", app);
+        // the --first-boot branch saves the mark before the assistant opens
+        Assert.Matches(@"firstBoot: true\);[^\r\n]*\r?\n\s*AppSettings\.Current\.Save\(\);\r?\n\s*_ = ShowFirstBootAsync", app);
+        var window = AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/WhatsNewWindow.xaml.cs");
+        Assert.Contains("case Key.Escape: Close(); e.Handled = true; break;", window);
+        Assert.Contains("case Key.Left: Vm.Move(-1); e.Handled = true; break;", window);
+        Assert.Contains("case Key.Right: Vm.Move(1); e.Handled = true; break;", window);
+        Assert.Contains("if (!Vm.Next()) Close();", window);
+        var xaml = AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/WhatsNewWindow.xaml");
+        Assert.Contains(@"IsDefault=""True"" Click=""OnNext""", xaml); // Enter is Next (Done on the last area)
+        Assert.Contains(@"Command=""{Binding PreviousCommand}""", xaml);
+        var about = AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/Templates.xaml");
+        Assert.Contains(@"Content=""{x:Static t:Txt.WhatsNewOpen}"" Command=""{Binding OpenWhatsNewCommand}""", about);
+        Assert.Contains("OpenWhatsNewCommand = new RelayCommand(() => Views.WhatsNewWindow.ShowOver(", AppsBaselineTests.Read("toolbox/src/KosToolbox/ViewModels/Pages.cs"));
+    }
+
+    [Fact]
     public void NextGoesThroughEveryAreaAndStopsOnTheLast_PreviousGoesBack()
     {
         var vm = new WhatsNewViewModel();

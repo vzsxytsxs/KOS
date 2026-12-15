@@ -41,6 +41,13 @@ public sealed class WhatsNewViewModel : ObservableObject
         return !freshInstall;
     }
 
+    /// <summary>
+    /// The start's decision (App): the first-boot assistant's start only marks it (a fresh install); a start with arguments (KOS Start's --page/--item,
+    /// the engine's --equalizer) neither shows nor marks it, so it waits for a plain start; a plain start shows it when it is <see cref="Due"/>.
+    /// </summary>
+    public static bool AtStart(string[] args, AppSettings settings, bool firstBoot) =>
+        firstBoot ? Due(settings, freshInstall: true) : args.Length == 0 && Due(settings, freshInstall: false);
+
     public string Title => Txt.WhatsNewTitle;
     public string Subtitle => Txt.WhatsNewSubtitle;
     public string PreviousText => Txt.WhatsNewPrevious;

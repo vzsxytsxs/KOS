@@ -351,6 +351,9 @@ public sealed class FirstBootViewModelTests
         Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Browser"" IsChecked=""{Binding IsChecked}"" AutomationProperties.Name=""{Binding Label}"" AutomationProperties.HelpText=""{Binding Detail}"" HorizontalContentAlignment=""Stretch"" Padding=""20,18"">", view);
         Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""StartLayout"" IsChecked=""{Binding IsChecked}"" AutomationProperties.Name=""{Binding Label}"">", view);
         Assert.Contains(@"<Style x:Key=""ChoiceTile"" TargetType=""RadioButton"">", view);
+        // the welcome page's language: still the two radio buttons on IsEnglish / IsPortuguese, drawn as tiles
+        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Language"" IsChecked=""{Binding IsEnglish}"" AutomationProperties.Name=""{Binding EnglishText}"">", view);
+        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Language"" IsChecked=""{Binding IsPortuguese}"" AutomationProperties.Name=""{Binding PortugueseText}"">", view);
         // The line of steps is a shared mold: a step is behind, in hand or ahead.
         var theme = AppsBaselineTests.Read("toolbox/src/KosToolbox/Themes/Theme.xaml");
         var line = System.Text.RegularExpressions.Regex.Match(theme, @"<Style x:Key=""StepLine"" TargetType=""ItemsControl"">[\s\S]*?\r?\n    </Style>").Value;

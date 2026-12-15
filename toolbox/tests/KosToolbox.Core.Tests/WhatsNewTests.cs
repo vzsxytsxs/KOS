@@ -21,6 +21,27 @@ public sealed class WhatsNewTests
         Assert.Contains(@"<Resource Include=""Assets\WhatsNew\*.png"" />", File.ReadAllText(Path.Combine(AssetFolder(), "..", "..", "KosToolbox.csproj")));
     }
 
+    /// <summary>
+    /// Each screenshot (What's new's and the first-boot assistant's) is a real PNG of a useful size, and not a blank frame: its compressed pixel data
+    /// is far larger than what one flat colour compresses to.
+    /// </summary>
+    [Fact]
+    public void EveryScreenshotIsAPngOfAUsefulSize_NotABlankFrame()
+    {
+        var files = Directory.GetFiles(AssetFolder(), "*.png").Concat(Directory.GetFiles(Path.Combine(AssetFolder(), "..", "FirstBoot"), "*.png")).ToList();
+        Assert.Equal(WhatsNew.Areas.Count + 3, files.Count); // ten areas, three Start layouts
+        foreach (var f in files)
+        {
+            var b = File.ReadAllBytes(f);
+            Assert.True(b.AsSpan(0, 8).SequenceEqual(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }), f);
+            int Be(int at) => (b[at] << 24) | (b[at + 1] << 16) | (b[at + 2] << 8) | b[at + 3];
+            var (w, h) = (Be(16), Be(20)); // IHDR
+            Assert.True(w >= 400 && h >= 100 && w <= 2000 && h <= 1200, $"{Path.GetFileName(f)}: {w}x{h}");
+            // bytes per 1000 pixels: one flat colour compresses to under 5, these screenshots (256 colours) to 14 or more
+            Assert.True(b.Length * 1000L / ((long)w * h) >= 10, $"{Path.GetFileName(f)}: {b.Length} bytes for {w}x{h}, a blank frame?");
+        }
+    }
+
     [Fact]
     public void EachAreaHasTheSameNumberOfChangesInBothLanguages_NoneEmpty()
     {
