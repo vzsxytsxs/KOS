@@ -1,6 +1,7 @@
 # Contributing
 
-Thanks for helping. KOS changes Windows deeply, so changes are small, tested and explained.
+Thanks for helping. KOS changes Windows deeply, so changes are small, tested and explained. How the repository is laid out,
+which project uses which and the conventions the code follows: [docs/architecture.md](docs/architecture.md).
 
 1. Fork the repository and open a branch with a descriptive name.
 2. Keep each change focused: one logical change per commit.

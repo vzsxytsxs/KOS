@@ -65,7 +65,7 @@ dotnet build toolbox/src/KosToolbox -c Release
 ```
 
 The third-party programs the image needs are not in Git. `scripts/restore-dependencies.ps1 -Download` fetches them from
-their vendors (or `-Source <folder>` from a copy) and checks every SHA-256 against `manifests/dependencies.json`. How we test (levels L1 to L4, VMs): [docs/testing.md](docs/testing.md).
+their vendors (or `-Source <folder>` from a copy) and checks every SHA-256 against `manifests/dependencies.json`. How we test (levels L1 to L4, VMs): [docs/testing.md](docs/testing.md). How the code is laid out: [docs/architecture.md](docs/architecture.md).
 
 ## Contributing, security, license
 
