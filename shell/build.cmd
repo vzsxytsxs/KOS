@@ -42,6 +42,10 @@ if not exist "%OUT%\bar" mkdir "%OUT%\bar"
 if not exist "%OUT%\barcore" mkdir "%OUT%\barcore"
 cl /nologo %CXXFLAGS% "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
 cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
+rem KOS Photos and KOS Video (photos\, video\) share media\: saving (a copy beside the original, or a checked replace of it), the notice
+rem inside the window and the theme's colors. KosMediaCore.dll: the saving, for the xUnit tests.
+if not exist "%OUT%\mediacore" mkdir "%OUT%\mediacore"
+cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% || exit /b 1
 rem KOS Video (video\): the video player. KosVideoCore.dll: its reading of an MP4's boxes, the plan of a cut and the list of what the
 rem metadata cleaner removes, for the xUnit tests. No network library is linked.
 if not exist "%OUT%\videocore" mkdir "%OUT%\videocore"
