@@ -65,7 +65,7 @@ public class HashVerbTests : IDisposable
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
             WorkingDirectory = _dir,
         };
-        psi.Environment.Remove("PSModulePath"); // as from Explorer: a PowerShell 7 parent (CI) would hand down 7's modules to Windows PowerShell
+        psi.Environment.Remove("PSModulePath"); // Windows PowerShell then uses its default module folders, the same set Explorer's system value gives; a PowerShell 7 parent (CI) would hand down 7's modules
         using var p = Process.Start(psi)!;
         p.StandardInput.Close();
         var e = p.StandardError.ReadToEndAsync(); var o = p.StandardOutput.ReadToEnd();
