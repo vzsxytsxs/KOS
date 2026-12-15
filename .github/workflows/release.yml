@@ -57,6 +57,10 @@ jobs:
       - name: Test governor
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
 
+      # This workflow publishes KOS Governor: its WPF app's tests run here too (as in ci.yml).
+      - name: Test governor app
+        run: dotnet test governor/tests/KosGovernor.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
+
       - name: Build the Equalizer APO (C++)
         shell: cmd
         run: toolbox\apo\build.cmd
