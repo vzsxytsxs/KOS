@@ -48,6 +48,6 @@ if not exist "%OUT%\mediacore" mkdir "%OUT%\mediacore"
 cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% || exit /b 1
 rem KOS Video (video\): the video player. KosVideoCore.dll: its reading of an MP4's boxes, the plan of a cut, the list of what the
 rem metadata cleaner removes and the cut itself (Edit.cpp, through Windows' Media Foundation, loaded only when a cut is made), for the
-rem xUnit tests; EditTestClip.cpp writes the video those tests cut. No network library is linked.
+rem xUnit tests, with its registration for "Open with" (Register.cpp); EditTestClip.cpp writes the video those tests cut. No network library is linked.
 if not exist "%OUT%\videocore" mkdir "%OUT%\videocore"
-cl /nologo %CXXFLAGS% /LD "%~dp0video\VideoCore.cpp" "%~dp0video\Edit.cpp" "%~dp0video\EditTestClip.cpp" /Fe"%OUT%\KosVideoCore.dll" /Fo"%OUT%\videocore\\" %CFGLINK% /DELAYLOAD:d3d11.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll d3d11.lib mfplat.lib mfuuid.lib mfreadwrite.lib ole32.lib delayimp.lib || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0video\VideoCore.cpp" "%~dp0video\Edit.cpp" "%~dp0video\EditTestClip.cpp" "%~dp0video\Register.cpp" /Fe"%OUT%\KosVideoCore.dll" /Fo"%OUT%\videocore\\" %CFGLINK% /DELAYLOAD:d3d11.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll d3d11.lib mfplat.lib mfuuid.lib mfreadwrite.lib ole32.lib shell32.lib advapi32.lib delayimp.lib || exit /b 1
