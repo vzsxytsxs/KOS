@@ -31,21 +31,25 @@
 
 ## Screenshots
 
-**TODO:** no screenshots have been taken yet. The placeholders below say what goes where (images will live in `docs/assets/`).
+Real captures of the apps, the same ones KOS Toolbox shows in its "What's new" window.
 
 | | |
 |---|---|
-| TODO: KOS Toolbox, Home page | TODO: KOS Toolbox, Windows tweaks (with the KOS default and a restore button) |
-| TODO: KOS Governor, process rules and gamemode | TODO: KOS Firewall, allow-list and event log |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/toolbox.png" width="400" alt="KOS Toolbox" /><br />KOS Toolbox | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/start.png" width="400" alt="KOS Start" /><br />KOS Start |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/bar.png" width="400" alt="KOS Bar" /><br />KOS Bar | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/games.png" width="400" alt="Games" /><br />Games |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/peripherals.png" width="400" alt="Peripherals" /><br />Peripherals | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/equalizer.png" width="400" alt="Equalizer" /><br />Equalizer |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/governor.png" width="400" alt="KOS Governor and KOS Engine" /><br />KOS Governor and KOS Engine | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/diagnose.png" width="400" alt="Diagnose" /><br />Diagnose |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/firewall.png" width="400" alt="KOS Firewall" /><br />KOS Firewall | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/safety.png" width="400" alt="Safety and updates" /><br />Safety and updates |
 
 ## Install
 
 There is no ready-made KOS ISO to download: Microsoft's license terms don't let a third party distribute Windows or a
 modified copy of its media. You build your own from Microsoft's official media ([docs/building.md](docs/building.md)) and
-activate Windows with your own license. The apps install on any Windows 11:
+activate Windows with your own license. The apps install on any Windows 11.
 
-Download **`KOS-Setup.exe`** from the [latest release](https://github.com/vzsxytsxs/KOS/releases/latest) and run it. It is an
-online installer: you pick the parts, it downloads only those, checks each file's SHA-256 and the signature of its release
+**There is no release yet**: no `KOS-Setup.exe` and no tag have been published. For now the apps are built from the source
+([Build and test](#build-and-test)). Once there is a release, you will download **`KOS-Setup.exe`** from the repository's
+releases page and run it. It is an online installer: you pick the parts, it downloads only those, checks each file's SHA-256 and the signature of its release
 manifest, and installs to `C:\Program Files\KOS` and `C:\ProgramData\TheKOS`. It is not code-signed yet, so SmartScreen warns
 first. Details: [docs/toolbox.md](docs/toolbox.md#installing).
 
