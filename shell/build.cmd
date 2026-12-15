@@ -51,3 +51,14 @@ rem metadata cleaner removes and the cut itself (Edit.cpp, through Windows' Medi
 rem xUnit tests, with its registration for "Open with" (Register.cpp); EditTestClip.cpp writes the video those tests cut. No network library is linked.
 if not exist "%OUT%\videocore" mkdir "%OUT%\videocore"
 cl /nologo %CXXFLAGS% /LD "%~dp0video\VideoCore.cpp" "%~dp0video\Edit.cpp" "%~dp0video\EditTestClip.cpp" "%~dp0video\Register.cpp" /Fe"%OUT%\KosVideoCore.dll" /Fo"%OUT%\videocore\\" %CFGLINK% /DELAYLOAD:d3d11.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll d3d11.lib mfplat.lib mfuuid.lib mfreadwrite.lib ole32.lib shell32.lib advapi32.lib delayimp.lib || exit /b 1
+rem KosVideo.exe: the window (KosVideo.cpp) and the playing (Player.cpp, Windows' Media Engine) over the same sources and media\'s, with
+rem KOS's icon. It asks for no elevation (its manifest). Media Foundation is loaded late, so a Windows without it gets a window that says so.
+if not exist "%OUT%\video" mkdir "%OUT%\video"
+rc /nologo /fo "%OUT%\video\KosVideo.res" "%~dp0video\KosVideo.rc" || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0video\KosVideo.cpp" "%~dp0video\Player.cpp" "%~dp0video\VideoCore.cpp" "%~dp0video\Edit.cpp" "%~dp0video\Register.cpp" "%~dp0media\Save.cpp" "%OUT%\video\KosVideo.res" /Fe"%OUT%\KosVideo.exe" /Fo"%OUT%\video\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0video\KosVideo.manifest" /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll user32.lib gdi32.lib d3d11.lib dxgi.lib d2d1.lib dwrite.lib mfplat.lib mfuuid.lib mfreadwrite.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib dwmapi.lib comctl32.lib advapi32.lib windowsapp.lib delayimp.lib || exit /b 1
+rem KOS Video is a part of KOS Setup of its own, and that part is this exe alone: the plain build puts it in video\publish\win-x64,
+rem where the release script, the /publish skill and the image build take each part from.
+if "%~1"=="" (
+  if not exist "%~dp0..\video\publish\win-x64" mkdir "%~dp0..\video\publish\win-x64"
+  copy /y "%OUT%\KosVideo.exe" "%~dp0..\video\publish\win-x64\" >nul || exit /b 1
+)
