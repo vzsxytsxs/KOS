@@ -67,6 +67,17 @@ Link only (Tools › Get tools opens the official page; the Toolbox downloads no
 | `image/src/Windows/co.pow` | KOS's own desktop power plan (a binary `powercfg` export). First-party work, listed in `manifests/dependencies.json` under `firstParty`, not under `dependencies` | MIT (this repository) |
 | `image/src/ProgramData/TheKOS/Setup/**/credits to ...` | Empty marker files that credit the people whose tweaks inspired some scripts | - |
 
+## Images in the KOS Toolbox
+
+| Path | What | Source and terms |
+|---|---|---|
+| `toolbox/src/KosToolbox/Assets/WhatsNew/*.png`, `toolbox/src/KosToolbox/Assets/FirstBoot/*.png` | Screenshots of KOS's own apps for *What's new* and the first-boot assistant | First-party (MIT, this repository). Taken from the real windows: KOS Toolbox and KOS Governor pages with sample data (the `/ui-shot` probes), KOS Start (`KosStart.exe`) and KOS Bar in a clean test VM over VNC, with its test account and a made-up player title. Some show third-party program icons as Windows or KOS Start draws them (File Explorer, Settings, Task Manager). |
+| `toolbox/src/KosToolbox/Assets/Setup/firefox.png` | Mozilla Firefox logo, unmodified, resized; shown next to its name where the user chooses to install it (Install page, first-boot assistant) | Mozilla's trademark policy allows its logos to truthfully refer to Firefox, unmodified and without implying endorsement (https://www.mozilla.org/en-US/foundation/trademarks/policy/; logos at https://brand.mozilla.com). Firefox and the Firefox logo are trademarks of the Mozilla Foundation in the U.S. and other countries; KOS is not affiliated with or endorsed by Mozilla. |
+| `toolbox/src/KosToolbox/Assets/Setup/brave.png` | Brave logo, unmodified, resized; same use | Brave publishes its logos for download (https://brave.com/brave-branding-assets/) and states no rules for this use; shown only to name the browser being installed. Brave is a trademark of Brave Software, Inc.; KOS is not affiliated with it. |
+| `toolbox/src/KosToolbox/Assets/Setup/librewolf.png` | LibreWolf logo, unmodified, resized; same use | LibreWolf's site (https://librewolf.net, its content under the AGPL-3.0 per https://librewolf.net/license-disclaimers/) carries the icon (https://librewolf.net/icon.svg); shown only to name the browser being installed. KOS is not affiliated with LibreWolf. |
+
+The other icons in `Assets/Setup` name the program next to them on the Install, Debloat and Tools pages in the same way.
+
 ## What changed in Phase 9: stays, becomes a download, leaves
 
 | Before (in the image) | Now | Why |

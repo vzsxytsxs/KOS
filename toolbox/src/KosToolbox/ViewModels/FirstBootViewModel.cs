@@ -54,6 +54,9 @@ public sealed class WelcomePage(IFirstBootServices s, Action<bool>? setLanguage 
     public string ProfileText => Txt.FirstBootProfile(s.Profile);
     public string AntiCheatText => Txt.FirstBootAntiCheat(s.AntiCheatOn);
     public string LanguageLabel => Txt.PrefLanguage;
+    /// <summary>KOS Start as it really looks (a VNC shot of KosStart.exe in a test VM, layout B1), beside the welcome text.</summary>
+    public string HeroImage => FirstBootChoice.Asset("FirstBoot/start-b1");
+    public string HeroCaption => Txt.FirstBootWelcomeHero;
     public string EnglishText => Txt.LanguageEnglish;
     public string PortugueseText => Txt.LanguagePortuguese;
     /// <summary>The language choice: applied at once (saved, and the assistant shows itself again in it).</summary>
@@ -69,6 +72,13 @@ public sealed class FirstBootChoice(string id, string name, bool installed, bool
     public bool IsInstalled { get; } = installed;
     public string Label => IsInstalled ? $"{Name} ({Txt.FirstBootInstalled})" : Name;
     public bool IsChecked { get => _checked; set => Set(ref _checked, value); }
+    /// <summary>A picture on the tile: the program's icon (the Install page's) or a real screenshot; null = text only.</summary>
+    public string? Image { get; init; }
+    /// <summary>One line under the name on the tile.</summary>
+    public string? Detail { get; init; }
+
+    /// <summary>A PNG shipped in the Toolbox (Assets/&lt;path&gt;.png).</summary>
+    public static string Asset(string path) => $"pack://application:,,,/KosToolbox;component/Assets/{path}.png";
 }
 
 public sealed class RuntimesPage : FirstBootPage
@@ -87,7 +97,13 @@ public sealed class BrowserPage : FirstBootPage
 {
     public BrowserPage(IFirstBootServices s, IReadOnlySet<string> installed) =>
         // "None" is the starting choice: no browser is preselected.
-        Items = FirstBoot.Browsers.Select(id => new FirstBootChoice(id, s.NameOf(id), installed.Contains(id), false)).Prepend(new FirstBootChoice("", Txt.FirstBootNoBrowser, false, true)).ToList();
+        Items = FirstBoot.Browsers.Select(id => new FirstBootChoice(id, s.NameOf(id), installed.Contains(id), false)
+            {
+                // the icon and line the Install page shows for it
+                Image = FirstBootChoice.Asset($"Setup/{SetupCatalog.Find(id)?.Icon ?? id}"),
+                Detail = SetupCatalog.Find(id)?.Description,
+            })
+            .Prepend(new FirstBootChoice("", Txt.FirstBootNoBrowser, false, true) { Detail = Txt.FirstBootNoBrowserDetail }).ToList();
     public override string Heading => Txt.FirstBootBrowserHeading;
     public string Text => Txt.FirstBootBrowserText;
     public IReadOnlyList<FirstBootChoice> Items { get; }
@@ -150,7 +166,8 @@ public sealed class StartLayoutPage : FirstBootPage
         _s = s;
         // The layout this user has now (B5c, KOS Start's default, when nothing was chosen).
         var now = Layouts.Any(l => l.Key == s.StartLayout) ? s.StartLayout : "B5c";
-        Items = Layouts.Select(l => new FirstBootChoice(l.Key, l.Label, false, l.Key == now)).ToList();
+        // each tile shows the real menu in that layout (KosStart.exe in a test VM)
+        Items = Layouts.Select(l => new FirstBootChoice(l.Key, l.Label, false, l.Key == now) { Image = FirstBootChoice.Asset($"FirstBoot/start-{l.Key.ToLowerInvariant()}") }).ToList();
         foreach (var item in Items) item.PropertyChanged += (_, _) => Raise(nameof(ShowRecentWarning));
     }
 

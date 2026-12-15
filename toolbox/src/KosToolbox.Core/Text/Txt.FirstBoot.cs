@@ -27,6 +27,8 @@ public static partial class Txt
     public static string FirstBootBrowserHeading => L("Browser", "Navegador");
     public static string FirstBootBrowserText => L("Pick a browser to install, or none. Each one is its vendor's own installer, checked before it runs.", "Escolha um navegador para instalar, ou nenhum. Cada um é o instalador do próprio fabricante, conferido antes de rodar.");
     public static string FirstBootNoBrowser => L("None", "Nenhum");
+    public static string FirstBootNoBrowserDetail => L("Nothing is installed. KOS Toolbox › Install has more browsers for later.", "Nada é instalado. KOS Toolbox › Instalar tem mais navegadores para depois.");
+    public static string FirstBootWelcomeHero => L("KOS Start, the Start menu of this PC. You choose its layout a few pages ahead.", "O KOS Start, o menu Iniciar deste PC. Você escolhe o layout dele algumas páginas à frente.");
 
     public static string FirstBootGpuHeading => L("Graphics driver", "Driver de vídeo");
     public static string FirstBootGpuFound(string name) => L($"Graphics card: {name}.", $"Placa de vídeo: {name}.");

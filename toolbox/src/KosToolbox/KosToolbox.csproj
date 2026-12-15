@@ -18,6 +18,7 @@
     <Resource Include="Assets\kos-toolbox.ico" />
     <Resource Include="Assets\Setup\*.png" />
     <Resource Include="Assets\WhatsNew\*.png" />
+    <Resource Include="Assets\FirstBoot\*.png" />
   </ItemGroup>
   <ItemGroup>
     <!-- The equalizer's audio effect (toolbox/apo, built by build.cmd) goes beside the exe, outside the single file: it's registered from there. -->
