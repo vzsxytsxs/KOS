@@ -27,6 +27,14 @@ public static class ProcessRunner
     [DllImport("kernel32.dll")] static extern uint GetOEMCP();
 
     /// <summary>
+    /// The PSModulePath every child gets: Windows PowerShell's own module folder alone. Started with exactly this, PowerShell 5.1 adds
+    /// Program Files' module folder (administrators only) and nothing else. Any other value, the machine default included, makes it put the
+    /// user's Documents\WindowsPowerShell\Modules (or an HKCU PSModulePath) first: folders a standard user can write, whose modules an
+    /// elevated powershell.exe would then load through command auto-discovery.
+    /// </summary>
+    public static string SystemModulePath => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
+
+    /// <summary>
     /// Runs a process without a window, captures the output and closes standard input
     /// (with optional <paramref name="stdin"/>) so script menus and "pause" do not hang. <paramref name="onLine"/> gets each line
     /// as it comes (a line a tool rewrites in place with \r counts as a line), from the reading threads. The output (standard output and
@@ -51,6 +59,8 @@ public static class ProcessRunner
         };
         // cmd does not look for commands in the current folder: a "reg.bat" left next to a script is not run in place of reg.exe.
         psi.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
+        // A powershell.exe child (or one a script starts) loads modules only from Windows' folders, never from the user's.
+        psi.Environment["PSModulePath"] = SystemModulePath;
         if (environment is not null) foreach (var (k, v) in environment) psi.Environment[k] = v;
         using var p = new Process { StartInfo = psi };
         var output = new StringBuilder();

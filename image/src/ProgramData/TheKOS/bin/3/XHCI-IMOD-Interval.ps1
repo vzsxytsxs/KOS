@@ -10,6 +10,7 @@ param(
     # XhciIds only (used by the toolbox tests): the hardware and compatible ids of each controller separated by commas, controllers by ;.
     [string]$Cases = ''
 )
+$env:PSModulePath = "$PSHOME\Modules" # elevated through RunAs, a verb or a task (no KOS environment): modules only from Windows' folders, never the user's
 
 $GLOBAL_INTERVAL = 0x0
 

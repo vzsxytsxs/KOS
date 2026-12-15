@@ -3,6 +3,8 @@
 if /i "%~1"=="--lib" (
     goto KOSLib
 )
+:: PowerShell started from here (every module included) loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 title "KOS-26H2 Post-Script / Don't close this Window"
 SETLOCAL EnableDelayedExpansion
 set "KOS_LOG_ENABLED=0"
