@@ -25,11 +25,29 @@ public sealed class KosVideoCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoInspect(string path, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoPlanKeep(string path, long from, long to, int exact, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoPlanRemove(string path, long from, long to, int exact, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoClean(string from, string to, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoIsClean(string before, string path);
 
     readonly string _file = Path.Combine(Path.GetTempPath(), "KosVideoCoreTests-" + Guid.NewGuid().ToString("N") + ".mp4");
     readonly char[] _buffer = new char[1 << 21];
 
-    public void Dispose() => File.Delete(_file);
+    /// <summary>Where the cleaner writes its copy.</summary>
+    string Copy => _file + ".clean.mp4";
+
+    public void Dispose()
+    {
+        File.Delete(_file);
+        File.Delete(Copy);
+    }
+
+    /// <summary>The cleaner on a file: its answer, and the copy it wrote (null when it left none).</summary>
+    (string Answer, byte[]? Written) Clean(byte[] file)
+    {
+        File.WriteAllBytes(_file, file);
+        File.Delete(Copy);
+        var answer = Text(KosVideoClean(_file, Copy, _buffer, _buffer.Length));
+        return (answer, File.Exists(Copy) ? File.ReadAllBytes(Copy) : null);
+    }
 
     string Text(int n)
     {
@@ -736,8 +754,93 @@ public sealed class KosVideoCoreTests : IDisposable
                 File.WriteAllBytes(_file, damaged);
                 Assert.True(KosVideoPlanKeep(_file, random.Next(40_000_000), random.Next(40_000_000), random.Next(2), _buffer, _buffer.Length) > 0);
                 Assert.True(KosVideoPlanRemove(_file, random.Next(40_000_000), random.Next(40_000_000), random.Next(2), _buffer, _buffer.Length) > 0);
+                // And the cleaner writes a copy of the same size that reads back clean, or says it couldn't and leaves nothing.
+                var (answer, written) = Clean(damaged);
+                if (answer == "ok") Assert.Empty(Lines(Inspect(written!), "patch="));
+                else Assert.True(answer == "error=verify" || written == null, answer);
+                Assert.True(written == null || written.Length == damaged.Length);
             }
         }
+    }
+
+    [Fact]
+    public void TheCleanerWritesACopyWithoutTheMetadataAndReadsItBack()
+    {
+        var file = Marked();
+        var (answer, written) = Clean(file);
+        Assert.Equal("ok", answer);
+        // The original is as it was; the copy has its size, its three tracks and nothing of what was listed.
+        Assert.Equal(file, File.ReadAllBytes(_file));
+        Assert.Equal(file.Length, written!.Length);
+        var before = Inspect(file);
+        var after = Inspect(written);
+        Assert.Empty(Lines(after, "patch="));
+        Assert.Equal(["finding=in-video|SEI|Secret SEI text|0"], Lines(after, "finding="));
+        Assert.Equal(Lines(before, "track=").Take(3), Lines(after, "track="));
+        var text = Encoding.Latin1.GetString(written);
+        Assert.Equal(text.IndexOf("Secret", StringComparison.Ordinal), text.LastIndexOf("Secret", StringComparison.Ordinal));
+        // The kept tracks' bytes are the original's.
+        var data = 24 + 8;
+        Assert.Equal(file[data..(data + 90 * 64 + 141 * 8 + 3 * 16)], written[data..(data + 90 * 64 + 141 * 8 + 3 * 16)]);
+    }
+
+    [Fact]
+    public void TheCleanCopyIsANewFileWithoutTheStreamsOfTheOriginal()
+    {
+        File.WriteAllBytes(_file, Marked());
+        // Where a downloaded file says it came from: a second stream of the same file.
+        File.WriteAllText(_file + ":Zone.Identifier", "[ZoneTransfer] ZoneId=3 HostUrl=https://example.invalid/secret");
+        Assert.True(File.Exists(_file + ":Zone.Identifier"));
+        File.Delete(Copy);
+        Assert.Equal("ok", Text(KosVideoClean(_file, Copy, _buffer, _buffer.Length)));
+        Assert.False(File.Exists(Copy + ":Zone.Identifier"));
+
+        // Never over a file that exists: it is refused (80 = ERROR_FILE_EXISTS) and the file there is untouched.
+        File.WriteAllText(Copy, "mine");
+        Assert.Equal("error=write;code=80", Text(KosVideoClean(_file, Copy, _buffer, _buffer.Length)));
+        Assert.Equal("mine", File.ReadAllText(Copy));
+    }
+
+    [Fact]
+    public void AFileThatCantBeEditedIsNotCopied()
+    {
+        // Cut short: nothing is written (13 = ERROR_INVALID_DATA). A file that isn't there: Windows' own error (2).
+        var (answer, written) = Clean(Marked()[..^100]);
+        Assert.Equal("error=write;code=13", answer);
+        Assert.Null(written);
+        Assert.Equal("error=write;code=2", Text(KosVideoClean(_file + ".missing", Copy, _buffer, _buffer.Length)));
+        Assert.False(File.Exists(Copy));
+    }
+
+    [Fact]
+    public void TheReadBackRefusesACopyThatIsNotClean()
+    {
+        var marked = Marked();
+        var (_, cleaned) = Clean(marked);
+        File.WriteAllBytes(_file, marked);
+        // The cleaned copy passes; the original itself doesn't (its metadata is all there); a clean file with other tracks doesn't.
+        Assert.Equal(1, KosVideoIsClean(_file, Copy));
+        Assert.Equal(0, KosVideoIsClean(_file, _file));
+        var (_, other) = Clean(Plain());
+        File.WriteAllBytes(Copy, other!);
+        File.WriteAllBytes(_file, marked);
+        Assert.Equal(0, KosVideoIsClean(_file, Copy));
+        // The same kinds of tracks, but the sound is one sample shorter: not the tracks the original had.
+        var shorter = Audio();
+        shorter.Samples = 140;
+        var (_, cut) = Clean(Movie([Video(), shorter]));
+        File.WriteAllBytes(Copy, cut!);
+        File.WriteAllBytes(_file, Plain());
+        Assert.Equal(0, KosVideoIsClean(_file, Copy));
+        File.WriteAllBytes(_file, marked);
+        // A copy that is no longer a movie file (every byte moved by one), and one that isn't there.
+        File.WriteAllBytes(Copy, cleaned!.Concat(new byte[1]).ToArray()[1..]);
+        Assert.Equal(0, KosVideoIsClean(_file, Copy));
+        Assert.Equal(0, KosVideoIsClean(_file, Copy + ".missing"));
+        // Nor when the original had no tracks to compare: a copy that doesn't open is never clean.
+        File.WriteAllBytes(_file, Movie([]));
+        File.WriteAllBytes(Copy, new byte[64]);
+        Assert.Equal(0, KosVideoIsClean(_file, Copy));
     }
 
     [Fact]

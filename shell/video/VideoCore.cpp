@@ -1214,6 +1214,95 @@ namespace KosVideo
         r.Duration = (r.Before.End - r.Before.Start) + (r.After.End - r.After.Start);
         return r;
     }
+
+    bool WriteClean(const wchar_t* from, const wchar_t* to, Movie& before)
+    {
+        // Open for reading, shared for reading only: what was inspected is what is copied, nobody writes to it in between.
+        void* in = INVALID_HANDLE_VALUE;
+        const Source file = OpenFile(from, in);
+        if (in == INVALID_HANDLE_VALUE) return false;
+        before = Inspect(file);
+        // Zeros win over a 'free' stamp: a box inside a box that is emptied whole is zeros like the rest of it. The ranges are
+        // merged first, so a file whose removed chunks overlap a million times is still written in one pass.
+        std::vector<Range> zeros;
+        std::vector<uint64_t> stamps;
+        bool sane = before.Error == Problem::None;
+        for (const Patch& p : before.Patches)
+        {
+            if (p.Header > p.Size || p.Offset > file.Size || p.Size > file.Size - p.Offset) { sane = false; break; }
+            if (p.Header) stamps.push_back(p.Offset + 4);
+            if (p.Size > p.Header) zeros.push_back({ p.Offset + p.Header, p.Size - p.Header });
+        }
+        if (!sane) { CloseHandle(in); SetLastError(ERROR_INVALID_DATA); return false; }
+        std::sort(stamps.begin(), stamps.end());
+        std::sort(zeros.begin(), zeros.end(), [](const Range& a, const Range& b) { return a.Offset < b.Offset; });
+        size_t merged = 0;
+        for (const Range& z : zeros)
+        {
+            if (merged && z.Offset <= zeros[merged - 1].Offset + zeros[merged - 1].Size)
+                zeros[merged - 1].Size = std::max(zeros[merged - 1].Offset + zeros[merged - 1].Size, z.Offset + z.Size) - zeros[merged - 1].Offset;
+            else zeros[merged++] = z;
+        }
+        zeros.resize(merged);
+
+        // A new file (never over one that exists), so it has one stream: the original's alternate streams are not copied.
+        const HANDLE out = CreateFileW(to, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (out == INVALID_HANDLE_VALUE) { const DWORD error = GetLastError(); CloseHandle(in); SetLastError(error); return false; }
+        std::vector<uint8_t> buffer(1u << 20);
+        size_t stamp = 0, zero = 0;
+        bool ok = true;
+        for (uint64_t at = 0; ok && at < file.Size; )
+        {
+            const size_t n = static_cast<size_t>(std::min<uint64_t>(buffer.size(), file.Size - at));
+            const uint64_t end = at + n;
+            if (!file.Read(at, buffer.data(), n)) { ok = false; break; }
+            while (stamp < stamps.size() && stamps[stamp] + 4 <= at) stamp++;
+            for (size_t s = stamp; s < stamps.size() && stamps[s] < end; s++)
+                for (uint64_t k = 0; k < 4; k++)
+                    if (stamps[s] + k >= at && stamps[s] + k < end) buffer[static_cast<size_t>(stamps[s] + k - at)] = static_cast<uint8_t>("free"[k]);
+            while (zero < zeros.size() && zeros[zero].Offset + zeros[zero].Size <= at) zero++;
+            for (size_t z = zero; z < zeros.size() && zeros[z].Offset < end; z++)
+            {
+                const uint64_t a = std::max(zeros[z].Offset, at), b = std::min(zeros[z].Offset + zeros[z].Size, end);
+                std::memset(buffer.data() + (a - at), 0, static_cast<size_t>(b - a));
+            }
+            DWORD wrote = 0;
+            ok = WriteFile(out, buffer.data(), static_cast<DWORD>(n), &wrote, nullptr) && wrote == n;
+            at = end;
+        }
+        ok = ok && FlushFileBuffers(out);
+        const DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+        CloseHandle(out);
+        CloseHandle(in);
+        // Half a file is never left behind (it was created here, so it is this function's to delete).
+        if (!ok) { DeleteFileW(to); SetLastError(error ? error : ERROR_READ_FAULT); }
+        return ok;
+    }
+
+    bool IsClean(const Movie& before, const wchar_t* path)
+    {
+        void* handle = INVALID_HANDLE_VALUE;
+        const Source file = OpenFile(path, handle);
+        if (handle == INVALID_HANDLE_VALUE) return false;
+        const Movie after = Inspect(file);
+        CloseHandle(handle);
+        // Patches, not Findings: the list of findings is capped, the patches are everything that can still be removed.
+        if (after.Error != Problem::None || !after.Patches.empty()) return false;
+        const auto stays = [](const Track& t) { return t.Kind != TrackKind::Chapter && t.Kind != TrackKind::Data; };
+        size_t b = 0;
+        for (const Track& t : after.Tracks)
+        {
+            if (!stays(t)) continue;
+            while (b < before.Tracks.size() && !stays(before.Tracks[b])) b++;
+            if (b == before.Tracks.size()) return false;
+            const Track& was = before.Tracks[b++];
+            if (t.Id != was.Id || t.Kind != was.Kind || t.Codec != was.Codec || t.Timescale != was.Timescale || t.Duration != was.Duration || t.Samples != was.Samples
+                || t.Keys != was.Keys || t.Chunks.size() != was.Chunks.size()) return false;
+            for (size_t c = 0; c < t.Chunks.size(); c++) if (t.Chunks[c].Offset != was.Chunks[c].Offset || t.Chunks[c].Size != was.Chunks[c].Size) return false;
+        }
+        while (b < before.Tracks.size() && !stays(before.Tracks[b])) b++;
+        return b == before.Tracks.size();
+    }
 }
 
 // ---- For the tests ----
@@ -1271,6 +1360,18 @@ extern "C" int KosVideoInspect(const wchar_t* path, wchar_t* out, int outLength)
     for (const auto& f : m.Findings) s += std::string("\nfinding=") + Name(f.Kind) + "|" + f.Name + "|" + f.Value + "|" + (f.Removable ? "1" : "0");
     for (const auto& p : m.Patches) s += "\npatch=" + std::to_string(p.Offset) + "," + std::to_string(p.Size) + "," + std::to_string(p.Header);
     return Out(s, out, outLength);
+}
+
+extern "C" int KosVideoClean(const wchar_t* from, const wchar_t* to, wchar_t* out, int outLength)
+{
+    Movie before;
+    if (!WriteClean(from ? from : L"", to ? to : L"", before)) return Out("error=write;code=" + std::to_string(GetLastError()), out, outLength);
+    return Out(IsClean(before, to) ? "ok" : "error=verify", out, outLength);
+}
+
+extern "C" int KosVideoIsClean(const wchar_t* before, const wchar_t* path)
+{
+    return IsClean(InspectPath(before), path ? path : L"") ? 1 : 0;
 }
 
 extern "C" int KosVideoPlanKeep(const wchar_t* path, int64_t from, int64_t to, int exact, wchar_t* out, int outLength)

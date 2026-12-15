@@ -202,6 +202,14 @@ namespace KosVideo
 
     /// Remove [from, to) and join what is left.
     Removal PlanRemove(const Track& video, int64_t from, int64_t to, bool exact);
+
+    /// The metadata cleaner's writer: `to`, which must not exist, becomes `from` with the patches of its inspection (returned in
+    /// `before`) applied. The same size and offsets, one data stream. False: nothing is left at `to`, and GetLastError says why
+    /// (ERROR_INVALID_DATA: the file can't be edited, see before.Error).
+    bool WriteClean(const wchar_t* from, const wchar_t* to, Movie& before);
+    /// The read-back after WriteClean: the file opens, has nothing left that can be removed, and its video, sound and subtitle
+    /// tracks are the ones `before` had, where they were. False: the copy must not be kept.
+    bool IsClean(const Movie& before, const wchar_t* path);
 }
 
 // For the tests (KosVideoCore.dll). Strings are UTF-16; a function writing text returns its length, or -1 when out is too small.
@@ -211,4 +219,8 @@ extern "C"
     __declspec(dllexport) int KosVideoInspect(const wchar_t* path, wchar_t* out, int outLength);
     __declspec(dllexport) int KosVideoPlanKeep(const wchar_t* path, int64_t from, int64_t to, int exact, wchar_t* out, int outLength);
     __declspec(dllexport) int KosVideoPlanRemove(const wchar_t* path, int64_t from, int64_t to, int exact, wchar_t* out, int outLength);
+    /// WriteClean then IsClean: "ok", "error=write;code=<Windows error>" or "error=verify" (the copy is then left for the test to look at).
+    __declspec(dllexport) int KosVideoClean(const wchar_t* from, const wchar_t* to, wchar_t* out, int outLength);
+    /// IsClean(what `before` inspects as, path): 1 or 0.
+    __declspec(dllexport) int KosVideoIsClean(const wchar_t* before, const wchar_t* path);
 }
