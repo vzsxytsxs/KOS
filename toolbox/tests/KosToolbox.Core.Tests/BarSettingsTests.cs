@@ -36,6 +36,29 @@ public class BarSettingsTests
     [InlineData(Cpu | Temperatures, Temperatures, false, Cpu)]
     public void ASwitchChangesItsOwnPartOnly(object? value, int part, bool shown, int written) => Assert.Equal(written, BarPartSetting.With(value, part, shown));
 
+    [Fact]
+    public void ASwitchWritesADwordKosBarReads_OnAKeyOfTheTestsOwn()
+    {
+        var path = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Assert.Equal("1", BarPartSetting.ReadFrom(null, Cpu)); // no key at all: the default parts
+            using var key = Registry.CurrentUser.CreateSubKey(path, writable: true);
+            Assert.Equal(("1", "0"), (BarPartSetting.ReadFrom(key, Cpu), BarPartSetting.ReadFrom(key, Gpu)));
+            BarPartSetting.WriteTo(key, Gpu, true);
+            Assert.Equal(RegistryValueKind.DWord, key.GetValueKind("Parts")); // the engine and KosBar take nothing else
+            Assert.Equal(Default | Gpu, key.GetValue("Parts"));
+            BarPartSetting.WriteTo(key, Cpu, false);
+            Assert.Equal(NowPlaying | Memory | Gpu | Batteries, key.GetValue("Parts"));
+            Assert.Equal(("0", "1"), (BarPartSetting.ReadFrom(key, Cpu), BarPartSetting.ReadFrom(key, Gpu)));
+            key.SetValue("Parts", (long)Gpu, RegistryValueKind.QWord); // something else wrote it: read as the default, and a switch puts a DWORD back
+            Assert.Equal(("1", "0"), (BarPartSetting.ReadFrom(key, Cpu), BarPartSetting.ReadFrom(key, Gpu)));
+            BarPartSetting.WriteTo(key, Memory, false);
+            Assert.Equal((RegistryValueKind.DWord, (object)(NowPlaying | Cpu | Batteries)), (key.GetValueKind("Parts"), key.GetValue("Parts")));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("3")]

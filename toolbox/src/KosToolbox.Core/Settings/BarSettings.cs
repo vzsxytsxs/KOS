@@ -26,15 +26,20 @@ public sealed class BarPartSetting : ISetting
     public string? Read()
     {
         using var key = Registry.CurrentUser.OpenSubKey(Path);
-        return (Parts(key?.GetValue(Value)) & _part) != 0 ? "1" : "0";
+        return ReadFrom(key, _part);
     }
 
     public void Write(string? value)
     {
         if (value is not ("0" or "1")) throw new ArgumentException($"Invalid KOS Bar part state: {value}");
         using var key = Registry.CurrentUser.CreateSubKey(Path, writable: true);
-        key.SetValue(Value, With(key.GetValue(Value), _part, value == "1"), RegistryValueKind.DWord);
+        WriteTo(key, _part, value == "1");
     }
+
+    /// <summary>The read and the write on the widget's key (the tests use a key of their own).</summary>
+    internal static string ReadFrom(RegistryKey? key, int part) => (Parts(key?.GetValue(Value)) & part) != 0 ? "1" : "0";
+
+    internal static void WriteTo(RegistryKey key, int part, bool shown) => key.SetValue(Value, With(key.GetValue(Value), part, shown), RegistryValueKind.DWord);
 
     public bool AcceptsSavedValue(string? value) => value is "0" or "1";
 
