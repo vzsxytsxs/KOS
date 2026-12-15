@@ -43,9 +43,10 @@ if not exist "%OUT%\barcore" mkdir "%OUT%\barcore"
 cl /nologo %CXXFLAGS% "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
 cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
 rem KOS Photos and KOS Video (photos\, video\) share media\: saving (a copy beside the original, or a checked replace of it), the notice
-rem inside the window and the theme's colors. KosMediaCore.dll: the saving, for the xUnit tests.
+rem inside the window, the theme's colors and the option to open without administrator rights (Token.cpp). KosMediaCore.dll: the saving
+rem and that option, for the xUnit tests.
 if not exist "%OUT%\mediacore" mkdir "%OUT%\mediacore"
-cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% advapi32.lib || exit /b 1
 rem KOS Photos (photos\): the photo viewer, with a drawing mode and the removal of a photo's metadata. KosPhotosCore.dll: what it does
 rem without a window (the metadata walkers, the drawing, the codecs, the view), for the xUnit tests. No network library is linked.
 if not exist "%OUT%\photoscore" mkdir "%OUT%\photoscore"
