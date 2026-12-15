@@ -16,7 +16,7 @@ namespace KosGovernor.Core;
 internal sealed class BarHost : IDisposable
 {
     const string Key = @"Software\TheKOS\Bar";
-    internal const uint PartGpu = 8, PartTemperatures = 16, DefaultParts = 1 | 2 | 4 | 32; // BarCore.h's Parts
+    internal const uint PartGpu = 8, PartTemperatures = 16; // BarCore.h's Parts
     internal static string ExePath => Path.Combine(AppContext.BaseDirectory, "KosBar.exe");
 
     readonly Func<(int GpuLoad, int GpuTemp, int CpuTemp)> _readings;
@@ -28,13 +28,13 @@ internal sealed class BarHost : IDisposable
     int _pid;
     bool _handed, _sampled;
     string? _gaveUp;
-    volatile string _state = Txt.Off; // the strings below: TODO Txt (phase 19, with the toolbox page of item 12)
+    volatile string _state = Txt.Off;
 
     /// <param name="readings">GPU load, GPU and CPU temperature (-1 unknown), read only while the widget shows them.</param>
     /// <param name="sampling">Opens (true) or closes the sensors behind <paramref name="readings"/>.</param>
     public BarHost(Func<(int GpuLoad, int GpuTemp, int CpuTemp)> readings, Action<bool> sampling) => (_readings, _sampling) = (readings, sampling);
 
-    /// <summary>"Off", "On", "Starting", or why it gave up (the status window's line, later the toolbox's).</summary>
+    /// <summary>Off, on, starting, or why it gave up, in the user's language (the status window's line).</summary>
     public string State => _state;
 
     public void Start()
@@ -86,7 +86,7 @@ internal sealed class BarHost : IDisposable
         }
         if (_process == IntPtr.Zero && !Launch()) return;
         if (!_handed && (_handed = channel.Value.HandTo(_process, _pid))) Log.Info("KOS Bar: its readings channel handed to KosBar.exe.");
-        _state = _handed ? "On" : "Starting";
+        _state = _handed ? Txt.On : Txt.BarStarting;
         var wantsReadings = (parts & (PartGpu | PartTemperatures)) != 0;
         if (wantsReadings != _sampled) { _sampling(wantsReadings); _sampled = wantsReadings; }
         var (gpu, gpuTemp, cpuTemp) = wantsReadings ? _readings() : (-1, -1, -1);
@@ -96,16 +96,16 @@ internal sealed class BarHost : IDisposable
     bool Launch()
     {
         var exe = ExePath;
-        if (!File.Exists(exe)) return GiveUp("KosBar.exe isn't beside the engine.");
+        if (!File.Exists(exe)) return GiveUp(Txt.BarExeMissing);
         // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files), even though it starts it with Explorer's token (unelevated while UAC is on).
         if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return GiveUp(owner);
-        if (UserLaunch.ShellSession() is null) { _state = "Waiting for the desktop"; return false; } // no Explorer yet: no taskbar, no user
+        if (UserLaunch.ShellSession() is null) { _state = Txt.BarWaitingDesktop; return false; } // no Explorer yet: no taskbar, no user
         // A KosBar this engine didn't start (left by an engine that crashed) holds the one-copy lock and has no channel: asked to close first.
-        if (BarChannel.AskOthersToClose() is > 0 and var others) { Log.Info($"KOS Bar: asked {others} KosBar window(s) it didn't start to close."); _state = "Starting"; return false; }
+        if (BarChannel.AskOthersToClose() is > 0 and var others) { Log.Info($"KOS Bar: asked {others} KosBar window(s) it didn't start to close."); _state = Txt.BarStarting; return false; }
         switch (_restarts.Start(DateTime.UtcNow))
         {
-            case BarRestarts.Next.Wait: _state = "Starting"; return false;
-            case BarRestarts.Next.GiveUp: return GiveUp("KosBar.exe kept closing; turn the widget off and on to try again.");
+            case BarRestarts.Next.Wait: _state = Txt.BarStarting; return false;
+            case BarRestarts.Next.GiveUp: return GiveUp(Txt.BarKeptClosing);
         }
         var startup = new UserLaunch.StartupInfoEx();
         var (process, thread, pid) = StartBar(exe, ref startup);
@@ -161,7 +161,8 @@ internal sealed class BarHost : IDisposable
 
     internal static bool Enabled(object? value) => value is int i && i == 1;
 
-    internal static uint Parts(object? value) => value is int i && i is >= 0 and <= 63 ? (uint)i : DefaultParts;
+    /// <summary>The toolbox's own reading (it writes the value), so the two can't drift apart.</summary>
+    internal static uint Parts(object? value) => (uint)KosToolbox.Core.Settings.BarPartSetting.Parts(value);
 
     /// <summary>A tray battery as the block carries it: low at the tray icon's level (15 %) unless it charges.</summary>
     internal static BarChannel.Battery From(PeripheralBatteryMonitor.TrayDevice d) =>

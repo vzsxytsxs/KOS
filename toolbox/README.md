@@ -322,6 +322,10 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | Taskbar style (KOS Shell) | Windows / Transparent / Blur / Acrylic | KOS Engine | no | Windows | `HKCU\Software\TheKOS\Shell` (`TransparentTaskbar`); Blur and Acrylic also `EnableTransparency` = 1 |
 | Taskbar tint (KOS Shell) | None / Black, light / medium / dark / Accent color | KOS Engine | no | None | `HKCU\Software\TheKOS\Shell` (`TaskbarColor`) |
 | Taskbar buttons and indicators (KOS Shell) | Windows / White / Accent color | KOS Engine | no | Windows | `HKCU\Software\TheKOS\Shell` (`TaskbarButtons`) |
+| Taskbar widget (KOS Bar) | Disabled / Enabled | KOS Engine | no | none (off until turned on) | `HKCU\Software\TheKOS\Bar` (`Enabled`); the engine starts and closes `KosBar.exe` within a couple of seconds |
+| KOS Bar: now playing, CPU load, memory, GPU load, temperatures, device batteries (six switches) | Disabled / Enabled | KOS Engine | no | none (never written: now playing, CPU, memory and batteries) | `HKCU\Software\TheKOS\Bar` (`Parts`, one bit each: 1, 2, 4, 8, 16, 32; `BarPartSetting` changes its own bit only) |
+| KOS Bar: on every monitor's taskbar | Disabled / Enabled | KOS Engine | no | none (never written: enabled) | `HKCU\Software\TheKOS\Bar` (`AllMonitors`) |
+| KOS Bar: background behind each part | Disabled / Enabled | KOS Engine | no | none (never written: disabled) | `HKCU\Software\TheKOS\Bar` (`Backdrop`) |
 | Dark Registry Editor (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkRegedit`) |
 | Dark management consoles (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkConsoles`) |
 | Dark classic Notepad (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkNotepad`) |
