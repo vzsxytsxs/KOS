@@ -18,8 +18,22 @@ public partial class WhatsNewWindow : Window
 
     WhatsNewViewModel Vm => (WhatsNewViewModel)DataContext;
 
-    /// <summary>Opens it over the given window, modal: one at a time.</summary>
-    public static void ShowOver(Window owner) => new WhatsNewWindow { DataContext = new WhatsNewViewModel(), Owner = owner }.ShowDialog();
+    /// <summary>Opens it over the given window, one at a time (a second call brings the open one forward).</summary>
+    public static void ShowOver(Window owner)
+    {
+        if (owner.OwnedWindows.OfType<WhatsNewWindow>().FirstOrDefault() is { } open) { open.Activate(); return; }
+        ShowOwned(new WhatsNewWindow { DataContext = new WhatsNewViewModel() }, owner);
+    }
+
+    /// <summary>
+    /// Owned and not modal: an owned window closes with its owner, so closing the main window (its X, or the WM_CLOSE an installer or publish sends)
+    /// still ends the app. A modal ShowDialog kept the main window from closing, and the app from ending.
+    /// </summary>
+    internal static void ShowOwned(Window window, Window owner)
+    {
+        window.Owner = owner;
+        window.Show();
+    }
 
     void OnNext(object sender, RoutedEventArgs e)
     {

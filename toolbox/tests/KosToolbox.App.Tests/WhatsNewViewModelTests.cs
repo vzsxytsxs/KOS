@@ -1,3 +1,7 @@
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Threading;
 using KosToolbox.Core.Setup;
 using KosToolbox.ViewModels;
 using Xunit;
@@ -71,6 +75,7 @@ public sealed class WhatsNewViewModelTests
         Assert.Contains("case Key.Left: Vm.Move(-1); e.Handled = true; break;", window);
         Assert.Contains("case Key.Right: Vm.Move(1); e.Handled = true; break;", window);
         Assert.Contains("if (!Vm.Next()) Close();", window);
+        Assert.Contains("ShowOwned(new WhatsNewWindow { DataContext = new WhatsNewViewModel() }, owner);", window); // owned, not modal (the test below)
         var xaml = AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/WhatsNewWindow.xaml");
         Assert.Contains(@"IsDefault=""True"" Click=""OnNext""", xaml); // Enter is Next (Done on the last area)
         Assert.Contains(@"Command=""{Binding PreviousCommand}""", xaml);
@@ -102,5 +107,55 @@ public sealed class WhatsNewViewModelTests
         vm.Move(-99);
         Assert.Equal(0, vm.Index); // clamped
         Assert.Equal(Core.Text.Txt.WhatsNewPosition(1, vm.Areas.Count), vm.Position);
+    }
+
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>
+    /// Closing the main window while What's new is open (its X, or the WM_CLOSE that publish's smoke test and an installer send through
+    /// CloseMainWindow) closes both, so the app ends. A modal ShowDialog kept the main window open: with it this fails (it hangs, or gives up after 5 s).
+    /// </summary>
+    [Fact]
+    public void ClosingTheMainWindowWithWhatsNewOpen_ClosesBoth()
+    {
+        Exception? error = null;
+        var t = new Thread(() =>
+        {
+            try
+            {
+                static Window Offscreen() => new() { Left = -20000, Top = -20000, Width = 200, Height = 120, ShowInTaskbar = false, WindowStartupLocation = WindowStartupLocation.Manual };
+                var (owner, whatsNew) = (Offscreen(), Offscreen());
+                bool ownerClosed = false, whatsNewClosed = false, gaveUp = false;
+                var frame = new DispatcherFrame();
+                whatsNew.Closed += (_, _) => whatsNewClosed = true;
+                owner.Closed += (_, _) => { ownerClosed = true; frame.Continue = false; };
+                owner.Show();
+                // WM_CLOSE half a second after What's new opens: from a timer, so it also arrives inside a modal dialog's own message loop
+                var close = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Normal, (s, _) =>
+                {
+                    ((DispatcherTimer)s!).Stop();
+                    PostMessage(new WindowInteropHelper(owner).Handle, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+                }, owner.Dispatcher);
+                var giveUp = new DispatcherTimer(TimeSpan.FromSeconds(5), DispatcherPriority.Normal, (s, _) =>
+                {
+                    ((DispatcherTimer)s!).Stop();
+                    gaveUp = true;
+                    if (whatsNew.IsVisible) whatsNew.Close(); // ends a ShowDialog
+                    if (owner.IsVisible) owner.Close();
+                    frame.Continue = false;
+                }, owner.Dispatcher);
+                owner.Dispatcher.BeginInvoke(() => Views.WhatsNewWindow.ShowOwned(whatsNew, owner));
+                Dispatcher.PushFrame(frame);
+                close.Stop(); giveUp.Stop();
+                Assert.False(gaveUp, "the main window didn't close with What's new open");
+                Assert.True(ownerClosed && whatsNewClosed);
+            }
+            catch (Exception ex) { error = ex; }
+        });
+        t.SetApartmentState(ApartmentState.STA);
+        t.IsBackground = true; // a hung window loop is the failure: the test process must still end
+        t.Start();
+        Assert.True(t.Join(TimeSpan.FromSeconds(15)), "closing the main window with What's new open hung");
+        if (error is not null) throw new Xunit.Sdk.XunitException(error.ToString());
     }
 }
