@@ -54,6 +54,7 @@ BACKLOG.md
 /decisions/
 /design/
 /research/
+/KOS-private/
 
 # Images and VMs: never in Git.
 *.iso
