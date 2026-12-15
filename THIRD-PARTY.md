@@ -67,6 +67,17 @@ Link only (Tools › Get tools opens the official page; the Toolbox downloads no
 | `image/src/Windows/co.pow` | KOS's own desktop power plan (a binary `powercfg` export). First-party work, listed in `manifests/dependencies.json` under `firstParty`, not under `dependencies` | MIT (this repository) |
 | `image/src/ProgramData/TheKOS/Setup/**/credits to ...` | Empty marker files that credit the people whose tweaks inspired some scripts | - |
 
+## Images in the KOS Toolbox
+
+| Path | What | Source and terms |
+|---|---|---|
+| `toolbox/src/KosToolbox/Assets/WhatsNew/*.png`, `toolbox/src/KosToolbox/Assets/FirstBoot/*.png` | Screenshots of KOS's own apps for *What's new* and the first-boot assistant | First-party (MIT, this repository). Taken from the real windows: KOS Toolbox and KOS Governor pages with sample data (the `/ui-shot` probes: made-up devices, games, captures and log rows; the game covers are abstract pictures drawn for it, no real game's art), KOS Start (`KosStart.exe`) and KOS Bar in a clean test VM over VNC, with its test account and a made-up player title. Some show third-party program icons as Windows or KOS Start draws them (File Explorer, Settings, Task Manager). |
+| `toolbox/src/KosToolbox/Assets/Setup/firefox.png` | Mozilla Firefox logo, unmodified, resized; shown next to its name where the user chooses to install it (Install page, first-boot assistant) | Mozilla's trademark policy allows its logos to truthfully refer to Firefox, unmodified and without implying endorsement (https://www.mozilla.org/en-US/foundation/trademarks/policy/; logos at https://brand.mozilla.com). Firefox and the Firefox logo are trademarks of the Mozilla Foundation in the U.S. and other countries; KOS is not affiliated with or endorsed by Mozilla. |
+| `toolbox/src/KosToolbox/Assets/Setup/brave.png` | Brave logo, unmodified, resized; same use | Brave publishes its logos for download (https://brave.com/brave-branding-assets/) and states no rules for this use; shown only to name the browser being installed. Brave is a trademark of Brave Software, Inc.; KOS is not affiliated with it. |
+| `toolbox/src/KosToolbox/Assets/Setup/librewolf.png` | LibreWolf logo, unmodified, resized; same use | LibreWolf's site (https://librewolf.net, its content under the AGPL-3.0 per https://librewolf.net/license-disclaimers/) carries the icon (https://librewolf.net/icon.svg); shown only to name the browser being installed. KOS is not affiliated with LibreWolf. |
+
+The other icons in `Assets/Setup` name the program next to them on the Install, Debloat and Tools pages in the same way.
+
 ## What changed in Phase 9: stays, becomes a download, leaves
 
 | Before (in the image) | Now | Why |
@@ -118,11 +129,11 @@ The Android app in `phone/` is built by Gradle (CI, or `docs/phone-app.md`), whi
 | AndroidX Activity Compose | 1.9.3 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/activity | Apache-2.0 section 4: "You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium ... provided that You meet the following conditions: (a) You must give any other recipients of the Work or Derivative Works a copy of this License" | 2026-12-06 |
 | Jetpack Compose (UI, Foundation, Material 3) | BOM 2024.12.01 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/compose | Same (Apache-2.0 section 4) | 2026-12-06 |
 | CameraX (camera2, lifecycle, view) | 1.4.1 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/camera | Same (Apache-2.0 section 4) | 2026-12-06 |
-| ZXing core | 3.5.3 | Apache-2.0 | https://github.com/zxing/zxing | Same (Apache-2.0 section 4) | 2026-12-06 |
+| ZXing core | 3.5.4 | Apache-2.0 | https://github.com/zxing/zxing | Same (Apache-2.0 section 4) | 2026-12-15 |
 | Kotlin standard library | 2.0.21 | Apache-2.0 | https://kotlinlang.org | Same (Apache-2.0 section 4) | 2026-12-06 |
 | Brought along by those (Gradle's `releaseRuntimeClasspath`): the other AndroidX libraries they use, kotlinx.coroutines 1.7.3, Kotlin stdlib jdk7/jdk8 1.8.20, JetBrains annotations 23.0.0, Guava ListenableFuture 1.0, AutoValue annotations 1.6.3 | as listed | Apache-2.0 | https://developer.android.com/jetpack/androidx · https://github.com/Kotlin/kotlinx.coroutines · https://github.com/JetBrains/java-annotations · https://github.com/google/guava · https://github.com/google/auto | Same (Apache-2.0 section 4) | 2026-12-06 |
 
-Only used to build or test, not in the APK: the Android Gradle plugin 8.7.3, the Kotlin compiler 2.0.21, Gradle 8.11.1 (Apache-2.0), JUnit 4.13.2 (EPL-1.0) and org.json 20240303 (public domain) for the JVM tests.
+Only used to build or test, not in the APK: the Android Gradle plugin 8.7.3, the Kotlin compiler 2.0.21, Gradle 8.11.1 (Apache-2.0), JUnit 4.13.2 (EPL-1.0) and org.json 20260814 (public domain) for the JVM tests.
 
 ## Windows itself
 

@@ -3,6 +3,7 @@ using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Text;
+using KosToolbox.Core.Phone;
 using Microsoft.Win32.SafeHandles;
 
 namespace KosGovernor.Core;
@@ -35,12 +36,12 @@ internal sealed class PhoneTerminalProcess : IPhoneTerminal
 
     /// <param name="onOutput">The output as it comes (UTF-8 text; called on the reading thread).</param>
     /// <param name="onEnded">Once, when the session ends: "exited" (cmd closed) or "closed" (disposed).</param>
-    /// <param name="allowFullAdminUser">Tests only: run even with UAC off (the restricted token itself is what they check).</param>
+    /// <param name="allowFullAdminUser">Tests only: run whatever <see cref="PhoneTerminal.AccountProblem"/> says (the restricted token itself is what they check).</param>
     public PhoneTerminalProcess(Action<string> onOutput, Action<string> onEnded, bool allowFullAdminUser = false)
     {
         (_onOutput, _onEnded) = (onOutput, onEnded);
-        if (!allowFullAdminUser && !UserLaunch.UserIsStandard())
-            throw new InvalidOperationException("UAC is off: the logged-in user is a full administrator, so a terminal can't run without administrator rights.");
+        if (!allowFullAdminUser && PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount()) is { } problem)
+            throw new InvalidOperationException($"The signed-in account can't have a terminal ({problem}): docs/phone-api.md, Terminal.");
         var name = "KOS-terminal-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
         var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!; // the engine runs as the logged-in user (its task's interactive token)
         _input = Pipe(name + "-in", PipeDirection.Out, user);

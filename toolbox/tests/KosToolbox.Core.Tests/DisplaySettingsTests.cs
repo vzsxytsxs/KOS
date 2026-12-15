@@ -29,4 +29,31 @@ public class DisplaySettingsTests
         var bright = DisplaySettings.BuildRamp(new ChannelAdjust(60, 50, 1.0));
         Assert.True(bright[128] > dark[128]);
     }
+
+    [Fact]
+    public void NvScalingIsSavedNotOnlyValidated()
+    {
+        // nvapi.h NV_DISPLAYCONFIG_FLAGS: VALIDATE_ONLY = 1, SAVE_TO_PERSISTENCE = 2.
+        Assert.Equal(2u, Nvapi.SaveToPersistence);
+    }
+
+    [Theory]
+    [InlineData(2, 2, true)]
+    [InlineData(2, 5, false)]
+    [InlineData(5, 5, true)]
+    public void NvScalingIsReadBack(int asked, int driverKeeps, bool ok)
+    {
+        var (write, read) = (DisplaySettings.NvWrite, DisplaySettings.NvRead);
+        var written = new List<int>();
+        try
+        {
+            DisplaySettings.NvWrite = (_, s) => written.Add(s);
+            DisplaySettings.NvRead = _ => driverKeeps;
+            var error = Record.Exception(() => DisplaySettings.SetNvScaling(@"\\.\DISPLAY1", asked));
+            Assert.Equal(new[] { asked }, written);
+            if (ok) Assert.Null(error);
+            else Assert.Equal(KosToolbox.Core.Text.Txt.GpuScalingNotKept, Assert.IsType<InvalidOperationException>(error).Message);
+        }
+        finally { (DisplaySettings.NvWrite, DisplaySettings.NvRead) = (write, read); }
+    }
 }

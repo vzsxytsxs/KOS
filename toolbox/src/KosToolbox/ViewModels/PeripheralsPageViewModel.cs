@@ -64,7 +64,6 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         };
         _battery.Tick += (_, _) => MainViewModel.Fire(Batteries());
         SyncEffectCommand = new RelayCommand(p => { if (p is string k && Enum.TryParse<LightingEffect>(k, out var e)) { _syncEffect = e; Raise(nameof(SyncEffects)); Raise(nameof(SyncHasColor)); } });
-        SyncSwatchCommand = new RelayCommand(p => { if (p is string hex) SyncColorText = hex; });
         SyncApplyCommand = new AsyncCommand(ApplySync);
     }
 
@@ -178,9 +177,10 @@ public sealed class PeripheralsPageViewModel : PageViewModel
         .Select(e => new OptionItem(e.ToString(), Txt.LightingEffectName(e)) { IsSelected = e == _syncEffect }).ToList();
     public bool SyncHasColor => _syncEffect is LightingEffect.Static or LightingEffect.Breathing;
     public string? SyncColorText { get => _syncColor; set => Set(ref _syncColor, value); }
-    public static IReadOnlyList<string> Swatches => PeripheralRowViewModel.Swatches;
+    /// <summary>The color applied to every checked device; Apply to all writes (the picker only edits the box).</summary>
+    public ColorPicker SyncPicker => _syncPicker ??= new(this, nameof(SyncColorText), () => _syncColor, v => SyncColorText = v);
+    ColorPicker? _syncPicker;
     public ICommand SyncEffectCommand { get; }
-    public ICommand SyncSwatchCommand { get; }
     public ICommand SyncApplyCommand { get; }
 
     /// <summary>The checked devices and the color, or null after an error toast.</summary>

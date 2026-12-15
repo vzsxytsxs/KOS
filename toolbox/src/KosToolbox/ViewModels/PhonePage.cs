@@ -28,6 +28,10 @@ public interface IPhoneService
     IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory();
     /// <summary>Why the terminal can't open on this PC (an error code), or null.</summary>
     string? TerminalAccountProblem();
+    /// <summary>UAC is off and the account is a full administrator's: the terminal still opens (the warning next to its switch).</summary>
+    bool TerminalIsAdministrator();
+    /// <summary>What the question before turning the terminal on says: EnableLUA is a DWORD 0 (restarted or not), and the account is an administrator's.</summary>
+    (bool UacOff, bool Administrator) TerminalRisk();
     /// <summary>Power from the phone: its own switch.</summary>
     void SetPower(bool on);
     void SetShot(bool on);
@@ -54,6 +58,8 @@ sealed class RealPhoneService : IPhoneService
     public void AllowTerminal(string id, bool allow) => PhoneControl.AllowTerminal(id, allow);
     public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => PhoneTerminal.History();
     public string? TerminalAccountProblem() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
+    public bool TerminalIsAdministrator() => PhoneTerminal.OpensAsAdministrator(PhoneTerminal.ReadAccount());
+    public (bool UacOff, bool Administrator) TerminalRisk() { var a = PhoneTerminal.ReadAccount(); return (!a.UacOn, PhoneTerminal.AdministratorAccount(a)); }
     public void SetPower(bool on) => PhoneControl.SetPower(on);
     public void SetShot(bool on) => PhoneControl.SetShot(on);
     public void SetClip(bool on) => PhoneControl.SetClip(on);

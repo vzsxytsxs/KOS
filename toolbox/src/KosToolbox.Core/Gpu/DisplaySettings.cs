@@ -110,10 +110,17 @@ public static class DisplaySettings
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return null; }
     }
 
+    /// <summary>NVAPI's write and read of NV_SCALING; tests replace them.</summary>
+    internal static Action<string, int> NvWrite { get; set; } = Nvapi.SetScaling;
+    internal static Func<string, int> NvRead { get; set; } = Nvapi.ReadScaling;
+
+    /// <summary>Writes the NVIDIA scaling and reads it back: the driver can answer success and keep another value.</summary>
     public static void SetNvScaling(string gdiName, int scaling)
     {
-        Nvapi.SetScaling(gdiName, scaling);
-        Log.Info($"Display {gdiName}: NVIDIA scaling = {scaling}");
+        NvWrite(gdiName, scaling);
+        var read = NvRead(gdiName);
+        Log.Info($"Display {gdiName}: NVIDIA scaling = {scaling}, read back {read}");
+        if (read != scaling) throw new InvalidOperationException(Text.Txt.GpuScalingNotKept);
     }
 
     [DllImport("user32.dll")] static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);

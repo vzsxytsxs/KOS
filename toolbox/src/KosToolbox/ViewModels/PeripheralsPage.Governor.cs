@@ -89,7 +89,9 @@ public sealed partial class PeripheralRowViewModel
     public ICommand GamemodeCommand { get; }
     public ICommand GamemodeClearCommand { get; }
     public ICommand GmLightCommand { get; }
-    public ICommand GmSwatchCommand { get; }
+    /// <summary>The light bar's color in gamemode; a form (saved with the profile), so the picker only edits the box.</summary>
+    public ColorPicker GmPicker => _gmPicker ??= new(this, nameof(GmColorText), () => _gmColorText, v => GmColorText = v);
+    ColorPicker? _gmPicker;
     public ICommand GmRtCommand { get; }
     public bool CanGmDpi => Driver is { HasLiveDpi: true } or AttackSharkDriver && CanDpi && Dpi is not null;
     public bool CanGmPolling => CanPolling && HasPolling;

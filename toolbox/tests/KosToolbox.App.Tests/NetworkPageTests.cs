@@ -139,4 +139,53 @@ public sealed class NetworkPageTests
         Assert.Equal(1, told);
         Assert.Null(new NetBindingViewModel(new NetBinding("ms_tcpip", "IPv4", true), null, () => { }).Suggestion);   // no recommendation: nothing to say
     }
+
+    // ---------- Hygiene: the adapter's IP interface and Winsock (AFD) ----------
+
+    [Fact]
+    public void InterfaceAndWinsockRowsGetTheirOwnGroups_WaitOnTheBar_AndGoBackToTheWindowsDefault()
+    {
+        var page = new NetworkPageViewModel();   // no adapter chosen: nothing is read from Windows or written
+        var ip = NetIpInterface.Parse("[{\"AddressFamily\":2,\"Forwarding\":1,\"NlMtu\":1400}]");
+        page.ShowGlobals([new NetGlobal("kos-test", "A global", "tcp", ["enabled", "disabled"], 0, 0, "enabled"), .. ip], []);
+        page.ShowWinsock(NetWinsock.Read(null));
+        var bar = page.PendingBar!;
+        Assert.Single(page.GlobalRows);                                     // the interface rows are not TCP/UDP globals
+        Assert.Equal(NetIpInterface.Rows.Count(r => !r.V6Only), page.InterfaceRows.Count);   // the adapter has only IPv4 here
+        Assert.Equal(NetWinsock.Rows.Length, page.WinsockRows.Count);
+        Assert.Equal(Txt.SettingsCount(page.InterfaceRows.Count), page.InterfaceText);   // KOS recommends nothing here
+
+        var forwarding = page.InterfaceRows.Single(r => r.Key == "ipv4:Forwarding");
+        Assert.True(forwarding.HasDefault);
+        Assert.Null(forwarding.Suggestion);
+        forwarding.UseDefaultCommand.Execute(null);                         // staged, not applied
+        Assert.Equal("Disabled", forwarding.PendingValue);
+        Assert.False(forwarding.UseDefaultCommand.CanExecute(null));        // already at the default
+        Assert.Equal(1, bar.Count);
+
+        var mtu = page.InterfaceRows.Single(r => r.Key == "ipv4:NlMtu");
+        mtu.Text = "100";                                                    // out of range: refused and said
+        Assert.Equal(Txt.NetGlobalRange(576, 9216), mtu.Error);
+        Assert.Equal(2, bar.Count);
+        mtu.Text = "1500";
+        Assert.Null(mtu.Error);
+
+        var window = page.WinsockRows.Single(r => r.Key == "afd:DefaultReceiveWindow");
+        Assert.Equal(Txt.NetWindowsDefault, window.Placeholder);           // empty box = Windows decides
+        Assert.False(window.UseDefaultCommand.CanExecute(null));
+        window.Text = "65536";
+        Assert.True(window.IsModified);
+        Assert.True(window.UseDefaultCommand.CanExecute(null));
+        window.UseDefaultCommand.Execute(null);                            // back to nothing saved: no change left
+        Assert.False(window.IsModified);
+        window.Text = "65536";
+        Assert.Equal(3, bar.Count);
+
+        bar.DiscardCommand.Execute(null);
+        Assert.Equal(0, bar.Count);
+        Assert.Equal("Enabled", forwarding.SelectedOption?.Key);
+        Assert.Equal("", window.Text);
+        Assert.Null(page.GlobalRows[0].Placeholder);                       // a netsh row has no "nothing saved"
+        Assert.False(page.GlobalRows[0].HasDefault);
+    }
 }
