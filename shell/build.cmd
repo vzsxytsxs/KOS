@@ -43,9 +43,24 @@ if not exist "%OUT%\barcore" mkdir "%OUT%\barcore"
 cl /nologo %CXXFLAGS% "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
 cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
 rem KOS Photos and KOS Video (photos\, video\) share media\: saving (a copy beside the original, or a checked replace of it), the notice
-rem inside the window and the theme's colors. KosMediaCore.dll: the saving, for the xUnit tests.
+rem inside the window, the theme's colors and the option to open without administrator rights (Token.cpp). KosMediaCore.dll: the saving
+rem and that option, for the xUnit tests.
 if not exist "%OUT%\mediacore" mkdir "%OUT%\mediacore"
-cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% advapi32.lib || exit /b 1
+rem KOS Photos (photos\): the photo viewer, with a drawing mode and the removal of a photo's metadata. KosPhotosCore.dll: what it does
+rem without a window (the metadata walkers, the drawing, the codecs, the view), for the xUnit tests. No network library is linked.
+if not exist "%OUT%\photoscore" mkdir "%OUT%\photoscore"
+cl /nologo %CXXFLAGS% /LD "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" /Fe"%OUT%\KosPhotosCore.dll" /Fo"%OUT%\photoscore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib windowscodecs.lib shell32.lib advapi32.lib || exit /b 1
+rem KosPhotos.exe: the window (KosPhotos.cpp) over the same sources and media\'s, with KOS's icon. It asks for no elevation (its manifest).
+if not exist "%OUT%\photos" mkdir "%OUT%\photos"
+rc /nologo /fo "%OUT%\photos\KosPhotos.res" "%~dp0photos\KosPhotos.rc" || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0photos\KosPhotos.cpp" "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" "%OUT%\photos\KosPhotos.res" /Fe"%OUT%\KosPhotos.exe" /Fo"%OUT%\photos\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0photos\KosPhotos.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
+rem KOS Photos is a part of KOS Setup of its own (as KOS Toolbox or KOS Firewall are), and that part is this exe alone: the plain build
+rem puts it in photos\publish\win-x64, where the release script, the /publish skill and the image build take each part from.
+if "%~1"=="" (
+  if not exist "%~dp0..\photos\publish\win-x64" mkdir "%~dp0..\photos\publish\win-x64"
+  copy /y "%OUT%\KosPhotos.exe" "%~dp0..\photos\publish\win-x64\" >nul || exit /b 1
+)
 rem KOS Video (video\): the video player. KosVideoCore.dll: its reading of an MP4's boxes, the plan of a cut, the list of what the
 rem metadata cleaner removes and the cut itself (Edit.cpp, through Windows' Media Foundation, loaded only when a cut is made), for the
 rem xUnit tests, with its registration for "Open with" (Register.cpp); EditTestClip.cpp writes the video those tests cut. No network library is linked.
