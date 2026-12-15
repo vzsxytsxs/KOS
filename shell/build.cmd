@@ -19,22 +19,26 @@ if /i "%~1"=="startprobe" (set OUT=%~dp0bin\startprobe& set DEFS=/DKOS_START_PRO
 if /i "%~1"=="startunknown" (set OUT=%~dp0bin\startunknown& set DEFS=/DKOS_START_PROBE /DKOS_START_TEST_UNKNOWN)
 if /i "%~1"=="startnoforward" (set OUT=%~dp0bin\startnoforward& set DEFS=/DKOS_START_PROBE /DKOS_START_TEST_NOFORWARD)
 if not exist "%OUT%" mkdir "%OUT%"
+rem The flags every cl line shares (not named CL or _CL_: cl.exe reads those variables itself). CFGLINK turns Control Flow Guard on
+rem for the compiler and starts the linker options with it, so each line's own linker options follow it.
+set CXXFLAGS=/O2 /MT /EHsc /W4 /std:c++20 /permissive-
+set CFGLINK=/guard:cf /link /guard:cf
 rem C++20 because C++/WinRT needs the coroutine header (the old experimental/coroutine was removed from the newest MSVC); the shared_ptr atomic functions the code uses are only deprecated there, not removed.
-cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" /guard:cf /link /guard:cf /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
+cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING %CXXFLAGS% /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" %CFGLINK% /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
 if not exist "%OUT%\start" mkdir "%OUT%\start"
 if not exist "%OUT%\core" mkdir "%OUT%\core"
-cl /nologo %DEFS% /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStartCore.dll" /Fo"%OUT%\core\\" /guard:cf /link /guard:cf windowsapp.lib user32.lib advapi32.lib || exit /b 1
+cl /nologo %DEFS% %CXXFLAGS% "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" %CFGLINK% /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStartCore.dll" /Fo"%OUT%\core\\" %CFGLINK% windowsapp.lib user32.lib advapi32.lib || exit /b 1
 rem KOS Replay (replay\): the engine's instant replay process (Windows' capture, the GPU's hardware encoder through Media Foundation), and
 rem KosReplayCore.dll, its ring buffers, timeline and command line for the xUnit tests. No network library is linked.
 if not exist "%OUT%\replay" mkdir "%OUT%\replay"
 if not exist "%OUT%\replaycore" mkdir "%OUT%\replaycore"
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0replay\KosReplay.cpp" "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplay.exe" /Fo"%OUT%\replay\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /DELAYLOAD:d3d11.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:mmdevapi.dll windowsapp.lib d3d11.lib dxgi.lib mfplat.lib mfuuid.lib mfreadwrite.lib mmdevapi.lib ole32.lib user32.lib shell32.lib propsys.lib delayimp.lib || exit /b 1
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplayCore.dll" /Fo"%OUT%\replaycore\\" /guard:cf /link /guard:cf || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0replay\KosReplay.cpp" "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplay.exe" /Fo"%OUT%\replay\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /DELAYLOAD:d3d11.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll /DELAYLOAD:mmdevapi.dll windowsapp.lib d3d11.lib dxgi.lib mfplat.lib mfuuid.lib mfreadwrite.lib mmdevapi.lib ole32.lib user32.lib shell32.lib propsys.lib delayimp.lib || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0replay\ReplayCore.cpp" /Fe"%OUT%\KosReplayCore.dll" /Fo"%OUT%\replaycore\\" %CFGLINK% || exit /b 1
 rem KOS Bar (bar\): the taskbar widget, off by default (now playing, readings, batteries), a layered child of the taskbar; the engine starts it
 rem and hands it a read-only section. KosBarCore.dll: its block parsing, placement, settings and the drawing of a device's icon (BarDrawTest.cpp) for the xUnit tests. No network library is linked.
 rem The manifest declares Windows 10: without it Windows never creates a layered child window.
 if not exist "%OUT%\bar" mkdir "%OUT%\bar"
 if not exist "%OUT%\barcore" mkdir "%OUT%\barcore"
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" /guard:cf /link /guard:cf /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
-cl /nologo /O2 /MT /EHsc /W4 /std:c++20 /permissive- /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" /guard:cf /link /guard:cf windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
