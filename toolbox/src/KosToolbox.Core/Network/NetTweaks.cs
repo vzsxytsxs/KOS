@@ -4,13 +4,13 @@ namespace KosToolbox.Core.Network;
 public sealed record NetTweakOption(string Value, string Label);
 
 /// <summary>
-/// A network adapter keyword known to the KOS Network Tweaker (standard NDIS "*..." or vendor-specific), with the
+/// A network adapter keyword KOS knows (standard NDIS "*..." or vendor-specific), with the
 /// page section and the recommended values (per vendor, by PCI VEN; "*" = any).
 /// </summary>
 public sealed record NetKnownKeyword(string Keyword, string? Name, string Section, IReadOnlyList<NetTweakOption> Options, long? Min, long? Max,
     IReadOnlyDictionary<string, string> Recommended);
 
-/// <summary>Recommended values from the KOS Network Tweaker (Setup\4-Tweaking\Network\Advanced\5-Network_Tweaker.ps1).</summary>
+/// <summary>The keywords KOS knows and its recommended values (from the KOS network scripts, see NetTweaks.Data.cs).</summary>
 public static partial class NetTweaks
 {
     public const string SectionAdvanced = "advanced", SectionInterrupt = "interrupt", SectionRss = "rss";

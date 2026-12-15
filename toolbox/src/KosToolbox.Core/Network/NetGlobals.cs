@@ -15,6 +15,8 @@ public sealed record NetGlobal(string Key, string Label, string Protocol, IReadO
     public bool IsNumber => Options.Count == 0;
     /// <summary>A short line shown under the row (when to use it), or null.</summary>
     public string? Note { get; init; }
+    /// <summary>The Windows default to go back to ("" = no saved value), or null when the row has none to offer.</summary>
+    public string? Default { get; init; }
 }
 
 /// <summary>A protocol/service bound to the adapter (the connection's "Properties" list in Windows).</summary>
@@ -94,7 +96,8 @@ public static class NetGlobals
         // In the CIM class the offloads are numbers (0 = Disabled, 1 = Enabled).
         var bindingsScript = instanceId is null ? "" :
             $"$a = Get-CimInstance -Namespace $ns -ClassName MSFT_NetAdapter | Where-Object PnPDeviceID -eq {PsQuote(instanceId)} | Select-Object -First 1; " +
-            "if ($a) { 'BINDINGS=' + (Get-CimInstance -Namespace $ns -ClassName MSFT_NetAdapterBindingSettingData | Where-Object Name -eq $a.Name | Select-Object ComponentID,DisplayName,Enabled | ConvertTo-Json -Compress) }; ";
+            "if ($a) { 'BINDINGS=' + (Get-CimInstance -Namespace $ns -ClassName MSFT_NetAdapterBindingSettingData | Where-Object Name -eq $a.Name | Select-Object ComponentID,DisplayName,Enabled | ConvertTo-Json -Compress) }; " +
+            NetIpInterface.ReadScript;
         // The Internet row of MSFT_NetTCPSetting is the template netsh's global and supplemental output shows (see NetGlobalsParser.FromTcpSetting).
         // CimInstanceProperties gives the number itself even in a session where the NetTCPIP module has turned the enums into names.
         const string tcpScript = "$t = Get-CimInstance -Namespace $ns -ClassName MSFT_NetTCPSetting | Where-Object SettingName -eq 'Internet' | Select-Object -First 1; " +
@@ -115,9 +118,11 @@ public static class NetGlobals
 
         var cim = new Dictionary<string, string>();
         var bindings = new List<NetBinding>();
+        var interfaceRows = new List<NetGlobal>();
         foreach (var line in results[3].Output.Split('\n').Select(l => l.Trim()))
         {
             if (line.StartsWith("BINDINGS=", StringComparison.Ordinal)) bindings = ParseBindings(line["BINDINGS=".Length..]);
+            else if (line.StartsWith("IPIF=", StringComparison.Ordinal)) interfaceRows = NetIpInterface.Parse(line["IPIF=".Length..]);
             else if (line.StartsWith("TCP=", StringComparison.Ordinal))
                 foreach (var (key, value) in NetGlobalsParser.FromTcpSetting(line["TCP=".Length..])) cim[key] = value;
             else if (line.Split('=', 2) is [var name, var value] && CimOffloadProperties.FirstOrDefault(o => o.Value == name.Trim()).Key is { } key
@@ -126,7 +131,8 @@ public static class NetGlobals
         }
         var current = NetGlobalsParser.Interpret(results[0].Output, results[1].Output, results[2].Output, cim, ipv4: results[4].Output, ipv6: results[5].Output);
         var globals = Known.Select(k => new NetGlobal(k.Key, k.Label, k.Protocol, k.Options, k.Min, k.Max, current.GetValueOrDefault(k.Key)) { Note = k.Note }).ToList();
-        return (globals, bindings);
+        // The adapter's own IPv4/IPv6 rows come last (protocol "ipv4"/"ipv6"); without an adapter there are none.
+        return (globals.Concat(interfaceRows).ToList(), bindings);
     }
 
     static List<NetBinding> ParseBindings(string json)
@@ -146,6 +152,8 @@ public static class NetGlobals
     /// <summary>Null if the value is accepted for the parameter; otherwise the reason.</summary>
     public static string? Problem(string key, string value)
     {
+        if (NetWinsock.IsKey(key)) return NetWinsock.Problem(key, value);
+        if (NetIpInterface.IsKey(key)) return NetIpInterface.Problem(key, value);
         if (Known.FirstOrDefault(k => k.Key == key) is not { Key: not null } k) return Txt.NetGlobalUnknown(key);
         if (k.Options.Length > 0) return k.Options.Contains(value) ? null : Txt.NetGlobalNotOption;
         return int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) && n >= k.Min && n <= k.Max ? null : Txt.NetGlobalRange(k.Min, k.Max);
@@ -154,6 +162,7 @@ public static class NetGlobals
     /// <summary>netsh int tcp|udp set global key=value (only parameters and values from the list).</summary>
     public static void Set(string key, string value)
     {
+        if (NetWinsock.IsKey(key)) { NetWinsock.Set(key, value); return; }
         if (Problem(key, value) is { } problem) throw new ArgumentException(problem);
         if (!Elevation.IsAdmin) throw new InvalidOperationException(Txt.NetGlobalNeedsAdmin);
         var k = Known.First(x => x.Key == key);
