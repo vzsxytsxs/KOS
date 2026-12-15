@@ -72,11 +72,22 @@ public static partial class Chocolatey
             Log.Info($"choco {args}: exit code {r.ExitCode}\n{r.Output.Trim()}");
             return r.ExitCode;
         }
-        using var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = true, Verb = "runas" })
-                      ?? throw new InvalidOperationException(Txt.ChocoNotStarted);
+        using var p = Process.Start(ElevatedStart(exe, args)) ?? throw new InvalidOperationException(Txt.ChocoNotStarted);
         await p.WaitForExitAsync(ct).ConfigureAwait(false);
         Log.Info($"choco {args}: exit code {p.ExitCode}");
         return p.ExitCode;
+    }
+
+    /// <summary>
+    /// choco through RunAs, in its own console. RunAs gives it a fresh environment from the user's registry, and choco runs PowerShell
+    /// inside itself: cmd pins PSModulePath first (ProcessRunner.SystemModulePath), then starts choco, whose exit code it returns.
+    /// </summary>
+    internal static ProcessStartInfo ElevatedStart(string exe, string args)
+    {
+        // cmd reads % ! & | < > ^ even inside quotes: such a path is never put on its command line (the package id is checked already).
+        if (exe.IndexOfAny(new[] { '"', '%', '!', '&', '|', '<', '>', '^' }) >= 0) throw new InvalidOperationException($"Unexpected path: {exe}");
+        return new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
+            $"/d /s /c \"set \"PSModulePath={ProcessRunner.SystemModulePath}\" && \"{exe}\" {args}\"") { UseShellExecute = true, Verb = "runas" };
     }
 
     /// <summary>The packages Chocolatey installed that have a newer version ("choco outdated", read only; no administrator needed).</summary>

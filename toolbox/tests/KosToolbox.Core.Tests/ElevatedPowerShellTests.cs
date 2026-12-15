@@ -17,7 +17,8 @@ public class ElevatedPowerShellTests
     static string Repo() => Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
     static string PowerShell => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     const string CmdPin = @"set ""PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules""";
-    const string PowerRunPin = @"-NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules';";
+    // PowerRun's child: System32's powershell by its full path (no search through PowerRun's or the current folder) and its own pin.
+    const string PowerRunPin = @"""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules';";
     const string Ps1Pin = @"$env:PSModulePath = ""$PSHOME\Modules""";
     // powershell as a command (not "...\PowerShell\ScriptBlockLogging" or "Microsoft-Hyper-V-Management-PowerShell").
     static readonly Regex Command = new(@"(?i)(?<=^|[\s('""&|\\])powershell(\.exe)?""?(?=\s|$)");
@@ -84,6 +85,31 @@ public class ElevatedPowerShellTests
         var path = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
         Assert.Contains(@"\Documents\WindowsPowerShell\Modules", path, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void TheAppsOwnEnvironmentIsPinnedOnceCoreLoads()
+    {
+        // What an app starts through ShellExecute or Process.Start (no ProcessRunner) inherits this. This class is the only one in the
+        // test process that changes PSModulePath, and its tests run one at a time, each putting the value back.
+        Assert.Equal(ProcessRunner.SystemModulePath, Environment.GetEnvironmentVariable("PSModulePath"));
+    }
+
+    [Fact]
+    public void ChocolateyThroughRunAsPinsItBeforeStartingChoco()
+    {
+        var psi = Setup.Chocolatey.ElevatedStart(PowerShell, "-NoProfile -NonInteractive -Command $env:PSModulePath;exit 7");
+        Assert.Equal("runas", psi.Verb);
+        // The same command line, run here without RunAs and from a parent with a planted path: the pin holds and choco's code comes back.
+        using var planted = new PlantedModule();
+        var run = new ProcessStartInfo(psi.FileName, psi.Arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        using var p = Process.Start(run)!;
+        var output = p.StandardOutput.ReadToEnd().Trim();
+        p.WaitForExit();
+        Assert.Equal(7, p.ExitCode);
+        Assert.DoesNotContain(planted.Folder, output, StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(ProcessRunner.SystemModulePath, output, StringComparison.OrdinalIgnoreCase);
+        Assert.Throws<InvalidOperationException>(() => Setup.Chocolatey.ElevatedStart(@"C:\a&b\choco.exe", "upgrade x -y"));
     }
 
     [Fact]
@@ -165,7 +191,7 @@ public class ElevatedPowerShellTests
         foreach (var s in scripts)
         {
             var text = File.ReadAllText(s);
-            if (Regex.IsMatch(text, @"(?i)-Verb\s+RunAs") || Regex.IsMatch(text, @"(?i)schtasks(\.exe)?\s+/Create")) mustPin.Add(s);
+            if (Regex.IsMatch(text, @"(?i)-Verb[\s:]+['""]?RunAs") || Regex.IsMatch(text, @"(?i)schtasks(\.exe)?\s+/Create")) mustPin.Add(s);
         }
         var reg = File.ReadAllText(Path.Combine(thekos, @"bin\2\TheKOS_reg.reg"));
         foreach (Match m in Regex.Matches(reg, @"(?im)^.*powershell\.exe.*-File\s+\\""C:\\\\ProgramData\\\\TheKOS\\\\([^""]+?\.ps1)\\"".*$"))

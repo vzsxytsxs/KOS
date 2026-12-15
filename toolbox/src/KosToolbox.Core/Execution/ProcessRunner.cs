@@ -35,6 +35,16 @@ public static class ProcessRunner
     public static string SystemModulePath => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
 
     /// <summary>
+    /// The same pin in this process's own environment, as soon as KosToolbox.Core loads (Toolbox, Firewall, Governor, Engine, Builder): what an
+    /// app starts without ProcessRunner (an installer, an uninstaller or a tool through ShellExecute) inherits it, and so does any PowerShell
+    /// those start. A RunAs start doesn't inherit anything: each one pins it itself.
+    /// </summary>
+#pragma warning disable CA2255 // it must hold before any code of the apps starts a process
+    [System.Runtime.CompilerServices.ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void PinOwnEnvironment() => Environment.SetEnvironmentVariable("PSModulePath", SystemModulePath);
+
+    /// <summary>
     /// Runs a process without a window, captures the output and closes standard input
     /// (with optional <paramref name="stdin"/>) so script menus and "pause" do not hang. <paramref name="onLine"/> gets each line
     /// as it comes (a line a tool rewrites in place with \r counts as a line), from the reading threads. The output (standard output and
@@ -59,9 +69,9 @@ public static class ProcessRunner
         };
         // cmd does not look for commands in the current folder: a "reg.bat" left next to a script is not run in place of reg.exe.
         psi.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
-        // A powershell.exe child (or one a script starts) loads modules only from Windows' folders, never from the user's.
-        psi.Environment["PSModulePath"] = SystemModulePath;
         if (environment is not null) foreach (var (k, v) in environment) psi.Environment[k] = v;
+        // A powershell.exe child (or one a script starts) loads modules only from Windows' folders, never from the user's. Last: no caller overrides it.
+        psi.Environment["PSModulePath"] = SystemModulePath;
         using var p = new Process { StartInfo = psi };
         var output = new StringBuilder();
         void Received(string? line)

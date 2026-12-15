@@ -2725,9 +2725,9 @@ tweak start-menu
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 C443E51FAF2D14D6FFACD5C172EC462DD45B4D9467EDEED415569E1981F11722 | args "3" | stdin null | admin True | timeout 00:05:00 }
-    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 C443E51FAF2D14D6FFACD5C172EC462DD45B4D9467EDEED415569E1981F11722 | args "2" | stdin null | admin True | timeout 00:05:00 }
-    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 C443E51FAF2D14D6FFACD5C172EC462DD45B4D9467EDEED415569E1981F11722 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "3" | stdin null | admin True | timeout 00:05:00 }
+    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "2" | stdin null | admin True | timeout 00:05:00 }
+    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell. Visuals Start menu"
   SecurityDetail = null

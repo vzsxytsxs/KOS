@@ -34,7 +34,7 @@ if "%input%"=="1" (
 :e
 if "%~1"=="" cls
 cd /d %SystemRoot%
-PowerRun.exe /SW:0 powershell.exe -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.old" -NewName "StartMenuExperienceHost.exe"
+PowerRun.exe /SW:0 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.old" -NewName "StartMenuExperienceHost.exe"
 :: PowerRun returns before the rename is done: Open-Shell is only turned off once the Windows Start menu is back.
 for /l %%i in (1,1,20) do (
     if exist "%SMEH%\StartMenuExperienceHost.exe" goto e_openshell
@@ -76,7 +76,7 @@ if not exist "%SystemRoot%\PowerRun.exe" (
     exit /b 1
 )
 PowerRun.exe /SW:0 taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
-PowerRun.exe /SW:0 powershell.exe -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
+PowerRun.exe /SW:0 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
 :: PowerRun returns before the rename is done: wait for it before reporting.
 for /l %%i in (1,1,20) do (
     if exist "%SMEH%\StartMenuExperienceHost.old" if not exist "%SMEH%\StartMenuExperienceHost.exe" goto d_done

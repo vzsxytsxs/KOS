@@ -83,7 +83,7 @@ var
 
 #include "release-checks.iss"
 
-function SetEnvironmentVariable(Name, Value: String): Boolean; external 'SetEnvironmentVariableW@kernel32.dll stdcall';
+function SetEnvironmentVariable(Name, Value: String): BOOL; external 'SetEnvironmentVariableW@kernel32.dll stdcall';
 
 { Every powershell.exe this setup starts (it runs as administrator) inherits this: Windows PowerShell's own module folder alone, to which
   it adds only Program Files' (administrators-only). Any other value makes it put the user's Documents\WindowsPowerShell\Modules or an
@@ -753,7 +753,7 @@ begin
   // The app belongs to TrustedInstaller: renamed back through PowerRun (the Windows folder's, administrators-only), as the Start menu
   // script does; PowerRun returns before the rename is done. PowerRun's child gets SYSTEM's environment, not this one, and SYSTEM's own module
   // folder is relative there (the current folder's WindowsPowerShell\Modules): the command pins PSModulePath itself.
-  PowerRun :=ExpandConstant('{win}\PowerRun.exe');
+  PowerRun := ExpandConstant('{win}\PowerRun.exe');
   if FileExists(PowerRun) then
     Exec(PowerRun, '/SW:0 "' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" -NoProfile $env:PSModulePath=''' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\Modules') + '''; Rename-Item -Path "' + Smeh + '.old" -NewName "StartMenuExperienceHost.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   for I := 1 to 20 do begin
