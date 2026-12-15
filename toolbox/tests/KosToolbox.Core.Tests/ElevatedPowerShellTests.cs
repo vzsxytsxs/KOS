@@ -87,9 +87,10 @@ public class ElevatedPowerShellTests
     [Fact]
     public void TheMachineDefaultIsNotAPin()
     {
-        // Why the pin is System32's folder alone: the machine's own value (Program Files;System32) makes 5.1 put the user's folder first.
+        // Why the pin is System32's folder alone: the machine's own value (Program Files;System32 on Windows, more folders on a CI runner)
+        // makes 5.1 put the user's folder first.
         var psi = new ProcessStartInfo(PowerShell, "-NoProfile -NonInteractive -Command \"$env:PSModulePath\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-        psi.Environment["PSModulePath"] = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"WindowsPowerShell\Modules") + ";" + ProcessRunner.SystemModulePath;
+        psi.Environment["PSModulePath"] = Environment.GetEnvironmentVariable("PSModulePath", EnvironmentVariableTarget.Machine);
         using var p = Process.Start(psi)!;
         var path = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
