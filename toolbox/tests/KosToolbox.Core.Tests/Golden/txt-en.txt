@@ -238,7 +238,7 @@ AntiCheatHvciOff = "Memory integrity (HVCI) isn't running."
 AntiCheatInstalledList(IEnumerable<String>) = "Installed anti-cheat: [p0a], [p0b]."
 AntiCheatInstalledList(IEnumerable<String>)[names=null] = !ArgumentNullException
 AntiCheatIsolationUnknown = "The state of VBS and memory integrity couldn't be read (Windows tells only an administrator when VBS is off). Run the Toolbox as administrator to check it."
-AntiCheatKosBar = "KOS Bar (the taskbar widget) is on: KosBar.exe has windows of its own on the taskbar. Information only: nothing of KOS is loaded into Explorer or a game for it, and it stays on in anticheat mode."
+AntiCheatKosBar = "KOS Bar (the taskbar widget) is on: KosBar.exe has windows of its own on the taskbar and, from its own process, reads where the taskbar's buttons are (on a Windows 10-style taskbar it also resizes their window). Information only: nothing of KOS is loaded into Explorer or a game for it, and it stays on in anticheat mode."
 AntiCheatKosStart = "KOS Start (injected into Explorer) is the Start menu: KosShell.dll is in Explorer for the Start button and KosStart.exe watches the Windows key. Information only: it stays on in anticheat mode, and it is never in a game."
 AntiCheatMemory = "KOS Governor's gamemode memory clean is on: it empties the working set of other open programs once after gamemode turns on. Anti-cheats are left alone by it, but trimming other programs' memory around a running anti-cheat is a general caution."
 AntiCheatMemoryFix = "Turn the compatibility switch on, or turn Clean memory off in KOS Governor."

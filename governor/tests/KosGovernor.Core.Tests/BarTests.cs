@@ -655,6 +655,19 @@ public sealed class BarTests
         Assert.Equal((BarHost.PartGpu, BarHost.PartTemperatures), (Gpu, Temps)); // what the engine reads the GPU and the temperatures for
     }
 
+    /// <summary>The option the toolbox shows for a value never written is what KosBar does then (every monitor: on; the background: off).</summary>
+    [Theory]
+    [InlineData("kos-bar-all-monitors", 1)]
+    [InlineData("kos-bar-backdrop", 3)]
+    public void TheToolboxShowsANeverWrittenValueAsKosBarReadsIt(string entry, int index)
+    {
+        var output = new int[4];
+        KosBarSettings(-1, -1, -1, -1, output);
+        var targets = KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == entry).Specs.Single().Targets;
+        Assert.Equal(output[index] == 1 ? "on" : "off", targets.Single(t => t.Value.AbsentAlsoMatches).Key);
+        Assert.Equal(("1", "0"), (targets["on"].Value, targets["off"].Value)); // and the values KosBar takes for on and off
+    }
+
     [Fact]
     public void TheToolboxTheEngineAndKosBarReadEveryValueOfPartsAlike()
     {
