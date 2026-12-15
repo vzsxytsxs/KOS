@@ -142,6 +142,11 @@ public sealed class GpuSettingsViewModel : ObservableObject
         }
     }
 
+    bool _policyOff;
+    /// <summary>The Display Policy Service is disabled: Windows never saves the scaling, so full screen goes back to aspect ratio.</summary>
+    public bool DisplayPolicyOff => _policyOff;
+    public System.Windows.Input.ICommand FixDisplayPolicyCommand { get; }
+
     /// <summary>With NVIDIA the mode also applies when the display scales; through Windows only the GPU's scaling has modes.</summary>
     public bool ScaleModeEnabled => _nvScaling || _scaleOn == ScaleOnGpu;
 
@@ -270,6 +275,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
         NewProfileCommand = new RelayCommand(NewProfile, () => _target is not null && !_busy);
         SaveProfileCommand = new RelayCommand(SaveProfile, () => _target is not null && !_busy);
         DeleteProfileCommand = new RelayCommand(DeleteProfile, () => _selectedProfile is not null);
+        FixDisplayPolicyCommand = new AsyncCommand(FixDisplayPolicyAsync, () => _target is not null && !_busy);
     }
 
     /// <summary>Choosing a profile applies immediately (like everything in this tab).</summary>
@@ -391,6 +397,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
             _depths = r.Depths;
             _nvScaling = r.NvScaling is not null;
             _override = r.Override;
+            _policyOff = r.PolicyOff;
             if (r.NvScaling is { } nv)
             {
                 var (gpu, mode) = DisplaySettings.FromNvScaling(nv);
@@ -414,7 +421,7 @@ public sealed class GpuSettingsViewModel : ObservableObject
     }
 
     sealed record Reading(NvColor? Color, IReadOnlyList<Choice> Depths, uint Scaling, int? NvScaling, bool? Override, (bool, bool) Hdr, bool Counters,
-        (int Current, int Min, int Max, int Default)? Dvc, int? Hue, string? Problem);
+        (int Current, int Min, int Max, int Default)? Dvc, int? Hue, string? Problem, bool PolicyOff);
 
     static Reading Read(DisplayTarget t)
     {
@@ -433,7 +440,9 @@ public sealed class GpuSettingsViewModel : ObservableObject
         try { hue = DisplaySettings.ReadHue(t.GdiName).Current; } catch { /* no hue on this monitor */ }
         bool counters = false;
         try { counters = DisplaySettings.CountersForAllUsers(); } catch { /* no NVIDIA driver */ }
-        return new Reading(color, depths, scaling, DisplaySettings.ReadNvScaling(t.GdiName), DisplaySettings.ReadScalingOverride(t.Product), DisplaySettings.ReadHdr(t), counters, dvc, hue, problem);
+        bool policyOff = false;
+        try { policyOff = Core.Display.Monitors.DisplayPolicyDisabled(); } catch { /* unreadable: no warning */ }
+        return new Reading(color, depths, scaling, DisplaySettings.ReadNvScaling(t.GdiName), DisplaySettings.ReadScalingOverride(t.Product), DisplaySettings.ReadHdr(t), counters, dvc, hue, problem, policyOff);
     }
 
     // ---------- writing ----------
@@ -456,6 +465,27 @@ public sealed class GpuSettingsViewModel : ObservableObject
     {
         if (nv) DisplaySettings.SetNvScaling(t.GdiName, DisplaySettings.ToNvScaling(on == ScaleOnGpu, (uint)mode));
         else DisplaySettings.SetScaling(t, on == ScaleOnDisplay || mode == (int)DisplaySettings.ScalingInteger ? DisplaySettings.ScalingIdentity : (uint)mode);
+    }
+
+    /// <summary>Service back on, then the chosen scaling written again and read back: a restart is asked for only when it still doesn't stay.</summary>
+    async Task FixDisplayPolicyAsync()
+    {
+        if (_target is not { } t) return;
+        var (nv, on, mode) = (_nvScaling, _scaleOn, _scaleMode);
+        await RunSlowAsync(() =>
+        {
+            Core.Display.Monitors.EnableDisplayPolicyAsync().GetAwaiter().GetResult();
+            try { SetScaling(t, nv, on, mode); } catch (InvalidOperationException) { /* read back below */ }
+            if (!ReadsAs(t, nv, on, mode)) throw new InvalidOperationException(Txt.DisplayPolicyRestart);
+        }, Txt.DisplayPolicyOn);
+    }
+
+    /// <summary>Whether the monitor's scaling now reads as chosen.</summary>
+    static bool ReadsAs(DisplayTarget t, bool nv, int on, int mode)
+    {
+        if (nv) return DisplaySettings.ReadNvScaling(t.GdiName) == DisplaySettings.ToNvScaling(on == ScaleOnGpu, (uint)mode);
+        var s = DisplaySettings.ReadScaling(t);
+        return on == ScaleOnDisplay || mode == (int)DisplaySettings.ScalingInteger ? s is DisplaySettings.ScalingIdentity or DisplaySettings.ScalingPreferred : s == (uint)mode;
     }
 
     async Task ApplyHdrAsync()

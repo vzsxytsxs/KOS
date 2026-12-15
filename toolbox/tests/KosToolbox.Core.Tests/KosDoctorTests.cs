@@ -46,6 +46,15 @@ public sealed class KosDoctorTests
     }
 
     [Fact]
+    public void TurningUacOffOnAnOldBasicInstallAsksFirst()
+    {
+        // A PC installed as Basic before 2026-12-13 has UAC on; the Basic default is now off, so the check lists UAC as changed outside the toolbox.
+        var uac = KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == "uac");
+        var plan = KosDoctor.Plan(Report(Item("tweak:uac", KosSection.Outside)), id => id == "uac" ? uac : null, t => t.DefaultFor(KosToolbox.Core.SystemInfo.KosProfile.Basic));
+        Assert.True(Assert.Single(plan.Repair).AsksFirst);
+    }
+
+    [Fact]
     public void TheSafeOptionOfAHighRiskEntryDoesntAsk_AndNothingOutsideIsAnEmptyPlan()
     {
         var risky = Entry("risky", high: true);

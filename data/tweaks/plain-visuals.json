@@ -157,6 +157,168 @@
   },
   {
     "type": "tweak",
+    "id": "kos-bar",
+    "kind": "toggle",
+    "name": "Taskbar widget (KOS Bar)",
+    "description": "Small readings on the taskbar, Windows 10 or Windows 11 style: what is playing, CPU, memory, GPU, temperatures and your devices' batteries; the switches below choose which. Each part stays where you drag it on the taskbar. While this is on, KOS Engine keeps KosBar.exe (beside the engine) running and closes it when it is turned off, within a couple of seconds. It is a window of its own on the taskbar: nothing is loaded into Explorer or a game. It needs KOS Engine running.",
+    "pt": {
+      "name": "Widget da barra de tarefas (KOS Bar)",
+      "description": "Leituras pequenas na barra de tarefas, no estilo do Windows 10 ou do Windows 11: o que está tocando, CPU, memória, GPU, temperaturas e as baterias dos seus dispositivos; as chaves abaixo escolhem quais. Cada parte fica onde você a arrasta na barra de tarefas. Enquanto isto está ligado, o KOS Engine mantém o KosBar.exe (ao lado do engine) rodando e o fecha ao desligar, em poucos segundos. É uma janela própria na barra de tarefas: nada é carregado no Explorer nem em um jogo. Precisa do KOS Engine rodando."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "Enabled", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "source": "KOS Engine (BarHost) and shell\\bar (KosBar.exe)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-now-playing",
+    "kind": "toggle",
+    "name": "KOS Bar: now playing",
+    "description": "What is playing, from Windows' media controls: title, cover, back, play/pause and next. A click on the title or the cover brings the player's window forward. A program that doesn't show in Windows' media controls doesn't show here either.",
+    "pt": {
+      "name": "KOS Bar: tocando agora",
+      "description": "O que está tocando, pelos controles de mídia do Windows: título, capa, voltar, tocar/pausar e avançar. Um clique no título ou na capa traz a janela do player para a frente. Um programa que não aparece nos controles de mídia do Windows também não aparece aqui."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "custom", "class": "BarPartSetting", "args": ["1"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "source": "shell\\bar (BarCore.h, Parts)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-cpu",
+    "kind": "toggle",
+    "name": "KOS Bar: CPU load",
+    "description": "The CPU's load, in percent.",
+    "pt": {
+      "name": "KOS Bar: uso da CPU",
+      "description": "O uso da CPU, em porcentagem."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "custom", "class": "BarPartSetting", "args": ["2"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "source": "shell\\bar (BarCore.h, Parts)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-memory",
+    "kind": "toggle",
+    "name": "KOS Bar: memory",
+    "description": "The memory in use, in percent.",
+    "pt": {
+      "name": "KOS Bar: memória",
+      "description": "A memória em uso, em porcentagem."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "custom", "class": "BarPartSetting", "args": ["4"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "source": "shell\\bar (BarCore.h, Parts)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-gpu",
+    "kind": "toggle",
+    "name": "KOS Bar: GPU load",
+    "description": "The GPU's load, in percent. KOS Engine reads it only while this part is shown.",
+    "pt": {
+      "name": "KOS Bar: uso da GPU",
+      "description": "O uso da GPU, em porcentagem. O KOS Engine só o lê enquanto esta parte é mostrada."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "custom", "class": "BarPartSetting", "args": ["8"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "source": "shell\\bar (BarCore.h, Parts)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-temperatures",
+    "kind": "toggle",
+    "name": "KOS Bar: temperatures",
+    "description": "The CPU's and the GPU's temperature. KOS Engine reads them only while this part is shown.",
+    "pt": {
+      "name": "KOS Bar: temperaturas",
+      "description": "A temperatura da CPU e a da GPU. O KOS Engine só as lê enquanto esta parte é mostrada."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "custom", "class": "BarPartSetting", "args": ["16"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "source": "shell\\bar (BarCore.h, Parts)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-batteries",
+    "kind": "toggle",
+    "name": "KOS Bar: device batteries",
+    "description": "The battery of each device KOS Engine already shows a tray icon for, with its level in percent.",
+    "pt": {
+      "name": "KOS Bar: baterias dos dispositivos",
+      "description": "A bateria de cada dispositivo para o qual o KOS Engine já mostra um ícone na bandeja, com o nível em porcentagem."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "custom", "class": "BarPartSetting", "args": ["32"], "targets": {"on": "1", "off": "0"}}
+    ],
+    "source": "shell\\bar (BarCore.h, Parts)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-all-monitors",
+    "kind": "toggle",
+    "name": "KOS Bar: on every monitor's taskbar",
+    "description": "On: the widget is on the taskbar of every monitor. Off: only on the main taskbar.",
+    "pt": {
+      "name": "KOS Bar: na barra de tarefas de todos os monitores",
+      "description": "Ligado: o widget fica na barra de tarefas de todos os monitores. Desligado: só na barra de tarefas principal."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "AllMonitors", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}}
+    ],
+    "source": "shell\\bar (BarCore.cpp, ReadSettings)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-bar-backdrop",
+    "kind": "toggle",
+    "name": "KOS Bar: background behind each part",
+    "description": "A rounded background behind each part (dark, or light with Windows' light theme), so it stays readable over a transparent taskbar or a busy wallpaper.",
+    "pt": {
+      "name": "KOS Bar: fundo atrás de cada parte",
+      "description": "Um fundo arredondado atrás de cada parte (escuro, ou claro com o tema claro do Windows), para ela continuar legível sobre uma barra de tarefas transparente ou um papel de parede carregado."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "Backdrop", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "source": "shell\\bar (BarCore.cpp, ReadSettings)"
+  },
+  {
+    "type": "tweak",
     "id": "dark-regedit",
     "kind": "toggle",
     "name": "Dark Registry Editor (KOS Shell)",

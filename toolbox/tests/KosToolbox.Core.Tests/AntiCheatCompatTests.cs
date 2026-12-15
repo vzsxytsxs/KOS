@@ -399,6 +399,24 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.Contains("injected into Explorer", finding.Text);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(2, false)]
+    [InlineData(null, false)]
+    public void KosBar_IsListedAsInformationOnly_WhileItsSwitchIsOn(int? data, bool reported)
+    {
+        var f = Clean("vgc");
+        if (data is { } d) f.User[@"Software\TheKOS\Bar|Enabled"] = d;
+        var finding = Find(AntiCheatCompat.Check(f), "kos-bar");
+        Assert.Equal(reported, finding is not null);
+        if (finding is null) return;
+        Assert.Equal(AntiCheatSeverity.Info, finding.Severity); // phase 19 item 12: the widget may stay on in anticheat mode, listed only
+        Assert.Null(finding.Fix);
+        Assert.Empty(finding.AppliesTo);
+        Assert.Contains("KosBar.exe", finding.Text);
+    }
+
     [Fact]
     public void KosFirewallOnIsMayBlockWithAnAntiCheat()
     {

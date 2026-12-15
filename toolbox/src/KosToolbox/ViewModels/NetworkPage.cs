@@ -182,6 +182,11 @@ public sealed class NetGlobalViewModel : ObservableObject
     public string? Error { get => _error; private set { Set(ref _error, value); Raise(nameof(HasError)); } }
     public bool HasError => _error is not null;
     public ICommand UseRecommendedCommand => new RelayCommand(() => SetValue(Recommended!), () => Recommended is not null && !IsRecommended);
+    /// <summary>The Windows default to go back to ("" = no saved value), when the row has one.</summary>
+    public bool HasDefault => Global.Default is not null;
+    public ICommand UseDefaultCommand => new RelayCommand(() => SetValue(Global.Default!), () => HasDefault && (_pending ?? Global.Value) != Global.Default);
+    /// <summary>What an empty box means: the Windows default, on rows where nothing saved is the default.</summary>
+    public string? Placeholder => Global.Default == "" ? Txt.NetWindowsDefault : null;
 
     public OptionItem? SelectedOption
     {
@@ -258,11 +263,6 @@ public sealed class NetBindingViewModel(NetBinding binding, bool? recommended, A
     public void Discard() { _pending = null; Raise(nameof(IsEnabled)); Raise(nameof(IsModified)); Raise(nameof(Suggestion)); changed(); }
 }
 
-/// <summary>
-/// Network: one tab per adapter (NIC 1, NIC 2…), with the driver's advanced properties (including keywords it
-/// does not list), interrupt moderation, RSS, global TCP/UDP parameters and bindings. Next to each value, the
-/// value recommended by the KOS Network Tweaker. Nothing is written before Apply; the adapter restarts for changes to take effect.
-/// </summary>
 /// <summary>An adapter's card at the top of the page: its name and whether it is connected.</summary>
 public sealed class NetAdapterTab(string key, string name, string status) : ObservableObject
 {
@@ -275,13 +275,22 @@ public sealed class NetAdapterTab(string key, string name, string status) : Obse
     public bool IsSelected { get => _isSelected; set => Set(ref _isSelected, value); }
 }
 
+/// <summary>
+/// Network: one tab per adapter (NIC 1, NIC 2…), with the driver's advanced properties (including keywords it
+/// does not list), interrupt moderation, RSS, global TCP/UDP parameters, the adapter's IPv4/IPv6 interface, Winsock (AFD)
+/// and bindings. Next to each value, the value KOS recommends, if any. Nothing is written before Apply; only adapter
+/// properties restart the adapter.
+/// </summary>
 public sealed class NetworkPageViewModel : PageViewModel
 {
     List<NetAdapter> _adapters = new();
     NetAdapter? _adapter;
     NetAdapterInfo? _info;
     List<NetPropertyViewModel> _all = new();
-    List<NetGlobalViewModel> _globals = new();
+    List<NetGlobalViewModel> _globals = new(), _interface = new(), _winsock = new();
+    bool _interfaceOpen = true, _winsockOpen = true;
+    /// <summary>Every row that the page writes through NetGlobals / NetIpInterface (TCP/UDP, interface, Winsock).</summary>
+    IEnumerable<NetGlobalViewModel> GlobalLike => _globals.Concat(_interface).Concat(_winsock);
     List<NetBindingViewModel> _bindings = new();
     IReadOnlyList<NetAdapterTab> _tabs = Array.Empty<NetAdapterTab>();
     readonly PendingBar _bar;
@@ -407,6 +416,13 @@ public sealed class NetworkPageViewModel : PageViewModel
     public IReadOnlyList<NetPropertyViewModel> RssRows => Section(NetTweaks.SectionRss);
     public IReadOnlyList<NetGlobalViewModel> GlobalRows => _globals;
     public IReadOnlyList<NetBindingViewModel> BindingRows => _bindings;
+    public IReadOnlyList<NetGlobalViewModel> InterfaceRows => _interface;
+    public IReadOnlyList<NetGlobalViewModel> WinsockRows => _winsock;
+    public string InterfaceText => Header(_interface.Select(r => r.Suggestion).ToList());
+    public string WinsockText => Txt.NetSystemWide + " · " + Header(_winsock.Select(r => r.Suggestion).ToList());
+    public bool HasInterface => _interface.Count > 0;
+    public bool InterfaceOpen { get => _interfaceOpen; set => Set(ref _interfaceOpen, value); }
+    public bool WinsockOpen { get => _winsockOpen; set => Set(ref _winsockOpen, value); }
     // On the right of each group's header: how many of its rows are not at the KOS recommended value, or how many it has.
     internal static string Header(IReadOnlyCollection<string?> suggestions) =>
         suggestions.Count(s => s is not null) is > 0 and var n ? Txt.NetNotRecommended(n) : Txt.SettingsCount(suggestions.Count);
@@ -437,8 +453,8 @@ public sealed class NetworkPageViewModel : PageViewModel
     List<NetPropertyViewModel> Section(string section) => _all
         .Where(p => NetTweaks.SectionOf(p.Keyword) == section && (_showUnlisted || !IsMissing(p) || p.IsPending))
         .OrderBy(p => p.IsUnlisted ? p.Property.Current is null ? 2 : 1 : 0).ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
-    int PendingCount => _all.Count(p => p.IsModified) + _globals.Count(g => g.IsModified) + _bindings.Count(b => b.IsModified);
-    bool HasErrors => _all.Any(p => p.HasError) || _globals.Any(g => g.HasError);
+    int PendingCount => _all.Count(p => p.IsModified) + GlobalLike.Count(g => g.IsModified) + _bindings.Count(b => b.IsModified);
+    bool HasErrors => _all.Any(p => p.HasError) || GlobalLike.Any(g => g.HasError);
     public string PendingText => Txt.NicPending(PendingCount);
     public bool HasPending => PendingCount > 0;
 
@@ -477,15 +493,16 @@ public sealed class NetworkPageViewModel : PageViewModel
 
     async Task LoadAsync()
     {
-        if (_adapter is not { } a) { _all = new(); _globals = new(); _bindings = new(); RaiseAll(); return; }
+        if (_adapter is not { } a) { _all = new(); _globals = new(); _interface = new(); _winsock = new(); _bindings = new(); RaiseAll(); return; }
         var vendor = NetTweaks.Vendor(a.InstanceId);
         // 1) What comes from the registry (fast) appears right away.
         try
         {
-            var (info, props) = await Task.Run(() => (NetAdapters.Info(a), NetAdapters.Properties(a)));
+            var (info, props, winsock) = await Task.Run(() => (NetAdapters.Info(a), NetAdapters.Properties(a), NetWinsock.Read()));
             if (_adapter != a) return;
             _info = info;
             ShowProperties(props, vendor);
+            ShowWinsock(winsock);
             await LoadDnsAsync(a);
         }
         catch (Exception ex)
@@ -495,6 +512,7 @@ public sealed class NetworkPageViewModel : PageViewModel
             LoadError = Txt.NetworkReadFailed(ex.Message);
         }
         _globals = new();
+        _interface = new();
         _bindings = new();
         SlowLoading = true;
         RaiseAll();
@@ -518,9 +536,14 @@ public sealed class NetworkPageViewModel : PageViewModel
     /// <summary>The TCP/UDP settings and the adapter's bindings as rows.</summary>
     internal void ShowGlobals(IEnumerable<NetGlobal> globals, IEnumerable<NetBinding> bindings)
     {
-        _globals = globals.Select(g => new NetGlobalViewModel(g, NetTweaks.GlobalRecommended.GetValueOrDefault(g.Key), Changed)).ToList();
+        var rows = globals.Select(g => new NetGlobalViewModel(g, NetTweaks.GlobalRecommended.GetValueOrDefault(g.Key), Changed)).ToList();
+        _interface = rows.Where(r => NetIpInterface.IsKey(r.Key)).ToList();
+        _globals = rows.Except(_interface).ToList();
         _bindings = bindings.Select(b => new NetBindingViewModel(b, NetTweaks.BindingRecommended.TryGetValue(b.ComponentId, out var r) ? r : null, Changed)).ToList();
     }
+
+    /// <summary>The Winsock (AFD) rows; KOS recommends no value for them.</summary>
+    internal void ShowWinsock(IEnumerable<NetGlobal> rows) => _winsock = rows.Select(g => new NetGlobalViewModel(g, null, Changed)).ToList();
 
     bool _slowLoading;
     /// <summary>TCP/UDP and bindings still arriving (the adapter properties already show).</summary>
@@ -533,7 +556,7 @@ public sealed class NetworkPageViewModel : PageViewModel
     {
         foreach (var n in new[] { nameof(AdapterName), nameof(AdapterStatus), nameof(Manufacturer), nameof(HardwareId), nameof(DriverVersion), nameof(DriverFile),
             nameof(RegistryKey), nameof(VendorLabel), nameof(AdvancedRows), nameof(InterruptRows), nameof(RssRows), nameof(GlobalRows),
-            nameof(BindingRows), nameof(HasInterrupt), nameof(HasRss), nameof(HasBindings), nameof(UnlistedNote) })
+            nameof(BindingRows), nameof(HasInterrupt), nameof(HasRss), nameof(HasBindings), nameof(UnlistedNote), nameof(InterfaceRows), nameof(WinsockRows), nameof(HasInterface) })
             Raise(n);
         Changed();
     }
@@ -542,9 +565,9 @@ public sealed class NetworkPageViewModel : PageViewModel
     {
         Raise(nameof(PendingText));
         Raise(nameof(HasPending));
-        foreach (var n in new[] { nameof(AdvancedText), nameof(InterruptText), nameof(RssText), nameof(GlobalsText), nameof(BindingsText) }) Raise(n);
+        foreach (var n in new[] { nameof(AdvancedText), nameof(InterruptText), nameof(RssText), nameof(GlobalsText), nameof(BindingsText), nameof(InterfaceText), nameof(WinsockText) }) Raise(n);
         // A wrong entry waits too, even alone: the bar is the only place that discards it.
-        _bar.Count = _all.Count(p => p.IsModified || p.HasError) + _globals.Count(g => g.IsModified || g.HasError) + _bindings.Count(b => b.IsModified);
+        _bar.Count = _all.Count(p => p.IsModified || p.HasError) + GlobalLike.Count(g => g.IsModified || g.HasError) + _bindings.Count(b => b.IsModified);
         // Only the adapter's own properties restart it; TCP/UDP settings and bindings don't.
         _bar.Note = _all.Any(p => p.IsModified) ? Txt.NetApplyNote : null;
         CommandManager.InvalidateRequerySuggested();
@@ -553,7 +576,7 @@ public sealed class NetworkPageViewModel : PageViewModel
     void Discard()
     {
         foreach (var p in _all) p.Discard();
-        foreach (var g in _globals) g.Discard();
+        foreach (var g in GlobalLike) g.Discard();
         foreach (var b in _bindings) b.Discard();
     }
 
@@ -577,7 +600,8 @@ public sealed class NetworkPageViewModel : PageViewModel
     {
         if (_adapter is not { } a) return;
         var props = _all.Where(p => p.IsModified).ToList();
-        var globals = _globals.Where(g => g.IsModified).ToList();
+        var globals = _globals.Concat(_winsock).Where(g => g.IsModified).ToList();
+        var ip = _interface.Where(g => g.IsModified).ToList();
         var bindings = _bindings.Where(b => b.IsModified).ToList();
         await RunAsync(async () =>
         {
@@ -592,13 +616,15 @@ public sealed class NetworkPageViewModel : PageViewModel
             {
                 foreach (var g in globals)
                     try { NetGlobals.Set(g.Key, g.PendingValue!); } catch (Exception ex) { errors.Add(ex.Message); }
+                try { errors.AddRange(NetIpInterface.Set(a.InstanceId, ip.Select(g => (g.Key, g.PendingValue!)).ToList())); }
+                catch (Exception ex) { errors.Add(ex.Message); }
                 try { errors.AddRange(NetGlobals.SetBindings(a.InstanceId, bindings.Select(b => (b.ComponentId, b.PendingValue!.Value)).ToList()).Select(Txt.NetBindingError)); }
                 catch (Exception ex) { errors.Add(Txt.NetBindingsError(ex.Message)); }
             });
-            var total = props.Count + globals.Count + bindings.Count;
+            var total = props.Count + globals.Count + ip.Count + bindings.Count;
             if (errors.Count > 0)
                 throw new InvalidOperationException(Txt.NetRestApplied(string.Join(" · ", errors)));
-            return Txt.NicApplied(total, props.Count > 0, reboot);
+            return Txt.NicApplied(total, props.Count > 0, reboot) + (globals.Any(g => NetWinsock.IsKey(g.Key)) ? Txt.NetWinsockRestart : "");
         });
     }
 

@@ -32,7 +32,13 @@ public partial class App : Application
         if (e.Args is ["--first-boot"])
         {
             var first = new FirstBootServices();
-            if (FirstBootViewModel.ShouldOpen(e.Args, first)) _ = ShowFirstBootAsync(first);
+            if (FirstBootViewModel.ShouldOpen(e.Args, first))
+            {
+                // A fresh install: this user never had the older KOS, so What's new is marked seen without showing.
+                _ = WhatsNewViewModel.AtStart(e.Args, AppSettings.Current, firstBoot: true); // only marks it seen
+                AppSettings.Current.Save();
+                _ = ShowFirstBootAsync(first);
+            }
             else Shutdown(); // already done: nothing to show
             return;
         }
@@ -83,6 +89,12 @@ public partial class App : Application
         };
         window.Show();
         Phase("window");
+        // What's new, once per newer content, over the first frame; not when another app opened a page or the equalizer (args), which waits for a plain start.
+        if (WhatsNewViewModel.AtStart(args ?? [], AppSettings.Current, firstBoot: false))
+        {
+            AppSettings.Current.Save();
+            window.ContentRendered += (_, _) => Dispatcher.InvokeAsync(() => WhatsNewWindow.ShowOver(window));
+        }
         // An A/B session of a tweak that needed a restart waits for its runs after: open Latency › A/B, which offers them (or discarding it).
         if (vm.Pages.OfType<LatencyPageViewModel>().FirstOrDefault() is { Ab.HasPending: true } latency) { vm.SelectedPage = latency; latency.ShowAbTab(); }
         GpuSettingsViewModel.ApplySaved(); // brightness/contrast/gamma/vibrance/hue adjusted in the Settings tab

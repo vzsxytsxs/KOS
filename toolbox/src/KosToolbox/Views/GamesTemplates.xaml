@@ -148,11 +148,13 @@
                 <TextBlock Style="{StaticResource GameLabel}" Text="{Binding Label}" />
                 <ContentPresenter Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource GameRowEnd}" VerticalAlignment="Center"
                                   Visibility="{Binding Available, Converter={StaticResource BoolToVis}}" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                    <ComboBox Style="{StaticResource GameCombo}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}" />
-                    <TextBox Text="{Binding Color, UpdateSourceTrigger=PropertyChanged}" Width="90" Margin="8,0,0,0" MaxLength="7"
-                             ToolTip="{x:Static t:Txt.GameColorLabel}" AutomationProperties.Name="{x:Static t:Txt.GameColorLabel}"
-                             Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}" />
+                <StackPanel Grid.Column="1">
+                    <ComboBox Style="{StaticResource GameCombo}" ItemsSource="{Binding Choices}" SelectedItem="{Binding Selected}" AutomationProperties.Name="{Binding Label}" HorizontalAlignment="Left" />
+                    <!-- the color for static and breathing: the picker on the box (saved with the game's settings) -->
+                    <Grid Margin="0,10,0,0" Visibility="{Binding HasColor, Converter={StaticResource BoolToVis}}">
+                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" MaxWidth="460" /></Grid.ColumnDefinitions>
+                        <ContentControl Content="{Binding Picker}" Focusable="False" />
+                    </Grid>
                 </StackPanel>
             </Grid>
         </Border>

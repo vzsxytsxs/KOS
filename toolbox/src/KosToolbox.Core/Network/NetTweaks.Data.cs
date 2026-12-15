@@ -8,8 +8,7 @@ namespace KosToolbox.Core.Network;
 /// recommended on: they take work off the CPU on current adapters. The vendor keywords (Intel I218/I219, Realtek HwOption) only
 /// apply where the driver has them, like every keyword here;
 /// global TCP/UDP and offload = Advanced\1-Basics.bat; congestion provider = Advanced\2-CongestionProvider.cmd
-/// (newreno, "recommended"); extra options and keywords (ITR, coalesce, power gating, port scaling) =
-/// Advanced\5-Network_Tweaker.ps1, which doesn't recommend values.
+/// (newreno, "recommended"); the other keywords (ITR, coalesce, power gating, port scaling, RSS processors) have no recommended value.
 /// </summary>
 public static partial class NetTweaks
 {
@@ -194,6 +193,8 @@ public static partial class NetTweaks
         yield return K("*NumRssQueues", "Maximum Number of RSS Queues", R, null, "2", 1, 64);
         yield return K("*MaxRssProcessors", "Maximum Number of RSS Processors", R, null, "2", 1, 64);
         yield return K("*RssBaseProcNumber", "RSS Base Processor", R, null, "1", 0, 63);
+        // The highest processor RSS may use (with the base, the range Set-NetAdapterRss sets); no recommendation.
+        yield return K("*RssMaxProcNumber", "RSS Max Processor", R, null, null, 0, 63);
         yield return K("*RSSProfile", "RSS Load Balancing Profile", R, new NetTweakOption[]
         {
             new("1", "Closest Processor"), new("2", "Closest Processor Static"), new("3", "NUMA Scaling"), new("4", "NUMA Scaling Static"), new("5", "Conservative Scaling"),

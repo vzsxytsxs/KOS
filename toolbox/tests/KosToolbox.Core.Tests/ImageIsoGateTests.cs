@@ -47,10 +47,29 @@ public class ImageIsoGateTests
     }
 
     [Fact]
+    public void BasicAndAdvancedWriteTheSameUacOffValues()
+    {
+        // User decision 2026-12-13: Basic leaves UAC off exactly as Advanced does. Only the ISO runs the script, so the two branches are compared as text here.
+        var lines = Read(Src("ProgramData", "TheKOS", "Setup", "3-Support", "Windows Features", "Security Profile Basic-Advanced.cmd")).Split('\n').Select(l => l.Trim()).ToList();
+        List<string> Uac(string label)
+        {
+            var start = lines.IndexOf(label);
+            Assert.True(start >= 0, $"{label} was not found");
+            var body = lines.Skip(start + 1).TakeWhile(l => l != "goto done").ToList();
+            return body.Where(l => l.Contains("\"EnableLUA ", StringComparison.Ordinal) || l.Contains(@"Services\luafv"" /v Start", StringComparison.Ordinal)).ToList();
+        }
+        var basic = Uac(":basic");
+        Assert.Equal(2, basic.Count);
+        Assert.Equal(Uac(":advanced"), basic);
+        Assert.Contains("\"EnableLUA 0\" \"ConsentPromptBehaviorAdmin 0\" \"ConsentPromptBehaviorUser 0\" \"PromptOnSecureDesktop 0\"", basic[0]);
+        Assert.Contains("/v Start /t REG_DWORD /d 4 ", basic[1]);
+    }
+
+    [Fact]
     public void ACutOffSecurityProfilePromptNeverSelectsAdvanced()
     {
         // `if errorlevel 2` is true for every code from 2 up, and `choice` returns 255 when it fails or is cut off (the second ISO gate run saw RunOnce killed in this prompt by a
-        // restart): only the exact answer A (code 2) may pick the profile that turns UAC, DEP and the firewall rules off.
+        // restart): only the exact answer A (code 2) may pick the profile that turns DEP, the mitigations and the firewall rules off.
         var lines = Read(Src("Windows", "RunOnce.cmd")).Split('\n').Select(l => l.Trim()).ToList();
         var choose = lines.FindIndex(l => l.StartsWith("choice /c BA", StringComparison.Ordinal));
         Assert.True(choose >= 0, "the profile prompt was not found");

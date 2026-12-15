@@ -64,8 +64,9 @@ public static class EngineHost
         PhoneApiRunner? phoneApi = null; // made below; the status window reads it
         ReplayHost? replayState = null; // likewise
         QuickPanelHost? panelState = null;
+        BarHost? barState = null;
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Notice(title, text, warning: true));
-        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState), sample), firewall.Answer);
+        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState), sample), firewall.Answer);
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
@@ -93,6 +94,11 @@ public static class EngineHost
         var batteries = new PeripheralBatteryMonitor((title, text, warning, stillValid) => tray.Notice(new Notice(title, text, warning, StillValid: stillValid, HoldOverGame: warning)), tray.Refresh); // peripherals: tray batteries
         tray.Rescan = batteries.Poke; // a HID device plugged in, the PC woke
         batteries.Start();
+        // The taskbar widget (KosBar.exe), off until the toolbox turns it on: readings from its own sensors, opened only while it shows them.
+        var barReadings = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
+        using var bar = new BarHost(() => { var r = barReadings.Read(); return (r.Gpu, r.GpuTemp, r.CpuTemp); }, barReadings.Sampling);
+        barState = bar;
+        bar.Start();
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
         using var phone = new PhoneApiRunner(engine);
         phoneApi = phone;
@@ -242,7 +248,7 @@ public static class EngineHost
     }
 
     /// <summary>What the status window's lines are built from; the files are read only while it is open.</summary>
-    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel)
+    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel, BarHost? bar)
     {
         static T? Try<T>(Func<T?> read) where T : class
         {
@@ -266,7 +272,7 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
-            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? Txt.Off, Panel = panel?.State ?? Txt.Off,
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? Txt.Off, Panel = panel?.State ?? Txt.Off, Bar = bar?.State ?? Txt.Off,
             ReplayRecording = replay?.Recording == true, PanelOn = panel?.On == true,
         };
     }

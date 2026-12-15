@@ -8,7 +8,7 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 
 | | Basic (default) | Advanced |
 |---|---|---|
-| UAC (and `luafv` file virtualization) | on, Windows default values | off |
+| UAC (and `luafv` file virtualization) | off (the same values as Advanced; user decision 2026-12-13). To turn it on, KOS Toolbox › Tweaks › Security › *User Account Control (UAC)* (it writes `EnableLUA`, `ConsentPromptBehaviorAdmin`, `PromptOnSecureDesktop` and `luafv`; the values the profile left at 0, `ConsentPromptBehaviorUser`, `EnableInstallerDetection` and `EnableVirtualization`, stay 0, so standard users' elevation requests are denied instead of asking, and installers and legacy file virtualization are not detected); running the profile script again turns it off again. A PC installed as Basic before this has UAC on, which the KOS state check now lists as different from the default: turning it off, by hand, through KOS Doctor or *Apply KOS defaults*, asks for one confirmation first (High risk) | off |
 | DEP (`bcdedit nx`) | `OptIn` (default) | `AlwaysOff` |
 | Control Flow Guard (CFG) | Windows default | off for the system |
 | Spectre/Meltdown mitigations (`FeatureSettingsOverride`) | on (`FeatureSettingsOverride` 0, mask 3, the documented values) | off on Intel processors |
@@ -31,7 +31,7 @@ Advanced turns CFG off system-wide. When going back to Basic, the script removes
 
 ## Security and compatibility warnings
 
-The current configuration contains aggressive options. In all profiles, Microsoft Defender and SmartScreen are removed (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)). In the Advanced profile, UAC, DEP, CFG, the hypervisor, other mitigations and VBS are also turned off (see [Security profiles](#security-profiles)). The Windows recovery environment (WinRE, with automatic startup repair) is kept, unless the ISO is generated with the `winre` extra.
+The current configuration contains aggressive options. In all profiles, Microsoft Defender and SmartScreen are removed (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)) and UAC is off: every program an administrator starts runs with full rights and no prompt. In the Advanced profile, DEP, CFG, the hypervisor, other mitigations and VBS are also turned off (see [Security profiles](#security-profiles)). The Windows recovery environment (WinRE, with automatic startup repair) is kept, unless the ISO is generated with the `winre` extra.
 
 These changes may:
 
@@ -60,4 +60,4 @@ The Basic and Advanced profiles let you choose the protections during installati
 - Defender and SmartScreen: always removed from the image (`DefenderMode` = `Removed`); the Toolbox control is for a regular Windows (decision of 2026-12-02).
 - The RW driver has left the image (Phase 1): the Toolbox offers it as an opt-in, high-risk feature. One check (`RwDriver.Blocked`: blocklist, Smart App Control, VBS, HVCI, unreadable) gates it; `Rw.exe` is installed on demand from a pinned SHA-256 (`RwPackage`; the download URL is empty until it is verified, so the file is placed by hand in `%ProgramData%\TheKOS\Toolbox\RwDrop`).
 - KOS Shell is off by default.
-- High-risk changes (VBS and memory integrity, Windows Firewall to KOS Firewall, Windows Update off or paused, Defender, Utilman to cmd, CFG, mitigations, DEP) will ask for one confirmation.
+- High-risk changes (VBS and memory integrity, Windows Firewall to KOS Firewall, Windows Update off or paused, Defender, Utilman to cmd, CFG, mitigations, DEP, and UAC off since 2026-12-13) will ask for one confirmation.

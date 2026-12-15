@@ -5,6 +5,7 @@
     "accounts": "Accounts and sign-in",
     "media": "Media",
     "devices": "@Txt.PageDevices",
+    "display": "@Txt.PageDisplay",
     "power": "Power (laptops)",
     "storage": "Storage"
   },
@@ -50,6 +51,20 @@
       "kosDefault": "manual",
       "windowsDefault": "manual",
       "starts": ["auto", "manual", "disabled"]
+    },
+    {
+      "type": "service-choice",
+      "service": "DispBrokerDesktopSvc",
+      "friendly": "Display Policy Service",
+      "description": "Saves Windows' display configuration: resolution, scaling and the layout of the monitors. Disabled, the full-screen scaling chosen in the graphics card's control panel or in the Toolbox doesn't stay and goes back to aspect ratio.",
+      "pt": {
+        "friendly": "Serviço de Política de Exibição",
+        "description": "Guarda a configuração de tela do Windows: resolução, escala e a disposição dos monitores. Desativado, a escala \"tela cheia\" escolhida no painel da placa de vídeo ou na Toolbox não fica e volta para \"proporção\"."
+      },
+      "group": "display",
+      "kosDefault": "auto",
+      "windowsDefault": "auto",
+      "starts": ["auto", "disabled"]
     },
     {
       "type": "service-choice",

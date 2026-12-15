@@ -21,6 +21,8 @@ public sealed class DisplayJob
     /// <summary>NVIDIA's "Override the scaling mode set by games and programs" for this monitor model (EDID product id).</summary>
     public string? ScalingOverrideProduct { get; set; }
     public bool ScalingOverride { get; set; }
+    /// <summary>Display Policy Service back to Automatic (Windows' default) and started; nothing else travels with it.</summary>
+    public bool EnableDisplayPolicy { get; set; }
 }
 
 /// <summary>
@@ -116,9 +118,36 @@ public static class Monitors
         if (Gpu.DisplaySettings.ReadScalingOverride(product) != on) throw new InvalidOperationException(Text.Txt.ChangeNotConfirmed);
     }
 
+    /// <summary>
+    /// Display Policy Service: it saves Windows' display configuration (resolution, scaling, monitor layout). Disabled, the
+    /// scaling chosen in the GPU's panel or here never stays (full screen goes back to aspect ratio).
+    /// </summary>
+    public const string DisplayPolicyService = "DispBrokerDesktopSvc";
+
+    /// <summary>The service's Start (4 = disabled; null = no such service). Tests and the UI probes replace it.</summary>
+    public static Func<int?> DisplayPolicyStart { get; set; } = () => Services.ServiceSnapshots.ReadLive(DisplayPolicyService)?.Start;
+
+    public static bool DisplayPolicyDisabled() => DisplayPolicyStart() == 4;
+
+    /// <summary>Puts the Display Policy Service on Automatic and starts it (never stops it); confirmed by reading both back.</summary>
+    public static async Task EnableDisplayPolicyAsync(CancellationToken ct = default)
+    {
+        var job = new DisplayJob { EnableDisplayPolicy = true };
+        if (Elevation.IsAdmin) await Task.Run(() => Execute(job), ct).ConfigureAwait(false);
+        else await ElevatedRunner.RunAsync(new ElevatedJob { Display = job }, ct).ConfigureAwait(false);
+        if (DisplayPolicyStart() != 2 || Interop.ServiceControl.State(DisplayPolicyService) != Interop.ServiceControl.StateRunning)
+            throw new InvalidOperationException(Text.Txt.ChangeNotConfirmed);
+    }
+
     /// <summary>Elevated side: existing monitor in Enum\DISPLAY and an EDID with a valid header, size and checksums.</summary>
     internal static void Validate(DisplayJob job)
     {
+        if (job.EnableDisplayPolicy)
+        {
+            if (job.InstanceId is not null || job.Override is not null || job.RestartAdapters || job.ScalingOverrideProduct is not null || job.ScalingOverride)
+                throw new InvalidOperationException("Invalid display request.");
+            return;
+        }
         if (job.RestartAdapters || job.ScalingOverrideProduct is not null)
         {
             if (job.InstanceId is not null || job.Override is not null || job.RestartAdapters && job.ScalingOverrideProduct is not null)
@@ -144,6 +173,13 @@ public static class Monitors
     internal static bool Execute(DisplayJob job)
     {
         Validate(job);
+        if (job.EnableDisplayPolicy)
+        {
+            Startup.ServiceStartupProvider.Apply(new ServiceStartChange { Name = DisplayPolicyService, Start = 2 });
+            Interop.ServiceControl.Start(DisplayPolicyService, TimeSpan.FromSeconds(30));
+            Log.Info("Display Policy Service: Automatic and started.");
+            return false;
+        }
         if (job.RestartAdapters)
         {
             var reboot = false;
