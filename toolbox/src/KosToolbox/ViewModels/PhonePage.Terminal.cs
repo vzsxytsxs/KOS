@@ -37,7 +37,21 @@ public sealed partial class PhonePageViewModel
         foreach (var name in new[] { nameof(TerminalOn), nameof(TerminalToggleText), nameof(TerminalState), nameof(TerminalStatus), nameof(TerminalUacWarning) }) Raise(name);
     }
 
-    async Task ToggleTerminalAsync() => await Change(() => _svc.SetTerminal(!TerminalOn), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);
+    /// <summary>The question before turning the terminal on (the High-risk dialog; the user asked for it, 2026-12-14). Tests replace it.</summary>
+    internal IRiskConfirmer TerminalConfirmer { get; set; } = new DialogRiskConfirmer();
+
+    async Task ToggleTerminalAsync()
+    {
+        // Turning it off never asks. A no leaves it off and puts the switch back (bound one way, it already moved with the click).
+        // Read once: the page's refresh can replace the state while the question is open, and what is written must be what was asked.
+        var on = !TerminalOn;
+        if (on)
+        {
+            var (uacOff, administrator) = _svc.TerminalRisk();
+            if (!TerminalConfirmer.Confirm(Txt.RiskTitle(Txt.TermRiskName), Txt.RiskMessage(Txt.TermRisk(uacOff, administrator)), Txt.TermRiskApply)) { ShowTerminal(); return; }
+        }
+        await Change(() => _svc.SetTerminal(on), () => TerminalOn ? Txt.TermTurnedOn : Txt.TermTurnedOff);
+    }
 
     async Task SetPinAsync(object? box)
     {
@@ -63,6 +77,8 @@ public sealed partial class PhonePageViewModel
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException)
         {
             Toasts.Show(Txt.PhoneFailed(ex.Message), ToastKind.Error);
+            // The change may have been saved before the failure (waking the engine comes after): show what the file says now.
+            try { _state = await Task.Run(_svc.Load); } catch (Exception again) when (again is InvalidOperationException or IOException or UnauthorizedAccessException) { /* kept as last read */ }
         }
         finally
         {
