@@ -2,7 +2,7 @@ KOS Phone uses these libraries, each under the Apache License, Version 2.0 (text
 
 - AndroidX Activity Compose 1.9.3, Jetpack Compose (BOM 2024.12.01: UI, Foundation, Material 3) and CameraX 1.4.1 (camera2, lifecycle, view)
   The Android Open Source Project - https://developer.android.com/jetpack/androidx
-- ZXing core 3.5.3 (QR code reading) - ZXing authors - https://github.com/zxing/zxing
+- ZXing core 3.5.4 (QR code reading) - ZXing authors - https://github.com/zxing/zxing
 - Kotlin standard library 2.0.21 - JetBrains s.r.o. and Kotlin Programming Language contributors - https://kotlinlang.org
 
 And what those bring along (also Apache License 2.0): the other AndroidX libraries they use (annotation, appcompat, arch core,
