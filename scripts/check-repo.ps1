@@ -26,7 +26,7 @@ Check 'no third-party binary is tracked' ($bins.Count -eq 0) ("-> " + ($bins | S
 $secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|key|snk|jks|keystore)$' -or $_ -match '(^|/)token\.txt$' })
 Check 'no key, certificate or token file is tracked' ($secrets.Count -eq 0) ("-> " + ($secrets | Select-Object -First 5) -join ', ')
 # 1d: nothing private is tracked (the private folders and notes that .gitignore keeps out; a forced add would still get in)
-$private = @($tracked | Where-Object { $_ -match '^(KOS-private|decisions|design|research|\.claude)/' -or $_ -match '^(CLAUDE\.md|\.mcp\.json)$' -or $_ -match '(^|/)(HANDOFF|BACKLOG|[Pp]rompt)\.md$' })
+$private = @($tracked | Where-Object { $_ -match '^(KOS-private|decisions|design|research|\.claude)/' -or $_ -match '^(CLAUDE\.md|\.mcp\.json)$' -or $_ -match '(^|/)(HANDOFF|BACKLOG)\.md$' -or $_ -match '(^|/)prompt[^/]*\.md$' })
 Check 'no private note or folder is tracked' ($private.Count -eq 0) ("-> " + ($private | Select-Object -First 5) -join ', ')
 
 # 1c: shortcuts carry nothing about the PC they were made on (the repository is public): no TrackerDataBlock (machine name),

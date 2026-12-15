@@ -41,4 +41,12 @@ gradle :app:recordPaparazziDebug   # every screen as a PNG, 360 dp phone and tab
 
 The screenshots come from Paparazzi (Android's layout renderer on the JVM: no emulator, no device); it is a test-only plugin, nothing of it goes into the APK, and its downloads are pinned in `gradle/verification-metadata.xml` like every other one. A plain test run draws every screen too, so a layout that throws fails the tests.
 
+### Updating a dependency
+
+Every download is pinned by SHA-256 in `gradle/verification-metadata.xml`, so a version bump (by hand or from a Dependabot pull request) fails the build until the new hashes are there. Dependabot does not write that file. To add them:
+
+1. Run `gradle --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleRelease` on the branch with the bump. Gradle records whatever the repository serves at that moment (signatures are not checked), so:
+2. Review the diff of `verification-metadata.xml`: only the bumped coordinates (and what they newly pull in) may be added or changed; anything else is a reason to stop.
+3. Compare at least the bumped artifact's hash with the one Maven Central or Google's Maven repository lists for it.
+
 The release build is minified (R8) and signed with the build machine's **debug key**: a test build to install on your own phone, not one to publish. CI builds the same APK on Linux and keeps it as the `kos-phone-apk` artifact. Android 8.0 (API 26) or newer.

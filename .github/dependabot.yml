@@ -1,7 +1,7 @@
 # Update pull requests for what nothing else keeps current. Dependabot only opens pull requests; CI checks them like any other.
 # - GitHub Actions: the workflows pin each action by commit SHA (the tag is in the comment); Dependabot moves the SHA and the comment together.
 # - The phone app's Gradle dependencies (phone/). Its downloads are pinned in phone/gradle/verification-metadata.xml, which Dependabot
-#   does not update: an update pull request fails CI until the new hashes are added there (see docs/phone-app.md). Gradle itself is pinned in ci.yml.
+#   does not update: an update pull request fails CI until the new hashes are added there (docs/phone-app.md, "Updating a dependency", says how). Gradle itself is pinned in ci.yml.
 # No NuGet entry: the .NET projects use only test packages and the engine's pinned AOT compiler.
 version: 2
 updates:

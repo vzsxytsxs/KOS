@@ -48,7 +48,7 @@ __pycache__/
 /CLAUDE.md
 /.claude/
 /.mcp.json
-[Pp]rompt.md
+[Pp]rompt*.md
 HANDOFF.md
 BACKLOG.md
 /decisions/
