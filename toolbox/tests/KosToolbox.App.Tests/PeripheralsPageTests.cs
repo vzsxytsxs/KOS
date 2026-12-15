@@ -667,10 +667,21 @@ public sealed class PeripheralsPageTests : IDisposable
             Assert.Equal("#10FF30", box());
             picker.ReleaseCommand.Execute(null);                               // the form writes on its own button
             Assert.Null(picker.Error);
-            picker.Field1 = "300";
+            foreach (var keystroke in new[] { "9", "99", "999" }) picker.Field1 = keystroke; // typed key by key: 9 and 99 change the box first
+            Assert.Equal("#63FF30", box());
             picker.ReleaseCommand.Execute(null);
             Assert.Contains(Txt.PeripheralColorNumberInvalid, picker.Error);
-            Assert.Equal(("#10FF30", "16"), (box(), picker.Field1));           // the box's last color, the numbers show it again
+            Assert.Equal(("#10FF30", "16"), (box(), picker.Field1));           // the color the box had before the number, not 99's
+            picker.ModeIndex = 1;
+            foreach (var keystroke in new[] { "3", "36", "361" }) picker.Field1 = keystroke; // hue past 360, through 3 and 36
+            picker.ReleaseCommand.Execute(null);
+            Assert.Equal("#10FF30", box());
+            picker.ModeIndex = 0;
+            foreach (var keystroke in new[] { "2", "25" }) picker.Field1 = keystroke; // a right number let go is the box's color from then on
+            picker.ReleaseCommand.Execute(null);
+            picker.Field1 = "256";
+            picker.ReleaseCommand.Execute(null);
+            Assert.Equal("#19FF30", box());
             picker.PresetCommand.Execute("#0050FF");
             Assert.Equal("#0050FF", box());
             Assert.Null(picker.Error);

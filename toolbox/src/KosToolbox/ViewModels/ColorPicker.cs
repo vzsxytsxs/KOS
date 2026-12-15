@@ -14,7 +14,8 @@ namespace KosToolbox.ViewModels;
 /// It edits the box and writes nothing itself: when a control is let go it runs the owner's release command (none on a form, which saves
 /// with its own button), so a device gets exactly the RGB the swatch shows. HSV only places the marks; it is kept while it still gives the
 /// box's color, so a grey or black doesn't lose its hue. With no color (nothing read, nothing typed) the numbers and the swatch are empty.
-/// A wrong number is said under the picker and taken back on release: to what the device has where there is one, else to the box's color.
+/// A wrong number is said under the picker and taken back on release: to what the device has where there is one, else to the color the
+/// box had before the number was typed.
 /// </summary>
 public sealed class ColorPicker : ObservableObject
 {
@@ -27,6 +28,7 @@ public sealed class ColorPicker : ObservableObject
     Hsv _hsv;
     bool _hsvMode, _typing;
     string? _error;
+    int? _kept; // a form's color before a number was typed: 999 goes through 9 and 99, which change the box
 
     /// <param name="owner">Raises <paramref name="property"/> when the box changes (typed, a read): the picker follows it.</param>
     /// <param name="had">What the device has: shown while the box isn't a color, and where a wrong number goes back to. Null on a form.</param>
@@ -37,6 +39,7 @@ public sealed class ColorPicker : ObservableObject
         Release = release;
         owner.PropertyChanged += (_, e) => { if (e.PropertyName == property || string.IsNullOrEmpty(e.PropertyName)) Sync(); }; // "": all changed
         _hsv = Hsv.FromRgb(Color ?? 0);
+        _kept = Hsv.ParseHex(_text());
         Fill();
         ReleaseCommand = new RelayCommand(_ => Released());
         PresetCommand = new RelayCommand(p => { if (p is string hex) { HexText = hex; Released(); } }); // a click is a release
@@ -84,7 +87,7 @@ public sealed class ColorPicker : ObservableObject
     void Sync()
     {
         if (Color is { } c && _hsv.ToRgb() != c) _hsv = Hsv.FromRgb(c, _hsv);
-        if (!_typing) Fill();
+        if (!_typing) { _kept = Hsv.ParseHex(_text()) ?? _kept; Fill(); }
         RaiseAll();
     }
 
@@ -93,11 +96,13 @@ public sealed class ColorPicker : ObservableObject
         if (Invalid)
         {
             if (_had is not null) _setText(_had() is { } had ? Hsv.Hex(had) : null); // typing 999 went through 9 and 99 first
+            else if (_kept is { } kept) _setText(Hsv.Hex(kept));
             Fill();
             RaiseAll();
             Error = Txt.PeripheralWriteFailed(Txt.PeripheralColorNumberInvalid);
             return;
         }
+        _kept = Hsv.ParseHex(_text()) ?? _kept;
         Release?.Execute(null);
     }
 
