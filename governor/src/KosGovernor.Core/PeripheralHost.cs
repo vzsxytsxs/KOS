@@ -488,7 +488,7 @@ internal sealed class PeripheralBatteryMonitor
             switch (_alerts.Check(device.Key, b, readAt, level, options.BatteryFullNotice, hide))
             {
                 case BatteryAlerts.Kind.Low: _notice(KosToolbox.Core.Text.Txt.EngLowBatteryTitle, KosToolbox.Core.Text.Txt.EngLowBattery(name, b.Percent!.Value), true, () => _low.TryGetValue(key, out var low) && low); break;
-                case BatteryAlerts.Kind.Full: _notice("Battery charged", $"{name} is fully charged.", false, null); break; // TODO Txt (phase 19)
+                case BatteryAlerts.Kind.Full: _notice(KosToolbox.Core.Text.Txt.EngBatteryChargedTitle, KosToolbox.Core.Text.Txt.EngBatteryCharged(name), false, null); break;
             }
             if (b.Asleep) { asleep = true; continue; }
             if (b.Percent is not { } p) continue;
