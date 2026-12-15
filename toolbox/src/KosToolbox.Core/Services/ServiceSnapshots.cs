@@ -374,30 +374,51 @@ public static class ServiceSnapshots
         Log.Info($"Service restore from {snapshot}: safety snapshot {safety} saved");
         var results = new List<ServiceRestoreItem>();
         using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        foreach (var n in names)
-        {
-            var item = map[n];
-            try
-            {
-                if (Firewall.KosFirewall.ServiceStartRefused(n, item.Start) is { } refused) throw new InvalidOperationException(refused);
-                if (Settings.DefenderMode.ServiceStartRefused(n, item.Start) is { } defender) throw new InvalidOperationException(defender);
-                try { RestoreDirect(root, n, item); }
-                catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
-                {
-                    // Protected key: same values through RegistrySetting, which uses the KOS PowerRun (TrustedInstaller).
-                    Log.Warn($"Service restore: access denied on {n}; writing through TrustedInstaller.");
-                    RestoreViaSettings(n, item);
-                }
-                results.Add(new ServiceRestoreItem(n, true, null));
-                Log.Info($"Service restore: {n} restored to {FormatState(item)}");
-            }
-            catch (Exception ex)
-            {
-                results.Add(new ServiceRestoreItem(n, false, ex.Message));
-                Log.Error($"Service restore: {n} failed", ex);
-            }
-        }
+        foreach (var n in names) results.Add(RestoreOne(n, map[n], (s, item) => Write(root, s, item)));
         return new RestoreResult(safety, results);
+    }
+
+    /// <summary>One service of a restore: skipped, refused, or written through <paramref name="write"/> (the registry; tests record instead).</summary>
+    internal static ServiceRestoreItem RestoreOne(string n, ServiceState item, Action<string, ServiceState> write)
+    {
+        if (RestoreSkipped(n, item) is { } skipped)
+        {
+            Log.Info($"Service restore: {n} skipped ({FormatState(item)} in the snapshot)");
+            return new ServiceRestoreItem(n, false, skipped);
+        }
+        try
+        {
+            if (Firewall.KosFirewall.ServiceStartRefused(n, item.Start) is { } refused) throw new InvalidOperationException(refused);
+            if (Settings.DefenderMode.ServiceStartRefused(n, item.Start) is { } defender) throw new InvalidOperationException(defender);
+            write(n, item);
+            Log.Info($"Service restore: {n} restored to {FormatState(item)}");
+            return new ServiceRestoreItem(n, true, null);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Service restore: {n} failed", ex);
+            return new ServiceRestoreItem(n, false, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// Why a restore leaves this service as it is, or null: the Display Policy Service disabled, by Start or by a StartOverride
+    /// (snapshots of older KOS images have it so), means Windows stops saving the display configuration. Restore and
+    /// <see cref="Verify"/> both ask this.
+    /// </summary>
+    public static string? RestoreSkipped(string service, ServiceState saved) =>
+        (saved.Start == 4 || saved.StartOverride.Values.Contains(4))
+        && string.Equals(service, Display.Monitors.DisplayPolicyService, StringComparison.OrdinalIgnoreCase) ? Txt.RestoreSkippedDisplayPolicy : null;
+
+    static void Write(RegistryKey root, string n, ServiceState item)
+    {
+        try { RestoreDirect(root, n, item); }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            // Protected key: same values through RegistrySetting, which uses the KOS PowerRun (TrustedInstaller).
+            Log.Warn($"Service restore: access denied on {n}; writing through TrustedInstaller.");
+            RestoreViaSettings(n, item);
+        }
     }
 
     static void RestoreDirect(RegistryKey root, string n, ServiceState item)
@@ -432,6 +453,7 @@ public static class ServiceSnapshots
         var map = snapshot.Services.ToDictionary(s => s.Name, StringComparer.OrdinalIgnoreCase);
         return names.Select(n =>
         {
+            if (map.TryGetValue(n, out var saved) && RestoreSkipped(n, saved) is { } skipped) return new ServiceRestoreItem(n, false, skipped);
             try
             {
                 var live = ReadLive(n);

@@ -40,6 +40,7 @@ internal sealed class ShellHost
 
     readonly Action<string> _warn;
     int _loadedInto, _failedInto; // the Explorer that has KosShell.dll (its switch as last set), and one it didn't load into
+    Retry? _retry; // an Explorer whose taskbar XAML wasn't up yet, and when it's tried again
     bool _dllOn, _refusalLogged;
 
     /// <param name="warn">A balloon for the user (the crash guard tripped).</param>
@@ -121,7 +122,7 @@ internal sealed class ShellHost
             if (GuardClears(styleWanted: false, kosStart: startMenu))
             {
                 if (File.Exists(GuardPath) && Guard() is { Crashed: true }) { File.Delete(GuardPath); Log.Info("Taskbar style and KOS Start off: KOS Shell may load into Explorer again."); }
-                (_refusalLogged, _failedInto) = (false, 0);
+                (_refusalLogged, _failedInto, _retry) = (false, 0, null);
                 return;
             }
             LoadFor(FindWindow("Shell_TrayWnd", null), styleWanted: false, startMenu);
@@ -239,7 +240,7 @@ internal sealed class ShellHost
             CheckGuard();
             return;
         }
-        if (pid == _failedInto) return;
+        if (pid == _failedInto || Waiting(_retry, (int)pid, Environment.TickCount64)) return;
         if (CheckGuard() is { } refused)
         {
             if (!_refusalLogged) { Log.Warn(refused); _refusalLogged = true; }
@@ -251,17 +252,46 @@ internal sealed class ShellHost
         try
         {
             ConfigStore.PrepareDirectory();
-            File.WriteAllText(GuardPath, $"{pid} {DateTime.UtcNow.Ticks}");
+            File.WriteAllText(GuardPath, FormatGuard(new GuardState((int)pid, DateTime.UtcNow, Crashed: false)));
             var rundll = Path.Combine(Environment.SystemDirectory, "rundll32.exe");
             var code = UserLaunch.Run(rundll, $"\"{rundll}\" \"{DllPath}\",{entry}", 15000);
             // XAML diagnostics can answer before the DLL has made its switch: a second at most for it.
             var there = false;
             for (var i = 0; code == 0 && i < 10 && !(there = Switch((int)pid, on, _parts)); i++) Thread.Sleep(100);
             if (there && HasModule((int)pid, "KosShell.dll")) { (_loadedInto, _dllOn) = ((int)pid, true); Log.Info($"KOS Shell loaded into Explorer (pid {pid}){(on ? ": taskbar background clear" : " for KOS Start's Start button")}."); }
+            else if (NextRetry(_retry, (int)pid, code, entry.StartsWith("Inject ", StringComparison.Ordinal), Environment.TickCount64) is { } next)
+            {
+                _retry = next;
+                // Nothing went in this way (its events aren't there): that Explorer ending before the next try isn't KOS Shell's doing.
+                if (!Switch((int)pid, on, _parts)) File.Delete(GuardPath);
+                Log.Info($"Taskbar style: Explorer (pid {pid}) has no taskbar XAML to load KOS Shell through yet; trying again in {(next.At - Environment.TickCount64 + 500) / 1000} s (try {next.Tries + 1}).");
+            }
             else { Log.Warn($"Taskbar style: KOS Shell didn't load into Explorer (pid {pid}, {(code is { } c ? $"0x{c:X8}" : "no answer")}); not tried again in this Explorer."); _failedInto = (int)pid; }
         }
         catch (Exception ex) { Log.Warn($"Taskbar style: loading KOS Shell failed: {ex.Message}; not tried again in this Explorer."); _failedInto = (int)pid; }
     }
+
+    internal const int MaxRetries = 7;
+
+    /// <summary>XAML diagnostics answers ERROR_NOT_FOUND while a new Explorer's taskbar XAML isn't up yet, though its window already has
+    /// the XAML bridge (about 2 s in on a fast PC): tried again after 1, 2, 4 … 30 s, about 1.5 min in all. Anything else, and the Win32
+    /// taskbar's hook, isn't retried. Null: given up.</summary>
+    internal static TimeSpan? RetryAfter(uint? code, int tries, bool xaml) =>
+        xaml && code == 0x80070490 && tries < MaxRetries ? TimeSpan.FromSeconds(Math.Min(1 << tries, 30)) : null;
+
+    /// <summary>The Explorer to try again, how many tries it has had, and when (<see cref="Environment.TickCount64"/>, which a clock change doesn't move).</summary>
+    internal readonly record struct Retry(int Pid, int Tries, long At);
+
+    /// <summary>After a load into <paramref name="pid"/> answered <paramref name="code"/> at <paramref name="now"/>: its next try, counted on from
+    /// <paramref name="last"/> when that was the same Explorer (a new one starts over), or null when it's given up.</summary>
+    internal static Retry? NextRetry(Retry? last, int pid, uint? code, bool xaml, long now)
+    {
+        var tries = last is { } r && r.Pid == pid ? r.Tries : 0;
+        return RetryAfter(code, tries, xaml) is { } wait ? new Retry(pid, tries + 1, now + (long)wait.TotalMilliseconds) : null;
+    }
+
+    /// <summary>That Explorer isn't tried before its next try is due.</summary>
+    internal static bool Waiting(Retry? retry, int pid, long now) => retry is { } r && r.Pid == pid && now < r.At;
 
     internal static bool HasModule(int pid, string name)
     {
@@ -332,9 +362,12 @@ internal sealed class ShellHost
     internal sealed record GuardState(int Pid, DateTime Loaded, bool Crashed);
     internal enum GuardVerdict { Wait, Clear, Trip, Tripped }
 
-    /// <summary>Its Explorer outlived the window: cleared; ended inside it: tripped (a later end isn't KOS Shell's doing).</summary>
-    internal static GuardVerdict Judge(GuardState g, bool alive, DateTime now) =>
-        g.Crashed ? GuardVerdict.Tripped : now - g.Loaded > GuardWindow ? GuardVerdict.Clear : alive ? GuardVerdict.Wait : GuardVerdict.Trip;
+    /// <summary>Its Explorer outlived the window: cleared; ended inside it: tripped (a later end isn't KOS Shell's doing). A load dated
+    /// after now (the clock was set back) or before <paramref name="boot"/> (that Explorer ended with the PC) is cleared too: neither is a crash.</summary>
+    internal static GuardVerdict Judge(GuardState g, bool alive, DateTime now, DateTime boot) =>
+        g.Crashed ? GuardVerdict.Tripped
+        : now - g.Loaded > GuardWindow || g.Loaded > now || g.Loaded < boot ? GuardVerdict.Clear
+        : alive ? GuardVerdict.Wait : GuardVerdict.Trip;
 
     static GuardState? Guard()
     {
@@ -342,24 +375,34 @@ internal sealed class ShellHost
         if ((ConfigStore.FolderProblem() ?? ConfigStore.OwnerProblem(GuardPath)) is { } problem) { Log.Warn($"Taskbar style: {problem}"); return null; }
         try
         {
-            var parts = File.ReadAllText(GuardPath).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            return parts.Length >= 2 && int.TryParse(parts[0], out var pid) && long.TryParse(parts[1], out var ticks)
-                ? new GuardState(pid, new DateTime(ticks, DateTimeKind.Utc), parts.Length > 2 && parts[2] == "crashed") : null;
+            return ParseGuard(File.ReadAllText(GuardPath));
         }
         catch { return null; }
     }
+
+    /// <summary>"pid ticks", with " tripped" once tripped. Engines before this one wrote " crashed", also for a clock set back or a
+    /// restart (<see cref="Judge"/>): that mark isn't kept, so the load is judged again (and cleared, its window being long past).</summary>
+    internal static GuardState? ParseGuard(string text)
+    {
+        var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 && int.TryParse(parts[0], out var pid) && long.TryParse(parts[1], out var ticks) && ticks >= 0 && ticks <= DateTime.MaxValue.Ticks
+            ? new GuardState(pid, new DateTime(ticks, DateTimeKind.Utc), parts.Length > 2 && parts[2] == "tripped") : null;
+    }
+
+    internal static string FormatGuard(GuardState g) => $"{g.Pid} {g.Loaded.Ticks}{(g.Crashed ? " tripped" : "")}";
 
     /// <summary>Clears the guard once its Explorer outlived the window; trips it when that Explorer ended inside it. The refusal, or null.</summary>
     string? CheckGuard()
     {
         if (!File.Exists(GuardPath) || Guard() is not { } g) return null;
-        switch (Judge(g, ProcessControl.Open(g.Pid, Native.ProcessQueryLimited) is { } h && Alive(h), DateTime.UtcNow))
+        var now = DateTime.UtcNow;
+        switch (Judge(g, ProcessControl.Open(g.Pid, Native.ProcessQueryLimited) is { } h && Alive(h), now, now - TimeSpan.FromMilliseconds(Environment.TickCount64)))
         {
             case GuardVerdict.Tripped: return "Taskbar style: Explorer closed right after KOS Shell loaded, so " + GuardTripped;
             case GuardVerdict.Clear: File.Delete(GuardPath); return null;
             case GuardVerdict.Wait: return null;
         }
-        File.WriteAllText(GuardPath, $"{g.Pid} {g.Loaded.Ticks} crashed");
+        File.WriteAllText(GuardPath, FormatGuard(g with { Crashed = true }));
         Log.Warn($"Taskbar style: Explorer (pid {g.Pid}) ended within {GuardWindow.TotalSeconds:0} s of loading KOS Shell; " + GuardTripped);
         _warn(GuardBalloon);
         return "Taskbar style: refused after Explorer closed.";

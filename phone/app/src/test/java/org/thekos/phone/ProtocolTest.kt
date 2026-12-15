@@ -124,8 +124,9 @@ class ProtocolTest {
         assertEquals("abcdef", TermScreen.append("abc", "def", 10))
         assertEquals("cdefgh", TermScreen.append("abcd", "efgh", 6))
         assertEquals("pin" in Replies.text(StringsXml.en, "term-pin").lowercase(), true)
-        assertTrue("UAC" in Replies.text(StringsXml.en, "term-uac-off"))
+        assertTrue("Explorer elevated" in Replies.text(StringsXml.en, "term-uac-off")) // UAC on, Explorer elevated: UAC off opens since 2026-12-13
         assertTrue("standard account" in Replies.text(StringsXml.en, "term-admin-account"))
+        assertTrue("UAC off (after a restart) opens it" in Replies.text(StringsXml.en, "term-admin-account"))
     }
 
     @Test fun the_new_readings_the_grid_and_the_battery_are_read_within_bounds() {

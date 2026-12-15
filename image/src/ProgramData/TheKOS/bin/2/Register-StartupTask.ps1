@@ -1,5 +1,5 @@
 ﻿# Logon task that runs the every-boot scripts (bin\3\startup.vbs: cleanup.cmd and startuptweaks.cmd) as
-# administrator, with no prompt. Replaces the "KOS Cleanup" value of HKLM\...\Run: with UAC on (Basic profile), what
+# administrator, with no prompt. Replaces the "KOS Cleanup" value of HKLM\...\Run: with UAC on (turned on by the user; both profiles leave it off), what
 # comes out of the Run key runs without privileges, and the startup scripts touch services, HKLM and Program Files.
 # Users group (S-1-5-32-545) + RunLevel Highest: runs in the session of whoever logs on (cleanup.cmd cleans that user's
 # %TEMP% and %LOCALAPPDATA%), elevated for administrators.

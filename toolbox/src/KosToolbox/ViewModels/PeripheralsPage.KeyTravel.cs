@@ -123,7 +123,18 @@ public sealed partial class PeripheralRowViewModel
     public string? LowText { get => _lowText; set => Set(ref _lowText, value); }
     public string? BrightnessText { get => _brightText; set { if (Set(ref _brightText, value)) { Raise(nameof(BrightnessSlider)); Raise(nameof(LedBrush)); Raise(nameof(LedText)); } } }
     public double BrightnessSlider { get => Int(_brightText) ?? _state?.Brightness ?? 0; set => BrightnessText = ((int)Math.Round(value)).ToString(); }
-    public string? ColorText { get => _colorText; set { if (Set(ref _colorText, value)) Raise(nameof(LedBrush)); } }
+    public string? ColorText
+    {
+        get => _colorText;
+        set
+        {
+            if (!Set(ref _colorText, value)) return;
+            Raise(nameof(LedBrush));
+        }
+    }
+    /// <summary>The picker under the box: it edits the box (from the box's color, or the device's while the box isn't a color).</summary>
+    public ColorPicker Picker => _picker ??= new(this, nameof(ColorText), () => _colorText, v => ColorText = v, () => _state?.Lighting?.Color, ApplyColorCommand);
+    ColorPicker? _picker;
 
     /// <summary>Reads everything the driver knows (getters only). Runs off the UI thread; the result is applied on it.</summary>
     public async Task ReadAsync()
@@ -135,7 +146,7 @@ public sealed partial class PeripheralRowViewModel
         try
         {
             var (state, vendor) = await Task.Run(() => (driver.Read(), PeripheralRegistry.RunningVendorApp(driver.Family)));
-            VendorNote = vendor is null ? null : Txt.PeripheralVendorApp(vendor);
+            VendorNote = vendor is null ? null : driver is KosToolbox.Core.Peripherals.Asus.AuraDriver ? Txt.PeripheralAuraVendorApp : Txt.PeripheralVendorApp(vendor);
             Show(state);
             Error = null;
         }

@@ -502,10 +502,12 @@ public class CatalogTests
                 Assert.False(line.Contains(" add ", StringComparison.OrdinalIgnoreCase)
                     && (line.Contains("*ReceiveBuffers", StringComparison.OrdinalIgnoreCase) || line.Contains("*TransmitBuffers", StringComparison.OrdinalIgnoreCase)), $"{file}: {line.Trim()}");
         Assert.Equal(Body(runOnce), Body(blitz));   // the two copies of the routine stay the same
-        var tweaker = Path.Combine(src, @"Setup\4-Tweaking\Network\Advanced\5-Network_Tweaker.ps1");
-        var writes = File.ReadAllLines(tweaker).Where(l => l.Contains("Set-ItemProperty", StringComparison.OrdinalIgnoreCase) && (l.Contains("*ReceiveBuffers") || l.Contains("*TransmitBuffers"))).ToList();
-        Assert.Equal(2, writes.Count);
-        Assert.All(writes, l => Assert.Contains("if (Test-KosBuffers $KeyPath", l));
+        // No other image script writes the buffers at all (the Network page writes them only where the driver lists them).
+        var others = Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories)
+            .Where(f => f.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".bat", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+            .Where(f => f != runOnce && f != blitz && File.ReadAllText(f) is var text
+                && (text.Contains("*ReceiveBuffers", StringComparison.OrdinalIgnoreCase) || text.Contains("*TransmitBuffers", StringComparison.OrdinalIgnoreCase)));
+        Assert.Empty(others);
     }
 
     [Theory]
@@ -709,12 +711,16 @@ public class CatalogTests
     public void KosDefaultsFollowProfile()
     {
         Tweak T(string id) => KosCatalog.Tweaks.Single(t => t.Id == id);
-        foreach (var id in new[] { "uac", "dep", "cfg", "hypervisor", "process-mitigations", "dma-remapping", "firewall-rules" })
+        foreach (var id in new[] { "dep", "cfg", "hypervisor", "process-mitigations", "dma-remapping", "firewall-rules" })
         {
             Assert.Equal(Tweak.On, T(id).DefaultFor(KosProfile.Basic));
             Assert.Equal(Tweak.Off, T(id).DefaultFor(KosProfile.Advanced));
             Assert.Null(T(id).DefaultFor(null));
         }
+        // UAC is off in both profiles (user decision 2026-12-13), and still no default when the profile can't be read.
+        Assert.Equal(Tweak.Off, T("uac").DefaultFor(KosProfile.Basic));
+        Assert.Equal(Tweak.Off, T("uac").DefaultFor(KosProfile.Advanced));
+        Assert.Null(T("uac").DefaultFor(null));
         Assert.Null(T("vbs").DefaultFor(KosProfile.Basic));
         Assert.Null(T("hvci").DefaultFor(KosProfile.Basic));
         Assert.Equal(Tweak.Off, T("vbs").DefaultFor(KosProfile.Advanced));

@@ -40,13 +40,18 @@ public sealed class PhonePageTests : IDisposable
         public void RemoveDeck(string id) { Calls.Add("remove " + id); PhoneDeck.Remove(State, id); }
         public void MoveDeck(string id, int by) { Calls.Add($"move {id} {by}"); PhoneDeck.Move(State, id, by); }
         void Change(string call) { Calls.Add(call); if (Refuse) throw new InvalidOperationException("refused"); }
-        public void SetTerminal(bool on) { Change("terminal " + on); State.TerminalEnabled = on; }
+        public bool FailAfterSave; // saved, then waking the engine fails
+        public void SetTerminal(bool on) { Change("terminal " + on); State.TerminalEnabled = on; if (FailAfterSave) throw new System.IO.IOException("engine not woken"); }
         public string? SetTerminalPin(string pin) { Calls.Add("pin"); return PhoneTerminal.SetPin(State, pin); }
         public void AllowTerminal(string id, bool allow) { Change($"allow {id} {allow}"); State.Devices.Single(d => d.Id == id).Terminal = allow; }
         public List<PhoneTerminal.HistoryLine> Lines = new();
         public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => Lines;
         public string? Account;
         public string? TerminalAccountProblem() => Account;
+        public bool Uac = true;
+        public bool TerminalIsAdministrator() => !Uac;
+        public bool Admin = true;
+        public (bool UacOff, bool Administrator) TerminalRisk() => (!Uac, Admin);
         public void SetPower(bool on) { Change("power " + on); State.PowerEnabled = on; }
         public void SetShot(bool on) { Change("shot " + on); State.ShotEnabled = on; }
         public void SetClip(bool on) { Change("clip " + on); State.ClipEnabled = on; }
@@ -68,7 +73,7 @@ public sealed class PhonePageTests : IDisposable
         svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
         svc.Lines.Add(new(Now.AddMinutes(-2), "Pixel", "dev1", "terminal opened"));
         svc.Lines.Add(new(Now.AddMinutes(-1), "Pixel", "dev1", "dir"));
-        var page = new PhonePageViewModel(svc, () => Now);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
         await page.RefreshAsync();
         Assert.False(page.TerminalOn); // off by default
         Assert.Equal(Txt.Off, page.TerminalState);
@@ -97,8 +102,8 @@ public sealed class PhonePageTests : IDisposable
         svc.State.TerminalPin = pin;
         Assert.Equal(Txt.On, page.TerminalState);
         Assert.Equal(["terminal True", "pin", "allow dev1 True"], svc.Calls);
-        svc.Account = "term-uac-off"; // this account can't have a terminal without administrator rights
-        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+        svc.Account = "term-uac-off"; // Explorer elevated with UAC on: this account can't have a terminal without administrator rights
+        Assert.Equal(Txt.TermElevatedShell, page.TerminalStatus);
         Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
     }
 
@@ -267,13 +272,94 @@ public sealed class PhonePageTests : IDisposable
     }
 
     [Fact]
-    public async Task With_UAC_off_the_terminal_card_says_it_can_t_open()
+    public async Task With_UAC_off_the_terminal_card_opens_and_warns_that_it_is_administrator_access()
     {
-        var svc = new FakeService { Account = "term-uac-off" };
+        var svc = new FakeService { Uac = false }; // the engine's check lets UAC off through (Account null)
         svc.State.TerminalEnabled = true;
+        svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30), Terminal = true });
+        PhoneTerminal.SetPin(svc.State, "482916");
         var page = new PhonePageViewModel(svc, () => Now);
         await page.RefreshAsync();
-        Assert.Equal(Txt.TermUacOff, page.TerminalStatus);
+        Assert.Equal("On for 1 phone.", page.TerminalStatus);
+        Assert.Equal(Txt.On, page.TerminalState);
+        Assert.Equal(Txt.TermUacOffWarning, page.TerminalUacWarning);
+        Assert.Contains("administrator access", page.TerminalUacWarning);
+        svc.Uac = true;
+        Assert.Null(page.TerminalUacWarning); // UAC on: no warning line
+    }
+
+    /// <summary>Answers the High-risk question and keeps what it was asked (the real one is the toolbox's dialog).</summary>
+    sealed class Confirmer(bool answer) : IRiskConfirmer
+    {
+        public readonly List<(string Title, string Message, string Apply)> Asked = new();
+        public bool Confirm(string title, string consequence, string applyText) { lock (Asked) Asked.Add((title, consequence, applyText)); return answer; }
+        public int Count { get { lock (Asked) return Asked.Count; } }
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public async Task Turning_the_terminal_on_asks_once_first_a_no_leaves_it_off_and_turning_it_off_never_asks(bool uacOff, bool administrator)
+    {
+        var svc = new FakeService { Uac = !uacOff, Admin = administrator };
+        var no = new Confirmer(false);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = no };
+        await page.RefreshAsync();
+        var told = new List<string>();
+        page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
+        bool Told(string name) { lock (told) return told.Contains(name); }
+
+        // No: nothing is changed or toasted, and the switch (bound one way, already moved by the click) is told to go back.
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => Told(nameof(page.TerminalOn)));
+        Assert.Equal(1, no.Count);
+        Assert.False(page.TerminalOn);
+        Assert.Empty(svc.Calls);
+        Assert.Empty(Toasted());
+        var (title, message, apply) = no.Asked[0];
+        Assert.Equal(Txt.RiskTitle(Txt.TermRiskName), title);
+        Assert.Equal(Txt.RiskMessage(Txt.TermRisk(uacOff, administrator)), message);
+        Assert.Equal(Txt.TermRiskApply, apply);
+        Assert.Contains("command prompt", message);
+        // An administrator's account: with UAC off now, the card's own warning; with UAC on, a UAC prompt approved later and what turning UAC off
+        // would make of it. A standard user's: the switch is for the whole PC, and an administrator signing in with UAC off gets administrator access.
+        Assert.Equal(administrator && uacOff, message.Contains(Txt.TermUacOffWarning));
+        Assert.Equal(administrator && !uacOff, message.Contains("a UAC prompt you approve later") && message.Contains("if UAC is turned off it amounts to administrator access to this PC"));
+        Assert.Equal(!administrator, message.Contains("The switch is for the whole PC: when an administrator signs in with UAC off, the terminal is administrator access to this PC."));
+        Assert.Contains("administrator access to this PC", message); // every account is told
+
+        // Yes: turned on, once.
+        var yes = new Confirmer(true);
+        page.TerminalConfirmer = yes;
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => page.TerminalOn && Toasted().Count == 1); // the toast comes after the state: wait for it, or it lands in the next test
+        Assert.Equal(Txt.TermTurnedOn, Toasted()[0].Message);
+        Assert.Equal(1, yes.Count);
+        Assert.Equal(["terminal True"], svc.Calls);
+
+        // Off: no question.
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => !page.TerminalOn && Toasted().Count == 2);
+        Assert.Equal(Txt.TermTurnedOff, Toasted()[1].Message);
+        Assert.Equal(1, yes.Count);
+        Assert.Equal(1, no.Count);
+        Assert.Equal(["terminal True", "terminal False"], svc.Calls);
+    }
+
+    [Fact]
+    public async Task A_change_saved_before_it_failed_is_shown_as_saved()
+    {
+        var svc = new FakeService { FailAfterSave = true };
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
+        await page.RefreshAsync();
+        var loads = svc.Loads;
+        page.TerminalToggleCommand.Execute(null);
+        await WaitUntil(() => Toasted().Count == 1 && svc.Loads > loads);
+        Assert.Equal((Txt.PhoneFailed("engine not woken"), ToastKind.Error), Toasted()[0]);
+        await WaitUntil(() => page.TerminalOn); // read back after the failure: the file says on, so the card does too
+        Assert.Equal(Txt.TermStateBlocked, page.TerminalState);
     }
 
     [Theory]
@@ -376,7 +462,7 @@ public sealed class PhonePageTests : IDisposable
     {
         var svc = new FakeService { Refuse = true, Fail = true };
         svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
-        var page = new PhonePageViewModel(svc, () => Now);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
         await page.RefreshAsync();
         var told = new List<string>();
         page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };
@@ -413,7 +499,7 @@ public sealed class PhonePageTests : IDisposable
     public async Task The_closed_groups_are_told_when_their_count_and_their_state_change()
     {
         var svc = new FakeService();
-        var page = new PhonePageViewModel(svc, () => Now);
+        var page = new PhonePageViewModel(svc, () => Now) { TerminalConfirmer = new Confirmer(true) };
         await page.RefreshAsync();
         var told = new List<string>();
         page.PropertyChanged += (_, e) => { lock (told) told.Add(e.PropertyName ?? ""); };

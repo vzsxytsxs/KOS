@@ -212,7 +212,9 @@ public sealed class GamesPageTests : IDisposable
         Pick(Field<ChoiceField>(game, "peripherals", Txt.GamePollingLabel), 2000);
         var light = Field<LightingField>(game, "peripherals", Txt.GameLightingLabel);
         Pick(light, LightingEffect.Static);
-        light.Color = "#ff0000";
+        light.Picker.ModeIndex = 0;
+        light.Picker.Field2 = "0"; light.Picker.Field3 = "0";            // white to red, typed in the picker's numbers
+        Assert.Equal("#FF0000", light.Color);
         Pick(Field<ChoiceField>(game, "audio", Txt.EqProfileField), "Footsteps");
         Assert.Equal([0, 2, 3, 3, 1], game.Tabs.Select(t => t.OwnCount));
         game.SaveCommand.Execute(null);

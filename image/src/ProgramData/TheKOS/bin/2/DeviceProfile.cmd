@@ -47,7 +47,7 @@ if "%deviceType%"=="LAPTOP" (
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\serenum" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\sermouse" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\serial" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
-    reg add "HKLM\SYSTEM\CurrentControlSet\Services\dispbrokerdesktopsvc" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
+    reg add "HKLM\SYSTEM\CurrentControlSet\Services\dispbrokerdesktopsvc" /v Start /t REG_DWORD /d 2 /f >nul 2>&1
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\wmiacpi" /v Start /t REG_DWORD /d 2 /f >nul 2>&1
     rem bam (Background Activity Moderator) throttles background apps on battery: on, as Windows sets it.
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\bam" /v Start /t REG_DWORD /d 1 /f >nul 2>&1

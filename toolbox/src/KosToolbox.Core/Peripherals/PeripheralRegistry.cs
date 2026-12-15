@@ -54,6 +54,8 @@ public static class PeripheralRegistry
         ("Attack Shark", "Attack Shark", new[] { "AttackShark" }),
         // iCUE and its service: the process names the friend's probe checked for (a Corsair PC with iCUE running).
         ("Corsair", "iCUE", new[] { "iCUE", "Corsair.Service", "CorsairDeviceControlService", "iCUEDevicePluginHost" }),
+        // Armoury Crate and its lighting service: names as ASUS ships them, not checked on an install (the friend's PC has none).
+        ("ASUS Aura", "Armoury Crate", new[] { "LightingService", "ArmouryCrate", "ArmouryCrateService", "ArmourySocketServer" }),
     };
 
     /// <summary>Whether a process (name with or without .exe) is one of these vendor apps.</summary>

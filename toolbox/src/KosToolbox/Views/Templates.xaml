@@ -1087,7 +1087,11 @@
             <StackPanel>
                 <Image Source="/Assets/kos-logo.png" Height="26" HorizontalAlignment="Left" Margin="0,0,0,12"
                        RenderOptions.BitmapScalingMode="HighQuality" AutomationProperties.Name="KOS" />
-                <TextBlock Text="{Binding Version}" />
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.WhatsNewOpen}" Command="{Binding OpenWhatsNewCommand}" VerticalAlignment="Center"
+                            ToolTip="{x:Static t:Txt.WhatsNewOpenDetail}" AutomationProperties.HelpText="{x:Static t:Txt.WhatsNewOpenDetail}" />
+                    <TextBlock Text="{Binding Version}" VerticalAlignment="Center" />
+                </DockPanel>
                 <ItemsControl ItemsSource="{Binding KosInfo}" Grid.IsSharedSizeScope="True" Focusable="False" Margin="0,8,0,0" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding ScriptsText}" Margin="0,8,0,0" />
                 <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.HomeLocationWarning}" Foreground="{StaticResource WarningBrush}" Margin="0,6,0,0"

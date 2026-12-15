@@ -1,0 +1,75 @@
+namespace KosToolbox.Core.Text;
+
+public static partial class Txt
+{
+    // ---------- What's new (the changes since KOS 4.0.0; an area's changes are one per line) ----------
+    public static string WhatsNewTitle => L("What's new in KOS", "Novidades do KOS");
+    public static string WhatsNewSubtitle => L("KOS 4.0.0 was the Windows image with its scripts and a folder of tools. Since then KOS has its own apps. Here is what changed, by area.", "O KOS 4.0.0 era a imagem do Windows com os scripts e uma pasta de ferramentas. Desde então o KOS tem apps próprios. Veja o que mudou, por área.");
+    public static string WhatsNewNext => L("Next", "Próxima");
+    public static string WhatsNewPrevious => L("Previous", "Anterior");
+    public static string WhatsNewDone => L("Done", "Concluir");
+    public static string WhatsNewPosition(int n, int of) => L($"{n} of {of}", $"{n} de {of}");
+    public static string WhatsNewImageName(string area) => L($"Screenshot: {area}", $"Captura de tela: {area}");
+    public static string WhatsNewOpen => L("What's new", "Novidades");
+    public static string WhatsNewOpenDetail => L("The changes since KOS 4.0.0, with screenshots. It opened by itself the first time this version of KOS Toolbox started.", "As mudanças desde o KOS 4.0.0, com capturas de tela. Ela abriu sozinha da primeira vez que esta versão do KOS Toolbox iniciou.");
+
+    public static string WhatsNewToolboxTitle => L("KOS Toolbox", "KOS Toolbox");
+    public static string WhatsNewToolboxText => L("One app for tweaks, hardware, games, audio, peripherals, diagnostics and repair.", "Um app para ajustes, hardware, jogos, áudio, periféricos, diagnóstico e reparo.");
+    public static string WhatsNewToolboxItems => L(
+        "In English and Portuguese (Brazil): Settings › General\nSearch every page and setting with Ctrl+K\nOne row per setting; a click on its name explains it\nChanges wait on a bar with Apply and Discard\nHigh-risk tweaks ask once; the rest apply with a click\nPartitions, Install, Debloat, Cleanup and BIOS pages",
+        "Em inglês e português (Brasil): Configurações › Geral\nPesquise qualquer página e ajuste com Ctrl+K\nUma linha por ajuste; um clique no nome explica o ajuste\nAs mudanças esperam numa barra com Aplicar e Descartar\nAjustes de alto risco perguntam uma vez; o resto aplica com um clique\nPáginas de Partições, Instalar, Debloat, Limpeza e BIOS");
+
+    public static string WhatsNewStartTitle => L("KOS Start", "KOS Start");
+    public static string WhatsNewStartText => L("KOS's own Start menu, the default on a KOS install.", "O menu Iniciar do próprio KOS, o padrão numa instalação do KOS.");
+    public static string WhatsNewStartItems => L(
+        "Three layouts: compact, wide with your folders, or with recent files\nThe Windows key, Ctrl+Esc and the Start button open it\nType right away to search apps, settings and files\nQuick buttons, pins and folders you change with a right-click\nFinds your games and launches them",
+        "Três layouts: compacto, largo com as suas pastas, ou com arquivos recentes\nA tecla Windows, Ctrl+Esc e o botão Iniciar o abrem\nDigite logo para pesquisar apps, configurações e arquivos\nBotões rápidos, itens fixados e pastas que você muda com o botão direito\nEncontra os seus jogos e os abre");
+
+    public static string WhatsNewBarTitle => L("KOS Bar", "KOS Bar");
+    public static string WhatsNewBarText => L("A widget on the taskbar. Off until you turn it on.", "Um widget na barra de tarefas. Desligado até você ligar.");
+    public static string WhatsNewBarItems => L(
+        "Now playing with player buttons\nCPU, RAM, GPU load, temperatures and device batteries\nOne switch per part in Tweaks › Visuals › Taskbar widget\nDrag a part to reorder it; a click opens its Toolbox page\nThe Windows 11 and the Windows 10-style taskbar",
+        "Tocando agora, com os botões do player\nCPU, RAM, uso da GPU, temperaturas e baterias dos dispositivos\nUma chave por parte em Ajustes › Visual › Widget da barra de tarefas\nArraste uma parte para reordenar; um clique abre a página dela no Toolbox\nA barra de tarefas do Windows 11 e a no estilo do Windows 10");
+
+    public static string WhatsNewGamesTitle => L("Games", "Jogos");
+    public static string WhatsNewGamesText => L("Every installed game in one place, with settings per game.", "Todos os jogos instalados num lugar só, com ajustes por jogo.");
+    public static string WhatsNewGamesItems => L(
+        "Steam, Epic, Riot, EA, GOG, Ubisoft and games you add\nPer game: Governor profile, mouse, equalizer, FPS limit, screen mode, GPU profile, HDR\nEvery game holds the shared defaults; a game's own value wins\nHistory per game: FPS, 1% low and temperatures, marked after a driver or Windows change",
+        "Steam, Epic, Riot, EA, GOG, Ubisoft e jogos que você adiciona\nPor jogo: perfil do Governor, mouse, equalizador, limite de FPS, modo de tela, perfil da GPU, HDR\nTodos os jogos guarda o padrão comum; o valor do próprio jogo vence\nHistórico por jogo: FPS, 1% low e temperaturas, marcado depois de uma troca de driver ou do Windows");
+
+    public static string WhatsNewPeripheralsTitle => L("Peripherals", "Periféricos");
+    public static string WhatsNewPeripheralsText => L("Mice, keyboards, headsets and controllers without the vendor's app.", "Mouses, teclados, headsets e controles sem o app do fabricante.");
+    public static string WhatsNewPeripheralsItems => L(
+        "Razer mice and Mouse Dock: DPI stages, polling, lighting\nAttack Shark, Corsair, DualShock 4 and ASUS Aura lighting\nA value is written when you let go and read back from the device\nA gamemode profile per device and a battery icon in the tray",
+        "Mouses Razer e Mouse Dock: estágios de DPI, polling, iluminação\nAttack Shark, Corsair, DualShock 4 e iluminação ASUS Aura\nO valor é gravado quando você solta o controle e lido de volta do dispositivo\nUm perfil de gamemode por dispositivo e um ícone de bateria na bandeja");
+
+    public static string WhatsNewEqualizerTitle => L("Equalizer", "Equalizador");
+    public static string WhatsNewEqualizerText => L("A system-wide equalizer per playback device, in Audio › Equalizer.", "Um equalizador para o sistema todo, por dispositivo de reprodução, em Áudio › Equalizador.");
+    public static string WhatsNewEqualizerItems => L(
+        "Bluetooth devices too\nA Footsteps (FPS) preset and separate profiles for gamemode\nFind my headphones: a ready-made correction for your model\nImport presets and correction files; what can't play is refused with the reason",
+        "Dispositivos Bluetooth também\nUm preset Passos (FPS) e perfis separados para o gamemode\nEncontrar meus fones: uma correção pronta para o seu modelo\nImporte presets e arquivos de correção; o que não dá para tocar é recusado com o motivo");
+
+    public static string WhatsNewGovernorTitle => L("KOS Governor and KOS Engine", "KOS Governor e KOS Engine");
+    public static string WhatsNewGovernorText => L("Process rules and gamemode, run by KOS Engine in the background.", "Regras de processos e gamemode, executados pelo KOS Engine em segundo plano.");
+    public static string WhatsNewGovernorItems => L(
+        "Gamemode (Ctrl+Shift+G) with an on-screen display and FPS limit through RTSS\nThread director: a game's busy threads get the best cores\nInstant replay from the GPU encoder: Ctrl+Shift+F10 saves a clip\nQuick panel over a game: Ctrl+Shift+F12\nPhone app (Android): gamemode, peripherals and Stream Deck buttons on your local network",
+        "Gamemode (Ctrl+Shift+G) com informações na tela e limite de FPS pelo RTSS\nDiretor de threads: as threads mais ocupadas de um jogo ganham os melhores núcleos\nReplay instantâneo pelo codificador da GPU: Ctrl+Shift+F10 salva um clipe\nPainel rápido por cima do jogo: Ctrl+Shift+F12\nApp de celular (Android): gamemode, periféricos e botões de Stream Deck na sua rede local");
+
+    public static string WhatsNewDiagnoseTitle => L("Diagnose", "Diagnóstico");
+    public static string WhatsNewDiagnoseText => L("Measure before and after a change.", "Meça antes e depois de uma mudança.");
+    public static string WhatsNewDiagnoseItems => L(
+        "Latency: DPC/ISR with a verdict, ping, timer and mouse\nFrame captures you save, compare and export\nA/B: measures a setting and says proven, marginal or placebo\nWhat's slow finds what slows the PC down\nStability page and a stutter report",
+        "Latência: DPC/ISR com veredito, ping, timer e mouse\nCapturas de quadros que você salva, compara e exporta\nA/B: mede um ajuste e diz comprovado, marginal ou placebo\nO que está lento encontra o que deixa o PC lento\nPágina de estabilidade e um relatório de travadas");
+
+    public static string WhatsNewFirewallTitle => L("KOS Firewall", "KOS Firewall");
+    public static string WhatsNewFirewallText => L("An allow-list firewall: only what you allow goes out.", "Um firewall por lista de permissões: só sai o que você permite.");
+    public static string WhatsNewFirewallItems => L(
+        "A popup for a blocked program: allow it for good or until restart\nApps, Services, Store apps, Rules, Log and Hosts\nNetwork killswitch: Ctrl+Shift+K cuts all traffic at once\nWindows Firewall, KOS Firewall or off",
+        "Um aviso para um programa bloqueado: permita de vez ou até reiniciar\nApps, Serviços, Apps da Store, Regras, Registro e Hosts\nKillswitch de rede: Ctrl+Shift+K corta todo o tráfego de uma vez\nFirewall do Windows, KOS Firewall ou desligado");
+
+    public static string WhatsNewSafetyTitle => L("Safety and updates", "Segurança e atualizações");
+    public static string WhatsNewSafetyText => L("Changes you can undo, and KOS updates you choose.", "Mudanças que você pode desfazer, e atualizações do KOS que você escolhe.");
+    public static string WhatsNewSafetyItems => L(
+        "Boot safety net: a tweak that stops Windows from starting is undone on its own\nKOS state finds what a Windows update undid and puts back exactly that\nProfiles: export and import a .kosprofile with your settings\nKOS Setup updates an install and takes only a signed release\nUpdate checks are opt-in; nothing installs without your click",
+        "Rede de segurança do boot: um ajuste que impede o Windows de iniciar é desfeito sozinho\nO estado do KOS encontra o que uma atualização do Windows desfez e devolve exatamente isso\nPerfis: exporte e importe um .kosprofile com as suas configurações\nO KOS Setup atualiza uma instalação e só aceita uma versão assinada\nA busca de atualizações é opcional; nada instala sem o seu clique");
+}

@@ -92,6 +92,9 @@ public sealed class LightingField : ChoiceField
 
     public bool HasColor => Value is Core.Peripherals.LightingEffect.Static or Core.Peripherals.LightingEffect.Breathing;
     public string Color { get => _color; set { if (Set(ref _color, value ?? "")) Touched(); } }
+    /// <summary>The picker on the color; the game's settings save it (the picker only edits the box).</summary>
+    public ColorPicker Picker => _picker ??= new(this, nameof(Color), () => _color, v => Color = v ?? "");
+    ColorPicker? _picker;
     protected override void OnSelected() => Raise(nameof(HasColor));
     internal override string Token => HasColor ? $"{base.Token} {_color.Trim()}" : base.Token;
 

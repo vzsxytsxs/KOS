@@ -3,9 +3,9 @@ setlocal EnableExtensions EnableDelayedExpansion
 title KOS Security Profile - Basic / Advanced
 :: KOS security profile (README, "Security profiles" section). RunOnce calls this script on the first boot
 :: with the user's choice; afterwards it is used to switch profiles. Everything takes effect after a restart.
-::   Basic   = Windows protections: UAC, DEP, CFG, Spectre/Meltdown and per-process mitigations, VBS as Windows
-::             leaves it, hypervisor available, driver DMA remapping and firewall rules.
-::   Advanced = those protections turned off (KOS behavior up to 4.0.0).
+::   Basic   = Windows protections: DEP, CFG, Spectre/Meltdown and per-process mitigations, VBS as Windows
+::             leaves it, hypervisor available, driver DMA remapping and firewall rules. UAC off, as in Advanced.
+::   Advanced = those protections turned off (KOS behavior up to 4.0.0), and UAC off.
 :: Usage: "Security Profile Basic-Advanced.cmd" basic^|advanced (or 1^|2; with no argument it shows the menu)
 ::        RunOnce passes "--first-boot" as the second argument.
 :: Exit: 0 = applied, 1 = some step failed or not administrator, 2 = invalid option.
@@ -29,10 +29,12 @@ call :state
 set "input=%~1"
 if defined input goto choose
 echo.
-echo  [1] Basic   - keeps UAC, DEP, CFG, Spectre/Meltdown and process mitigations, VBS as Windows
+echo  [1] Basic   - keeps DEP, CFG, Spectre/Meltdown and process mitigations, VBS as Windows
 echo                sets it, the hypervisor, DMA remapping and the firewall rules.
 echo  [2] Advanced - turns all of those off for the lowest overhead. Some anti-cheats
 echo                such as FACEIT and Vanguard may refuse to run.
+echo  UAC is off in both profiles: programs you start run as administrator without asking.
+echo  Applying either profile turns UAC off again; to turn it on: KOS Toolbox, Tweaks, Security, User Account Control (UAC).
 echo  Restart the computer after switching.
 set /p "input=: "
 :choose
@@ -47,12 +49,12 @@ exit /b 2
 :basic
 set "failed=0"
 echo Applying the Basic profile...
-:: UAC at the Windows default values. The NTLite preset leaves UAC off so boot.bat and RunOnce run
-:: as administrator without a prompt; this step turns it back on and takes effect from the next boot.
-for %%v in ("EnableLUA 1" "ConsentPromptBehaviorAdmin 5" "ConsentPromptBehaviorUser 3" "PromptOnSecureDesktop 1" "EnableInstallerDetection 1" "EnableVirtualization 1" "FilterAdministratorToken 0") do (
+:: UAC off, the same values as Advanced (user decision 2026-12-13), and without UAC file virtualization (luafv).
+:: Written here too so that switching from an old Basic install (UAC on) turns it off as well.
+for %%v in ("EnableLUA 0" "ConsentPromptBehaviorAdmin 0" "ConsentPromptBehaviorUser 0" "PromptOnSecureDesktop 0" "EnableInstallerDetection 0" "EnableVirtualization 0" "FilterAdministratorToken 0") do (
     for /f "tokens=1,2" %%a in (%%v) do reg add "%POL%" /v %%a /t REG_DWORD /d %%b /f >nul || set "failed=1"
 )
-reg add "HKLM\SYSTEM\CurrentControlSet\Services\luafv" /v Start /t REG_DWORD /d 2 /f >nul || set "failed=1"
+reg add "HKLM\SYSTEM\CurrentControlSet\Services\luafv" /v Start /t REG_DWORD /d 4 /f >nul || set "failed=1"
 :: DEP and hypervisor at the default.
 bcdedit /set {current} nx OptIn >nul || set "failed=1"
 bcdedit /set {current} hypervisorlaunchtype Auto >nul || set "failed=1"

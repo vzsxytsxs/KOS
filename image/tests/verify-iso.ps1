@@ -304,8 +304,8 @@ Invoke-Check 'Security profile' {
     $lua = Get-Reg $pol 'EnableLUA'
     $consent = Get-Reg $pol 'ConsentPromptBehaviorAdmin'
     $luafv = Get-ServiceStart 'luafv'
-    if ($basic) { Test-Item $area ($lua -eq 1 -and $consent -eq 5 -and $luafv -eq 2) "UAC on: EnableLUA=$lua ConsentPromptBehaviorAdmin=$consent luafv=$luafv" }
-    else { Test-Item $area ($lua -eq 0 -and $luafv -eq 4) "UAC off: EnableLUA=$lua luafv=$luafv" }
+    # UAC is off in both profiles (user decision 2026-12-13).
+    Test-Item $area ($lua -eq 0 -and $consent -eq 0 -and $luafv -eq 4) "UAC off: EnableLUA=$lua ConsentPromptBehaviorAdmin=$consent luafv=$luafv"
 
     $bcd = bcdedit /enum '{current}'
     $nx = (($bcd | Select-String '^nx\s+(\S+)').Matches | Select-Object -First 1).Groups[1].Value

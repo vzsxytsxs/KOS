@@ -65,6 +65,92 @@
             </Setter.Value>
         </Setter>
     </Style>
+    <!-- The color picker's value bar: the color at full value (Tag: its brush) darkened toward black at the bottom, a round thumb. -->
+    <Style x:Key="PeriValueBar" TargetType="Slider">
+        <Setter Property="Orientation" Value="Vertical" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
+        <Setter Property="IsMoveToPointEnabled" Value="True" />
+        <Setter Property="Minimum" Value="0" />
+        <Setter Property="Maximum" Value="100" />
+        <Setter Property="SmallChange" Value="1" />
+        <Setter Property="LargeChange" Value="10" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Slider">
+                    <Grid Background="Transparent">
+                        <Border Width="14" CornerRadius="3" Background="{TemplateBinding Tag}" />
+                        <Border Width="14" CornerRadius="3" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1">
+                            <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#00000000" Offset="0" /><GradientStop Color="#FF000000" Offset="1" /></LinearGradientBrush></Border.Background>
+                        </Border>
+                        <Track x:Name="PART_Track" Orientation="Vertical">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False" IsTabStop="False">
+                                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False" IsTabStop="False">
+                                    <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent" /></ControlTemplate></RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="18" Height="18">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid Background="Transparent"><Ellipse Stroke="#99000000" StrokeThickness="1" /><Ellipse Margin="1" Stroke="White" StrokeThickness="2" /></Grid>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.35" /></Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The color picker (vm:ColorPicker), wherever a color is chosen: the presets, the hue and saturation square, the color and its value bar;
+         under them the hex box, the color model and three numbers, and why a number was taken back. Each control edits the box as it goes and,
+         let go, runs the picker's release: the owner writes it (a device's light, a stage), or nothing happens on a form saved by its button. -->
+    <DataTemplate DataType="{x:Type vm:ColorPicker}">
+        <StackPanel>
+            <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{x:Static vm:ColorPicker.Presets}" Tag="{Binding PresetCommand}" Margin="0,0,0,2" />
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="36" /><ColumnDefinition Width="8" /><ColumnDefinition Width="20" /></Grid.ColumnDefinitions>
+                <Grid.RowDefinitions><RowDefinition Height="150" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                <w:ColorSquare Hue="{Binding Hue}" Saturation="{Binding Saturation}" FocusVisualStyle="{StaticResource FocusVisual}"
+                               w:OnRelease.Command="{Binding ReleaseCommand}"
+                               AutomationProperties.Name="{x:Static t:Txt.PeripheralHueSaturation}" />
+                <Border Grid.Column="2" Background="{Binding Swatch}" CornerRadius="{StaticResource InnerRadius}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" />
+                <Slider Grid.Column="4" Style="{StaticResource PeriValueBar}" Value="{Binding Value, Mode=TwoWay}" Tag="{Binding Full}"
+                        w:OnRelease.Command="{Binding ReleaseCommand}"
+                        AutomationProperties.Name="{x:Static t:Txt.PeripheralValue}" />
+                <Grid Grid.Row="1" Grid.ColumnSpan="5" Margin="0,10,0,0">
+                    <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /><ColumnDefinition Width="8" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
+                    <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralHex}" />
+                    <TextBox Grid.Row="1" Text="{Binding HexText, UpdateSourceTrigger=PropertyChanged}"
+                             w:OnRelease.Command="{Binding ReleaseCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
+                    <TextBlock Grid.Column="2" Grid.ColumnSpan="3" Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralColorModel}" />
+                    <ComboBox Grid.Row="1" Grid.Column="2" Grid.ColumnSpan="3" ItemsSource="{Binding Modes}" SelectedIndex="{Binding ModeIndex, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColorModel}" />
+                    <TextBlock Grid.Row="2" Style="{StaticResource PeriLabel}" Text="{Binding Label1}" Margin="0,8,0,4" />
+                    <TextBlock Grid.Row="2" Grid.Column="2" Style="{StaticResource PeriLabel}" Text="{Binding Label2}" Margin="0,8,0,4" />
+                    <TextBlock Grid.Row="2" Grid.Column="4" Style="{StaticResource PeriLabel}" Text="{Binding Label3}" Margin="0,8,0,4" />
+                    <TextBox Grid.Row="3" Text="{Binding Field1, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label1}"
+                             w:OnRelease.Command="{Binding ReleaseCommand}" />
+                    <TextBox Grid.Row="3" Grid.Column="2" Text="{Binding Field2, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label2}"
+                             w:OnRelease.Command="{Binding ReleaseCommand}" />
+                    <TextBox Grid.Row="3" Grid.Column="4" Text="{Binding Field3, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Label3}"
+                             w:OnRelease.Command="{Binding ReleaseCommand}" />
+                </Grid>
+            </Grid>
+            <TextBlock Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,6,0,0"
+                       Visibility="{Binding Error, Converter={StaticResource NotEmptyToVis}}" AutomationProperties.LiveSetting="Assertive" />
+        </StackPanel>
+    </DataTemplate>
 
     <!-- ===================== Device pictures ===================== -->
     <!-- One picture per kind (mice: a rendered mouse; the dock, headset, keyboard and controller are drawn here); the light (LedBrush: the color and brightness the controls show,
@@ -345,10 +431,7 @@
                     </StackPanel>
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding HasLighting, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralColor}" />
-                        <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{Binding Swatches}" Tag="{Binding SwatchCommand}" Margin="0,0,0,2" IsEnabled="{Binding CanLighting}" />
-                        <StackPanel Orientation="Horizontal">
-                            <TextBox Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" w:OnRelease.Command="{Binding ApplyColorCommand}" IsEnabled="{Binding CanLighting}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
-                        </StackPanel>
+                        <ContentControl Content="{Binding Picker}" IsEnabled="{Binding CanLighting}" Focusable="False" />
                     </StackPanel>
                     <!-- Dock only: KOS Governor sets the ring's live color from the mouse battery. -->
                     <StackPanel Visibility="{Binding IsDock, Converter={StaticResource BoolToVis}}">
@@ -524,8 +607,8 @@
                     <!-- Per-key colors: painted on this page (the keyboard can't report them) and sent whole; the toast says it isn't confirmed. -->
                     <StackPanel Margin="0,16,0,0" Visibility="{Binding HasPicture, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralPicture}" ToolTip="{x:Static t:Txt.PeripheralPictureNote}" />
+                        <ContentControl Content="{Binding PaintPicker}" Focusable="False" Margin="0,0,0,8" />
                         <WrapPanel>
-                            <TextBox Text="{Binding PaintText, UpdateSourceTrigger=PropertyChanged}" Width="96" Margin="0,0,8,6" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
                             <Button Content="{x:Static t:Txt.PeripheralPicturePaint}" Command="{Binding PaintCommand}" Margin="0,0,8,6" />
                             <Button Content="{x:Static t:Txt.PeripheralPictureFill}" Command="{Binding FillCommand}" Margin="0,0,8,6" />
                             <Button Content="{x:Static t:Txt.PeripheralPictureSend}" Command="{Binding SendPictureCommand}" Margin="0,0,0,6" />
@@ -624,11 +707,25 @@
                                     <Grid.ColumnDefinitions><ColumnDefinition Width="64" /><ColumnDefinition Width="80" /><ColumnDefinition Width="8" /><ColumnDefinition Width="90" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                                     <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
                                     <TextBox Grid.Column="1" Text="{Binding DpiText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralDpi}" />
-                                    <TextBox Grid.Column="3" Text="{Binding ColorText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplyCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
+                                    <!-- The stage's color: a click puts the picker under the stages on it. -->
+                                    <Button Grid.Column="3" Command="{Binding DataContext.SharkStageCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding Stage}"
+                                            AutomationProperties.Name="{Binding ColorText}" ToolTip="{Binding ColorText}" Cursor="Hand" HorizontalAlignment="Left" FocusVisualStyle="{StaticResource FocusVisual}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Rectangle x:Name="dot" Width="44" Height="26" RadiusX="6" RadiusY="6" Fill="{Binding ColorBrush}" Stroke="{StaticResource BorderStrongBrush}" StrokeThickness="1" />
+                                                <ControlTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsPicked}" Value="True"><Setter TargetName="dot" Property="Stroke" Value="{StaticResource TextBrush}" /><Setter TargetName="dot" Property="StrokeThickness" Value="2" /></DataTrigger>
+                                                    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="dot" Property="Stroke" Value="{StaticResource TextBrush}" /></Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                    </Button>
                                 </Grid>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Style="{StaticResource PeriLabel}" Text="{Binding SharkStageColorLabel}" Margin="0,6,0,4" />
+                    <ContentControl Content="{Binding SharkPicker}" Focusable="False" />
 
                     <DockPanel Margin="0,10,0,6">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
@@ -726,8 +823,7 @@
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralGamemodeLight}" />
                         <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmLights}" Tag="{Binding GmLightCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeLight}" />
                         <StackPanel Margin="0,8,0,0" Visibility="{Binding GmHasColor, Converter={StaticResource BoolToVis}}">
-                            <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{Binding Swatches}" Tag="{Binding GmSwatchCommand}" />
-                            <TextBox Text="{Binding GmColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
+                            <ContentControl Content="{Binding GmPicker}" Focusable="False" />
                         </StackPanel>
                     </StackPanel>
                     <!-- Magnetic keyboards: rapid trigger on (one step for press and release) or off on every key; each key's actuation kept. -->
@@ -848,8 +944,7 @@
                 <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
             </ItemsControl>
             <StackPanel Visibility="{Binding SyncHasColor, Converter={StaticResource BoolToVis}}" Margin="0,0,0,10">
-                <ItemsControl Style="{StaticResource PeriSwatches}" ItemsSource="{Binding Swatches}" Tag="{Binding SyncSwatchCommand}" />
-                <TextBox Text="{Binding SyncColorText, UpdateSourceTrigger=PropertyChanged}" Width="96" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
+                <ContentControl Content="{Binding SyncPicker}" Focusable="False" />
             </StackPanel>
             <WrapPanel>
                 <Button Content="{x:Static t:Txt.PeripheralSyncApply}" Command="{Binding SyncApplyCommand}" Margin="0,0,8,6" />

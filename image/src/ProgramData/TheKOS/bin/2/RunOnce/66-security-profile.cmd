@@ -2,8 +2,8 @@
 :: The helpers :KOSLog and :KOSResult are RunOnce.cmd itself, called with: call "%KOS_LIB%" --lib :KOSLog "event" "status" "native code" "detail" "kos code"
 call "%KOS_LIB%" --lib :KOSLog "module" "START" "0" "66-security-profile"
 
-:: Security profile chosen at the start. Before the services backup, so luafv gets into the diff. The Basic UAC
-:: only takes effect after the final reboot: the rest of RunOnce keeps running as administrator.
+:: Security profile chosen at the start. Before the services backup, so luafv gets into the diff. Both profiles
+:: leave UAC off, as the image already has it, so the rest of RunOnce keeps running as administrator.
 echo [K?] Security profile: !KOS_PROFILE!
 call "%ProgramData%\TheKOS\Setup\3-Support\Windows Features\Security Profile Basic-Advanced.cmd" !KOS_PROFILE! --first-boot
 set "KOS_RC=!errorlevel!"

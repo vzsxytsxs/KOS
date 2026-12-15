@@ -824,6 +824,13 @@
                                 <TextBlock Text="{x:Static t:Txt.NvColorDepthHeader}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                             </DockPanel>
                         </Border>
+                        <Border Style="{StaticResource FieldRow}" Visibility="{Binding DisplayPolicyOff, Converter={StaticResource BoolToVis}}">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.DisplayPolicyFix}" Command="{Binding FixDisplayPolicyCommand}" VerticalAlignment="Center"
+                                        ToolTip="{x:Static t:Txt.DisplayPolicyFixTip}" AutomationProperties.Name="{x:Static t:Txt.DisplayPolicyFixTip}" />
+                                <TextBlock Text="{x:Static t:Txt.DisplayPolicyOffLine}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+                            </DockPanel>
+                        </Border>
                         <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.NvScalingModeNote}">
                             <DockPanel>
                                 <ComboBox DockPanel.Dock="Right" Style="{StaticResource NvCombo}" ItemsSource="{Binding ScaleModes}" SelectedValue="{Binding ScaleMode}" IsEnabled="{Binding ScaleModeEnabled}" AutomationProperties.Name="{x:Static t:Txt.NvScalingMode}" />

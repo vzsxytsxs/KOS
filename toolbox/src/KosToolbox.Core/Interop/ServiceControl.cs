@@ -112,6 +112,15 @@ public static class ServiceControl
         finally { CloseServiceHandle(scm); }
     }
 
+    /// <summary>Starts the service (already running is fine) and waits up to <paramref name="timeout"/> for it to run; never stops it.</summary>
+    public static void Start(string name, TimeSpan timeout)
+    {
+        var scm = OpenSCManager(null, null, ScManagerConnect);
+        if (scm == IntPtr.Zero) throw new Win32Exception();
+        try { With(scm, name, svc => Start(svc, name, timeout)); }
+        finally { CloseServiceHandle(scm); }
+    }
+
     static void With(IntPtr scm, string name, Action<IntPtr> act)
     {
         var svc = OpenService(scm, name, ServiceStart | ServiceStop | ServiceQueryStatus);
