@@ -65,6 +65,7 @@ public class HashVerbTests : IDisposable
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true,
             WorkingDirectory = _dir,
         };
+        psi.Environment.Remove("PSModulePath"); // as from Explorer: a PowerShell 7 parent (CI) would hand down 7's modules to Windows PowerShell
         using var p = Process.Start(psi)!;
         p.StandardInput.Close();
         var e = p.StandardError.ReadToEndAsync(); var o = p.StandardOutput.ReadToEnd();
@@ -104,7 +105,7 @@ public class HashVerbTests : IDisposable
         var data = Encoding.UTF8.GetBytes("kos hash " + algorithm);
         File.WriteAllBytes(path, data);
         var (exit, output, error) = RunVerb(menu, path);
-        Assert.Equal("", error.Trim());
+        Assert.True(error.Trim().Length == 0, "stderr: " + error);
         Assert.Equal(0, exit);
         AssertHashes(algorithm == "All" ? All : [algorithm], output, data);
         Assert.False(File.Exists(Path.Combine(_dir, Marker)), "the file name ran as code");
@@ -117,7 +118,7 @@ public class HashVerbTests : IDisposable
         var data = Encoding.UTF8.GetBytes(name);
         File.WriteAllBytes(path, data);
         var (exit, output, error) = RunVerb("02menu", path);
-        Assert.Equal("", error.Trim());
+        Assert.True(error.Trim().Length == 0, "stderr: " + error);
         Assert.Equal(0, exit);
         AssertHashes(["SHA256"], output, data);
         Assert.Equal([path], Directory.GetFileSystemEntries(_dir)); // nothing was created, renamed or deleted
