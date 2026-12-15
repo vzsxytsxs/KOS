@@ -637,6 +637,37 @@ public sealed class BarTests
         Assert.Equal(NoRoom, KosBarPlaceLeft(Box(0, 0, 48, 1080), Box(48, 0, 48, 1080), Box(0, 0, 0, 1080), [], 0, 30, 0, 4, NoRoom));
     }
 
+    /// <summary>
+    /// The toolbox's switch for a part (the catalog's kos-bar-* entries, BarPartSetting) writes the bit KosBar draws that part on and the
+    /// engine opens its sensors on, and all three read a value of Parts alike.
+    /// </summary>
+    [Theory]
+    [InlineData("kos-bar-now-playing", Music)]
+    [InlineData("kos-bar-cpu", Cpu)]
+    [InlineData("kos-bar-memory", Memory)]
+    [InlineData("kos-bar-gpu", Gpu)]
+    [InlineData("kos-bar-temperatures", Temps)]
+    [InlineData("kos-bar-batteries", Devices)]
+    public void TheToolboxsSwitchForAPartIsThatPartsBit(string entry, uint part)
+    {
+        var setting = KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == entry).Specs.Single().Setting;
+        Assert.Equal("kosbar:part:" + part, setting.Key);
+        Assert.Equal((BarHost.PartGpu, BarHost.PartTemperatures), (Gpu, Temps)); // what the engine reads the GPU and the temperatures for
+    }
+
+    [Fact]
+    public void TheToolboxTheEngineAndKosBarReadEveryValueOfPartsAlike()
+    {
+        var output = new int[4];
+        for (var value = -2; value <= 70; value++)
+        {
+            KosBarSettings(value, -1, -1, -1, output); // KosBar's own reader; below 0 is how it is told "not written"
+            var written = value < 0 ? null : (object)value;
+            Assert.Equal(output[0], KosToolbox.Core.Settings.BarPartSetting.Parts(written));
+            Assert.Equal((uint)output[0], BarHost.Parts(written));
+        }
+    }
+
     [Fact]
     public void TheWidgetIsOffUnlessTurnedOn()
     {

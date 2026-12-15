@@ -110,6 +110,7 @@ public static class AntiCheatCompat
         SrcShell = "governor DarkApps.cs (\"No other process gets the DLL, games included\"); a state report only, nothing in the project's text says an anti-cheat objects",
         SrcReplay = "governor Replay/ReplayHost.cs and shell/replay/KosReplay.cpp (Windows.Graphics.Capture and the GPU's hardware encoder through Media Foundation, in KosReplay.exe; nothing is injected); the phase 14 brief: the anticheat check lists the replay as information",
         SrcKosStart = "governor StartHost.cs and shell/KosStartHook.cpp (KosShell.dll in Explorer, KosStart.exe's keyboard hook); the user's decision (Phase 10): KOS Start stays on in anticheat mode and is listed as information only",
+        SrcKosBar = "governor BarHost.cs and shell/bar (KosBar.exe: windows of its own on the taskbar, started by the engine with Explorer's token; no KOS code is loaded into Explorer or a game for it); phase 19 item 12: the widget can stay on in anticheat mode and is listed as information only",
         SrcFirewall = "GENERIC for anti-cheats; KosCatalog entry firewall (KOS Firewall \"blocks everything its own rules do not allow: programs and services can lose network access until you allow them\")",
         SrcSecureBoot = "Windows registry (SecureBoot\\State); which anti-cheats require it: the checklists (AntiCheatRequirements, official support pages)",
         SrcInstalled = "AntiCheats.Known: services vgc and vgk (Riot Vanguard), FACEIT and FACEITService (FACEIT)";
@@ -199,6 +200,11 @@ public static class AntiCheatCompat
             var style = r.UserDword(ShellKey, "TransparentTaskbar");
             if (style is >= 1 and <= 3 || ShellSwitches.Any(s => r.UserDword(ShellKey, s) == 1))
                 Add("kos-shell", AntiCheatSeverity.Info, Txt.AntiCheatShell, NoOne, new(Txt.AntiCheatShellFix), SrcShell);
+        });
+
+        Guard("kos-bar", Txt.AntiCheatWhatKosBar, () =>
+        {
+            if (r.UserDword(Settings.BarPartSetting.Path, "Enabled") == 1) Add("kos-bar", AntiCheatSeverity.Info, Txt.AntiCheatKosBar, NoOne, null, SrcKosBar);
         });
 
         Guard("kos-start", Txt.AntiCheatWhatKosStart, () =>
