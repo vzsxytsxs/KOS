@@ -133,20 +133,24 @@ public static class Installer
     /// <summary>Opens the installer and waits for it to close (portable programs only open). Returns the exit code.</summary>
     public static async Task<int?> RunAsync(string path, string[] arguments, bool portable, CancellationToken ct)
     {
-        var psi = Path.GetExtension(path).ToLowerInvariant() switch
-        {
-            ".msi" => new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { ArgumentList = { "/i", path } },
-            // Script (SpotX): its own console window, so the user can follow it and answer its prompts.
-            ".ps1" => new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
-                { ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path }, WorkingDirectory = Path.GetDirectoryName(path)! },
-            _ => new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path)! },
-        };
+        var psi = StartInfo(path);
         foreach (var a in arguments) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi);
         if (p is null || portable) return null;
         await p.WaitForExitAsync(ct);
         return p.ExitCode;
     }
+
+    internal static ProcessStartInfo StartInfo(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() switch
+        {
+            ".msi" => new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "msiexec.exe")) { ArgumentList = { "/i", path } },
+            // Script (SpotX): its own console window, so the user can follow it and answer its prompts.
+            ".ps1" => new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
+                { ArgumentList = { "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path }, WorkingDirectory = Path.GetDirectoryName(path)!,
+                  Environment = { ["PSModulePath"] = Execution.ProcessRunner.SystemModulePath } },
+            _ => new ProcessStartInfo(path) { UseShellExecute = true, WorkingDirectory = Path.GetDirectoryName(path)! },
+        };
 
     /// <summary>Who signed the file (valid Authenticode, trusted chain); null if it isn't signed or the signature doesn't verify.</summary>
     public static string? Signer(string path)
