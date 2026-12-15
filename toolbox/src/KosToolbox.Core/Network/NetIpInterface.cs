@@ -17,7 +17,7 @@ public static class NetIpInterface
 
     /// <summary>
     /// CIM property, Set-NetIPInterface parameter, option words (empty = a number from Min to Max, in steps of Step), Windows default for IPv4 and IPv6
-    /// (read on a clean install); V6Only = IPv4 refuses it ("The parameter is incorrect").
+    /// (read on a clean install); V6Only = IPv4 refuses Advertising ("The parameter is incorrect"), and the default route is only advertised with it.
     /// </summary>
     internal readonly record struct Known(string Name, string Label, string SetParam, string[] Words, long Min, long Max, string Default4, string Default6,
         bool V6Only = false, long Step = 1);
