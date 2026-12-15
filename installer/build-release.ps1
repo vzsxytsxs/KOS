@@ -89,7 +89,8 @@ $parts = @(
     @{ Key = 'governor'; Name = 'KOS Governor'; Src = Join-Path $root 'governor\publish\win-x64'; Zip = 'KosGovernor.zip' },
     @{ Key = 'engine'; Name = 'KOS Engine'; Src = Join-Path $root 'engine\publish\win-x64'; Zip = 'KosEngine.zip' },
     @{ Key = 'firewall'; Name = 'KOS Firewall'; Src = Join-Path $root 'firewall\publish\win-x64'; Zip = 'KosFirewall.zip' },
-    @{ Key = 'builder'; Name = 'KOS Builder'; Src = Join-Path $root 'builder\publish\win-x64'; Zip = 'KosBuilder.zip' }
+    @{ Key = 'builder'; Name = 'KOS Builder'; Src = Join-Path $root 'builder\publish\win-x64'; Zip = 'KosBuilder.zip' },
+    @{ Key = 'photos'; Name = 'KOS Photos'; Src = Join-Path $root 'photos\publish\win-x64'; Zip = 'KosPhotos.zip' }
 )
 
 function Get-ContentId([string]$dir) {

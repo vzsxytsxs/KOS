@@ -55,3 +55,9 @@ rem KosPhotos.exe: the window (KosPhotos.cpp) over the same sources and media\'s
 if not exist "%OUT%\photos" mkdir "%OUT%\photos"
 rc /nologo /fo "%OUT%\photos\KosPhotos.res" "%~dp0photos\KosPhotos.rc" || exit /b 1
 cl /nologo %CXXFLAGS% "%~dp0photos\KosPhotos.cpp" "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" "%OUT%\photos\KosPhotos.res" /Fe"%OUT%\KosPhotos.exe" /Fo"%OUT%\photos\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0photos\KosPhotos.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
+rem KOS Photos is a part of KOS Setup of its own (as KOS Toolbox or KOS Firewall are), and that part is this exe alone: the plain build
+rem puts it in photos\publish\win-x64, where the release script, the /publish skill and the image build take each part from.
+if "%~1"=="" (
+  if not exist "%~dp0..\photos\publish\win-x64" mkdir "%~dp0..\photos\publish\win-x64"
+  copy /y "%OUT%\KosPhotos.exe" "%~dp0..\photos\publish\win-x64\" >nul || exit /b 1
+)

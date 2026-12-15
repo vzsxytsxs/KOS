@@ -43,7 +43,8 @@ jobs:
         run: ./scripts/check-repo.ps1
 
       # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Toolbox (its equalizer): built first, so the publishes pick them up (the same
-      # order as the /publish skill), and before the tests, which load shell\bin\KosStartCore.dll (as in ci.yml).
+      # order as the /publish skill), and before the tests, which load shell\bin\KosStartCore.dll (as in ci.yml). The same build makes
+      # KOS Photos' whole part, photos\publish\win-x64 (a C++ exe: nothing else publishes it).
       - name: Build KOS Shell (C++)
         shell: cmd
         run: shell\build.cmd
@@ -54,6 +55,7 @@ jobs:
       - name: Test toolbox app (view models)
         run: dotnet test toolbox/tests/KosToolbox.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
 
+      # These load shell\bin\KosPhotosCore.dll too: the same sources as the KosPhotos.exe this run uploads.
       - name: Test governor
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
 
@@ -91,6 +93,7 @@ jobs:
             governor/publish/win-x64/
             toolbox/publish/win-x64/
             firewall/publish/win-x64/
+            photos/publish/win-x64/
           if-no-files-found: error
           retention-days: 7
 
