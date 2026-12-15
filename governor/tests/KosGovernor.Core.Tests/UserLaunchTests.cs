@@ -41,6 +41,36 @@ public sealed class UserLaunchTests
         }
     }
 
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
+
+    /// <summary>KOS Bar: under Explorer's level (UAC off: Explorer high, a lowered KosBar medium) Windows gives it no window on the taskbar.</summary>
+    [Fact]
+    public void KOS_Bar_is_started_at_Explorer_s_own_level_whatever_it_is()
+    {
+        var si = new UserLaunch.StartupInfoEx { Flags = 0x1, ShowWindow = 0 }; // STARTF_USESHOWWINDOW, SW_HIDE: cmd, in KosBar's place, waits with no window
+        const string cmd = @"C:\Windows\System32\cmd.exe";
+        if (UserLaunch.ShellSession() is null)
+        {
+            Assert.Throws<InvalidOperationException>(() => BarHost.StartBar(cmd, ref si));
+            return;
+        }
+        GetWindowThreadProcessId(GetShellWindow(), out var explorer);
+        var (process, thread, pid) = BarHost.StartBar(cmd, ref si); // the engine's own start of KosBar.exe
+        try
+        {
+            Assert.NotNull(UserLaunch.TokenOf(explorer));
+            Assert.Equal(UserLaunch.TokenOf(explorer), UserLaunch.TokenOf(pid)); // elevated or not, and the integrity level
+            Assert.Equal(UserLaunch.ShellSession(), Process.GetProcessById(pid).SessionId);
+        }
+        finally
+        {
+            try { Process.GetProcessById(pid).Kill(entireProcessTree: true); } catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or AggregateException) { } // already ended
+            CloseHandle(process);
+            CloseHandle(thread);
+        }
+    }
+
     [Fact]
     public void A_program_started_unelevated_really_runs_to_its_end()
     {

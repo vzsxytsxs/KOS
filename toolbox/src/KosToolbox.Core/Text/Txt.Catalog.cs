@@ -27,6 +27,7 @@ public static partial class Txt
         "Graphics" => "Gráficos",
         "Game servers" => "Servidores de jogos",
         "Taskbar" => "Barra de tarefas",
+        "Taskbar widget" => "Widget da barra de tarefas",
         "Dark mode" => "Modo escuro",
         "Start menu" => "Menu Iniciar",
         "File Explorer" => "Explorador de Arquivos",

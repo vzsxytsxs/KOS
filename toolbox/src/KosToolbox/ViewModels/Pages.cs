@@ -551,7 +551,11 @@ public sealed class SettingsViewModel : PageViewModel
         OpenGitHubCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(GitHubUrl) { UseShellExecute = true })?.Dispose());
         OpenFirstBootCommand = new AsyncCommand(async () =>
             new Views.FirstBootWindow { DataContext = await FirstBootViewModel.CreateAsync(new FirstBootServices()), Owner = System.Windows.Application.Current.MainWindow }.ShowDialog()); // modal: one at a time
+        OpenWhatsNewCommand = new RelayCommand(() => Views.WhatsNewWindow.ShowOver(System.Windows.Application.Current.MainWindow));
     }
+
+    /// <summary>Opens What's new again (it opens by itself once per newer content).</summary>
+    public ICommand OpenWhatsNewCommand { get; }
 
     /// <summary>Saves the language for every KOS app of this user; this window keeps its language until it is reopened.</summary>
     internal static void SaveLanguage(bool portuguese)

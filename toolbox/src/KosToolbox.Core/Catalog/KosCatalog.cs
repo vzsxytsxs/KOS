@@ -22,7 +22,7 @@ public static class Pages
     {
         "CPU and scheduling", "MMCSS", "Timers", "Interrupts and DPC", "Memory and storage",
         "Game Bar and Xbox", "Graphics", "Game servers",
-        "Interface", "Taskbar", "Dark mode", "Start menu", "File Explorer",
+        "Interface", "Taskbar", "Taskbar widget", "Dark mode", "Start menu", "File Explorer",
         "Updates", "Apps", "Search and notifications", "Sign-in and input", "Diagnostics", "Date and time",
         "Clipboard and capture", "Devices", "Audio", "Mouse and keyboard",
         "Exploit mitigations", "Windows protections", "Firewall", "Virtualization",

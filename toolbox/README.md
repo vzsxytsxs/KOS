@@ -2,7 +2,7 @@
 
 Desktop application (WPF, .NET 8) that gathers KOS's tweaks, features and tools in one place. It reads the real system state, applies changes with verification, saves the previous state and knows how to restore it. On startup, only the overclock profile chosen on the GPU page and the color settings saved on the GPU Settings tab take effect again; nothing else is applied automatically.
 
-> **Status of this version (0.2.0):** the core and the interface build without warnings (Debug and Release) and 187 core tests pass. The Devices, Processes and GPU pages and the power editor, as well as the additional tweaks, were opened on Windows 11 (reading of devices, interrupts and ghost devices, and the state of the tweaks, was checked; the rules process was tested on a test process). No interrupt write, device removal or new tweak has been applied on a real machine. Before using it, test in the KOS VM following the [VM test checklist](#vm-test-checklist).
+> **Status at version 0.2.0 (kept as history; the apps now carry the KOS image version, 4.0.0):** the core and the interface build without warnings (Debug and Release) and 187 core tests pass. The Devices, Processes and GPU pages and the power editor, as well as the additional tweaks, were opened on Windows 11 (reading of devices, interrupts and ghost devices, and the state of the tweaks, was checked; the rules process was tested on a test process). No interrupt write, device removal or new tweak has been applied on a real machine. Before using it, test in the KOS VM following the [VM test checklist](#vm-test-checklist).
 
 The interface is entirely in English, with no language selector. The texts live in `src/KosToolbox.Core/Text/Txt*.cs` (the XAML uses `{x:Static t:Txt.Name}`); code comments are still in Portuguese.
 
@@ -322,6 +322,10 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | Taskbar style (KOS Shell) | Windows / Transparent / Blur / Acrylic | KOS Engine | no | Windows | `HKCU\Software\TheKOS\Shell` (`TransparentTaskbar`); Blur and Acrylic also `EnableTransparency` = 1 |
 | Taskbar tint (KOS Shell) | None / Black, light / medium / dark / Accent color | KOS Engine | no | None | `HKCU\Software\TheKOS\Shell` (`TaskbarColor`) |
 | Taskbar buttons and indicators (KOS Shell) | Windows / White / Accent color | KOS Engine | no | Windows | `HKCU\Software\TheKOS\Shell` (`TaskbarButtons`) |
+| Taskbar widget (KOS Bar) | Disabled / Enabled | KOS Engine | no | none (off until turned on) | `HKCU\Software\TheKOS\Bar` (`Enabled`); the engine starts and closes `KosBar.exe` within a couple of seconds |
+| KOS Bar: now playing, CPU load, memory, GPU load, temperatures, device batteries (six switches) | Disabled / Enabled | KOS Engine | no | none (never written: now playing, CPU, memory and batteries) | `HKCU\Software\TheKOS\Bar` (`Parts`, one bit each: 1, 2, 4, 8, 16, 32; `BarPartSetting` changes its own bit only) |
+| KOS Bar: on every monitor's taskbar | Disabled / Enabled | KOS Engine | no | none (never written: enabled) | `HKCU\Software\TheKOS\Bar` (`AllMonitors`) |
+| KOS Bar: background behind each part | Disabled / Enabled | KOS Engine | no | none (never written: disabled) | `HKCU\Software\TheKOS\Bar` (`Backdrop`) |
 | Dark Registry Editor (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkRegedit`) |
 | Dark management consoles (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkConsoles`) |
 | Dark classic Notepad (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkNotepad`) |
