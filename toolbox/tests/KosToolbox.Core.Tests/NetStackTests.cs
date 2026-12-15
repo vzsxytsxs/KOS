@@ -55,12 +55,14 @@ public class NetStackTests
     public void InterfaceRowsTurnCimNumbersIntoSetNetIPInterfaceWords_IPv4First()
     {
         var rows = NetIpInterface.Parse(Json);
-        Assert.Equal(NetIpInterface.Rows.Length * 2, rows.Count);
-        Assert.All(rows.Take(NetIpInterface.Rows.Length), r => Assert.Equal("ipv4", r.Protocol));
+        var v4Rows = NetIpInterface.Rows.Count(r => !r.V6Only);
+        Assert.Equal(v4Rows + NetIpInterface.Rows.Length, rows.Count);
+        Assert.All(rows.Take(v4Rows), r => Assert.Equal("ipv4", r.Protocol));
+        Assert.DoesNotContain(rows, r => r.Key == "ipv4:Advertising");      // IPv4 refuses it: not offered
+        Assert.Contains(rows, r => r.Key == "ipv6:Advertising");
         string? V(string key) => rows.Single(r => r.Key == key).Value;
         Assert.Equal("Enabled", V("ipv4:Forwarding"));
         Assert.Equal("ControlledByDHCP", V("ipv4:RouterDiscovery"));
-        Assert.Equal("Yes", V("ipv4:NeighborDiscoverySupported"));
         Assert.Equal("AppDecide", V("ipv4:EcnMarking"));
         Assert.Equal("3", V("ipv4:DadTransmits"));
         Assert.Null(V("ipv4:NlMtu"));                  // not in the JSON: unreadable, never a guess
@@ -85,7 +87,7 @@ public class NetStackTests
         }
         foreach (var r in NetIpInterface.Rows)
         {
-            Assert.Null(NetIpInterface.Problem($"ipv4:{r.Name}", r.Default4));
+            if (!r.V6Only) Assert.Null(NetIpInterface.Problem($"ipv4:{r.Name}", r.Default4));
             Assert.Null(NetIpInterface.Problem($"ipv6:{r.Name}", r.Default6));
         }
     }
@@ -99,6 +101,12 @@ public class NetStackTests
     [InlineData("ipv4:NlMtu", "+1500", false)]
     [InlineData("ipv4:ReachableTime", "30000", false)]                // not offered: Windows rerolls it, nothing to read back
     [InlineData("ipv5:Forwarding", "Enabled", false)]
+    [InlineData("ipv4:Advertising", "Disabled", false)]               // IPv6 only
+    [InlineData("ipv6:Advertising", "Enabled", true)]
+    [InlineData("ipv4:RetransmitTime", "1500", true)]
+    [InlineData("ipv4:RetransmitTime", "1001", false)]                // Windows keeps whole half-seconds: 1001 would read back 1000
+    [InlineData("ipv6:DadRetransmitTime", "100", false)]
+    [InlineData("ipv4:NeighborUnreachabilityDetection", "Enabled", false)]   // refused by Windows on a clean install: not offered
     public void InterfaceAcceptsOnlyItsWordsAndRanges(string key, string value, bool ok)
     {
         Assert.Equal(ok, NetIpInterface.Problem(key, value) is null);
@@ -132,6 +140,15 @@ public class NetStackTests
     }
 
     [Fact]
+    public void ApplyingWithoutAnAdapterPropertyDoesNotAskForAnAdapterRestart()
+    {
+        using var _ = UiLanguage.Use(false);
+        // seen in real use: interface rows apply at once, the toast told the user to restart the adapter anyway
+        Assert.Equal("3 values saved and verified.", Txt.NicApplied(3, restarted: false, reboot: false));
+        Assert.Equal("3 values saved and verified. The adapter was restarted.", Txt.NicApplied(3, restarted: true, reboot: false));
+    }
+
+    [Fact]
     public async Task ReadingThisMachinesAdapterGivesItsIPv4InterfaceRows()
     {
         if (!OperatingSystem.IsWindows()) return;
@@ -140,7 +157,7 @@ public class NetStackTests
         var (globals, _) = await NetGlobals.ReadAllAsync(adapter.InstanceId);
         var v4 = globals.Where(g => g.Protocol == "ipv4").ToList();
         if (v4.Count == 0) return; // IPv4 unbound from this adapter
-        Assert.Equal(NetIpInterface.Rows.Length, v4.Count);
+        Assert.Equal(NetIpInterface.Rows.Count(r => !r.V6Only), v4.Count);
         Assert.All(v4, g => Assert.NotNull(g.Value));
         Assert.Equal(NetGlobals.Known.Length, globals.Count(g => !NetIpInterface.IsKey(g.Key)));
     }

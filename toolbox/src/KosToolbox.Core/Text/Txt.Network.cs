@@ -37,11 +37,11 @@ public static partial class Txt
     public static string NicStep(long step) => L($"The value must go in steps of {step}.", $"O valor precisa ir em passos de {step}.");
     public static string NicTextTooLong(int max) => L($"Up to {max} characters, without control characters.", $"Até {max} caracteres, sem caracteres de controle.");
     public static string NicRange(long? min, long? max, long? step) => $"{min}–{max}" + (step is > 1 ? L($", steps of {step}", $", passos de {step}") : "");
+    // Without an adapter property nothing waits on the adapter: TCP/UDP, IP interface and bindings apply at once (Winsock says its own).
     public static string NicApplied(int count, bool restarted, bool reboot) =>
         L($"{count} value{(count == 1 ? "" : "s")} saved and verified.", $"{count} {(count == 1 ? "valor salvo e verificado" : "valores salvos e verificados")}.")
         + (reboot ? L(" Windows needs a restart to finish.", " O Windows precisa reiniciar para terminar.")
-            : restarted ? L(" The adapter was restarted.", " O adaptador foi reiniciado.")
-            : L(" Restart the adapter for them to take effect.", " Reinicie o adaptador para que eles valham."));
+            : restarted ? L(" The adapter was restarted.", " O adaptador foi reiniciado.") : "");
     public static string NicPending(int count) => count == 1 ? L("1 property changed and not applied.", "1 propriedade mudada e não aplicada.") : L($"{count} properties changed and not applied.", $"{count} propriedades mudadas e não aplicadas.");
     public static string NetworkReadFailed(string message) => L($"The network adapters couldn't be read: {message}", $"Não foi possível ler os adaptadores de rede: {message}");
     public static string NetGlobalFailed(string label, string output, int exitCode) => L($"{label}: {(output.Trim().Length > 0 ? output.Trim() : $"netsh exit code {exitCode}")}", $"{label}: {(output.Trim().Length > 0 ? output.Trim() : $"código de saída do netsh {exitCode}")}");
@@ -66,22 +66,12 @@ public static partial class Txt
             "Com os anúncios de roteador ligados, anuncia este PC como o caminho para a Internet. Um PC comum deixa desligado."),
         "ClampMss" => L("Shrinks the maximum segment size of TCP connections this PC forwards so they fit this interface. Only matters with Forwarding on.",
             "Reduz o tamanho máximo de segmento das conexões TCP que este PC repassa para caberem nesta interface. Só importa com o Forwarding ligado."),
-        "AutomaticMetric" => L("Windows picks the interface metric (which connection wins when several reach the Internet) from the link speed. Disabled keeps a fixed metric.",
-            "O Windows escolhe a métrica da interface (qual conexão ganha quando várias chegam à Internet) pela velocidade do link. Desativado mantém uma métrica fixa."),
         "EcnMarking" => L("Explicit Congestion Notification on packets sent here: AppDecide lets each program choose, UseEct0/UseEct1 marks every packet, Disabled never marks.",
             "Notificação explícita de congestionamento nos pacotes enviados aqui: AppDecide deixa cada programa escolher, UseEct0/UseEct1 marca todos, Disabled nunca marca."),
         "IgnoreDefaultRoutes" => L("Ignores the way to the Internet this network offers (the DHCP gateway, router advertisements). Enabled leaves this adapter without Internet.",
             "Ignora o caminho para a Internet que esta rede oferece (o gateway do DHCP, anúncios de roteador). Ativado deixa este adaptador sem Internet."),
         "RouterDiscovery" => L("Finds the network's routers from their advertisements. ControlledByDHCP (IPv4) does what the DHCP server says. Disabled can lose the IPv6 route to the Internet.",
             "Encontra os roteadores da rede pelos anúncios deles. ControlledByDHCP (IPv4) segue o que o servidor DHCP diz. Desativado pode perder a rota IPv6 para a Internet."),
-        "ManagedAddressConfiguration" => L("Gets addresses from a DHCPv6 server (the router's \"managed\" flag) instead of making its own.",
-            "Pega endereços de um servidor DHCPv6 (a opção \"managed\" do roteador) em vez de criar os próprios."),
-        "OtherStatefulConfiguration" => L("Gets other settings, such as DNS servers, from a DHCPv6 server (the router's \"other config\" flag).",
-            "Pega outros ajustes, como servidores DNS, de um servidor DHCPv6 (a opção \"other config\" do roteador)."),
-        "NeighborDiscoverySupported" => L("Finds the hardware address of devices on the network (ARP, Neighbor Discovery). No leaves this adapter unable to reach anything on Ethernet or Wi-Fi.",
-            "Descobre o endereço de hardware dos aparelhos da rede (ARP, Neighbor Discovery). Não deixa este adaptador sem alcançar nada em Ethernet ou Wi-Fi."),
-        "NeighborUnreachabilityDetection" => L("Checks that devices it talks to, such as the router, still answer, and finds another path when one stops.",
-            "Confere se os aparelhos com quem fala, como o roteador, ainda respondem, e procura outro caminho quando um para."),
         "WeakHostReceive" => L("Accepts packets addressed to this PC's other adapters on this one (weak host). Disabled is the stricter strong host model Windows uses.",
             "Aceita neste adaptador pacotes endereçados aos outros adaptadores do PC (weak host). Desativado é o modelo mais estrito (strong host) que o Windows usa."),
         "WeakHostSend" => L("Sends packets out of this adapter with another adapter's address as the source (weak host).",

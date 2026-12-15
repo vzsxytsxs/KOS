@@ -15,23 +15,25 @@ public static class NetIpInterface
 {
     static readonly string[] OffOn = { "Disabled", "Enabled" };
 
-    /// <summary>CIM property, Set-NetIPInterface parameter, option words (empty = a number from Min to Max), Windows default for IPv4 and IPv6.</summary>
-    internal readonly record struct Known(string Name, string Label, string SetParam, string[] Words, long Min, long Max, string Default4, string Default6);
+    /// <summary>
+    /// CIM property, Set-NetIPInterface parameter, option words (empty = a number from Min to Max, in steps of Step), Windows default for IPv4 and IPv6
+    /// (read on a clean install); V6Only = IPv4 refuses it ("The parameter is incorrect").
+    /// </summary>
+    internal readonly record struct Known(string Name, string Label, string SetParam, string[] Words, long Min, long Max, string Default4, string Default6,
+        bool V6Only = false, long Step = 1);
 
+    // Left out after a clean-install test: AutomaticMetric (turning it off is refused without a fixed metric in the same call), the DHCPv6
+    // Managed/OtherStateful flags (IPv6 refuses them), NeighborDiscoverySupported (a property of the link: Set can't change it),
+    // NeighborUnreachabilityDetection (refused on both families), ReachableTime (rerolled by Windows from BaseReachableTime).
     internal static readonly Known[] Rows =
     {
         new("Forwarding", "Forwarding", "Forwarding", OffOn, 0, 0, "Disabled", "Disabled"),
-        new("Advertising", "Router Advertising", "Advertising", OffOn, 0, 0, "Disabled", "Disabled"),
-        new("AdvertiseDefaultRoute", "Advertise Default Route", "AdvertiseDefaultRoute", OffOn, 0, 0, "Disabled", "Disabled"),
+        new("Advertising", "Router Advertising", "Advertising", OffOn, 0, 0, "Disabled", "Disabled", V6Only: true),
+        new("AdvertiseDefaultRoute", "Advertise Default Route", "AdvertiseDefaultRoute", OffOn, 0, 0, "Disabled", "Disabled", V6Only: true),
         new("ClampMss", "Clamp MSS", "ClampMss", OffOn, 0, 0, "Disabled", "Disabled"),
-        new("AutomaticMetric", "Automatic Metric", "AutomaticMetric", OffOn, 0, 0, "Enabled", "Enabled"),
         new("EcnMarking", "ECN Marking", "EcnMarking", new[] { "Disabled", "UseEct1", "UseEct0", "AppDecide" }, 0, 0, "AppDecide", "AppDecide"),
         new("IgnoreDefaultRoutes", "Ignore Default Routes", "IgnoreDefaultRoutes", OffOn, 0, 0, "Disabled", "Disabled"),
         new("RouterDiscovery", "Router Discovery", "RouterDiscovery", new[] { "Disabled", "Enabled", "ControlledByDHCP" }, 0, 0, "ControlledByDHCP", "Enabled"),
-        new("ManagedAddressConfiguration", "Managed Address Configuration", "ManagedAddressConfiguration", OffOn, 0, 0, "Enabled", "Disabled"),
-        new("OtherStatefulConfiguration", "Other Stateful Configuration", "OtherStatefulConfiguration", OffOn, 0, 0, "Enabled", "Enabled"),
-        new("NeighborDiscoverySupported", "Neighbor Discovery", "NeighborDiscoverySupported", new[] { "No", "Yes" }, 0, 0, "Yes", "Yes"),
-        new("NeighborUnreachabilityDetection", "Neighbor Unreachability Detection", "NeighborUnreachabilityDetection", OffOn, 0, 0, "Enabled", "Enabled"),
         new("WeakHostReceive", "Weak Host Receive", "WeakHostReceive", OffOn, 0, 0, "Disabled", "Disabled"),
         new("WeakHostSend", "Weak Host Send", "WeakHostSend", OffOn, 0, 0, "Disabled", "Disabled"),
         new("DirectedMacWolPattern", "Wake On Directed MAC Packet", "DirectedMacWolPattern", OffOn, 0, 0, "Disabled", "Disabled"),
@@ -39,9 +41,10 @@ public static class NetIpInterface
         new("CurrentHopLimit", "Hop Limit (TTL)", "CurrentHopLimit", Array.Empty<string>(), 0, 255, "0", "0"),
         new("NlMtu", "MTU (bytes)", "NlMtuBytes", Array.Empty<string>(), 576, 9216, "1500", "1500"),
         new("BaseReachableTime", "Base Reachable Time (ms)", "BaseReachableTimeMs", Array.Empty<string>(), 1000, 3_600_000, "30000", "30000"),
-        new("RetransmitTime", "Neighbor Retransmit Time (ms)", "RetransmitTimeMs", Array.Empty<string>(), 100, 60_000, "1000", "1000"),
+        // Windows keeps these two in whole half-seconds (1001 reads back 1000, 750 reads 500): only multiples of 500 are offered.
+        new("RetransmitTime", "Neighbor Retransmit Time (ms)", "RetransmitTimeMs", Array.Empty<string>(), 500, 60_000, "1000", "1000", Step: 500),
         new("DadTransmits", "Duplicate Address Probes", "DadTransmits", Array.Empty<string>(), 0, 10, "3", "1"),
-        new("DadRetransmitTime", "Duplicate Address Probe Interval (ms)", "DadRetransmitTimeMs", Array.Empty<string>(), 100, 60_000, "1000", "1000"),
+        new("DadRetransmitTime", "Duplicate Address Probe Interval (ms)", "DadRetransmitTimeMs", Array.Empty<string>(), 500, 60_000, "1000", "1000", Step: 500),
     };
 
     const string Ns = "root/StandardCimv2";
@@ -64,7 +67,7 @@ public static class NetIpInterface
             foreach (var e in doc.RootElement.EnumerateArray().OrderBy(e => e.TryGetProperty("AddressFamily", out var f) && f.TryGetInt32(out var n) ? n : 0))
             {
                 if (!e.TryGetProperty("AddressFamily", out var af) || !af.TryGetInt32(out var afn) || Family(afn) is not { Length: > 0 } family) continue;
-                foreach (var r in Rows)
+                foreach (var r in Rows.Where(r => family == "ipv6" || !r.V6Only))
                 {
                     long? raw = e.TryGetProperty(r.Name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
                     rows.Add(new NetGlobal($"{family}:{r.Name}", family == "ipv6" ? $"{r.Label} · IPv6" : r.Label, family, r.Words, (int)r.Min, (int)r.Max, Word(r, raw))
@@ -92,9 +95,10 @@ public static class NetIpInterface
     /// <summary>Null if the value is accepted for the row; otherwise the reason.</summary>
     public static string? Problem(string key, string value)
     {
-        if (Find(key) is not { } r) return Txt.NetGlobalUnknown(key);
+        if (Find(key) is not { } r || r.V6Only && key.StartsWith("ipv4:", StringComparison.Ordinal)) return Txt.NetGlobalUnknown(key);
         if (r.Words.Length > 0) return r.Words.Contains(value) ? null : Txt.NetGlobalNotOption;
-        return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n >= r.Min && n <= r.Max ? null : Txt.NetGlobalRange((int)r.Min, (int)r.Max);
+        if (!long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n < r.Min || n > r.Max) return Txt.NetGlobalRange((int)r.Min, (int)r.Max);
+        return n % r.Step == 0 ? null : Txt.NicStep(r.Step);
     }
 
     static string PsQuote(string s) => "'" + s.Replace("'", "''") + "'";

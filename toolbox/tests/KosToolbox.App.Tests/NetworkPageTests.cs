@@ -151,9 +151,9 @@ public sealed class NetworkPageTests
         page.ShowWinsock(NetWinsock.Read(null));
         var bar = page.PendingBar!;
         Assert.Single(page.GlobalRows);                                     // the interface rows are not TCP/UDP globals
-        Assert.Equal(NetIpInterface.Rows.Length, page.InterfaceRows.Count);
+        Assert.Equal(NetIpInterface.Rows.Count(r => !r.V6Only), page.InterfaceRows.Count);   // the adapter has only IPv4 here
         Assert.Equal(NetWinsock.Rows.Length, page.WinsockRows.Count);
-        Assert.Equal(Txt.SettingsCount(NetIpInterface.Rows.Length), page.InterfaceText);   // KOS recommends nothing here
+        Assert.Equal(Txt.SettingsCount(page.InterfaceRows.Count), page.InterfaceText);   // KOS recommends nothing here
 
         var forwarding = page.InterfaceRows.Single(r => r.Key == "ipv4:Forwarding");
         Assert.True(forwarding.HasDefault);
