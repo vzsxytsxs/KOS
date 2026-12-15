@@ -51,3 +51,7 @@ rem KOS Photos (photos\): the photo viewer, with a drawing mode and the removal 
 rem without a window (the metadata walkers, the drawing, the codecs, the view), for the xUnit tests. No network library is linked.
 if not exist "%OUT%\photoscore" mkdir "%OUT%\photoscore"
 cl /nologo %CXXFLAGS% /LD "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" /Fe"%OUT%\KosPhotosCore.dll" /Fo"%OUT%\photoscore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib windowscodecs.lib shell32.lib advapi32.lib || exit /b 1
+rem KosPhotos.exe: the window (KosPhotos.cpp) over the same sources and media\'s, with KOS's icon. It asks for no elevation (its manifest).
+if not exist "%OUT%\photos" mkdir "%OUT%\photos"
+rc /nologo /fo "%OUT%\photos\KosPhotos.res" "%~dp0photos\KosPhotos.rc" || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0photos\KosPhotos.cpp" "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" "%OUT%\photos\KosPhotos.res" /Fe"%OUT%\KosPhotos.exe" /Fo"%OUT%\photos\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0photos\KosPhotos.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib shlwapi.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
