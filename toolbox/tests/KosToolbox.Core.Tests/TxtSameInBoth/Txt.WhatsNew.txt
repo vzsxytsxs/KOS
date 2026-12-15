@@ -1,0 +1,5 @@
+# Txt.WhatsNew.cs: the same in English and Portuguese on purpose
+WhatsNewToolboxTitle # product names
+WhatsNewStartTitle
+WhatsNewBarTitle
+WhatsNewFirewallTitle
