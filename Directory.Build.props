@@ -1,0 +1,17 @@
+<Project>
+  <!-- Shared by every .NET project in the repository. toolbox/, governor/ and builder/ each have a Directory.Build.props that imports
+       this one and adds only Version, Product and their own constants; a project with none above it (scripts/vm/vmallow) gets this one. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>12</LangVersion>
+    <!-- Allows building on non-Windows machines (CI/Linux); doesn't change the binary. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Company>KOS</Company>
+    <!-- Package versions live in Directory.Packages.props. This switch is here, not there: a checkout of an older branch nested under
+         this one (a worktree in .claude\worktrees) finds that file walking up, but its apps' props never import this one, so its own
+         Version= package references keep working until it merges main. -->
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>
