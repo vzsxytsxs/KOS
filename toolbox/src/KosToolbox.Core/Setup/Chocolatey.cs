@@ -80,14 +80,17 @@ public static partial class Chocolatey
 
     /// <summary>
     /// choco through RunAs, in its own console. RunAs gives it a fresh environment from the user's registry, and choco runs PowerShell
-    /// inside itself: cmd pins PSModulePath first (ProcessRunner.SystemModulePath), then starts choco, whose exit code it returns.
+    /// inside itself: cmd first pins PSModulePath (ProcessRunner.SystemModulePath) and ChocolateyInstall (the checked machine folder, as
+    /// <see cref="MachineRoot"/> does when the toolbox is administrator: a user's own value would point choco at their helpers and
+    /// extensions), then starts choco, whose exit code it returns.
     /// </summary>
     internal static ProcessStartInfo ElevatedStart(string exe, string args)
     {
         // cmd reads % ! & | < > ^ even inside quotes: such a path is never put on its command line (the package id is checked already).
         if (exe.IndexOfAny(new[] { '"', '%', '!', '&', '|', '<', '>', '^' }) >= 0) throw new InvalidOperationException($"Unexpected path: {exe}");
         return new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"),
-            $"/d /s /c \"set \"PSModulePath={ProcessRunner.SystemModulePath}\" && \"{exe}\" {args}\"") { UseShellExecute = true, Verb = "runas" };
+            $"/d /s /c \"set \"PSModulePath={ProcessRunner.SystemModulePath}\" && set \"ChocolateyInstall={MachineRoot(exe)["ChocolateyInstall"]}\" && \"{exe}\" {args}\"")
+            { UseShellExecute = true, Verb = "runas" };
     }
 
     /// <summary>The packages Chocolatey installed that have a newer version ("choco outdated", read only; no administrator needed).</summary>

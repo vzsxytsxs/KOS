@@ -76,6 +76,15 @@ public class ElevatedPowerShellTests
     }
 
     [Fact]
+    public async Task ACallersEnvironmentCannotOverrideThePin()
+    {
+        using var planted = new PlantedModule();
+        var r = await ProcessRunner.RunAsync(PowerShell, Probe, environment: new Dictionary<string, string> { ["PSModulePath"] = planted.Folder });
+        Assert.DoesNotContain("PLANTED-RAN", r.Output);
+        Assert.DoesNotContain(planted.Folder, r.Output.Split('\n')[0], StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void TheMachineDefaultIsNotAPin()
     {
         // Why the pin is System32's folder alone: the machine's own value (Program Files;System32) makes 5.1 put the user's folder first.
@@ -98,17 +107,21 @@ public class ElevatedPowerShellTests
     [Fact]
     public void ChocolateyThroughRunAsPinsItBeforeStartingChoco()
     {
-        var psi = Setup.Chocolatey.ElevatedStart(PowerShell, "-NoProfile -NonInteractive -Command $env:PSModulePath;exit 7");
+        // powershell.exe stands in for choco.exe: it prints the two values choco would use, then exits with a code of its own.
+        var psi = Setup.Chocolatey.ElevatedStart(PowerShell, "-NoProfile -NonInteractive -Command $env:PSModulePath;$env:ChocolateyInstall;exit 7");
         Assert.Equal("runas", psi.Verb);
-        // The same command line, run here without RunAs and from a parent with a planted path: the pin holds and choco's code comes back.
+        // The same command line, run here without RunAs, from a parent with a planted module path and a user's own ChocolateyInstall
+        // (what RunAs would hand down from HKCU\Environment): both pins hold and choco's code comes back.
         using var planted = new PlantedModule();
         var run = new ProcessStartInfo(psi.FileName, psi.Arguments) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        run.Environment["ChocolateyInstall"] = planted.Folder;
         using var p = Process.Start(run)!;
-        var output = p.StandardOutput.ReadToEnd().Trim();
+        var output = p.StandardOutput.ReadToEnd().Trim().Split('\n').Select(l => l.Trim()).ToArray();
         p.WaitForExit();
         Assert.Equal(7, p.ExitCode);
-        Assert.DoesNotContain(planted.Folder, output, StringComparison.OrdinalIgnoreCase);
-        Assert.EndsWith(ProcessRunner.SystemModulePath, output, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(planted.Folder, output[0], StringComparison.OrdinalIgnoreCase);
+        Assert.EndsWith(ProcessRunner.SystemModulePath, output[0], StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(Path.GetDirectoryName(PowerShell), output[1], StringComparer.OrdinalIgnoreCase);
         Assert.Throws<InvalidOperationException>(() => Setup.Chocolatey.ElevatedStart(@"C:\a&b\choco.exe", "upgrade x -y"));
     }
 

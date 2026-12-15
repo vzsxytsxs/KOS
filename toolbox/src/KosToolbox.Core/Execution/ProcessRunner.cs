@@ -37,7 +37,9 @@ public static class ProcessRunner
     /// <summary>
     /// The same pin in this process's own environment, as soon as KosToolbox.Core loads (Toolbox, Firewall, Governor, Engine, Builder): what an
     /// app starts without ProcessRunner (an installer, an uninstaller or a tool through ShellExecute) inherits it, and so does any PowerShell
-    /// those start. A RunAs start doesn't inherit anything: each one pins it itself.
+    /// those start. An elevation doesn't inherit anything: a RunAs start of KOS pins it itself (choco through cmd), but a program that asks
+    /// for administrator rights itself (a third-party installer started from a toolbox that isn't administrator) gets Windows' fresh
+    /// environment, and any PowerShell inside it is as safe as that program makes it.
     /// </summary>
 #pragma warning disable CA2255 // it must hold before any code of the apps starts a process
     [System.Runtime.CompilerServices.ModuleInitializer]
