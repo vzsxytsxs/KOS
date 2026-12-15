@@ -172,6 +172,19 @@ namespace KosBar
     /// none), then the nearest to its end first. As near: the right end's parts before the left end's, and in Layout's order from
     /// each end inwards (the last of Layout nearest the notification area, the first nearest the left edge), as the two sides were drawn.
     std::vector<int> PlaceOrder(const std::vector<Spot>& spots, int held);
+    /// A classic taskbar, where the apps' buttons are one window that takes everything from the Start button to the notification
+    /// area: the parts are placed as on Windows 11's taskbar (Arrange, the first first), but together they take half of the run at
+    /// most (a part that would take them over it isn't shown; a narrower one after it still is), and the buttons get what is left
+    /// in one piece: the widest stretch free of parts and of other programs' windows (blocked), the leftmost of two as wide.
+    /// buttons: that stretch, Left to Right (gap is kept from a part or a blocked box, none from the run's two ends, which are
+    /// lo - gap and hi + gap). So a part in the middle of the taskbar ends the buttons there: they are never under a part.
+    std::vector<int> ArrangeClassic(int lo, int hi, const std::vector<Box>& blocked, std::vector<Want> parts, int gap, int between, Box& buttons);
+    /// One entry of a classic taskbar's buttons' list as the list itself gives it (MSAA; another process's numbers): whether it is a
+    /// button that is shown, and its box. Not one: an invisible entry (a group's own; state 0x8000), the empty slot the list ends
+    /// with (role 59, "whitespace"), an entry without a width. The box is kept where no sum of its numbers overflows.
+    bool ShownButton(long state, long role, long left, long top, long width, long height, Box& out);
+    /// PackEnd, ClassicTurn, ClassicRoom and DropKeeps' classic rule are not used by KosBar.exe any more (a classic taskbar's
+    /// parts go anywhere now, ArrangeClassic); they are kept with their tests.
     /// The classic taskbar has only its two ends: a side's parts side by side from its end inwards, in the order given. Their left edges.
     std::vector<int> PackEnd(int end, Side from, const std::vector<int>& widths, int between);
     /// A classic taskbar while a part is dragged: a part's turn at its end is by its middle (the held part's under the mouse, the

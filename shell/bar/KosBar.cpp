@@ -17,6 +17,7 @@
 #include <appmodel.h>
 #include <shcore.h>
 #include <wincodec.h>
+#include <oleacc.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -362,8 +363,8 @@ namespace
     // ---- the classic taskbar (Windows 10's own, and ExplorerPatcher's on Windows 11) ----
     // There the apps' buttons (MSTaskSwWClass, the only band of ReBarWindow32) take everything between the Start button and the
     // notification area, so nothing is free. KosBar makes room the way taskbar monitors always did on that taskbar: it narrows that
-    // one window of Explorer's (SetWindowPos from here; nothing runs inside Explorer) by what each side needs, and puts its own
-    // windows in the room. Explorer lays the band out again by itself (a tray icon comes, the resolution changes): every look puts the
+    // one window of Explorer's (SetWindowPos from here; nothing runs inside Explorer) to the widest stretch its parts leave free
+    // (BarCore's ArrangeClassic), and puts its own windows in the room. Explorer lays the band out again by itself (a tray icon comes, the resolution changes): every look puts the
     // room back. When KosBar closes, the buttons get their width back; when it is killed, they get it at the next start (the nudge
     // below) or at Explorer's next layout. A classic taskbar on a second monitor has another structure: it shows no widget.
     struct ClassicBar { HWND Taskbar, Rebar, List; int Inset; };
@@ -404,6 +405,71 @@ namespace
         out = { taskbar, rebar, list, ChildBox(rebar, list).Left };
         g_classic.push_back(out);
         return true;
+    }
+
+    /// ExplorerPatcher's taskbar with centred icons ("OldTaskbarAl", any value but 0): the buttons are centred on the taskbar,
+    /// not in their window, so a narrowed window cuts them off instead of moving them.
+    bool CentredClassic()
+    {
+        DWORD centred = 0, size = sizeof centred;
+        return RegGetValueW(HKEY_CURRENT_USER, L"Software\\ExplorerPatcher", L"OldTaskbarAl", RRF_RT_REG_DWORD, nullptr, &centred, &size) == ERROR_SUCCESS && centred != 0;
+    }
+
+    /// Where the apps' buttons are on a classic taskbar, in the taskbar's coordinates: from the first one shown to the last (an
+    /// empty box with none). The buttons' list says so itself (MSAA: the buttons are its children, in their order; a group's own
+    /// entry is invisible and has no place, and the list ends with an empty slot). A few calls into Explorer, under a millisecond each in the VM; a drag looks at every
+    /// move of the mouse, so an answer is kept for half a second. False when the list doesn't say.
+    bool ClassicButtons(HWND taskbar, HWND buttons, Box& out)
+    {
+        static HWND asked;
+        static ULONGLONG when;
+        static Box last;
+        static bool said, asking;
+        const auto now = GetTickCount64();
+        // The calls below wait for Explorer and let messages sent to this thread in meanwhile (a drag that loses the mouse looks
+        // at the taskbar again): that look gets the answer before this one.
+        if (!asking && (asked != buttons || now - when >= 500))
+        {
+            asking = true;
+            Box box;
+            bool answered = false;
+            winrt::com_ptr<IAccessible> list;
+            long count = 0;
+            DWORD explorer = 0, owner = 0;
+            const auto window = FindWindowExW(buttons, nullptr, L"MSTaskListWClass", nullptr);
+            // Only Explorer's own list is asked: another program's window with that class name would have this thread call into it.
+            if (window && GetWindowThreadProcessId(taskbar, &explorer) && GetWindowThreadProcessId(window, &owner) && owner == explorer
+                && SUCCEEDED(AccessibleObjectFromWindow(window, static_cast<DWORD>(OBJID_CLIENT), IID_IAccessible, list.put_void())) && list && SUCCEEDED(list->get_accChildCount(&count)))
+            {
+                count = std::min(count, 1024L); // what another process says: never a long walk
+                const auto place = [&](long child, RECT& r) {
+                    VARIANT id{}, state{}, role{};
+                    id.vt = VT_I4; id.lVal = child;
+                    long left = 0, top = 0, width = 0, height = 0;
+                    Box box;
+                    const bool shown = SUCCEEDED(list->get_accState(id, &state)) && state.vt == VT_I4 && SUCCEEDED(list->get_accRole(id, &role)) && role.vt == VT_I4
+                                       && list->accLocation(&left, &top, &width, &height, id) == S_OK && ShownButton(state.lVal, role.lVal, left, top, width, height, box);
+                    VariantClear(&state); // either may come back as text
+                    VariantClear(&role);
+                    if (shown) r = { box.Left, box.Top, box.Right, box.Bottom };
+                    return shown;
+                };
+                RECT ends[2]{};
+                long first = 1, final = count;
+                while (first <= count && !place(first, ends[0])) first++;
+                while (final > first && !place(final, ends[1])) final--;
+                answered = true;
+                if (first <= count)
+                {
+                    if (final <= first) ends[1] = ends[0];
+                    MapWindowPoints(nullptr, taskbar, reinterpret_cast<POINT*>(ends), 4);
+                    box = { std::min(ends[0].left, ends[1].left), ends[0].top, std::max(ends[0].right, ends[1].right), ends[0].bottom };
+                }
+            }
+            asked = buttons; when = now; last = box; said = answered; asking = false;
+        }
+        out = last;
+        return said;
     }
 
     /// The buttons of every classic taskbar get their whole width back (KosBar closes, or its windows are made again).
@@ -494,8 +560,9 @@ namespace
     }
 
     /// What is around the parts on their taskbar, in the taskbar's coordinates. Lo..Hi: the run the parts may use (on a classic
-    /// taskbar, the run of the apps' buttons as Explorer lays it out, which gives room at its two ends).
-    struct Around { Box Bar, Tray, Tasks; bool Centred = true, Classic = false; std::vector<Box> Taken; int Gap = 0, Lo = 0, Hi = 0; ClassicBar Buttons{}; };
+    /// taskbar, the run of the apps' buttons as Explorer lays it out, which gives the parts room). Known: a classic taskbar with
+    /// centred icons whose buttons' place was read (Tasks).
+    struct Around { Box Bar, Tray, Tasks; bool Centred = true, Classic = false, Known = false; std::vector<Box> Taken; int Gap = 0, Lo = 0, Hi = 0; ClassicBar Buttons{}; };
 
     Around Look(const Widget& w)
     {
@@ -509,7 +576,7 @@ namespace
             if (const auto clock = FindWindowExW(w.Taskbar, nullptr, L"ClockButton", nullptr)) a.Tray = ChildBox(w.Taskbar, clock);
         // The Start button and the running apps' buttons. Windows 11's taskbar draws them in XAML but keeps the hidden Start window
         // where the Start button is and ReBarWindow32 where the apps' buttons begin (TasksRun: how far they reach with centred icons);
-        // the classic taskbar stretches ReBarWindow32 to the notification area and gives room at its ends (PlaceAll).
+        // the classic taskbar stretches ReBarWindow32 to the notification area and gives the parts room (PlaceAll).
         DWORD centredValue = 1, size = sizeof centredValue;
         RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"TaskbarAl", RRF_RT_REG_DWORD, nullptr, &centredValue, &size);
         a.Centred = centredValue != 0;
@@ -534,6 +601,7 @@ namespace
             MapWindowPoints(a.Buttons.Rebar, w.Taskbar, &origin, 1);
             a.Lo = origin.x + a.Buttons.Inset + a.Gap;
             a.Hi = origin.x + client.right - a.Gap;
+            a.Known = CentredClassic() && ClassicButtons(w.Taskbar, a.Buttons.List, a.Tasks);
         }
         return a;
     }
@@ -541,8 +609,9 @@ namespace
     /// Every part one taskbar shows goes where it is wanted (its spot; under the mouse while it is dragged), or to the free place
     /// nearest to that (BarCore's Arrange): never over the Start button, the apps' buttons, the notification area, another
     /// program's window or another part. A part with no room at all isn't shown.
-    /// On a classic taskbar the apps' buttons take everything: they give room at their two ends (ClassicRoom: half of their width
-    /// at most), and each end's parts sit side by side there, in the order of their spots.
+    /// On a classic taskbar the apps' buttons take everything: the parts go where they are wanted all the same, taking half of
+    /// that run at most, and the buttons' window is narrowed to the widest stretch they leave free (ArrangeClassic). With
+    /// ExplorerPatcher's centred icons the buttons are read from their list instead and their window is left whole.
     void PlaceAll(HWND taskbar)
     {
         const Widget* any = nullptr;
@@ -566,39 +635,38 @@ namespace
             const int width = shown[i]->Size.cx;
             spots.push_back(SpotOf(shown[i]->Part));
             if (!g_drag.Moving || g_drag.Taskbar != taskbar) continue;
-            // A classic taskbar's parts are side by side: during a drag each one takes its turn by where it was shown when the drag
-            // began (two parts never moved are both "at the end"), the held one by where the mouse has it (ClassicTurn).
-            if (a.Classic)
-                for (const auto& [window, x] : g_drag.Before)
-                    if (window == shown[i]->Window) spots.back() = ClassicTurn(i == held ? g_drag.X : x, width, a.Lo, a.Hi, spots.back().From, i == held);
-            // Windows 11's taskbar: the part under the mouse belongs to the end it is nearer to now, at the distance it has now.
-            if (!a.Classic && i == held) spots.back() = SpotAt(g_drag.X, a.Lo, a.Hi, width, dpi);
+            // The part under the mouse belongs to the end it is nearer to now, at the distance it has now.
+            if (i == held) spots.back() = SpotAt(g_drag.X, a.Lo, a.Hi, width, dpi);
         }
-        // Windows 11's taskbar: the held part goes first, the others around it. Classic: it takes its turn by its distance.
-        const auto order = PlaceOrder(spots, a.Classic ? -1 : held);
+        // The held part goes first, the others around it.
+        const auto order = PlaceOrder(spots, held);
         std::vector<int> xs(count, NoRoom);
+        std::vector<Want> wants;
+        if (flat)
+            for (const int i : order) wants.push_back({ i == held ? g_drag.X : SpotX(spots[i], a.Lo, a.Hi, shown[i]->Size.cx, dpi), static_cast<int>(shown[i]->Size.cx), spots[i].From });
         if (a.Classic)
         {
-            int room[2]{}; // by Side
-            for (int i = 0; i < count; i++) room[static_cast<int>(spots[i].From)] += shown[i]->Size.cx + between;
-            for (auto& r : room) r = r && flat ? r - between + 2 * a.Gap : 0;
-            int& l = room[static_cast<int>(Side::Left)];
-            int& r = room[static_cast<int>(Side::Right)];
-            ClassicRoom(a.Hi - a.Lo + 2 * a.Gap, l, r);
-            RECT client{};
-            GetClientRect(a.Buttons.Rebar, &client);
-            const auto now = ChildBox(a.Buttons.Rebar, a.Buttons.List);
-            if (now.Left != a.Buttons.Inset + l || now.Right != client.right - r)
-                SetWindowPos(a.Buttons.List, nullptr, a.Buttons.Inset + l, now.Top, client.right - r - a.Buttons.Inset - l, now.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
-            for (const auto from : { Side::Right, Side::Left })
+            // The buttons' window gets the widest stretch the parts leave (all of its run when none is shown), also while one is
+            // dragged: what is seen under the mouse is what a drop gives.
+            Box buttons{ a.Lo - a.Gap, 0, a.Hi + a.Gap, 0 };
+            std::vector<int> placed;
+            if (a.Known)
             {
-                if (room[static_cast<int>(from)] == 0) continue; // no room on this end: its parts aren't shown
-                std::vector<int> which, widths;
-                for (const int i : order)
-                    if (spots[i].From == from) { which.push_back(i); widths.push_back(shown[i]->Size.cx); }
-                const auto lefts = PackEnd(from == Side::Left ? a.Lo : a.Hi, from, widths, between);
-                for (size_t k = 0; k < which.size(); k++) xs[which[k]] = lefts[k];
+                // ExplorerPatcher's centred icons stay in the middle of the taskbar however wide their window is: it keeps all of
+                // its run, and the parts keep off the buttons (and a Start button centred with them) as on Windows 11's taskbar.
+                auto blocked = a.Taken;
+                blocked.push_back(a.Tasks);
+                blocked.push_back(ChildBox(taskbar, FindWindowExW(taskbar, nullptr, L"Start", nullptr)));
+                placed = Arrange(a.Lo, a.Hi, blocked, wants, a.Gap, between);
             }
+            else placed = ArrangeClassic(a.Lo, a.Hi, a.Taken, wants, a.Gap, between, buttons);
+            for (size_t k = 0; k < placed.size(); k++) xs[order[k]] = placed[k];
+            POINT origin{};
+            MapWindowPoints(a.Buttons.Rebar, taskbar, &origin, 1);
+            const auto now = ChildBox(a.Buttons.Rebar, a.Buttons.List);
+            // (No stretch at all, when other programs' windows take every one: the buttons' window stays as it is, never 0 wide.)
+            if (buttons.Width() > 0 && (now.Left != buttons.Left - origin.x || now.Right != buttons.Right - origin.x))
+                SetWindowPos(a.Buttons.List, nullptr, buttons.Left - origin.x, now.Top, buttons.Width(), now.Height(), SWP_NOZORDER | SWP_NOACTIVATE);
         }
         // A second monitor's taskbar that isn't Windows 11's own (the classic one there has another structure): nothing is known
         // about where its buttons are, so it shows no part.
@@ -606,8 +674,6 @@ namespace
         {
             auto blocked = a.Taken;
             blocked.push_back(a.Tasks);
-            std::vector<Want> wants;
-            for (const int i : order) wants.push_back({ i == held ? g_drag.X : SpotX(spots[i], a.Lo, a.Hi, shown[i]->Size.cx, dpi), static_cast<int>(shown[i]->Size.cx), spots[i].From });
             const auto placed = Arrange(a.Lo, a.Hi, blocked, wants, a.Gap, between);
             for (int k = 0; k < count; k++) xs[order[k]] = placed[k];
         }
@@ -928,7 +994,7 @@ namespace
             const auto was = std::find_if(g_drag.Before.begin(), g_drag.Before.end(), [&](const auto& b) { return b.first == w.Window; });
             before.push_back(was == g_drag.Before.end() ? NoRoom : was->second);
         }
-        const auto keeps = DropKeeps(before, now, which, a.Classic);
+        const auto keeps = DropKeeps(before, now, which, false);
         for (size_t i = 0; i < parts.size(); i++)
             if (keeps[i]) WriteSpot(parts[i]->Part, SpotAt(now[i], a.Lo, a.Hi, parts[i]->Size.cx, static_cast<int>(parts[i]->Dpi)));
     }
