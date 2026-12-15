@@ -25,8 +25,8 @@ public static class CompositorRestart
     /// (the engine stopped, or the page just opened on an old file), refuses too.
     /// </summary>
     public static string? Problem(CompositorReading? last, DateTime now) =>
-        last is null || (now - last.At).Duration() > FreshFor ? "No recent reading of the compositor." // TODO Txt (phase 19)
-        : last.Gamemode ? "Off while gamemode is on: restarting the compositor can take a game out of full screen." // TODO Txt (phase 19)
+        last is null || (now - last.At).Duration() > FreshFor ? Text.Txt.CompositorNoReading
+        : last.Gamemode ? Text.Txt.CompositorOffInGamemode
         : null;
 
     /// <summary>This session's compositor: dwm.exe from System32, in <paramref name="session"/>; null when there isn't exactly one.</summary>
@@ -50,7 +50,7 @@ public static class CompositorRestart
         if (Problem(CompositorHealth.Load(), DateTime.Now) is { } problem) return new(false, problem, 0, 0, TimeSpan.Zero);
         var session = Process.GetCurrentProcess().SessionId;
         var system32 = Environment.GetFolderPath(Environment.SpecialFolder.System);
-        if (Pick(Running(), session, system32) is not { } old) return new(false, "This session's dwm.exe wasn't found.", 0, 0, TimeSpan.Zero); // TODO Txt (phase 19)
+        if (Pick(Running(), session, system32) is not { } old) return new(false, Text.Txt.CompositorNotFound, 0, 0, TimeSpan.Zero);
         var clock = Stopwatch.StartNew();
         var endedAt = DateTime.Now;
         try
@@ -58,7 +58,7 @@ public static class CompositorRestart
             using var p = Process.GetProcessById(old.Pid);
             // the same process as picked: a dwm that ended meanwhile and a program of the user that took its pid differ in start time and path
             if (p.SessionId != session || p.ProcessName != "dwm" || p.StartTime != old.Started
-                || !string.Equals(Execution.KosApps.ImagePath(p.Id), old.Path, StringComparison.OrdinalIgnoreCase)) return new(false, "The process changed before it could be restarted.", old.Pid, 0, TimeSpan.Zero); // TODO Txt (phase 19)
+                || !string.Equals(Execution.KosApps.ImagePath(p.Id), old.Path, StringComparison.OrdinalIgnoreCase)) return new(false, Text.Txt.CompositorChanged, old.Pid, 0, TimeSpan.Zero);
             p.Kill();
             p.WaitForExit(5000);
             endedAt = DateTime.Now;
@@ -72,7 +72,7 @@ public static class CompositorRestart
             if (Back(Running(), old, endedAt, system32) is { } fresh) return new(true, null, old.Pid, fresh.Pid, clock.Elapsed);
             Thread.Sleep(200);
         }
-        return new(false, "Windows didn't start the compositor again within 20 s.", old.Pid, 0, clock.Elapsed); // TODO Txt (phase 19)
+        return new(false, Text.Txt.CompositorNotBack, old.Pid, 0, clock.Elapsed);
     }
 
     static List<Candidate> Running()

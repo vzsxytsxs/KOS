@@ -366,7 +366,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         if (!Place(state, h, dwm.Pid, dwm.CreateTime, _compositor, 0)) return false;
         Log.Info($"Thread director: the desktop compositor (pid {dwm.Pid}) is on CPUs {CpuSpec.FormatList(_compositor)}.");
-        Note($"Desktop compositor on CPU {CpuSpec.FormatList(_compositor)}"); // TODO Txt (phase 19)
+        Note(Txt.EngDirCompositor(CpuSpec.FormatList(_compositor)));
         return true;
     }
 
