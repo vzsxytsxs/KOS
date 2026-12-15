@@ -98,7 +98,7 @@ KOS Setup deletes `TheKOS Updater.cmd`, `nvidia_tool.cmd` and `bin\update.cmd` o
 
 ## Not network calls
 
-These addresses appear in the sources only as XML namespace names, credits or notes: `schemas.microsoft.com`, `www.w3.org`, `docs.oasis-open.org` and `www.microsoft.com` (SOAP and XAML namespaces), `youtu.be`, `ctfmon.vercel.app`, `bitsum.com`, `community.spiceworks.com`, `docs.microsoft.com`, `social.technet.microsoft.com` and `privacy.sexy` (comments and credits in image scripts), and the developer tools in `scripts\vm` (`server.py` listens only on the VMware host-only address `192.168.235.1` and exists only in test VMs).
+These addresses appear in the sources only as XML namespace names, credits or notes: `schemas.microsoft.com`, `www.w3.org`, `docs.oasis-open.org` and `www.microsoft.com` (SOAP and XAML namespaces), `youtu.be`, `ctfmon.vercel.app`, `bitsum.com`, `community.spiceworks.com`, `docs.microsoft.com`, `social.technet.microsoft.com` and `privacy.sexy` (comments and credits in image scripts), `ns.adobe.com` (the name an XMP block carries inside a JPEG: KOS Photos looks for it to list and remove that block; KOS Photos links no network library and opens no connection), and the developer tools in `scripts\vm` (`server.py` listens only on the VMware host-only address `192.168.235.1` and exists only in test VMs).
 
 ## Maintaining the manifest
 
