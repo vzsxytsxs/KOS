@@ -50,4 +50,4 @@ cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" /Fe"%OUT%
 rem KOS Photos (photos\): the photo viewer, with a drawing mode and the removal of a photo's metadata. KosPhotosCore.dll: what it does
 rem without a window (the metadata walkers, the drawing, the codecs, the view), for the xUnit tests. No network library is linked.
 if not exist "%OUT%\photoscore" mkdir "%OUT%\photoscore"
-cl /nologo %CXXFLAGS% /LD "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" /Fe"%OUT%\KosPhotosCore.dll" /Fo"%OUT%\photoscore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib windowscodecs.lib || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" /Fe"%OUT%\KosPhotosCore.dll" /Fo"%OUT%\photoscore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib windowscodecs.lib shell32.lib advapi32.lib || exit /b 1
