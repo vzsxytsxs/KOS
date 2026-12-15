@@ -27,6 +27,7 @@ public sealed class KosVideoCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoPlanRemove(string path, long from, long to, int exact, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoClean(string from, string to, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoIsClean(string before, string path);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoCleanInPlace(string path);
 
     readonly string _file = Path.Combine(Path.GetTempPath(), "KosVideoCoreTests-" + Guid.NewGuid().ToString("N") + ".mp4");
     readonly char[] _buffer = new char[1 << 21];
@@ -785,6 +786,23 @@ public sealed class KosVideoCoreTests : IDisposable
     }
 
     [Fact]
+    public void CleaningAFileInPlaceGivesTheBytesOfTheCleanCopy()
+    {
+        // What the app does to a file it has just written itself: the same patches, without a second copy.
+        var file = Marked();
+        var (_, written) = Clean(file);
+        File.WriteAllBytes(_file, file);
+        Assert.Equal(1, KosVideoCleanInPlace(_file));
+        Assert.Equal(written, File.ReadAllBytes(_file));
+        // A file that can't be cleaned is refused and left as it was.
+        var cut = file[..^100];
+        File.WriteAllBytes(_file, cut);
+        Assert.Equal(0, KosVideoCleanInPlace(_file));
+        Assert.Equal(cut, File.ReadAllBytes(_file));
+        Assert.Equal(0, KosVideoCleanInPlace(_file + ".missing"));
+    }
+
+    [Fact]
     public void TheCleanCopyIsANewFileWithoutTheStreamsOfTheOriginal()
     {
         File.WriteAllBytes(_file, Marked());
@@ -799,6 +817,33 @@ public sealed class KosVideoCoreTests : IDisposable
         File.WriteAllText(Copy, "mine");
         Assert.Equal("error=write;code=80", Text(KosVideoClean(_file, Copy, _buffer, _buffer.Length)));
         Assert.Equal("mine", File.ReadAllText(Copy));
+    }
+
+    [Fact]
+    public void VideoStoredInsideWhatWouldBeRemovedLeavesTheFileUncleaned()
+    {
+        // The video's table points into a top-level box the cleaner would empty (a writer's mark), after the movie: zeroing it
+        // would destroy the video while the tables still read the same. Nothing is removable, and no copy is written.
+        var video = Video();
+        var sound = Audio();
+        var mark = Box("uuid", Fill(16, 0x77), Fill(video.Samples * video.Bytes, 0x11));
+        var plain = Movie([video, sound]);
+        video.Offset = plain.Length + 8 + 16;
+        var file = Movie([video, sound], top: mark);
+        var dump = Inspect(file);
+        Assert.StartsWith("ok", dump);
+        Assert.Contains("\nclean=overlap\n", dump);
+        Assert.Empty(Lines(dump, "patch="));
+        Assert.NotEmpty(Lines(dump, "finding="));
+        Assert.All(Lines(dump, "finding="), f => Assert.EndsWith("|0", f));
+        var (answer, written) = Clean(file);
+        Assert.Equal("error=write;code=13", answer);
+        Assert.Null(written);
+        // The same file with the video where it belongs is cleaned (the mark goes).
+        video.Offset = null;
+        var normal = Movie([video, sound], top: mark);
+        Assert.Contains("\nclean=none\n", Inspect(normal));
+        Assert.Equal("ok", Clean(normal).Answer);
     }
 
     [Fact]

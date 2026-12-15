@@ -69,6 +69,9 @@ namespace KosVideo
         Empty,
         /// Cut only: the part to remove is shorter than the distance between key frames (the exact cut can do it).
         TooShort,
+        /// Cleaning only: a kept track's data lies where the cleaner would write (inside unused space, a 'uuid' box, the movie's
+        /// user data...). Removing the metadata would damage the video or the sound, so nothing is removed.
+        Overlap,
     };
     const char* Name(Problem p);
 
@@ -154,6 +157,8 @@ namespace KosVideo
         Problem Error = Problem::None;
         /// Not None: metadata can be removed but the file can't be cut (or have its sound removed).
         Problem CutError = Problem::None;
+        /// Not None: the metadata can't be removed safely (Patches is then empty and no finding is removable).
+        Problem CleanError = Problem::None;
         /// The major brand ('isom', 'qt  '...), 0 when the file has no 'ftyp'.
         uint32_t Brand = 0;
         /// From the movie header, in Hns.
@@ -170,6 +175,8 @@ namespace KosVideo
 
     /// A file opened for reading. handle is INVALID_HANDLE_VALUE (and Size 0) when it couldn't be opened; close it with CloseHandle.
     Source OpenFile(const wchar_t* path, void*& handle);
+    /// Inspect on the file at a path. Problem::Unreadable when it can't be opened.
+    Movie InspectPath(const wchar_t* path);
 
     /// Ticks to Hns, rounded down.
     int64_t ToHns(int64_t ticks, uint32_t timescale);
@@ -203,10 +210,21 @@ namespace KosVideo
     /// Remove [from, to) and join what is left.
     Removal PlanRemove(const Track& video, int64_t from, int64_t to, bool exact);
 
+    /// Every frame's time in Hns, in the order the frames are shown.
+    std::vector<int64_t> FrameTimes(const Track& video);
+    /// One frame back: where to seek, exactly, to show the frame before the one shown at `now`. As late inside that frame as
+    /// leaves `least` between it and now, because the player ignores a shorter seek (frames shorter than `least` are skipped).
+    /// -1: there is no frame before.
+    int64_t StepBack(const std::vector<int64_t>& frames, int64_t now, int64_t least);
+
     /// The metadata cleaner's writer: `to`, which must not exist, becomes `from` with the patches of its inspection (returned in
     /// `before`) applied. The same size and offsets, one data stream. False: nothing is left at `to`, and GetLastError says why
-    /// (ERROR_INVALID_DATA: the file can't be edited, see before.Error).
+    /// (ERROR_INVALID_DATA: the file can't be edited or cleaned, see before.Error and before.CleanError).
     bool WriteClean(const wchar_t* from, const wchar_t* to, Movie& before);
+    /// The same patches written into the file itself. Only for a file the app has just written (what Windows' MP4 writer stamps
+    /// on it: its dates, its version, an encoder name): never for the user's file, which is cleaned on a copy. False: the file
+    /// may be half patched and must be deleted.
+    bool CleanInPlace(const wchar_t* path, Movie& before);
     /// The read-back after WriteClean: the file opens, has nothing left that can be removed, and its video, sound and subtitle
     /// tracks are the ones `before` had, where they were. False: the copy must not be kept.
     bool IsClean(const Movie& before, const wchar_t* path);
@@ -215,7 +233,7 @@ namespace KosVideo
 // For the tests (KosVideoCore.dll). Strings are UTF-16; a function writing text returns its length, or -1 when out is too small.
 extern "C"
 {
-    /// Lines: "ok" or "error=<problem>", then brand=, duration=, cut=, track=..., finding=<kind>|<name>|<value>|<removable>, patch=<offset>,<size>,<header>.
+    /// Lines: "ok" or "error=<problem>", then brand=, duration=, cut=, video=, clean=, track=..., finding=<kind>|<name>|<value>|<removable>, patch=<offset>,<size>,<header>.
     __declspec(dllexport) int KosVideoInspect(const wchar_t* path, wchar_t* out, int outLength);
     __declspec(dllexport) int KosVideoPlanKeep(const wchar_t* path, int64_t from, int64_t to, int exact, wchar_t* out, int outLength);
     __declspec(dllexport) int KosVideoPlanRemove(const wchar_t* path, int64_t from, int64_t to, int exact, wchar_t* out, int outLength);
@@ -223,4 +241,9 @@ extern "C"
     __declspec(dllexport) int KosVideoClean(const wchar_t* from, const wchar_t* to, wchar_t* out, int outLength);
     /// IsClean(what `before` inspects as, path): 1 or 0.
     __declspec(dllexport) int KosVideoIsClean(const wchar_t* before, const wchar_t* path);
+    /// StepBack on the file's video track: where to seek (-1: no frame before, -2: the file can't be read), and in `frame` the
+    /// time of the frame that seek shows.
+    __declspec(dllexport) int64_t KosVideoStepBack(const wchar_t* path, int64_t now, int64_t least, int64_t* frame);
+    /// CleanInPlace: 1 or 0.
+    __declspec(dllexport) int KosVideoCleanInPlace(const wchar_t* path);
 }

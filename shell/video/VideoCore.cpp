@@ -724,6 +724,27 @@ namespace KosVideo
             return false;
         }
 
+        /// Whether any patch would write over a byte of a video, sound or subtitle track.
+        bool PatchesTouchKeptData(const Movie& m)
+        {
+            std::vector<Range> kept;
+            for (const auto& t : m.Tracks)
+                if (t.Kind != TrackKind::Chapter && t.Kind != TrackKind::Data)
+                    for (const auto& c : t.Chunks) if (c.Size) kept.push_back(c);
+            std::sort(kept.begin(), kept.end(), [](const Range& a, const Range& b) { return a.Offset < b.Offset; });
+            std::vector<uint64_t> reach(kept.size());
+            uint64_t furthest = 0;
+            for (size_t i = 0; i < kept.size(); i++) reach[i] = furthest = std::max(furthest, kept[i].Offset + kept[i].Size);
+            for (const auto& p : m.Patches)
+            {
+                // Kept ranges that start before this patch ends: does any of them reach past its start?
+                const auto count = static_cast<size_t>(std::lower_bound(kept.begin(), kept.end(), p.Offset + p.Size,
+                    [](const Range& k, uint64_t end) { return k.Offset < end; }) - kept.begin());
+                if (count > 0 && reach[count - 1] > p.Offset) return true;
+            }
+            return false;
+        }
+
         void Classify(Reader& r)
         {
             auto& tracks = r.M.Tracks;
@@ -938,6 +959,14 @@ namespace KosVideo
             InsideVideo(r);
             // The panel's order: by kind, each kind in the order it was found.
             std::stable_sort(m.Findings.begin(), m.Findings.end(), [](const Finding& a, const Finding& b) { return a.Kind < b.Kind; });
+            // The cleaner writes only where no kept track has its data. A file that puts video or sound inside what would be
+            // removed (a hostile file, or a writer that reuses unused space) is left whole: nothing is listed as removable.
+            if (PatchesTouchKeptData(m))
+            {
+                m.CleanError = Problem::Overlap;
+                m.Patches.clear();
+                for (auto& f : m.Findings) f.Removable = false;
+            }
         }
 
         // ---- Planning a cut ----
@@ -1063,6 +1092,7 @@ namespace KosVideo
         case Problem::SoundFormat: return "sound-format";
         case Problem::Empty: return "empty";
         case Problem::TooShort: return "too-short";
+        case Problem::Overlap: return "overlap";
         }
         return "?";
     }
@@ -1119,10 +1149,10 @@ namespace KosVideo
         return m;
     }
 
-    Source OpenFile(const wchar_t* path, void*& handle)
+    /// A file handle as the core reads it. On failure the handle is closed and set to INVALID_HANDLE_VALUE.
+    static Source OverHandle(void*& handle)
     {
         Source s;
-        handle = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (handle == INVALID_HANDLE_VALUE) return s;
         LARGE_INTEGER size{};
         if (!GetFileSizeEx(handle, &size) || size.QuadPart < 0) { CloseHandle(handle); handle = INVALID_HANDLE_VALUE; return s; }
@@ -1144,6 +1174,22 @@ namespace KosVideo
             return true;
         };
         return s;
+    }
+
+    Source OpenFile(const wchar_t* path, void*& handle)
+    {
+        handle = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        return OverHandle(handle);
+    }
+
+    Movie InspectPath(const wchar_t* path)
+    {
+        void* handle = INVALID_HANDLE_VALUE;
+        const Source file = OpenFile(path ? path : L"", handle);
+        if (handle == INVALID_HANDLE_VALUE) { Movie m; m.Error = Problem::Unreadable; return m; }
+        Movie m = Inspect(file);
+        CloseHandle(handle);
+        return m;
     }
 
     Cut PlanKeep(const Track& video, int64_t from, int64_t to, bool exact)
@@ -1171,6 +1217,24 @@ namespace KosVideo
         c.Frames = static_cast<uint32_t>(until - first);
         c.DecodeFrom = line.KeyFor(shown[first]);
         return c;
+    }
+
+    std::vector<int64_t> FrameTimes(const Track& video)
+    {
+        std::vector<int64_t> times;
+        times.reserve(video.Pts.size());
+        for (const int64_t pts : video.Pts) times.push_back(ToHns(pts, video.Timescale));
+        std::sort(times.begin(), times.end());
+        return times;
+    }
+
+    int64_t StepBack(const std::vector<int64_t>& frames, int64_t now, int64_t least)
+    {
+        // The frame shown is the last one that starts at or before now (half a millisecond of tolerance: the player's clock is a double).
+        const auto after = std::upper_bound(frames.begin(), frames.end(), now + 5000);
+        if (after - frames.begin() < 2) return -1;
+        // A millisecond before the frame shown is inside the frame before it; further back when that is too near to now.
+        return std::max<int64_t>(0, std::min(*(after - 1) - 10000, now - least));
     }
 
     Removal PlanRemove(const Track& video, int64_t from, int64_t to, bool exact)
@@ -1215,25 +1279,19 @@ namespace KosVideo
         return r;
     }
 
-    bool WriteClean(const wchar_t* from, const wchar_t* to, Movie& before)
+    /// What the cleaner writes for a file of `size` bytes: where "free" goes (the type of a box that becomes unused space) and
+    /// the ranges that become zeros, sorted and not overlapping. Zeros win over a stamp: a box inside a box that is emptied whole
+    /// is zeros like the rest of it. The ranges are merged, so a file whose removed chunks overlap a million times is still
+    /// written in one pass. False: the file can't be edited or cleaned, or a patch isn't inside it.
+    static bool CleanRanges(const Movie& before, uint64_t size, std::vector<Range>& zeros, std::vector<uint64_t>& stamps)
     {
-        // Open for reading, shared for reading only: what was inspected is what is copied, nobody writes to it in between.
-        void* in = INVALID_HANDLE_VALUE;
-        const Source file = OpenFile(from, in);
-        if (in == INVALID_HANDLE_VALUE) return false;
-        before = Inspect(file);
-        // Zeros win over a 'free' stamp: a box inside a box that is emptied whole is zeros like the rest of it. The ranges are
-        // merged first, so a file whose removed chunks overlap a million times is still written in one pass.
-        std::vector<Range> zeros;
-        std::vector<uint64_t> stamps;
-        bool sane = before.Error == Problem::None;
+        if (before.Error != Problem::None || before.CleanError != Problem::None) return false;
         for (const Patch& p : before.Patches)
         {
-            if (p.Header > p.Size || p.Offset > file.Size || p.Size > file.Size - p.Offset) { sane = false; break; }
+            if (p.Header > p.Size || p.Offset > size || p.Size > size - p.Offset) return false;
             if (p.Header) stamps.push_back(p.Offset + 4);
             if (p.Size > p.Header) zeros.push_back({ p.Offset + p.Header, p.Size - p.Header });
         }
-        if (!sane) { CloseHandle(in); SetLastError(ERROR_INVALID_DATA); return false; }
         std::sort(stamps.begin(), stamps.end());
         std::sort(zeros.begin(), zeros.end(), [](const Range& a, const Range& b) { return a.Offset < b.Offset; });
         size_t merged = 0;
@@ -1244,6 +1302,49 @@ namespace KosVideo
             else zeros[merged++] = z;
         }
         zeros.resize(merged);
+        return true;
+    }
+
+    bool CleanInPlace(const wchar_t* path, Movie& before)
+    {
+        void* handle = CreateFileW(path, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        const Source file = OverHandle(handle);
+        if (handle == INVALID_HANDLE_VALUE) return false;
+        before = Inspect(file);
+        std::vector<Range> zeros;
+        std::vector<uint64_t> stamps;
+        if (!CleanRanges(before, file.Size, zeros, stamps)) { CloseHandle(handle); SetLastError(ERROR_INVALID_DATA); return false; }
+        const auto write = [&](uint64_t offset, const void* bytes, size_t count)
+        {
+            OVERLAPPED at{};
+            at.Offset = static_cast<DWORD>(offset);
+            at.OffsetHigh = static_cast<DWORD>(offset >> 32);
+            DWORD wrote = 0;
+            return WriteFile(handle, bytes, static_cast<DWORD>(count), &wrote, &at) && wrote == count;
+        };
+        bool ok = true;
+        for (size_t s = 0; ok && s < stamps.size(); s++) ok = write(stamps[s], "free", 4);
+        const std::vector<uint8_t> nothing(1u << 20);
+        for (size_t z = 0; ok && z < zeros.size(); z++)
+            for (uint64_t done = 0; ok && done < zeros[z].Size; done += nothing.size())
+                ok = write(zeros[z].Offset + done, nothing.data(), static_cast<size_t>(std::min<uint64_t>(nothing.size(), zeros[z].Size - done)));
+        ok = ok && FlushFileBuffers(handle);
+        const DWORD error = ok ? ERROR_SUCCESS : GetLastError();
+        CloseHandle(handle);
+        if (!ok) SetLastError(error ? error : ERROR_WRITE_FAULT);
+        return ok;
+    }
+
+    bool WriteClean(const wchar_t* from, const wchar_t* to, Movie& before)
+    {
+        // Open for reading, shared for reading only: what was inspected is what is copied, nobody writes to it in between.
+        void* in = INVALID_HANDLE_VALUE;
+        const Source file = OpenFile(from, in);
+        if (in == INVALID_HANDLE_VALUE) return false;
+        before = Inspect(file);
+        std::vector<Range> zeros;
+        std::vector<uint64_t> stamps;
+        if (!CleanRanges(before, file.Size, zeros, stamps)) { CloseHandle(in); SetLastError(ERROR_INVALID_DATA); return false; }
 
         // A new file (never over one that exists), so it has one stream: the original's alternate streams are not copied.
         const HANDLE out = CreateFileW(to, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -1320,16 +1421,6 @@ namespace
         return needed;
     }
 
-    Movie InspectPath(const wchar_t* path)
-    {
-        void* handle = INVALID_HANDLE_VALUE;
-        const Source file = OpenFile(path ? path : L"", handle);
-        if (handle == INVALID_HANDLE_VALUE) { Movie m; m.Error = Problem::Unreadable; return m; }
-        Movie m = Inspect(file);
-        CloseHandle(handle);
-        return m;
-    }
-
     std::string Code(uint32_t code)
     {
         std::string s;
@@ -1349,7 +1440,7 @@ extern "C" int KosVideoInspect(const wchar_t* path, wchar_t* out, int outLength)
     const Movie m = InspectPath(path);
     if (m.Error != Problem::None) return Out(std::string("error=") + Name(m.Error), out, outLength);
     static const char* kinds[] = { "video", "audio", "subtitle", "chapter", "data" };
-    std::string s = "ok\nbrand=" + Code(m.Brand) + "\nduration=" + std::to_string(m.Duration) + "\ncut=" + Name(m.CutError) + "\nvideo=" + std::to_string(m.Video);
+    std::string s = "ok\nbrand=" + Code(m.Brand) + "\nduration=" + std::to_string(m.Duration) + "\ncut=" + Name(m.CutError) + "\nvideo=" + std::to_string(m.Video) + "\nclean=" + Name(m.CleanError);
     for (const auto& t : m.Tracks)
     {
         s += "\ntrack=" + std::to_string(t.Id) + ";" + kinds[static_cast<int>(t.Kind)] + ";" + Code(t.Codec) + ";timescale=" + std::to_string(t.Timescale) + ";duration=" + std::to_string(t.Duration)
@@ -1367,6 +1458,23 @@ extern "C" int KosVideoClean(const wchar_t* from, const wchar_t* to, wchar_t* ou
     Movie before;
     if (!WriteClean(from ? from : L"", to ? to : L"", before)) return Out("error=write;code=" + std::to_string(GetLastError()), out, outLength);
     return Out(IsClean(before, to) ? "ok" : "error=verify", out, outLength);
+}
+
+extern "C" int64_t KosVideoStepBack(const wchar_t* path, int64_t now, int64_t least, int64_t* frame)
+{
+    const Movie movie = InspectPath(path ? path : L"");
+    if (movie.Error != Problem::None || movie.Video < 0 || !frame) return -2;
+    const std::vector<int64_t> frames = FrameTimes(movie.Tracks[static_cast<size_t>(movie.Video)]);
+    const int64_t target = StepBack(frames, now, least);
+    const auto after = std::upper_bound(frames.begin(), frames.end(), target);
+    *frame = target < 0 || after == frames.begin() ? -1 : *(after - 1);
+    return target;
+}
+
+extern "C" int KosVideoCleanInPlace(const wchar_t* path)
+{
+    Movie before;
+    return CleanInPlace(path ? path : L"", before) ? 1 : 0;
 }
 
 extern "C" int KosVideoIsClean(const wchar_t* before, const wchar_t* path)
