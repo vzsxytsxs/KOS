@@ -45,8 +45,8 @@ The screenshots come from Paparazzi (Android's layout renderer on the JVM: no em
 
 Every download is pinned by SHA-256 in `gradle/verification-metadata.xml`, so a version bump (by hand or from a Dependabot pull request) fails the build until the new hashes are there. Dependabot does not write that file. To add them:
 
-1. Run `gradle --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleRelease` on the branch with the bump. Gradle records whatever the repository serves at that moment (signatures are not checked), so:
+1. With Gradle 8.11.1 (the version CI uses; another one can resolve other artifacts), run `gradle --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleRelease` on the branch with the bump. Gradle records whatever the repository serves at that moment (signatures are not checked), so:
 2. Review the diff of `verification-metadata.xml`: only the bumped coordinates (and what they newly pull in) may be added or changed; anything else is a reason to stop.
-3. Compare at least the bumped artifact's hash with the one Maven Central or Google's Maven repository lists for it.
+3. Check at least the bumped artifact's hash against a second source, not the repository Gradle downloaded it from (for example the project's own release page or signed release, or a download through another mirror).
 
 The release build is minified (R8) and signed with the build machine's **debug key**: a test build to install on your own phone, not one to publish. CI builds the same APK on Linux and keeps it as the `kos-phone-apk` artifact. Android 8.0 (API 26) or newer.
