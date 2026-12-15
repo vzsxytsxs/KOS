@@ -94,7 +94,10 @@ public class ElevatedPowerShellTests
         using var p = Process.Start(psi)!;
         var path = p.StandardOutput.ReadToEnd();
         p.WaitForExit();
-        Assert.Contains(@"\Documents\WindowsPowerShell\Modules", path, StringComparison.OrdinalIgnoreCase);
+        // The user's folder: an HKCU PSModulePath when one is set, else Documents' (wherever Documents is, OneDrive included).
+        var user = Environment.GetEnvironmentVariable("PSModulePath", EnvironmentVariableTarget.User)
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), @"WindowsPowerShell\Modules");
+        Assert.StartsWith(user + ";", path.Trim(), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
