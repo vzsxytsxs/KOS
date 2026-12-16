@@ -87,6 +87,8 @@ megapixel one. **The eraser paints white** over whatever is under it, the photo 
 - Nothing asks "are you sure?": the result (the name written, or why it failed) is the notice in the window.
 - Leaving the mode, switching photos or closing with an unsaved drawing doesn't ask either; the notice says the drawing was discarded.
 - The saved file has the original's color profile and **no other metadata** (no EXIF, GPS, XMP, thumbnail, comment).
+- A file whose name doesn't end like a picture's (a picture's bytes under a program's name) is not saved in its own format: the
+  copy would keep that name ending without the download mark. The notice says so.
 
 ## Remove all metadata
 
