@@ -14,4 +14,9 @@
          Version= package references keep working until it merges main. -->
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
+  <!-- A development build of the iPhone web page (-p:KosWebClient=true): only then can KOS Engine open its port and KOS Toolbox show its
+       switch. No published build sets it until the iPhone tests in docs/phone-api.md (Web page) pass; PhoneWebGateTests pins that. -->
+  <PropertyGroup Condition="'$(KosWebClient)' == 'true'">
+    <DefineConstants>$(DefineConstants);KOS_WEB_CLIENT</DefineConstants>
+  </PropertyGroup>
 </Project>

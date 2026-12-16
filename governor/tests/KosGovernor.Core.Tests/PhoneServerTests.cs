@@ -17,7 +17,7 @@ namespace KosGovernor.Core.Tests;
 /// fake engine. Pairing, tokens, the closed list of actions, the attempt limit and the "local network only" gate.
 /// </summary>
 [Collection("PhoneServer")] // the server's time limits are static: shortened here, one test at a time
-public sealed class PhoneServerTests : IDisposable
+public sealed partial class PhoneServerTests : IDisposable
 {
     sealed class FakeHost : IPhoneHost
     {

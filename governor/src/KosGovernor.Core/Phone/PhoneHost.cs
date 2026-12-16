@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography.X509Certificates;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Phone;
@@ -162,34 +163,97 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         };
     }
 
+    /// <summary>What the saved state asks to be open: the app's port, the web page's port, the profile's port (with its file name).</summary>
+    internal readonly record struct Wanted(bool App, bool Web, string? Profile);
+
+    /// <summary>
+    /// The web page and its profile only in a build made for them (<paramref name="built"/> is <see cref="PhoneWeb.Built"/>, decided at compile
+    /// time): in any other build the saved state can't open them. The profile only while the toolbox's screen offers it and the page is on.
+    /// </summary>
+    internal static Wanted Wants(PhoneApiState? state, bool built, DateTime now)
+    {
+        if (state is null) return default;
+        var web = built && state.WebEnabled;
+        return new Wanted(state.Enabled, web, web && state.ProfilePath is { } p && now < state.ProfileUntilUtc ? p : null);
+    }
+
     public void Sync()
     {
         PhoneApiState? state = null;
         if (File.Exists(PhoneApi.StatePath))
             try { state = PhoneApi.Load(); }
             catch (Exception ex) { Log.Error("Phone API: its state can't be read; it stays off", ex); }
-        if (state is not { Enabled: true })
+        var wanted = Wants(state, PhoneWeb.Built, DateTime.UtcNow);
+        SyncProfile(state, wanted.Profile);
+        if (!wanted.App && !wanted.Web)
         {
             if (_server is null) return;
             Stop();
             Log.Info("Phone API off.");
             return;
         }
-        if (_server is not null && _port == state.Port) { _server.Update(state); return; }
+        var webFingerprint = wanted.Web && File.Exists(PhoneWeb.CertPath) ? FileHash(PhoneWeb.CertPath) : null;
+        if (_server is not null && _port == (wanted.App ? state!.Port : 0) && _webPort == (wanted.Web ? state!.WebPort : 0) && _webFingerprint == webFingerprint)
+        {
+            _server.Update(state!);
+            return;
+        }
         Stop();
         try
         {
-            var cert = PhoneApi.LoadCertificate();
-            try { _server = new PhoneServer(new EnginePhoneHost(engine, Poke, () => engine.Config.Screenshots ?? new()), new PhoneFileStore(), cert, state.Port, EnginePhoneHost.Allowed); }
-            catch { cert.Dispose(); throw; }
-            (_port, _cert) = (state.Port, cert);
+            var cert = wanted.App ? PhoneApi.LoadCertificate() : null;
+            X509Certificate2? webCert = null;
+            try
+            {
+                PhoneWebEndpoint? web = null;
+                if (wanted.Web)
+                {
+                    webCert = PhoneWeb.LoadCertificate();
+                    var hosts = PhoneWeb.Hosts(webCert).Select(a => $"{a}:{state!.WebPort}").ToList();
+                    web = new PhoneWebEndpoint(webCert, state!.WebPort, hosts);
+                }
+                _server = new PhoneServer(new EnginePhoneHost(engine, Poke, () => engine.Config.Screenshots ?? new()), new PhoneFileStore(), cert, state!.Port,
+                    EnginePhoneHost.Allowed, web: web);
+            }
+            catch { cert?.Dispose(); webCert?.Dispose(); throw; }
+            (_port, _webPort, _webFingerprint, _cert, _webCert) = (wanted.App ? state.Port : 0, wanted.Web ? state.WebPort : 0, webFingerprint, cert, webCert);
             _server.Update(state);
-            Log.Info($"Phone API on: TCP {state.Port}, {state.Devices.Count} paired phone(s).");
+            Log.Info($"Phone API on: {(wanted.App ? $"TCP {state.Port}" : "app port closed")}, {(wanted.Web ? $"web page on TCP {state.WebPort}" : "web page off")}, {state.Devices.Count} paired phone(s).");
         }
-        catch (Exception ex) { Log.Error($"Phone API: it couldn't start on TCP {state.Port}", ex); }
+        catch (Exception ex) { Log.Error("Phone API: it couldn't start", ex); }
     }
 
-    System.Security.Cryptography.X509Certificates.X509Certificate2? _cert;
+    static string FileHash(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+
+    int _webPort;
+    string? _webFingerprint;
+    X509Certificate2? _webCert;
+    PhoneProfileServer? _profile;
+
+    /// <summary>The profile's port: opened for the file name the toolbox saved, closed when it is gone, expired, or downloaded once.</summary>
+    void SyncProfile(PhoneApiState? state, string? path)
+    {
+        if (_profile is { } open && (open.Path != path || open.Stopped))
+        {
+            open.Dispose();
+            if (open.Path != path) _profile = null; // a new window: a new server below; a finished one stays (not reopened for the same name)
+        }
+        if (path is null || _profile is not null || state is null) return;
+        try
+        {
+            var authority = PhoneWeb.LoadAuthority() ?? throw new InvalidOperationException("The web page has no certificate.");
+            using var leaf = PhoneWeb.LoadCertificate();
+            var hosts = PhoneWeb.Hosts(leaf).Select(a => $"{a}:{state.ProfilePort}").ToList();
+            var left = state.ProfileUntilUtc - DateTime.UtcNow;
+            if (left > PhoneWeb.ProfileWindow) left = PhoneWeb.ProfileWindow;
+            _profile = new PhoneProfileServer(PhoneWeb.Profile(authority, Environment.MachineName), path, state.ProfilePort, hosts, left, EnginePhoneHost.Allowed,
+                remote => { try { PhoneApi.Change(s => { s.ProfileDownloads.Add(remote.ToString()); return 0; }); } catch (Exception ex) { Log.Error("Phone profile: the download couldn't be saved", ex); } });
+            Log.Info($"Phone profile: offered on TCP {state.ProfilePort} for {left.TotalSeconds:0} s.");
+        }
+        catch (Exception ex) { Log.Error("Phone profile: it couldn't be offered", ex); }
+    }
+
+    X509Certificate2? _cert;
 
     void Stop()
     {
@@ -197,7 +261,13 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         _server = null;
         _cert?.Dispose(); // its private key leaves the machine key store
         _cert = null;
+        _webCert?.Dispose();
+        _webCert = null;
     }
 
-    public void Dispose() => Stop();
+    public void Dispose()
+    {
+        _profile?.Dispose();
+        Stop();
+    }
 }
