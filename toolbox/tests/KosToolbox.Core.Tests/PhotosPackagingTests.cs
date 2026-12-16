@@ -59,12 +59,39 @@ public class PhotosPackagingTests
     {
         var app = Read("shell", "photos", "KosPhotos.cpp");
         var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
-        var register = main.IndexOf("--unregister", StringComparison.Ordinal);
+        var register = main.IndexOf("if (const int verb = KosPhotosVerb(GetCommandLineW()))", StringComparison.Ordinal);
         var leave = main.IndexOf("if (KosMedia::LeaveAdmin()) return 0;", StringComparison.Ordinal);
         var open = main.IndexOf("OpenFile(", StringComparison.Ordinal);
         Assert.True(register > 0 && register < leave && leave < open, $"register {register}, leave {leave}, open {open}");
         Assert.Contains("return ok ? 0 : 1;", main[register..leave]); // the registration returns before the option is looked at
         Assert.DoesNotContain("CreateWindowExW", main[..leave]);      // and no window exists yet: nothing can be dropped on it
+    }
+
+    /// <summary>Found using the app with the monitor off (a remote session): a Direct2D target that presents to the window by itself
+    /// shows nothing while Windows calls the window occluded, and the window stayed blank. It draws through the window's DC, as KOS
+    /// Start and the bar do.</summary>
+    [Fact]
+    public void TheWindowDrawsThroughItsDc_SoItShowsWithTheMonitorOff()
+    {
+        var app = Read("shell", "photos", "KosPhotos.cpp");
+        Assert.Contains("CreateDCRenderTarget(", app);
+        Assert.Contains("BindDC(dc, &all)", app);
+        Assert.DoesNotContain("CreateHwndRenderTarget(", app);
+    }
+
+    /// <summary>"Remove all metadata" writes a file with the original's name ending and no download mark (Zone.Identifier). A
+    /// picture's bytes under a program's name must not come out as a program Windows no longer warns about: such a file is refused
+    /// before anything is written (ListedExtension itself is run by the core's tests).</summary>
+    [Fact]
+    public void RemovingMetadataRefusesAFileWhoseNameIsNotAPictures_BeforeItWritesAnything()
+    {
+        var app = Read("shell", "photos", "KosPhotos.cpp");
+        var strip = app[app.IndexOf("void StripMetadata(bool replace)", StringComparison.Ordinal)..];
+        var refuse = strip.IndexOf("if (!ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }", StringComparison.Ordinal);
+        Assert.InRange(refuse, 0, strip.IndexOf("KosMedia::WriteNew(", StringComparison.Ordinal));
+        // saving a drawing in the original's format keeps the name ending too (a BMP's pixels are stored as they are)
+        var save = app[app.IndexOf("void SaveDrawing(bool replace)", StringComparison.Ordinal)..];
+        Assert.InRange(save.IndexOf("if (same && !ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }", StringComparison.Ordinal), 0, save.IndexOf("Encode(", StringComparison.Ordinal));
     }
 
     [Fact]

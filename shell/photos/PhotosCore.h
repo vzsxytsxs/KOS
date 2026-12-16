@@ -219,8 +219,9 @@ namespace KosPhotos
         ~Animation();
         Animation(const Animation&) = delete;
         Animation& operator=(const Animation&) = delete;
-        /// data must stay alive while the animation does. False when it isn't an animation (one frame) or can't be read.
+        /// The animation keeps its own copy of data (the caller's may go). False when it isn't an animation (one frame) or can't be read.
         bool Open(const uint8_t* data, size_t size);
+        void Close();
         int Width() const;
         int Height() const;
         unsigned Frames() const;

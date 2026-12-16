@@ -181,7 +181,8 @@ public sealed class HidHandle : IHidTransport, IDisposable
             var started = write ? HidNative.WriteFile(handle, data, buffer.Length, IntPtr.Zero, overlapped)
                 : HidNative.ReadFile(handle, data, buffer.Length, IntPtr.Zero, overlapped);
             if (!started && Marshal.GetLastWin32Error() is var startError && startError != HidNative.ErrorIoPending) throw new Win32Exception(startError);
-            if (!done.WaitOne(timeoutMs)) HidNative.CancelIoEx(handle, overlapped);
+            // never negative: -1 would wait forever, below -1 WaitOne throws with the I/O pending and the finally would free memory Windows still writes to
+            if (!done.WaitOne(Math.Max(0, timeoutMs))) HidNative.CancelIoEx(handle, overlapped);
             if (!HidNative.GetOverlappedResult(handle, overlapped, out var count, wait: true))
             {
                 var error = Marshal.GetLastWin32Error();

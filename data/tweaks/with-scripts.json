@@ -25,8 +25,8 @@
       {"type": "service-start", "service": "PrintDeviceConfigurationService", "optional": true, "targets": {"on": "3", "off": "4"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "sha256": "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F", "stdin": "1\r\n", "timeoutSeconds": 900},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "sha256": "450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F", "stdin": "2\r\n", "timeoutSeconds": 900}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "sha256": "3D34314485E8A6004AC99AF9F24C9807E780CE4A1FD657F405ECD03FC9172316", "stdin": "1\r\n", "timeoutSeconds": 900},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Printer Enable - Disable.cmd", "sha256": "3D34314485E8A6004AC99AF9F24C9807E780CE4A1FD657F405ECD03FC9172316", "stdin": "2\r\n", "timeoutSeconds": 900}
     },
     "requiresReboot": true,
     "kosDefault": "off",
@@ -58,9 +58,9 @@
       {"type": "custom", "class": "KosStartSetting", "args": [], "targets": {"kosstart": "on", "windows": "off", "openshell": "off"}}
     ],
     "scripts": {
-      "kosstart": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44", "args": "3"},
-      "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44", "args": "1"},
-      "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44", "args": "2"}
+      "kosstart": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF", "args": "3"},
+      "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF", "args": "1"},
+      "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF", "args": "2"}
     },
     "restartExplorer": true,
     "confirmationOption": "kosstart",
@@ -151,9 +151,9 @@
       {"type": "registry", "hive": "CurrentUser", "path": "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Search", "name": "SearchboxTaskbarMode", "kind": "DWord", "targets": {"on": {"any": true}, "no-index": {"any": true}, "off": "0"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90", "args": "on"},
-      "no-index": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90", "args": "noindex"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90", "args": "off"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219", "args": "on"},
+      "no-index": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219", "args": "noindex"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd", "sha256": "D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219", "args": "off"}
     },
     "requiresReboot": true,
     "kosDefault": "off",
@@ -181,8 +181,8 @@
       {"type": "service-start", "service": "Parport", "optional": true, "targets": {"on": "3", "off": "4"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Serial Ports Enable-Disable.cmd", "sha256": "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5", "args": "on"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Serial Ports Enable-Disable.cmd", "sha256": "92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5", "args": "off"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Serial Ports Enable-Disable.cmd", "sha256": "6586429CA6165D02D29CAB24A5DA74ECDE8299B7431CA31A04ED0F904D634328", "args": "on"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Serial Ports Enable-Disable.cmd", "sha256": "6586429CA6165D02D29CAB24A5DA74ECDE8299B7431CA31A04ED0F904D634328", "args": "off"}
     },
     "requiresReboot": true,
     "windowsDefault": "on",
@@ -247,8 +247,8 @@
       {"type": "custom", "class": "BcdSetting", "args": ["hypervisorlaunchtype"], "targets": {"on": "Auto", "off": {"any": true}}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "sha256": "18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584", "args": "on", "timeoutSeconds": 1200},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "sha256": "18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584", "args": "off", "timeoutSeconds": 1200}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "sha256": "4A3C414DA1E8507BB3C2FD4BD63F3930C8900FEE89E952604691C842B4A336AA", "args": "on", "timeoutSeconds": 1200},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "sha256": "4A3C414DA1E8507BB3C2FD4BD63F3930C8900FEE89E952604691C842B4A336AA", "args": "off", "timeoutSeconds": 1200}
     },
     "requiresReboot": true,
     "kosDefault": "off",
@@ -306,8 +306,8 @@
       {"type": "service-start", "service": "NlaSvc", "targets": {"on": "2", "off": {"any": true}}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "sha256": "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A", "args": "1"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "sha256": "A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A", "args": "2"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "sha256": "8F0287920B0A4F606AB0D830AAD707ACA982906C26AC2505438A06E354D844AD", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat", "sha256": "8F0287920B0A4F606AB0D830AAD707ACA982906C26AC2505438A06E354D844AD", "args": "2"}
     },
     "requiresReboot": true,
     "source": "Setup\\3-Support\\Windows Features\\WIFI Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"
@@ -345,8 +345,8 @@
       {"type": "service-start", "service": "Microsoft_Bluetooth_AvrcpTransport", "optional": true, "targets": {"on": "3", "off": "4"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610", "args": "1"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610", "args": "2"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4", "args": "2"}
     },
     "requiresReboot": true,
     "source": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"
@@ -372,8 +372,8 @@
       {"type": "custom", "class": "HostsGdidSetting", "args": [], "targets": {"on": "0", "off": "1"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\GDID-Tracking.cmd", "sha256": "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B", "args": "2"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\GDID-Tracking.cmd", "sha256": "BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B", "args": "1"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\GDID-Tracking.cmd", "sha256": "6C4552397F8370BE112B9CF8C8FC64C20F89A3F6D3EDB46C40F70E37EA2DCD38", "args": "2"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\GDID-Tracking.cmd", "sha256": "6C4552397F8370BE112B9CF8C8FC64C20F89A3F6D3EDB46C40F70E37EA2DCD38", "args": "1"}
     },
     "requiresReboot": true,
     "kosDefault": "on",
@@ -406,8 +406,8 @@
       {"type": "custom", "class": "PowerSetting", "args": [{"guid": "0012ee47-9041-4b5d-9b77-535fba8b1442"}, {"guid": "d639518a-e56d-4345-8af2-b9f32fb26109"}, "Primary NVMe idle timeout"], "targets": {"desktop": "0", "laptop": {"any": true}}}
     ],
     "scripts": {
-      "desktop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "C1FC32FD8D8BFF2D61EFAF275B901CE1077C8AC6424F3CA7601A253DF9C41CFC", "args": "desktop"},
-      "laptop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "C1FC32FD8D8BFF2D61EFAF275B901CE1077C8AC6424F3CA7601A253DF9C41CFC", "args": "laptop"}
+      "desktop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D", "args": "desktop"},
+      "laptop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D", "args": "laptop"}
     },
     "requiresReboot": true,
     "source": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"

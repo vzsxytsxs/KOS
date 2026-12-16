@@ -67,6 +67,11 @@ public static partial class Txt
         "A popup for a blocked program: allow it for good or until restart\nApps, Services, Store apps, Rules, Log and Hosts\nNetwork killswitch: Ctrl+Shift+K cuts all traffic at once\nWindows Firewall, KOS Firewall or off",
         "Um aviso para um programa bloqueado: permita de vez ou até reiniciar\nApps, Serviços, Apps da Store, Regras, Registro e Hosts\nKillswitch de rede: Ctrl+Shift+K corta todo o tráfego de uma vez\nFirewall do Windows, KOS Firewall ou desligado");
 
+    public static string WhatsNewPhotosTitle => L("KOS Photos", "KOS Photos");
+    public static string WhatsNewPhotosText => L("A photo viewer that opens fast. It is in \"Open with\"; your default app stays the one you chose.", "Um visualizador de fotos que abre rápido. Ele está em \"Abrir com\"; o seu app padrão continua o que você escolheu.");
+    public static string WhatsNewPhotosItems => L(
+        "Arrows go through the folder; wheel to zoom, drag to move, F11 for full screen\nDraw on a photo: pen, line, arrow, rectangle, marker, text and an eraser\nSaving writes a copy beside the photo; replacing the original is a second button\nRemove all metadata (GPS, date, camera) without touching the picture's quality\nAfter removing, it reads the file again and shows what it found",
+        "As setas passam pela pasta; roda do mouse para zoom, arraste para mover, F11 para tela cheia\nDesenhe na foto: caneta, linha, seta, retângulo, marca-texto, texto e uma borracha\nSalvar grava uma cópia ao lado da foto; substituir o original é um segundo botão\nRemova todos os metadados (GPS, data, câmera) sem mexer na qualidade da imagem\nDepois de remover, ele lê o arquivo de novo e mostra o que encontrou");
     public static string WhatsNewVideoTitle => L("KOS Video", "KOS Video");
     public static string WhatsNewVideoText => L("A video player that cuts and cleans videos. It is in \"Open with\"; your default app stays the one you chose.", "Um player de vídeo que corta e limpa vídeos. Ele está em \"Abrir com\"; o seu app padrão continua o que você escolheu.");
     public static string WhatsNewVideoItems => L(

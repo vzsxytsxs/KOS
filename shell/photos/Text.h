@@ -100,6 +100,7 @@ namespace KosPhotos::Text
     inline const Pair StripKeeps{ L"The picture itself is not touched. The color profile and the orientation stay, so it looks the same.", L"A imagem em si n\u00E3o \u00E9 tocada. O perfil de cor e a orienta\u00E7\u00E3o ficam, ent\u00E3o ela continua igual." };
     inline const Pair StripNothing{ L"Nothing to remove", L"Nada para remover" };
     inline const Pair StripNoMetadata{ L"%s files hold no metadata", L"Arquivos %s n\u00E3o guardam metadados" };
+    inline const Pair StripNotAPictureName{ L"The file's name doesn't end like a picture's, so nothing was written", L"O nome do arquivo n\u00E3o termina como o de uma imagem; nada foi gravado" };
     inline const Pair StripUnsupported{ L"KOS Photos can't remove metadata from %s files: nothing is changed", L"O KOS Photos n\u00E3o remove metadados de arquivos %s: nada \u00E9 alterado" };
     inline const Pair StripOddFile{ L"This file has a structure KOS Photos doesn't take apart: nothing is changed", L"Este arquivo tem uma estrutura que o KOS Photos n\u00E3o desmonta: nada \u00E9 alterado" };
     inline const Pair StripDamaged{ L"The file's structure is damaged: nothing is changed", L"A estrutura do arquivo est\u00E1 danificada: nada \u00E9 alterado" };
@@ -134,7 +135,7 @@ namespace KosPhotos::Text
     inline const Pair ErrDenied{ L"Windows denied access to the file", L"O Windows negou acesso ao arquivo" };
     inline const Pair ErrEmpty{ L"The file is empty", L"O arquivo est\u00E1 vazio" };
     inline const Pair ErrTooBigFile{ L"The file is over 1 GB: KOS Photos doesn't open it", L"O arquivo tem mais de 1 GB: o KOS Photos n\u00E3o o abre" };
-    inline const Pair ErrNoCodec{ L"Windows on this PC has no decoder for this file", L"O Windows deste PC n\u00E3o tem decodificador para este arquivo" };
+    inline const Pair ErrNoCodec{ L"This isn't a picture, or Windows on this PC has no decoder for it", L"Isto n\u00E3o \u00E9 uma imagem, ou o Windows deste PC n\u00E3o tem decodificador para ela" };
     inline const Pair ErrNoCodecFormat{ L"Windows on this PC has no decoder for %s files", L"O Windows deste PC n\u00E3o tem decodificador para arquivos %s" };
     inline const Pair ErrDamaged{ L"The file is damaged or isn't a picture (Windows error 0x%08lX)", L"O arquivo est\u00E1 danificado ou n\u00E3o \u00E9 uma imagem (erro do Windows 0x%08lX)" };
     inline const Pair ErrTooManyPixels{ L"The picture is %d \u00D7 %d: over the limit of 256 million pixels", L"A imagem tem %d \u00D7 %d: acima do limite de 256 milh\u00F5es de pixels" };

@@ -59,6 +59,7 @@ static class PhotosCore
     [DllImport(D)] public static extern int KosPhotosThickness(int tool, float scale);
     /// <summary>Register.cpp against HKEY_CURRENT_USER\testKey (remove 0: register, 1: unregister). 1 when it worked.</summary>
     [DllImport(D, CharSet = CharSet.Unicode)] public static extern int KosPhotosRegister(string testKey, string exe, string programs, int remove);
+    [DllImport(D, CharSet = CharSet.Unicode)] public static extern int KosPhotosVerb(string commandLine);
     [DllImport(D)] public static extern float KosPhotosMarkScale(int pictureWidth, int pictureHeight, int viewWidth, int viewHeight);
     [DllImport(D)] public static extern IntPtr KosPhotosCanvasNew(uint[] pixels, int width, int height);
     [DllImport(D, CharSet = CharSet.Unicode)] public static extern void KosPhotosCanvasAdd(IntPtr canvas, int tool, uint color, int[] xy, int count, float scale, string? text);

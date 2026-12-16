@@ -2,7 +2,8 @@ using System.Runtime.InteropServices;
 
 namespace KosGovernor.Core;
 
-public sealed record ThreadEntry(int Tid, long CreateTime, int Priority, int BasePriority, int State, int WaitReason, uint ContextSwitches = 0)
+/// <param name="CpuTime">User plus kernel time so far (100 ns units).</param>
+public sealed record ThreadEntry(int Tid, long CreateTime, int Priority, int BasePriority, int State, int WaitReason, uint ContextSwitches = 0, long CpuTime = 0)
 {
     /// <summary>State 5 (Waiting) with reason 5 (Suspended).</summary>
     public bool Suspended => State == 5 && WaitReason == 5;
@@ -10,8 +11,9 @@ public sealed record ThreadEntry(int Tid, long CreateTime, int Priority, int Bas
 
 /// <param name="CpuTime">User plus kernel time so far (100 ns units): the CPU use is the change between two snapshots.</param>
 /// <param name="PrivateWorkingSet">Private working set in bytes (Task Manager's "Memory" column).</param>
+/// <param name="PrivateBytes">Private memory committed, in bytes (Task Manager's "Commit size").</param>
 public sealed record ProcessEntry(int Pid, int ParentPid, string Name, long CreateTime, int BasePriority, int HandleCount, int SessionId,
-    long WorkingSet, IReadOnlyList<ThreadEntry> Threads, long CpuTime = 0, long PrivateWorkingSet = 0)
+    long WorkingSet, IReadOnlyList<ThreadEntry> Threads, long CpuTime = 0, long PrivateWorkingSet = 0, long PrivateBytes = 0)
 {
     public bool Suspended => Threads.Count > 0 && Threads.All(t => t.Suspended);
 }
@@ -24,8 +26,8 @@ public static class Snapshot
 {
     // x64 layout of SYSTEM_PROCESS_INFORMATION (256 bytes) and SYSTEM_THREAD_INFORMATION (80 bytes).
     const int ProcThreads = 4, ProcPrivateWs = 8, ProcCreate = 32, ProcUser = 40, ProcKernel = 48, ProcName = 56, ProcBasePriority = 72, ProcPid = 80, ProcParent = 88, ProcHandles = 96,
-        ProcSession = 100, ProcWorkingSet = 144, ProcSize = 256;
-    const int ThrCreate = 16, ThrTid = 48, ThrPriority = 56, ThrBase = 60, ThrSwitches = 64, ThrState = 68, ThrWait = 72, ThrSize = 80;
+        ProcSession = 100, ProcWorkingSet = 144, ProcPrivateBytes = 200, ProcSize = 256;
+    const int ThrKernel = 0, ThrUser = 8, ThrCreate = 16, ThrTid = 48, ThrPriority = 56, ThrBase = 60, ThrSwitches = 64, ThrState = 68, ThrWait = 72, ThrSize = 80;
 
     static readonly object Gate = new();
     static IntPtr _buffer;
@@ -67,11 +69,12 @@ public static class Snapshot
             {
                 var t = p + ProcSize + i * ThrSize;
                 threads[i] = new ThreadEntry((int)Marshal.ReadInt64(t, ThrTid), Marshal.ReadInt64(t, ThrCreate), Marshal.ReadInt32(t, ThrPriority),
-                    Marshal.ReadInt32(t, ThrBase), Marshal.ReadInt32(t, ThrState), Marshal.ReadInt32(t, ThrWait), (uint)Marshal.ReadInt32(t, ThrSwitches));
+                    Marshal.ReadInt32(t, ThrBase), Marshal.ReadInt32(t, ThrState), Marshal.ReadInt32(t, ThrWait), (uint)Marshal.ReadInt32(t, ThrSwitches),
+                    Marshal.ReadInt64(t, ThrKernel) + Marshal.ReadInt64(t, ThrUser));
             }
             list.Add(new ProcessEntry(pid, (int)Marshal.ReadInt64(p, ProcParent), name, Marshal.ReadInt64(p, ProcCreate), Marshal.ReadInt32(p, ProcBasePriority),
                 Marshal.ReadInt32(p, ProcHandles), Marshal.ReadInt32(p, ProcSession), Marshal.ReadInt64(p, ProcWorkingSet), threads,
-                Marshal.ReadInt64(p, ProcUser) + Marshal.ReadInt64(p, ProcKernel), Marshal.ReadInt64(p, ProcPrivateWs)));
+                Marshal.ReadInt64(p, ProcUser) + Marshal.ReadInt64(p, ProcKernel), Marshal.ReadInt64(p, ProcPrivateWs), Marshal.ReadInt64(p, ProcPrivateBytes)));
             var next = Marshal.ReadInt32(p);
             if (next == 0) return list;
             p += next;

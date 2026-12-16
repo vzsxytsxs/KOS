@@ -84,3 +84,13 @@ extern "C" int KosPhotosRegister(const wchar_t* testKey, const wchar_t* exe, con
     if (SUCCEEDED(com)) CoUninitialize();
     return ok ? 1 : 0;
 }
+
+extern "C" int KosPhotosVerb(const wchar_t* commandLine)
+{
+    int count = 0, verb = 0;
+    wchar_t** arguments = commandLine ? CommandLineToArgvW(commandLine, &count) : nullptr;
+    if (!arguments) return 0;
+    if (count == 2) verb = wcscmp(arguments[1], L"--register") == 0 ? 1 : wcscmp(arguments[1], L"--unregister") == 0 ? 2 : 0;
+    LocalFree(arguments);
+    return verb;
+}

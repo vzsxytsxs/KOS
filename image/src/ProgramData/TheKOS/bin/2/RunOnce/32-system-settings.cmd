@@ -15,7 +15,7 @@ for /f "tokens=*" %%i in ('reg query "HKLM\SYSTEM\CurrentControlSet\Enum\SCSI"^|
 cls
 
 echo [K?] Execution Policy To Unrestricted
-powershell set-executionpolicy unrestricted -force >nul 2>&1
+powershell -NoProfile set-executionpolicy unrestricted -force >nul 2>&1
 cls
 
 echo [K?] Bcdedit

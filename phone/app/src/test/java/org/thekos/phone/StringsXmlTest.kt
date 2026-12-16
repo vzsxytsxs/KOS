@@ -10,11 +10,11 @@ import org.junit.Test
  */
 class StringsXmlTest {
     companion object {
-        /** Rightly the same in both languages: names, acronyms, and each language in its own name. */
+        /** Rightly the same in both languages: names, acronyms, words spelled alike, and each language in its own name. */
         val SAME = setOf(
             "app_name", "tab_pc", "tab_gamemode", "tab_deck", "tab_terminal", "language_en", "language_pt",
             "label_fps", "label_cpu", "label_gpu", "label_ram", "label_vram", "label_cpu_number", "device_dpi", "session_low1",
-            "director_thread_id", "core_thread", "sound_volume",
+            "director_thread_id", "core_thread", "core_compositor", "sound_volume",
         )
         private val ARG = Regex("""%(\d+\$)?[-#+0,(]*\d*(\.\d+)?[a-zA-Z]""")
 

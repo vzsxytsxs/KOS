@@ -126,7 +126,7 @@ namespace
 
     HWND g_window, g_tip;
     com_ptr<ID2D1Factory> g_d2d;
-    com_ptr<ID2D1HwndRenderTarget> g_target;
+    com_ptr<ID2D1DCRenderTarget> g_target; // bound to the window's DC at every paint
     com_ptr<ID2D1DeviceContext> g_context; // the same target, for its better scaling; null where Windows doesn't give one
     com_ptr<ID2D1SolidColorBrush> g_brush;
     com_ptr<IDWriteFactory> g_dw;
@@ -160,6 +160,7 @@ namespace
 
     std::vector<Button> g_buttons;
     int g_hover = IdNone, g_pressed = IdNone, g_tipFor = IdNone;
+    int g_focus = IdNone; // the button Tab is on
     bool g_panning = false;
     POINT g_panFrom{};
     KosMedia::Toast g_toast;
@@ -796,6 +797,9 @@ namespace
         bool same = false;
         const SaveFormat format = SaveFormatFor(g_shown.Meta.Format, same);
         if (replace && !same) return;
+        // as in StripMetadata below: a file that keeps a name ending that isn't a picture's is not written (a BMP's pixels are stored
+        // as they are, so a program hidden in them would survive the save and lose its download mark)
+        if (same && !ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }
         const int w = g_canvas.Width(), h = g_canvas.Height();
         std::vector<uint8_t> data;
         if (!Encode(g_canvas.Pixels(), w, h, g_shown.Pic.Alpha, format, g_shown.Bytes->data(), g_shown.Bytes->size(), data)) { Notice(T::SaveFailedEncode(), true); return; }
@@ -834,6 +838,9 @@ namespace
     void StripMetadata(bool replace)
     {
         if (!g_shown.Bytes) return;
+        // The result keeps the file's name ending and has no download mark (Zone.Identifier): a picture's bytes under a program's
+        // name (".hta") would come out as a program Windows no longer warns about.
+        if (!ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }
         std::vector<uint8_t> clean;
         if (Strip(g_shown.Bytes->data(), g_shown.Bytes->size(), clean) != StripResult::Ok) return; // the buttons are off then, with the reason beside them
         const auto write = [&](const std::wstring& path) { return KosMedia::WriteNew(path, clean.data(), clean.size()); };
@@ -921,10 +928,10 @@ namespace
     bool MakeTarget()
     {
         if (g_target) return true;
-        RECT r;
-        GetClientRect(g_window, &r);
+        // A target that draws through the window's DC, as KOS Start's and the bar's do: one that presents to the window by itself
+        // (ID2D1HwndRenderTarget) shows nothing while Windows calls the window occluded (the monitor off, some remote sessions).
         const auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
-        if (FAILED(g_d2d->CreateHwndRenderTarget(properties, D2D1::HwndRenderTargetProperties(g_window, D2D1::SizeU(r.right, r.bottom)), g_target.put()))) return false;
+        if (FAILED(g_d2d->CreateDCRenderTarget(&properties, g_target.put()))) return false;
         g_context = g_target.try_as<ID2D1DeviceContext>();
         g_target->CreateSolidColorBrush(D2D1::ColorF(Theme::Light), g_brush.put());
         MakeTiles();
@@ -1040,6 +1047,13 @@ namespace
             }
             else Words(b.Label, g_icons.get(), b.Rect, ink, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
+        // the keyboard's frame, a little outside the button so it shows around the light one too
+        for (const Button& b : g_buttons)
+            if (b.Id == g_focus && b.Enabled)
+            {
+                g_brush->SetColor(D2D1::ColorF(Theme::Light));
+                g_target->DrawRoundedRectangle(D2D1::RoundedRect({ b.Rect.left - Px(3), b.Rect.top - Px(3), b.Rect.right + Px(3), b.Rect.bottom + Px(3) }, Px(8), Px(8)), g_brush.get(), Px(2));
+            }
     }
 
     std::wstring Bytes(uint64_t bytes)
@@ -1186,9 +1200,11 @@ namespace
         g_target->PopAxisAlignedClip();
     }
 
-    void Paint()
+    void Paint(HDC dc)
     {
-        if (!MakeTarget()) return;
+        RECT all;
+        GetClientRect(g_window, &all);
+        if (!MakeTarget() || FAILED(g_target->BindDC(dc, &all))) return;
         g_target->BeginDraw();
         g_target->Clear(D2D1::ColorF(Theme::Dark));
         const auto c = Client();
@@ -1330,6 +1346,26 @@ namespace
         return x >= v.left && x < v.right && y >= v.top && y < v.bottom;
     }
 
+    /// Tab and Shift+Tab: the next button that can be pressed gets the keyboard's frame (Enter or Space presses it).
+    void FocusNext(int step)
+    {
+        const int count = static_cast<int>(g_buttons.size());
+        int at = -1;
+        for (int i = 0; i < count; i++) if (g_buttons[i].Id == g_focus) at = i;
+        if (at < 0 && step < 0) at = 0;
+        for (int i = 1; i <= count; i++)
+        {
+            const Button& b = g_buttons[((at + step * i) % count + count) % count];
+            if (!b.Enabled) continue;
+            g_focus = b.Id;
+            // a button of the info panel that is scrolled out of sight comes into it
+            if (b.Rect.bottom > Client().height) g_infoScroll += b.Rect.bottom - Client().height + Px(16);
+            else if (b.Id >= IdStripCopy && b.Rect.top < BarHeight()) g_infoScroll = (std::max)(0.0f, g_infoScroll - (BarHeight() - b.Rect.top) - Px(16));
+            Repaint();
+            return;
+        }
+    }
+
     void Key(WPARAM key)
     {
         const bool control = GetKeyState(VK_CONTROL) < 0;
@@ -1345,19 +1381,23 @@ namespace
         {
             case VK_ESCAPE: if (g_drawing) LeaveDrawing(); else if (g_fullScreen) ToggleFullScreen(); break;
             case VK_F11: ToggleFullScreen(); break;
+            case VK_TAB: FocusNext(GetKeyState(VK_SHIFT) < 0 ? -1 : 1); break;
+            case VK_RETURN: case VK_SPACE: press(g_focus); break;
             case 'O': if (control && !g_drawing) OpenDialog(); break;
             case 'Z': if (control && g_drawing) UndoMark(); break;
             case 'S': if (control && g_drawing) press(IdSaveCopy); break;
-            case 'C': if (control && HasPicture() && !g_shown.Preview) CopyPicture(); break;
+            case 'C':
+                if (control) { if (HasPicture() && !g_shown.Preview) CopyPicture(); }
+                else if (g_drawing) Press(IdColor + (g_color + 1) % 6); // the next color
+                break;
             case '0': case VK_NUMPAD0: g_fit = true; Refit(); Repaint(); break;
             case '1': case VK_NUMPAD1: Press(IdReal); break;
             default:
                 if (g_drawing)
                 {
-                    // the tools' keys (the tips name them) and C for the next color; the viewer's keys (Del, the arrows) do nothing here
+                    // the tools' keys (the tips name them); the viewer's keys (Del, the arrows) do nothing here
                     const int tools[][2] = { { 'P', IdPen }, { 'L', IdLine }, { 'A', IdArrow }, { 'R', IdRectangle }, { 'M', IdMarker }, { 'T', IdText }, { 'E', IdEraser } };
                     for (const auto& tool : tools) if (key == static_cast<WPARAM>(tool[0]) && !control) Press(tool[1]);
-                    if (key == 'C' && !control) Press(IdColor + (g_color + 1) % 6);
                     break;
                 }
                 switch (key)
@@ -1383,13 +1423,12 @@ namespace
             {
                 PAINTSTRUCT paint;
                 BeginPaint(window, &paint);
-                Paint();
+                Paint(paint.hdc);
                 EndPaint(window, &paint);
                 return 0;
             }
             case WM_ERASEBKGND: return 1;
             case WM_SIZE:
-                if (g_target) g_target->Resize(D2D1::SizeU(LOWORD(lParam), HIWORD(lParam)));
                 Refit();
                 Repaint();
                 return 0;
@@ -1468,6 +1507,7 @@ namespace
             case WM_LBUTTONDOWN:
                 HideTip();
                 SetFocus(window);
+                g_focus = IdNone; // the frame is the keyboard's
                 g_pressed = ButtonAt(x, y);
                 if (g_pressed != IdNone) { SetCapture(window); Repaint(); return 0; }
                 if (!InViewport(x, y) || !HasPicture()) return 0;
@@ -1548,18 +1588,18 @@ namespace
     }
 }
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 {
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
     // KOS Setup, the KOS image's first boot and /publish, as an administrator: tell Windows what KOS Photos opens, or take that back
     // (Register.h). Without the rights nothing is asked for: it fails, and the exit code says so.
-    if (wcscmp(commandLine, L"--register") == 0 || wcscmp(commandLine, L"--unregister") == 0)
+    if (const int verb = KosPhotosVerb(GetCommandLineW())) // --register or --unregister, read as arguments (Register.h says why)
     {
         wchar_t exe[MAX_PATH * 2] = L"";
         PWSTR programs = nullptr;
         const DWORD length = GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
         bool ok = length > 0 && length < ARRAYSIZE(exe) && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_CommonPrograms, 0, nullptr, &programs));
-        if (ok) ok = commandLine[2] == L'r' ? Register(HKEY_LOCAL_MACHINE, exe, programs) : Unregister(HKEY_LOCAL_MACHINE, programs);
+        if (ok) ok = verb == 1 ? Register(HKEY_LOCAL_MACHINE, exe, programs) : Unregister(HKEY_LOCAL_MACHINE, programs);
         CoTaskMemFree(programs);
         return ok ? 0 : 1;
     }
