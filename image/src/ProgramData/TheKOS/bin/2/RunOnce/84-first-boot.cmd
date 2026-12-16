@@ -16,6 +16,12 @@ echo [K?] KOS Photos in "Open with"
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "photos-register" "!KOS_RC!" "219" "KOS Photos in Open with and the Start menu"
 
+:: KOS Video, the same way: it doesn't become the app that opens any type either.
+echo [K?] KOS Video in "Open with"
+"%ProgramFiles%\KOS\video\KosVideo.exe" --register >nul 2>&1
+set "KOS_RC=!errorlevel!"
+call "%KOS_LIB%" --lib :KOSResult "video-register" "!KOS_RC!" "220" "KOS Video in Open with and the Start menu"
+
 :: Microsoft's .NET 8 Desktop Runtime, which the other KOS apps need: its license keeps it out of the image, so it is downloaded here (pinned
 :: link and SHA-256). Without a network now, first-boot.ps1 offers it again at the next sign-in.
 echo [K?] .NET 8 Desktop Runtime

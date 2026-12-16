@@ -53,6 +53,7 @@ Name: "engine"; Description: "KOS Engine (tray, gamemode, dark mode for classic 
 Name: "firewall"; Description: "KOS Firewall (needs KOS Engine)"; Types: default
 Name: "builder"; Description: "KOS Builder (builds the KOS ISO; needs a KOS checkout)"
 Name: "photos"; Description: "KOS Photos (photo viewer: draw on a photo, remove its metadata)"; Types: default
+Name: "video"; Description: "KOS Video (video player: cut a video, remove its sound, remove its metadata)"; Types: default
 
 [Tasks]
 Name: "signin"; Description: "Start KOS Engine when signing in to Windows"; Components: engine
@@ -69,7 +70,7 @@ Filename: "{commonpf64}\KOS\toolbox\KosToolbox.exe"; Description: "Open KOS Tool
 
 [Code]
 const
-  PartCount = 8;
+  PartCount = 9;
   InstallerKey = 'SOFTWARE\KOS\Installer';
   DefaultSource = 'https://github.com/{#Repo}/releases/latest/download/';
 
@@ -102,6 +103,7 @@ begin
     'firewall': Result := 'KosFirewall.exe';
     'builder': Result := 'KosBuilder.exe';
     'photos': Result := 'KosPhotos.exe';
+    'video': Result := 'KosVideo.exe';
   else Result := '';
   end;
 end;
@@ -118,6 +120,7 @@ begin
     'firewall': Result := 'KosFirewall.zip';
     'builder': Result := 'KosBuilder.zip';
     'photos': Result := 'KosPhotos.zip';
+    'video': Result := 'KosVideo.zip';
   end;
 end;
 
@@ -131,10 +134,10 @@ begin
   Result := (PartExe(Part) <> '') and (Part <> 'engine');
 end;
 
-{ The apps that need Microsoft's .NET Desktop Runtime: KOS Engine and KOS Photos are native programs and don't. }
+{ The apps that need Microsoft's .NET Desktop Runtime: KOS Engine, KOS Photos and KOS Video are native programs and don't. }
 function NeedsRuntime(Part: String): Boolean;
 begin
-  Result := IsApp(Part) and (Part <> 'photos');
+  Result := IsApp(Part) and (Part <> 'photos') and (Part <> 'video');
 end;
 
 function Info(Part, Key: String): String;
@@ -243,7 +246,7 @@ var
   Problem: String;
 begin
   Parts[0] := 'toolbox'; Parts[1] := 'scripts'; Parts[2] := 'tools'; Parts[3] := 'governor';
-  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'builder'; Parts[7] := 'photos';
+  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'builder'; Parts[7] := 'photos'; Parts[8] := 'video';
   Source := ExpandConstant('{param:SOURCE|' + DefaultSource + '}');
   if IsUrl(Source) and (Copy(Source, Length(Source), 1) <> '/') then Source := Source + '/';
   Manifest := ExpandConstant('{tmp}\kos-release.ini');
@@ -534,6 +537,8 @@ begin
   // --unregister removes only what it wrote: the app that opens each type by default stays whatever it was).
   if (Part = 'photos') and FileExists(PartDir(Part) + '\KosPhotos.exe') and (Run(PartDir(Part) + '\KosPhotos.exe', '--unregister') <> 0) then
     Log('KOS Photos'' entries in "Open with" and the Start menu couldn''t all be removed.');
+  if (Part = 'video') and FileExists(PartDir(Part) + '\KosVideo.exe') and (Run(PartDir(Part) + '\KosVideo.exe', '--unregister') <> 0) then
+    Log('KOS Video''s entries in "Open with" and the Start menu couldn''t all be removed.');
   if PartExe(Part) <> '' then DelTree(PartDir(Part), True, True, True)
   else if not IsKosWindows then DelTree(PartDir(Part) + '\' + PartFolder(Part), True, True, True);
   RegDeleteValue(HKLM64, InstallerKey, Part);
@@ -895,7 +900,7 @@ end;
 procedure InstallParts;
 var
   I: Integer;
-  Part, Engine, Photos: String;
+  Part, Engine, Photos, Video: String;
   Changing: Boolean;
 begin
   // KOS Engine unchecked, or kept without its sign-in task: Windows' Start menu back first, before the KOS apps are closed (KOS Start
@@ -972,6 +977,10 @@ begin
   Photos := ExpandConstant('{commonpf64}\KOS\photos\KosPhotos.exe');
   if WizardIsComponentSelected('photos') and FileExists(Photos) and (Run(Photos, '--register') <> 0) then
     Log('KOS Photos is installed, but couldn''t be added to "Open with" and the Start menu.');
+  // KOS Video, the same way (KosVideo.exe --register). No type's default app changes.
+  Video := ExpandConstant('{commonpf64}\KOS\video\KosVideo.exe');
+  if WizardIsComponentSelected('video') and FileExists(Video) and (Run(Video, '--register') <> 0) then
+    Log('KOS Video is installed, but couldn''t be added to "Open with" and the Start menu.');
   RegWriteStringValue(HKLM64, InstallerKey, 'Release', Info('release', 'version'));
   RegWriteDWordValue(HKLM64, InstallerKey, 'Parts', PartCount); // TickNewParts
 end;
@@ -1148,16 +1157,17 @@ begin
     Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
   KeepEqualizer := not EqualizerOffEverywhere;
   if KeepEqualizer then Log('The equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosVideo.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
   // KOS Photos' entries in "Open with" and the Start menu (it removes only what it wrote: the default apps stay as they are).
   if FileExists(Kos + '\photos\KosPhotos.exe') then Exec(Kos + '\photos\KosPhotos.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if FileExists(Kos + '\video\KosVideo.exe') then Exec(Kos + '\video\KosVideo.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // The phone API's Windows Firewall rule (KOS Firewall's own rule goes with its config); exit 1 when there is none.
   Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone API"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // The boot safety net: its SYSTEM task runs the Toolbox, and nothing would confirm a good start without KOS Engine.
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "TheKOS\Boot safety net" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   DelIf(Data + '\BootGuard');
-  DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder'); DelIf(Kos + '\photos');
+  DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder'); DelIf(Kos + '\photos'); DelIf(Kos + '\video');
   // The equalizer's effect is in KOS Toolbox's folder (or KOS Equalizer's, before Phase 17): both stay while a device still plays through it.
   if not KeepEqualizer then begin DelIf(Kos + '\toolbox'); DelIf(Kos + '\equalizer'); end;
   RemoveDir(Kos);

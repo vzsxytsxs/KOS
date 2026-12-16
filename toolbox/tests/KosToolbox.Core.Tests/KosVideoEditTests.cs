@@ -47,7 +47,7 @@ public sealed class KosVideoEditTests : IDisposable
         {
             _ = Dll; // the class's static constructor loads the DLL first
             Directory.CreateDirectory(Folder);
-            AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(Folder, true); } catch (IOException) { } };
+            AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(Folder, true); } catch (IOException) { /* a clip still open: it stays in the temp folder */ } };
             // 180 lines: not a multiple of 16, so a decoder pads them (as it does 1080) and the exact cut must not keep the padding.
             Error = KosVideoTestClip(Plain, 320, 180, Fps, Frames, 15, 0, 1);
             if (Error == 0) Error = KosVideoTestClip(Reordered, 320, 180, Fps, Frames, 15, 2, 1);
@@ -65,7 +65,7 @@ public sealed class KosVideoEditTests : IDisposable
             {
                 if (Made.Value.Error != 0) Skip = $"This runner's Windows can't write the test video (0x{Made.Value.Error:X8}): no Media Foundation or no H.264 encoder.";
             }
-            catch (Exception) { }
+            catch (Exception) { /* the DLL is missing: no skip, the test runs and says so */ }
         }
     }
 
