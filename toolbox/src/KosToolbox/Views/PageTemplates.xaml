@@ -3,20 +3,8 @@
                     xmlns:vm="clr-namespace:KosToolbox.ViewModels"
                     xmlns:v="clr-namespace:KosToolbox.Views"
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
-                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf">
-
-    <!-- Page search box (placeholder in the Tag, magnifier icon and clear button). -->
-    <DataTemplate x:Key="PageSearch">
-        <Grid Width="240">
-            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=150}" Tag="{x:Static t:Txt.FilterPlaceholder}"
-                     Padding="30,0,30,0" AutomationProperties.Name="{x:Static t:Txt.FilterPlaceholder}" />
-            <TextBlock Style="{StaticResource Icon}" Text="&#xE71C;" FontSize="12" Margin="10,0,0,0" HorizontalAlignment="Left"
-                       Foreground="{StaticResource TextSecondaryBrush}" IsHitTestVisible="False" />
-            <Button Style="{StaticResource IconButton}" Content="&#xE711;" Width="28" Height="28" FontSize="10" HorizontalAlignment="Right" Margin="0,0,2,0"
-                    Command="{Binding ClearSearchCommand}" ToolTip="{x:Static t:Txt.ClearSearch}" AutomationProperties.Name="{x:Static t:Txt.ClearSearch}"
-                    Visibility="{Binding SearchText, Converter={StaticResource NotEmptyToVis}}" />
-        </Grid>
-    </DataTemplate>
+                    xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
+                    xmlns:wvm="clr-namespace:KosToolbox.ViewModels;assembly=KosToolbox.Wpf">
 
     <!-- Page result/error message: shown as a notification (toast) at the bottom of the window, not in the middle of the page. -->
     <Style x:Key="PageMessage" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
@@ -560,7 +548,7 @@
     </DataTemplate>
 
     <!-- KOS Builder among the programs (Tools > Programs, first tile): the same tile, with the app's glyph. -->
-    <DataTemplate DataType="{x:Type vm:AppLinkViewModel}">
+    <DataTemplate DataType="{x:Type wvm:AppLinkViewModel}">
         <Border Style="{StaticResource Card}" Width="238" Margin="0,0,8,8" Padding="12,10" ToolTip="{Binding Subtitle}">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Open}" VerticalAlignment="Center" Margin="8,0,0,0"

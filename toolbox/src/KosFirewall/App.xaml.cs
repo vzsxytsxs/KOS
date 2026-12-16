@@ -36,7 +36,7 @@ public partial class App : Application
         MainWindow = window;
         SingleInstance.ShowOnRequest(window);
         window.Show(); // the window tells the page it's shown
-        MainViewModel.Fire(page.RefreshAsync());
+        PageViewModel.Fire(page.RefreshAsync());
     }
 
     void OnUnhandled(object sender, DispatcherUnhandledExceptionEventArgs e)
