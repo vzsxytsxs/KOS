@@ -6,6 +6,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="Themes/Theme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/KosToolbox.Wpf;component/Themes/AppShell.xaml" />
                 <ResourceDictionary Source="Views/Templates.xaml" />
                 <ResourceDictionary Source="Views/PageTemplates.xaml" />
                 <ResourceDictionary Source="Views/GpuTemplates.xaml" />
