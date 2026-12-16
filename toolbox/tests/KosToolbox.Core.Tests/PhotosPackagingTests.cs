@@ -67,6 +67,18 @@ public class PhotosPackagingTests
         Assert.DoesNotContain("CreateWindowExW", main[..leave]);      // and no window exists yet: nothing can be dropped on it
     }
 
+    /// <summary>Found using the app with the monitor off (a remote session): a Direct2D target that presents to the window by itself
+    /// shows nothing while Windows calls the window occluded, and the window stayed blank. It draws through the window's DC, as KOS
+    /// Start and the bar do.</summary>
+    [Fact]
+    public void TheWindowDrawsThroughItsDc_SoItShowsWithTheMonitorOff()
+    {
+        var app = Read("shell", "photos", "KosPhotos.cpp");
+        Assert.Contains("CreateDCRenderTarget(", app);
+        Assert.Contains("BindDC(dc, &all)", app);
+        Assert.DoesNotContain("CreateHwndRenderTarget(", app);
+    }
+
     [Fact]
     public void NothingMakesItTheDefaultApp()
     {

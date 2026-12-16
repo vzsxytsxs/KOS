@@ -134,7 +134,7 @@ namespace KosPhotos::Text
     inline const Pair ErrDenied{ L"Windows denied access to the file", L"O Windows negou acesso ao arquivo" };
     inline const Pair ErrEmpty{ L"The file is empty", L"O arquivo est\u00E1 vazio" };
     inline const Pair ErrTooBigFile{ L"The file is over 1 GB: KOS Photos doesn't open it", L"O arquivo tem mais de 1 GB: o KOS Photos n\u00E3o o abre" };
-    inline const Pair ErrNoCodec{ L"Windows on this PC has no decoder for this file", L"O Windows deste PC n\u00E3o tem decodificador para este arquivo" };
+    inline const Pair ErrNoCodec{ L"This isn't a picture, or Windows on this PC has no decoder for it", L"Isto n\u00E3o \u00E9 uma imagem, ou o Windows deste PC n\u00E3o tem decodificador para ela" };
     inline const Pair ErrNoCodecFormat{ L"Windows on this PC has no decoder for %s files", L"O Windows deste PC n\u00E3o tem decodificador para arquivos %s" };
     inline const Pair ErrDamaged{ L"The file is damaged or isn't a picture (Windows error 0x%08lX)", L"O arquivo est\u00E1 danificado ou n\u00E3o \u00E9 uma imagem (erro do Windows 0x%08lX)" };
     inline const Pair ErrTooManyPixels{ L"The picture is %d \u00D7 %d: over the limit of 256 million pixels", L"A imagem tem %d \u00D7 %d: acima do limite de 256 milh\u00F5es de pixels" };

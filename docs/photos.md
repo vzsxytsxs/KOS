@@ -28,6 +28,7 @@ pixels, not enough memory). A big JPEG shows a smaller decode first and the whol
 | I | The info panel: name, folder, dimensions, format, size, the metadata found, and the options |
 | D | The drawing mode |
 | Ctrl+O | Open |
+| Tab, Shift+Tab | The next and the previous button (a frame shows which); Enter or Space presses it |
 
 **Delete never asks and never deletes for good**: the file goes to the Recycle Bin and a notice says so. Where Windows would delete it
 permanently (a drive with no Recycle Bin, a file too big for it) nothing is deleted and the notice says that.
