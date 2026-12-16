@@ -384,6 +384,42 @@ public static class EqRegistration
     }
 
     /// <summary>
+    /// Asks the effect for KOS Mic's gate meter: while %ProgramData%\TheKOS\Audio\meter.on was touched in the last 10 s, it writes the
+    /// level ten times a second (<see cref="MicLevel"/>). Administrator (the folder is admin-only).
+    /// </summary>
+    public static void WantMeter()
+    {
+        GpuTuner.PrepareDirectory(EqSettingsFile.AudioDirectory);
+        var marker = Path.Combine(EqSettingsFile.AudioDirectory, "meter.on");
+        if (!File.Exists(marker)) File.WriteAllText(marker, "");
+        File.SetLastWriteTimeUtc(marker, DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// The gate's detector (dB) and whether it's open, from the line the effect wrote ("level -42.5 open"); null when there's none,
+    /// it's older than a second (the effect stopped writing) or isn't one. Display only, like <see cref="EffectStatus"/>.
+    /// </summary>
+    public static (double Db, bool Open)? MicLevel(string endpointId)
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "ServiceProfiles", "LocalService", "AppData", "Local", "Temp",
+            $"KosEqApo-{EqSettingsFile.FileName(endpointId)}.level");
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > 64 || DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromSeconds(1)) return null;
+            return ParseLevel(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public static (double Db, bool Open)? ParseLevel(string text)
+    {
+        var w = text.Trim().Split(' ');
+        return w.Length == 3 && w[0] == "level" && double.TryParse(w[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var db) && w[2] is "open" or "closed"
+            ? (Math.Clamp(db, -120, 0), w[2] == "open") : null;
+    }
+
+    /// <summary>
     /// Turns KOS Equalizer on for an endpoint: registers the installed DLL (<see cref="InstalledDll"/>, owned by SYSTEM or
     /// Administrators), writes the endpoint's effect values (journaled first) and a flat settings file if there's none, reads the
     /// values back and restarts the audio service. Any failure undoes what was written.

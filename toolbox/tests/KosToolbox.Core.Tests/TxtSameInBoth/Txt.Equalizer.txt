@@ -8,3 +8,4 @@ EqDbShort
 EqHz
 EqNumber
 EqGraphicTip
+MicGateTitle # "Noise gate": the term Brazilian audio software uses too
