@@ -107,8 +107,12 @@ reading, never trusts a table for its own length, and has limits: 12 boxes deep,
 can't be edited. The tests feed it truncated, lying and
 looping files, and run under AddressSanitizer. Decoding itself is Windows' (Media Foundation), given an open file and never an
 address. What the app is given must be a file: not an address (`://`), not a device (`\\.\...`), and not a file's alternate data
-stream (`a.mp4:name`); anything else is refused before it is read. Not checked: whether Windows' own reader would follow a
-reference to another place written inside a file (an MP4's external data reference, a playlist opened as a video).
+stream (`a.mp4:name`); anything else is refused before it is read. Nothing written inside a file makes Windows' readers go to the
+network either: a test with a listener on 127.0.0.1 opens, the way the app does (the player and the cut's reader, each given the open
+file), an MP4 whose data reference is an `http://` address, HLS playlists (also under an `.mp4` name) and a DASH manifest. Windows
+refuses each as a type it can't read (`0xC00D36C4`) and nothing connects; the same reader handed an address the other way (never
+the app's) does connect, and the same MP4 grown with a `free` box in place of the address plays. Not checked: a reference to a
+network share (`\\server\...`), which that listener can't see.
 
 **Administrator rights.** KOS Video asks for none. But with UAC off (KOS's Advanced profile) every program the user starts has a full
 administrator token, KOS Video too, so a flaw in a decoder reached by a hostile video would run as an administrator. The option
