@@ -102,7 +102,7 @@ address.
 administrator token, KOS Video too, so a flaw in a decoder reached by a hostile video would run as an administrator. The option
 **Open without administrator rights** (the info panel; off by default) changes that: the app starts itself again under a standard
 user's token and that process opens the file. It adds security when opening files from the internet, in exchange for a slower open,
-and it is not a sandbox. The setting is `HKCU\Software\TheKOS\Media`, `OpenWithoutAdmin` = 1, one value for KOS Photos and KOS Video
+and it is not a sandbox. Measured: about 10 ms more to the first frame (see "Measured" below). The setting is `HKCU\Software\TheKOS\Media`, `OpenWithoutAdmin` = 1, one value for KOS Photos and KOS Video
 (`shell/media/Token.h`).
 
 ## What it writes on the PC
@@ -116,8 +116,27 @@ only things with its own name, under `HKLM\SOFTWARE`:
 - `KOS Video.lnk` in all users' Start menu.
 
 It never writes a type's default value or `UserChoice`. `--unregister` (KOS Setup, when the part is unticked or KOS is uninstalled)
-removes exactly those and nothing of another app. The app keeps no settings file; the one option above is its only saved setting
+removes exactly those and nothing of another app (a type's `OpenWithProgids` key that it had to create stays, empty). Spaces around
+the option don't count (a script's `KosVideo.exe --register >nul` reaches the app as `--register ` with a space), and any other
+option that starts with `--` is an error: it is never taken for a file to open. The app keeps no settings file; the one option above is its only saved setting
 (the volume isn't remembered).
+
+## Measured
+
+On one PC (6 processors, GeForce GTX 1650 SUPER, Windows 26200, UAC off), 2026-12-15, the release build started from its build
+folder, ten runs each, median. The screen was in a 1024 x 768 mode at 60 Hz for these runs.
+
+| What | Result |
+| --- | --- |
+| A 41 s KOS replay clip (H.264, 1024 x 768, 60 frames a second, 28 MB), from starting the program to its window | 326 ms warm, 652 ms with a cold disk cache |
+| ... to the first frame of the video in the window | 591 ms warm, 977 ms cold |
+| ... with "Open without administrator rights" on (two processes) | 336 ms to the window, 601 ms to the first frame, warm |
+| Playing 1920 x 1080 at 60 frames a second (H.264), 30 s | 3.8 % of one processor (0.6 % of the machine), 111 MB of memory |
+| ... its decoding | on the GPU: Windows counts 21 % of the card's video decode engine for the process, and no CPU decoder's load |
+| Playing the replay clip | 1.5 % of one processor, 2 % of the video decode engine |
+
+The option's cost, 10 ms, is inside the spread of the runs (a standard deviation near 75 ms). The time of drawing each frame is not
+in these numbers: with the screen in that mode Windows counted no work on the card's 3D engine for any program.
 
 ## What it does not do
 

@@ -3,3 +3,4 @@ WhatsNewToolboxTitle # product names
 WhatsNewStartTitle
 WhatsNewBarTitle
 WhatsNewFirewallTitle
+WhatsNewVideoTitle

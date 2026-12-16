@@ -67,6 +67,12 @@ public static partial class Txt
         "A popup for a blocked program: allow it for good or until restart\nApps, Services, Store apps, Rules, Log and Hosts\nNetwork killswitch: Ctrl+Shift+K cuts all traffic at once\nWindows Firewall, KOS Firewall or off",
         "Um aviso para um programa bloqueado: permita de vez ou até reiniciar\nApps, Serviços, Apps da Store, Regras, Registro e Hosts\nKillswitch de rede: Ctrl+Shift+K corta todo o tráfego de uma vez\nFirewall do Windows, KOS Firewall ou desligado");
 
+    public static string WhatsNewVideoTitle => L("KOS Video", "KOS Video");
+    public static string WhatsNewVideoText => L("A video player that cuts and cleans videos. It is in \"Open with\"; your default app stays the one you chose.", "Um player de vídeo que corta e limpa vídeos. Ele está em \"Abrir com\"; o seu app padrão continua o que você escolheu.");
+    public static string WhatsNewVideoItems => L(
+        "Space plays and pauses; the arrows jump 5 seconds, comma and period step one frame, F11 for full screen\nCut a part out or keep only a part: fast, with no quality loss, or exact on the frame\nRemove the sound of a video\nRemove all metadata (GPS, date, camera, software) without re-encoding\nSaving writes a copy beside the video; replacing the original is a second button",
+        "Espaço reproduz e pausa; as setas pulam 5 segundos, vírgula e ponto andam um quadro, F11 para tela cheia\nCorte uma parte fora ou fique só com uma parte: rápido, sem perder qualidade, ou exato no quadro\nRemova o som de um vídeo\nRemova todos os metadados (GPS, data, câmera, programa) sem recodificar\nSalvar grava uma cópia ao lado do vídeo; substituir o original é um segundo botão");
+
     public static string WhatsNewSafetyTitle => L("Safety and updates", "Segurança e atualizações");
     public static string WhatsNewSafetyText => L("Changes you can undo, and KOS updates you choose.", "Mudanças que você pode desfazer, e atualizações do KOS que você escolhe.");
     public static string WhatsNewSafetyItems => L(
