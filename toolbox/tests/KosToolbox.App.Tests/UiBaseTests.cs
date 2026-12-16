@@ -95,6 +95,16 @@ public sealed class UiBaseTests : IDisposable
             AppXaml().Where(x => x.Text.Contains(Shell, StringComparison.Ordinal)).Select(x => x.File.Replace('\\', '/')).Order(StringComparer.Ordinal));
     }
 
+    [Fact]
+    public void KosFirewallReferencesOnlyTheSharedLibraries()
+    {
+        // KOS Firewall runs as administrator: it carries the shared window (KosToolbox.Wpf) and the logic (KosToolbox.Core), never the
+        // toolbox's exe, which would bring KosGovernor.Core and the rest of the toolbox into its process.
+        var project = File.ReadAllText(Path.Combine(Repo, "toolbox/src/KosFirewall/KosFirewall.csproj"));
+        Assert.Equal(["..\\KosToolbox.Core\\KosToolbox.Core.csproj", "..\\KosToolbox.Wpf\\KosToolbox.Wpf.csproj"],
+            Regex.Matches(project, "<ProjectReference Include=\"([^\"]+)\"").Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>The corner tokens: what a literal may not say, a token does.</summary>
     static readonly Dictionary<string, string> Radii = new()
     {
