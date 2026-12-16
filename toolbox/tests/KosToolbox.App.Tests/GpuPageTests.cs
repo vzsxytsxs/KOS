@@ -155,6 +155,16 @@ public sealed class GpuPageTests : IDisposable
         page.VfVoltShiftText = "-50";
         page.VfVoltShiftTypedCommand.Execute(null);
         Assert.NotNull(page.VfError);
+        page.VfVoltShiftText = "79228162514264337593543950335";      // too big for µV: an error, not an exception
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal(Txt.VfEnterShift(43), page.VfError);
+        page.VfVoltShiftText = "-6.255";                              // three decimals: the message says two
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal(Txt.VfEnterShift(43), page.VfError);
+        page.VfVoltShiftText = "-6,25";                               // comma decimal, one point's spacing
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Null(page.VfError);
+        Assert.Equal("-6.25", page.VfVoltShiftText);
 
         page.VfVoltShiftText = "-25";
         page.VfVoltShiftTypedCommand.Execute(null);

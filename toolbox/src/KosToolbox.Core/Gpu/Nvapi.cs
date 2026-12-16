@@ -215,7 +215,7 @@ internal static partial class Nvapi
                 var data = Read(Open(busId), GetAllClocks, AllClocksSize, 2);
                 return (AuxClock(data, XbarDomain), AuxClock(data, SysDomain));
             }
-            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { return (null, null); }
+            catch { return (null, null); } // runs on every sensor poll: a failure only hides these two readings
         }
     }
 

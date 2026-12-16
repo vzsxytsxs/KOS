@@ -109,7 +109,7 @@ public sealed partial class GpuPageViewModel : IChartRange
     void ShiftTyped()
     {
         if (!decimal.TryParse(VfVoltShiftText.Trim().Replace(',', '.').Replace('−', '-'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture, out var mv) || mv * 1000 != decimal.Truncate(mv * 1000) || Math.Abs(mv * 1000) > VfShiftLimitUv)
+                CultureInfo.InvariantCulture, out var mv) || Math.Abs(mv) > VfShiftLimitUv / 1000m || mv * 100 != decimal.Truncate(mv * 100)) // range first: a huge number overflows * 1000
         { VfError = Txt.VfEnterShift(VfShiftLimitUv / 1000); return; }
         ShiftVolt((int)(mv * 1000));
     }
