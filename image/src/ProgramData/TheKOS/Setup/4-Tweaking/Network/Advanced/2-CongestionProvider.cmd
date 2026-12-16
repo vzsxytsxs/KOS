@@ -2,6 +2,8 @@
 setlocal EnableExtensions
 :: cmd skips the current folder when looking for programs: a powershell.exe or reg.bat dropped next to this script is not run.
 set "NoDefaultCurrentDirectoryInExePath=1"
+:: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 fltmc >nul 2>&1 && goto KOS_ADMIN
 set "KOS_SCRIPT=%~f0"
 set "KOS_SCRIPT_ARGS=%*"
@@ -22,21 +24,21 @@ set /p choice=Enter the number of the desired option and press Enter:
 if "%choice%"=="1" (
     echo Applying internet tweaks and newreno congestion provider
     timeout /t 2 >nul
-    powershell netsh int tcp set security profiles=disable
+    powershell -NoProfile netsh int tcp set security profiles=disable
     netsh int tcp set global autotuninglevel=experimental
     netsh int tcp set supp internet congestionprovider=newreno
     exit /b
 ) else if "%choice%"=="2" (
     echo Applying internet tweaks and BBR2 congestion provider
     timeout /t 2 >nul
-    powershell netsh int tcp set security profiles=disable
+    powershell -NoProfile netsh int tcp set security profiles=disable
     netsh int tcp set global autotuninglevel=experimental
     netsh int tcp set supp internet congestionprovider=BBR2
     exit /b
 ) else if "%choice%"=="3" (
     echo Applying internet tweaks and dctcp congestion provider
     timeout /t 2 >nul
-    powershell netsh int tcp set security profiles=disable
+    powershell -NoProfile netsh int tcp set security profiles=disable
     netsh int tcp set global autotuninglevel=experimental
     netsh int tcp set supp internet congestionprovider=dctcp
     exit /b

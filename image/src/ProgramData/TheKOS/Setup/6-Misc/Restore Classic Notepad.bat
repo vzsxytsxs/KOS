@@ -2,6 +2,8 @@
 setlocal EnableExtensions
 :: cmd skips the current folder when looking for programs: a powershell.exe or reg.bat dropped next to this script is not run.
 set "NoDefaultCurrentDirectoryInExePath=1"
+:: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 fltmc >nul 2>&1 && goto KOS_ADMIN
 set "KOS_SCRIPT=%~f0"
 set "KOS_SCRIPT_ARGS=%*"
@@ -36,7 +38,7 @@ reg add "HKCR\.log" /ve /t REG_SZ /d "txtfilelegacy" /f >nul 2>&1
 reg add "HKCR\.scp" /ve /t REG_SZ /d "txtfilelegacy" /f >nul 2>&1
 reg add "HKCR\.wtx" /ve /t REG_SZ /d "txtfilelegacy" /f >nul 2>&1
 reg add "HKCR\Microsoft.PowerShellScript.1\Shell\Edit\Command" /ve /t REG_SZ /d "\"C:\Windows\System32\notepad.exe\" \"%%1\"" /f
-PowerShell -ExecutionPolicy Unrestricted -Command "Get-AppxPackage 'Microsoft.WindowsNotepad' | Remove-AppxPackage" >nul 2>&1
+PowerShell -NoProfile -ExecutionPolicy Unrestricted -Command "Get-AppxPackage 'Microsoft.WindowsNotepad' | Remove-AppxPackage" >nul 2>&1
 echo Classic Notepad has been restored.
 echo Please restart your PC to apply the changes.
 pause
