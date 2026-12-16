@@ -258,20 +258,24 @@ public static class EqRegistration
     /// Where KOS Equalizer sits on an endpoint: 7, the endpoint effect, on most; 5, the stream effect, on a Bluetooth A2DP endpoint
     /// (its instance id, endpoint property {b3f8fa53-0004-438e-9003-51a46e139bfc},2, is a BTHENUM one). Measured on a Soundcore Life Q30:
     /// with the effect in slot 7 the audio engine never loaded it while a stream played; in slot 5 it loaded and applied the curve.
+    /// A recording endpoint (a Bluetooth headset's microphone too) is always 7: a stream effect isn't applied to raw streams, which
+    /// calls in a browser open, and KOS Mic has to reach them.
     /// </summary>
-    public static int EffectSlot(string endpointId) => IsBluetoothA2dp(endpointId) ? 5 : 7;
-
-    static bool IsBluetoothA2dp(string endpointId)
+    public static int EffectSlot(string endpointId)
     {
         try
         {
             var (flow, guid) = Endpoint(endpointId);
             using var root = Hklm;
             using var key = root.OpenSubKey($@"{Endpoints}\{flow}\{guid}\Properties");
-            return key?.GetValue("{b3f8fa53-0004-438e-9003-51a46e139bfc},2") is string id && id.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase);
+            return EffectSlot(flow, key?.GetValue("{b3f8fa53-0004-438e-9003-51a46e139bfc},2") as string);
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { return false; }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { return 7; }
     }
+
+    /// <summary>The rule: <paramref name="flow"/> Render or Capture, <paramref name="instanceId"/> the endpoint's device instance id.</summary>
+    public static int EffectSlot(string flow, string? instanceId) =>
+        flow == "Render" && instanceId?.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase) == true ? 5 : 7;
 
     /// <summary>The endpoint's FxProperties values; null when the endpoint has no such key (no effects at all).</summary>
     public static Dictionary<string, FxValue>? ReadFx(string endpointId)
