@@ -5,6 +5,7 @@ param(
     [Parameter(Position = 0)][string]$Path = '',
     [Parameter(Position = 1)][ValidateSet('SHA1', 'SHA256', 'SHA384', 'SHA512', 'MACTripleDES', 'MD5', 'RIPEMD160', 'All')][string]$Algorithm = 'SHA256'
 )
+$env:PSModulePath = "$PSHOME\Modules" # an Explorer verb (no KOS environment): modules only from Windows' folders, never the user's
 $ErrorActionPreference = 'Stop'
 $list = if ($Algorithm -eq 'All') { 'SHA1', 'SHA256', 'SHA384', 'SHA512', 'MACTripleDES', 'MD5', 'RIPEMD160' } else { @($Algorithm) }
 foreach ($a in $list) { Get-FileHash -LiteralPath $Path -Algorithm $a | Format-List }
