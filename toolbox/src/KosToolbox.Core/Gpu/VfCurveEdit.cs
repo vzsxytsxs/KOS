@@ -1,6 +1,6 @@
 namespace KosToolbox.Core.Gpu;
 
-/// <summary>V/F curve editing like MSI Afterburner (no I/O, testable).</summary>
+/// <summary>V/F curve editing (no I/O, testable).</summary>
 public static class VfCurveEdit
 {
     /// <summary>
@@ -24,7 +24,7 @@ public static class VfCurveEdit
     }
 
     /// <summary>
-    /// Like Afterburner: no point stays below a point to its left; those that would rise to the highest one before
+    /// No point stays below a point to its left; those that would rise to the highest one before
     /// them (within the driver's range). Point 0 never changes.
     /// </summary>
     public static Dictionary<int, int> Flatten(IReadOnlyList<GpuVfPoint> points, IReadOnlyDictionary<int, int> deltas, int minDelta, int maxDelta)

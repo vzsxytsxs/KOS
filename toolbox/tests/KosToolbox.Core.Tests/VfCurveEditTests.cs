@@ -7,7 +7,7 @@ public class VfCurveEditTests
 {
     const int Min = -1_000_000, Max = 1_000_000;
 
-    // Stock curve like Afterburner's: rises up to point 4 and stays flat at 1950 MHz.
+    // Stock curve: rises up to point 4 and stays flat at 1950 MHz.
     static readonly GpuVfPoint[] Points =
     {
         new(0, 700_000, 1_365_000, 0), new(1, 800_000, 1_600_000, 0), new(2, 900_000, 1_800_000, 0),
@@ -39,7 +39,7 @@ public class VfCurveEditTests
     [Fact]
     public void PointsLoweredBelowAnEarlierPointStayAtItsLevel()
     {
-        // As in Afterburner: pulling the end of the curve below point 3 leaves everything flat at 1900 MHz.
+        // Pulling the end of the curve below point 3 leaves everything flat at 1900 MHz.
         var d = VfCurveEdit.Move(Points, Zero(), new HashSet<int> { 4, 5, 6 }, -300_000, Min, Max);
         Assert.All(new[] { 4, 5, 6 }, i => Assert.Equal(1_900_000, Freq(d, i)));
         Assert.Equal(0, d[3]);

@@ -48,7 +48,7 @@ public sealed class VfPointItem(GpuVfPoint point, GpuPageViewModel owner) : Obse
 }
 
 /// <summary>
-/// V/F curve editor, like MSI Afterburner's: click selects, Ctrl+click adds/removes points, Shift+click or
+/// V/F curve editor: click selects, Ctrl+click adds/removes points, Shift+click or
 /// Shift+drag on the background selects a range; dragging or the arrow keys move the selection together; points to the right that
 /// would end up below a moved point rise up to it (flattened curve); L locks the point's voltage, L again locks the
 /// clock and L a third time releases.
@@ -152,7 +152,7 @@ public sealed partial class GpuPageViewModel : IChartRange
     public double VfSelectedX => SelectedVfPoint?.PlotX ?? -10;
     public double VfSelectedY => SelectedVfPoint?.PlotY ?? -10;
     public bool HasVfSelection => SelectedVfPoint is not null;
-    /// <summary>Blue band behind the selected points (when more than one), as in Afterburner.</summary>
+    /// <summary>Band behind the selected points (when more than one).</summary>
     public bool VfSelectionVisible => Selection.Count > 1;
     public double VfSelectionLeft => Selection is { Count: > 1 } s ? Math.Max(0, s[0].PlotX - VfHalfStep) : 0;
     public double VfSelectionWidth => Selection is { Count: > 1 } s ? Math.Min(_vfPlot.Width, s[^1].PlotX + VfHalfStep) - VfSelectionLeft : 0;
@@ -382,7 +382,7 @@ public sealed partial class GpuPageViewModel : IChartRange
         VfError = null;
     }
 
-    /// <summary>Moves the selection together from <paramref name="baseDeltas"/>, with Afterburner's flattening (VfCurveEdit.Move).</summary>
+    /// <summary>Moves the selection together from <paramref name="baseDeltas"/>, with the flattening of VfCurveEdit.Move.</summary>
     void MoveSelection(long diff, IReadOnlyDictionary<int, int> baseDeltas)
     {
         if (_state?.Curve is not { } curve) return;
@@ -466,7 +466,7 @@ public sealed partial class GpuPageViewModel : IChartRange
     int? ClockLock(bool full) => _stagedClockLock ?? (full ? _state?.ClockLockMhz : null);
 
     /// <summary>
-    /// As in MSI Afterburner, the core offset moves the whole curve. Writing the offset makes the driver put all points
+    /// The core offset moves the whole curve. Writing the offset makes the driver put all points
     /// (except 0) at it, erasing the shape of the curve (seen on the GTX 1650 SUPER); so, when the core changes, the curve is sent
     /// whole, shifted by the difference, and GpuTuner writes it after the offset.
     /// shortcut: assumes offset and points are the same control (Pascal/Turing through NVAPI); on a card where the two
