@@ -5,10 +5,10 @@ using KosToolbox.Core.Execution;
 namespace KosToolbox.Core.Tests;
 
 /// <summary>
-/// Makes the owner of every folder and file the test process creates the same on every PC. The default owner of an elevated token depends on the machine: the
-/// Administrators group on a CI runner and on a PC with UAC on, the user on a PC with UAC off (EnableLUA=0), and the tests that make "a folder of the administrators"
-/// must not depend on which. The sandbox of each test project sets the process token's default owner to the Administrators group (an elevated process may), or, with
-/// the environment variable KOS_TEST_TOKEN_OWNER=user, to the current user: that is how to run the whole suite as the second kind of PC. Compiled into the test projects
+/// Makes the owner of every folder and file the test process creates the same on every PC. The default owner of an elevated token depends on what started the
+/// shell: the Administrators group from Explorer, Task Scheduler or a CI runner (with UAC off too: measured 2026-12-16 on a PC and in the VM), the user from Git Bash,
+/// whose runtime sets it (with UAC off nothing resets it for the children), and the tests that make "a folder of the administrators" must not depend on which. The sandbox of each test project sets the process token's default owner to the Administrators group (an elevated process may), or, with
+/// the environment variable KOS_TEST_TOKEN_OWNER=user, to the current user: that is how to run the whole suite as a shell started from Git Bash. Compiled into the test projects
 /// that need it (a link to this file). Does nothing when the shell isn't elevated.
 /// </summary>
 internal static class TestTokenOwner
