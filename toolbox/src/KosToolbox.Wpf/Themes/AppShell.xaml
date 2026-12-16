@@ -5,9 +5,9 @@
                     xmlns:w="clr-namespace:KosToolbox.Wpf"
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core">
 
-    <!-- What a KOS app's window needs beyond Base.xaml (AppWindow and its toasts, and what KOS Firewall's page uses). Merged in an
-         app's App.xaml right after Base.xaml (or the toolbox's Theme.xaml, which holds it): a style here is based on Base.xaml's keys, and
-         those resolve at the application's level, not inside another dictionary. -->
+    <!-- What a KOS app's window needs beyond Base.xaml (AppWindow and its toasts, and what KOS Firewall's page uses). Each app's App.xaml
+         merges it right after Base.xaml: KOS Firewall directly, the toolbox and KOS Builder after Theme.xaml, which merges Base.xaml. Never
+         inside another dictionary: a style here is based on Base.xaml's keys, and those resolve only at the application's level. -->
 
     <!-- (i) beside a name: its ToolTip carries the full description. -->
     <Style x:Key="InfoIcon" TargetType="TextBlock" BasedOn="{StaticResource Icon}">
