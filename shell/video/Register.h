@@ -31,6 +31,10 @@ namespace KosVideo
     bool Register(HKEY root, const std::wstring& exe, const std::wstring& programs);
     /// True when nothing of the list above is left (it is fine if it wasn't there).
     bool Unregister(HKEY root, const std::wstring& programs);
+    /// What the app's command line asks: 1 "--register", 2 "--unregister", -1 another "--" option (never a file to open: no
+    /// window may open under a script), 0 anything else. Spaces around it don't count: cmd leaves the one before a redirection
+    /// in the command line ("KosVideo.exe --register >nul" arrives as "--register ").
+    int RegisterArgument(const wchar_t* commandLine);
 }
 
 extern "C"
@@ -39,4 +43,6 @@ extern "C"
     __declspec(dllexport) int KosVideoRegister(const wchar_t* testKey, const wchar_t* exe, const wchar_t* programs, int remove);
     /// Test only: 1 when the name's extension is one KOS Video lists.
     __declspec(dllexport) int KosVideoListed(const wchar_t* name);
+    /// Test only: RegisterArgument.
+    __declspec(dllexport) int KosVideoRegisterArgument(const wchar_t* commandLine);
 }

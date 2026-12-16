@@ -61,7 +61,7 @@ public class VideoPackagingTests
     {
         var app = Read("shell", "video", "KosVideo.cpp");
         var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
-        var register = main.IndexOf("--unregister", StringComparison.Ordinal);
+        var register = main.IndexOf("RegisterArgument(commandLine)", StringComparison.Ordinal);
         var leave = main.IndexOf("if (KosMedia::LeaveAdmin()) return 0;", StringComparison.Ordinal);
         var open = main.IndexOf("OpenVideo(", StringComparison.Ordinal);
         Assert.True(register > 0 && register < leave && leave < open, $"register {register}, leave {leave}, open {open}");

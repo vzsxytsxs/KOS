@@ -87,6 +87,16 @@ namespace KosVideo
         if (root == HKEY_LOCAL_MACHINE) SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
         return ok;
     }
+
+    int RegisterArgument(const wchar_t* commandLine)
+    {
+        std::wstring a = commandLine ? commandLine : L"";
+        const size_t first = a.find_first_not_of(L" \t"), last = a.find_last_not_of(L" \t");
+        a = first == std::wstring::npos ? L"" : a.substr(first, last - first + 1);
+        if (a == L"--register") return 1;
+        if (a == L"--unregister") return 2;
+        return a.rfind(L"--", 0) == 0 ? -1 : 0;
+    }
 }
 
 extern "C" int KosVideoRegister(const wchar_t* testKey, const wchar_t* exe, const wchar_t* programs, int remove)
@@ -105,3 +115,5 @@ extern "C" int KosVideoRegister(const wchar_t* testKey, const wchar_t* exe, cons
 }
 
 extern "C" int KosVideoListed(const wchar_t* name) { return name && KosVideo::ListedExtension(name) ? 1 : 0; }
+
+extern "C" int KosVideoRegisterArgument(const wchar_t* commandLine) { return KosVideo::RegisterArgument(commandLine); }

@@ -108,7 +108,8 @@ namespace
     std::wstring Clock(double seconds, bool thousandths = false)
     {
         if (!(seconds >= 0)) seconds = 0;
-        const auto total = static_cast<long long>(seconds * 1000 + (thousandths ? 0.5 : 0));
+        // without thousandths, 1 ms more: a length one tick short of a whole second (9.99998 s) reads as that second
+        const auto total = static_cast<long long>(seconds * 1000 + (thousandths ? 0.5 : 1));
         const long long h = total / 3'600'000, m = total / 60'000 % 60, s = total / 1000 % 60, ms = total % 1000;
         wchar_t text[48];
         if (h) swprintf_s(text, thousandths ? L"%lld:%02lld:%02lld.%03lld" : L"%lld:%02lld:%02lld", h, m, s, ms);
@@ -909,8 +910,9 @@ namespace
             const bool hot = b.Enabled && (g_hover == b.Id || g_pressed == b.Id);
             const bool primary = b.Primary && b.Enabled;
             if (primary) Fill(b.Rect, Theme::Light, Px(6));
-            else if (hot || b.On) Fill(b.Rect, Theme::S2, Px(6));
+            else if (hot || b.On || b.Words) Fill(b.Rect, Theme::S2, Px(6)); // a word has its surface at rest too: it must not read as a label
             if (primary && hot) Fill(b.Rect, Theme::Dark, Px(6), 0.12f);
+            else if (hot && b.Words) Fill(b.Rect, Theme::Light, Px(6), 0.08f);
             // a chosen word (Keep or Remove, Fast or Exact): a line under it, so the choice shows without the mouse
             if (b.On && b.Words) Fill({ b.Rect.left + Px(8), b.Rect.bottom - Px(4), b.Rect.right - Px(8), b.Rect.bottom - Px(2) }, b.Enabled ? Theme::Light : Theme::S3);
             const unsigned ink = !b.Enabled ? Theme::S3 : primary ? Theme::Dark : Theme::Light;
@@ -1463,13 +1465,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
     // KOS Setup, the KOS image's first boot and /publish, as an administrator: tell Windows what KOS Video opens, or take that back
     // (Register.h). Without the rights nothing is asked for: it fails, and the exit code says so.
-    if (wcscmp(commandLine, L"--register") == 0 || wcscmp(commandLine, L"--unregister") == 0)
+    if (const int asked = RegisterArgument(commandLine))
     {
+        if (asked < 0) return 1; // an option it doesn't know: an error, never a file to open in a window
         wchar_t exe[MAX_PATH * 2] = L"";
         PWSTR programs = nullptr;
         const DWORD length = GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
         bool ok = length > 0 && length < ARRAYSIZE(exe) && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_CommonPrograms, 0, nullptr, &programs));
-        if (ok) ok = commandLine[2] == L'r' ? Register(HKEY_LOCAL_MACHINE, exe, programs) : Unregister(HKEY_LOCAL_MACHINE, programs);
+        if (ok) ok = asked == 1 ? Register(HKEY_LOCAL_MACHINE, exe, programs) : Unregister(HKEY_LOCAL_MACHINE, programs);
         CoTaskMemFree(programs);
         return ok ? 0 : 1;
     }

@@ -23,6 +23,7 @@ public sealed class KosVideoRegisterTests : IDisposable
     const string D = "KosVideoCore.dll";
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoRegister(string testKey, string exe, string programs, int remove);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoListed(string name);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoRegisterArgument(string? commandLine);
 
     const string Exe = @"C:\Program Files\KOS\video\KosVideo.exe", ProgId = "KOS.Video.File", Classes = @"SOFTWARE\Classes\";
     readonly string _key = @"Software\KosTests\Video-" + Guid.NewGuid().ToString("N");
@@ -76,6 +77,30 @@ public sealed class KosVideoRegisterTests : IDisposable
         values.Sort(StringComparer.Ordinal);
         return (keys, values);
     }
+
+    /// <summary>
+    /// What the app's command line asks of the registration. A script's line with a redirection ("KosVideo.exe --register &gt;nul",
+    /// as the first boot has it) reaches the app with the space before the redirection: compared exactly, the app took
+    /// "--register " for a file, opened its window and the script waited for it (found in real use, 2026-12-15).
+    /// An option it doesn't know is an error, never a file.
+    /// </summary>
+    [Theory]
+    [InlineData("--register", 1)]
+    [InlineData("--register ", 1)]
+    [InlineData("  --register \t", 1)]
+    [InlineData("--unregister", 2)]
+    [InlineData(" --unregister  ", 2)]
+    [InlineData("--registers", -1)]
+    [InlineData("--register C:\\a.mp4", -1)]
+    [InlineData("--nothing ", -1)]
+    [InlineData("-", 0)]
+    [InlineData("\"C:\\videos\\--register\"", 0)]
+    [InlineData("\"C:\\videos\\a.mp4\"", 0)]
+    [InlineData("", 0)]
+    [InlineData("   ", 0)]
+    [InlineData(null, 0)]
+    public void The_command_line_asks_for_the_registration_whatever_spaces_a_script_leaves_around_it(string? commandLine, int asked)
+        => Assert.Equal(asked, KosVideoRegisterArgument(commandLine));
 
     [Fact]
     public void Registering_puts_the_app_in_Open_with_for_every_type_it_lists()
