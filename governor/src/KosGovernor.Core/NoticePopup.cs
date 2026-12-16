@@ -8,7 +8,8 @@ namespace KosGovernor.Core;
 /// (they are off on a KOS install, so a tray balloon shows to nobody there). Plain Windows API on the tray's thread, like
 /// <see cref="FirewallPopup"/>: never takes the focus, left out of screenshots and the replay, stacked up to three (<see cref="NoticeQueue"/>:
 /// the newest at the bottom, more waiting their turn, each going at its own time or on a click), above an open firewall question rather
-/// than over it, and never over the open quick panel (above it when there is room, else hidden until it closes; their time still runs).
+/// than over it, and never over the open quick panel (above it when there is room; the full-screen panel leaves none, so they are hidden until it
+/// closes, their time renewed meanwhile: each is read once it closes).
 /// While any is shown or held a slow timer follows the panel and the firewall question opening and closing.
 /// </summary>
 internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
@@ -136,8 +137,10 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         var heights = shown.Select(e => _windows[e.Id].Height * dpi / 96).ToList();
         var bottom = Bottom(work.Bottom, left, left + w, Above(firewallWindow()), Above(Panel()));
         var tops = Stack(bottom, heights, margin, spacing);
-        // No room above the open quick panel: hidden (their time still runs) until it closes, never over it.
+        // No room above the open quick panel (it covers the whole monitor): hidden until it closes, never over it, their time renewed
+        // meanwhile so a notice the panel itself raised (a control that failed) is still read after it
         var hidden = tops[0] < work.Top;
+        if (hidden) { _queue.Renew(Now); Arm(); }
         var layout = $"{hidden}|{left}|{string.Join(",", shown.Select(e => e.Id))}|{string.Join(",", tops)}";
         if (!force && layout == _layout) return;
         _layout = layout;
