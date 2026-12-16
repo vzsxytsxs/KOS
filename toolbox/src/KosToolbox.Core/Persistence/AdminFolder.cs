@@ -145,11 +145,12 @@ public static class AdminFolder
     /// <summary>
     /// Writes <paramref name="text"/> to a new .tmp beside <paramref name="path"/> and moves it over the file: the file that results is the one this
     /// process created, with its owner, so a rewrite also replaces a file an earlier process left owned by the user (an in-place write keeps the old owner).
+    /// Only into a folder <see cref="Prepare"/> accepted first: in one a standard user can write, the .tmp or the target could be planted.
     /// </summary>
     public static void ReplaceFile(string path, string text, Encoding? encoding = null)
     {
-        // The one trace of an earlier wrong-owner run, or of tampering, before it is replaced.
-        if (File.Exists(path) && OwnerProblem(path) is { } foreign) Log.Warn($"Replacing {path}: {foreign}");
+        // The one trace of an earlier wrong-owner run, or of tampering, before it is replaced (a link is reported as such: its owner is the target's).
+        if (File.Exists(path) && (LinkProblem(path) ?? OwnerProblem(path)) is { } foreign) Log.Warn($"Replacing {path}: {foreign}");
         var tmp = path + ".tmp";
         File.Delete(tmp); // an old .tmp could be a hard link to another file
         // CreateNew: a .tmp someone made between the delete and here fails the write instead of being moved over the file.
