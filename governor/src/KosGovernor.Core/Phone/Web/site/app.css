@@ -105,7 +105,7 @@ button:disabled { cursor: default; }
 .btn:disabled, .btn.primary:disabled { background: var(--s2); color: var(--muted); }
 .hold {
   position: relative; overflow: hidden; display: block; width: 100%; min-height: 48px; border-radius: var(--r-s);
-  background: var(--s3); color: var(--text); font-weight: 700; text-align: center; touch-action: none;
+  background: var(--s3); color: var(--text); font-weight: 700; text-align: center; touch-action: pan-y;
 }
 .hold .fill { position: absolute; inset: 0; background: var(--on); transform: scaleX(0); transform-origin: left; transition: transform .15s linear; }
 .hold.holding .fill { transform: scaleX(1); transition: transform 1s linear; }

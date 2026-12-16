@@ -171,7 +171,8 @@
     "shot-failed": "reply_shot_failed", "clip-off": "reply_clip_off", "clip-busy": "reply_clip_busy", "clip-limit": "reply_clip_limit",
     "replay-off": "reply_replay_off", "replay-not-recording": "reply_replay_not_recording", "replay-unavailable": "reply_replay_unavailable",
   };
-  const reply = (code) => Object.hasOwn(REPLIES, code) ? t(REPLIES[code]) : t("reply_other", code);
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k); // ES2020: the newer static helper is missing before iOS 15.4
+  const reply = (code) => has(REPLIES, code) ? t(REPLIES[code]) : t("reply_other", code);
 
   // ---- Values from the PC: never trusted for their type ----
   const arr = (v) => Array.isArray(v) ? v : [];
@@ -219,7 +220,7 @@
   /** A "state" line holds only what changed: each field it has replaces ours when it has the expected type. */
   function mergeState(m) {
     for (const k of Object.keys(DEF)) {
-      if (!Object.hasOwn(m, k)) continue;
+      if (!has(m, k)) continue;
       const d = DEF[k], v = m[k];
       if (typeof d === "boolean") S.st[k] = flag(v);
       else if (Array.isArray(d)) { if (Array.isArray(v)) S.st[k] = v; }
@@ -229,7 +230,12 @@
   }
 
   // ---- The connection ----
-  let ws = null, nextN = 1, pingTimer = 0, retryTimer = 0, pendingTimer = 0, retryMs = 1000, signedIn = false;
+  let ws = null, nextN = 1, pingTimer = 0, retryTimer = 0, pendingTimer = 0, retryMs = 1000, signedIn = false, lastHeard = 0;
+  /** The PC answers each ping, so 45 s without a message means the connection died without a close (sleep, Wi-Fi gone). */
+  const SILENT_MS = 45000;
+  function checkSilence() {
+    if (ws && signedIn && Date.now() - lastHeard > SILENT_MS) { const sock = ws; ws = null; try { sock.close(); } catch { /* gone */ } closed(false); }
+  }
   const sent = new Map(); // n -> the request's type, to know what an "ok" or "error" answers
   const wsUrl = () => (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
 
@@ -258,7 +264,7 @@
       if (code) send("pair", { code, name });
       else if (S.saved) send("auth", { id: S.saved.id, token: S.saved.token });
     });
-    sock.addEventListener("message", (e) => { if (ws === sock) onLine(e.data); });
+    sock.addEventListener("message", (e) => { if (ws === sock) { lastHeard = Date.now(); onLine(e.data); } });
     sock.addEventListener("close", () => { if (ws === sock) closed(!!code); });
     render();
   }
@@ -338,7 +344,7 @@
           .map((o) => ({ key: str(o.key, 40), group: str(o.group, 40), name: str(o.name, 80) || str(o.key, 40), help: str(o.help, 400) }));
         if (S.saved && S.saved.pc !== S.pc) { S.saved.pc = S.pc; store(S.saved); }
         clearInterval(pingTimer);
-        pingTimer = setInterval(() => send("ping"), 15000);
+        pingTimer = setInterval(() => { checkSilence(); send("ping"); }, 15000);
         askForTab();
         break;
       case "state": {
@@ -395,7 +401,7 @@
         break;
       case "error": {
         const code = str(m.error, 64) || "?";
-        if (!signedIn) { refused(code); break; }
+        if (!signedIn || code === "auth" || code === "expired") { refused(code); break; }
         if (what === "cover") { coverAnswered(null); return; } // cover-none: the name shows instead
         if (what === "gamemode") S.pending = null;
         if (what === "shot") S.shotPending = false;
@@ -520,15 +526,18 @@
     b.type = "button";
     b.disabled = !enabled;
     b.setAttribute("aria-label", t("hold_description", text));
-    let timer = 0;
+    let timer = 0, x = 0, y = 0;
     const start = (e) => {
       if (b.disabled || timer) return;
       e.preventDefault();
+      x = e.clientX || 0; y = e.clientY || 0;
       b.classList.add("holding");
       timer = setTimeout(() => { timer = 0; b.classList.remove("holding"); done(); }, 1000);
     };
     const stop = () => { if (timer) { clearTimeout(timer); timer = 0; } b.classList.remove("holding"); };
     b.addEventListener("pointerdown", start);
+    // a finger that moves is scrolling or sliding off, not holding (touch pointers are captured: no pointerleave until it lifts)
+    b.addEventListener("pointermove", (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); });
     for (const ev of ["pointerup", "pointerleave", "pointercancel", "keyup", "blur"]) b.addEventListener(ev, stop);
     b.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) start(e); });
     b.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -695,7 +704,7 @@
           held.includes(o.key) ? h("p", "note", t("options_held")) : null),
         control);
     };
-    const parts = [], texts = S.texts.filter((o) => Object.hasOwn(values, o.key));
+    const parts = [], texts = S.texts.filter((o) => has(values, o.key));
     const auto = texts.find((o) => o.key === "autoGamemode");
     const key = sig(values, held, on, texts);
     if (auto) parts.push(["opt-auto", key, () => h("div", "plain", line(auto, true))]);
@@ -963,7 +972,9 @@
 
   // Back in front: reconnect at once if the connection is gone (a phone drops it while the page sleeps).
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible" && !ws && S.saved) { clearTimeout(retryTimer); connect(); }
+    if (document.visibilityState !== "visible") return;
+    checkSilence();
+    if (!ws && S.saved) { clearTimeout(retryTimer); connect(); }
   });
 
   render();
