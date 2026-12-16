@@ -132,11 +132,7 @@ public static class GuardFiles
     internal static void Write(string path, string text, System.Text.Encoding? encoding = null)
     {
         GpuTuner.PrepareDirectory(Folder);
-        if (File.Exists(path) && ToolDiscovery.OwnerProblem(path) is { } problem) throw new InvalidOperationException(problem);
-        var tmp = path + ".tmp";
-        File.Delete(tmp);
-        File.WriteAllText(tmp, text, encoding ?? new System.Text.UTF8Encoding(false));
-        File.Move(tmp, path, overwrite: true);
+        AdminFolder.ReplaceFile(path, text, encoding); // a file left owned by someone else is replaced, never written into
     }
 
     /// <summary>

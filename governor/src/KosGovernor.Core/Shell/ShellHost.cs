@@ -252,7 +252,7 @@ internal sealed class ShellHost
         try
         {
             ConfigStore.PrepareDirectory();
-            File.WriteAllText(GuardPath, FormatGuard(new GuardState((int)pid, DateTime.UtcNow, Crashed: false)));
+            KosToolbox.Core.Persistence.AdminFolder.ReplaceFile(GuardPath, FormatGuard(new GuardState((int)pid, DateTime.UtcNow, Crashed: false)));
             var rundll = Path.Combine(Environment.SystemDirectory, "rundll32.exe");
             var code = UserLaunch.Run(rundll, $"\"{rundll}\" \"{DllPath}\",{entry}", 15000);
             // XAML diagnostics can answer before the DLL has made its switch: a second at most for it.
@@ -402,7 +402,7 @@ internal sealed class ShellHost
             case GuardVerdict.Clear: File.Delete(GuardPath); return null;
             case GuardVerdict.Wait: return null;
         }
-        File.WriteAllText(GuardPath, FormatGuard(g with { Crashed = true }));
+        KosToolbox.Core.Persistence.AdminFolder.ReplaceFile(GuardPath, FormatGuard(g with { Crashed = true }));
         Log.Warn($"Taskbar style: Explorer (pid {g.Pid}) ended within {GuardWindow.TotalSeconds:0} s of loading KOS Shell; " + GuardTripped);
         _warn(GuardBalloon);
         return "Taskbar style: refused after Explorer closed.";
