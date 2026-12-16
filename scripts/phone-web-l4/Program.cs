@@ -123,7 +123,7 @@ static Thread ServeProfile(int port, byte[] profile)
                 s.Write(profile);
                 Console.WriteLine($"Profile downloaded by {client.Client.RemoteEndPoint}");
             }
-            catch (IOException) { }
+            catch (IOException) { } // the iPhone went away mid-request: the next one
         }
     }) { IsBackground = true };
     t.Start();
