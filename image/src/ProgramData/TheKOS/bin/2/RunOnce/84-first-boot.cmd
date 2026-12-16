@@ -9,6 +9,13 @@ echo [K?] KOS Engine at sign-in
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "engine-sign-in" "!KOS_RC!" "216" "KOS Engine sign-in task"
 
+:: KOS Photos (a native program too) in "Open with", in Settings > Apps > Default apps and in the Start menu, as KOS Setup does when it
+:: installs it: it writes them itself. It doesn't become the app that opens any type.
+echo [K?] KOS Photos in "Open with"
+"%ProgramFiles%\KOS\photos\KosPhotos.exe" --register >nul 2>&1
+set "KOS_RC=!errorlevel!"
+call "%KOS_LIB%" --lib :KOSResult "photos-register" "!KOS_RC!" "219" "KOS Photos in Open with and the Start menu"
+
 :: Microsoft's .NET 8 Desktop Runtime, which the other KOS apps need: its license keeps it out of the image, so it is downloaded here (pinned
 :: link and SHA-256). Without a network now, first-boot.ps1 offers it again at the next sign-in.
 echo [K?] .NET 8 Desktop Runtime
