@@ -35,6 +35,22 @@ permanently (a drive with no Recycle Bin, a file too big for it) nothing is dele
 
 The language is KOS's (`HKCU\Software\TheKOS`, `Language`), English or Portuguese (Brazil); every text is in `shell/photos/Text.h`.
 
+**How fast it opens.** Measured on the development PC (2026-12-15, the `kos-perf` skill's `photo-open.ps1`), the median of 10 starts in
+milliseconds, from starting the program to its window being on screen, and to the process going idle (the whole picture decoded and
+drawn). Warm is a start right after another; cold is a start after Windows' file cache was emptied. Windows Photo Viewer opened the same
+files on the same PC.
+
+| File | Start | KOS Photos: window, idle | Windows Photo Viewer: window, idle |
+| --- | --- | --- | --- |
+| A phone's JPEG, 4000 x 3000, 3.7 MB | warm | 213, 538 | 466, 1607 |
+| | cold | 489, 823 | 804, 2027 |
+| A very large JPEG, 12000 x 8000, 30 MB | warm | 478, 1098 | 466, 1571 |
+| | cold | 898, 1549 | 791, 2017 |
+
+KOS Photos' window comes up with the picture already in it: it reads the file and decodes the first view before showing anything. That
+is why, for the very large file, its window appears a little after Windows Photo Viewer's (12 ms warm, 107 ms cold, the time to read
+30 MB from the disk), while the whole picture is ready about half a second sooner.
+
 ## Formats
 
 | Format | Opens | Saves a drawing as | Removes metadata |
@@ -97,7 +113,9 @@ over 100 million can't be drawn on. The tests feed them truncated, lying and loo
 administrator token, KOS Photos too, so a flaw in a codec reached by a hostile picture would run as an administrator. The option
 **Open without administrator rights** (the info panel's Options; off by default) changes that: the app starts itself again under a
 standard user's token (the administrator groups deny-only, no privileges, medium integrity) and that process opens the file; if that
-start fails, the app drops its privileges and still opens the file. It costs a second process start each time the app opens, and it is
+start fails, the app drops its privileges and still opens the file. It costs a second process start each time the app opens: measured
+as above, the window of the phone's JPEG came up in 226 ms instead of 213 (warm) and 521 instead of 489 (cold), the very large one in
+489 instead of 478 (warm), with the same processor time. It is
 not a sandbox: the app still reads and writes the user's own files. The setting is `HKCU\Software\TheKOS\Media`, `OpenWithoutAdmin` = 1,
 one value for KOS Photos and KOS Video (`shell/media/Token.h`).
 
