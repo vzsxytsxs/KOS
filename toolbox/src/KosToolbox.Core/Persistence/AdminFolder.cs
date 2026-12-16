@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using KosToolbox.Core.Text;
 
 namespace KosToolbox.Core.Persistence;
@@ -47,6 +49,53 @@ public static class AdminFolder
         acl.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
         // Created already with the protected descriptor; if another process creates the folder first, nothing changes and the re-read refuses.
         new DirectoryInfo(dir).Create(acl);
+    }
+
+    /// <summary>
+    /// Makes the Administrators group the default owner of every file and folder this process creates, as it is in a token UAC elevated. With UAC
+    /// off there is no elevation to reset it, so a KOS program keeps the default owner of whatever started it (Git Bash's runtime sets it to the user,
+    /// and its children inherit it): the files it then writes in the admin folders are owned by the user, and every reader here refuses them.
+    /// First thing in every KOS executable. False, changing nothing, when the token can't make the group an owner (a standard user's).
+    /// </summary>
+    public static bool UseAdministratorsAsDefaultOwner()
+    {
+        if (!OpenProcessToken(GetCurrentProcess(), TokenAdjustDefault, out var token)) return false;
+        try { return SetDefaultOwner(token, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)); }
+        finally { CloseHandle(token); }
+    }
+
+    /// <summary>TokenOwner: a TOKEN_OWNER (one pointer to the SID), here one block with the pointer first and the SID after it.</summary>
+    internal static bool SetDefaultOwner(IntPtr token, SecurityIdentifier owner)
+    {
+        var block = Marshal.AllocHGlobal(IntPtr.Size + owner.BinaryLength);
+        try
+        {
+            var sid = new byte[owner.BinaryLength];
+            owner.GetBinaryForm(sid, 0);
+            Marshal.WriteIntPtr(block, block + IntPtr.Size);
+            Marshal.Copy(sid, 0, block + IntPtr.Size, sid.Length);
+            return SetTokenInformation(token, TokenOwnerClass, block, IntPtr.Size);
+        }
+        finally { Marshal.FreeHGlobal(block); }
+    }
+
+    const uint TokenAdjustDefault = 0x80;
+    const int TokenOwnerClass = 4;
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+    /// <summary>
+    /// Writes <paramref name="text"/> to a new .tmp beside <paramref name="path"/> and moves it over the file: the file that results is the one this
+    /// process created, with its owner, so a rewrite also replaces a file an earlier process left owned by the user (an in-place write keeps the old owner).
+    /// </summary>
+    public static void ReplaceFile(string path, string text, Encoding? encoding = null)
+    {
+        var tmp = path + ".tmp";
+        File.Delete(tmp); // an old .tmp could be a hard link to another file
+        File.WriteAllText(tmp, text, encoding ?? new UTF8Encoding(false));
+        File.Move(tmp, path, overwrite: true);
     }
 
     /// <summary>Null if the root and the folder are not links and the folder (when it exists) is owned by SYSTEM, Administrators or TrustedInstaller. Never throws.</summary>

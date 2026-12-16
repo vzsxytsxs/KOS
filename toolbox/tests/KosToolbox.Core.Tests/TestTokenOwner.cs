@@ -21,12 +21,14 @@ internal static class TestTokenOwner
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
 
     /// <summary>Sets the default owner of the process token; returns false (and changes nothing) when the shell isn't elevated or Windows refuses.</summary>
-    public static bool Apply()
+    public static bool Apply() => Set(Environment.GetEnvironmentVariable("KOS_TEST_TOKEN_OWNER") == "user"
+        ? WindowsIdentity.GetCurrent().User!
+        : new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null));
+
+    /// <summary>Sets that default owner to <paramref name="owner"/> (a test that does must run alone and call <see cref="Apply"/> after).</summary>
+    public static bool Set(SecurityIdentifier owner)
     {
         if (!Elevation.IsAdmin) return false;
-        var owner = Environment.GetEnvironmentVariable("KOS_TEST_TOKEN_OWNER") == "user"
-            ? WindowsIdentity.GetCurrent().User!
-            : new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         var sid = new byte[owner.BinaryLength];
         owner.GetBinaryForm(sid, 0);
         // TOKEN_OWNER is a struct holding a pointer to the SID: one block with the pointer first, then the SID.

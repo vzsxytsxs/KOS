@@ -13,6 +13,7 @@ public static class Program
     [STAThread]
     public static int Main()
     {
+        KosToolbox.Core.Persistence.AdminFolder.UseAdministratorsAsDefaultOwner(); // before anything is written (UAC off: not the launcher's owner)
         // As in the toolbox: loaded now from inside the .exe, so closing doesn't crash if the .exe was replaced meanwhile.
         System.Reflection.Assembly.Load("System.Diagnostics.Tracing");
         Log.Initialize();
