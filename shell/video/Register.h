@@ -37,6 +37,8 @@ namespace KosVideo
     int RegisterArgument(const wchar_t* commandLine);
 }
 
+// The test exports live in KosVideoCore.dll only (shell\build.cmd defines KOS_VIDEO_EXPORTS on its line): KosVideo.exe exports nothing.
+#ifdef KOS_VIDEO_EXPORTS
 extern "C"
 {
     /// Test only: registers (remove 0) or unregisters (1) under HKEY_CURRENT_USER\<testKey>. Returns 1 when it worked.
@@ -46,3 +48,4 @@ extern "C"
     /// Test only: RegisterArgument.
     __declspec(dllexport) int KosVideoRegisterArgument(const wchar_t* commandLine);
 }
+#endif

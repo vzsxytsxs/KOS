@@ -25,6 +25,10 @@ namespace KosVideo
     constexpr uint32_t MaxTracks = 64;
     /// Samples (frames) in one track: 18 hours at 60 frames a second.
     constexpr uint32_t MaxSamples = 4'000'000;
+    /// Samples in all the tracks together (each one is kept in memory while the file is open): a long video and its sound.
+    constexpr uint64_t MaxAllSamples = 8'000'000;
+    /// Reference boxes in one track's 'tref' (a real file has one or two).
+    constexpr size_t MaxReferences = 32;
 
     /// The file as the core reads it. Read returns false when the range isn't wholly inside the file or the read fails.
     struct Source
@@ -228,8 +232,15 @@ namespace KosVideo
     /// The read-back after WriteClean: the file opens, has nothing left that can be removed, and its video, sound and subtitle
     /// tracks are the ones `before` had, where they were. False: the copy must not be kept.
     bool IsClean(const Movie& before, const wchar_t* path);
+
+    /// Whether a name given to the app is a file it opens: not an address ("http://", "file://"), not a device (a name that
+    /// starts with two backslashes, a dot and a backslash), and no colon but the drive's ("C:", also after the long-path prefix):
+    /// "a.mp4:name" is an alternate data stream of a.mp4, and a copy written beside it would be one too.
+    bool IsFilePath(const std::wstring& path);
 }
 
+// The test exports live in KosVideoCore.dll only (shell\build.cmd defines KOS_VIDEO_EXPORTS on its line): KosVideo.exe exports nothing.
+#ifdef KOS_VIDEO_EXPORTS
 // For the tests (KosVideoCore.dll). Strings are UTF-16; a function writing text returns its length, or -1 when out is too small.
 extern "C"
 {
@@ -246,4 +257,7 @@ extern "C"
     __declspec(dllexport) int64_t KosVideoStepBack(const wchar_t* path, int64_t now, int64_t least, int64_t* frame);
     /// CleanInPlace: 1 or 0.
     __declspec(dllexport) int KosVideoCleanInPlace(const wchar_t* path);
+    /// IsFilePath: 1 or 0.
+    __declspec(dllexport) int KosVideoIsFilePath(const wchar_t* path);
 }
+#endif

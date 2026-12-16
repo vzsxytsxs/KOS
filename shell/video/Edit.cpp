@@ -423,6 +423,7 @@ namespace KosVideo
     }
 }
 
+#ifdef KOS_VIDEO_EXPORTS
 using namespace KosVideo;
 
 extern "C" int KosVideoEdit(const wchar_t* from, const wchar_t* to, int kind, int64_t a, int64_t b, int flags, wchar_t* out, int outLength)
@@ -454,3 +455,14 @@ extern "C" int KosVideoCheckEdit(const wchar_t* path, uint32_t frames, int64_t d
     promised.Sound = sound;
     return CheckEdit(promised, path ? path : L"") ? 1 : 0;
 }
+
+extern "C" int KosVideoCheckFailedEdit(const wchar_t* path, uint32_t frames, int64_t duration, uint32_t sound)
+{
+    EditResult failed;
+    failed.Error = EditError::Engine;
+    failed.Frames = frames;
+    failed.Duration = duration;
+    failed.Sound = sound;
+    return CheckEdit(failed, path ? path : L"") ? 1 : 0;
+}
+#endif

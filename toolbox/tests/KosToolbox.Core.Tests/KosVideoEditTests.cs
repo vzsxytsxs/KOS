@@ -25,6 +25,7 @@ public sealed class KosVideoEditTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoTestClip(string path, int width, int height, int fps, int frames, int gop, int bFrames, int sound);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoEdit(string from, string to, int kind, long a, long b, int flags, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoCheckEdit(string path, uint frames, long duration, uint sound);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoCheckFailedEdit(string path, uint frames, long duration, uint sound);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoInspect(string path, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoPlanKeep(string path, long from, long to, int exact, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoPlanRemove(string path, long from, long to, int exact, char[] output, int length);
@@ -247,6 +248,8 @@ public sealed class KosVideoEditTests : IDisposable
         uint frames = (uint)Field(answer, "frames");
         long length = Field(answer, "duration"), frame = Hns(1.0 / Fps);
         Assert.Equal(1, KosVideoCheckEdit(_out, frames, length, 1));
+        // The same good file, with a writer that reported an error: never kept, whatever is on disk.
+        Assert.Equal(0, KosVideoCheckFailedEdit(_out, frames, length, 1));
         // A frame more or less, a sound track more or less, or another length: not the file that was promised.
         Assert.Equal(0, KosVideoCheckEdit(_out, frames + 1, length, 1));
         Assert.Equal(0, KosVideoCheckEdit(_out, frames - 1, length, 1));

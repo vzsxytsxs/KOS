@@ -166,6 +166,8 @@ namespace KosVideo
             std::vector<TrackBoxes> Extra;
             /// 'mdat' payloads: a removed track's data is only zeroed inside one.
             std::vector<Range> Data;
+            /// Samples read so far, all tracks together.
+            uint64_t Samples = 0;
             // One finding each, however many boxes carry them.
             uint64_t Created = 0;
             bool Dates = false, Leftover = false;
@@ -465,6 +467,8 @@ namespace KosVideo
             }
             else return r.Fail(Problem::BadTable);
             if (n > MaxSamples) return r.Fail(Problem::TooBig);
+            if (n > MaxAllSamples - r.Samples) return r.Fail(Problem::TooBig);
+            r.Samples += n;
             auto sizeOf = [&](uint32_t i) -> uint32_t {
                 if (uniform) return uniform;
                 switch (field)
@@ -642,10 +646,16 @@ namespace KosVideo
                     Box ref;
                     while (Next(r, b.Body, inner, ref, true))
                     {
+                        if (extra.References.size() == MaxReferences) return r.Fail(Problem::TooBig);
                         Reference reference;
                         reference.Type = ref.Type;
                         reference.Self = ref;
-                        for (size_t i = 0; ref.Body.Has(i, 4) && reference.Ids.size() < MaxTracks; i += 4) reference.Ids.push_back(ref.Body.U32(i));
+                        // More tracks than a file can have: a lie (cut short, a reference to a kept track could be dropped).
+                        for (size_t i = 0; ref.Body.Has(i, 4); i += 4)
+                        {
+                            if (reference.Ids.size() == MaxTracks) return r.Fail(Problem::TooBig);
+                            reference.Ids.push_back(ref.Body.U32(i));
+                        }
                         extra.References.push_back(std::move(reference));
                     }
                     break;
@@ -713,9 +723,12 @@ namespace KosVideo
             for (const auto& c : t.Chunks)
             {
                 if (c.Size == 0) continue;
-                bool inside = false;
-                for (const auto& d : data) if (c.Offset >= d.Offset && c.Offset - d.Offset <= d.Size && c.Size <= d.Size - (c.Offset - d.Offset)) { inside = true; break; }
-                if (!inside) return true;
+                // The media data boxes are the file's own top-level boxes, in file order and apart: the one that can hold the
+                // chunk is the last that starts at or before it (found by halving: a file can have a hundred thousand of them).
+                const auto after = std::upper_bound(data.begin(), data.end(), c.Offset, [](uint64_t at, const Range& d) { return at < d.Offset; });
+                if (after == data.begin()) return true;
+                const Range& d = *(after - 1);
+                if (c.Offset - d.Offset > d.Size || c.Size > d.Size - (c.Offset - d.Offset)) return true;
                 // Kept ranges that start before this chunk ends: does any of them reach past its start?
                 const auto count = static_cast<size_t>(std::lower_bound(kept.begin(), kept.end(), c.Offset + c.Size,
                     [](const Range& k, uint64_t end) { return k.Offset < end; }) - kept.begin());
@@ -1406,7 +1419,22 @@ namespace KosVideo
     }
 }
 
+namespace KosVideo
+{
+    bool IsFilePath(const std::wstring& path)
+    {
+        const std::wstring device = L"\\\\.\\", longPath = L"\\\\?\\";
+        if (path.empty() || path.find(L"://") != std::wstring::npos || path.rfind(device, 0) == 0) return false;
+        const size_t from = path.rfind(longPath, 0) == 0 ? longPath.size() : 0;
+        const size_t colon = path.find(L':', from);
+        if (colon == std::wstring::npos) return true;
+        const wchar_t drive = path[from];
+        return colon == from + 1 && ((drive >= L'A' && drive <= L'Z') || (drive >= L'a' && drive <= L'z')) && path.find(L':', colon + 1) == std::wstring::npos;
+    }
+}
+
 // ---- For the tests ----
+#ifdef KOS_VIDEO_EXPORTS
 
 namespace
 {
@@ -1500,3 +1528,6 @@ extern "C" int KosVideoPlanRemove(const wchar_t* path, int64_t from, int64_t to,
     const std::string text = "duration=" + std::to_string(r.Duration) + "\nbefore:" + Describe(r.Before) + "\nafter:" + Describe(r.After);
     return Out((r.Error != Problem::None ? std::string("error=") + Name(r.Error) : std::string("ok")) + "\n" + text, out, outLength);
 }
+
+extern "C" int KosVideoIsFilePath(const wchar_t* path) { return path && IsFilePath(path) ? 1 : 0; }
+#endif

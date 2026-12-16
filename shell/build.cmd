@@ -65,7 +65,7 @@ rem KOS Video (video\): the video player. KosVideoCore.dll: its reading of an MP
 rem metadata cleaner removes and the cut itself (Edit.cpp, through Windows' Media Foundation, loaded only when a cut is made), for the
 rem xUnit tests, with its registration for "Open with" (Register.cpp); EditTestClip.cpp writes the video those tests cut. No network library is linked.
 if not exist "%OUT%\videocore" mkdir "%OUT%\videocore"
-cl /nologo %CXXFLAGS% /LD "%~dp0video\VideoCore.cpp" "%~dp0video\Edit.cpp" "%~dp0video\EditTestClip.cpp" "%~dp0video\Register.cpp" /Fe"%OUT%\KosVideoCore.dll" /Fo"%OUT%\videocore\\" %CFGLINK% /DELAYLOAD:d3d11.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll d3d11.lib mfplat.lib mfuuid.lib mfreadwrite.lib ole32.lib shell32.lib advapi32.lib delayimp.lib || exit /b 1
+cl /nologo %CXXFLAGS% /DKOS_VIDEO_EXPORTS /LD "%~dp0video\VideoCore.cpp" "%~dp0video\Edit.cpp" "%~dp0video\EditTestClip.cpp" "%~dp0video\Register.cpp" /Fe"%OUT%\KosVideoCore.dll" /Fo"%OUT%\videocore\\" %CFGLINK% /DELAYLOAD:d3d11.dll /DELAYLOAD:mfplat.dll /DELAYLOAD:mfreadwrite.dll d3d11.lib mfplat.lib mfuuid.lib mfreadwrite.lib ole32.lib shell32.lib advapi32.lib delayimp.lib || exit /b 1
 rem KosVideo.exe: the window (KosVideo.cpp) and the playing (Player.cpp, Windows' Media Engine) over the same sources and media\'s, with
 rem KOS's icon. It asks for no elevation (its manifest). Media Foundation is loaded late, so a Windows without it gets a window that says so.
 if not exist "%OUT%\video" mkdir "%OUT%\video"

@@ -28,6 +28,7 @@ public sealed class KosVideoCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoClean(string from, string to, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoIsClean(string before, string path);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoCleanInPlace(string path);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosVideoIsFilePath(string path);
 
     readonly string _file = Path.Combine(Path.GetTempPath(), "KosVideoCoreTests-" + Guid.NewGuid().ToString("N") + ".mp4");
     readonly char[] _buffer = new char[1 << 21];
@@ -670,6 +671,82 @@ public sealed class KosVideoCoreTests : IDisposable
         for (var i = 0; i < 5000; i++) deep = Box("udta", Box("meta", 0u, Box("ilst", Box("©nam", deep))));
         AssertErrorOrSane(Inspect(Movie([Video()], inMovie: deep)), int.MaxValue);
     }
+
+    /// <summary>Every track under its own limit, all of them together over the file's: each sample is held in memory while the file
+    /// is open, so a small file of many tracks could take gigabytes (security review, round 1).</summary>
+    [Fact]
+    public void TooManySamplesInAllTheTracksTogetherIsAnError()
+    {
+        static Spec Sound(uint id, int samples) => new() { Id = id, Handler = "soun", Codec = "mp4a", Timescale = 48000, Duration = 1, Samples = samples, Bytes = 1 };
+        Assert.StartsWith("ok", Inspect(Movie([Sound(1, 4_000_000), Sound(2, 4_000_000)])));
+        Assert.Equal("error=too-big", Inspect(Movie([Sound(1, 4_000_000), Sound(2, 4_000_000), Sound(3, 1)])));
+    }
+
+    /// <summary>A track's references: more reference boxes than a file needs, or more tracks in one than a file can have, is a lie
+    /// (cut short, a reference to a kept track could be taken for one to a removed track; and the work grows with each).</summary>
+    [Fact]
+    public void ATrackThatRefersToMoreThanAFileCanHoldIsAnError()
+    {
+        static byte[] References(int boxes, int ids) =>
+            Box("tref", Enumerable.Range(0, boxes).Select(_ => (object)Box("cdsc", Enumerable.Range(100, ids).Select(i => (object)(uint)i).ToArray())).ToArray());
+        static Spec With(byte[] tref) { var v = Video(); v.Extra = tref; return v; }
+        Assert.StartsWith("ok", Inspect(Movie([With(References(32, 64)), Audio()])));
+        Assert.Equal("error=too-big", Inspect(Movie([With(References(1, 65)), Audio()])));
+        Assert.Equal("error=too-big", Inspect(Movie([With(References(33, 1)), Audio()])));
+    }
+
+    /// <summary>
+    /// A file with several media data boxes: a data track's chunk is its own only when it is wholly inside one of them. The box is
+    /// found by halving (the boxes are the file's own, in order), so a file with a hundred thousand of them costs no more.
+    /// </summary>
+    [Fact]
+    public void ADataTrackIsLookedForInTheMediaDataBoxThatCanHoldIt()
+    {
+        var gps = new Spec { Id = 5, Handler = "meta", Codec = "mebx", Timescale = 1000, Duration = 1000, Samples = 3, Bytes = 32, Offset = 0 };
+        var more = B(Box("mdat", Fill(100, 0x33)), Box("mdat", Fill(100, 0x44)), Box("mdat", Fill(96, 0x55)));
+        var last = Movie([Video(), gps], top: more).Length - 96; // the last box's bytes
+        // Exactly the whole of the last box: the track's own, removed and zeroed.
+        gps.Offset = last;
+        var file = Movie([Video(), gps], top: more);
+        var dump = Inspect(file);
+        Assert.Contains("finding=data-track|meta mebx||1", dump);
+        Assert.Equal(Zeros(96), Apply(file, dump)[last..]);
+        // The middle box's last 50 bytes and on into the next box's header: not inside one box, so left and said so.
+        gps.Offset = last - 8 - 50;
+        Assert.Contains("finding=data-track|meta mebx||0", Inspect(Movie([Video(), gps], top: more)));
+        // Before any media data (in the file type box): left too.
+        gps.Offset = 8;
+        Assert.Contains("finding=data-track|meta mebx||0", Inspect(Movie([Video(), gps], top: more)));
+        // And a file with no media data box at all (its one box renamed): there is none to look in.
+        var none = Movie([Video(), gps]);
+        Encoding.ASCII.GetBytes("wide").CopyTo(none, 24 + 4);
+        Assert.Contains("finding=data-track|meta mebx||0", Inspect(none));
+    }
+
+    /// <summary>
+    /// What the app opens is a file: not an address, not a device, and not a file's alternate data stream ("a.mp4:name"), whose copy
+    /// would be written as a stream of a new empty file (security review, round 1). The drive's colon is the only one.
+    /// </summary>
+    [Theory]
+    [InlineData(@"C:\videos\a.mp4", 1)]
+    [InlineData(@"C:a.mp4", 1)]
+    [InlineData(@"a.mp4", 1)]
+    [InlineData(@"\\server\share\a.mp4", 1)]
+    [InlineData(@"\\?\C:\videos\a.mp4", 1)]
+    [InlineData(@"\\?\UNC\server\share\a.mp4", 1)]
+    [InlineData(@"C:\videos\a.mp4:hidden", 0)]
+    [InlineData(@"C:\videos\a.mp4::$DATA", 0)]
+    [InlineData(@"\\?\C:\videos\a.mp4:hidden", 0)]
+    [InlineData(@"a.mp4:hidden", 0)]
+    [InlineData(@"\\server\share\a.mp4:hidden", 0)]
+    [InlineData(@"http://example.com/a.mp4", 0)]
+    [InlineData(@"file://C:/videos/a.mp4", 0)]
+    [InlineData(@"C://videos/a.mp4", 0)]
+    [InlineData(@"\\.\C:\videos\a.mp4", 0)]
+    [InlineData(@"\\.\PhysicalDrive0", 0)]
+    [InlineData(@"1:\a.mp4", 0)]
+    [InlineData("", 0)]
+    public void OnlyAFileIsOpened_NotAnAddressADeviceOrAHiddenStream(string path, int file) => Assert.Equal(file, KosVideoIsFilePath(path));
 
     [Fact]
     public void TooManyBoxesIsAnError()

@@ -99,6 +99,7 @@ namespace KosVideo
     }
 }
 
+#ifdef KOS_VIDEO_EXPORTS
 extern "C" int KosVideoRegister(const wchar_t* testKey, const wchar_t* exe, const wchar_t* programs, int remove)
 {
     if (!testKey || !*testKey || !exe || !programs) return 0;
@@ -117,3 +118,4 @@ extern "C" int KosVideoRegister(const wchar_t* testKey, const wchar_t* exe, cons
 extern "C" int KosVideoListed(const wchar_t* name) { return name && KosVideo::ListedExtension(name) ? 1 : 0; }
 
 extern "C" int KosVideoRegisterArgument(const wchar_t* commandLine) { return KosVideo::RegisterArgument(commandLine); }
+#endif

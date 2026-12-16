@@ -100,7 +100,8 @@ namespace KosVideo::Text
     inline const Pair CantOpen{ L"This video can't be opened (error 0x%08lX)", L"Este v\u00EDdeo n\u00E3o pode ser aberto (erro 0x%08lX)" };
     inline const Pair NotFound{ L"The file isn't there anymore", L"O arquivo n\u00E3o est\u00E1 mais l\u00E1" };
     inline const Pair NoAccess{ L"Windows doesn't let this file be read", L"O Windows n\u00E3o permite ler este arquivo" };
-    inline const Pair NotAFile{ L"KOS Video opens files on this PC, not web addresses", L"O KOS Video abre arquivos deste PC, n\u00E3o endere\u00E7os da web" };
+    inline const Pair NotAFile{ L"KOS Video opens files on this PC, not web addresses, devices or a file's hidden streams", L"O KOS Video abre arquivos deste PC, n\u00E3o endere\u00E7os da web, dispositivos ou fluxos ocultos de um arquivo" };
+    inline const Pair NotAVideoName{ L"The file's name doesn't end like a video's, so its metadata isn't removed", L"O nome do arquivo n\u00E3o termina como o de um v\u00EDdeo; os metadados n\u00E3o s\u00E3o removidos" };
     inline const Pair NoMediaFeatures{ L"This Windows has no media features (the Media Feature Pack is missing), so no video can be played", L"Este Windows n\u00E3o tem os recursos de m\u00EDdia (falta o Media Feature Pack), ent\u00E3o nenhum v\u00EDdeo pode ser reproduzido" };
     inline const Pair UnknownFormat{ L"KOS Video doesn't play this format. It plays what Windows plays: MP4, MOV, MKV, WebM, AVI, WMV, TS, MPG; not FLV", L"O KOS Video n\u00E3o reproduz este formato. Ele reproduz o que o Windows reproduz: MP4, MOV, MKV, WebM, AVI, WMV, TS, MPG; n\u00E3o FLV" };
     inline const Pair NoVideoDecoder{ L"This Windows has no decoder for this video (%s)", L"Este Windows n\u00E3o tem decodificador para este v\u00EDdeo (%s)" };

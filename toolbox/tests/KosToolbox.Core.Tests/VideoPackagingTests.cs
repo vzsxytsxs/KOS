@@ -80,7 +80,55 @@ public class VideoPackagingTests
         Assert.Contains("MFSTARTUP_LITE", player); // Media Foundation without its sockets library
         var app = Read("shell", "video", "KosVideo.cpp");
         var open = app[app.IndexOf("void OpenVideo(", StringComparison.Ordinal)..];
-        Assert.InRange(open.IndexOf(@"path.find(L""://"")", StringComparison.Ordinal), 0, open.IndexOf("g_player.Open(", StringComparison.Ordinal));
+        Assert.InRange(open.IndexOf("if (!IsFilePath(path))", StringComparison.Ordinal), 0, open.IndexOf("g_player.Open(", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The metadata's removal keeps the original's name ending, and its result has no download mark (Zone.Identifier): it is done
+    /// only under a video's name, so a video's bytes under a program's name (".hta") never come out unmarked. A cut is always
+    /// written as .mp4 and replaces only an .mp4 or .m4v.
+    /// </summary>
+    [Fact]
+    public void TheMetadataIsRemovedOnlyUnderAVideosName()
+    {
+        var app = Read("shell", "video", "KosVideo.cpp");
+        var clean = app[app.IndexOf("std::wstring CleanReason()", StringComparison.Ordinal)..];
+        Assert.InRange(clean.IndexOf("if (!ListedExtension(g_path)) return T::NotAVideoName();", StringComparison.Ordinal), 0, clean.IndexOf("return g_movie->Patches.empty()", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The test exports (writing a test video, registering under a test key, the core's text dumps) are in KosVideoCore.dll only:
+    /// the app's exe exports none of KOS Video's functions (security review, round 1). Read from the built files, as CI builds them
+    /// before the tests (shell\build.cmd).
+    /// </summary>
+    [Fact]
+    public void TheAppExportsNoneOfTheTestFunctions()
+    {
+        var bin = Path.Combine(Repo(), "shell", "bin");
+        Assert.Empty(Exports(Path.Combine(bin, "KosVideo.exe")).Where(n => n.StartsWith("KosVideo", StringComparison.Ordinal)));
+        // the reader of the table works: the DLL's are there
+        Assert.Contains("KosVideoInspect", Exports(Path.Combine(bin, "KosVideoCore.dll")));
+        Assert.Contains("KosVideoTestClip", Exports(Path.Combine(bin, "KosVideoCore.dll")));
+    }
+
+    /// <summary>The names in a PE file's export table.</summary>
+    static List<string> Exports(string file)
+    {
+        using var pe = new System.Reflection.PortableExecutable.PEReader(File.OpenRead(file), System.Reflection.PortableExecutable.PEStreamOptions.PrefetchEntireImage);
+        var names = new List<string>();
+        var directory = pe.PEHeaders.PEHeader!.ExportTableDirectory;
+        if (directory.Size == 0) return names;
+        var table = pe.GetSectionData(directory.RelativeVirtualAddress).GetReader();
+        table.Offset = 24; // IMAGE_EXPORT_DIRECTORY: NumberOfNames, then (at 32) AddressOfNames
+        var count = table.ReadInt32();
+        table.Offset = 32;
+        var list = pe.GetSectionData(table.ReadInt32()).GetReader();
+        for (var i = 0; i < count; i++)
+        {
+            var name = pe.GetSectionData(list.ReadInt32()).GetReader();
+            names.Add(name.ReadUTF8(name.IndexOf(0)));
+        }
+        return names;
     }
 
     [Fact]

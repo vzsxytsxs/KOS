@@ -59,6 +59,8 @@ namespace KosVideo
     const char* Name(EditError e);
 }
 
+// The test exports live in KosVideoCore.dll only (shell\build.cmd defines KOS_VIDEO_EXPORTS on its line): KosVideo.exe exports nothing.
+#ifdef KOS_VIDEO_EXPORTS
 // For the tests (KosVideoCore.dll).
 extern "C"
 {
@@ -67,4 +69,7 @@ extern "C"
     __declspec(dllexport) int KosVideoEdit(const wchar_t* from, const wchar_t* to, int kind, int64_t a, int64_t b, int flags, wchar_t* out, int outLength);
     /// CheckEdit(a result without error that promises these, path): 1 or 0.
     __declspec(dllexport) int KosVideoCheckEdit(const wchar_t* path, uint32_t frames, int64_t duration, uint32_t sound);
+    /// The same with a result that reports an error (the writer failed): 1 or 0, whatever the file on disk is.
+    __declspec(dllexport) int KosVideoCheckFailedEdit(const wchar_t* path, uint32_t frames, int64_t duration, uint32_t sound);
 }
+#endif

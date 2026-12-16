@@ -298,6 +298,9 @@ namespace
     std::wstring CleanReason()
     {
         if (!g_movie) return T::StillReading();
+        // The copy keeps the original's name ending and has no download mark (Zone.Identifier): a video's bytes under a
+        // program's name (".hta") would come out as a program Windows no longer warns about. (A cut is always written as .mp4.)
+        if (!ListedExtension(g_path)) return T::NotAVideoName();
         if (g_movie->Error != Problem::None) return g_movie->Error == Problem::NotMp4 ? std::wstring(T::MetadataUnknown()) : Why(g_movie->Error);
         if (g_movie->CleanError != Problem::None) return Why(g_movie->CleanError);
         return g_movie->Patches.empty() ? std::wstring(T::NothingToRemove()) : L"";
@@ -461,7 +464,7 @@ namespace
         const HWND window = g_window;
         const unsigned generation = g_generation;
         // Files only: an address is never handed to anything that could fetch it.
-        if (path.find(L"://") != std::wstring::npos) { g_notAFile = true; g_failure = E_INVALIDARG; }
+        if (!IsFilePath(path)) { g_notAFile = true; g_failure = E_INVALIDARG; }
         else if (MakeDevice(g_failure))
         {
             WIN32_FILE_ATTRIBUTE_DATA data{};

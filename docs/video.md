@@ -64,6 +64,8 @@ Ctrl+E opens the cut's bar. Mark where the part starts (I) and ends (O), then ch
   that exists (`name (cut 2).mp4`, ...).
 - **Replace the original** writes a temporary file in the same folder, checks it, and only then renames it over the original.
   Whatever fails, the original is whole. It is off when the original isn't an `.mp4` or `.m4v` (the result is always an MP4).
+  The file in the original's place is a new one: it takes the folder's permissions (ones set on the original file alone are not
+  carried over), and a hard link to the original keeps the old content.
 - After writing, the app opens the result again and checks it: the number of frames, the length and the sound tracks the plan
   promised, starting on a key frame. A file that fails the check is deleted and the notice says so.
 - A cut doesn't keep a subtitle track; the notice says so when the original had one.
@@ -82,7 +84,9 @@ replace as above.
 - **Nothing is encoded again and nothing moves**: the copy has the original's size, and the video and sound bytes are the same,
   where they were. Each piece of metadata becomes unused space filled with zeros; a GPS or chapter track is taken out of the movie
   and its bytes zeroed.
-- The copy is a new file, so it has no alternate data streams (a download's `Zone.Identifier` goes too).
+- The copy is a new file, so it has no alternate data streams (a download's `Zone.Identifier` goes too). Because the download mark
+  goes, a file whose name doesn't end like a video's (a video's bytes under a program's name) is not cleaned at all: the buttons are
+  off and say why.
 - **The copy is read again before it is kept.** Anything left that could be removed is an error: the copy is deleted and the notice
   says so. The app never says "removed" for something it didn't remove.
 - **What stays, and is said so in the list**: text an encoder wrote inside the compressed video itself (for example the encoder's
@@ -94,20 +98,24 @@ replace as above.
 
 A video is untrusted input. The app's own MP4 reader checks every size and offset against the bytes that are really there before
 reading, never trusts a table for its own length, and has limits: 12 boxes deep, 100 000 boxes, a 256 MB movie box, 64 tracks,
-4 million frames in a track. Past a limit the file still plays; it just can't be edited. The tests feed it truncated, lying and
+4 million frames in a track and 8 million in all of them, 32 references in a track. Past a limit the file still plays; it just
+can't be edited. The tests feed it truncated, lying and
 looping files, and run under AddressSanitizer. Decoding itself is Windows' (Media Foundation), given an open file and never an
-address.
+address. What the app is given must be a file: not an address (`://`), not a device (`\\.\...`), and not a file's alternate data
+stream (`a.mp4:name`); anything else is refused before it is read. Not checked: whether Windows' own reader would follow a
+reference to another place written inside a file (an MP4's external data reference, a playlist opened as a video).
 
 **Administrator rights.** KOS Video asks for none. But with UAC off (KOS's Advanced profile) every program the user starts has a full
 administrator token, KOS Video too, so a flaw in a decoder reached by a hostile video would run as an administrator. The option
 **Open without administrator rights** (the info panel; off by default) changes that: the app starts itself again under a standard
 user's token and that process opens the file. It adds security when opening files from the internet, in exchange for a slower open,
-and it is not a sandbox. Measured: about 10 ms more to the first frame (see "Measured" below). The setting is `HKCU\Software\TheKOS\Media`, `OpenWithoutAdmin` = 1, one value for KOS Photos and KOS Video
+and it is not a sandbox (with UAC off it limits what a flaw can do at that moment, but the app still reads and writes the user's
+own files and settings). Measured: about 10 ms more to the first frame (see "Measured" below). The setting is `HKCU\Software\TheKOS\Media`, `OpenWithoutAdmin` = 1, one value for KOS Photos and KOS Video
 (`shell/media/Token.h`).
 
 ## What it writes on the PC
 
-`KosVideo.exe --register` (run by KOS Setup, by the KOS image's first boot and by the `/publish` skill, as an administrator) writes
+`KosVideo.exe --register` (run by KOS Setup and by the KOS image's first boot, as an administrator, from `Program Files\KOS\video`) writes
 only things with its own name, under `HKLM\SOFTWARE`:
 
 - `Classes\KOS.Video.File` (how to open a video with it) and `Classes\Applications\KosVideo.exe`;
@@ -123,7 +131,7 @@ option that starts with `--` is an error: it is never taken for a file to open. 
 
 ## Measured
 
-On one PC (6 processors, GeForce GTX 1650 SUPER, Windows 26200, UAC off), 2026-12-15, the release build started from its build
+On one PC (6 processors, GeForce GTX 1650 SUPER, Windows 11 build 26200, UAC off), 2026-12-15, the release build started from its build
 folder, ten runs each, median. The screen was in a 1024 x 768 mode at 60 Hz for these runs.
 
 | What | Result |
