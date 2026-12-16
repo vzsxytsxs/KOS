@@ -57,6 +57,12 @@ jobs:
         shell: cmd
         run: shell\build.cmd
 
+      # KOS Mic's tests load toolbox\apo\bin\KosMicCore.dll; the same build fetches RNNoise's pinned release (SHA-256 checked) and
+      # compiles KosEqApo.dll, so a change to the effect is compiled on every push.
+      - name: Build the Equalizer APO (C++)
+        shell: cmd
+        run: toolbox\apo\build.cmd
+
       # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
       # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).
       - name: Test toolbox
