@@ -22,10 +22,12 @@ public sealed class DefaultOwnerTests(ITestOutputHelper output) : IDisposable
     static readonly SecurityIdentifier Admins = new(WellKnownSidType.BuiltinAdministratorsSid, null);
     static SecurityIdentifier User => WindowsIdentity.GetCurrent().User!;
     readonly string _dir = TestLinks.NewTemp("kos-owner-");
+    RawAcl? _dacl;
 
     public void Dispose()
     {
         TestTokenOwner.Apply();
+        if (_dacl is { } dacl) AdminFolder.WithProcessToken(t => AdminFolder.SetDefaultDacl(t, dacl));
         try { Directory.Delete(_dir, true); } catch (IOException) { /* temp: left to the OS */ }
     }
 
@@ -46,7 +48,12 @@ public sealed class DefaultOwnerTests(ITestOutputHelper output) : IDisposable
     public void A_program_started_by_a_launcher_that_made_the_user_the_default_owner_creates_files_the_Administrators_group_owns()
     {
         if (TestLinks.NotElevated(output)) return;
-        Assert.True(TestTokenOwner.Set(User)); // Git Bash's runtime does this; with UAC off a KOS program started from it inherited it
+        Assert.True(AdminFolder.WithProcessToken(t => (_dacl = AdminFolder.DefaultDacl(t)) is not null));
+        // Git Bash's runtime does both; with UAC off a KOS program started from it inherited them (measured 2026-12-16: owner and a full-access ACE for the user)
+        Assert.True(TestTokenOwner.Set(User));
+        var gitBash = new RawAcl(GenericAcl.AclRevision, 2);
+        gitBash.InsertAce(0, new CommonAce(AceFlags.None, AceQualifier.AccessAllowed, 0x10000000, User, false, null));
+        Assert.True(AdminFolder.WithProcessToken(t => AdminFolder.SetDefaultDacl(t, gitBash)));
         Assert.Equal(User, OwnerOf(NewFile("before.txt"))); // the premise: what config.json got on 2026-12-16
 
         Assert.True(AdminFolder.UseAdministratorsAsDefaultOwner());
@@ -54,6 +61,12 @@ public sealed class DefaultOwnerTests(ITestOutputHelper output) : IDisposable
         var after = NewFile("after.txt");
         Assert.Equal(Admins, OwnerOf(after));
         Assert.Null(AdminFolder.OwnerProblem(after));
+        RawAcl? now = null;
+        Assert.True(AdminFolder.WithProcessToken(t => (now = AdminFolder.DefaultDacl(t)) is not null));
+        var aces = now!.Cast<CommonAce>().ToList();
+        Assert.DoesNotContain(aces, a => a.SecurityIdentifier == User);
+        Assert.Contains(aces, a => a.SecurityIdentifier == Admins && a.AccessMask == 0x10000000);
+        Assert.Contains(aces, a => a.SecurityIdentifier.IsWellKnown(WellKnownSidType.LocalSystemSid) && a.AccessMask == 0x10000000);
     }
 
     [Fact]
