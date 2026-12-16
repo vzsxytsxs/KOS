@@ -44,13 +44,14 @@ cl /nologo %CXXFLAGS% "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\Kos
 cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
 rem KOS Photos and KOS Video (photos\, video\) share media\: saving (a copy beside the original, or a checked replace of it), the notice
 rem inside the window, the theme's colors and the option to open without administrator rights (Token.cpp). KosMediaCore.dll: the saving
-rem and that option, for the xUnit tests.
+rem and that option, for the xUnit tests (their functions are exported by the DLL alone: KOS_MEDIA_EXPORTS).
 if not exist "%OUT%\mediacore" mkdir "%OUT%\mediacore"
-cl /nologo %CXXFLAGS% /LD "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% advapi32.lib || exit /b 1
+cl /nologo %CXXFLAGS% /DKOS_MEDIA_EXPORTS /LD "%~dp0media\Save.cpp" "%~dp0media\Token.cpp" /Fe"%OUT%\KosMediaCore.dll" /Fo"%OUT%\mediacore\\" %CFGLINK% advapi32.lib || exit /b 1
 rem KOS Photos (photos\): the photo viewer, with a drawing mode and the removal of a photo's metadata. KosPhotosCore.dll: what it does
-rem without a window (the metadata walkers, the drawing, the codecs, the view), for the xUnit tests. No network library is linked.
+rem without a window (the metadata walkers, the drawing, the codecs, the view), for the xUnit tests (exported by the DLL alone:
+rem KOS_PHOTOS_EXPORTS). No network library is linked.
 if not exist "%OUT%\photoscore" mkdir "%OUT%\photoscore"
-cl /nologo %CXXFLAGS% /LD "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" /Fe"%OUT%\KosPhotosCore.dll" /Fo"%OUT%\photoscore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib windowscodecs.lib shell32.lib advapi32.lib || exit /b 1
+cl /nologo %CXXFLAGS% /DKOS_PHOTOS_EXPORTS /LD "%~dp0photos\Meta.cpp" "%~dp0photos\Draw.cpp" "%~dp0photos\Codec.cpp" "%~dp0photos\Register.cpp" /Fe"%OUT%\KosPhotosCore.dll" /Fo"%OUT%\photoscore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib windowscodecs.lib shell32.lib advapi32.lib || exit /b 1
 rem KosPhotos.exe: the window (KosPhotos.cpp) over the same sources and media\'s, with KOS's icon. It asks for no elevation (its manifest).
 if not exist "%OUT%\photos" mkdir "%OUT%\photos"
 rc /nologo /fo "%OUT%\photos\KosPhotos.res" "%~dp0photos\KosPhotos.rc" || exit /b 1

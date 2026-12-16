@@ -701,8 +701,9 @@ namespace
         const HWND window = g_window;
         std::thread([job, original, suffix, replace, window, saved = std::move(saved)]() mutable
         {
-            const auto write = [&](const std::wstring& path)
+            const auto write = [&](const std::wstring& path, const std::wstring& real)
             {
+                job.From = real; // the original where the save found it (shell\media\Save.h): no junction is followed after that
                 saved->Edit = WriteEdit(job, path.c_str(), [](double done) { g_percent = static_cast<int>(done * 100); return !g_cancel; });
                 return saved->Edit.Error == EditError::None;
             };
@@ -734,7 +735,7 @@ namespace
         std::thread([original, replace, window, saved = std::move(saved)]() mutable
         {
             Movie before;
-            const auto write = [&](const std::wstring& path) { return WriteClean(original.c_str(), path.c_str(), before); };
+            const auto write = [&](const std::wstring& path, const std::wstring& real) { return WriteClean(real.c_str(), path.c_str(), before); };
             const auto verify = [&](const std::wstring& path) { return IsClean(before, path.c_str()) && !KosMedia::HasExtraStreams(path); };
             try { saved->Result = replace ? KosMedia::Replace(original, write, verify) : KosMedia::SaveCopy(original, T::SuffixClean(), L"", write, verify); }
             catch (...) { saved->Result.Error = KosMedia::SaveError::Write; }

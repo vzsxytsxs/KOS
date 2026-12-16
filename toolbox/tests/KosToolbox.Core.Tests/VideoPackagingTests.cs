@@ -97,18 +97,22 @@ public class VideoPackagingTests
     }
 
     /// <summary>
-    /// The test exports (writing a test video, registering under a test key, the core's text dumps) are in KosVideoCore.dll only:
-    /// the app's exe exports none of KOS Video's functions (security review, round 1). Read from the built files, as CI builds them
-    /// before the tests (shell\build.cmd).
+    /// The test exports (writing a test video, registering under a test key, a save whose writer the test drives, the core's text
+    /// dumps) are in the DLLs only: KOS Video's exe and KOS Photos' (they share shell\media) export nothing at all (security review,
+    /// round 1). Read from the built files, as CI builds them before the tests (shell\build.cmd).
     /// </summary>
     [Fact]
-    public void TheAppExportsNoneOfTheTestFunctions()
+    public void TheAppsExportNothing()
     {
         var bin = Path.Combine(Repo(), "shell", "bin");
-        Assert.Empty(Exports(Path.Combine(bin, "KosVideo.exe")).Where(n => n.StartsWith("KosVideo", StringComparison.Ordinal)));
-        // the reader of the table works: the DLL's are there
+        Assert.Empty(Exports(Path.Combine(bin, "KosVideo.exe")));
+        Assert.Empty(Exports(Path.Combine(bin, "KosPhotos.exe")));
+        // the reader of the table works: the DLLs' are there
         Assert.Contains("KosVideoInspect", Exports(Path.Combine(bin, "KosVideoCore.dll")));
         Assert.Contains("KosVideoTestClip", Exports(Path.Combine(bin, "KosVideoCore.dll")));
+        Assert.Contains("KosMediaSave", Exports(Path.Combine(bin, "KosMediaCore.dll")));
+        Assert.Contains("KosMediaLeaveAdmin", Exports(Path.Combine(bin, "KosMediaCore.dll")));
+        Assert.Contains("KosPhotosVerb", Exports(Path.Combine(bin, "KosPhotosCore.dll")));
     }
 
     /// <summary>The names in a PE file's export table.</summary>

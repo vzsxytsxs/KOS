@@ -59,7 +59,7 @@ public class PhotosPackagingTests
     {
         var app = Read("shell", "photos", "KosPhotos.cpp");
         var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
-        var register = main.IndexOf("if (const int verb = KosPhotosVerb(GetCommandLineW()))", StringComparison.Ordinal);
+        var register = main.IndexOf("if (const int verb = KosPhotos::Verb(GetCommandLineW()))", StringComparison.Ordinal);
         var leave = main.IndexOf("if (KosMedia::LeaveAdmin()) return 0;", StringComparison.Ordinal);
         var open = main.IndexOf("OpenFile(", StringComparison.Ordinal);
         Assert.True(register > 0 && register < leave && leave < open, $"register {register}, leave {leave}, open {open}");

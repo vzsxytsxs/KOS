@@ -70,6 +70,17 @@ namespace KosPhotos
     }
 }
 
+int KosPhotos::Verb(const wchar_t* commandLine)
+{
+    int count = 0, verb = 0;
+    wchar_t** arguments = commandLine ? CommandLineToArgvW(commandLine, &count) : nullptr;
+    if (!arguments) return 0;
+    if (count == 2) verb = wcscmp(arguments[1], L"--register") == 0 ? 1 : wcscmp(arguments[1], L"--unregister") == 0 ? 2 : 0;
+    LocalFree(arguments);
+    return verb;
+}
+
+#ifdef KOS_PHOTOS_EXPORTS // the tests' functions: KosPhotosCore.dll only, never KosPhotos.exe (shell\build.cmd)
 extern "C" int KosPhotosRegister(const wchar_t* testKey, const wchar_t* exe, const wchar_t* programs, int remove)
 {
     if (!testKey || !*testKey || !exe || !programs) return 0;
@@ -85,12 +96,5 @@ extern "C" int KosPhotosRegister(const wchar_t* testKey, const wchar_t* exe, con
     return ok ? 1 : 0;
 }
 
-extern "C" int KosPhotosVerb(const wchar_t* commandLine)
-{
-    int count = 0, verb = 0;
-    wchar_t** arguments = commandLine ? CommandLineToArgvW(commandLine, &count) : nullptr;
-    if (!arguments) return 0;
-    if (count == 2) verb = wcscmp(arguments[1], L"--register") == 0 ? 1 : wcscmp(arguments[1], L"--unregister") == 0 ? 2 : 0;
-    LocalFree(arguments);
-    return verb;
-}
+extern "C" int KosPhotosVerb(const wchar_t* commandLine) { return KosPhotos::Verb(commandLine); }
+#endif

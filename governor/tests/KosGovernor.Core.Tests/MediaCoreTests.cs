@@ -35,7 +35,8 @@ public sealed class MediaCoreTests : IDisposable
 
     const string D = "KosMediaCore.dll";
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosMediaCopyName(string original, string suffix, string extension, int attempt, char[] output, int length);
-    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosMediaSave(string original, string suffix, string extension, int replace, byte[] data, int size, int failAt, char[] output, int length);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall, CharSet = CharSet.Unicode)] delegate void Hook(int stage, string path);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosMediaSave(string original, string suffix, string extension, int replace, byte[] data, int size, int failAt, Hook? hook, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosMediaExtraStreams(string path);
 
     const int Ok = 0, WriteFailed = 1, VerifyFailed = 2, MoveFailed = 3;
@@ -49,10 +50,11 @@ public sealed class MediaCoreTests : IDisposable
         return new string(buffer, 0, n);
     }
 
-    (int Error, string Path) Save(string original, bool replace, int failAt = 0, string extension = "")
+    (int Error, string Path) Save(string original, bool replace, int failAt = 0, string extension = "", Hook? hook = null)
     {
         var buffer = new char[1024];
-        var error = KosMediaSave(original, "edited", extension, replace ? 1 : 0, New, New.Length, failAt, buffer, buffer.Length);
+        var error = KosMediaSave(original, "edited", extension, replace ? 1 : 0, New, New.Length, failAt, hook, buffer, buffer.Length);
+        GC.KeepAlive(hook);
         return (error, new string(buffer, 0, Array.IndexOf(buffer, '\0')));
     }
 
@@ -183,6 +185,140 @@ public sealed class MediaCoreTests : IDisposable
         }
         finally { File.SetAttributes(original, FileAttributes.Normal); }
     }
+
+    /// <summary>
+    /// With UAC off the apps save as an administrator, perhaps in a folder another account can change (security review of phase 23b,
+    /// round 1). That account sees the temporary file appear and points the junction the save went through somewhere else, where
+    /// files have the same names. Nothing the save does from then on reaches that place: the writer had the real paths, the rename
+    /// is relative to the folder's handle, the delete is by the file's handle. The copy, the replace and a failed check each.
+    /// </summary>
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 2)]
+    public void AJunctionPointedElsewhereDuringTheSaveIsNotFollowed(bool replace, int failAt)
+    {
+        var real = Directory.CreateDirectory(Path.Combine(_dir, "real")).FullName;
+        var other = Directory.CreateDirectory(Path.Combine(_dir, "other")).FullName;
+        var link = Path.Combine(_dir, "link");
+        Junction(link, real);
+        var original = Path.Combine(link, "photo.jpg");
+        File.WriteAllBytes(original, Old);
+        File.WriteAllBytes(Path.Combine(other, "photo.jpg"), Victim);
+        string temp = "", writerOriginal = "";
+
+        var (error, path) = Save(original, replace, failAt, hook: (stage, p) =>
+        {
+            if (stage == 1)
+            {
+                temp = Path.GetFileName(p);
+                Directory.Delete(link); // the junction itself, not what it points to
+                Junction(link, other);
+                File.WriteAllBytes(Path.Combine(other, temp), Victim);
+            }
+            if (stage == 2) writerOriginal = p;
+        });
+
+        Assert.Equal(failAt == 2 ? VerifyFailed : Ok, error);
+        Assert.EndsWith(@"\real\photo.jpg", writerOriginal); // the writer had the original where it was, not the path through the link
+        Assert.Equal(new[] { "photo.jpg", temp }.Order(), Names(other)); // the other place is as it was
+        Assert.All(Directory.GetFiles(other), f => Assert.Equal(Victim, File.ReadAllBytes(f)));
+        var copy = Path.Combine(real, "photo (edited).jpg");
+        if (failAt == 2) Assert.Equal(["photo.jpg"], Names(real));
+        else if (replace) { Assert.Equal(original, path); Assert.Equal(["photo.jpg"], Names(real)); }
+        else { Assert.Equal(Path.Combine(link, "photo (edited).jpg"), path); Assert.Equal(["photo (edited).jpg", "photo.jpg"], Names(real)); Assert.Equal(New, File.ReadAllBytes(copy)); }
+        Assert.Equal(replace && failAt == 0 ? New : Old, File.ReadAllBytes(Path.Combine(real, "photo.jpg"))); // no temporary file, no guard left
+    }
+
+    /// <summary>
+    /// The other way to send a save elsewhere: empty the folder it works in and make that folder itself a junction (it is held open,
+    /// but an empty folder can still take one). The save's own file (".guard") stays in the folder until the save ends, and a folder
+    /// with a file in it can't be made a junction.
+    /// </summary>
+    [Fact]
+    public void TheFolderCantBeMadeAJunctionWhileASaveRuns()
+    {
+        var real = Directory.CreateDirectory(Path.Combine(_dir, "real")).FullName;
+        var other = Directory.CreateDirectory(Path.Combine(_dir, "other")).FullName;
+        var original = Path.Combine(real, "photo.jpg");
+        File.WriteAllBytes(original, Old);
+        var made = -1;
+
+        var (error, _) = Save(original, replace: true, hook: (stage, p) =>
+        {
+            if (stage != 1) return;
+            File.Delete(p); // the temporary file
+            File.Delete(original);
+            made = MakeJunction(real, other);
+        });
+
+        Assert.Equal(145, made); // ERROR_DIR_NOT_EMPTY: the guard is in it
+        Assert.Equal(MoveFailed, error); // the temporary file is gone: there is nothing to rename
+        Assert.False(new DirectoryInfo(real).Attributes.HasFlag(FileAttributes.ReparsePoint));
+        Assert.Empty(Names(real)); // and the guard went with the save
+        Assert.Empty(Names(other));
+    }
+
+    /// <summary>
+    /// The guard must be where the folder really is. A folder emptied and made a junction between its opening and the guard's (the
+    /// save's first moments) puts the guard at the other end: the save is refused there and writes nothing anywhere.
+    /// </summary>
+    [Fact]
+    public void AFolderMadeAJunctionBeforeTheGuardIsRefused()
+    {
+        var real = Directory.CreateDirectory(Path.Combine(_dir, "real")).FullName;
+        var other = Directory.CreateDirectory(Path.Combine(_dir, "other")).FullName;
+        var original = Path.Combine(real, "photo.jpg");
+        File.WriteAllBytes(original, Old);
+        var made = -1;
+
+        var (error, path) = Save(original, replace: false, hook: (stage, p) =>
+        {
+            if (stage != 0) return;
+            File.Delete(p); // the original, where the save found it
+            made = MakeJunction(real, other);
+        });
+
+        Assert.Equal(0, made);
+        Assert.Equal(WriteFailed, error);
+        Assert.Equal("", path);
+        Assert.Empty(Names(other)); // the guard was made there, and went when the save ended
+    }
+
+    static readonly byte[] Victim = [6, 6, 6];
+
+    static string[] Names(string dir) => Directory.GetFiles(dir).Select(f => Path.GetFileName(f)!).Order().ToArray();
+
+    static void Junction(string link, string target)
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{target}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        p.WaitForExit();
+        Assert.True(new DirectoryInfo(link).Attributes.HasFlag(FileAttributes.ReparsePoint), "mklink /J failed");
+    }
+
+    /// <summary>Makes the folder at dir, which exists, a junction to target through a handle that may only write its attributes: what
+    /// another account that owns the folder can do. 0, or Windows' error (145: the folder isn't empty).</summary>
+    static int MakeJunction(string dir, string target)
+    {
+        using var h = CreateFileW(dir, 0x100 /* FILE_WRITE_ATTRIBUTES */, 7, IntPtr.Zero, 3 /* OPEN_EXISTING */, 0x02000000 | 0x00200000 /* folder, the link itself */, IntPtr.Zero);
+        if (h.IsInvalid) return Marshal.GetLastWin32Error();
+        var nt = System.Text.Encoding.Unicode.GetBytes(@"\??\" + target);
+        var print = System.Text.Encoding.Unicode.GetBytes(target);
+        var buffer = new byte[16 + nt.Length + 2 + print.Length + 2];
+        BitConverter.GetBytes(0xA0000003u).CopyTo(buffer, 0);              // IO_REPARSE_TAG_MOUNT_POINT
+        BitConverter.GetBytes((ushort)(buffer.Length - 8)).CopyTo(buffer, 4);
+        BitConverter.GetBytes((ushort)nt.Length).CopyTo(buffer, 10);       // the name Windows follows: at 0
+        BitConverter.GetBytes((ushort)(nt.Length + 2)).CopyTo(buffer, 12); // the name shown: after it
+        BitConverter.GetBytes((ushort)print.Length).CopyTo(buffer, 14);
+        nt.CopyTo(buffer, 16);
+        print.CopyTo(buffer, 16 + nt.Length + 2);
+        return DeviceIoControl(h, 0x000900A4 /* FSCTL_SET_REPARSE_POINT */, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero) ? 0 : Marshal.GetLastWin32Error();
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, byte[] input, int inputLength, IntPtr output, int outputLength, out int returned, IntPtr overlapped);
 
     [Fact]
     public void ASmallOutputBufferIsRefused()

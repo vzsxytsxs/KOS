@@ -479,6 +479,7 @@ namespace KosPhotos
     }
 }
 
+#ifdef KOS_PHOTOS_EXPORTS // the tests' functions: KosPhotosCore.dll only, never KosPhotos.exe (shell\build.cmd)
 namespace
 {
     struct Com
@@ -574,3 +575,4 @@ extern "C" void KosPhotosView(int what, float* view, const float* args, int pict
 }
 
 extern "C" int KosPhotosListed(const wchar_t* name) { return name && KosPhotos::ListedExtension(name) ? 1 : 0; }
+#endif
