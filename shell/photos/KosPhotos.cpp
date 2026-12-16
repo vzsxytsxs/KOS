@@ -797,6 +797,9 @@ namespace
         bool same = false;
         const SaveFormat format = SaveFormatFor(g_shown.Meta.Format, same);
         if (replace && !same) return;
+        // as in StripMetadata below: a file that keeps a name ending that isn't a picture's is not written (a BMP's pixels are stored
+        // as they are, so a program hidden in them would survive the save and lose its download mark)
+        if (same && !ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }
         const int w = g_canvas.Width(), h = g_canvas.Height();
         std::vector<uint8_t> data;
         if (!Encode(g_canvas.Pixels(), w, h, g_shown.Pic.Alpha, format, g_shown.Bytes->data(), g_shown.Bytes->size(), data)) { Notice(T::SaveFailedEncode(), true); return; }

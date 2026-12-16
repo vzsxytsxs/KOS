@@ -366,6 +366,7 @@ namespace KosPhotos
         com_ptr<IWICMetadataQueryReader> global;
         s.Decoder->GetMetadataQueryReader(global.put());
         const UINT width = Query(global.get(), L"/logscrdesc/Width"), height = Query(global.get(), L"/logscrdesc/Height");
+        global = nullptr; // it holds the decoder: gone before a Close() below frees the bytes
         if (!SizeOk(width, height)) { Close(); return false; }
         try { s.Canvas.assign(static_cast<size_t>(width) * height, 0); }
         catch (const std::bad_alloc&) { Close(); return false; }

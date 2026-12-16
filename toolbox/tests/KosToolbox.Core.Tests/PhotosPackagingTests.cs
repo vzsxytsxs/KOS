@@ -89,6 +89,9 @@ public class PhotosPackagingTests
         var strip = app[app.IndexOf("void StripMetadata(bool replace)", StringComparison.Ordinal)..];
         var refuse = strip.IndexOf("if (!ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }", StringComparison.Ordinal);
         Assert.InRange(refuse, 0, strip.IndexOf("KosMedia::WriteNew(", StringComparison.Ordinal));
+        // saving a drawing in the original's format keeps the name ending too (a BMP's pixels are stored as they are)
+        var save = app[app.IndexOf("void SaveDrawing(bool replace)", StringComparison.Ordinal)..];
+        Assert.InRange(save.IndexOf("if (same && !ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }", StringComparison.Ordinal), 0, save.IndexOf("Encode(", StringComparison.Ordinal));
     }
 
     [Fact]
