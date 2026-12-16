@@ -59,7 +59,7 @@ public class PhotosPackagingTests
     {
         var app = Read("shell", "photos", "KosPhotos.cpp");
         var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
-        var register = main.IndexOf("--unregister", StringComparison.Ordinal);
+        var register = main.IndexOf("if (const int verb = KosPhotosVerb(GetCommandLineW()))", StringComparison.Ordinal);
         var leave = main.IndexOf("if (KosMedia::LeaveAdmin()) return 0;", StringComparison.Ordinal);
         var open = main.IndexOf("OpenFile(", StringComparison.Ordinal);
         Assert.True(register > 0 && register < leave && leave < open, $"register {register}, leave {leave}, open {open}");
@@ -77,6 +77,18 @@ public class PhotosPackagingTests
         Assert.Contains("CreateDCRenderTarget(", app);
         Assert.Contains("BindDC(dc, &all)", app);
         Assert.DoesNotContain("CreateHwndRenderTarget(", app);
+    }
+
+    /// <summary>"Remove all metadata" writes a file with the original's name ending and no download mark (Zone.Identifier). A
+    /// picture's bytes under a program's name must not come out as a program Windows no longer warns about: such a file is refused
+    /// before anything is written (ListedExtension itself is run by the core's tests).</summary>
+    [Fact]
+    public void RemovingMetadataRefusesAFileWhoseNameIsNotAPictures_BeforeItWritesAnything()
+    {
+        var app = Read("shell", "photos", "KosPhotos.cpp");
+        var strip = app[app.IndexOf("void StripMetadata(bool replace)", StringComparison.Ordinal)..];
+        var refuse = strip.IndexOf("if (!ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }", StringComparison.Ordinal);
+        Assert.InRange(refuse, 0, strip.IndexOf("KosMedia::WriteNew(", StringComparison.Ordinal));
     }
 
     [Fact]

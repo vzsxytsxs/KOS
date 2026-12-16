@@ -62,12 +62,12 @@ is why, for the very large file, its window appears a little after Windows Photo
 | BMP (`.bmp .dib`) | yes | BMP | holds none |
 | TIFF (`.tif .tiff`) | yes | TIFF | no: its metadata and the picture's own tags are one directory |
 | HEIF (`.heic .heif`), AVIF | when Windows has the codec | a PNG copy: Windows has no encoder the app can count on | no: the file's item boxes would have to be rewritten |
-| ICO | yes: the icon's first picture (Windows' decoder refuses an icon whose pictures are PNGs without transparency, and the app says the file is damaged) | a PNG copy | holds none |
+| ICO | when Windows' decoder takes the icon (it refuses one whose pictures are PNGs without transparency, and the app says the file is damaged): its first picture | a PNG copy | holds none |
 | JPEG XR (`.jxr .wdp`) | yes | a PNG copy | no |
 
 **On a KOS install** (checked on a clean one, Windows 11 26H2, 2026-12-15) Windows' WebP, HEIF, HEVC and AV1 packages are there: JPEG,
-PNG, GIF, WebP, BMP, TIFF and AVIF files opened. A HEIC file was not tried (none at hand); it needs the HEIF and HEVC packages, which
-are installed. Where a package was removed, the file doesn't open and the app says Windows has no decoder for it.
+PNG, GIF, WebP, BMP, TIFF and AVIF files opened. Not tried there: a HEIC file (none at hand; it needs the HEIF and HEVC packages,
+which are installed) and JPEG XR (it opened on the development PC; its decoder is part of Windows). Where a package was removed, the file doesn't open and the app says Windows has no decoder for it.
 
 When the drawing is saved as a PNG copy, "Replace the original" is off (it would change the file's format) and its tip says so. RAW
 files are out of scope.
@@ -82,7 +82,8 @@ megapixel one. **The eraser paints white** over whatever is under it, the photo 
 - **Save a copy** (Ctrl+S, the main button) writes `name (edited).ext` beside the original; never over a file that exists
   (`name (edited 2).ext`, ...).
 - **Replace the original** writes a temporary file in the same folder, opens it again to check it, and only then renames it over the
-  original. Whatever fails, the original is whole.
+  original. Whatever fails, the original is whole. The file in the original's place is a new one: it takes the folder's permissions
+  (ones set on the original file alone are not carried over), and a hard link to the original keeps the old content.
 - Nothing asks "are you sure?": the result (the name written, or why it failed) is the notice in the window.
 - Leaving the mode, switching photos or closing with an unsaved drawing doesn't ask either; the notice says the drawing was discarded.
 - The saved file has the original's color profile and **no other metadata** (no EXIF, GPS, XMP, thumbnail, comment).
@@ -104,7 +105,8 @@ What stays, so the picture looks the same:
 
 Everything else goes, known or not: the walkers keep a list of what stays, not of what goes. The new file is a new file: it has no
 alternate data streams (a download's `Zone.Identifier` goes too). After writing, the app reads the file again and the notice says what
-it found: nothing left, or what was.
+it found: nothing left, or what was. Because the download mark goes, a file whose name doesn't end like a picture's (a picture's
+bytes under a program's name) is not written at all, and the notice says so.
 
 ## Files from anywhere
 
@@ -120,7 +122,10 @@ standard user's token (the administrator groups deny-only, no privileges, medium
 start fails, the app drops its privileges and still opens the file. It costs a second process start each time the app opens: measured
 as above, the window of the phone's JPEG came up in 226 ms instead of 213 (warm) and 521 instead of 489 (cold), the very large one in
 489 instead of 478 (warm), with the same processor time. It is
-not a sandbox: the app still reads and writes the user's own files. The setting is `HKCU\Software\TheKOS\Media`, `OpenWithoutAdmin` = 1,
+not a sandbox, and with UAC off it is not a full boundary: it limits what a flaw can do at that moment, but the app still reads and
+writes the user's own files and settings, so code that got in could leave something there for the next sign-in, or the next program
+the user starts, to run with full rights. If the second start fails the app keeps its administrator groups (only the privileges go)
+and the switch still shows the saved setting. The setting is `HKCU\Software\TheKOS\Media`, `OpenWithoutAdmin` = 1,
 one value for KOS Photos and KOS Video (`shell/media/Token.h`).
 
 ## What it writes on the PC

@@ -100,6 +100,7 @@ namespace KosPhotos::Text
     inline const Pair StripKeeps{ L"The picture itself is not touched. The color profile and the orientation stay, so it looks the same.", L"A imagem em si n\u00E3o \u00E9 tocada. O perfil de cor e a orienta\u00E7\u00E3o ficam, ent\u00E3o ela continua igual." };
     inline const Pair StripNothing{ L"Nothing to remove", L"Nada para remover" };
     inline const Pair StripNoMetadata{ L"%s files hold no metadata", L"Arquivos %s n\u00E3o guardam metadados" };
+    inline const Pair StripNotAPictureName{ L"The file's name doesn't end like a picture's, so nothing was written", L"O nome do arquivo n\u00E3o termina como o de uma imagem; nada foi gravado" };
     inline const Pair StripUnsupported{ L"KOS Photos can't remove metadata from %s files: nothing is changed", L"O KOS Photos n\u00E3o remove metadados de arquivos %s: nada \u00E9 alterado" };
     inline const Pair StripOddFile{ L"This file has a structure KOS Photos doesn't take apart: nothing is changed", L"Este arquivo tem uma estrutura que o KOS Photos n\u00E3o desmonta: nada \u00E9 alterado" };
     inline const Pair StripDamaged{ L"The file's structure is damaged: nothing is changed", L"A estrutura do arquivo est\u00E1 danificada: nada \u00E9 alterado" };

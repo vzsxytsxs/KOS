@@ -147,4 +147,19 @@ public sealed class PhotosRegisterTests : IDisposable
         try { Assert.False(Register()); }
         finally { Directory.CreateDirectory(_programs); }
     }
+
+    /// <summary>The whole command line, as Windows gives it. A .cmd line ending in "&gt;nul 2&gt;&amp;1" (the image's first boot) and
+    /// Start-Process leave a space after the argument: compared as text, "--register " opened a window for a file of that name and
+    /// the first boot waited on it.</summary>
+    [Theory]
+    [InlineData("\"C:/Program Files/KOS/photos/KosPhotos.exe\" --register", 1)]
+    [InlineData("\"C:/Program Files/KOS/photos/KosPhotos.exe\" --register ", 1)]   // from a .cmd with redirections
+    [InlineData("\"C:/Program Files/KOS/photos/KosPhotos.exe\"  --unregister  ", 2)]
+    [InlineData("KosPhotos.exe \"--unregister\"", 2)]
+    [InlineData("KosPhotos.exe", 0)]
+    [InlineData("KosPhotos.exe \"D:/photos/--register.jpg\"", 0)]                 // a file, whatever its name
+    [InlineData("KosPhotos.exe --register D:/photos/a.jpg", 0)]                   // not the verb alone: nothing is registered
+    [InlineData("KosPhotos.exe --Register", 0)]
+    public void The_verb_is_read_as_an_argument_so_a_trailing_space_changes_nothing(string commandLine, int verb) =>
+        Assert.Equal(verb, PhotosCore.KosPhotosVerb(commandLine));
 }

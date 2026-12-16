@@ -163,7 +163,9 @@ namespace KosPhotos
         if (FAILED(wic->CreateComponentInfo(format, info.put()))) return false;
         const auto pixel = info.try_as<IWICPixelFormatInfo>();
         if (!pixel || FAILED(pixel->GetBitsPerPixel(&bits)) || bits == 0 || bits > 128) return false;
-        const UINT stride = (w * bits + 7) / 8;
+        const uint64_t wide = (static_cast<uint64_t>(w) * bits + 7) / 8; // in 64 bits: a wide picture times 128 bits doesn't fit in 32
+        if (wide == 0 || wide * h > 0x7FFFFFFFull) return false;         // CopyPixels takes the buffer's size as a UINT
+        const UINT stride = static_cast<UINT>(wide);
         std::vector<uint8_t> raw;
         try { raw.resize(static_cast<size_t>(stride) * h); }
         catch (const std::bad_alloc&) { return false; }
@@ -336,6 +338,7 @@ namespace KosPhotos
 
     struct Animation::State
     {
+        std::vector<uint8_t> Bytes; // the file, the animation's own copy: the decoder reads frames from it for as long as it plays
         com_ptr<IWICImagingFactory> Wic;
         com_ptr<IWICBitmapDecoder> Decoder;
         std::vector<uint32_t> Canvas, Before, Frame;
@@ -345,7 +348,7 @@ namespace KosPhotos
     };
 
     Animation::Animation() : _state(new State()) {}
-    Animation::~Animation() { delete _state; }
+    Animation::~Animation() { Close(); delete _state; }
     int Animation::Width() const { return _state->Width; }
     int Animation::Height() const { return _state->Height; }
     unsigned Animation::Frames() const { return _state->Frames; }
@@ -354,18 +357,26 @@ namespace KosPhotos
     bool Animation::Open(const uint8_t* data, size_t size)
     {
         State& s = *_state;
-        s = State();
+        Close();
         if (!data || size == 0 || size > MaxFileBytes || Sniff(data, size) != Format::Gif) return false;
+        try { s.Bytes.assign(data, data + size); }
+        catch (const std::bad_alloc&) { s = State(); return false; }
         s.Wic = Factory();
-        if (!s.Wic || FAILED(OpenDecoder(s.Wic.get(), data, size, s.Decoder)) || FAILED(s.Decoder->GetFrameCount(&s.Frames)) || s.Frames < 2) { s = State(); return false; }
+        if (!s.Wic || FAILED(OpenDecoder(s.Wic.get(), s.Bytes.data(), s.Bytes.size(), s.Decoder)) || FAILED(s.Decoder->GetFrameCount(&s.Frames)) || s.Frames < 2) { Close(); return false; }
         com_ptr<IWICMetadataQueryReader> global;
         s.Decoder->GetMetadataQueryReader(global.put());
         const UINT width = Query(global.get(), L"/logscrdesc/Width"), height = Query(global.get(), L"/logscrdesc/Height");
-        if (!SizeOk(width, height)) { s = State(); return false; }
+        if (!SizeOk(width, height)) { Close(); return false; }
         try { s.Canvas.assign(static_cast<size_t>(width) * height, 0); }
-        catch (const std::bad_alloc&) { s = State(); return false; }
+        catch (const std::bad_alloc&) { Close(); return false; }
         s.Width = static_cast<int>(width); s.Height = static_cast<int>(height);
         return true;
+    }
+
+    void Animation::Close()
+    {
+        _state->Decoder = nullptr; // before the bytes it reads from
+        *_state = State();
     }
 
     unsigned Animation::Next()
@@ -533,7 +544,13 @@ extern "C" int KosPhotosAnimation(const unsigned char* data, int size, int* info
 {
     const Com com;
     KosPhotos::Animation animation;
-    if (!animation.Open(data, size < 0 ? 0 : static_cast<size_t>(size))) return 0;
+    // Opened from a copy that is wiped before any frame is asked for: the app replaces the file's bytes while a GIF plays (metadata
+    // removed over the original), and an animation that read its frames from the caller's memory read freed memory there. Wiped, not
+    // freed, so that losing the animation's own copy fails the tests instead of crashing them.
+    std::vector<unsigned char> gone(data, data + (data && size > 0 ? size : 0));
+    const bool open = animation.Open(gone.data(), gone.size());
+    std::fill(gone.begin(), gone.end(), static_cast<unsigned char>(0));
+    if (!open) return 0;
     const size_t frame = static_cast<size_t>(animation.Width()) * animation.Height();
     if (info) { info[0] = animation.Width(); info[1] = animation.Height(); info[2] = static_cast<int>(animation.Frames()); }
     for (unsigned i = 0; i < animation.Frames(); i++)

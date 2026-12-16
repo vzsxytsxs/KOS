@@ -835,6 +835,9 @@ namespace
     void StripMetadata(bool replace)
     {
         if (!g_shown.Bytes) return;
+        // The result keeps the file's name ending and has no download mark (Zone.Identifier): a picture's bytes under a program's
+        // name (".hta") would come out as a program Windows no longer warns about.
+        if (!ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }
         std::vector<uint8_t> clean;
         if (Strip(g_shown.Bytes->data(), g_shown.Bytes->size(), clean) != StripResult::Ok) return; // the buttons are off then, with the reason beside them
         const auto write = [&](const std::wstring& path) { return KosMedia::WriteNew(path, clean.data(), clean.size()); };
@@ -1582,18 +1585,18 @@ namespace
     }
 }
 
-int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 {
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
     // KOS Setup, the KOS image's first boot and /publish, as an administrator: tell Windows what KOS Photos opens, or take that back
     // (Register.h). Without the rights nothing is asked for: it fails, and the exit code says so.
-    if (wcscmp(commandLine, L"--register") == 0 || wcscmp(commandLine, L"--unregister") == 0)
+    if (const int verb = KosPhotosVerb(GetCommandLineW())) // --register or --unregister, read as arguments (Register.h says why)
     {
         wchar_t exe[MAX_PATH * 2] = L"";
         PWSTR programs = nullptr;
         const DWORD length = GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
         bool ok = length > 0 && length < ARRAYSIZE(exe) && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_CommonPrograms, 0, nullptr, &programs));
-        if (ok) ok = commandLine[2] == L'r' ? Register(HKEY_LOCAL_MACHINE, exe, programs) : Unregister(HKEY_LOCAL_MACHINE, programs);
+        if (ok) ok = verb == 1 ? Register(HKEY_LOCAL_MACHINE, exe, programs) : Unregister(HKEY_LOCAL_MACHINE, programs);
         CoTaskMemFree(programs);
         return ok ? 0 : 1;
     }
