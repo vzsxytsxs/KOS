@@ -17,7 +17,11 @@
   <!-- A development build of the iPhone web page (-p:KosWebClient=true): only then can KOS Engine open its port and KOS Toolbox show its
        switch. No published build sets it until the iPhone tests in docs/phone-api.md (Web page) pass; PhoneWebGateTests pins that.
        Only from the command line: MSBuild also turns an environment variable into a property, and a shell where KosWebClient is set
-       would otherwise make a published build open it, so the variable (even beside -p) leaves the switch off. -->
+       would otherwise make a published build open it, so the variable (even beside -p) leaves the switch off; so does a DefineConstants
+       variable naming the define. -->
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants.Replace(`KOS_WEB_CLIENT`, ``))</DefineConstants>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(KosWebClient)' == 'true' and '$([System.Environment]::GetEnvironmentVariable(`KosWebClient`))' == ''">
     <DefineConstants>$(DefineConstants);KOS_WEB_CLIENT</DefineConstants>
   </PropertyGroup>

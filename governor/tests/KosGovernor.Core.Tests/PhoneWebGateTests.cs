@@ -40,26 +40,35 @@ public sealed class PhoneWebGateTests
     public void No_build_or_release_script_makes_a_web_page_build()
     {
         var root = Root();
-        // every script, workflow, response file and project of the repository (bin, obj and other checkouts aside): none sets the switch
-        string[] kinds = [".ps1", ".psm1", ".cmd", ".bat", ".yml", ".yaml", ".rsp", ".props", ".targets", ".csproj", ".sln", ".py", ".sh"];
-        var files = Files(root).Where(f => kinds.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList();
-        Assert.Contains(files, f => f.EndsWith(@".github\workflows\release.yml", StringComparison.Ordinal));
-        Assert.Contains(files, f => f.EndsWith(@"installer\build-release.ps1", StringComparison.Ordinal));
-        Assert.Contains(files, f => f.EndsWith(@"governor\src\KosGovernor.Engine\KosGovernor.Engine.csproj", StringComparison.Ordinal));
-        var props = Path.Combine(root, "Directory.Build.props");
-        Assert.Empty(files.Where(f => f != props && File.ReadAllText(f).Contains("KosWebClient", StringComparison.OrdinalIgnoreCase)).Select(f => Path.GetRelativePath(root, f)));
-        // the switch is a define of its own, set only by that property from the command line (an environment variable leaves it off)
-        var text = File.ReadAllText(props);
+        // every file Git tracks that a build reads or a script runs: none but these two names the switch or its define (tests aside)
+        string[] kinds = [".ps1", ".psm1", ".cmd", ".bat", ".yml", ".yaml", ".rsp", ".props", ".targets", ".csproj", ".sln", ".pubxml", ".json", ".py", ".sh", ".cs"];
+        var files = GitFiles(root).Where(f => kinds.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList();
+        Assert.Contains(".github/workflows/release.yml", files);
+        Assert.Contains("installer/build-release.ps1", files);
+        Assert.Contains("governor/src/KosGovernor.Engine/KosGovernor.Engine.csproj", files);
+        Assert.Contains(files, f => f.EndsWith(".pubxml", StringComparison.Ordinal));
+        const string props = "Directory.Build.props", web = "toolbox/src/KosToolbox.Core/Phone/PhoneWeb.cs";
+        Assert.Empty(files.Where(f => f is not (props or web) && !f.Contains("/tests/", StringComparison.Ordinal))
+            .Where(f => File.ReadAllText(Path.Combine(root, f)) is var t && (t.Contains("KosWebClient", StringComparison.OrdinalIgnoreCase) || t.Contains("KOS_WEB_CLIENT", StringComparison.OrdinalIgnoreCase))));
+        // the define is set only by that property from the command line: an environment variable (KosWebClient, or DefineConstants) leaves it off
+        var text = File.ReadAllText(Path.Combine(root, props));
         Assert.Contains("<PropertyGroup Condition=\"'$(KosWebClient)' == 'true' and '$([System.Environment]::GetEnvironmentVariable(`KosWebClient`))' == ''\">", text);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "KOS_WEB_CLIENT"));
+        Assert.Contains("<DefineConstants>$(DefineConstants.Replace(`KOS_WEB_CLIENT`, ``))</DefineConstants>", text);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(text, "KOS_WEB_CLIENT").Count);
+        // and PhoneWeb.cs only reads it
+        var code = File.ReadAllText(Path.Combine(root, web));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, "#if KOS_WEB_CLIENT"));
+        Assert.DoesNotMatch(@"#\s*define", code);
     }
 
-    static IEnumerable<string> Files(string dir)
+    static List<string> GitFiles(string root)
     {
-        foreach (var f in Directory.EnumerateFiles(dir)) yield return f;
-        foreach (var d in Directory.EnumerateDirectories(dir))
-            if (Path.GetFileName(d) is not ("bin" or "obj" or ".git" or "node_modules" or ".gradle" or "build" or "worktrees" or "TestResults"))
-                foreach (var f in Files(d)) yield return f;
+        using var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", "ls-files -z")
+        { WorkingDirectory = root, RedirectStandardOutput = true, UseShellExecute = false })!;
+        var list = git.StandardOutput.ReadToEnd().Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList();
+        git.WaitForExit();
+        Assert.Equal(0, git.ExitCode);
+        return list;
     }
 
     [Fact]
@@ -86,29 +95,37 @@ public sealed class PhoneWebGateTests
         Assert.StartsWith("HTTP/1.1 200", answer);
         Assert.Contains("Content-Type: application/x-apple-aspen-config", answer);
         Assert.EndsWith(Encoding.UTF8.GetString(profile), answer);
+        Until(() => s2.Stopped); // the answer ends before the server records it
         lock (downloads) Assert.Equal([IPAddress.Loopback], downloads);
-        Assert.True(s2.Stopped);
         Assert.Throws<SocketException>(() => new TcpClient().Connect(IPAddress.Loopback, port)); // closed after one download
     }
 
     [Fact]
-    public void Requests_for_another_host_close_the_profiles_port_to_that_address_but_a_page_s_requests_do_not()
+    public void Nothing_a_page_or_another_device_sends_shuts_the_iphone_out_of_the_profile()
     {
         var profile = Encoding.UTF8.GetBytes("profile");
-        using var server = Serve(profile, out var port, []);
+        var downloads = new List<IPAddress>();
+        using var server = Serve(profile, out var port, downloads);
         var host = $"192.168.1.20:{port}";
-        for (var i = 0; i < PhoneProfileServer.MaxRefused + 2; i++) // what any page can send: another name, a POST
+        for (var i = 0; i < 2 * PhoneProfileServer.MaxLogged; i++) // what any page can send: another name, a POST, a name that points here
         {
             Assert.StartsWith("HTTP/1.1 404", Request(port, $"GET /x.mobileconfig HTTP/1.1\r\nHost: {host}\r\n\r\n"));
             Assert.StartsWith("HTTP/1.1 405", Request(port, $"POST /abc.mobileconfig HTTP/1.1\r\nHost: {host}\r\n\r\n"));
-        }
-        for (var i = 0; i < PhoneProfileServer.MaxRefused; i++)
             Assert.StartsWith("HTTP/1.1 421", Request(port, $"GET /abc.mobileconfig HTTP/1.1\r\nHost: kos.example:{port}\r\n\r\n"));
-        string answer;
-        try { answer = Request(port, $"GET /abc.mobileconfig HTTP/1.1\r\nHost: {host}\r\n\r\n"); }
-        catch (IOException) { answer = ""; } // reset: closed with the request unread
-        Assert.Equal("", answer); // closed unread now
-        Assert.False(server.Stopped);
+        }
+        // a request whose bytes come slowly (one every 0.5 s) is closed when its time is up, not after 4096 of them
+        var started = DateTime.UtcNow;
+        using (var slow = new TcpClient())
+        {
+            slow.Connect(IPAddress.Loopback, port);
+            var s = slow.GetStream();
+            try { while (DateTime.UtcNow - started < TimeSpan.FromSeconds(20)) { s.WriteByte((byte)'G'); Thread.Sleep(500); } }
+            catch (IOException) { } // closed by the server: the point
+        }
+        Assert.InRange(DateTime.UtcNow - started, TimeSpan.Zero, PhoneProfileServer.RequestTimeout + TimeSpan.FromSeconds(3));
+        Assert.StartsWith("HTTP/1.1 200", Request(port, $"GET /abc.mobileconfig HTTP/1.1\r\nHost: {host}\r\n\r\n"));
+        Until(() => server.Stopped);
+        lock (downloads) Assert.Equal([IPAddress.Loopback], downloads);
     }
 
     [Fact]
@@ -131,6 +148,13 @@ public sealed class PhoneWebGateTests
         port = ((IPEndPoint)l.LocalEndpoint).Port;
         l.Stop();
         return new PhoneProfileServer(profile, "abc.mobileconfig", port, [$"192.168.1.20:{port}"], TimeSpan.FromMinutes(1), _ => true, a => { lock (downloads) downloads.Add(a); }, IPAddress.Loopback);
+    }
+
+    static void Until(Func<bool> done)
+    {
+        var until = DateTime.UtcNow.AddSeconds(5);
+        while (!done() && DateTime.UtcNow < until) Thread.Sleep(20);
+        Assert.True(done());
     }
 
     static string Request(int port, string request)

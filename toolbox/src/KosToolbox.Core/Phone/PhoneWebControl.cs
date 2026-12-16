@@ -26,6 +26,7 @@ public static class PhoneWebControl
         var subnets = PhoneControl.Subnets();
         if (PhoneControl.Problem(engine, PhoneApi.LocalSubnets().Count, subnets.Count) is { } problem) throw new InvalidOperationException(problem);
         var hosts = subnets.Select(s => s.Address).Distinct().Take(3).ToList();
+        PhoneFirewall.Remove(PhoneFirewall.Profile); // an offer running: its name is forgotten below, so its rule goes first
         PhoneWeb.Save(PhoneWeb.MakeCertificates(hosts, Environment.MachineName, now));
         var port = PhoneApi.Change(s => { s.WebEnabled = true; PhoneWeb.EndPairing(s); EndOffer(s); return s.WebPort; });
         PhoneFirewall.Add(port, subnets, engine!, PhoneFirewall.Web);
@@ -86,12 +87,12 @@ public static class PhoneWebControl
     /// </summary>
     public static void EndOffer()
     {
-        try { PhoneFirewall.Remove(PhoneFirewall.Profile); }
-        finally
+        try
         {
-            try { PhoneApi.Change(s => { EndOffer(s); return 0; }); }
-            finally { GovernorFanCurve.WakeEngine(); }
+            PhoneFirewall.Remove(PhoneFirewall.Profile); // when this fails the name stays, and the next opening of the page tries again
+            PhoneApi.Change(s => { EndOffer(s); return 0; });
         }
+        finally { GovernorFanCurve.WakeEngine(); }
     }
 
     static void EndOffer(PhoneApiState s) => (s.ProfilePath, s.ProfileUntilUtc) = (null, default);
