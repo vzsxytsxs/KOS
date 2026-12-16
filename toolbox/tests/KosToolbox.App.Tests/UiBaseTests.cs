@@ -79,6 +79,22 @@ public sealed class UiBaseTests : IDisposable
             Assert.Contains("/KosToolbox.Wpf;component/Themes/Base.xaml", File.ReadAllText(Path.Combine(Repo, theme)));
     }
 
+    [Fact]
+    public void TheWindowsSharedDictionaryIsMergedByEachAppRightAfterTheBase()
+    {
+        // AppShell.xaml's styles are based on Base.xaml's keys, and those resolve only at the application's level: merged inside
+        // another dictionary (next to Base.xaml in Theme.xaml) its InfoIcon can't find Icon and a page using it fails to open.
+        const string Shell = "/KosToolbox.Wpf;component/Themes/AppShell.xaml";
+        foreach (var (app, before) in new[] { ("toolbox/src/KosToolbox/App.xaml", "Themes/Theme.xaml"), ("toolbox/src/KosFirewall/App.xaml", "/KosToolbox.Wpf;component/Themes/Base.xaml"),
+                                              ("builder/src/KosBuilder/App.xaml", "/KosToolbox;component/Themes/Theme.xaml") })
+        {
+            var text = File.ReadAllText(Path.Combine(Repo, app));
+            Assert.True(text.IndexOf(before, StringComparison.Ordinal) is >= 0 and var b && text.IndexOf(Shell, StringComparison.Ordinal) > b, $"{app}: AppShell.xaml right after {before}");
+        }
+        Assert.Equal(["builder/src/KosBuilder/App.xaml", "toolbox/src/KosFirewall/App.xaml", "toolbox/src/KosToolbox/App.xaml"],
+            AppXaml().Where(x => x.Text.Contains(Shell, StringComparison.Ordinal)).Select(x => x.File.Replace('\\', '/')).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>The corner tokens: what a literal may not say, a token does.</summary>
     static readonly Dictionary<string, string> Radii = new()
     {

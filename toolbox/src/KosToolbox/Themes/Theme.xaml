@@ -7,7 +7,6 @@
         <!-- The colours, sizes, base controls and molds every KOS app shares. Here: only what is the toolbox's own (it names the
              toolbox's texts or view models). -->
         <ResourceDictionary Source="pack://application:,,,/KosToolbox.Wpf;component/Themes/Base.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/KosToolbox.Wpf;component/Themes/AppShell.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <!-- A page in the sidebar (NavList's row): its icon (a font glyph, or a drawn one) and its name; with the sidebar collapsed, the
