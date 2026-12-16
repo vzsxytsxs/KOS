@@ -62,8 +62,12 @@ is why, for the very large file, its window appears a little after Windows Photo
 | BMP (`.bmp .dib`) | yes | BMP | holds none |
 | TIFF (`.tif .tiff`) | yes | TIFF | no: its metadata and the picture's own tags are one directory |
 | HEIF (`.heic .heif`), AVIF | when Windows has the codec | a PNG copy: Windows has no encoder the app can count on | no: the file's item boxes would have to be rewritten |
-| ICO | yes | a PNG copy | holds none |
+| ICO | yes: the icon's first picture (Windows' decoder refuses an icon whose pictures are PNGs without transparency, and the app says the file is damaged) | a PNG copy | holds none |
 | JPEG XR (`.jxr .wdp`) | yes | a PNG copy | no |
+
+**On a KOS install** (checked on a clean one, Windows 11 26H2, 2026-12-15) Windows' WebP, HEIF, HEVC and AV1 packages are there: JPEG,
+PNG, GIF, WebP, BMP, TIFF and AVIF files opened. A HEIC file was not tried (none at hand); it needs the HEIF and HEVC packages, which
+are installed. Where a package was removed, the file doesn't open and the app says Windows has no decoder for it.
 
 When the drawing is saved as a PNG copy, "Replace the original" is off (it would change the file's format) and its tip says so. RAW
 files are out of scope.
