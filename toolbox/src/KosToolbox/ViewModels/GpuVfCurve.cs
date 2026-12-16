@@ -82,6 +82,52 @@ public sealed partial class GpuPageViewModel : IChartRange
     public string VfSummary => _vfActive ? Txt.VfCustomCurve : Txt.VfStockCurve;
     public string VfRange => _state?.Curve is { } c ? Txt.GpuCurveRange(c.MinimumDeltaKhz / 1000, c.MaximumDeltaKhz / 1000) : "";
 
+    // ---------- shift along the voltage axis (always from the curve before the first shift) ----------
+    Dictionary<int, int>? _voltShiftBase;
+    int _voltShiftUv;
+    string _voltShiftText = "0";
+    public ICommand VfVoltShiftCommand { get; private set; } = null!;
+    public ICommand VfVoltShiftTypedCommand { get; private set; } = null!;
+    /// <summary>The total shift in mV (negative = left, undervolt); Enter applies a typed total.</summary>
+    public string VfVoltShiftText { get => _voltShiftText; set { Set(ref _voltShiftText, value ?? ""); VfError = null; } }
+    int VfShiftLimitUv => _state?.Curve?.Points is { Count: > 1 } p ? (p[^1].VoltageUv - p[0].VoltageUv) / 1000 * 1000 : 0;
+    public string VfShiftHint => _state?.Curve?.Points is { Count: > 1 } p
+        ? Txt.VfShiftHint((p[1].VoltageUv - p[0].VoltageUv) / 1000.0, VfCurveEdit.ClockStepKhz(p) / 1000.0) : "";
+
+    void ShiftVolt(int totalUv)
+    {
+        if (_state?.Curve is not { } curve) return;
+        _voltShiftBase ??= Deltas();
+        totalUv = Math.Clamp(totalUv, -VfShiftLimitUv, VfShiftLimitUv);
+        var deltas = VfCurveEdit.Shift(curve.Points, _voltShiftBase, totalUv, VfCurveEdit.ClockStepKhz(curve.Points), curve.MinimumDeltaKhz, curve.MaximumDeltaKhz);
+        _voltShiftUv = totalUv;
+        StageMany(deltas, keepVoltShift: true);
+        ShowVoltShift();
+        VfError = null;
+    }
+
+    void ShiftTyped()
+    {
+        if (!decimal.TryParse(VfVoltShiftText.Trim().Replace(',', '.').Replace('−', '-'), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var mv) || mv * 1000 != decimal.Truncate(mv * 1000) || Math.Abs(mv * 1000) > VfShiftLimitUv)
+        { VfError = Txt.VfEnterShift(VfShiftLimitUv / 1000); return; }
+        ShiftVolt((int)(mv * 1000));
+    }
+
+    /// <summary>Any other edit, a reload or a reset starts the next shift from the curve as it is then.</summary>
+    void ClearVoltShift()
+    {
+        _voltShiftBase = null;
+        _voltShiftUv = 0;
+        ShowVoltShift();
+    }
+
+    void ShowVoltShift()
+    {
+        _voltShiftText = (_voltShiftUv / 1000m).ToString("+0.##;-0.##;0", CultureInfo.InvariantCulture);
+        Raise(nameof(VfVoltShiftText));
+    }
+
     /// <summary>
     /// Custom curve on. Turning it off marks all points back to the driver curve with the current core offset and
     /// releases the locks; turning it on goes back to what the card has now. In both cases the write happens through Apply.
@@ -343,6 +389,12 @@ public sealed partial class GpuPageViewModel : IChartRange
             SetPrimary(SelectedVfPoint is { IsSelected: true } s ? s : VfPoints.LastOrDefault());
         }, () => VfEnabled);
         VfClearSelectionCommand = new RelayCommand(() => SelectOnly(SelectedVfPoint), () => VfEnabled);
+        bool CanShift() => !_busy && _vfActive && VfEnabled;
+        VfVoltShiftCommand = new RelayCommand(p =>
+        {
+            if (int.TryParse(p as string, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var mv)) ShiftVolt(_voltShiftUv + mv * 1000);
+        }, _ => CanShift());
+        VfVoltShiftTypedCommand = new RelayCommand(ShiftTyped, CanShift);
     }
 
     void LoadVf()
@@ -350,6 +402,7 @@ public sealed partial class GpuPageViewModel : IChartRange
         _stagedVf.Clear();
         _stagedVfLock = _stagedClockLock = null;
         _editBase = null;
+        ClearVoltShift();
         VfPoints.Clear();
         foreach (var point in _state?.Curve?.Points ?? Array.Empty<GpuVfPoint>()) VfPoints.Add(new VfPointItem(point, this));
         _vfActive = VfPoints.Skip(1).Any(p => p.Point.DeltaKhz != FlatDeltaKhz) || _state?.LockVoltageUv is > 0 || _state?.ClockLockMhz is > 0;
@@ -362,6 +415,7 @@ public sealed partial class GpuPageViewModel : IChartRange
         Raise(nameof(VfEnabled));
         Raise(nameof(VfProblem));
         Raise(nameof(VfRange));
+        Raise(nameof(VfShiftHint));
     }
 
     /// <summary>Offset (kHz) of each point as it is now, including what has already been marked.</summary>
@@ -422,8 +476,9 @@ public sealed partial class GpuPageViewModel : IChartRange
     }
 
     /// <summary>Marks several points at once and redraws only once.</summary>
-    void StageMany(IReadOnlyDictionary<int, int> deltas)
+    void StageMany(IReadOnlyDictionary<int, int> deltas, bool keepVoltShift = false)
     {
+        if (!keepVoltShift) ClearVoltShift();
         foreach (var p in VfPoints.Skip(1))
         {
             if (!deltas.TryGetValue(p.Index, out var d)) continue;
@@ -492,6 +547,7 @@ public sealed partial class GpuPageViewModel : IChartRange
     {
         _stagedVf.Clear();
         _stagedVfLock = _stagedClockLock = null;
+        ClearVoltShift();
         foreach (var point in VfPoints) point.Stage(null);
         if (SelectedVfPoint is { } s) VfTargetText = ShownText(s);
         FitVfAxis();
@@ -504,6 +560,7 @@ public sealed partial class GpuPageViewModel : IChartRange
         if (_state?.Curve is not { } curve) return;
         _vfActive = false;
         Raise(nameof(VfActive));
+        ClearVoltShift();
         var flat = FlatDeltaKhz;
         if (flat >= curve.MinimumDeltaKhz && flat <= curve.MaximumDeltaKhz)
             StageMany(VfPoints.Skip(1).ToDictionary(p => p.Index, _ => flat));

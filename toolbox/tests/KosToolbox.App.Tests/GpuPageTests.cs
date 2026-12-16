@@ -107,4 +107,54 @@ public sealed class GpuPageTests : IDisposable
         Assert.False(bar.IsVisible);
         Assert.Null(page.PowerError);
     }
+
+    [Fact]
+    public void TheCurveShiftShowsItsTotal_PlusThenMinusLeavesNothingPending_AnyOtherEditOrResetStartsOver()
+    {
+        // A point every 6.25 mV, clocks in 15 MHz steps (as the driver reports them on a GTX 1650 SUPER).
+        var points = Enumerable.Range(0, 8).Select(i => new GpuVfPoint(i, 700_000 + i * 6_250, 1_365_000 + Math.Min(i, 5) * 30_000, 0)).ToList();
+        var page = new GpuPageViewModel([]);
+        page.ShowState(new GpuState { BusId = "test", Core = new GpuRange(0, -1000, 1000, true), Curve = new GpuVfCurve(points, -1_000_000, 1_000_000) });
+        page.SelectTab("overclock");
+        Assert.False(page.VfActive);
+        Assert.False(page.VfVoltShiftCommand.CanExecute("5"));     // only on a custom curve
+        page.VfActive = true;
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.Contains("6.25", page.VfShiftHint);                 // what the card has: point spacing and clock step
+        Assert.Contains("15", page.VfShiftHint);
+
+        page.VfVoltShiftCommand.Execute("-5");
+        Assert.Equal("-5", page.VfVoltShiftText);
+        Assert.True(page.PendingCount > 0);
+        Assert.Equal(1_425_000, page.VfPoints[1].FrequencyKhz);    // 80 % of the way to point 2's 1425, on the 15 MHz grid
+        page.VfVoltShiftCommand.Execute("-5");
+        Assert.Equal("-10", page.VfVoltShiftText);
+        page.VfVoltShiftCommand.Execute("5");
+        page.VfVoltShiftCommand.Execute("5");
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.Equal(0, page.PendingCount);                        // back to the curve as it was, nothing left to apply
+
+        page.VfVoltShiftText = "-25";                              // typed total, Enter
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal("-25", page.VfVoltShiftText);
+        Assert.Null(page.VfError);
+        Assert.All(page.VfPoints.Skip(1), p => Assert.Equal(0, p.FrequencyKhz % 15_000));
+        page.VfVoltShiftText = "abc";
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal(Txt.VfEnterShift(43), page.VfError);          // the curve spans 43.75 mV
+        page.VfVoltShiftText = "-50";
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.NotNull(page.VfError);
+
+        page.VfVoltShiftText = "-25";
+        page.VfVoltShiftTypedCommand.Execute(null);
+        page.VfNudgeCommand.Execute("1");                          // another edit: the shift starts over from that curve
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.True(page.PendingCount > 0);
+
+        page.VfVoltShiftCommand.Execute("-5");
+        page.ResetCommand.Execute(null);                           // Reset puts the stock curve back and the shift at 0
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.Equal(0, page.PendingCount);
+    }
 }

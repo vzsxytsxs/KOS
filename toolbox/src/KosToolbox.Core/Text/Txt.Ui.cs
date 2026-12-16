@@ -161,6 +161,11 @@ public static partial class Txt
     public static string VfHelp1 => L("Drag a square up or down, or type the clock in MHz (Enter). Ctrl+click adds or removes points, Shift+click or Shift+drag on the chart selects a range, Ctrl+A selects all; the selection moves together. ↑/↓ move 1 MHz (Shift: 15 MHz). Points to the right that would end up lower follow the moved point (flat curve).", "Arraste um quadrado para cima ou para baixo, ou digite o clock em MHz (Enter). Ctrl+clique adiciona ou remove pontos, Shift+clique ou Shift+arrastar no gráfico seleciona um intervalo, Ctrl+A seleciona tudo; a seleção se move junta. ↑/↓ movem 1 MHz (Shift: 15 MHz). Os pontos à direita que ficariam mais baixos acompanham o ponto movido (curva plana).");
     public static string VfHelp2 => L("L: lock the selected point's voltage, L again: lock its clock, L a third time: unlock. Amber = changed, not applied yet; the faint line is the driver's stock curve.", "L: trava a tensão do ponto selecionado, L de novo: trava o clock dele, L pela terceira vez: destrava. Âmbar = alterado, ainda não aplicado; a linha clara é a curva original do driver.");
     public static string VfResetSelected => L("Reset selected points", "Redefinir pontos selecionados");
+    public static string VfShift => L("Shift curve", "Deslocar curva");
+    public static string VfShiftName => L("Curve shift in mV", "Deslocamento da curva em mV");
+    public static string VfShiftTip => L("Moves the whole curve along the voltage axis: −5 mV gives each point the clock it had 5 mV higher (undervolt). Type a total and press Enter; ↑/↓ step 5 mV. Applied with Apply.", "Move a curva inteira no eixo da tensão: −5 mV dá a cada ponto o clock que ele tinha 5 mV acima (undervolt). Digite um total e pressione Enter; ↑/↓ mudam 5 mV. Aplicado com Aplicar.");
+    public static string VfShiftLeft => L("Shift the curve 5 mV left (undervolt)", "Deslocar a curva 5 mV para a esquerda (undervolt)");
+    public static string VfShiftRight => L("Shift the curve 5 mV right", "Deslocar a curva 5 mV para a direita");
     public static string DrsFilter => L("Filter", "Filtro");
     public static string DrsSearchSettings => L("Search settings", "Buscar ajustes");
     public static string DrsReloadTip => L("Reload values from the driver", "Recarregar os valores do driver");
@@ -537,6 +542,10 @@ public static partial class Txt
     public static string VfLockOff => L("Lock: off", "Trava: desligada");
     public static string VfPointsSelected(int count, int first, int last) => L($"{count} points • P{first}–P{last}", $"{count} pontos • P{first}–P{last}");
     public static string VfSelectPoint => L("Select a point", "Selecione um ponto");
+    public static string VfEnterShift(int maxMv) => L($"Enter a shift in mV from −{maxMv} to +{maxMv} (up to two decimal places).", $"Digite um deslocamento em mV de −{maxMv} a +{maxMv} (até duas casas decimais).");
+    public static string VfShiftHint(double spacingMv, double stepMhz) =>
+        L($"The card has a point every {spacingMv:0.##} mV and rounds clocks to {stepMhz:0.##} MHz steps, so a small shift may leave some points where they are; the chart shows what the card will get.",
+          $"A placa tem um ponto a cada {spacingMv:0.##} mV e arredonda o clock em passos de {stepMhz:0.##} MHz, então um deslocamento pequeno pode deixar alguns pontos onde estão; o gráfico mostra o que a placa vai receber.");
     public static string VramTestEnded(string exitCode) => L($"memtest_vulkan ended (exit code {exitCode})", $"o memtest_vulkan terminou (código de saída {exitCode})");
     public static string NvidiaDriverFilter => L("NVIDIA driver (*.exe)|*.exe", "Driver NVIDIA (*.exe)|*.exe");
     // ---------- Home: hardware details ----------

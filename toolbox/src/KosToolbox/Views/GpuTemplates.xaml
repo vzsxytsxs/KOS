@@ -427,6 +427,23 @@
                         </Grid>
                         <TextBlock Style="{StaticResource GpuHint}" Text="{Binding VfProblem}" Visibility="{Binding VfProblem, Converter={StaticResource NotEmptyToVis}}" />
                         <StackPanel Visibility="{Binding VfEnabled, Converter={StaticResource BoolToVis}}">
+                            <!-- Shift along the voltage axis: the total in mV, −/+ 5 mV. -->
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,10" ToolTip="{x:Static t:Txt.VfShiftTip}">
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.VfShift}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <Button Style="{StaticResource SmallButton}" Content="−" MinWidth="34" Command="{Binding VfVoltShiftCommand}" CommandParameter="-5"
+                                        ToolTip="{x:Static t:Txt.VfShiftLeft}" AutomationProperties.Name="{x:Static t:Txt.VfShiftLeft}" />
+                                <TextBox Text="{Binding VfVoltShiftText, UpdateSourceTrigger=PropertyChanged}" Width="70" Margin="6,0" TextAlignment="Right" VerticalContentAlignment="Center"
+                                         IsEnabled="{Binding VfActive}" AutomationProperties.Name="{x:Static t:Txt.VfShiftName}">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Enter" Command="{Binding VfVoltShiftTypedCommand}" />
+                                        <KeyBinding Key="Up" Command="{Binding VfVoltShiftCommand}" CommandParameter="5" />
+                                        <KeyBinding Key="Down" Command="{Binding VfVoltShiftCommand}" CommandParameter="-5" />
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <Button Style="{StaticResource SmallButton}" Content="+" MinWidth="34" Command="{Binding VfVoltShiftCommand}" CommandParameter="5"
+                                        ToolTip="{x:Static t:Txt.VfShiftRight}" AutomationProperties.Name="{x:Static t:Txt.VfShiftRight}" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="mV" VerticalAlignment="Center" Margin="6,0,0,0" />
+                            </StackPanel>
                             <Border Background="{StaticResource SheetBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}">
                                 <Grid Height="330" Margin="56,30,22,30">
                                     <TextBlock Text="{x:Static t:Txt.VfFrequencyMhz}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="-50,-24,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" />
@@ -522,6 +539,7 @@
                                     <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.VfHelp1}" />
                                     <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.VfHelp2}" />
                                     <TextBlock Style="{StaticResource GpuHint}" Text="{Binding VfRange}" />
+                                    <TextBlock Style="{StaticResource GpuHint}" Text="{Binding VfShiftHint}" />
                                     <TextBlock Style="{StaticResource GpuHint}" Text="{Binding VfLockStatus}" />
                                     <TextBlock Style="{StaticResource GpuHint}" Text="{Binding VfLiveText}" Visibility="{Binding VfLiveVisible, Converter={StaticResource BoolToVis}}" />
                                 </StackPanel>
