@@ -281,6 +281,10 @@ public sealed class PhotosCodecTests
         var animation = Animate(gif);
         Assert.NotNull(animation);
         Assert.Equal([Red, Red, Red, Blue], animation.Value.Frames[1]);
+        // a frame wider than what is left of its rows: the pixels past the right edge don't spill into the rows below
+        var wide = Animate(Gif(4, 4, Colors, new GifFrame(0, 0, 4, 4, Solid(16, 0)), new GifFrame(2, 0, 4, 2, Solid(8, 2), Delay: 3)));
+        Assert.NotNull(wide);
+        Assert.Equal([Red, Red, Blue, Blue, Red, Red, Blue, Blue, Red, Red, Red, Red, Red, Red, Red, Red], wide.Value.Frames[1]);
         Assert.Null(Animate(Gif(2, 2, Colors, new GifFrame(0, 0, 2, 2, Solid(4, 0)))));
         Assert.Null(Animate(Encode(Noise(4, 4), 4, 4, SavePng)));
         Assert.Null(Animate([]));
