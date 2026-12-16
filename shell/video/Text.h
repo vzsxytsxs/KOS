@@ -131,6 +131,9 @@ namespace KosVideo::Text
     inline const Pair CleanLeftSomething{ L"Something was still in the copy, so it was deleted. Nothing changed", L"Ainda havia algo na c\u00F3pia, ent\u00E3o ela foi apagada. Nada mudou" };
 
     // What each piece of metadata is (VideoCore's Mark, in its order).
+    inline const Pair WithoutAdminOff{ L"Open without administrator rights: off", L"Abrir sem direitos de administrador: desligado" };
+    inline const Pair WithoutAdminOn{ L"Open without administrator rights: on", L"Abrir sem direitos de administrador: ligado" };
+    inline const Pair WithoutAdminNote{ L"Adds security when opening files from the internet, in exchange for a slower open. It counts from the next time KOS Video opens.", L"Aumenta a seguran\u00E7a ao abrir arquivos da internet, em troca de uma abertura mais lenta. Vale a partir da pr\u00F3xima vez que o KOS Video abrir." };
     inline const Pair MarkTitle{ L"Title", L"T\u00EDtulo" };
     inline const Pair MarkAuthor{ L"Author", L"Autor" };
     inline const Pair MarkComment{ L"Comment", L"Coment\u00E1rio" };

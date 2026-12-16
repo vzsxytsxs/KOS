@@ -43,6 +43,7 @@
 #include "..\media\Save.h"
 #include "..\media\Theme.h"
 #include "..\media\Toast.h"
+#include "..\media\Token.h"
 
 namespace
 {
@@ -139,7 +140,7 @@ namespace
     {
         IdNone = -1, IdOpen, IdPrevious, IdPlay, IdNext, IdMute, IdEdit, IdInfo, IdFull,
         IdMarkStart, IdMarkEnd, IdKeep, IdRemove, IdFast, IdExact, IdNoSound, IdSaveCopy, IdReplace, IdCancel,
-        IdCleanCopy, IdCleanReplace,
+        IdCleanCopy, IdCleanReplace, IdWithoutAdmin,
     };
 
     struct Button
@@ -188,6 +189,7 @@ namespace
     bool g_info = false, g_edit = false, g_fullScreen = false, g_barsHidden = false, g_closing = false;
     WINDOWPLACEMENT g_placement{ sizeof(WINDOWPLACEMENT) };
     float g_infoScroll = 0, g_infoHeight = 0;
+    bool g_withoutAdmin = false;       // the option "open without administrator rights" (media\Token.h), as it is saved
     double g_volume = 1;
     bool g_muted = false;
     ULONGLONG g_lastMove = 0, g_burstUntil = 0, g_lastSeek = 0;
@@ -225,7 +227,7 @@ namespace
     }
     float BottomHeight() { return Px(88); }
     float EditHeight() { return g_edit && !g_fullScreen ? Px(84) : 0; }
-    float PanelWidth() { return g_info && !g_fullScreen ? (std::min)(Px(340), Client().width / 2) : 0; }
+    float PanelWidth() { return g_info && !g_fullScreen ? (std::min)(Px(380), Client().width / 2) : 0; }
     /// In full screen the bar lies over the video and goes away while the mouse is still.
     bool BarsShown() { return !g_fullScreen || !g_barsHidden; }
     /// Where the video goes: above the bars and left of the info panel; the whole screen in full screen.
@@ -1046,6 +1048,16 @@ namespace
             y += 2 * size + Px(16);
             if (read && !why.empty()) note(why); // not read: the reason is already above the buttons
         }
+        // The one saved option, the same value for this app and KOS Photos (shell\media\Token.h). It counts from the next start.
+        {
+            const wchar_t* option = g_withoutAdmin ? T::WithoutAdminOn() : T::WithoutAdminOff();
+            const float height = Px(36);
+            y += Px(8);
+            float bx = x;
+            if (y >= 0 && y + height <= bottom) AddWords(IdWithoutAdmin, option, option, bx, y, height).On = g_withoutAdmin;
+            y += height + Px(8);
+            note(T::WithoutAdminNote());
+        }
         g_infoHeight = y + g_infoScroll + Px(16);
         g_target->PopAxisAlignedClip();
     }
@@ -1183,6 +1195,7 @@ namespace
             case IdCancel: g_cancel = true; break;
             case IdCleanCopy: SaveClean(false); break;
             case IdCleanReplace: SaveClean(true); break;
+            case IdWithoutAdmin: if (KosMedia::SetOpenWithoutAdmin(!g_withoutAdmin)) g_withoutAdmin = !g_withoutAdmin; Repaint(); break;
             default: break;
         }
     }
@@ -1460,6 +1473,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
         CoTaskMemFree(programs);
         return ok ? 0 : 1;
     }
+    // The option "open without administrator rights": asked first thing, before any file is opened and before the window exists.
+    if (KosMedia::LeaveAdmin()) return 0;
+    g_withoutAdmin = KosMedia::OpenWithoutAdmin();
     ReadLanguage();
     if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.put())) ||
         FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(g_dw.put())))) return 1;
