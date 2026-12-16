@@ -66,11 +66,13 @@ Ctrl+E opens the cut's bar. Mark where the part starts (I) and ends (O), then ch
   Whatever fails, the original is whole. It is off when the original isn't an `.mp4` or `.m4v` (the result is always an MP4).
   The file in the original's place is a new one: it takes the folder's permissions (ones set on the original file alone are not
   carried over), and a hard link to the original keeps the old content.
-- A save follows no junction once it has begun (with UAC off the app runs as an administrator, and the folder may be one another
+- A save follows no junction in the folder's path once it has begun (with UAC off the app runs as an administrator, and the folder may be one another
   account can change). The original's folder is opened once and held: it can't be deleted or renamed, nor can a folder above it.
   The save works where that folder really is, keeps a hidden file of its own in it (`name.kos-....tmp.guard`, gone when the save
   ends) so it can't be made a junction, renames the new file by its handle relative to the folder's, and deletes by handle. A
   folder where another volume is mounted is never on the way. Shared with KOS Photos (`shell\media\Save.cpp`).
+  Not covered yet: the original itself is read again by its name (a link put at that name is followed), and the folder is the one
+  its path leads to when the save begins, not checked against the one the video was opened from.
 - After writing, the app opens the result again and checks it: the number of frames, the length and the sound tracks the plan
   promised, starting on a key frame. A file that fails the check is deleted and the notice says so.
 - A cut doesn't keep a subtitle track; the notice says so when the original had one.

@@ -243,16 +243,24 @@ public sealed class MediaCoreTests : IDisposable
         var original = Path.Combine(real, "photo.jpg");
         File.WriteAllBytes(original, Old);
         var made = -1;
+        var guards = 0;
 
         var (error, _) = Save(original, replace: true, hook: (stage, p) =>
         {
             if (stage != 1) return;
             File.Delete(p); // the temporary file
             File.Delete(original);
+            foreach (var guard in Directory.GetFiles(real, "*.guard"))
+            {
+                guards++;
+                try { File.Delete(guard); }
+                catch (IOException) { /* a sharing violation: the save holds it open without sharing it, as it must */ }
+            }
             made = MakeJunction(real, other);
         });
 
-        Assert.Equal(145, made); // ERROR_DIR_NOT_EMPTY: the guard is in it
+        Assert.Equal(1, guards);
+        Assert.Equal(145, made); // ERROR_DIR_NOT_EMPTY: the guard is in it, and the other account couldn't delete it
         Assert.Equal(MoveFailed, error); // the temporary file is gone: there is nothing to rename
         Assert.False(new DirectoryInfo(real).Attributes.HasFlag(FileAttributes.ReparsePoint));
         Assert.Empty(Names(real)); // and the guard went with the save

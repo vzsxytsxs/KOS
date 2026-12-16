@@ -7,7 +7,7 @@
 //    and only then renamed over the original. A failure at any point leaves the original as it was, whole, and no temporary file.
 //  - What is written is always a new file, so it has no alternate data streams (Zone.Identifier says where a file was downloaded from).
 //    The replace is a rename over the original, never ReplaceFileW, which would carry the original's streams onto the new file.
-//  - No junction is followed once the save has begun (with UAC off the apps run as an administrator, and the folder may be one another
+//  - No junction in the original's folder path is followed once the save has begun (with UAC off the apps run as an administrator, and the folder may be one another
 //    account can change). The original's folder is opened once, through the path as given, and held open: then it can't be deleted
 //    or renamed, nor can a folder above it. Everything happens where that folder really is (its path from the handle, with the
 //    volume's own name, so a folder where another volume is mounted is never on the way). A file of the save's own (".guard",
