@@ -26,8 +26,8 @@ internal static class PhoneWebFront
     internal static TimeSpan SendTimeout = TimeSpan.FromSeconds(10);
     const string WebSocketGuid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"; // RFC 6455 §1.3
 
-    /// <summary>What a request came to: a WebSocket, a page file answered (both null), or refused (why, for the log; counted against the address).</summary>
-    public readonly record struct Result(WebSocket? Socket, string? Refused);
+    /// <summary>What a request came to: a WebSocket, a page file answered (both null), or refused (why, for the log, and the status sent).</summary>
+    public readonly record struct Result(WebSocket? Socket, string? Refused, int Status = 0);
 
     static readonly Dictionary<string, string> Types = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -83,7 +83,7 @@ internal static class PhoneWebFront
     {
         try { Write(stream, $"HTTP/1.1 {status} {(status == 421 ? "Misdirected Request" : status == 403 ? "Forbidden" : status == 405 ? "Method Not Allowed" : "Bad Request")}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", []); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } // gone already
-        return new Result(null, why);
+        return new Result(null, why, status);
     }
 
     static void Write(Stream stream, string head, byte[] body)

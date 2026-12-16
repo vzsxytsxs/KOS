@@ -140,7 +140,7 @@ An iPhone controls the PC through a page KOS Engine serves on the local network:
 3. saves `WebEnabled` and adds the KOS Firewall rule `KOS Phone web page` (and Windows Firewall's of the same name) for **TCP 47914**, built like the app's;
 4. wakes KOS Engine, which opens the port.
 
-**Turning it off** removes both rules (fails closed like the app's) and **deletes the page's certificate and its key**: turned on again, a new authority is made and every iPhone installs the new profile. Uninstalling deletes the `Phone` folder and both Windows Firewall rules. When this PC's addresses change, the card says so and offers *New certificate* (every iPhone again); a reserved address in the router avoids it.
+**Turning it off** removes both rules (fails closed like the app's) and **deletes the page's certificate and its key** (KOS Engine's TLS needs the key in Windows' machine key store while the page is on, as the app's port does; Windows deletes that copy when the engine closes the page, but an engine that crashes or is killed meanwhile leaves that key file under `%ProgramData%\Microsoft\Crypto\Keys`): turned on again, a new authority is made and every iPhone installs the new profile. Uninstalling deletes the `Phone` folder and both Windows Firewall rules. When this PC's addresses change, the card says so and offers *New certificate* (every iPhone again); a reserved address in the router avoids it.
 
 ### Pairing an iPhone
 
@@ -152,7 +152,7 @@ An iPhone controls the PC through a page KOS Engine serves on the local network:
 
 What this protects against, and what not:
 
-- Someone who later steals the page's key (or the PC) can stand in, for that iPhone, for **those IP addresses only, on any port, for any app, on any network** until the certificate expires (more than the app allows: there the certificate is pinned inside the app). Never for a named site, never for e-mail, never as another authority (if iOS honors the constraints: blocking check). Turning the page off deletes the key.
+- Someone who later steals the page's key (or the PC) can stand in, for that iPhone, for **those IP addresses only, on any port, for any app, on any network** until the certificate expires (more than the app allows: there the certificate is pinned inside the app). Never for a named site, never for e-mail, never as another authority (if iOS honors the constraints: blocking check). Turning the page off deletes the key (but see *Turning it off* for a crashed engine).
 - The first contact: an active attacker on the home network during those minutes could swap the profile; the read-back is the defence, and it holds only if the user checks before turning trust on and answers the count truthfully.
 - If the PC is already compromised when pairing, nothing here helps.
 

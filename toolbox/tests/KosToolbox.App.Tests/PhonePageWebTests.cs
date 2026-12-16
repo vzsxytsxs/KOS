@@ -96,6 +96,24 @@ public sealed partial class PhonePageTests
     }
 
     [Fact]
+    public async Task An_offer_left_by_a_closed_toolbox_is_ended_when_the_page_opens()
+    {
+        var svc = new FakeService();
+        svc.State.WebEnabled = true;
+        svc.State.ProfilePath = "left.mobileconfig";
+        var web = new FakeWeb(svc);
+        var page = new PhonePageViewModel(svc, () => Now) { WebService = web };
+        await page.RefreshAsync();
+        Assert.Equal(["end"], web.Calls);
+        Assert.False(page.WebOffering);
+
+        var none = new FakeWeb(svc);
+        var again = new PhonePageViewModel(svc, () => Now) { WebService = none };
+        await again.RefreshAsync();
+        Assert.Empty(none.Calls); // nothing left: nothing to end
+    }
+
+    [Fact]
     public async Task A_web_device_has_no_terminal_switch()
     {
         var svc = new FakeService();

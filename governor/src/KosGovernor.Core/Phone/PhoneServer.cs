@@ -325,12 +325,16 @@ public sealed class PhoneServer : IDisposable
 
         public string? Device => _device;
         public IPAddress Remote => remote;
+
+        // On the web port only what the page's own WebSocket does counts (and a wrong Host, which no browser sends to a page it trusts):
+        // any site the iPhone opens can make it send a POST, a WebSocket with its own Origin or an aborted request, and would lock it out.
+        bool Counts => !web || _channel is not null;
         public bool Web => web;
 
         public void Run()
         {
             // Not signed in by then: closed and counted against the address, however slowly the bytes keep coming.
-            using var deadline = new Timer(_ => { if (_device is null && !_closed) { server.Failed(remote); Close(); } }, null, SignInTimeout, Timeout.InfiniteTimeSpan);
+            using var deadline = new Timer(_ => { if (_device is null && !_closed) { if (Counts) server.Failed(remote); Close(); } }, null, SignInTimeout, Timeout.InfiniteTimeSpan);
             try
             {
                 client.NoDelay = true; // a gamemode press answers in one round trip, not after Nagle's delay
@@ -347,7 +351,7 @@ public sealed class PhoneServer : IDisposable
                     var front = PhoneWebFront.Serve(_ssl, server._web!);
                     if (front.Refused is { } why)
                     {
-                        server.Failed(remote);
+                        if (front.Status == 421) server.Failed(remote);
                         Log.Warn($"Phone web page: a request from {remote} refused ({why}).");
                     }
                     if (front.Socket is null) return;
@@ -365,7 +369,7 @@ public sealed class PhoneServer : IDisposable
             {
                 // A TLS handshake that failed or a connection silent too long counts against the address; anything unexpected is logged
                 // (a connection's thread never takes the engine down).
-                if (_device is null && !_closed) server.Failed(remote);
+                if (_device is null && !_closed && Counts) server.Failed(remote);
                 if (ex is not (IOException or AuthenticationException or SocketException or ObjectDisposedException or InvalidOperationException
                     or System.Net.WebSockets.WebSocketException or OperationCanceledException))
                     Log.Error($"Phone API: the connection from {remote} failed", ex);

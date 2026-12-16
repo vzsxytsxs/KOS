@@ -84,12 +84,17 @@ public sealed partial class PhonePageViewModel
     public string? WebCount { get => _count; set => Set(ref _count, value); }
     public string? WebError { get => _webError; private set => Set(ref _webError, value); }
     public string WebCodeText => _webPairing is { } p ? Txt.PhoneWebCode(p.Code, p.ExpiresUtc.ToLocalTime()) : "";
-    bool _webListening;
+    bool _webListening, _leftOverEnded;
 
     /// <summary>The card's read-back after each refresh (the 3 s timer too: the downloads list follows the engine).</summary>
     async Task RefreshWebAsync()
     {
         if (!WebBuilt) return;
+        if (!_leftOverEnded && _webStep == WebStep.None && _state.ProfilePath is not null)
+        {
+            _leftOverEnded = true; // an offer of a toolbox that closed or crashed meanwhile: its rule would stay open
+            await CancelOfferAsync(force: true);
+        }
         _webHosts = WebOn ? await Task.Run(_web.Hosts) : ([], true);
         _webListening = WebOn && PhoneControl.Listening(_state.WebPort);
         if (_webStep == WebStep.Offer && _offer is { } o && o.UntilUtc <= _now()) await CancelOfferAsync(); // the window ended
@@ -178,9 +183,11 @@ public sealed partial class PhonePageViewModel
         }
     }
 
-    async Task CancelOfferAsync()
+    async Task CancelOfferAsync() => await CancelOfferAsync(force: false);
+
+    async Task CancelOfferAsync(bool force)
     {
-        try { if (_webStep == WebStep.Offer) await Task.Run(_web.EndOffer); }
+        try { if (force || _webStep == WebStep.Offer) await Task.Run(_web.EndOffer); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or TimeoutException)
         {
             Toasts.Show(Txt.PhoneFailed(ex.Message), ToastKind.Error);

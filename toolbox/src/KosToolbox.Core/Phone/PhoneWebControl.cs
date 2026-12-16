@@ -1,6 +1,5 @@
 using System.Net;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography.X509Certificates;
 using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Persistence;
 
@@ -52,9 +51,10 @@ public static class PhoneWebControl
     /// <summary>The addresses the page's certificate names, and whether this PC's addresses now are still those (else a new certificate is needed).</summary>
     public static (List<IPAddress> Hosts, bool Current) Hosts()
     {
-        if (!File.Exists(PhoneWeb.CertPath)) return ([], false);
-        using var cert = new X509Certificate2(File.ReadAllBytes(PhoneWeb.CertPath), (string?)null, X509KeyStorageFlags.EphemeralKeySet);
-        var hosts = PhoneWeb.Hosts(cert);
+        List<IPAddress> hosts;
+        try { hosts = PhoneWeb.SavedHosts(); }
+        catch (InvalidOperationException ex) { Log.Warn($"Phone web page: its certificate isn't trustworthy ({ex.Message})."); return ([], false); }
+        if (hosts.Count == 0) return ([], false);
         var now = PhoneControl.Subnets().Select(s => s.Address).Distinct().Take(3).ToList();
         return (hosts, now.Count > 0 && now.All(hosts.Contains));
     }
@@ -80,13 +80,16 @@ public static class PhoneWebControl
         return new WebOffer(PhoneWeb.ProfileUri(hosts[0], port, path), port, now + PhoneWeb.ProfileWindow);
     }
 
-    /// <summary>Closes the offer: the name is forgotten (the engine closes the port at its wake) and the rule goes.</summary>
+    /// <summary>
+    /// Closes the offer: the rule goes, then the name is forgotten (the engine closes the port at its wake). In that order, so a saved name is
+    /// left whenever the rule may be: the Phone page ends a left-over offer when it opens (a toolbox closed or crashed during one).
+    /// </summary>
     public static void EndOffer()
     {
-        try { PhoneApi.Change(s => { EndOffer(s); return 0; }); }
+        try { PhoneFirewall.Remove(PhoneFirewall.Profile); }
         finally
         {
-            try { PhoneFirewall.Remove(PhoneFirewall.Profile); }
+            try { PhoneApi.Change(s => { EndOffer(s); return 0; }); }
             finally { GovernorFanCurve.WakeEngine(); }
         }
     }

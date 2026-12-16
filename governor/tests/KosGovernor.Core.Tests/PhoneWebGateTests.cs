@@ -40,16 +40,26 @@ public sealed class PhoneWebGateTests
     public void No_build_or_release_script_makes_a_web_page_build()
     {
         var root = Root();
-        var scripts = new[] { @".github\workflows\ci.yml", @".github\workflows\release.yml", @"installer\build-release.ps1", @".claude\skills\publish\publish.ps1" }
-            .Concat(Directory.EnumerateFiles(Path.Combine(root, @"image\building"), "*.ps1").Select(f => Path.GetRelativePath(root, f)))
-            .Select(f => Path.Combine(root, f)).Where(File.Exists).ToList();
-        Assert.Contains(scripts, f => f.EndsWith("ci.yml", StringComparison.Ordinal));
-        Assert.Contains(scripts, f => f.EndsWith("build-release.ps1", StringComparison.Ordinal));
-        foreach (var f in scripts) Assert.DoesNotContain("KosWebClient", File.ReadAllText(f), StringComparison.OrdinalIgnoreCase);
-        // the switch is a define of its own, set only by that property
-        var props = File.ReadAllText(Path.Combine(root, "Directory.Build.props"));
-        Assert.Contains("<PropertyGroup Condition=\"'$(KosWebClient)' == 'true'\">", props);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(props, "KOS_WEB_CLIENT"));
+        // every script, workflow, response file and project of the repository (bin, obj and other checkouts aside): none sets the switch
+        string[] kinds = [".ps1", ".psm1", ".cmd", ".bat", ".yml", ".yaml", ".rsp", ".props", ".targets", ".csproj", ".sln", ".py", ".sh"];
+        var files = Files(root).Where(f => kinds.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList();
+        Assert.Contains(files, f => f.EndsWith(@".github\workflows\release.yml", StringComparison.Ordinal));
+        Assert.Contains(files, f => f.EndsWith(@"installer\build-release.ps1", StringComparison.Ordinal));
+        Assert.Contains(files, f => f.EndsWith(@"governor\src\KosGovernor.Engine\KosGovernor.Engine.csproj", StringComparison.Ordinal));
+        var props = Path.Combine(root, "Directory.Build.props");
+        Assert.Empty(files.Where(f => f != props && File.ReadAllText(f).Contains("KosWebClient", StringComparison.OrdinalIgnoreCase)).Select(f => Path.GetRelativePath(root, f)));
+        // the switch is a define of its own, set only by that property from the command line (an environment variable leaves it off)
+        var text = File.ReadAllText(props);
+        Assert.Contains("<PropertyGroup Condition=\"'$(KosWebClient)' == 'true' and '$([System.Environment]::GetEnvironmentVariable(`KosWebClient`))' == ''\">", text);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "KOS_WEB_CLIENT"));
+    }
+
+    static IEnumerable<string> Files(string dir)
+    {
+        foreach (var f in Directory.EnumerateFiles(dir)) yield return f;
+        foreach (var d in Directory.EnumerateDirectories(dir))
+            if (Path.GetFileName(d) is not ("bin" or "obj" or ".git" or "node_modules" or ".gradle" or "build" or "worktrees" or "TestResults"))
+                foreach (var f in Files(d)) yield return f;
     }
 
     [Fact]
@@ -79,6 +89,26 @@ public sealed class PhoneWebGateTests
         lock (downloads) Assert.Equal([IPAddress.Loopback], downloads);
         Assert.True(s2.Stopped);
         Assert.Throws<SocketException>(() => new TcpClient().Connect(IPAddress.Loopback, port)); // closed after one download
+    }
+
+    [Fact]
+    public void Requests_for_another_host_close_the_profiles_port_to_that_address_but_a_page_s_requests_do_not()
+    {
+        var profile = Encoding.UTF8.GetBytes("profile");
+        using var server = Serve(profile, out var port, []);
+        var host = $"192.168.1.20:{port}";
+        for (var i = 0; i < PhoneProfileServer.MaxRefused + 2; i++) // what any page can send: another name, a POST
+        {
+            Assert.StartsWith("HTTP/1.1 404", Request(port, $"GET /x.mobileconfig HTTP/1.1\r\nHost: {host}\r\n\r\n"));
+            Assert.StartsWith("HTTP/1.1 405", Request(port, $"POST /abc.mobileconfig HTTP/1.1\r\nHost: {host}\r\n\r\n"));
+        }
+        for (var i = 0; i < PhoneProfileServer.MaxRefused; i++)
+            Assert.StartsWith("HTTP/1.1 421", Request(port, $"GET /abc.mobileconfig HTTP/1.1\r\nHost: kos.example:{port}\r\n\r\n"));
+        string answer;
+        try { answer = Request(port, $"GET /abc.mobileconfig HTTP/1.1\r\nHost: {host}\r\n\r\n"); }
+        catch (IOException) { answer = ""; } // reset: closed with the request unread
+        Assert.Equal("", answer); // closed unread now
+        Assert.False(server.Stopped);
     }
 
     [Fact]

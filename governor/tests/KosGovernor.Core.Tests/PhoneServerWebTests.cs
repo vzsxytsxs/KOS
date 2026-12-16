@@ -280,7 +280,43 @@ public sealed partial class PhoneServerTests
     }
 
     [Fact]
-    public void Refused_requests_count_against_the_address()
+    public void What_any_site_on_the_iphone_can_send_does_not_lock_the_iphone_out()
+    {
+        using var server = WebServer();
+        var port = server.WebPort;
+        var code = OpenWebPairing();
+        for (var i = 0; i < PhoneServer.MaxFailures + 2; i++)
+        {
+            // another site's page: a POST, a WebSocket with its own Origin, a request it aborts, a TLS handshake it drops
+            using (var b = new Browser(port)) Assert.Equal(405, b.Request(Get("/", port, method: "POST")).Status);
+            using (var b = new Browser(port)) Assert.Equal(403, b.Request(Get("/ws", port, origin: "https://evil.example", upgrade: true)).Status);
+            using (var b = new Browser(port)) b.Ssl.Write("GET / HTTP/1.1\r\n"u8.ToArray());
+            using (var tcp = new TcpClient()) tcp.Connect(IPAddress.Loopback, port);
+        }
+        Thread.Sleep(300); // the server's side of the dropped ones
+        using var right = new WebPhone(port);
+        WebPair(right, code);
+    }
+
+    [Fact]
+    public void Wrong_codes_on_the_page_s_websocket_count_against_the_address()
+    {
+        using var server = WebServer();
+        OpenWebPairing();
+        for (var i = 0; i < PhoneServer.MaxFailures; i++)
+        {
+            using var c = new WebPhone(server.WebPort);
+            c.Send("""{"t":"pair","n":1,"code":"AAAAA-AAAAA","name":"x"}""");
+            Assert.Contains(c.Expect("error").GetProperty("error").GetString(), new[] { "pair-code", "pair-closed" }); // the 5th drops the code too
+        }
+        using var tcp = new TcpClient();
+        tcp.Connect(IPAddress.Loopback, server.WebPort);
+        tcp.ReceiveTimeout = 3000;
+        Assert.Equal(0, tcp.GetStream().Read(new byte[1]));
+    }
+
+    [Fact]
+    public void Requests_for_another_host_count_against_the_address()
     {
         using var server = WebServer();
         for (var i = 0; i < PhoneServer.MaxFailures; i++)

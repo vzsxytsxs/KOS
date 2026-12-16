@@ -14,6 +14,11 @@ namespace KosGovernor.Core;
 public sealed class PhoneProfileServer : IDisposable
 {
     internal static TimeSpan RequestTimeout = TimeSpan.FromSeconds(5);
+    /// <summary>Requests for another host or that ran out of time: after this many from an address, its connections are closed unread (no other
+    /// program's request holds the one slot for long); only that many refusals are logged in all. Other refusals (a page can send them) aren't counted.</summary>
+    public const int MaxRefused = 5;
+    readonly Dictionary<IPAddress, int> _refused = new(); // the accept thread's only
+    int _logged;
     readonly TcpListener _listener;
     readonly Thread _accept;
     readonly Timer _until;
@@ -41,12 +46,13 @@ public sealed class PhoneProfileServer : IDisposable
     {
         while (!_stopped)
         {
+            IPAddress? remote = null;
             try
             {
                 using var client = _listener.AcceptTcpClient();
-                var remote = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
+                remote = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
                 if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
-                if (!allowed(remote)) continue;
+                if (!allowed(remote) || _refused.GetValueOrDefault(remote) >= MaxRefused) continue;
                 client.ReceiveTimeout = client.SendTimeout = (int)RequestTimeout.TotalMilliseconds;
                 var stream = client.GetStream();
                 var request = PhoneWebFront.ReadHead(stream) is { } head ? PhoneWebFront.Parse(head) : null;
@@ -58,7 +64,7 @@ public sealed class PhoneProfileServer : IDisposable
                 if (status is not null)
                 {
                     stream.Write(Encoding.ASCII.GetBytes($"HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
-                    Log.Warn($"Phone profile: a request from {remote} refused ({status}).");
+                    Refused(remote, status, counted: status.StartsWith("421", StringComparison.Ordinal));
                     continue;
                 }
                 stream.Write(Encoding.ASCII.GetBytes(
@@ -74,12 +80,19 @@ public sealed class PhoneProfileServer : IDisposable
             catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or InvalidOperationException)
             {
                 if (_stopped) return; // closed meanwhile: the next connection's failure isn't the loop's
+                if (remote is not null) Refused(remote, "no request in time, or closed", counted: true);
             }
             catch (Exception ex)
             {
                 Log.Error("Phone profile: a request failed", ex);
             }
         }
+    }
+
+    void Refused(IPAddress remote, string why, bool counted)
+    {
+        var n = counted ? _refused[remote] = _refused.GetValueOrDefault(remote) + 1 : 0;
+        if (++_logged <= MaxRefused) Log.Warn($"Phone profile: a request from {remote} refused ({why}){(n == MaxRefused ? "; its next connections are closed unread" : "")}.");
     }
 
     public void Dispose()

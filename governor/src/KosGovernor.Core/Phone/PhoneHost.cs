@@ -242,8 +242,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         try
         {
             var authority = PhoneWeb.LoadAuthority() ?? throw new InvalidOperationException("The web page has no certificate.");
-            using var leaf = PhoneWeb.LoadCertificate();
-            var hosts = PhoneWeb.Hosts(leaf).Select(a => $"{a}:{state.ProfilePort}").ToList();
+            var hosts = PhoneWeb.SavedHosts().Select(a => $"{a}:{state.ProfilePort}").ToList();
             var left = state.ProfileUntilUtc - DateTime.UtcNow;
             if (left > PhoneWeb.ProfileWindow) left = PhoneWeb.ProfileWindow;
             _profile = new PhoneProfileServer(PhoneWeb.Profile(authority, Environment.MachineName), path, state.ProfilePort, hosts, left, EnginePhoneHost.Allowed,

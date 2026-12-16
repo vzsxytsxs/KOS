@@ -219,6 +219,15 @@ public static class PhoneWeb
         return new X509Certificate2(File.ReadAllBytes(CertPath), (string?)null, X509KeyStorageFlags.MachineKeySet);
     }
 
+    /// <summary>The addresses the saved page certificate names, read without its key (nothing is written to a key store); empty when there is none.</summary>
+    public static List<IPAddress> SavedHosts()
+    {
+        if (!File.Exists(CertPath)) return [];
+        if (Problem() is { } problem) throw new InvalidOperationException(problem);
+        using var cert = new X509Certificate2(File.ReadAllBytes(CertPath), (string?)null, X509KeyStorageFlags.EphemeralKeySet);
+        return Hosts(cert);
+    }
+
     /// <summary>The authority's certificate as saved; null when there is none.</summary>
     public static byte[]? LoadAuthority()
     {
