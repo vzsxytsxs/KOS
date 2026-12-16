@@ -3,6 +3,9 @@ using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows;
 using KosToolbox.Core.Execution;
+using KosToolbox.Core.Text;
+using KosToolbox.Core.Tweaks;
+using KosToolbox.ViewModels;
 
 namespace KosToolbox.Views;
 
@@ -18,7 +21,7 @@ namespace KosToolbox.Views;
 /// session's plain names: whatever could make those first runs as the same user and could do as much to that copy anyway.
 /// </para>
 /// </summary>
-static class SingleInstance
+public static class SingleInstance
 {
     static Mutex? _running, _plain;
     static EventWaitHandle? _show, _equalizer;
@@ -183,4 +186,17 @@ static class SingleInstance
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string sddl, uint revision, out IntPtr descriptor, IntPtr size);
     [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+
+    /// <summary>Starts this app again as administrator and closes this copy (refused while a change runs; UAC cancelled: stays).</summary>
+    public static void RestartAsAdmin()
+    {
+        if (TweakEngine.Instance.IsBusy) { Toasts.Show(Txt.ChangeInProgress, ToastKind.Warning); return; }
+        try
+        {
+            Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true, Verb = "runas" });
+            Release(); // the new copy may start before this one has closed
+            System.Windows.Application.Current.Shutdown();
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223) { /* UAC cancelled: stays as it is */ }
+    }
 }

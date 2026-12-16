@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:w="clr-namespace:KosToolbox.Wpf">
-    <!-- What every KOS app looks like: merged first by the toolbox's Themes/Theme.xaml (KOS Firewall and KOS Builder load that one) and by
+    <!-- What every KOS app looks like: merged first by the toolbox's Themes/Theme.xaml (KOS Builder loads that one), by KOS Firewall and by
          KOS Governor's. A key defined here is defined nowhere else (ThemeTests). The values are the approved draft's (KOS Start's compact
          surfaces): monochrome, colour only for a state. -->
 

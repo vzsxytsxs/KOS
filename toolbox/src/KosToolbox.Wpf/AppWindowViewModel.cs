@@ -50,7 +50,7 @@ public sealed class AppWindowViewModel : ObservableObject
             before.OnShown(false);
             Raise(nameof(Current));
             value.Page.OnShown(_shown);
-            MainViewModel.Fire(value.Page.RefreshAsync());
+            PageViewModel.Fire(value.Page.RefreshAsync());
         }
     }
 

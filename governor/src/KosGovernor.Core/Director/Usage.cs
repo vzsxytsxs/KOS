@@ -297,7 +297,7 @@ public sealed class RuleExtras
             return;
         }
         ConfigStore.PrepareDirectory();
-        File.WriteAllText(StatePath, JsonSerializer.Serialize(_state, GovernorJson.Default.RuleState));
+        KosToolbox.Core.Persistence.AdminFolder.ReplaceFile(StatePath, JsonSerializer.Serialize(_state, GovernorJson.Default.RuleState));
     }
 
     /// <summary>Engine starting: a saved state belongs to an engine that crashed while a rule's plan or screen mode was on.</summary>

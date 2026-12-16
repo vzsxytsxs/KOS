@@ -11,7 +11,7 @@ public interface IRiskConfirmer
 }
 
 /// <summary>The toolbox's own dark dialog (focus starts on Cancel). With no window to show it, nothing is confirmed.</summary>
-sealed class DialogRiskConfirmer : IRiskConfirmer
+public sealed class DialogRiskConfirmer : IRiskConfirmer
 {
     public bool Confirm(string title, string consequence, string applyText)
     {

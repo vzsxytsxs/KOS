@@ -53,7 +53,7 @@ public sealed class AppsBaselineTests
     {
         string[] single =
         [
-            "toolbox/src/KosToolbox/Views/AppWindow.xaml", "toolbox/src/KosToolbox/Views/AppWindow.xaml.cs", "toolbox/src/KosToolbox/ViewModels/AppWindowViewModel.cs",
+            "toolbox/src/KosToolbox.Wpf/AppWindow.xaml", "toolbox/src/KosToolbox.Wpf/AppWindow.xaml.cs", "toolbox/src/KosToolbox.Wpf/AppWindowViewModel.cs",
             "toolbox/src/KosToolbox/Views/FirstBootWindow.xaml", "toolbox/src/KosToolbox/Views/FirstBootWindow.xaml.cs", "toolbox/src/KosToolbox/ViewModels/FirstBootViewModel.cs",
         ];
         var sep = Path.DirectorySeparatorChar;

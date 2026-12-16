@@ -8,23 +8,10 @@ using System.Windows.Interop;
 
 namespace KosToolbox.Views;
 
-public sealed class InverseBoolToVisibility : IValueConverter
-{
-    public object Convert(object value, Type t, object p, CultureInfo c) => value is true ? Visibility.Collapsed : Visibility.Visible;
-    public object ConvertBack(object value, Type t, object p, CultureInfo c) => throw new NotSupportedException();
-}
-
 public sealed class InverseBool : IValueConverter
 {
     public object Convert(object value, Type t, object p, CultureInfo c) => value is not true;
     public object ConvertBack(object value, Type t, object p, CultureInfo c) => value is not true;
-}
-
-/// <summary>Visible when the value is neither null nor empty text.</summary>
-public sealed class NotEmptyToVisibility : IValueConverter
-{
-    public object Convert(object value, Type t, object p, CultureInfo c) => value is null or "" ? Visibility.Collapsed : Visibility.Visible;
-    public object ConvertBack(object value, Type t, object p, CultureInfo c) => throw new NotSupportedException();
 }
 
 /// <summary>True when the value isn't null (a tile with a command is a button; without one it is only shown).</summary>

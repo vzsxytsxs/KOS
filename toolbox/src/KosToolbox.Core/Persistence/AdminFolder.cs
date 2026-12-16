@@ -1,5 +1,7 @@
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
+using System.Text;
 using KosToolbox.Core.Text;
 
 namespace KosToolbox.Core.Persistence;
@@ -47,6 +49,113 @@ public static class AdminFolder
         acl.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
         // Created already with the protected descriptor; if another process creates the folder first, nothing changes and the re-read refuses.
         new DirectoryInfo(dir).Create(acl);
+    }
+
+    /// <summary>
+    /// Makes the Administrators group the default owner of every file and folder this process creates, as it is in a token UAC elevated. With UAC
+    /// off there is no elevation to reset it, so a KOS program keeps the default owner of whatever started it (Git Bash's runtime sets it to the user,
+    /// and its children inherit it): the files it then writes in the admin folders are owned by the user, and every reader here refuses them.
+    /// The default DACL goes back too (kernel objects and pipes made without a descriptor): Git Bash's gives the user full access; this one is what
+    /// Explorer's and the sign-in task's tokens have (Administrators and SYSTEM full, the logon session read and run).
+    /// First thing in every KOS executable. False, changing nothing, when the token can't make the group an owner (a standard user's).
+    /// </summary>
+    public static bool UseAdministratorsAsDefaultOwner() => WithProcessToken(token =>
+        SetDefaultOwner(token, new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null)) && SetDefaultDacl(token, ElevatedDefaultDacl(LogonSid(token))));
+
+    /// <summary>Runs <paramref name="use"/> with this process's token open to query and change its defaults; false when it can't be opened.</summary>
+    internal static bool WithProcessToken(Func<IntPtr, bool> use)
+    {
+        if (!OpenProcessToken(GetCurrentProcess(), TokenAdjustDefault | TokenQuery, out var token)) return false;
+        try { return use(token); }
+        finally { CloseHandle(token); }
+    }
+
+    /// <summary>TokenOwner: a TOKEN_OWNER (one pointer to the SID).</summary>
+    internal static bool SetDefaultOwner(IntPtr token, SecurityIdentifier owner)
+    {
+        var sid = new byte[owner.BinaryLength];
+        owner.GetBinaryForm(sid, 0);
+        return SetPointed(token, TokenOwnerClass, sid);
+    }
+
+    /// <summary>TokenDefaultDacl: a TOKEN_DEFAULT_DACL (one pointer to the ACL).</summary>
+    internal static bool SetDefaultDacl(IntPtr token, RawAcl acl)
+    {
+        var bytes = new byte[acl.BinaryLength];
+        acl.GetBinaryForm(bytes, 0);
+        return SetPointed(token, TokenDefaultDaclClass, bytes);
+    }
+
+    internal static RawAcl ElevatedDefaultDacl(SecurityIdentifier? logon)
+    {
+        var acl = new RawAcl(GenericAcl.AclRevision, 3);
+        acl.InsertAce(0, Allow(new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null), GenericAll));
+        acl.InsertAce(1, Allow(new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null), GenericAll));
+        if (logon is not null) acl.InsertAce(2, Allow(logon, GenericReadExecute));
+        return acl;
+    }
+
+    static CommonAce Allow(SecurityIdentifier sid, int mask) => new(AceFlags.None, AceQualifier.AccessAllowed, mask, sid, false, null);
+
+    /// <summary>The token's default DACL; null when it has none or can't be read.</summary>
+    internal static RawAcl? DefaultDacl(IntPtr token) => Query(token, TokenDefaultDaclClass, buffer =>
+    {
+        var acl = Marshal.ReadIntPtr(buffer);
+        if (acl == IntPtr.Zero) return null;
+        var bytes = new byte[(ushort)Marshal.ReadInt16(acl, 2)]; // ACL.AclSize
+        Marshal.Copy(acl, bytes, 0, bytes.Length);
+        return new RawAcl(bytes, 0);
+    });
+
+    /// <summary>The logon session's SID (TokenLogonSid: a TOKEN_GROUPS, its first group); null when the token has none.</summary>
+    static SecurityIdentifier? LogonSid(IntPtr token) => Query(token, TokenLogonSidClass, buffer =>
+        Marshal.ReadInt32(buffer) > 0 ? new SecurityIdentifier(Marshal.ReadIntPtr(buffer, IntPtr.Size)) : null);
+
+    static T? Query<T>(IntPtr token, int infoClass, Func<IntPtr, T?> read) where T : class
+    {
+        GetTokenInformation(token, infoClass, IntPtr.Zero, 0, out var size); // the size first
+        if (size <= 0) return null;
+        var buffer = Marshal.AllocHGlobal(size);
+        try { return GetTokenInformation(token, infoClass, buffer, size, out _) ? read(buffer) : null; }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    /// <summary>A structure holding one pointer to <paramref name="data"/>: one block, the pointer first and the data after it.</summary>
+    static bool SetPointed(IntPtr token, int infoClass, byte[] data)
+    {
+        var block = Marshal.AllocHGlobal(IntPtr.Size + data.Length);
+        try
+        {
+            Marshal.WriteIntPtr(block, block + IntPtr.Size);
+            Marshal.Copy(data, 0, block + IntPtr.Size, data.Length);
+            return SetTokenInformation(token, infoClass, block, IntPtr.Size);
+        }
+        finally { Marshal.FreeHGlobal(block); }
+    }
+
+    const uint TokenAdjustDefault = 0x80, TokenQuery = 0x8;
+    const int TokenOwnerClass = 4, TokenDefaultDaclClass = 6, TokenLogonSidClass = 28;
+    const int GenericAll = 0x10000000, GenericReadExecute = unchecked((int)0xA0000000);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int returned);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length);
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+
+    /// <summary>
+    /// Writes <paramref name="text"/> to a new .tmp beside <paramref name="path"/> and moves it over the file: the file that results is the one this
+    /// process created, with its owner, so a rewrite also replaces a file an earlier process left owned by the user (an in-place write keeps the old owner).
+    /// Only into a folder <see cref="Prepare"/> accepted first: in one a standard user can write, the .tmp or the target could be planted.
+    /// </summary>
+    public static void ReplaceFile(string path, string text, Encoding? encoding = null)
+    {
+        // The one trace of an earlier wrong-owner run, or of tampering, before it is replaced (a link is reported as such: its owner is the target's).
+        if (File.Exists(path) && (LinkProblem(path) ?? OwnerProblem(path)) is { } foreign) Log.Warn($"Replacing {path}: {foreign}");
+        var tmp = path + ".tmp";
+        File.Delete(tmp); // an old .tmp could be a hard link to another file
+        // CreateNew: a .tmp someone made between the delete and here fails the write instead of being moved over the file.
+        using (var w = new StreamWriter(new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None), encoding ?? new UTF8Encoding(false))) w.Write(text);
+        File.Move(tmp, path, overwrite: true);
     }
 
     /// <summary>Null if the root and the folder are not links and the folder (when it exists) is owned by SYSTEM, Administrators or TrustedInstaller. Never throws.</summary>

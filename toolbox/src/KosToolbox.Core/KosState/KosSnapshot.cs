@@ -198,8 +198,7 @@ public static class KosSnapshots
     internal static void SaveMachine(KosSnapshot s)
     {
         GpuTuner.PrepareDirectory(Folder);
-        if (File.Exists(MachineLastGood) && ToolDiscovery.OwnerProblem(MachineLastGood) is { } problem) throw new InvalidOperationException(problem);
-        File.Delete(MachineLastGood + ".tmp"); // JsonFile.Save writes through it: never into one someone else left
-        JsonFile.Save(MachineLastGood, s, Info);
+        // Through a new .tmp moved over the file: one left owned by someone else is replaced, never written into
+        AdminFolder.ReplaceFile(MachineLastGood, JsonSerializer.Serialize(s, Info));
     }
 }
