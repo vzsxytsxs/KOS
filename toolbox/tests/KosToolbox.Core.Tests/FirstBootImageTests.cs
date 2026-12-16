@@ -37,7 +37,7 @@ public class FirstBootImageTests
         var apps = File.ReadAllText(Path.Combine(Image(), "building", "kos-apps.ps1"));
         var image = Regex.Matches(Regex.Match(apps, @"\$KosApps = \[ordered\]@\{(.*?)\}").Groups[1].Value, @"(\w+) = '(\w+\.exe)'")
             .Select(m => $"{m.Groups[1].Value}={m.Groups[2].Value}").Order(StringComparer.Ordinal).ToList();
-        Assert.Equal(5, setup.Count); // toolbox, governor, engine, firewall, builder (KOS Equalizer is the toolbox's tab since Phase 17)
+        Assert.Equal(6, setup.Count); // toolbox, governor, engine, firewall, builder, photos (KOS Equalizer is the toolbox's tab since Phase 17)
         Assert.Equal(setup, image);
         var step = File.ReadAllText(Path.Combine(Image(), "building", "steps", "install", "14-kos-apps.ps1"));
         Assert.Contains(@"Program Files\KOS\$part", step);
@@ -114,6 +114,34 @@ public class FirstBootImageTests
         Assert.Contains(@"KosEngine.exe"" --setup sign-in on", module);
         Assert.Contains(@"dotnet-runtime.ps1"" -Install", module);
         Assert.Contains(@"first-boot.ps1"" -Register", module);
+        // The image copies KOS Photos' folder without KOS Setup: its "Open with" entries and Start menu shortcut are written here, by the app itself.
+        Assert.Contains(@"KOS\photos\KosPhotos.exe"" --register", module);
+    }
+
+    [Fact]
+    public void RegisteringTheFirstBoot_KeepsTheValuesOtherModulesWroteInTheKosKey()
+    {
+        // ISO 20261212: New-Item -Force on an existing registry key recreates it empty, so 84-first-boot -Register wiped currentver, Profile and
+        // forceDisableWup that earlier RunOnce modules wrote. Run first-boot's -Register block against a test key of HKCU that holds a value.
+        var sub = @"Software\KosTests\" + Guid.NewGuid().ToString("N");
+        var key = @"HKCU:\" + sub;
+        var register = Regex.Match(Bin3("first-boot.ps1"), @"(?ms)^if \(\$Register\) \{\r?\n(.*?)^    exit 0").Groups[1].Value;
+        Assert.NotEmpty(register);
+        string RunAgainstKey(string code) => ImageLanguageTests.Run(Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe"),
+            "-NoProfile -NonInteractive -EncodedCommand " + Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(
+                $"$ErrorActionPreference = 'Stop'; $kosKey = '{key}'; $runKey = '{key}-run'; $ps = 'ps'; $here = 'here'; " +
+                $"New-Item -Path $runKey -Force | Out-Null; New-Item -Path $kosKey -Force | Out-Null; Set-ItemProperty -Path $kosKey -Name currentver -Value 'kept'\n{code}\n" +
+                "(Get-ItemProperty -Path $kosKey).currentver")));
+        try
+        {
+            Assert.Equal("kept", RunAgainstKey(register).Split('\n')[^1].Trim());
+            Assert.NotNull(Microsoft.Win32.Registry.CurrentUser.OpenSubKey(sub)!.GetValue("FirstBootReady"));
+        }
+        finally
+        {
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sub, throwOnMissingSubKey: false);
+            Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sub + "-run", throwOnMissingSubKey: false);
+        }
     }
 
     [Fact]

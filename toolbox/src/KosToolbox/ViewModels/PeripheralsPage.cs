@@ -112,13 +112,12 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         EffectCommand = new AsyncCommand(p => p is string k && Enum.TryParse<LightingEffect>(k, out var e) && e != _state?.Lighting?.Effect
             ? Write(Txt.PeripheralEffect, d => d.SetLighting(e, Hex(_colorText) ?? _state?.Lighting?.Color ?? 0x00FF00)) : Task.CompletedTask);
         // A color on an effect without one (off, spectrum) switches to static
+        // A wrong number in the picker is said, and the picker goes back to the device's color (typing "999" passed through 9 and 99 first)
         ApplyColorCommand = new AsyncCommand(() => Release("color", Txt.PeripheralColor, () => Hex(_colorText) is { } c
             ? d => d.SetLighting(_state?.Lighting?.Effect == LightingEffect.Breathing ? LightingEffect.Breathing : LightingEffect.Static, c)
             : null, Txt.PeripheralColorInvalid));
         GmLightCommand = new RelayCommand(p => { if (p is string k) { _gmLight = k; Raise(nameof(GmLights)); Raise(nameof(GmHasColor)); } });
-        GmSwatchCommand = new RelayCommand(p => { if (p is string hex) GmColorText = hex; });
         GmRtCommand = new RelayCommand(p => { if (p is string k) { _gmRt = k; Raise(nameof(GmRts)); Raise(nameof(GmRtOn)); } });
-        SwatchCommand = new RelayCommand(p => { if (p is string hex) { ColorText = hex; ApplyColorCommand.Execute(null); } }); // a click is a release
         DockBatteryOnCommand = new AsyncCommand(() => SaveDockBattery(true));
         DockBatteryOffCommand = new AsyncCommand(() => SaveDockBattery(false));
         _gamemode = Gamemode();
@@ -207,15 +206,15 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             return Frozen(brush);
         }
     }
-    public string LedText => !HasLight ? "" : LedBrush is null ? Txt.PeripheralLightOff
-        : _state?.Lighting is { } l ? Txt.LightingEffectName(l.Effect) + (l.Effect is LightingEffect.Static or LightingEffect.Breathing && l.Color is { } c ? $" · #{c:X6}" : "")
+    public string LedText => _state?.Lighting is { LastSetByKos: true } k
+        ? k.Effect == LightingEffect.Other ? Txt.PeripheralNotSetByKos : Txt.PeripheralLastSetByKos(EffectText(k))
+        : !HasLight ? "" : LedBrush is null ? Txt.PeripheralLightOff
+        : _state?.Lighting is { } l ? EffectText(l)
         : Txt.PeripheralLightOn;
+    static string EffectText(PeripheralLighting l) =>
+        Txt.LightingEffectName(l.Effect) + (l.Effect is LightingEffect.Static or LightingEffect.Breathing && l.Color is { } c ? $" · #{c:X6}" : "");
     static Color Rgb(int c) => Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c);
     static Brush Frozen(Brush b) { b.Freeze(); return b; }
-    /// <summary>Color presets: a click fills the color box and writes it.</summary>
-    public static IReadOnlyList<string> Swatches { get; } = new[] { "#FF0000", "#FF6A00", "#FFD000", "#00FF40", "#00E5FF", "#0050FF", "#9000FF", "#FFFFFF" };
-    public ICommand SwatchCommand { get; }
-
     public HidDevice Device { get; }
     public PeripheralDriver? Driver { get; }
     public string Name { get; private set; }
@@ -239,10 +238,11 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         PeripheralKind.Controller => "", _ => "", // mouse, keyboard, headphones, gamepad, a USB plug (escaped: the glyphs are private-use characters)
     };
     public string StatusText => Driver is null ? Txt.PeripheralNotSupported : Driver.Tested ? Driver.Family : Txt.PeripheralUntested;
-    public string? Note => Driver is null ? Txt.PeripheralNotSupportedNote
+    public string? Note => Driver is null ? Device.Collections.Any(KosToolbox.Core.Peripherals.Asus.AuraLink.IsAura) ? Txt.PeripheralAuraNotRead : Txt.PeripheralNotSupportedNote
         : _state?.Battery?.Asleep == true ? Txt.PeripheralAsleepNote
         : IsBatteryOnly ? Txt.PeripheralBatteryOnlyNote
         : Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver { HasLightBar: true } ? Txt.PeripheralLightBarNote
+        : Driver is KosToolbox.Core.Peripherals.Asus.AuraDriver a ? Txt.PeripheralAuraNote(a.IsMainboard)
         : IsUntested ? Txt.PeripheralUntestedNote : null;
     /// <summary>A vendor app for this brand is running (it may overwrite what the toolbox writes).</summary>
     public string? VendorNote { get; private set; }
@@ -293,8 +293,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         System.Globalization.CultureInfo.InvariantCulture, out var m) && m is > 0 and < 1000 ? (int)Math.Round(m * 60) : null;
 
     /// <summary>#RRGGBB (the # is optional) as 0xRRGGBB.</summary>
-    internal static int? Hex(string? s) => s?.Trim().TrimStart('#') is { Length: 6 } h
-        && int.TryParse(h, System.Globalization.NumberStyles.AllowHexSpecifier, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : null;
+    internal static int? Hex(string? s) => Hsv.ParseHex(s);
 
     Task Write(string what, Func<PeripheralDriver, PeripheralState> set, string? success = null, string? warning = null) =>
         Write(what, () => set, success, warning);

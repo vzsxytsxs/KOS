@@ -371,6 +371,24 @@ public sealed class ServicesPageTests : IDisposable
     }
 
     [Fact]
+    public async Task ASkippedServiceIsReportedAsNotRestored_WithTheReason()
+    {
+        // The Display Policy Service disabled in an old snapshot: Restore and Verify both answer "skipped" (ServiceSnapshots.RestoreSkipped).
+        var rig = await Shown();
+        Rows(rig.Page).Single(r => r.Name == "SvcB").IsChecked = true;
+        rig.Store.RestoreResult = names => new RestoreResult("PreRestore.test", names.Select(n => new ServiceRestoreItem(n, false, Txt.RestoreSkippedDisplayPolicy)).ToList());
+        rig.Store.VerifyResult = names => names.Select(n => new ServiceRestoreItem(n, false, Txt.RestoreSkippedDisplayPolicy)).ToList();
+
+        await Run(rig.Page, rig.Page.RestoreCommand);
+
+        Assert.True(rig.Page.IsError);
+        Assert.Equal(Txt.RestoreSummary(0, 1), rig.Page.Message);
+        var toast = Assert.Single(Toasted());
+        Assert.Equal(ToastKind.Error, toast.Kind);
+        Assert.Contains($"SvcB: {Txt.RestoreSkippedDisplayPolicy}", toast.Message);
+    }
+
+    [Fact]
     public async Task AServiceTheWriteRefusedStaysAFailureEvenIfTheRegistryLooksRight()
     {
         var rig = await Shown();

@@ -77,7 +77,7 @@ public static class KosApps
     }
 
     /// <summary>The process's executable (also for a process running as administrator); null when it can't be read.</summary>
-    static string? ImagePath(int pid)
+    internal static string? ImagePath(int pid)
     {
         var h = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
         if (h == IntPtr.Zero) return null;

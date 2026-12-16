@@ -1,11 +1,10 @@
 using System.Runtime.InteropServices;
-using KosToolbox.Core.Phone;
 using Microsoft.Win32.SafeHandles;
 
 namespace KosGovernor.Core;
 
 /// <summary>
-/// Opens gamemode programs with Explorer's token (standard user), not the elevated engine's: a game or
+/// Opens gamemode programs with Explorer's token (a standard user's while UAC is on), not the elevated engine's: a game or
 /// Discord opened this way is the same as one opened from the Start menu.
 /// </summary>
 public static class UserLaunch
@@ -19,9 +18,9 @@ public static class UserLaunch
     static extern bool CreateProcessWithTokenW(SafeAccessTokenHandle token, uint logonFlags, string? application, string commandLine, uint flags,
         IntPtr environment, string? directory, ref StartupInfo startup, out ProcessInformation info);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-    [DllImport("kernel32.dll")] static extern uint WaitForSingleObject(IntPtr h, uint ms);
-    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(IntPtr h, out uint code);
-    [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h, uint code);
+    [DllImport("kernel32.dll")] internal static extern uint WaitForSingleObject(IntPtr h, uint ms);
+    [DllImport("kernel32.dll")] internal static extern bool GetExitCodeProcess(IntPtr h, out uint code);
+    [DllImport("kernel32.dll")] internal static extern bool TerminateProcess(IntPtr h, uint code);
 
     [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
     struct StartupInfo
@@ -114,6 +113,19 @@ public static class UserLaunch
         var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>(), dwFlags = startup.Flags, wShowWindow = startup.ShowWindow,
             hStdInput = startup.StdInput, hStdOutput = startup.StdOutput, hStdError = startup.StdError };
         var pi = CreateUnelevated(path, commandLine, flags, directory, ref si);
+        return (pi.hProcess, pi.hThread, pi.dwProcessId);
+    }
+
+    /// <summary>
+    /// Starts a program with Explorer's token as it is, so at Explorer's own integrity level (KOS Bar: Windows lets only a program at
+    /// the taskbar's level, or above it, put a window on the taskbar and move its windows). With UAC on that is a standard user's token;
+    /// with UAC off (KOS's Advanced profile) it is a full administrator's, like everything else Explorer starts there. The caller closes the handles.
+    /// </summary>
+    internal static (IntPtr Process, IntPtr Thread, int Pid) CreateAsShell(string path, string commandLine, uint flags, string? directory, ref StartupInfoEx startup)
+    {
+        var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>(), dwFlags = startup.Flags, wShowWindow = startup.ShowWindow,
+            hStdInput = startup.StdInput, hStdOutput = startup.StdOutput, hStdError = startup.StdError };
+        var pi = CreateAsShell(path, commandLine, flags, directory, ref si);
         return (pi.hProcess, pi.hThread, pi.dwProcessId);
     }
 
@@ -254,19 +266,17 @@ public static class UserLaunch
 
     static ProcessInformation Create(string path, string commandLine)
     {
-        using var primary = ShellToken(impersonation: false);
         var si = new StartupInfo { cb = Marshal.SizeOf<StartupInfo>() };
-        if (!CreateProcessWithTokenW(primary, 0, path, commandLine, 0, IntPtr.Zero, Path.GetDirectoryName(path), ref si, out var pi))
+        return CreateAsShell(path, commandLine, 0, Path.GetDirectoryName(path), ref si);
+    }
+
+    static ProcessInformation CreateAsShell(string path, string commandLine, uint flags, string? directory, ref StartupInfo si)
+    {
+        using var primary = ShellToken(impersonation: false);
+        if (!CreateProcessWithTokenW(primary, 0, path, commandLine, flags, IntPtr.Zero, directory, ref si, out var pi))
             throw Error($"starting {path}");
         return pi;
     }
-
-    /// <summary>
-    /// Whether what runs as the logged-in user is really without administrator rights (<see cref="PhoneTerminal.AccountProblem"/>): a
-    /// standard account with UAC on, or an administrator's at "Always notify". Otherwise a restricted copy of the token still runs as an
-    /// account that can get something run as administrator, so the phone's terminal refuses to open.
-    /// </summary>
-    internal static bool UserIsStandard() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount()) is null;
 
     /// <summary>The session of the logged-in user's Explorer; null when it doesn't run.</summary>
     internal static int? ShellSession()

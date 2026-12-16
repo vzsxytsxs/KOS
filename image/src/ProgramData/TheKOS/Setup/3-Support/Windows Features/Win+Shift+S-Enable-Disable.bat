@@ -1,9 +1,11 @@
 @echo off
+:: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 title Screen Capture Settings
 :: Ensure admin privileges
 fltmc >nul 2>&1 || (
     echo Administrator privileges are required.
-    PowerShell Start -Verb RunAs '%0' 2> nul || (
+    PowerShell -NoProfile Start -Verb RunAs '%0' 2> nul || (
         echo Right-click on the script and select "Run as administrator".
         pause & exit 1
     )

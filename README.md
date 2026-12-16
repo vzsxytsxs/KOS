@@ -22,6 +22,7 @@
 | `toolbox/apo` | **KOS Equalizer**: per-device equalizer as an audio effect (KOS Toolbox's Audio › Equalizer tab) | [docs/equalizer.md](docs/equalizer.md) |
 | [`governor/`](governor/README.md) | **KOS Governor** and **KOS Engine** (tray): process rules, gamemode, network killswitch, GPU fan curve | [docs/governor.md](docs/governor.md) |
 | `shell/` | **KOS Shell** (C++): transparent taskbar, dark mode for classic apps. Off by default | [docs/shell.md](docs/shell.md) |
+| `shell/photos` | **KOS Photos** (C++): a photo viewer that draws on a photo and removes its metadata. Listed in "Open with"; it never makes itself the default app | [docs/photos.md](docs/photos.md) |
 | `phone/` | **KOS phone app** (Android): the PC's readings, gamemode and profile from the phone, over KOS Engine's phone API (off by default, local network only) | [docs/phone-app.md](docs/phone-app.md), [docs/phone-api.md](docs/phone-api.md) |
 | `installer/` | The online installer (Inno Setup) and the release script | |
 | `image/` | The scripts, presets and checks of the KOS Windows image | [docs/image.md](docs/image.md), [docs/building.md](docs/building.md), [docs/security-profiles.md](docs/security-profiles.md) |
@@ -31,21 +32,25 @@
 
 ## Screenshots
 
-**TODO:** no screenshots have been taken yet. The placeholders below say what goes where (images will live in `docs/assets/`).
+Real captures of the apps, the same ones KOS Toolbox shows in its "What's new" window.
 
 | | |
 |---|---|
-| TODO: KOS Toolbox, Home page | TODO: KOS Toolbox, Windows tweaks (with the KOS default and a restore button) |
-| TODO: KOS Governor, process rules and gamemode | TODO: KOS Firewall, allow-list and event log |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/toolbox.png" width="400" alt="KOS Toolbox" /><br />KOS Toolbox | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/start.png" width="400" alt="KOS Start" /><br />KOS Start |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/bar.png" width="400" alt="KOS Bar" /><br />KOS Bar | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/games.png" width="400" alt="Games" /><br />Games |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/peripherals.png" width="400" alt="Peripherals" /><br />Peripherals | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/equalizer.png" width="400" alt="Equalizer" /><br />Equalizer |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/governor.png" width="400" alt="KOS Governor and KOS Engine" /><br />KOS Governor and KOS Engine | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/diagnose.png" width="400" alt="Diagnose" /><br />Diagnose |
+| <img src="toolbox/src/KosToolbox/Assets/WhatsNew/firewall.png" width="400" alt="KOS Firewall" /><br />KOS Firewall | <img src="toolbox/src/KosToolbox/Assets/WhatsNew/safety.png" width="400" alt="Safety and updates" /><br />Safety and updates |
 
 ## Install
 
 There is no ready-made KOS ISO to download: Microsoft's license terms don't let a third party distribute Windows or a
 modified copy of its media. You build your own from Microsoft's official media ([docs/building.md](docs/building.md)) and
-activate Windows with your own license. The apps install on any Windows 11:
+activate Windows with your own license. The apps install on any Windows 11.
 
-Download **`KOS-Setup.exe`** from the [latest release](https://github.com/vzsxytsxs/KOS/releases/latest) and run it. It is an
-online installer: you pick the parts, it downloads only those, checks each file's SHA-256 and the signature of its release
+**There is no release yet**: no `KOS-Setup.exe` and no tag have been published. For now the apps are built from the source
+([Build and test](#build-and-test)). Once there is a release, you will download **`KOS-Setup.exe`** from the repository's
+releases page and run it. It is an online installer: you pick the parts, it downloads only those, checks each file's SHA-256 and the signature of its release
 manifest, and installs to `C:\Program Files\KOS` and `C:\ProgramData\TheKOS`. It is not code-signed yet, so SmartScreen warns
 first. Details: [docs/toolbox.md](docs/toolbox.md#installing).
 
@@ -61,7 +66,7 @@ dotnet build toolbox/src/KosToolbox -c Release
 ```
 
 The third-party programs the image needs are not in Git. `scripts/restore-dependencies.ps1 -Download` fetches them from
-their vendors (or `-Source <folder>` from a copy) and checks every SHA-256 against `manifests/dependencies.json`. How we test (levels L1 to L4, VMs): [docs/testing.md](docs/testing.md).
+their vendors (or `-Source <folder>` from a copy) and checks every SHA-256 against `manifests/dependencies.json`. How we test (levels L1 to L4, VMs): [docs/testing.md](docs/testing.md). How the code is laid out: [docs/architecture.md](docs/architecture.md).
 
 ## Contributing, security, license
 

@@ -1,12 +1,8 @@
 <Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>12</LangVersion>
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <Version>0.1.0</Version>
-    <Company>KOS</Company>
+    <!-- The KOS image's version (see toolbox\Directory.Build.props). -->
+    <Version>4.0.0</Version>
     <Product>KOS Governor</Product>
   </PropertyGroup>
 </Project>

@@ -6,6 +6,7 @@
 #   keeps the entry until it is there; then starts KosToolbox.exe --first-boot and removes the entry. The assistant itself remembers that it
 #   was shown (it never opens by itself twice) and can be opened again from KOS Toolbox > Settings.
 param([switch]$Register)
+$env:PSModulePath = "$PSHOME\Modules" # elevated through RunAs, a verb or a task (no KOS environment): modules only from Windows' folders, never the user's
 
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $kosKey = 'HKLM:\SOFTWARE\TheKOS'
@@ -13,7 +14,8 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe' # never one found through PATH
 
 if ($Register) {
-    New-Item -Path $kosKey -Force | Out-Null
+    # never New-Item -Force on a key that exists: the registry provider recreates it empty (currentver, Profile, forceDisableWup were lost)
+    if (-not (Test-Path -Path $kosKey)) { New-Item -Path $kosKey | Out-Null }
     Set-ItemProperty -Path $kosKey -Name 'FirstBootReady' -Value ([DateTime]::UtcNow.Ticks.ToString())
     $script = Join-Path $here 'first-boot.ps1'
     Set-ItemProperty -Path $runKey -Name 'KOSFirstBoot' -Value "`"$ps`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$script`""

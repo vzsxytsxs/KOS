@@ -1,0 +1,1 @@
+# Txt.Compositor.cs: the same in English and Portuguese on purpose

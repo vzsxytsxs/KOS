@@ -3,6 +3,8 @@
 if /i "%~1"=="--lib" (
     goto KOSLib
 )
+:: PowerShell started from here (every module included) loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 title "KOS-26H2 Post-Script / Don't close this Window"
 SETLOCAL EnableDelayedExpansion
 set "KOS_LOG_ENABLED=0"
@@ -166,17 +168,19 @@ echo  ====================
 echo.
 echo  [B] Basic - default
 echo      Keeps the Windows protections that anti-cheats and some apps expect:
-echo      UAC on, DEP on, CFG on, Spectre/Meltdown and process mitigations on,
+echo      DEP on, CFG on, Spectre/Meltdown and process mitigations on,
 echo      VBS / memory integrity as Windows sets it, hypervisor available,
 echo      DMA remapping and the default firewall rules kept.
 echo.
 echo  [A] Advanced
 echo      Turns those protections off for the lowest overhead:
-echo      UAC off, DEP off, CFG off, Spectre/Meltdown and process mitigations off,
+echo      DEP off, CFG off, Spectre/Meltdown and process mitigations off,
 echo      VBS and memory integrity off, hypervisor off, DMA remapping off,
 echo      firewall rules cleared. Some anti-cheats such as FACEIT and Vanguard
 echo      may refuse to run.
 echo.
+echo  UAC is off in both profiles: programs you start run as administrator without asking.
+echo  To turn it on: KOS Toolbox, Tweaks, Security, User Account Control (UAC).
 echo  Both get the same debloat, privacy, services and performance tweaks.
 echo  Defender and SmartScreen: as chosen when this image was built (removed unless the build kept them).
 echo  To switch later: Setup\3-Support\Windows Features\Security Profile Basic-Advanced.cmd
@@ -184,7 +188,7 @@ echo.
 set "KOS_PROFILE=basic"
 choice /c BA /n /t 80 /d B /m "Choose B or A - Basic in 80 seconds: "
 :: Only the exact answer A (choice returns 2) selects Advanced. "if errorlevel 2" alone is true for any code from 2 up, and a choice that was cut off or failed (255) must never pick the
-:: profile that turns UAC and the firewall off; the two nested tests also do not depend on a variable called ERRORLEVEL (which "%errorlevel%" would read first). Basic is set BEFORE choice: a set after it would reset the errorlevel.
+:: profile that turns DEP and the firewall rules off; the two nested tests also do not depend on a variable called ERRORLEVEL (which "%errorlevel%" would read first). Basic is set BEFORE choice: a set after it would reset the errorlevel.
 if errorlevel 2 if not errorlevel 3 set "KOS_PROFILE=advanced"
 cls
 exit /b 0

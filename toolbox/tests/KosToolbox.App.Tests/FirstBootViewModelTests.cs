@@ -348,9 +348,12 @@ public sealed class FirstBootViewModelTests
         var view = AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/FirstBootWindow.xaml");
         Assert.Contains(@"Style=""{StaticResource StepLine}"" ItemsSource=""{Binding Steps}""", view);
         // One of a group, on the same property as before: only drawn as a tile.
-        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Browser"" IsChecked=""{Binding IsChecked}"" AutomationProperties.Name=""{Binding Label}"">", view);
+        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Browser"" IsChecked=""{Binding IsChecked}"" AutomationProperties.Name=""{Binding Label}"" AutomationProperties.HelpText=""{Binding Detail}"" HorizontalContentAlignment=""Stretch"" Padding=""20,18"">", view);
         Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""StartLayout"" IsChecked=""{Binding IsChecked}"" AutomationProperties.Name=""{Binding Label}"">", view);
         Assert.Contains(@"<Style x:Key=""ChoiceTile"" TargetType=""RadioButton"">", view);
+        // the welcome page's language: still the two radio buttons on IsEnglish / IsPortuguese, drawn as tiles
+        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Language"" IsChecked=""{Binding IsEnglish}"" AutomationProperties.Name=""{Binding EnglishText}"">", view);
+        Assert.Contains(@"<RadioButton Style=""{StaticResource ChoiceTile}"" GroupName=""Language"" IsChecked=""{Binding IsPortuguese}"" AutomationProperties.Name=""{Binding PortugueseText}"">", view);
         // The line of steps is a shared mold: a step is behind, in hand or ahead.
         var theme = AppsBaselineTests.Read("toolbox/src/KosToolbox/Themes/Theme.xaml");
         var line = System.Text.RegularExpressions.Regex.Match(theme, @"<Style x:Key=""StepLine"" TargetType=""ItemsControl"">[\s\S]*?\r?\n    </Style>").Value;
@@ -358,5 +361,31 @@ public sealed class FirstBootViewModelTests
         Assert.Contains(@"<DataTrigger Binding=""{Binding IsDone}"" Value=""True"">", line);
         Assert.Contains(@"<DataTrigger Binding=""{Binding IsCurrent}"" Value=""True"">", line);
         Assert.Contains(@"<Setter Property=""Focusable"" Value=""False"" />", line); // it shows where one is: not a control
+    }
+
+    [Fact]
+    public async Task EachBrowserShowsItsInstallPageLogoAndLine_AndEachLayoutItsRealScreenshot_ShippedInTheToolbox()
+    {
+        var vm = await Make(new Fake());
+        var browsers = Page<BrowserPage>(vm).Items;
+        Assert.Null(browsers[0].Image); // "None": a plain mark, no logo
+        Assert.False(string.IsNullOrWhiteSpace(browsers[0].Detail));
+        var csproj = AppsBaselineTests.Read("toolbox/src/KosToolbox/KosToolbox.csproj");
+        string FileOf(string uri) => "toolbox/src/KosToolbox/Assets/" + uri.Split("/Assets/")[1];
+        foreach (var b in browsers.Skip(1))
+        {
+            Assert.Equal(SetupCatalog.Find(b.Id)!.Description, b.Detail);
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(AppsBaselineTests.Root(), FileOf(b.Image!))), b.Image);
+        }
+        var layouts = Page<StartLayoutPage>(vm).Items;
+        Assert.Equal(["B5c", "B1", "B3"], layouts.Select(l => l.Id));
+        foreach (var l in layouts)
+        {
+            Assert.EndsWith($"/Assets/FirstBoot/start-{l.Id.ToLowerInvariant()}.png", l.Image);
+            Assert.True(System.IO.File.Exists(System.IO.Path.Combine(AppsBaselineTests.Root(), FileOf(l.Image!))), l.Image);
+        }
+        Assert.True(System.IO.File.Exists(System.IO.Path.Combine(AppsBaselineTests.Root(), FileOf(Page<WelcomePage>(vm).HeroImage))));
+        Assert.Contains(@"<Resource Include=""Assets\FirstBoot\*.png"" />", csproj); // shipped as resources: the pack URIs resolve
+        Assert.Contains(@"<Resource Include=""Assets\Setup\*.png"" />", csproj);
     }
 }

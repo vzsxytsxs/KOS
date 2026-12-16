@@ -24,11 +24,11 @@ public static partial class KosCatalog
             .AddSpec(RegistrySetting.ServiceStart("uhssvc"), true, ("on", S("2")), ("manual", S("2")), ("paused", S("2")), ("store", S("4")), ("off", S("4")))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU", "NoAutoUpdate", RegistryValueKind.DWord), ("on", Del), ("manual", S("1")), ("paused", S("1")), ("store", S("1")), ("off", S("1")))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "PauseUpdatesExpiryTime", RegistryValueKind.String), ("on", Del), ("manual", Del), ("paused", S("2038-01-19T03:14:07Z")), ("store", Del), ("off", Del))
-            .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = "1" })
-            .Script("manual", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = "2" })
-            .Script("paused", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = "5" })
-            .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = "3" })
-            .Script("store", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9") { Args = "4" })
+            .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365") { Args = "1" })
+            .Script("manual", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365") { Args = "2" })
+            .Script("paused", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365") { Args = "5" })
+            .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365") { Args = "3" })
+            .Script("store", new ScriptRef("Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365") { Args = "4" })
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.Source = "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd; RunOnce.cmd"; })
             .HighRisk(UiLanguage.Pick("Windows will stop installing security updates. Known vulnerabilities stay unpatched until you set Windows Update back to On.", "O Windows vai parar de instalar atualiza\u00e7\u00f5es de seguran\u00e7a. Vulnerabilidades conhecidas ficam sem corre\u00e7\u00e3o at\u00e9 o Windows Update voltar para Ativado."), "paused", "store", "off"),
         // Removed: the control says why it is unavailable
@@ -38,8 +38,8 @@ public static partial class KosCatalog
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection", "DisableRealtimeMonitoring", RegistryValueKind.DWord), ("on", Del), ("off", S("1")))
             .Add(new RegistrySetting(Hive.LocalMachine, "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "EnableSmartScreen", RegistryValueKind.DWord), ("on", Del), ("off", S("0")))
             .AddSpec(RegistrySetting.ServiceStart("WinDefend"), true, ("on", S("2")), ("off", S("4")))
-            .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7") { Args = "on" })
-            .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7") { Args = "off" })
+            .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4") { Args = "on" })
+            .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4") { Args = "off" })
             .With(t => { t.RequiresReboot = true; t.Restorable = false; t.SecurityNote = Txt.DefenderSecurityNote; t.LessSecureOption = "off"; t.KosDefault = "off"; t.WindowsDefault = "on"; t.Source = "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd; RunOnce.cmd (Defender policies)"; t.Compatibility = DefenderMode.Unavailable; t.Refuse = DefenderRefuse; })
             .HighRisk(Txt.DefenderRisk),
         // KOS Firewall first: turned off before the services change, so its filters never stay behind a disabled BFE.

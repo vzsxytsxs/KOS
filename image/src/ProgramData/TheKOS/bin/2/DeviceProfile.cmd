@@ -1,4 +1,6 @@
 @echo off
+:: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 setlocal EnableExtensions DisableDelayedExpansion
 
 set "chassisTypes="
@@ -47,7 +49,7 @@ if "%deviceType%"=="LAPTOP" (
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\serenum" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\sermouse" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\serial" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
-    reg add "HKLM\SYSTEM\CurrentControlSet\Services\dispbrokerdesktopsvc" /v Start /t REG_DWORD /d 3 /f >nul 2>&1
+    reg add "HKLM\SYSTEM\CurrentControlSet\Services\dispbrokerdesktopsvc" /v Start /t REG_DWORD /d 2 /f >nul 2>&1
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\wmiacpi" /v Start /t REG_DWORD /d 2 /f >nul 2>&1
     rem bam (Background Activity Moderator) throttles background apps on battery: on, as Windows sets it.
     reg add "HKLM\SYSTEM\CurrentControlSet\Services\bam" /v Start /t REG_DWORD /d 1 /f >nul 2>&1

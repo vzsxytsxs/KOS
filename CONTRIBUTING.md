@@ -1,11 +1,13 @@
 # Contributing
 
-Thanks for helping. KOS changes Windows deeply, so changes are small, tested and explained.
+Thanks for helping. KOS changes Windows deeply, so changes are small, tested and explained. How the repository is laid out,
+which project uses which and the conventions the code follows: [docs/architecture.md](docs/architecture.md).
 
 1. Fork the repository and open a branch with a descriptive name.
 2. Keep each change focused: one logical change per commit.
 3. Say which registry keys, services, files or tasks it touches, and include a way to revert it.
-4. Write code, comments, commit messages and documentation in **English**.
+4. Write code, comments, commit messages and documentation in **English**. A commit message is a subject of about 72 characters
+   at most, a blank line, then the detail in the body (what changed, why, how it was tested).
 5. Test it. New non-trivial logic (parsers, decoders) needs an xUnit test in the matching `*.Core.Tests` project; the test must be
    able to fail (break the code on purpose once and check). Run `dotnet test` for `toolbox/tests` and `governor/tests` before
    you open the pull request. How we test, and the levels (L1 unit, L2 isolated system, L3 VM, L4 real hardware): [docs/testing.md](docs/testing.md).

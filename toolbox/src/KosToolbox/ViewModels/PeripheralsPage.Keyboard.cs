@@ -176,6 +176,9 @@ public sealed partial class PeripheralRowViewModel
     readonly int[] _picture = Enumerable.Repeat(0xFFFFFF, RoyuanCodec.PictureKeys).ToArray();
     string? _paintText = "#FFFFFF";
     public string? PaintText { get => _paintText; set => Set(ref _paintText, value); }
+    /// <summary>The color keys are painted with; Paint, Fill and Send write (the picker only edits the box).</summary>
+    public ColorPicker PaintPicker => _paintPicker ??= new(this, nameof(PaintText), () => _paintText, v => PaintText = v);
+    ColorPicker? _paintPicker;
     public ICommand PaintCommand { get; }
     public ICommand FillCommand { get; }
     public ICommand SendPictureCommand { get; }

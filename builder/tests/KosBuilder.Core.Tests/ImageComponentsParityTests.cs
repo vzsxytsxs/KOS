@@ -131,7 +131,7 @@ public class ImageComponentsParityTests
     public void DeliberateDifferencesAreTheSecureValues()
     {
         // user decision 2026-12-02: NLA, the Point-and-Print restriction and DCOM hardening back on (the NTLite preset had them off);
-        // UAC stays as it was (off in the image so RunOnce runs with full rights, then set by the security profile)
+        // UAC stays as it was (off in the image so RunOnce runs with full rights, and both security profiles keep it off)
         var decided = Registry.Where(e => e.TryGetProperty("decision", out _))
             .ToDictionary(e => e.GetProperty("name").GetString()!, e => e.GetProperty("value").GetInt64());
         Assert.Equal(new Dictionary<string, long>

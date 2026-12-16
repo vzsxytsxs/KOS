@@ -3,7 +3,7 @@
 #  2. manifests/dependencies.json is well formed: unique ids, SHA-256 on every file, license data and an official source on every entry, no manifest path tracked by Git.
 #  3. image/.gitignore ignores every path of the manifest (so a restore never shows up as changes).
 #  4. THIRD-PARTY.md mentions every manifest id, and every pinned download of manifests\downloads.json.
-#  Also: no key or token file is tracked (1b), and tracked .lnk shortcuts carry nothing about the PC they were made on (1c).
+#  Also: no key or token file is tracked (1b), tracked .lnk shortcuts carry nothing about the PC they were made on (1c), and no private note or folder is tracked (1d).
 $ErrorActionPreference = 'Stop'
 # git prints file names as UTF-8 (a few image files have non-ASCII names); Windows PowerShell would decode them with the OEM code page.
 [Console]::OutputEncoding = [Text.Encoding]::UTF8
@@ -25,6 +25,9 @@ Check 'no third-party binary is tracked' ($bins.Count -eq 0) ("-> " + ($bins | S
 # 1b: no key, certificate or token file is tracked
 $secrets = @($tracked | Where-Object { $_ -match '\.(isprivatekey|pfx|p12|pem|key|snk|jks|keystore)$' -or $_ -match '(^|/)token\.txt$' })
 Check 'no key, certificate or token file is tracked' ($secrets.Count -eq 0) ("-> " + ($secrets | Select-Object -First 5) -join ', ')
+# 1d: nothing private is tracked (the private folders and notes that .gitignore keeps out; a forced add would still get in)
+$private = @($tracked | Where-Object { $_ -match '^(KOS-private|decisions|design|research|\.claude)/' -or $_ -match '^(CLAUDE\.md|\.mcp\.json)$' -or $_ -match '(^|/)(HANDOFF|BACKLOG)\.md$' -or $_ -match '(^|/)prompt[^/]*\.md$' })
+Check 'no private note or folder is tracked' ($private.Count -eq 0) ("-> " + ($private | Select-Object -First 5) -join ', ')
 
 # 1c: shortcuts carry nothing about the PC they were made on (the repository is public): no TrackerDataBlock (machine name),
 # no PropertyStoreDataBlock (cached paths, user SID), no volume serial or label and no network share in LinkInfo. A file that isn't
@@ -69,7 +72,7 @@ $allFiles = @($doc.dependencies | ForEach-Object { $_.files } | ForEach-Object {
 $badHash = @($allFiles | Where-Object { $_.sha256 -notmatch '^[0-9a-f]{64}$' })
 Check 'every manifest file has a SHA-256' ($badHash.Count -eq 0 -and $allFiles.Count -gt 0)
 # 2c: nothing enters the image without its license checked: license, its link, the clause that allows shipping it, the check date and an
-# official source (a versioned https download with its SHA-256, or a manual page for a vendor that forbids download tools)
+# official source (a versioned https download with its SHA-256, or a manual page for a vendor that forbids download tools or no longer offers the pinned version)
 $badLic = @($doc.dependencies | Where-Object {
         $d = $_.download
         -not ($_.license -and $_.licenseUrl -match '^https://' -and $_.redistribution -eq 'allowed' -and $_.redistributionTerms -and $_.checked -match '^\d{4}-\d{2}-\d{2}$' -and $d -and

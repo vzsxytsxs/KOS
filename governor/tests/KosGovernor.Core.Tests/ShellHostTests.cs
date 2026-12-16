@@ -12,11 +12,38 @@ public class ShellHostTests
     public void ExplorerEndingRightAfterTheDllLoadsTripsTheGuardForGood()
     {
         var g = new GuardState(4242, Loaded, Crashed: false);
-        Assert.Equal(GuardVerdict.Wait, Judge(g, alive: true, Loaded.AddSeconds(10)));   // still in the window
-        Assert.Equal(GuardVerdict.Trip, Judge(g, alive: false, Loaded.AddSeconds(10)));  // ended inside it
-        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: true, Loaded.AddMinutes(1)));   // outlived it
-        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddMinutes(1)));  // ended later: not KOS Shell's doing
-        Assert.Equal(GuardVerdict.Tripped, Judge(g with { Crashed = true }, alive: true, Loaded.AddDays(3))); // until turned off and on
+        var boot = Loaded.AddMinutes(-2);
+        Assert.Equal(GuardVerdict.Wait, Judge(g, alive: true, Loaded.AddSeconds(10), boot));   // still in the window
+        Assert.Equal(GuardVerdict.Trip, Judge(g, alive: false, Loaded.AddSeconds(10), boot));  // ended inside it
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: true, Loaded.AddMinutes(1), boot));   // outlived it
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddMinutes(1), boot));  // ended later: not KOS Shell's doing
+        Assert.Equal(GuardVerdict.Tripped, Judge(g with { Crashed = true }, alive: true, Loaded.AddDays(3), boot)); // until turned off and on
+    }
+
+    [Fact]
+    public void AClockSetBackOrARestart_IsNotACrash()
+    {
+        var g = new GuardState(4736, Loaded, Crashed: false);
+        // A friend's PC: the clock went back 5 h 12 s after the load (time synced after the first sign-in), then the PC restarted.
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: true, Loaded.AddHours(-5), Loaded.AddHours(-5).AddMinutes(-2)));
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddHours(-5).AddMinutes(3), Loaded.AddHours(-5).AddMinutes(2)));
+        // Restarted inside the window: that Explorer ended with the boot before this one.
+        Assert.Equal(GuardVerdict.Clear, Judge(g, alive: false, Loaded.AddSeconds(25), Loaded.AddSeconds(5)));
+        // A real crash in this boot still trips.
+        Assert.Equal(GuardVerdict.Trip, Judge(g, alive: false, Loaded.AddSeconds(25), Loaded.AddSeconds(-40)));
+    }
+
+    [Fact]
+    public void TheGuardFile_ReadsBack_AndAnOlderEnginesCrashedMarkIsNotKept()
+    {
+        Assert.Equal(new GuardState(4736, Loaded, false), ParseGuard($"4736 {Loaded.Ticks}"));
+        Assert.Equal(new GuardState(4736, Loaded, true), ParseGuard($"4736 {Loaded.Ticks} tripped"));
+        // Engines before this fix tripped on a clock set back or a restart: their mark is read as a plain load, which Judge clears.
+        Assert.Equal(new GuardState(4736, Loaded, false), ParseGuard($"4736 {Loaded.Ticks} crashed"));
+        Assert.Equal($"4736 {Loaded.Ticks} tripped", FormatGuard(new GuardState(4736, Loaded, true)));
+        Assert.Equal($"4736 {Loaded.Ticks}", FormatGuard(new GuardState(4736, Loaded, false)));
+        Assert.Null(ParseGuard("4736"));
+        Assert.Null(ParseGuard("x 1"));
     }
 
     [Fact]
@@ -198,5 +225,36 @@ public class ShellHostTests
         Assert.Null(DarkApps.Stamp(header));
         BitConverter.GetBytes(0x7FFFFFFF).CopyTo(header, 0x3C); // would overflow an offset check
         Assert.Null(DarkApps.Stamp(header));
+    }
+    [Fact]
+    public void AnExplorerWhoseTaskbarXamlIsntReadyYet_IsTriedAgainWithBackoff()
+    {
+        const uint notFound = 0x80070490; // what XAML diagnostics answers 2 s into a fast PC's new Explorer
+        Assert.Equal(TimeSpan.FromSeconds(1), RetryAfter(notFound, tries: 0, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(2), RetryAfter(notFound, tries: 1, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(16), RetryAfter(notFound, tries: 4, xaml: true));
+        Assert.Equal(TimeSpan.FromSeconds(30), RetryAfter(notFound, tries: 6, xaml: true)); // capped
+        Assert.Null(RetryAfter(notFound, tries: MaxRetries, xaml: true));                   // about 1.5 min in all: given up as before
+        Assert.Null(RetryAfter(0u, tries: 0, xaml: true));                                   // anything else isn't retried
+        Assert.Null(RetryAfter(0x80070005u, tries: 0, xaml: true));
+        Assert.Null(RetryAfter(null, tries: 0, xaml: true));                                // no answer
+        Assert.Null(RetryAfter(notFound, tries: 0, xaml: false));                           // the Win32 taskbar's hook is left as it is
+    }
+    [Fact]
+    public void TheRetriesCountOnForOneExplorer_StartOverForANewOne_AndWaitTheirTurn()
+    {
+        const uint notFound = 0x80070490;
+        var r = NextRetry(null, 8264, notFound, xaml: true, now: 0);
+        Assert.Equal(new Retry(8264, 1, 1000), r);
+        Assert.True(Waiting(r, 8264, 999));
+        Assert.False(Waiting(r, 8264, 1000));      // due
+        Assert.False(Waiting(r, 9000, 0));         // another Explorer isn't held up
+        Assert.False(Waiting(null, 8264, 0));
+        r = NextRetry(r, 8264, notFound, xaml: true, now: 1000);
+        Assert.Equal(new Retry(8264, 2, 3000), r);
+        Assert.Equal(new Retry(9000, 1, 6000), NextRetry(r, 9000, notFound, xaml: true, now: 5000)); // a new Explorer starts over
+        for (var now = 3000L; r is { } x; now = x.At) r = NextRetry(x, 8264, notFound, xaml: true, now);
+        Assert.Null(NextRetry(new Retry(8264, MaxRetries, 0), 8264, notFound, xaml: true, now: 0));  // given up after the last try
+        Assert.Null(NextRetry(new Retry(8264, 3, 0), 8264, 0x80070005, xaml: true, now: 0));        // another answer ends it at once
     }
 }

@@ -40,11 +40,11 @@ tweak windows-update
     "off"
   ]
   Scripts = {
-    manual: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9 | args "2" | stdin null | admin True | timeout 00:05:00 }
-    off: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9 | args "3" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9 | args "1" | stdin null | admin True | timeout 00:05:00 }
-    paused: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9 | args "5" | stdin null | admin True | timeout 00:05:00 }
-    store: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 C72AFFA4170454A7351E57C630EBDF4B509D786DE7B5AC1B1BBAFBD331A40FA9 | args "4" | stdin null | admin True | timeout 00:05:00 }
+    manual: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "2" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "3" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    paused: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "5" | stdin null | admin True | timeout 00:05:00 }
+    store: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "4" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Windows Update Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd). System Updates"
   SecurityDetail = null
@@ -1058,8 +1058,8 @@ tweak printing
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F | args "" | stdin "2\r\n" | admin True | timeout 00:15:00 }
-    on: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 450CE7EC2B187FFC824A7634191AFD3085B04044094DC3544F56EC985F29484F | args "" | stdin "1\r\n" | admin True | timeout 00:15:00 }
+    off: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 3D34314485E8A6004AC99AF9F24C9807E780CE4A1FD657F405ECD03FC9172316 | args "" | stdin "2\r\n" | admin True | timeout 00:15:00 }
+    on: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 3D34314485E8A6004AC99AF9F24C9807E780CE4A1FD657F405ECD03FC9172316 | args "" | stdin "1\r\n" | admin True | timeout 00:15:00 }
   }
   SearchText = "Printing Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services. Peripherals Devices"
   SecurityDetail = null
@@ -1759,6 +1759,489 @@ tweak taskbar-buttons
   ]
   Tab = "Visuals"
   WindowsDefault = "windows"
+tweak kos-bar
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "Small readings on the taskbar, Windows 10 or Windows 11 style: what is playing, CPU, memory, GPU, temperatures and your devices\u0027 batteries; the switches below choose which. Each part stays where you drag it on the taskbar. While this is on, KOS Engine keeps KosBar.exe (beside the engine) running and closes it when it is turned off, within a couple of seconds. It is a window of its own on the taskbar: nothing is loaded into Explorer or a game. It needs KOS Engine running."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "Taskbar widget (KOS Bar)"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Taskbar widget (KOS Bar) Small readings on the taskbar, Windows 10 or Windows 11 style: what is playing, CPU, memory, GPU, temperatures and your devices\u0027 batteries; the switches below choose which. Each part stays where you drag it on the taskbar. While this is on, KOS Engine keeps KosBar.exe (beside the engine) running and closes it when it is turned off, within a couple of seconds. It is a window of its own on the taskbar: nothing is loaded into Explorer or a game. It needs KOS Engine running. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "KOS Engine (BarHost) and shell\\bar (KosBar.exe)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Enabled"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Bar\\Enabled"
+            Kind = DWord
+            MachineWide = False
+            Name = "Enabled"
+            Path = "Software\\TheKOS\\Bar"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-now-playing
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "What is playing, from Windows\u0027 media controls: title, cover, back, play/pause and next. A click on the title or the cover brings the player\u0027s window forward. A program that doesn\u0027t show in Windows\u0027 media controls doesn\u0027t show here either."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-now-playing"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: now playing"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: now playing What is playing, from Windows\u0027 media controls: title, cover, back, play/pause and next. A click on the title or the cover brings the player\u0027s window forward. A program that doesn\u0027t show in Windows\u0027 media controls doesn\u0027t show here either. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.h, Parts)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { BarPartSetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Parts (bit 1)"
+            Key = "kosbar:part:1"
+            MachineWide = False
+            field _part = 1
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-cpu
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The CPU\u0027s load, in percent."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-cpu"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: CPU load"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: CPU load The CPU\u0027s load, in percent. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.h, Parts)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { BarPartSetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Parts (bit 2)"
+            Key = "kosbar:part:2"
+            MachineWide = False
+            field _part = 2
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-memory
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The memory in use, in percent."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-memory"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: memory"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: memory The memory in use, in percent. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.h, Parts)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { BarPartSetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Parts (bit 4)"
+            Key = "kosbar:part:4"
+            MachineWide = False
+            field _part = 4
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-gpu
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The GPU\u0027s load, in percent. KOS Engine reads it only while this part is shown."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-gpu"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: GPU load"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: GPU load The GPU\u0027s load, in percent. KOS Engine reads it only while this part is shown. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.h, Parts)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { BarPartSetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Parts (bit 8)"
+            Key = "kosbar:part:8"
+            MachineWide = False
+            field _part = 8
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-temperatures
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The CPU\u0027s and the GPU\u0027s temperature. KOS Engine reads them only while this part is shown."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-temperatures"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: temperatures"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: temperatures The CPU\u0027s and the GPU\u0027s temperature. KOS Engine reads them only while this part is shown. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.h, Parts)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { BarPartSetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Parts (bit 16)"
+            Key = "kosbar:part:16"
+            MachineWide = False
+            field _part = 16
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-batteries
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The battery of each device KOS Engine already shows a tray icon for, with its level in percent."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-batteries"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: device batteries"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: device batteries The battery of each device KOS Engine already shows a tray icon for, with its level in percent. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.h, Parts)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { BarPartSetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Parts (bit 32)"
+            Key = "kosbar:part:32"
+            MachineWide = False
+            field _part = 32
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-all-monitors
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "On: the widget is on the taskbar of every monitor. Off: only on the main taskbar."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-all-monitors"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: on every monitor\u0027s taskbar"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: on every monitor\u0027s taskbar On: the widget is on the taskbar of every monitor. Off: only on the main taskbar. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.cpp, ReadSettings)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 AllMonitors"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Bar\\AllMonitors"
+            Kind = DWord
+            MachineWide = False
+            Name = "AllMonitors"
+            Path = "Software\\TheKOS\\Bar"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-bar-backdrop
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "A rounded background behind each part (dark, or light with Windows\u0027 light theme), so it stays readable over a transparent taskbar or a busy wallpaper."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Taskbar widget"
+  Id = "kos-bar-backdrop"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Bar: background behind each part"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Bar: background behind each part A rounded background behind each part (dark, or light with Windows\u0027 light theme), so it stays readable over a transparent taskbar or a busy wallpaper. Visuals Taskbar widget"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\bar (BarCore.cpp, ReadSettings)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Bar \u2192 Backdrop"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Bar\\Backdrop"
+            Kind = DWord
+            MachineWide = False
+            Name = "Backdrop"
+            Path = "Software\\TheKOS\\Bar"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
 tweak dark-regedit
   Compatibility = null
   ConfirmationNote = null
@@ -2242,9 +2725,9 @@ tweak start-menu
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44 | args "3" | stdin null | admin True | timeout 00:05:00 }
-    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44 | args "2" | stdin null | admin True | timeout 00:05:00 }
-    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 44D46C08EEDF5363D4FE40CBED44CCAE856872ACFE759AFBD717DC929912AE44 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "3" | stdin null | admin True | timeout 00:05:00 }
+    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "2" | stdin null | admin True | timeout 00:05:00 }
+    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell. Visuals Start menu"
   SecurityDetail = null
@@ -3618,9 +4101,9 @@ tweak windows-search
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    no-index: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90 | args "noindex" | stdin null | admin True | timeout 00:05:00 }
-    off: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90 | args "off" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 5FAE48DCC03CE674C66F80FA23B7B867FC05356E6946AC2B31AAB34B9B6CBA90 | args "on" | stdin null | admin True | timeout 00:05:00 }
+    no-index: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219 | args "noindex" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219 | args "off" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219 | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Windows Search On: the search indexer and the search app. No indexing: the Windows Search service is off; searching still works, more slowly. Off: also blocks the search app (SearchHost.exe renamed to .old, as KOS does, and redirected to a program that does nothing) and hides the taskbar search box. Open-Shell\u0027s Start menu search uses neither. System Search and notifications"
   SecurityDetail = null
@@ -4464,8 +4947,8 @@ tweak serial-ports
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5 | args "off" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 92A8492402161C714E492F4346AE7FD5408342F208DB77C8AFE53FDA152813B5 | args "on" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 6586429CA6165D02D29CAB24A5DA74ECDE8299B7431CA31A04ED0F904D634328 | args "off" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 6586429CA6165D02D29CAB24A5DA74ECDE8299B7431CA31A04ED0F904D634328 | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Serial and parallel ports COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they\u0027re rarely used. On first boot KOS keeps them on laptops. Peripherals Devices"
   SecurityDetail = null
@@ -6578,7 +7061,7 @@ tweak xhci-imod
     "on"
   ]
   Scripts = {
-    on: script { bin\3\XHCI-IMOD-Interval.ps1 | sha256 5A00DFA8604EDA6781FFC79D8C7975B5C52DC4C9560D916A3F8791ABB1C8388E | args "-Mode Enable" | stdin null | admin True | timeout 00:05:00 }
+    on: script { bin\3\XHCI-IMOD-Interval.ps1 | sha256 ED0CD4C257BCADEC64308787B2BD59FBC096EBF946A50B996125F987A05F5BF7 | args "-Mode Enable" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "USB interrupt moderation off (XHCI IMOD) Off by default. Turned on, it installs RW-Everything (not part of KOS: the toolbox puts the pinned Rw.exe in place first) and a sign-in task that sets the interrupt moderation interval of every USB (XHCI) controller to 0 through RW, so input reaches Windows without being batched. RW\u0027s driver is on Microsoft\u0027s vulnerable driver blocklist: Windows refuses it, and so does this, while the blocklist, Smart App Control, VBS or memory integrity is on. Performance Interrupts and DPC"
   SecurityDetail = null
@@ -7834,19 +8317,21 @@ tweak uac
   ]
   Page = "windows"
   Prepare = null
-  ProfileDefaults = (on, off)
+  ProfileDefaults = (off, off)
   Refuse = null
   RequiresReboot = True
   RestartExplorer = False
   Restorable = True
-  Risk = Normal
+  Risk = High
   RiskAlsoOptions = []
-  RiskNote = null
-  RiskyOptions = []
+  RiskNote = "Without UAC, every program an administrator starts runs with full rights and no prompt, malware included, and with the phone terminal on it amounts to administrator access to this PC. A restart applies it."
+  RiskyOptions = [
+    "off"
+  ]
   Scripts = {}
   SearchText = "User Account Control (UAC) Confirmation prompts before administrative changes, and file virtualization (luafv). Security Windows protections"
   SecurityDetail = null
-  SecurityNote = "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware."
+  SecurityNote = "Without UAC, every program an administrator starts runs with full privileges and no prompt. So does malware. With the phone terminal on, it amounts to administrator access to this PC."
   Source = "Setup\\3-Support\\Windows Features\\LUA Enable-Disable.bat; Setup\\3-Support\\Windows Features\\Security Profile Basic-Advanced.cmd"
   Specs = [
     { SettingSpec
@@ -8029,8 +8514,8 @@ tweak cfg
     "off"
   ]
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\CFG Enable-Disable.cmd | sha256 39F5326389E05CED10C29696244648F1241BC7C6E024ADAB109D95DBB8F00A12 | args "off" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\CFG Enable-Disable.cmd | sha256 39F5326389E05CED10C29696244648F1241BC7C6E024ADAB109D95DBB8F00A12 | args "on" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\CFG Enable-Disable.cmd | sha256 A5AA7D2F1CED4EC3ADAF417CBA17093C36D1BFAD1DF291C7D93FE00FC3D03DBE | args "off" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\CFG Enable-Disable.cmd | sha256 A5AA7D2F1CED4EC3ADAF417CBA17093C36D1BFAD1DF291C7D93FE00FC3D03DBE | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Control Flow Guard (CFG) System-wide control-flow protection. The Basic profile uses the Windows default; Advanced disables it. Security Exploit mitigations"
   SecurityDetail = null
@@ -8521,8 +9006,8 @@ tweak defender
     "off"
   ]
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7 | args "off" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 AB13FC7CF1248C5E6744964427FBE9994DBDF81830A63E2C1F3EB5407C4E69E7 | args "on" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4 | args "off" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4 | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Microsoft Defender and SmartScreen Whether Windows\u0027 antivirus (real-time protection) and SmartScreen run. A KOS image removes them (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): there this control is unavailable and says why. On another Windows, Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on. Security Windows protections"
   SecurityDetail = null
@@ -9251,8 +9736,8 @@ tweak hyper-v
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584 | args "off" | stdin null | admin True | timeout 00:20:00 }
-    on: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 18FC650AE8C104822E047CBAFCDF22B9F1F0361F3A768DACB141CB2CA3CFD584 | args "on" | stdin null | admin True | timeout 00:20:00 }
+    off: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 4A3C414DA1E8507BB3C2FD4BD63F3930C8900FEE89E952604691C842B4A336AA | args "off" | stdin null | admin True | timeout 00:20:00 }
+    on: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 4A3C414DA1E8507BB3C2FD4BD63F3930C8900FEE89E952604691C842B4A336AA | args "on" | stdin null | admin True | timeout 00:20:00 }
   }
   SearchText = "Hyper-V Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. Turning it off also disables the Hyper-V guest drivers, so don\u0027t turn it off inside a Hyper-V virtual machine. The optional features take a few minutes; the state shown is the configured one, which takes effect after a restart. Security Virtualization"
   SecurityDetail = null
@@ -9775,8 +10260,8 @@ tweak login-screen-command-prompt
     "on"
   ]
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 2D3461ACC52C68D24797EFD8D342BAA84F251028D92EFB972ADE29D886EB91B5 | args "off" | stdin null | admin True | timeout 00:15:00 }
-    on: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 2D3461ACC52C68D24797EFD8D342BAA84F251028D92EFB972ADE29D886EB91B5 | args "on" | stdin null | admin True | timeout 00:15:00 }
+    off: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011 | args "off" | stdin null | admin True | timeout 00:15:00 }
+    on: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011 | args "on" | stdin null | admin True | timeout 00:15:00 }
   }
   SearchText = "Command prompt on sign-in screen (Utilman) Replaces the accessibility app on the sign-in screen with cmd.exe. Anyone at the computer can open a SYSTEM command prompt before signing in. Security Windows protections"
   SecurityDetail = null
@@ -9829,8 +10314,8 @@ tweak wifi
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A | args "2" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 A58AF4BD8D5C0F5DECBEC17823F552FBCF04FE332B730C5F641F9CC4BCB8C26A | args "1" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 8F0287920B0A4F606AB0D830AAD707ACA982906C26AC2505438A06E354D844AD | args "2" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 8F0287920B0A4F606AB0D830AAD707ACA982906C26AC2505438A06E354D844AD | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Wi-Fi WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops. Connectivity Wireless"
   SecurityDetail = null
@@ -9943,8 +10428,8 @@ tweak bluetooth
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610 | args "2" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 3C9407249D5713FE68C9DE3EA3D6C6057534EB2468AA0400A63FA7227F61D610 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4 | args "2" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4 | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Bluetooth Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops. Connectivity Wireless"
   SecurityDetail = null
@@ -10291,8 +10776,8 @@ tweak gdid
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B | args "1" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 BFC5823C5E2990140DF40664E1E64A8DC7D82DA4C84537AAA95F05F50F6D858B | args "2" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 6C4552397F8370BE112B9CF8C8FC64C20F89A3F6D3EDB46C40F70E37EA2DCD38 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 6C4552397F8370BE112B9CF8C8FC64C20F89A3F6D3EDB46C40F70E37EA2DCD38 | args "2" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "GDID tracking Connected Devices Platform and Microsoft account services (CDPSvc, wlidsvc), and domain blocking in the hosts file. KOS leaves it on: the Microsoft account sign-in (Microsoft Store, Xbox, Game Pass, the Minecraft launcher) needs wlidsvc. Disabled, those sign-ins and Store downloads can fail. Connectivity Privacy"
   SecurityDetail = null
@@ -11115,8 +11600,8 @@ tweak power-savings
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    desktop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 C1FC32FD8D8BFF2D61EFAF275B901CE1077C8AC6424F3CA7601A253DF9C41CFC | args "desktop" | stdin null | admin True | timeout 00:05:00 }
-    laptop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 C1FC32FD8D8BFF2D61EFAF275B901CE1077C8AC6424F3CA7601A253DF9C41CFC | args "laptop" | stdin null | admin True | timeout 00:05:00 }
+    desktop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D | args "desktop" | stdin null | admin True | timeout 00:05:00 }
+    laptop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D | args "laptop" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Power saving profile Desktop turns off USB/PCI device power saving, \u0022Allow the computer to turn off this device\u0022, sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver\u0027s values back) and activates the Balanced plan.  KOS profiles"
   SecurityDetail = null
@@ -26795,6 +27280,63 @@ tweak svc-dsmsvc
   ]
   Tab = null
   WindowsDefault = "manual"
+tweak svc-dispbrokerdesktopsvc
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "Saves Windows\u0027 display configuration: resolution, scaling and the layout of the monitors. Disabled, the full-screen scaling chosen in the graphics card\u0027s control panel or in the Toolbox doesn\u0027t stay and goes back to aspect ratio."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Display"
+  Id = "svc-dispbrokerdesktopsvc"
+  Kind = Choice
+  KosDefault = "auto"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Display Policy Service (DispBrokerDesktopSvc)"
+  NeedsAdmin = True
+  Options = [
+    TweakOption { Key = auto, Label = Automatic (Windows default) }
+    TweakOption { Key = disabled, Label = Disabled }
+  ]
+  Page = "services"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = True
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Display Policy Service (DispBrokerDesktopSvc) Saves Windows\u0027 display configuration: resolution, scaling and the layout of the monitors. Disabled, the full-screen scaling chosen in the graphics card\u0027s control panel or in the Toolbox doesn\u0027t stay and goes back to aspect ratio.  Display"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "Service DispBrokerDesktopSvc (Start)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc \u2192 Start"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc\\Start"
+            Kind = DWord
+            MachineWide = True
+            Name = "Start"
+            Path = "SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc"
+            RequiredKey = "SYSTEM\\CurrentControlSet\\Services\\DispBrokerDesktopSvc"
+            RequiredKeyMessage = "The DispBrokerDesktopSvc service doesn\u0027t exist on this installation."
+          }
+        Targets = {
+          auto: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
+          disabled: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = null
+  WindowsDefault = "auto"
 tweak svc-acpitime
   Compatibility = null
   ConfirmationNote = null
@@ -27166,7 +27708,7 @@ action fix-vhd
   RequiresReboot = True
   Run = null
   RunElevated = False
-  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix VHD-Disk Management.bat | sha256 7B2590F545D49A44BA5E4F2DB8405D35DFD9CC638683B1A43C6B1BC2A2B9C1F1 | args "" | stdin null | admin True | timeout 00:05:00 }
+  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix VHD-Disk Management.bat | sha256 A2FB8B048C72022CB29E6C331B23BFF566BB8B7208BAE078B2F0C633D86F19D5 | args "" | stdin null | admin True | timeout 00:05:00 }
   SearchText = "Fix Disk Management/VHD Turns vds, defragsvc, vdrvroot and the virtual drive enumerator back on.  Fixes"
   Source = "Setup\\3-Support\\Troubleshooting - Fixes\\Fix VHD-Disk Management.bat"
   Tab = null
@@ -27181,7 +27723,7 @@ action fix-cdrom
   RequiresReboot = True
   Run = null
   RunElevated = False
-  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix CD-Disk.bat | sha256 CB9DCA9679DCBF8A688496888726A964BD21F8CC3DE1D9B61D346CB230ABCB87 | args "" | stdin null | admin True | timeout 00:05:00 }
+  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix CD-Disk.bat | sha256 6FC13EFA3E6DC91B6E424C00644CE253EFF1151E7E6FB9C43B66C11BE3F90DEB | args "" | stdin null | admin True | timeout 00:05:00 }
   SearchText = "Fix CD/DVD drive Turns the cdrom driver back on.  Fixes"
   Source = "Setup\\3-Support\\Troubleshooting - Fixes\\Fix CD-Disk.bat"
   Tab = null
@@ -27376,7 +27918,7 @@ action nv-debloat
   RequiresReboot = True
   Run = null
   RunElevated = False
-  Script = script { Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd | sha256 CECBCE195C6E195C6331F591ED96C80AEEFBBFE766CDCCEF2D5CFE1824CF9706 | args "keepapp" | stdin null | admin True | timeout 00:10:00 }
+  Script = script { Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd | sha256 56D94FB6BBE44C1C7AB99349529808C73A005FA0C8AA26352A35294B74D839DC | args "keepapp" | stdin null | admin True | timeout 00:10:00 }
   SearchText = "Driver debloat (keeps NVIDIA app / GeForce Experience) Advanced. Deletes driver components: telemetry (NvTelemetry64), NvCamera, NVWMI, the CUDA PTX JIT compiler, NVENC/NVDEC Media Foundation encoders (nvEncMFT/nvDevMFT), nvtopps, the profile updater and debug tools. Deleted driver files only come back by reinstalling the driver. Apps that use NVENC through Media Foundation or CUDA PTX may stop working until then.  Maintenance"
   Source = "former KOS NVIDIA tool (nvidia_tool.cmd, removed) (Driver Debloat, answer y); converted to nvidia-debloat.cmd"
   Tab = null
@@ -27391,7 +27933,7 @@ action nv-debloat-app
   RequiresReboot = True
   Run = null
   RunElevated = False
-  Script = script { Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd | sha256 CECBCE195C6E195C6331F591ED96C80AEEFBBFE766CDCCEF2D5CFE1824CF9706 | args "removeapp" | stdin null | admin True | timeout 00:10:00 }
+  Script = script { Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd | sha256 56D94FB6BBE44C1C7AB99349529808C73A005FA0C8AA26352A35294B74D839DC | args "removeapp" | stdin null | admin True | timeout 00:10:00 }
   SearchText = "Driver debloat (without NVIDIA app / GeForce Experience) Advanced. Same as above, and also removes C:\\Program Files\\NVIDIA Corporation and the capture libraries (NvFBC/NvIFR) the NVIDIA app, GeForce Experience and some streaming apps use.  Maintenance"
   Source = "former KOS NVIDIA tool (nvidia_tool.cmd, removed) (Driver Debloat, answer n); converted to nvidia-debloat.cmd"
   Tab = null

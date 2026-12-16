@@ -576,7 +576,7 @@ public sealed class PhoneServer : IDisposable
 
         /// <summary>
         /// The PIN checks (on, this phone allowed, a PIN set, not locked, right) go through the saved state: wrong PINs are counted there.
-        /// Refused while the host can't run a terminal without administrator rights (UAC off). Only PIN attempts are written to the history
+        /// Refused while the host's account check refuses (<see cref="IPhoneHost.TerminalBlocked"/>). Only PIN attempts are written to the history
         /// (and counted against the address, so a phone can't flood it with refusals).
         /// </summary>
         bool OpenTerminal(PhoneRequest r)

@@ -23,6 +23,8 @@ public sealed class PeripheralsPageTests : IDisposable
     readonly string _oldRoot = AppPaths.TheKosRoot, _oldData = AppPaths.DataRoot;
     readonly Func<List<HidDevice>> _oldSource = PeripheralsPageViewModel.Source;
     readonly Func<HidDevice, PeripheralDriver?> _oldClaim = PeripheralsPageViewModel.Claim;
+    readonly Func<HidDevice, IReadOnlyList<PeripheralDriver>> _oldChannels = PeripheralsPageViewModel.Channels;
+    readonly string _oldAura = KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath;
     readonly Func<bool> _oldAdmin = PeripheralRowViewModel.IsAdmin;
     readonly List<(string Message, ToastKind Kind)> _toasts = new();
 
@@ -41,6 +43,8 @@ public sealed class PeripheralsPageTests : IDisposable
         PeripheralRowViewModel.IsAdmin = _oldAdmin;
         PeripheralsPageViewModel.Source = _oldSource;
         PeripheralsPageViewModel.Claim = _oldClaim;
+        PeripheralsPageViewModel.Channels = _oldChannels;
+        KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath = _oldAura;
         AppPaths.TheKosRoot = _oldRoot;
         AppPaths.DataRoot = _oldData;
         try { Directory.Delete(_dir, true); } catch (IOException) { /* temp folder cleanup: a locked folder is left to the OS */ }
@@ -504,12 +508,13 @@ public sealed class PeripheralsPageTests : IDisposable
 
         foreach (var command in new[] { row.ApplyDpiCommand, row.ApplySleepCommand, row.ApplyLowCommand, row.ApplyBrightnessCommand, row.ApplyColorCommand, row.ApplySwitchesCommand })
             await Run(command);                     // Tab through the boxes: focus leaves each one
-        await Run(row.SwatchCommand, "#00FF00");    // the color the light already has
+        row.Picker.PresetCommand.Execute("#00FF00"); // the color the light already has
+        await WaitUntil(() => row.ApplyColorCommand.CanExecute(null));
         await row.SettleAsync();
         Assert.Empty(driver.Setters);
         Assert.Null(row.Result);                    // and nothing to say
 
-        row.SwatchCommand.Execute("#FF0000");
+        row.Picker.PresetCommand.Execute("#FF0000");
         await WaitUntil(() => driver.Setters.Count == 1);
         await row.SettleAsync();
         Assert.Equal([$"SetLighting Static,{0xFF0000}"], driver.Setters);
@@ -533,6 +538,156 @@ public sealed class PeripheralsPageTests : IDisposable
 
         await Run(row.ApplyDpiCommand);
         Assert.Equal(["SetDpi 1600,1600"], driver.Setters);
+    }
+
+    /// <summary>An Attack Shark X11 on its receiver answered in memory with the bytes a real one gave (2026-11-22), through the real
+    /// driver: a write is stored, acknowledged and read back.</summary>
+    sealed class X11Sim : IHidTransport
+    {
+        static byte[] Hex(string s) => Convert.FromHexString(s.Replace(" ", ""));
+        readonly Dictionary<byte, byte[]> _reports = new()
+        {
+            [0x0B] = Hex("0B 08 01 07 00 00 00 00"),
+            [0x06] = Hex("06 09 01 01 FE 00 00 00 00"),
+            [0x05] = Hex("05 0F 01 10 03 A8 CE 00 B9 01 03 02 46 00 00"),
+            [0x04] = Hex("04 38 01 00 00 3F 20 20 12 1C 38 4B 75 81 00 00 00 00 00 00 00 01 00 00 01 FF 00 00 00 FF 00 00 00 FF FF FF 00 00 FF FF FF 00 FF FF 40 00 FF FF FF 02 0F 5D 00 00 00 00"),
+            [0x08] = Hex("08 3B 01 02 00 00 03 00 00 04 00 00 01 00 00 01 00 00 0D 00 00 06 00 00 05 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 01 00 00 09 00 00 0A 00 00 00 3E"),
+        };
+        readonly Queue<byte[]> _events = new();
+        byte? _requested;
+        HidCollection _c = null!;
+        public readonly List<byte> Written = new();
+
+        public static HidDevice Device()
+        {
+            HidCollection C(string hw, ushort page, ushort usage, int input, int output, int feature) =>
+                new($@"\\?\hid#vid_1d57&pid_fa60&{hw}#9&fa60{hw.Length:x2}&0&0000#{{4d1e55b2-f16f-11cf-88cb-001111000030}}", 0x1D57, 0xFA60, 0x1111,
+                    page, usage, input, output, feature, "2.4G Wireless Device", new Guid("00001d57-fa60-0000-0000-000000000000"), false);
+            return Assert.Single(HidDevices.Group(new[]
+            {
+                C("mi_00", 0x01, 0x06, 9, 2, 0), C("mi_01", 0x01, 0x02, 8, 0, 0), C("mi_02&col01", 0x01, 0x80, 2, 0, 0), C("mi_02&col02", 0x0C, 0x01, 3, 0, 0),
+                C("mi_02&col03", 0x0A, 0x00, 5, 0, 0), C("mi_02&col04", 0x0B, 0x00, 0, 0, 134), C("mi_03", 0x01, 0x06, 15, 0, 0),
+            }));
+        }
+
+        public IHidTransport Open(HidCollection c) { _c = c; return this; }
+        public HidCollection Collection => _c;
+        public void SetFeature(byte id, ReadOnlySpan<byte> p) => throw new NotSupportedException();
+        public byte[] GetFeature(byte id) => throw new NotSupportedException();
+        public void SetFeature(byte id, ReadOnlySpan<byte> p, int length)
+        {
+            lock (Written)
+            {
+                if (id == AttackSharkCodec.ReadRequest) { _requested = p[0]; return; }
+                Written.Add(id);
+                _reports[id] = HidBuffer.Build(id, p, length);
+                _events.Enqueue(new byte[] { 0x03, 0x55, 0x50, 0x00, id });
+            }
+        }
+        public byte[] GetFeature(byte id, int length)
+        {
+            lock (Written)
+            {
+                if (id == AttackSharkCodec.ReadRequest) return new byte[] { 0xA0, (byte)(_requested is null ? 0 : 1), 0, 0, 0, 0, 0, 0 };
+                _requested = null;
+                return _reports[id][..length];
+            }
+        }
+        public void Write(byte id, ReadOnlySpan<byte> p, int t = 500) => throw new NotSupportedException();
+        public byte[]? Read(int t = 500) { lock (Written) return _events.TryDequeue(out var e) ? e : new byte[] { 0x03, 0x55, 0x40, 0x01, 0x46 }; }
+        public byte[] GetInputReport(byte id) => throw new NotSupportedException();
+        public void FlushQueue() { lock (Written) _events.Clear(); }
+        public void Dispose() { }
+    }
+
+    [Fact]
+    public async Task AStagesColorIsChosenByItsSwatch_ItsReleaseWritesThatStageAsShown_AWrongNumberGoesBackToTheStagesColor()
+    {
+        var (opener, delay) = (PeripheralDriver.Opener, PeripheralDriver.Delay);
+        var x11 = new X11Sim();
+        PeripheralDriver.Delay = _ => { };
+        PeripheralDriver.Opener = (c, _) => x11.Open(c);
+        try
+        {
+            var device = X11Sim.Device();
+            var row = new PeripheralRowViewModel(device, PeripheralRegistry.Claim(device));
+            await row.ReadAsync();
+            var shark = Assert.IsType<AttackSharkDriver>(row.Driver);
+            var read = shark.Extras!.StageColors.ToArray();
+            var p = row.SharkPicker;
+            Assert.True(row.SharkStages[0].IsPicked);                          // stage 1 until another is chosen
+            Assert.Equal($"#{read[0]:X6}", p.HexText);
+
+            row.SharkStageCommand.Execute(2);                                  // its swatch
+            Assert.Equal((false, true), (row.SharkStages[0].IsPicked, row.SharkStages[1].IsPicked));
+            Assert.Equal(($"#{read[1]:X6}", Txt.SharkStageColor(2)), (p.HexText, row.SharkStageColorLabel));
+            p.ReleaseCommand.Execute(null);                                    // letting go of the color the stage has writes nothing
+            await row.SettleAsync();
+            Assert.Empty(x11.Written);
+
+            p.ModeIndex = 0;
+            p.Field1 = "18"; p.Field2 = "52"; p.Field3 = "86";                 // typed as numbers: #123456
+            Assert.Equal("#123456", row.SharkStages[1].ColorText);
+            Assert.Empty(x11.Written);                                         // nothing while typing
+            p.ReleaseCommand.Execute(null);
+            await WaitUntil(() => x11.Written.Count > 0);
+            await row.SettleAsync();
+            var after = shark.Extras!.StageColors;                             // read back from the mouse
+            Assert.Equal(0x123456, after[1]);                                  // exactly the color shown
+            Assert.Equal(read.Where((_, i) => i != 1), after.Where((_, i) => i != 1)); // the other stages as they were
+            Assert.Same(p, row.SharkPicker);                                   // the read-back built the stage rows again, not the picker
+            Assert.Equal(("#123456", true), (p.HexText, row.SharkStages[1].IsPicked));
+
+            var writes = x11.Written.Count;
+            p.HexText = "#00FF00";                                             // typed, not let go
+            p.Field1 = "300";                                                  // red past 255
+            p.ReleaseCommand.Execute(null);
+            await row.SettleAsync();
+            Assert.Equal(writes, x11.Written.Count);
+            Assert.Contains(Txt.PeripheralColorNumberInvalid, p.Error);
+            Assert.Equal(("#123456", "18"), (row.SharkStages[1].ColorText, p.Field1)); // back to the stage's color on the mouse, not the typed one
+
+            row.SharkStageCommand.Execute(9);                                  // no such stage: nothing changes
+            Assert.True(row.SharkStages[1].IsPicked);
+        }
+        finally { (PeripheralDriver.Opener, PeripheralDriver.Delay) = (opener, delay); }
+    }
+
+    [Fact]
+    public async Task APickerOnAFormOnlyEditsItsBox_AWrongNumberGoesBackToTheBoxsColor_NothingIsWritten()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();
+        foreach (var (picker, box) in new (ColorPicker, Func<string?>)[] { (row.PaintPicker, () => row.PaintText), (row.GmPicker, () => row.GmColorText) })
+        {
+            picker.ModeIndex = 0;
+            picker.HexText = "#102030";
+            Assert.Equal("#102030", box());
+            picker.Field2 = "255";                                             // green, typed
+            Assert.Equal("#10FF30", box());
+            picker.ReleaseCommand.Execute(null);                               // the form writes on its own button
+            Assert.Null(picker.Error);
+            foreach (var keystroke in new[] { "9", "99", "999" }) picker.Field1 = keystroke; // typed key by key: 9 and 99 change the box first
+            Assert.Equal("#63FF30", box());
+            picker.ReleaseCommand.Execute(null);
+            Assert.Contains(Txt.PeripheralColorNumberInvalid, picker.Error);
+            Assert.Equal(("#10FF30", "16"), (box(), picker.Field1));           // the color the box had before the number, not 99's
+            picker.ModeIndex = 1;
+            foreach (var keystroke in new[] { "3", "36", "361" }) picker.Field1 = keystroke; // hue past 360, through 3 and 36
+            picker.ReleaseCommand.Execute(null);
+            Assert.Equal("#10FF30", box());
+            picker.ModeIndex = 0;
+            foreach (var keystroke in new[] { "2", "25" }) picker.Field1 = keystroke; // a right number let go is the box's color from then on
+            picker.ReleaseCommand.Execute(null);
+            picker.Field1 = "256";
+            picker.ReleaseCommand.Execute(null);
+            Assert.Equal("#19FF30", box());
+            picker.PresetCommand.Execute("#0050FF");
+            Assert.Equal("#0050FF", box());
+            Assert.Null(picker.Error);
+        }
+        await row.SettleAsync();
+        Assert.Empty(driver.Setters);
     }
 
     [Fact]
@@ -886,7 +1041,8 @@ public sealed class PeripheralsPageTests : IDisposable
         var bench = new Bench().Add("a", 1, "Mouse A").Add("b", 2, "Mouse B").Add("c", 3, "Mouse C");
         var page = await TwoLights(this, bench);
         page.SyncRows.Single(r => r.Name == "Mouse B").IsSynced = false;
-        page.SyncColorText = "#00E5FF";
+        page.SyncPicker.PresetCommand.Execute("#00E5FF");                // through the picker, which edits the box only
+        Assert.Equal("#00E5FF", page.SyncColorText);
         page.SyncEffectCommand.Execute(nameof(LightingEffect.Static));
         Assert.All(bench.Drivers.Values, d => Assert.Equal(["Read"], d.Calls)); // choosing writes nothing
 
@@ -931,4 +1087,161 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.All(bench.Drivers.Values, d => Assert.Empty(d.Setters));
         Assert.Contains(Toasted(), t => t.Kind == ToastKind.Error && t.Message.Contains(Txt.PeripheralSyncNone));
     }
+    // ---------- ASUS Aura: one controller, one row per channel of its table ----------
+
+    [Fact]
+    public void AnAuraControllerIsOneRowPerChannel_TheLightingIsTheLastKosSet_NeverClaimedAsRead() => AudioPageTests.OnStaAsync(async () =>
+    {
+        KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath = Path.Combine(_dir, "aura.json");
+        var col = new HidCollection(@"\?\hid#vid_0b05&pid_18f3&mi_02#7&2&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}", 0x0B05, 0x18F3, 0x0100, 0xFF72, 0x00A1, 65, 65, 0, "AURA LED Controller", null, false);
+        var board = new HidDevice("aura", new[] { col });
+        var table = new byte[60];
+        table[0x02] = 1; table[0x1B] = 5; table[0x1D] = 2;               // the friend's board: 1 ARGB header, 5 mainboard LEDs, 2 of them 12 V headers
+        PeripheralsPageViewModel.Source = () => [board];
+        PeripheralsPageViewModel.Claim = _ => null;
+        PeripheralsPageViewModel.Channels = d => KosToolbox.Core.Peripherals.Asus.AuraDriver.Layout(d, col, "AULA3-6K75-0222", new KosToolbox.Core.Peripherals.Asus.AuraTable(table));
+        var page = new PeripheralsPageViewModel();
+        Assert.Contains(Txt.PeripheralsAuraScope, page.Subtitle);              // what isn't supported (SMBus, other hubs), with or without a controller
+        await page.RefreshAsync();
+        Assert.Equal(["ASUS Aura · ARGB header 1", "ASUS Aura · Motherboard"], page.Tiles.Select(r => r.Name));
+        var row = page.Tiles[1];
+        Assert.Equal((Txt.PeripheralAuraNote(true), Txt.PeripheralNotSetByKos), (row.HeadNote, row.LedText));
+        Assert.Equal(Txt.PeripheralAuraNote(false), page.Tiles[0].HeadNote);  // the ARGB header says its own
+        Assert.Equal(["Off", "Static", "Breathing", "Spectrum"], row.Effects.Select(e => e.Key));
+        Assert.DoesNotContain(row.Effects, e => e.IsSelected);              // nothing read, nothing selected
+        Assert.Equal(("", "", "", ""), (row.ColorText ?? "", row.Picker.Field1, row.Picker.Field2, row.Picker.Field3)); // no color: all empty, none 0
+        Assert.Null(row.Picker.Swatch);
+        await Run(row.ApplyColorCommand);                                   // a release on it writes and says nothing
+        Assert.True(string.IsNullOrEmpty(row.Result));
+        File.WriteAllText(KosToolbox.Core.Peripherals.Asus.AuraDriver.LastSetPath, """{ "AULA3-6K75-0222#0#0": { "Effect": 1, "Color": 16711680 } }""");
+        await row.ReadAsync();
+        Assert.Equal(Txt.PeripheralLastSetByKos("Static · #FF0000"), row.LedText);
+        Assert.Equal(("#FF0000", "255", "0", "0"), (row.ColorText, row.Picker.Field1, row.Picker.Field2, row.Picker.Field3));
+
+        PeripheralsPageViewModel.Channels = _ => [];                           // the controller didn't answer: listed without support, saying why
+        await page.RefreshAsync();
+        Assert.Equal(Txt.PeripheralAuraNotRead, Assert.Single(page.Unsupported).Note);
+    });
+
+    [Fact]
+    public async Task ThePickerFollowsTheColorBox_ItsMarksAndNumbersRewriteIt_OnlyAReleaseWritesTheRgbShown()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();                                              // the device's color: #00FF00
+        var p = row.Picker;
+        Assert.Equal((120d, 1d, 100d), (p.Hue, p.Saturation, p.Value));
+        Assert.Equal(("0", "255", "0"), (p.Field1, p.Field2, p.Field3));
+        Assert.Equal((Txt.PeripheralRed, Txt.PeripheralGreen, Txt.PeripheralBlue), (p.Label1, p.Label2, p.Label3));
+        row.ColorText = "#123456";                                          // typed in the hex box (or a preset)
+        Assert.Equal(("18", "52", "86"), (p.Field1, p.Field2, p.Field3));
+        p.Hue = 0;                                                          // a drag on the square and the value bar
+        p.Saturation = 1;
+        p.Value = 100;
+        Assert.Equal("#FF0000", row.ColorText);
+        Assert.Equal(("255", "0", "0"), (p.Field1, p.Field2, p.Field3));
+        p.Field2 = "128";                                                   // a number typed: the color follows at once
+        p.Field3 = "64";
+        Assert.Equal("#FF8040", row.ColorText);
+        Assert.Equal(System.Windows.Media.Color.FromRgb(0xFF, 0x80, 0x40), ((System.Windows.Media.SolidColorBrush)p.Swatch).Color);
+        Assert.Equal(System.Windows.Media.Color.FromRgb(0xFF, 0x80, 0x40), ((System.Windows.Media.SolidColorBrush)p.Full).Color); // at full value already
+        Assert.Empty(driver.Setters);                                       // choosing writes nothing
+        await Run(row.ApplyColorCommand);                                   // a release
+        Assert.Equal(["SetLighting Static," + 0xFF8040], driver.Setters);   // exactly the RGB the swatch showed
+    }
+
+    [Fact]
+    public async Task WithNoColorYetTheBoxNumbersAndSwatchAreAllEmpty_AReleaseWritesNothing_ANumberStartsAColor()
+    {
+        var (row, driver) = NewRow();                                       // nothing read yet: no color (as a board KOS hasn't set)
+        var p = row.Picker;
+        Assert.Equal(("", "", "", ""), (row.ColorText ?? "", p.Field1, p.Field2, p.Field3));
+        Assert.Null(p.Swatch);
+        Assert.False(p.Invalid);
+        await Run(row.ApplyColorCommand);                                   // a release (Tab's key up, a click): nothing to write
+        Assert.Empty(driver.Setters);
+        p.ModeIndex = 1;
+        Assert.Equal(("", "", ""), (p.Field1, p.Field2, p.Field3));
+        p.ModeIndex = 0;
+        p.Field1 = "255";                                                   // a number typed starts from black
+        Assert.Equal("#FF0000", row.ColorText);
+        Assert.Equal(("255", "0", "0"), (p.Field1, p.Field2, p.Field3));    // the other boxes fill in
+        Assert.False(p.Invalid);
+        p.Hue = 120;
+        Assert.Equal(("#00FF00", "0", "255", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3));
+    }
+
+    [Fact]
+    public void HsvNumbersShowTheMarks_SwitchingTheModelNeverChangesTheColor_AGreyOrBlackKeepsItsHue()
+    {
+        var (row, _) = NewRow();
+        row.ColorText = "#6699CC";
+        var p = row.Picker;
+        p.ModeIndex = 1;
+        Assert.Equal((Txt.PeripheralHue, Txt.PeripheralSaturation, Txt.PeripheralValue), (p.Label1, p.Label2, p.Label3));
+        Assert.Equal(("210", "50", "80"), (p.Field1, p.Field2, p.Field3));
+        Assert.Equal("#6699CC", row.ColorText);                             // only the numbers changed
+        p.Field2 = "0";                                                     // a grey
+        Assert.Equal("#CCCCCC", row.ColorText);
+        Assert.Equal(("210", "0", "80"), (p.Field1, p.Field2, p.Field3));
+        p.Field2 = "50";
+        Assert.Equal("#6699CC", row.ColorText);                             // its hue came back with it
+        p.Value = 0;
+        Assert.Equal(("#000000", "210", "50", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3));
+        p.Value = 80;
+        Assert.Equal("#6699CC", row.ColorText);                             // black kept the hue and the saturation
+        row.ColorText = "#808080";                                          // a grey typed: the hue mark stays put
+        Assert.Equal((210d, 0d), (p.Hue, p.Saturation));
+        p.ModeIndex = 0;
+        Assert.Equal(("128", "128", "128", "#808080"), (p.Field1, p.Field2, p.Field3, row.ColorText));
+    }
+
+    [Fact]
+    public async Task AWrongNumberIsSaidAndTakenBack_AWrongHexIsSaid_NeitherWrites()
+    {
+        var (row, driver) = NewRow();
+        await row.ReadAsync();                                              // #00FF00
+        var p = row.Picker;
+        foreach (var wrong in new[] { "256", "-1", "1.5", "abc", "", " " })
+        {
+            p.Field1 = wrong;
+            Assert.Equal("#00FF00", row.ColorText);                         // the color doesn't move
+            p.ReleaseCommand.Execute(null);                                 // let go
+            Assert.Empty(driver.Setters);
+            Assert.Contains(Txt.PeripheralColorNumberInvalid, p.Error);     // the numbers' own ranges, not the hex box's format, said under the picker
+            Assert.Equal("0", p.Field1);                                    // the box shows the color again
+        }
+        foreach (var keystroke in new[] { "9", "99", "999" }) p.Field1 = keystroke; // typed key by key: 9 and 99 move the color first
+        Assert.Equal("#63FF00", row.ColorText);
+        p.ReleaseCommand.Execute(null);
+        Assert.Empty(driver.Setters);
+        Assert.Equal(("#00FF00", "0", "255", "0"), (row.ColorText, p.Field1, p.Field2, p.Field3)); // back to the device's color, not 99's
+        p.ModeIndex = 1;
+        p.Field1 = "361";                                                   // hue past 360
+        p.Field3 = "101";
+        Assert.True(p.Invalid);
+        p.Field1 = "360";
+        p.Field3 = "100";
+        Assert.False(p.Invalid);
+        Assert.Equal("#FF0000", row.ColorText);                             // 360 is red again
+        row.ColorText = "#12";                                              // half typed: the picker shows the device's color meanwhile
+        Assert.Equal(("120", "100", "100"), (p.Field1, p.Field2, p.Field3));
+        row.ColorText = "#12345G";
+        await Run(row.ApplyColorCommand);
+        Assert.Contains(Txt.PeripheralColorInvalid, row.Result);
+        Assert.Empty(driver.Setters);
+    }
+
+    [Fact]
+    public void ADeviceWhoseChannelsCantBeReadIsListedAsItself_TheOthersStay() => AudioPageTests.OnStaAsync(async () =>
+    {
+        var bad = Device("bad", 7, "Odd controller");
+        var good = Device("good", 8, "Mouse G");
+        PeripheralsPageViewModel.Source = () => [bad, good];
+        PeripheralsPageViewModel.Channels = d => d == bad ? throw new InvalidOperationException("odd") : [];
+        PeripheralsPageViewModel.Claim = d => d == good ? new FakeDriver(d, model: "Mouse G") : null;
+        var page = new PeripheralsPageViewModel();
+        await page.RefreshAsync();
+        Assert.Null(page.LoadError);
+        Assert.Equal(["Mouse G", "Odd controller"], page.Devices.Select(r => r.Name));
+    });
 }

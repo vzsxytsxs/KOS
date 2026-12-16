@@ -1,0 +1,22 @@
+# The style the code already has, so editors follow it. It describes, it doesn't enforce: no diagnostic severities (the build
+# reads this file), and nothing about line endings, encodings, final newlines or trailing spaces: .gitattributes owns line endings,
+# and image/ is shipped byte for byte (CRLF .cmd files, UTF-8 BOMs, UTF-16 .reg files), so no section here matches it.
+root = true
+
+[*.{cs,xaml,ps1,psm1,cpp,h,kt,kts}]
+indent_style = space
+indent_size = 4
+
+[*.{csproj,props,targets,json,yml,yaml}]
+indent_style = space
+indent_size = 2
+
+[image/**]
+# Nothing: the image's files keep exactly what they have.
+indent_style = unset
+indent_size = unset
+
+[*.cs]
+# File-scoped namespaces and braces on their own line, as in every C# file of the repository.
+csharp_style_namespace_declarations = file_scoped
+csharp_new_line_before_open_brace = all

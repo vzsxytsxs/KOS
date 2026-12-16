@@ -6,11 +6,42 @@ namespace KosToolbox.Core.Audio;
 
 public sealed record EqImportResult(EqProfile Profile, IReadOnlyList<string> Ignored);
 
+/// <summary>What <see cref="EqImport.Accept"/> made of a text from outside: a profile, or why it was refused (Profile null).</summary>
+public sealed record EqAccepted(EqProfile? Profile, IReadOnlyList<string> Ignored, string? Refused);
+
 /// <summary>Reads and writes the Equalizer APO configuration file format (AutoEQ's ParametricEQ.txt and GraphicEQ.txt use it too).</summary>
 public static class EqImport
 {
     static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
     static readonly string[] Unsupported = { "device", "channel", "include", "stage", "copy", "delay", "convolution" };
+
+    /// <summary>The longest part of a line a message quotes (a file of one huge line stays a short message).</summary>
+    const int QuoteChars = 80;
+
+    /// <summary>
+    /// The one way a file, a pasted text or a downloaded correction becomes a profile: at most <paramref name="maxBytes"/>, text (UTF-8,
+    /// no NUL), at least one line understood, and within what the equalizer plays (<see cref="EqSettingsFile.Problem"/>: bands, frequency,
+    /// gain, Q, the boost); otherwise refused with the reason and nothing is added.
+    /// </summary>
+    public static EqAccepted Accept(byte[] bytes, int maxBytes)
+    {
+        if (bytes.Length > maxBytes) return new(null, [], Txt.EqImportTooBigKb(maxBytes / 1024));
+        string text;
+        try { text = new UTF8Encoding(false, true).GetString(bytes); }
+        catch (DecoderFallbackException) { return new(null, [], Txt.EqImportNotText); }
+        return Accept(text);
+    }
+
+    public static EqAccepted Accept(string text)
+    {
+        if (text.Contains('\0')) return new(null, [], Txt.EqImportNotText);
+        var (profile, ignored) = Parse(text);
+        if (profile.Bands.Count == 0 && profile.Preamp == 0) return new(null, ignored, Txt.EqImportNothing);
+        if (EqSettingsFile.Problem(profile) is { } problem) return new(null, ignored, Txt.EqImportOutOfRange(problem));
+        return new(profile, ignored, null);
+    }
+
+    static string Quote(string line) => line.Length <= QuoteChars ? line : line[..QuoteChars] + "…";
 
     public static EqImportResult Parse(string text)
     {
@@ -24,7 +55,7 @@ public static class EqImport
             if (line.Length == 0 || line[0] == '#') continue;
             var n = i + 1;
             var colon = line.IndexOf(':');
-            if (colon < 0) { ignored.Add(Txt.EqImportNotUnderstood(n, line)); continue; }
+            if (colon < 0) { ignored.Add(Txt.EqImportNotUnderstood(n, Quote(line))); continue; }
             var key = line[..colon].Trim().ToLowerInvariant();
             var rest = line[(colon + 1)..].Trim();
 
@@ -33,23 +64,23 @@ public static class EqImport
                 var t = rest.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                 var k = 0;
                 if (t.Length > 0 && ReadNum(t, ref k, "dB", out var v) && k == t.Length) profile.Preamp = v;
-                else ignored.Add(Txt.EqImportNotUnderstood(n, line));
+                else ignored.Add(Txt.EqImportNotUnderstood(n, Quote(line)));
             }
             else if (key == "filter" || (key.StartsWith("filter ") && IsDigits(key[7..].Trim())))
             {
                 var band = ParseFilter(rest);
-                if (band is null) ignored.Add(Txt.EqImportNotUnderstood(n, line));
-                else if (profile.Bands.Count >= 64) ignored.Add(Txt.EqImportTooManyBands(n, line));
+                if (band is null) ignored.Add(Txt.EqImportNotUnderstood(n, Quote(line)));
+                else if (profile.Bands.Count >= 64) ignored.Add(Txt.EqImportTooManyBands(n, Quote(line)));
                 else profile.Bands.Add(band);
             }
             else if (key == "graphiceq")
             {
                 var pts = ParseGraphic(rest);
-                if (pts is null) ignored.Add(Txt.EqImportNotUnderstood(n, line));
+                if (pts is null) ignored.Add(Txt.EqImportNotUnderstood(n, Quote(line)));
                 else graphic = pts;
             }
-            else if (Array.IndexOf(Unsupported, key) >= 0) ignored.Add(Txt.EqImportNotSupported(n, line));
-            else ignored.Add(Txt.EqImportNotUnderstood(n, line));
+            else if (Array.IndexOf(Unsupported, key) >= 0) ignored.Add(Txt.EqImportNotSupported(n, Quote(line)));
+            else ignored.Add(Txt.EqImportNotUnderstood(n, Quote(line)));
         }
 
         if (graphic is not null)

@@ -1,13 +1,9 @@
 <Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
-    <Nullable>enable</Nullable>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <LangVersion>12</LangVersion>
-    <!-- Allows building on non-Windows machines (CI/Linux); doesn't change the binary. -->
-    <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <Version>0.2.0</Version>
-    <Company>KOS</Company>
+    <!-- The KOS image's version (image\src\ProgramData\TheKOS\bin\2\RunOnce\10-identity.cmd). A release build sets its own
+         (-p:Version=yyyy.M.d); the update check compares the release KOS Setup recorded, never this. -->
+    <Version>4.0.0</Version>
     <Product>KOS Toolbox</Product>
   </PropertyGroup>
   <!-- A test build for the VM (-p:KosTestUpdate=true): the update check can read another source and key and a test command line exists. A release never sets it. -->
