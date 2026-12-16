@@ -94,7 +94,7 @@ public static class PhoneWeb
     }
 
     /// <summary>The authority's request (also the tests' and the iPhone checks' test authority, which keeps its key).</summary>
-    internal static CertificateRequest AuthorityRequest(IEnumerable<IPAddress> hosts, X500DistinguishedName name, ECDsa key)
+    public static CertificateRequest AuthorityRequest(IEnumerable<IPAddress> hosts, X500DistinguishedName name, ECDsa key)
     {
         var ca = new CertificateRequest(name, key, HashAlgorithmName.SHA256);
         ca.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
@@ -105,7 +105,7 @@ public static class PhoneWeb
     }
 
     /// <summary>The page certificate's request for <paramref name="san"/>, issued by <paramref name="ca"/>.</summary>
-    internal static CertificateRequest PageRequest(X509Extension san, ECDsa key, X509Certificate2 ca)
+    public static CertificateRequest PageRequest(X509Extension san, ECDsa key, X509Certificate2 ca)
     {
         var leaf = new CertificateRequest(Name("KOS Engine web page"), key, HashAlgorithmName.SHA256);
         leaf.CertificateExtensions.Add(san);
@@ -117,14 +117,14 @@ public static class PhoneWeb
         return leaf;
     }
 
-    internal static X500DistinguishedName Name(string commonName)
+    public static X500DistinguishedName Name(string commonName)
     {
         var b = new X500DistinguishedNameBuilder();
         b.AddCommonName(commonName);
         return b.Build();
     }
 
-    internal static byte[] Serial()
+    public static byte[] Serial()
     {
         var serial = RandomNumberGenerator.GetBytes(16);
         serial[0] &= 0x7F; // positive
@@ -173,6 +173,9 @@ public static class PhoneWeb
         if (t.Length != ReadBackLength || !t.All(Uri.IsHexDigit) || fingerprint.Length < ReadBackLength) return false;
         return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(t), Encoding.ASCII.GetBytes(fingerprint[..ReadBackLength].ToUpperInvariant()));
     }
+
+    /// <summary>The whole read-back: the 80 bits match and the profile listed exactly one certificate (a swapped one could add a second authority).</summary>
+    public static bool ReadBackPasses(string? typed, int certificates, string fingerprint) => certificates == 1 && ReadBackMatches(typed, fingerprint);
 
     // ---------- the files ----------
 

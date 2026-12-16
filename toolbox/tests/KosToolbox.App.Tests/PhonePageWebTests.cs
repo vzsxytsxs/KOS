@@ -51,8 +51,7 @@ public sealed partial class PhonePageTests
         Assert.False(page.WebPairCommand.CanExecute(null)); // off: nothing to pair with
 
         page.WebToggleCommand.Execute(null);
-        await WaitUntil(() => page.WebOn);
-        Assert.Contains(Toasted(), t => t.Message == Txt.PhoneWebTurnedOn);
+        await WaitUntil(() => page.WebOn && Toasted().Any(t => t.Message == Txt.PhoneWebTurnedOn));
 
         page.WebPairCommand.Execute(null);
         await WaitUntil(() => page.WebOffering);

@@ -49,6 +49,9 @@ jobs:
       - name: Build vmallow (Release)
         run: dotnet build scripts/vm/vmallow -c Release --nologo -v q -p:WarningsAsErrors=NU1903
 
+      - name: Build phone-web-l4 (Release)
+        run: dotnet build scripts/phone-web-l4 -c Release --nologo -v q -p:WarningsAsErrors=NU1903
+
       # The regular build does not run the AOT compiler: compile the engine once so a bad pin or a missing linker shows up here.
       - name: Engine Native AOT compile check
         run: dotnet publish governor/src/KosGovernor.Engine -c Release -r win-x64 -o engine-aot --nologo -v q -p:WarningsAsErrors=NU1903

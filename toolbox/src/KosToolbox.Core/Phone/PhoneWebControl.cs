@@ -104,7 +104,7 @@ public static class PhoneWebControl
     public static WebPairing? ReadBack(string? typed, int certificates, DateTime now)
     {
         var authority = PhoneWeb.LoadAuthority();
-        if (authority is null || certificates != 1 || !PhoneWeb.ReadBackMatches(typed, PhoneWeb.Fingerprint(authority))) return null;
+        if (authority is null || !PhoneWeb.ReadBackPasses(typed, certificates, PhoneWeb.Fingerprint(authority))) return null;
         var (hosts, _) = Hosts();
         var (code, port) = PhoneApi.Change(s => (PhoneWeb.StartPairing(s, now), s.WebPort));
         EndOffer();

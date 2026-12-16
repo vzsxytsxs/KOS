@@ -135,6 +135,11 @@ public sealed class PhoneWebTests
         Assert.False(PhoneWeb.ReadBackMatches(fingerprint[1..21], fingerprint));
         Assert.False(PhoneWeb.ReadBackMatches(null, fingerprint));
         Assert.False(PhoneWeb.ReadBackMatches(new string('G', 20), fingerprint));
+        // the whole check: exactly one certificate listed
+        Assert.True(PhoneWeb.ReadBackPasses(first, 1, fingerprint));
+        Assert.False(PhoneWeb.ReadBackPasses(first, 2, fingerprint));
+        Assert.False(PhoneWeb.ReadBackPasses(first, 0, fingerprint));
+        Assert.False(PhoneWeb.ReadBackPasses(first[..19] + "0", 1, fingerprint[..19] + "1" + fingerprint[20..]));
     }
 
     [Fact]
