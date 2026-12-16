@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿$env:PSModulePath = "$PSHOME\Modules" # elevated through RunAs, a verb or a task (no KOS environment): modules only from Windows' folders, never the user's
+$ErrorActionPreference = 'Stop'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $engine = Join-Path $here 'ServiceBackup.ps1'
 $dataDir = Join-Path $here 'Backups'
