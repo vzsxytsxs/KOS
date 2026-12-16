@@ -62,6 +62,16 @@ public sealed class GpuPageTests : IDisposable
     }
 
     [Fact]
+    public void XbarAndSysShowWhenTheCardReportsThemAndNotOtherwise()
+    {
+        var rows = GpuPageViewModel.Format(new GpuSensors { GraphicsMhz = 300, Xbar = new GpuAuxClock(540, 292), Sys = new GpuAuxClock(585, null) });
+        Assert.Equal(Txt.GpuClockEffective(540, 292), rows.Single(r => r.Label == Txt.GpuXbarClock).Value);
+        Assert.Equal("585 MHz", rows.Single(r => r.Label == Txt.GpuSysClock).Value);
+        var none = GpuPageViewModel.Format(new GpuSensors { GraphicsMhz = 300 });
+        Assert.DoesNotContain(none, r => r.Label == Txt.GpuXbarClock || r.Label == Txt.GpuSysClock);
+    }
+
+    [Fact]
     public void OverclocksBarShowsOnItsTabOnly_CountsWhatWaits_HoldsUndo_AWrongEntryStopsApplyAndWaitsToo_DiscardEmptiesIt()
     {
         var page = Page();

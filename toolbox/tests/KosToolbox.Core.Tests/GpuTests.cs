@@ -325,4 +325,32 @@ public class GpuTests
         var later = new List<(ulong, uint)> { (1_000_000, 300), (60_000_000, 300), (61_500_000, 1900), (62_000_000, 1700) };
         Assert.Equal(1800u, GpuTuner.AverageMhz(later, 500));
     }
+
+    [Fact]
+    public void XbarAndSysClocksAreReadOnlyWhenTheDriverReportsThem()
+    {
+        // A GetAllClocks reply as read on a GTX 1650 SUPER at idle (kHz): XBAR 540 (effective 292.5), SYS 585 (effective 585).
+        var data = new byte[Nvapi.AllClocksSize];
+        void Domain(int i, int khz, int flags, int effective)
+        {
+            BitConverter.GetBytes(khz).CopyTo(data, 4 + i * 8);
+            BitConverter.GetBytes(flags).CopyTo(data, 8 + i * 8);
+            BitConverter.GetBytes(effective).CopyTo(data, Nvapi.AllClocksEffectiveAt + i * 28);
+        }
+        Domain(0, 300_000, 1, 161_015); // graphics, beside them
+        Domain(1, 540_000, 1, 292_539);
+        Domain(2, 585_000, 1, 584_999);
+        Domain(3, 147_272, 1, 147_272); // HUB
+        Assert.Equal(new GpuAuxClock(540, 292), Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Assert.Equal(new GpuAuxClock(585, 584), Nvapi.AuxClock(data, Nvapi.SysDomain));
+
+        Domain(1, 540_000, 0, 292_539);  // not present
+        Assert.Null(Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Domain(1, 0, 1, 0);              // present but no clock
+        Assert.Null(Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Domain(1, -1, 1, 0);             // not a clock
+        Assert.Null(Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Domain(2, 585_000, 1, 0);        // no effective clock: the clock alone
+        Assert.Equal(new GpuAuxClock(585, null), Nvapi.AuxClock(data, Nvapi.SysDomain));
+    }
 }

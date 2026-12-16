@@ -336,6 +336,9 @@ public sealed partial class GpuPageViewModel : PageViewModel
         Add(Txt.GpuCoreClock, Mhz(r.GraphicsMhz));
         Add(Txt.GpuMemoryClock, Mhz(r.MemoryMhz));
         Add(Txt.GpuSmClock, Mhz(r.SmMhz));
+        static string Aux(GpuAuxClock c) => c.EffectiveMhz is { } e ? Txt.GpuClockEffective(c.Mhz, e) : $"{c.Mhz} MHz";
+        if (r.Xbar is { } xbar) Add(Txt.GpuXbarClock, Aux(xbar)); // only what the card reports
+        if (r.Sys is { } sys) Add(Txt.GpuSysClock, Aux(sys));
         Add(Txt.GpuTemperature, r.TemperatureC is { } t ? $"{t} °C" : null);
         Add(Txt.GpuHotspot, r.HotspotC is { } h ? $"{h:0} °C" : null);
         if (r.MemoryJunctionC is { } mj) Add(Txt.GpuMemoryJunction, $"{mj:0} °C");

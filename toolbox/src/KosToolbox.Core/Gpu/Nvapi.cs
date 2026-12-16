@@ -7,6 +7,8 @@ public sealed record GpuThermalLimit(int Current, int Minimum, int Maximum, int 
 public sealed record GpuVfPoint(int Index, int VoltageUv, int FrequencyKhz, int DeltaKhz);
 public sealed record GpuVfCurve(IReadOnlyList<GpuVfPoint> Points, int MinimumDeltaKhz, int MaximumDeltaKhz);
 public sealed record GpuVfChange(int Index, int VoltageUv, int DeltaKhz);
+/// <summary>A clock the driver reports outside NVML (MHz), with its effective clock when the driver gives one.</summary>
+public sealed record GpuAuxClock(uint Mhz, uint? EffectiveMhz);
 /// <summary>Monitor output color (NVAPI): format 0=RGB 1=YCbCr422 2=YCbCr444 3=YCbCr420; range 0=Full 1=Limited;
 /// bpc 1=6 2=8 3=10 4=12; policy 0=user 1=driver default.</summary>
 public sealed record NvColor(int Format, int Range, int Bpc, int Policy);
@@ -194,6 +196,36 @@ internal static partial class Nvapi
             }
             catch { return (null, null); }
         }
+    }
+
+    // NvAPI_GPU_GetAllClocks (undocumented). Layout from LACT (MIT), lact-daemon/src/server/gpu_controller/nvidia/nvapi.rs,
+    // https://github.com/ilya-zlobintsev/LACT/blob/0b4d1b70db/lact-daemon/src/server/gpu_controller/nvidia/nvapi.rs#L789
+    // NvGpuClockInfoV2, version 2, 1156 bytes: 32 × {kHz, flags (bit 0 = present)} from byte 4, then 32 × 28-byte entries whose
+    // first field is the effective kHz. The index is the clock domain: 1 = XBAR, 2 = SYS. Read only: there is no matching setter.
+    const uint GetAllClocks = 0x1BD69F49;
+    internal const int AllClocksSize = 1156, AllClocksEffectiveAt = 4 + 32 * 8, XbarDomain = 1, SysDomain = 2;
+
+    /// <summary>The XBAR and SYS clocks; null for each the card doesn't report (or when the call fails).</summary>
+    public static (GpuAuxClock? Xbar, GpuAuxClock? Sys) ReadAuxClocks(string busId)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                var data = Read(Open(busId), GetAllClocks, AllClocksSize, 2);
+                return (AuxClock(data, XbarDomain), AuxClock(data, SysDomain));
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or NotSupportedException) { return (null, null); }
+        }
+    }
+
+    /// <summary>One domain of a GetAllClocks reply: present, non-zero and below 10 GHz, or null.</summary>
+    internal static GpuAuxClock? AuxClock(byte[] data, int domain)
+    {
+        var khz = (uint)I(data, 4 + domain * 8);
+        if ((I(data, 8 + domain * 8) & 1) == 0 || khz is 0 or >= 10_000_000) return null;
+        var effective = (uint)I(data, AllClocksEffectiveAt + domain * 28);
+        return new GpuAuxClock(khz / 1000, effective is > 0 and < 10_000_000 ? effective / 1000 : null);
     }
 
     const uint GetThermalSettings = 0xE3640A56; // NvAPI_GPU_GetThermalSettings

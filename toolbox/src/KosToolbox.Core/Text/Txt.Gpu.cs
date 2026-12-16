@@ -27,6 +27,9 @@ public static partial class Txt
     public static string GpuCoreClock => L("Core clock", "Clock do núcleo");
     public static string GpuMemoryClock => L("Memory clock", "Clock da memória");
     public static string GpuSmClock => L("SM clock", "Clock SM");
+    public static string GpuXbarClock => L("XBAR clock", "Clock XBAR");
+    public static string GpuSysClock => L("SYS clock", "Clock SYS");
+    public static string GpuClockEffective(uint mhz, uint effectiveMhz) => L($"{mhz} MHz · effective {effectiveMhz} MHz", $"{mhz} MHz · efetivo {effectiveMhz} MHz");
     public static string GpuLoad => L("GPU load", "Carga da GPU");
     public static string GpuMemoryControllerLoad => L("Memory controller load", "Carga do controlador de memória");
     public static string GpuPowerDraw => L("Power draw", "Consumo de energia");

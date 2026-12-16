@@ -21,6 +21,9 @@ public sealed class GpuSensors
     public uint? GraphicsMhz { get; init; }
     public uint? MemoryMhz { get; init; }
     public uint? SmMhz { get; init; }
+    /// <summary>Crossbar and system clocks with the driver's effective clock for each (NVAPI); null when the card doesn't report them.</summary>
+    public GpuAuxClock? Xbar { get; init; }
+    public GpuAuxClock? Sys { get; init; }
     /// <summary>The graphics clock averaged over the driver's samples since the last reading (the clock the card really ran at, idle
     /// moments included), where <see cref="GraphicsMhz"/> is the clock at this instant; null when the driver gives no samples.</summary>
     public uint? EffectiveMhz { get; init; }
@@ -346,12 +349,15 @@ public static class GpuTuner
             Nvml.Utilization? util = Nvml.Fn<Nvml.DevUtil>("nvmlDeviceGetUtilizationRates") is { } fu && fu(d, out var u) == Nvml.Success ? u : null;
             var fans = U(d, "nvmlDeviceGetNumFans") ?? 0;
             var (hotspot, junction) = Nvapi.ReadThermalSensors(busId);
+            var (xbar, sys) = Nvapi.ReadAuxClocks(busId);
             return new GpuSensors
             {
                 TemperatureC = U(d, "nvmlDeviceGetTemperature", Nvml.TemperatureGpu),
                 GraphicsMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockGraphics),
                 MemoryMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockMem),
                 SmMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockSm),
+                Xbar = xbar,
+                Sys = sys,
                 EffectiveMhz = effective ? EffectiveClock(d, busId) : null,
                 GpuLoad = util?.Gpu,
                 MemoryLoad = util?.Memory,
