@@ -117,6 +117,7 @@
     <string name="core_avoided">Avoided</string>
     <string name="core_free">Kept free</string>
     <string name="core_other">Other</string>
+    <string name="core_compositor">Compositor</string>
     <string name="options_waiting">The PC hasn\'t sent its options yet.</string>
     <string name="options_offline">Connect to the PC to change its options.</string>
     <string name="options_held">Held off by anti-cheat compatibility</string>

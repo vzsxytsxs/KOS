@@ -43,7 +43,7 @@ internal sealed class ShellHost
     Retry? _retry; // an Explorer whose taskbar XAML wasn't up yet, and when it's tried again
     bool _dllOn, _refusalLogged;
 
-    /// <param name="warn">A balloon for the user (the crash guard tripped).</param>
+    /// <param name="warn">A notice for the user (the crash guard tripped).</param>
     public ShellHost(Action<string> warn) => _warn = warn;
 
     /// <summary>An accent: its state (2 transparent gradient, 4 acrylic blur), flags and ABGR tint.</summary>
@@ -356,7 +356,7 @@ internal sealed class ShellHost
     internal const string GuardTripped = "it isn't loaded again until nothing needs it for a moment: in the toolbox, set the taskbar style to Windows and, " +
         "if KOS Start is the Start menu, the Start menu to Windows, then set them back.";
 
-    /// <summary>The balloon a tripped guard shows (KOS Start alone loads the DLL too, so it doesn't blame the taskbar style).</summary>
+    /// <summary>The notice a tripped guard shows (KOS Start alone loads the DLL too, so it doesn't blame the taskbar style).</summary>
     internal static string GuardBalloon => KosToolbox.Core.Text.Txt.EngShellGuardBalloon; // in English: "Explorer closed right after KOS Shell loaded, so " + GuardTripped + " Both are in Tweaks › Visuals."
 
     internal sealed record GuardState(int Pid, DateTime Loaded, bool Crashed);
