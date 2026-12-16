@@ -4,6 +4,7 @@
 # folder name). Only a rooted path without a quote is accepted. -Plan prints the commands (program and arguments separated by tabs, UTF-8)
 # and runs nothing: the toolbox tests use it (and dot-source the file for its functions: with no path it ends at the check below).
 param([Parameter(Position = 0)][string]$Path = '', [switch]$Plan, [switch]$Elevated)
+$env:PSModulePath = "$PSHOME\Modules" # elevated through RunAs, a verb or a task (no KOS environment): modules only from Windows' folders, never the user's
 $ErrorActionPreference = 'Stop'
 $sys = [Environment]::SystemDirectory
 

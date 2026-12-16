@@ -6,6 +6,7 @@
 #   keeps the entry until it is there; then starts KosToolbox.exe --first-boot and removes the entry. The assistant itself remembers that it
 #   was shown (it never opens by itself twice) and can be opened again from KOS Toolbox > Settings.
 param([switch]$Register)
+$env:PSModulePath = "$PSHOME\Modules" # elevated through RunAs, a verb or a task (no KOS environment): modules only from Windows' folders, never the user's
 
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $kosKey = 'HKLM:\SOFTWARE\TheKOS'
