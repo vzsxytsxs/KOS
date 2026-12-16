@@ -27,6 +27,7 @@ public static class WhatsNew
         new("diagnose", "", Txt.WhatsNewDiagnoseTitle, Txt.WhatsNewDiagnoseText, Lines(Txt.WhatsNewDiagnoseItems)),
         new("firewall", "", Txt.WhatsNewFirewallTitle, Txt.WhatsNewFirewallText, Lines(Txt.WhatsNewFirewallItems)),
         new("safety", "", Txt.WhatsNewSafetyTitle, Txt.WhatsNewSafetyText, Lines(Txt.WhatsNewSafetyItems)),
+        new("photos", "", Txt.WhatsNewPhotosTitle, Txt.WhatsNewPhotosText, Lines(Txt.WhatsNewPhotosItems)),
     ];
 
     /// <summary>The changes of an area, one per line in its Txt.</summary>
