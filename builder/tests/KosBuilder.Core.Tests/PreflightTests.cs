@@ -245,6 +245,8 @@ public class PreflightTests
             File.WriteAllText(script, "$env:PSModulePath; (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.Length");
             var r = await new PowerShellRunner().RunAsync(script, [], null, TimeSpan.FromMinutes(1), default);
             Assert.DoesNotContain(@"PowerShell\7", r.Output);
+            // Nor the user's own module folder, which 5.1 puts first unless PSModulePath is exactly its own folder.
+            Assert.DoesNotContain(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), r.Output, StringComparison.OrdinalIgnoreCase);
             Assert.Contains("64", r.Output);
             Assert.Equal(0, r.ExitCode);
         }

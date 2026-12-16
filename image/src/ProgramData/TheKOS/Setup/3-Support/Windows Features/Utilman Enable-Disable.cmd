@@ -1,4 +1,6 @@
 @echo off
+:: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 setlocal EnableExtensions
 if /i not "%~1"=="on" if /i not "%~1"=="off" exit /b 2
 fltmc >nul 2>&1 && goto admin

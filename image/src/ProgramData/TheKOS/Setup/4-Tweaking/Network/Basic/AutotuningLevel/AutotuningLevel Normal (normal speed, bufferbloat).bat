@@ -1,6 +1,8 @@
 setlocal EnableExtensions
 :: cmd skips the current folder when looking for programs: a powershell.exe or reg.bat dropped next to this script is not run.
 set "NoDefaultCurrentDirectoryInExePath=1"
+:: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 fltmc >nul 2>&1 && goto KOS_ADMIN
 set "KOS_SCRIPT=%~f0"
 set "KOS_SCRIPT_ARGS=%*"
