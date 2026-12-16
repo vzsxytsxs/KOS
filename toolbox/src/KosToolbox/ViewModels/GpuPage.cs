@@ -37,7 +37,9 @@ public sealed partial class GpuPageViewModel : PageViewModel
     string _power = "", _thermal = "", _core = "", _mem = "", _minClock = "", _fan = "";
     string? _powerError, _thermalError, _coreError, _memError, _minClockError, _fanError, _notice, _driver, _readError, _message;
     uint? _pPower, _pFan;
-    int? _pThermal, _pCore, _pMem, _pMinClock;
+    int? _pThermal, _pCore, _pMem, _pMinClock, _pXbar, _pSys;
+    string _xbar = "", _sys = "";
+    string? _xbarError, _sysError;
     bool? _pSlowdown;
     string _fanMode = "auto";
     bool _busy, _isError, _reading, _signIn;
@@ -477,6 +479,29 @@ public sealed partial class GpuPageViewModel : PageViewModel
         return v == 0 || v >= 100 && v <= top ? (v, null) : (null, Txt.GpuMinClockOutOfRange(top));
     }
 
+    // XBAR and SYS: no range (the driver gives none); past ±300 MHz a warning, never a block.
+    public bool AuxEnabled => _state?.XbarOffsetKhz is not null && _state.SysOffsetKhz is not null;
+    public string? AuxProblem => _state is null || AuxEnabled ? null : _state.AuxOffsetProblem ?? Txt.GpuAuxOffsetUnavailable;
+    public string? XbarError { get => _xbarError; private set => Set(ref _xbarError, value); }
+    public string? SysError { get => _sysError; private set => Set(ref _sysError, value); }
+    public bool XbarHigh => _pXbar is { } v && Math.Abs(v) > 300;
+    public bool SysHigh => _pSys is { } v && Math.Abs(v) > 300;
+    public string XbarText { get => _xbar; set { _xbar = value ?? ""; (_pXbar, XbarError) = AuxOffset(_xbar, _state?.XbarOffsetKhz); Changed(); Raise(nameof(XbarText)); Raise(nameof(XbarHigh)); } }
+    public string SysText { get => _sys; set { _sys = value ?? ""; (_pSys, SysError) = AuxOffset(_sys, _state?.SysOffsetKhz); Changed(); Raise(nameof(SysText)); Raise(nameof(SysHigh)); } }
+
+    /// <summary>A whole number of MHz that fits the driver's kHz field; null without error when the card doesn't offer it.</summary>
+    internal static (int?, string?) AuxOffset(string text, int? currentKhz)
+    {
+        if (currentKhz is null) return (null, null);
+        if (!long.TryParse(text.Trim().Replace('−', '-'), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var v))
+            return (null, Txt.GpuEnterMhz);
+        const int max = int.MaxValue / 1000;
+        return Math.Abs(v) > max ? (null, Txt.GpuAuxOffsetTooLarge(max)) : ((int)v, null);
+    }
+
+    static string AuxMhz(int? khz) => khz is { } k ? ((int)Math.Round(k / 1000.0)).ToString() : "";
+    internal static string AuxRead(int? khz) => khz is { } k ? $"{k / 1000.0:+0.###;-0.###;0} MHz" : "—";
+
     static (int?, string?) Offset(string text, GpuRange? range)
     {
         if (range is null) return (null, null);
@@ -541,14 +566,14 @@ public sealed partial class GpuPageViewModel : PageViewModel
         }
     }
 
-    bool HasErrors => _powerError is not null || _thermalError is not null || _coreError is not null || _memError is not null || _minClockError is not null || _fanError is not null || _vfError is not null;
+    bool HasErrors => _powerError is not null || _thermalError is not null || _coreError is not null || _memError is not null || _minClockError is not null || _xbarError is not null || _sysError is not null || _fanError is not null || _vfError is not null;
     public int PendingCount => _state is null ? 0 : Count(Build(full: false));
     public bool HasPending => PendingCount > 0;
     public string PendingText => Txt.GpuPending(PendingCount);
     public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
 
     static int Count(GpuTuning t) => (t.PowerLimitMw is null ? 0 : 1) + (t.TemperatureLimitC is null ? 0 : 1) + (t.ThermalSlowdown is null ? 0 : 1)
-        + (t.CoreOffsetMhz is null ? 0 : 1) + (t.MemOffsetMhz is null ? 0 : 1) + (t.CurveChanges?.Count ?? 0)
+        + (t.CoreOffsetMhz is null ? 0 : 1) + (t.MemOffsetMhz is null ? 0 : 1) + (t.XbarOffsetMhz is null ? 0 : 1) + (t.SysOffsetMhz is null ? 0 : 1) + (t.CurveChanges?.Count ?? 0)
         + (t.LockVoltageUv is null ? 0 : 1) + (t.ClockLockMhz is null ? 0 : 1) + (t.MinClockMhz is null ? 0 : 1)
         + (t.FanAuto || t.FanPercent is not null ? 1 : 0);
 
@@ -578,6 +603,8 @@ public sealed partial class GpuPageViewModel : PageViewModel
         if (_pSlowdown is { } on && (on != s.ThermalSlowdown || full && !on)) t.ThermalSlowdown = on;
         if (_pCore is { } c && (full || c != s.Core?.Current)) t.CoreOffsetMhz = c;
         if (_pMem is { } m && (full || m != s.Memory?.Current)) t.MemOffsetMhz = m;
+        if (s.XbarOffsetKhz is { } xbarNow && _pXbar is { } x && (full || x != (int)Math.Round(xbarNow / 1000.0))) t.XbarOffsetMhz = x;
+        if (s.SysOffsetKhz is { } sysNow && _pSys is { } y && (full || y != (int)Math.Round(sysNow / 1000.0))) t.SysOffsetMhz = y;
         t.CurveChanges = CurveChanges(full);
         t.LockVoltageUv = CurveLock(full);
         t.ClockLockMhz = ClockLock(full);
@@ -600,6 +627,8 @@ public sealed partial class GpuPageViewModel : PageViewModel
         _core = s?.Core?.Current.ToString() ?? "";
         _mem = s?.Memory?.Current.ToString() ?? "";
         _minClock = s?.MinClockMhz?.ToString() ?? "";
+        _xbar = AuxMhz(s?.XbarOffsetKhz);
+        _sys = AuxMhz(s?.SysOffsetKhz);
         _fan = s?.FanTarget?.ToString() ?? "";
         _pPower = s?.PowerProblem is null ? s?.PowerLimitMw : null;
         _pThermal = s?.Thermal?.Current;
@@ -607,7 +636,9 @@ public sealed partial class GpuPageViewModel : PageViewModel
         _pCore = s?.Core?.Current;
         _pMem = s?.Memory?.Current;
         _pMinClock = s?.MinClockMhz;
-        _powerError = _thermalError = _coreError = _memError = _minClockError = _fanError = null;
+        _pXbar = s?.XbarOffsetKhz is { } xk ? (int)Math.Round(xk / 1000.0) : null;
+        _pSys = s?.SysOffsetKhz is { } sk ? (int)Math.Round(sk / 1000.0) : null;
+        _powerError = _thermalError = _coreError = _memError = _minClockError = _xbarError = _sysError = _fanError = null;
         LoadVf();
         SetFanMode(CurveEnabledHere ? "curve" : s?.FanAuto == false ? "fixed" : "auto");
         _restoring = false;
@@ -631,6 +662,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         if (s.Core is not null) CoreText = "0";
         if (s.Memory is not null) MemText = "0";
         if (s.MinClockMhz is not null) MinClockText = "0";
+        if (AuxEnabled) { XbarText = "0"; SysText = "0"; }
         ResetVf();
         if (s.FanProblem is null) SetFanMode("auto");
         Message = null;
@@ -731,8 +763,12 @@ public sealed partial class GpuPageViewModel : PageViewModel
             if (_device?.BusId == busId) _state = state;
             LoadStaged();
             var unconfirmed = job.Tuning is { } t ? GpuTuner.Unconfirmed(t, state) : new List<string>();
-            if (failure is not null) Report(failure, !cancelled);
-            else if (unconfirmed.Count > 0) Report(Txt.GpuNotConfirmed(unconfirmed.Distinct()), true);
+            // XBAR/SYS have no range to check against: the message says what the card holds now.
+            var read = job.Tuning is { XbarOffsetMhz: not null } or { SysOffsetMhz: not null }
+                ? " " + Txt.GpuAuxOffsetsRead(AuxRead(state.XbarOffsetKhz), AuxRead(state.SysOffsetKhz)) : "";
+            success += read;
+            if (failure is not null) Report(failure + read, !cancelled);
+            else if (unconfirmed.Count > 0) Report(Txt.GpuNotConfirmed(unconfirmed.Distinct()) + read, true);
             else if (job.SignIn is { } on && on != _signIn) Report(on ? Txt.GpuSignInNotConfirmed : Txt.GpuSignInStillOn, true);
             else { Report(success, false); ok = true; }
         }

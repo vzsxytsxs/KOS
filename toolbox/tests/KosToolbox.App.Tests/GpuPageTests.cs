@@ -72,6 +72,65 @@ public sealed class GpuPageTests : IDisposable
     }
 
     [Fact]
+    public void XbarAndSysOffsetsWait_WarnPast300WithoutBlocking_RefuseWhatOverflows_AndResetToZero()
+    {
+        var page = new GpuPageViewModel([]);
+        page.ShowState(new GpuState { BusId = "test", XbarOffsetKhz = 0, SysOffsetKhz = 0 });
+        page.SelectTab("overclock");
+        var bar = page.PendingBar!;
+        Assert.True(page.AuxEnabled);
+        Assert.Null(page.AuxProblem);
+        Assert.Equal(("0", "0", 0), (page.XbarText, page.SysText, bar.Count));
+
+        page.XbarText = "15";
+        Assert.Equal(1, bar.Count);
+        Assert.False(page.XbarHigh);
+        page.SysText = "-301";                                    // past 300: a warning, still applied
+        Assert.True(page.SysHigh);
+        Assert.Null(page.SysError);
+        Assert.Equal(2, bar.Count);
+        page.SysText = "-300";
+        Assert.False(page.SysHigh);
+
+        page.XbarText = "1.5";                                    // MHz only, whole numbers
+        Assert.Equal(Txt.GpuEnterMhz, page.XbarError);
+        page.XbarText = "2147484";                                // 2 147 484 000 kHz doesn't fit the driver's field
+        Assert.Equal(Txt.GpuAuxOffsetTooLarge(2147483), page.XbarError);
+        page.XbarText = "-99999999999999999999";
+        Assert.Equal(Txt.GpuEnterMhz, page.XbarError);
+        page.XbarText = "−2147483";                               // the typographic minus too; the largest that fits
+        Assert.Null(page.XbarError);
+        Assert.True(page.XbarHigh);
+
+        page.UndoCommand.Execute(null);                           // edits go through the profile snapshot (Capture/Restore)
+        Assert.NotEqual("−2147483", page.XbarText);
+        page.ResetCommand.Execute(null);
+        Assert.Equal(("0", "0"), (page.XbarText, page.SysText));
+        Assert.Equal(0, bar.Count);                               // the card already holds 0
+        page.ShowState(new GpuState { BusId = "test", XbarOffsetKhz = 15000, SysOffsetKhz = -30000 });
+        Assert.Equal(("15", "-30"), (page.XbarText, page.SysText));
+        page.ResetCommand.Execute(null);                          // a card holding offsets: Reset stages 0 for both
+        Assert.Equal(("0", "0", 2), (page.XbarText, page.SysText, page.PendingCount));
+
+        Assert.Equal("+15 MHz", GpuPageViewModel.AuxRead(15000));
+        Assert.Equal("—", GpuPageViewModel.AuxRead(null));
+    }
+
+    [Fact]
+    public void XbarAndSysAreOffWithTheReasonWhenTheCardDoesNotOfferThem()
+    {
+        var page = new GpuPageViewModel([]);
+        page.ShowState(new GpuState { BusId = "test", AuxOffsetProblem = "no clock control" });
+        Assert.False(page.AuxEnabled);
+        Assert.Equal("no clock control", page.AuxProblem);
+        page.XbarText = "abc";                                    // a disabled field never errors or counts
+        Assert.Null(page.XbarError);
+        Assert.Equal(0, page.PendingCount);
+        page.ShowState(new GpuState { BusId = "test" });
+        Assert.Equal(Txt.GpuAuxOffsetUnavailable, page.AuxProblem);
+    }
+
+    [Fact]
     public void OverclocksBarShowsOnItsTabOnly_CountsWhatWaits_HoldsUndo_AWrongEntryStopsApplyAndWaitsToo_DiscardEmptiesIt()
     {
         var page = Page();

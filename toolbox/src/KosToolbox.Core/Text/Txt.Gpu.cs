@@ -64,6 +64,13 @@ public static partial class Txt
     public static string GpuPowerLimit => L("Power limit (W)", "Limite de energia (W)");
     public static string GpuCoreOffset => L("Core clock offset (MHz)", "Offset do núcleo (MHz)");
     public static string GpuMemOffset => L("Memory clock offset (MHz)", "Offset da memória (MHz)");
+    public static string GpuXbarOffset => L("XBAR clock offset (MHz)", "Offset do clock XBAR (MHz)");
+    public static string GpuSysOffset => L("SYS clock offset (MHz)", "Offset do clock SYS (MHz)");
+    public static string GpuAuxOffsetHint => L("The driver gives no range for this clock. Above ±300 MHz isn't recommended.", "O driver não informa uma faixa para este clock. Acima de ±300 MHz não é recomendado.");
+    public static string GpuAuxOffsetHigh => L("Not recommended: more than ±300 MHz. The driver sets no limit here, so a value this far can crash games or the driver.", "Não recomendado: mais de ±300 MHz. O driver não põe limite aqui, então um valor tão longe pode travar jogos ou o driver.");
+    public static string GpuAuxOffsetUnavailable => L("This card doesn't offer XBAR and SYS offsets.", "Esta placa não oferece offsets de XBAR e SYS.");
+    public static string GpuAuxOffsetTooLarge(int maxMhz) => L($"Enter an offset from −{maxMhz} to +{maxMhz} MHz: the driver keeps it in kHz.", $"Digite um offset de −{maxMhz} a +{maxMhz} MHz: o driver o guarda em kHz.");
+    public static string GpuAuxOffsetsRead(string xbar, string sys) => L($"Read back: XBAR {xbar}, SYS {sys}.", $"Lido de volta: XBAR {xbar}, SYS {sys}.");
     public static string GpuFan => L("Fan speed (%)", "Velocidade da ventoinha (%)");
     public static string GpuThermalLimit => L("Temperature target (°C)", "Alvo de temperatura (°C)");
     public static string GpuVfCurve => L("V/F curve", "Curva V/F");

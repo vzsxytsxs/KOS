@@ -228,6 +228,32 @@
                                 <TextBlock Style="{StaticResource GpuHint}" Text="{Binding MemProblem}" Visibility="{Binding MemProblem, Converter={StaticResource NotEmptyToVis}}" />
                             </StackPanel>
                         </Border>
+                        <!-- XBAR and SYS: no driver range, so no slider; past ±300 MHz a warning (never a block). -->
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.GpuAuxOffsetHint}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.GpuXbarOffset}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <TextBox Grid.Column="3" Text="{Binding XbarText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding AuxEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuXbarOffset}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource GpuError}" Text="{Binding XbarError}" Visibility="{Binding XbarError, Converter={StaticResource NotEmptyToVis}}" />
+                                <TextBlock Style="{StaticResource Secondary}" Foreground="{StaticResource WarningBrush}" Text="{x:Static t:Txt.GpuAuxOffsetHigh}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Visibility="{Binding XbarHigh, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock Style="{StaticResource GpuHint}" Text="{Binding AuxProblem}" Visibility="{Binding AuxProblem, Converter={StaticResource NotEmptyToVis}}" />
+                            </StackPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.GpuAuxOffsetHint}">
+                            <StackPanel>
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="180" /><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="86" /></Grid.ColumnDefinitions>
+                                    <TextBlock Text="{x:Static t:Txt.GpuSysOffset}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                    <TextBox Grid.Column="3" Text="{Binding SysText, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding AuxEnabled}" AutomationProperties.Name="{x:Static t:Txt.GpuSysOffset}" />
+                                </Grid>
+                                <TextBlock Style="{StaticResource GpuError}" Text="{Binding SysError}" Visibility="{Binding SysError, Converter={StaticResource NotEmptyToVis}}" />
+                                <TextBlock Style="{StaticResource Secondary}" Foreground="{StaticResource WarningBrush}" Text="{x:Static t:Txt.GpuAuxOffsetHigh}" TextWrapping="Wrap" Margin="0,2,0,0"
+                                           Visibility="{Binding SysHigh, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </Border>
                         <Border Style="{StaticResource FieldRow}" ToolTip="{Binding MinClockHint}">
                             <StackPanel>
                                 <Grid>
