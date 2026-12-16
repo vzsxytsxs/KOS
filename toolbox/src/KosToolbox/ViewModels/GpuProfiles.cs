@@ -396,6 +396,8 @@ public sealed partial class GpuPageViewModel
         var result = new GamemodeGpuProfile { Name = p.Name, Tuning = t, Curve = fan };
         if ((GpuTuner.Problem(t, s) ?? (fan is null ? null : FanCurve.Problem(fan.Points, fan.Hysteresis, s.FanMin, s.FanMax)) ?? GamemodeGpu.Problem(result)) is { } problem)
             throw new InvalidOperationException(Txt.GpuGamemodeInvalid(p.Name, problem));
+        // Gamemode and per-game choices never pass through the page's fields: the ±300 MHz warning shows here instead (never a block).
+        if (t.XbarOffsetMhz is < -300 or > 300 || t.SysOffsetMhz is < -300 or > 300) Toasts.Show($"{p.Name}: {Txt.GpuAuxOffsetHigh}", ToastKind.Warning);
         return result;
     }
 

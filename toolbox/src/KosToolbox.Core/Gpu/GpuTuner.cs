@@ -625,9 +625,11 @@ public static class GpuTuner
         : range is null ? problem ?? Txt.GpuNoOffsetApi
         : v < range.Min || v > range.Max ? Txt.GpuOffsetOutOfRange(range.Min, range.Max) : null;
 
-    /// <summary>True only for the architectures whose clock control block has the layout Nvapi reads (NVML ids: Turing 6, Ampere 7,
-    /// Ada 8, as Druta maps them). Blackwell (10) sends the same version word with the offset elsewhere, so the version can't tell.</summary>
-    internal static bool AuxLayoutKnown(uint? architecture) => architecture is 6 or 7 or 8;
+    /// <summary>True only where the clock control layout Nvapi reads was measured: Turing (NVML id 6; Druta's TU102/TU104, this
+    /// GTX 1650 SUPER). Blackwell (10) sends the same version word with the offset elsewhere, so the version can't tell; Ampere (7)
+    /// showed another offset mode in Druta's records and Ada (8) has none.
+    /// shortcut: Turing only, add 7/8 once a card of theirs is measured (block dump before and after one write).</summary>
+    internal static bool AuxLayoutKnown(uint? architecture) => architecture is 6;
 
     /// <summary>True when the driver doesn't hold <paramref name="mhz"/> (unread counts as different).</summary>
     internal static bool AuxDiffers(int mhz, int? currentKhz) => currentKhz != mhz * 1000L;

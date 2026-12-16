@@ -98,6 +98,8 @@ public sealed class GpuPageTests : IDisposable
         Assert.Equal(Txt.GpuAuxOffsetTooLarge(2147483), page.XbarError);
         page.XbarText = "-99999999999999999999";
         Assert.Equal(Txt.GpuEnterMhz, page.XbarError);
+        page.XbarText = long.MinValue.ToString();                 // parses as a long, then must not throw
+        Assert.Equal(Txt.GpuAuxOffsetTooLarge(2147483), page.XbarError);
         page.XbarText = "−2147483";                               // the typographic minus too; the largest that fits
         Assert.Null(page.XbarError);
         Assert.True(page.XbarHigh);
@@ -114,6 +116,18 @@ public sealed class GpuPageTests : IDisposable
 
         Assert.Equal("+15 MHz", GpuPageViewModel.AuxRead(15000));
         Assert.Equal("—", GpuPageViewModel.AuxRead(null));
+    }
+
+    [Fact]
+    public void AGamemodeOrGameProfilePast300MhzWarnsWithoutBlocking()
+    {
+        var card = new GpuState { BusId = "00000000:01:00.0", XbarOffsetKhz = 0, SysOffsetKhz = 0 };
+        var built = GpuPageViewModel.Build(new GpuProfile { Name = "Far", Xbar = "0", Sys = "-301" }, card);
+        Assert.Equal((0, -301), (built.Tuning.XbarOffsetMhz, built.Tuning.SysOffsetMhz));
+        Assert.Contains(("Far: " + Txt.GpuAuxOffsetHigh, ToastKind.Warning), _toasts);
+        _toasts.Clear();
+        GpuPageViewModel.Build(new GpuProfile { Name = "Near", Xbar = "300", Sys = "-300" }, card);
+        Assert.Empty(_toasts);
     }
 
     [Fact]

@@ -496,7 +496,7 @@ public sealed partial class GpuPageViewModel : PageViewModel
         if (!long.TryParse(text.Trim().Replace('−', '-'), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var v))
             return (null, Txt.GpuEnterMhz);
         const int max = int.MaxValue / 1000;
-        return Math.Abs(v) > max ? (null, Txt.GpuAuxOffsetTooLarge(max)) : ((int)v, null);
+        return v < -max || v > max ? (null, Txt.GpuAuxOffsetTooLarge(max)) : ((int)v, null); // not Math.Abs: long.MinValue would throw
     }
 
     static string AuxMhz(int? khz) => khz is { } k ? ((int)Math.Round(k / 1000.0)).ToString() : "";

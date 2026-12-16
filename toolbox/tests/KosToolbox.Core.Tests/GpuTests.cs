@@ -427,8 +427,8 @@ public class GpuTests
 
     [Theory]
     [InlineData(6u, true)]   // Turing (this card)
-    [InlineData(7u, true)]   // Ampere
-    [InlineData(8u, true)]   // Ada
+    [InlineData(7u, false)]  // Ampere: not measured (another offset mode in Druta's records)
+    [InlineData(8u, false)]  // Ada: not measured
     [InlineData(10u, false)] // Blackwell: same version word, offset elsewhere
     [InlineData(4u, false)]  // Pascal: another block
     [InlineData(null, false)]

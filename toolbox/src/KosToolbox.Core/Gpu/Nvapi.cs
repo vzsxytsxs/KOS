@@ -235,7 +235,7 @@ internal static partial class Nvapi
     // whole call); control d's entry at 0x124 + d * 0x304: mode at +0 (9 = offset), the requested offset in kHz at +0x10C.
     // Control 1 = XBAR, 3 = SYS. Version, mask echo, entry position and mode were read back on a GTX 1650 SUPER (581.80).
     // A write sends the driver's own block back with that one dword changed. Any other version, mask or mode is refused; Blackwell
-    // keeps the same version but moves the offset (+0x114), so GpuTuner.AuxLayoutKnown gates on the NVML architecture first.
+    // keeps the same version but moves the offset (+0x114), so GpuTuner.AuxLayoutKnown gates on the NVML architecture first (Turing only).
     const uint GetClockControl = 0xF58938F5, SetClockControl = 0xD14B69CF;
     internal const int ClockControlVersion = 0x000261A4, ClockControlSize = 0x61A4, ClockControlBuffer = 65536, ClockControlEntries = 0x124,
         ClockControlStride = 0x304, ClockControlOffsetAt = 0x10C, ClockControlOffsetMode = 9;
