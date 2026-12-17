@@ -8,67 +8,60 @@ using Xunit;
 namespace KosGovernor.Core.Tests;
 
 /// <summary>
-/// The iPhone web page stays closed in every published build until the iPhone tests that block it pass (docs/phone-api.md, Web page): it
-/// opens only in a build made with -p:KosWebClient=true, which no build script passes. And its profile's port.
+/// The iPhone web page is Beta (docs/phone-api.md, Web page): its own switch, off by default. Off, the engine opens no port for it and no
+/// firewall rule is made; on, it serves. And its profile's port.
 /// </summary>
 public sealed class PhoneWebGateTests
 {
     static readonly DateTime Now = new(2026, 12, 16, 12, 0, 0, DateTimeKind.Utc);
 
     [Fact]
-    public void This_build_can_not_open_the_web_page()
+    public void Off_by_default_the_engine_opens_nothing_for_the_web_page()
     {
-        Assert.False(PhoneWeb.Built); // CI and every publish build without the switch
-        var on = new PhoneApiState { WebEnabled = true, ProfilePath = "x.mobileconfig", ProfileUntilUtc = Now.AddMinutes(1) };
-        Assert.Equal(new PhoneApiRunner.Wanted(false, false, null), PhoneApiRunner.Wants(on, PhoneWeb.Built, Now));
+        var fresh = new PhoneApiState();
+        Assert.False(fresh.WebEnabled);
+        Assert.Equal(default, PhoneApiRunner.Wants(fresh, Now));
+        // a profile name left in the state opens nothing while the page is off
+        Assert.Equal(default, PhoneApiRunner.Wants(new PhoneApiState { ProfilePath = "x.mobileconfig", ProfileUntilUtc = Now.AddMinutes(1) }, Now));
+        // and the page's rules are added in one place only: turning the page on (turning it off and ending an offer remove them)
+        var src = Path.Combine(Root(), "toolbox", "src");
+        var adds = Directory.EnumerateFiles(src, "*.cs", SearchOption.AllDirectories)
+            .SelectMany(f => File.ReadLines(f).Select(l => (File: Path.GetFileName(f), Line: l.Trim())))
+            .Where(x => x.Line.Contains("PhoneFirewall.Add(", StringComparison.Ordinal) && (x.Line.Contains("PhoneFirewall.Web", StringComparison.Ordinal) || x.Line.Contains("PhoneFirewall.Profile", StringComparison.Ordinal)))
+            .ToList();
+        Assert.Equal(["PhoneWebControl.cs", "PhoneWebControl.cs"], adds.Select(a => a.File));
+        Assert.Contains(adds, a => a.Line == "PhoneFirewall.Add(port, subnets, engine!, PhoneFirewall.Web);");
+    }
+
+    [Fact]
+    public void On_the_engine_serves_the_web_page_and_off_it_does_not()
+    {
+        Assert.Equal(new PhoneApiRunner.Wanted(false, true, null), PhoneApiRunner.Wants(new PhoneApiState { WebEnabled = true }, Now));
+        Assert.Equal(new PhoneApiRunner.Wanted(true, false, null), PhoneApiRunner.Wants(new PhoneApiState { Enabled = true }, Now)); // the app's switch alone
+        using var off = new PhoneServer(new NoHost(), new NoStore(), null, 0, _ => true, bind: IPAddress.Loopback);
+        Assert.Equal(0, off.WebPort);
+        var cert = new System.Security.Cryptography.X509Certificates.X509Certificate2(PhoneWeb.MakeCertificates([IPAddress.Parse("192.168.1.20")], "PC", DateTimeOffset.UtcNow).LeafPfx);
+        var free = new TcpListener(IPAddress.Loopback, 0);
+        free.Start();
+        var port = ((IPEndPoint)free.LocalEndpoint).Port;
+        free.Stop();
+        using var on = new PhoneServer(new NoHost(), new NoStore(), null, 0, _ => true, bind: IPAddress.Loopback,
+            web: new PhoneWebEndpoint(cert, port, [$"192.168.1.20:{port}"], _ => "x"u8.ToArray()));
+        Assert.Equal(port, on.WebPort);
+        using var tcp = new TcpClient();
+        tcp.Connect(IPAddress.Loopback, port); // listening
     }
 
     [Fact]
     public void The_saved_state_opens_only_what_its_switches_say()
     {
-        Assert.Equal(default, PhoneApiRunner.Wants(null, true, Now));
-        Assert.Equal(new PhoneApiRunner.Wanted(true, false, null), PhoneApiRunner.Wants(new PhoneApiState { Enabled = true, WebEnabled = true }, false, Now));
-        Assert.Equal(new PhoneApiRunner.Wanted(false, true, null), PhoneApiRunner.Wants(new PhoneApiState { WebEnabled = true }, true, Now));
+        Assert.Equal(default, PhoneApiRunner.Wants(null, Now));
+        Assert.Equal(new PhoneApiRunner.Wanted(true, true, null), PhoneApiRunner.Wants(new PhoneApiState { Enabled = true, WebEnabled = true }, Now));
         var offering = new PhoneApiState { WebEnabled = true, ProfilePath = "x.mobileconfig", ProfileUntilUtc = Now.AddMinutes(1) };
-        Assert.Equal(new PhoneApiRunner.Wanted(false, true, "x.mobileconfig"), PhoneApiRunner.Wants(offering, true, Now));
-        Assert.Null(PhoneApiRunner.Wants(offering, true, Now.AddMinutes(2)).Profile); // the window ended
+        Assert.Equal(new PhoneApiRunner.Wanted(false, true, "x.mobileconfig"), PhoneApiRunner.Wants(offering, Now));
+        Assert.Null(PhoneApiRunner.Wants(offering, Now.AddMinutes(2)).Profile); // the window ended
         offering.WebEnabled = false;
-        Assert.Null(PhoneApiRunner.Wants(offering, true, Now).Profile); // never without the page
-    }
-
-    [Fact]
-    public void No_build_or_release_script_makes_a_web_page_build()
-    {
-        var root = Root();
-        // every file Git tracks that a build reads or a script runs: none but these two names the switch or its define (tests aside)
-        string[] kinds = [".ps1", ".psm1", ".cmd", ".bat", ".yml", ".yaml", ".rsp", ".props", ".targets", ".csproj", ".sln", ".pubxml", ".json", ".py", ".sh", ".cs"];
-        var files = GitFiles(root).Where(f => kinds.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase)).ToList();
-        Assert.Contains(".github/workflows/release.yml", files);
-        Assert.Contains("installer/build-release.ps1", files);
-        Assert.Contains("governor/src/KosGovernor.Engine/KosGovernor.Engine.csproj", files);
-        Assert.Contains(files, f => f.EndsWith(".pubxml", StringComparison.Ordinal));
-        const string props = "Directory.Build.props", web = "toolbox/src/KosToolbox.Core/Phone/PhoneWeb.cs";
-        Assert.Empty(files.Where(f => f is not (props or web) && !f.Contains("/tests/", StringComparison.Ordinal))
-            .Where(f => File.ReadAllText(Path.Combine(root, f)) is var t && (t.Contains("KosWebClient", StringComparison.OrdinalIgnoreCase) || t.Contains("KOS_WEB_CLIENT", StringComparison.OrdinalIgnoreCase))));
-        // the define is set only by that property from the command line: an environment variable (KosWebClient, or DefineConstants) leaves it off
-        var text = File.ReadAllText(Path.Combine(root, props));
-        Assert.Contains("<PropertyGroup Condition=\"'$(KosWebClient)' == 'true' and '$([System.Environment]::GetEnvironmentVariable(`KosWebClient`))' == ''\">", text);
-        Assert.Contains("<DefineConstants>$(DefineConstants.Replace(`KOS_WEB_CLIENT`, ``))</DefineConstants>", text);
-        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(text, "KOS_WEB_CLIENT").Count);
-        // and PhoneWeb.cs only reads it
-        var code = File.ReadAllText(Path.Combine(root, web));
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, "#if KOS_WEB_CLIENT"));
-        Assert.DoesNotMatch(@"#\s*define", code);
-    }
-
-    static List<string> GitFiles(string root)
-    {
-        using var git = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("git", "ls-files -z")
-        { WorkingDirectory = root, RedirectStandardOutput = true, UseShellExecute = false })!;
-        var list = git.StandardOutput.ReadToEnd().Split('\0', StringSplitOptions.RemoveEmptyEntries).ToList();
-        git.WaitForExit();
-        Assert.Equal(0, git.ExitCode);
-        return list;
+        Assert.Null(PhoneApiRunner.Wants(offering, Now).Profile); // never without the page
     }
 
     [Fact]

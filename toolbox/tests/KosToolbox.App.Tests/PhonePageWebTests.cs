@@ -11,7 +11,6 @@ public sealed partial class PhonePageTests
 {
     sealed class FakeWeb(FakeService svc) : IPhoneWebService
     {
-        public bool Built { get; set; } = true;
         public bool EngineListens = true;
         public string? Expected = "0123456789ABCDEF0123";
         public readonly List<string> Calls = new();
@@ -29,14 +28,15 @@ public sealed partial class PhonePageTests
     }
 
     [Fact]
-    public async Task The_iphone_card_is_hidden_in_a_build_without_the_web_page()
+    public async Task The_iphone_card_s_switch_is_off_by_default()
     {
         var svc = new FakeService();
-        var page = new PhonePageViewModel(svc, () => Now);
-        Assert.False(page.WebBuilt); // the real service: this build has no web page
-        page.WebService = new FakeWeb(svc) { Built = false };
+        var web = new FakeWeb(svc);
+        var page = new PhonePageViewModel(svc, () => Now) { WebService = web };
         await page.RefreshAsync();
-        Assert.False(page.WebBuilt);
+        Assert.False(page.WebOn);
+        Assert.Equal(Txt.PhoneWebOffText, page.WebStatus);
+        Assert.Empty(web.Calls); // nothing turned on, offered or ended
     }
 
     [Fact]
@@ -46,7 +46,6 @@ public sealed partial class PhonePageTests
         var web = new FakeWeb(svc);
         var page = new PhonePageViewModel(svc, () => Now) { WebService = web };
         await page.RefreshAsync();
-        Assert.True(page.WebBuilt);
         Assert.False(page.WebOn);
         Assert.False(page.WebPairCommand.CanExecute(null)); // off: nothing to pair with
 

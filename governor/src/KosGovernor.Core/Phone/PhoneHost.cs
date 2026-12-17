@@ -167,13 +167,12 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
     internal readonly record struct Wanted(bool App, bool Web, string? Profile);
 
     /// <summary>
-    /// The web page and its profile only in a build made for them (<paramref name="built"/> is <see cref="PhoneWeb.Built"/>, decided at compile
-    /// time): in any other build the saved state can't open them. The profile only while the toolbox's screen offers it and the page is on.
+    /// The web page only when its own switch (Beta, off by default) is on; the profile only while the toolbox's screen offers it and the page is on.
     /// </summary>
-    internal static Wanted Wants(PhoneApiState? state, bool built, DateTime now)
+    internal static Wanted Wants(PhoneApiState? state, DateTime now)
     {
         if (state is null) return default;
-        var web = built && state.WebEnabled;
+        var web = state.WebEnabled;
         return new Wanted(state.Enabled, web, web && state.ProfilePath is { } p && now < state.ProfileUntilUtc ? p : null);
     }
 
@@ -183,7 +182,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         if (File.Exists(PhoneApi.StatePath))
             try { state = PhoneApi.Load(); }
             catch (Exception ex) { Log.Error("Phone API: its state can't be read; it stays off", ex); }
-        var wanted = Wants(state, PhoneWeb.Built, DateTime.UtcNow);
+        var wanted = Wants(state, DateTime.UtcNow);
         SyncProfile(state, wanted.Profile);
         if (!wanted.App && !wanted.Web)
         {

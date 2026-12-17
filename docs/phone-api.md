@@ -129,7 +129,7 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 
 ## Web page for iPhones
 
-**Not in any published build yet.** KOS Engine opens the web page's port only in a build made with `-p:KosWebClient=true` (the define `KOS_WEB_CLIENT`, `PhoneWeb.Built`); no build or release script passes it (`PhoneWebGateTests`), so in a published build the saved state can't open it and KOS Toolbox shows no card for it. It stays that way until the checks marked *blocking* below pass on a real iPhone.
+**Beta, off by default.** The card's switch is labeled *Beta* with a line saying it was tested only in a browser on a PC, not yet on an iPhone (the user's decision, 2026-12-16: published as Beta before the iPhone checks). Off, KOS Engine opens no port for it and no firewall rule is made (`PhoneWebGateTests`). It stays Beta until the checks marked *blocking* below pass on a real iPhone.
 
 An iPhone controls the PC through a page KOS Engine serves on the local network: the same screens as the app (PC, gamemode, profile, Stream Deck, games, sound, power, screenshot, save clip), in English and Portuguese (Brazil), and it can be added to the Home Screen. No terminal (refused by the engine for a web device whatever the toolbox allowed) and no Wake PC (a browser can't send the packet; with the PC off the page isn't there).
 
@@ -169,7 +169,7 @@ HTTPS and WebSocket over TLS 1.2/1.3 with the page's certificate, on TCP 47914, 
 
 With a test authority made on the test machine for the purpose (never committed or published, the same restrictions as the real one), on a test iPhone, removing the profile at the end. Not done yet: **NOT VERIFIED**.
 
-**Blocking** (until all pass, no published build sets `KosWebClient`):
+**Blocking** (until all pass, the switch stays *Beta*):
 
 1. A certificate from the test authority for **another IP address** → Safari refuses.
 2. For a **DNS name** → refused.
@@ -197,7 +197,7 @@ Windows' own chain engine already refuses checks 1-5 under the same restrictions
 
 ## Network
 
-The phone API (and, in a development build, its web page) is the only place KOS Engine **listens**; it makes no request. Nothing goes outside the local network: see [network.md](network.md#kos-engines-phone-api-opt-in-local-network-only).
+The phone API (and, when its Beta switch is on, its web page) is the only place KOS Engine **listens**; it makes no request. Nothing goes outside the local network: see [network.md](network.md#kos-engines-phone-api-opt-in-local-network-only).
 
 ## Cost
 

@@ -3,7 +3,10 @@ namespace KosToolbox.Core.Text;
 /// <summary>Texts for the Phone page's iPhone card: the web page, its profile and the read-back (docs/phone-api.md, Web page).</summary>
 public static partial class Txt
 {
-    public static string PhoneWebTitle => L("iPhone (web page)", "iPhone (página web)");
+    public static string PhoneWebTitle => L("iPhone (web page) · Beta", "iPhone (página web) · Beta");
+    public static string PhoneWebBeta => L(
+        "Beta, off by default: tested only in a browser on a PC, not yet on an iPhone.",
+        "Beta, desligada por padrão: testada só num navegador no PC, ainda não num iPhone.");
     public static string PhoneWebHelp => L(
         "An iPhone controls this PC through a page KOS Engine serves on the local network, like the Android app (no terminal and no Wake PC). Apart from the app's switch. The iPhone installs a certificate authority made by this PC for this PC's addresses only; its key is never kept. Turning the page off deletes the page's certificate: turned on again, every iPhone installs the new profile.",
         "Um iPhone controla este PC por uma página que o KOS Engine serve na rede local, como o app Android (sem terminal e sem Ligar o PC). Separado do interruptor do app. O iPhone instala uma autoridade de certificados criada por este PC só para os endereços deste PC; a chave dela nunca é guardada. Desligar a página apaga o certificado da página: ligada de novo, todo iPhone instala o perfil novo.");

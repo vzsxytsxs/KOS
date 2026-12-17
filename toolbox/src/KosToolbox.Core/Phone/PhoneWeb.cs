@@ -18,16 +18,6 @@ namespace KosToolbox.Core.Phone;
 /// </summary>
 public static class PhoneWeb
 {
-    /// <summary>
-    /// Whether this build may open the web page at all, decided at compile time (-p:KosWebClient=true, the define KOS_WEB_CLIENT). No published
-    /// build sets it until the iPhone tests that block it pass (docs/phone-api.md); then KOS Engine never opens the port and the toolbox shows no switch.
-    /// </summary>
-#if KOS_WEB_CLIENT
-    public static bool Built => true;
-#else
-    public static bool Built => false;
-#endif
-
     public const int DefaultPort = 47914, DefaultProfilePort = 47915, CodeLength = 10, ReadBackLength = 20;
     /// <summary>Apple's limit for a server certificate (support.apple.com/103769), also under a root the user installed.</summary>
     public static readonly TimeSpan CertificateLifetime = TimeSpan.FromDays(825);

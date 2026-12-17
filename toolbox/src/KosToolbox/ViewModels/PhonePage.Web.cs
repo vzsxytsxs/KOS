@@ -11,8 +11,6 @@ namespace KosToolbox.ViewModels;
 /// <summary>What the Phone page's iPhone card reads and changes (fakes in the view-model tests).</summary>
 public interface IPhoneWebService
 {
-    /// <summary><see cref="PhoneWeb.Built"/>: false in every published build until the iPhone checks pass; the card isn't shown then.</summary>
-    bool Built { get; }
     void TurnOn(DateTime now);
     void TurnOff();
     (List<IPAddress> Hosts, bool Current) Hosts();
@@ -25,7 +23,6 @@ public interface IPhoneWebService
 
 sealed class RealPhoneWebService : IPhoneWebService
 {
-    public bool Built => PhoneWeb.Built;
     public void TurnOn(DateTime now) => PhoneWebControl.TurnOn(now);
     public void TurnOff() => PhoneWebControl.TurnOff();
     public (List<IPAddress> Hosts, bool Current) Hosts() => PhoneWebControl.Hosts();
@@ -44,7 +41,7 @@ sealed class RealPhoneWebService : IPhoneWebService
 /// <summary>
 /// The iPhone card (docs/phone-api.md, Web page): the web page's own switch, then "Pair iPhone": (1) the profile's QR code while the engine
 /// offers it, with who downloaded it; (2) the read-back of the authority's SHA-256 and the number of certificates, typed from the iPhone;
-/// (3) only when both match, the pairing code and the page's QR code. Shown only in a build made for it.
+/// (3) only when both match, the pairing code and the page's QR code. Beta: its switch is off by default.
 /// </summary>
 public sealed partial class PhonePageViewModel
 {
@@ -68,7 +65,6 @@ public sealed partial class PhonePageViewModel
     public ICommand WebCancelCommand => _webCancel ??= new AsyncCommand(CancelOfferAsync, () => !_busy && _webStep != WebStep.None);
     public ICommand WebCheckCommand => _webCheck ??= new AsyncCommand(CheckAsync, () => !_busy && _webStep == WebStep.Offer);
 
-    public bool WebBuilt => _web.Built;
     public bool WebOn => _state.WebEnabled;
     public string WebToggleText => WebOn ? Txt.PhoneWebTurnOff : Txt.PhoneWebTurnOn;
     public string WebStatus => !WebOn ? Txt.PhoneWebOffText
@@ -89,7 +85,6 @@ public sealed partial class PhonePageViewModel
     /// <summary>The card's read-back after each refresh (the 3 s timer too: the downloads list follows the engine).</summary>
     async Task RefreshWebAsync()
     {
-        if (!WebBuilt) return;
         if (!_leftOverEnded && _webStep == WebStep.None && _state.ProfilePath is not null)
         {
             _leftOverEnded = true; // an offer of a toolbox that closed or crashed meanwhile: its rule would stay open

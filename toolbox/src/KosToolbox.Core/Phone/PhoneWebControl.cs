@@ -14,14 +14,13 @@ public sealed record WebPairing(string Code, string Link, DateTime ExpiresUtc);
 /// <summary>
 /// The toolbox's side of the iPhone web page (administrator; docs/phone-api.md, Web page): turning it on (a new authority and page certificate
 /// for this PC's addresses, the firewall rule) and off (the certificate and its key deleted), offering the profile for a few minutes, and the
-/// read-back that must match before any pairing code is shown. Only in a build with <see cref="PhoneWeb.Built"/>.
+/// read-back that must match before any pairing code is shown. Beta: its switch is off by default.
 /// </summary>
 public static class PhoneWebControl
 {
     /// <summary>A new authority and page certificate for this PC's addresses now, the switch saved on and the rule added; every iPhone needs the new profile.</summary>
     public static void TurnOn(DateTime now)
     {
-        if (!PhoneWeb.Built) throw new InvalidOperationException("This build has no web page.");
         var engine = PhoneFirewall.EnginePath;
         var subnets = PhoneControl.Subnets();
         if (PhoneControl.Problem(engine, PhoneApi.LocalSubnets().Count, subnets.Count) is { } problem) throw new InvalidOperationException(problem);

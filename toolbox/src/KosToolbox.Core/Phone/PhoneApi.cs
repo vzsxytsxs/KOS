@@ -55,7 +55,7 @@ public sealed class PhoneApiState
     public bool ClipEnabled { get; set; }
 
     // ---------- the web page (an iPhone; PhoneWeb) ----------
-    /// <summary>The web page's own switch, apart from <see cref="Enabled"/> (the app's); only a build with <see cref="PhoneWeb.Built"/> opens it.</summary>
+    /// <summary>The web page's own switch, apart from <see cref="Enabled"/> (the app's); Beta, off by default.</summary>
     public bool WebEnabled { get; set; }
     public int WebPort { get; set; } = PhoneWeb.DefaultPort;
     public int ProfilePort { get; set; } = PhoneWeb.DefaultProfilePort;

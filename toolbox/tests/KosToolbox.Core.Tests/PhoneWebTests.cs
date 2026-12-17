@@ -5,6 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Xml.Linq;
 using KosToolbox.Core.Phone;
+using KosToolbox.Core.Text;
 using Xunit;
 
 namespace KosToolbox.Core.Tests;
@@ -16,10 +17,11 @@ public sealed class PhoneWebTests
     static readonly IPAddress[] Hosts = [IPAddress.Parse("192.168.1.20"), IPAddress.Parse("10.0.0.7")];
 
     [Fact]
-    public void The_build_has_no_web_page_unless_built_for_it()
+    public void The_web_page_is_off_until_its_beta_switch_is_turned_on()
     {
-        // CI and every publish build without -p:KosWebClient=true: the page can't be opened (PhoneWebGateTests pins the scripts)
-        Assert.False(PhoneWeb.Built);
+        Assert.False(new PhoneApiState().WebEnabled);
+        Assert.Contains("Beta", Txt.PhoneWebTitle, StringComparison.Ordinal);
+        using (UiLanguage.Use(true)) Assert.Contains("Beta", Txt.PhoneWebTitle, StringComparison.Ordinal);
     }
 
     [Fact]
