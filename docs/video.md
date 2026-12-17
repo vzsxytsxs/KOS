@@ -141,7 +141,7 @@ the option don't count (a script's `KosVideo.exe --register >nul` reaches the ap
 option that starts with `--` is an error: it is never taken for a file to open. The app keeps no settings file: besides the one option
 above it remembers the volume and mute the user left when it closed, for every video (`HKEY_CURRENT_USER\Software\TheKOS\Media`,
 DWORD `VideoVolume` 0-100 and DWORD `VideoMuted` 0 or 1; a value that is missing, of another type or out of range reads as full volume,
-not muted).
+not muted). With several windows open, the one closed last is the one remembered.
 
 ## Measured
 
