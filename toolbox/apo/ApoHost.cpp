@@ -15,6 +15,7 @@
 #include <ksmedia.h>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -277,6 +278,22 @@ struct Instance
         rt->Release();
         apo->Release();
     }
+    // A format change while the stream lives, as the audio engine does it: the same instance unlocked and locked again.
+    bool Relock(float rate, UINT32 channels, UINT32 frames)
+    {
+        config->UnlockForProcess();
+        format.fFramesPerSecond = rate;
+        format.dwSamplesPerFrame = channels;
+        format.dwChannelMask = channels == 1 ? KSAUDIO_SPEAKER_MONO : KSAUDIO_SPEAKER_STEREO;
+        media.format = format;
+        buffer.assign(static_cast<size_t>(frames) * channels, 0.0f);
+        pin.pBuffer = reinterpret_cast<UINT_PTR>(buffer.data());
+        APO_CONNECTION_DESCRIPTOR in = { APO_CONNECTION_BUFFER_TYPE_EXTERNAL, reinterpret_cast<UINT_PTR>(buffer.data()), frames, &media, APO_CONNECTION_DESCRIPTOR_SIGNATURE };
+        APO_CONNECTION_DESCRIPTOR out = in;
+        APO_CONNECTION_DESCRIPTOR* ins[] = { &in };
+        APO_CONNECTION_DESCRIPTOR* outs[] = { &out };
+        return SUCCEEDED(config->LockForProcess(1, ins, 1, outs));
+    }
     // One buffer in place: the input is what's in `buffer`.
     void Process()
     {
@@ -390,6 +407,84 @@ static void MicChecks(HRESULT(STDAPICALLTYPE* getClass)(REFCLSID, REFIID, void**
             mic.apo->GetLatency(&latency);
             printf("     44.1 kHz: %.2f ms reported, status %s", latency / 10000.0, Status(micGuid).c_str());
             Check(latency > 200000 && latency < 225000, "at 44.1 kHz the delay reported is 20 to 22.5 ms");
+
+            // The device's format changes under the same instance (16 kHz mono, then 48 kHz stereo): the mic part's memory and state are
+            // set up again for each, steady noise still goes, the delay follows the rate.
+            unsigned seed = 12345;
+            auto noise = [&seed] { seed = seed * 1664525u + 1013904223u; return static_cast<float>((seed >> 8) / 16777216.0 - 0.5) * 0.2f; };
+            auto steadyNoiseDb = [&](UINT32 frames, int blocks) {
+                double in = 0, out = 0;
+                for (int block = 0; block < blocks; block++)
+                {
+                    std::vector<float> x(mic.buffer.size());
+                    for (auto& v : x) v = noise();
+                    mic.buffer = x;
+                    mic.Process();
+                    if (block >= blocks / 2)
+                        for (size_t i = 0; i < x.size(); i++) { in += x[i] * x[i]; out += mic.buffer[i] * mic.buffer[i]; }
+                }
+                (void)frames;
+                return 10 * std::log10((out + 1e-20) / in);
+            };
+            bool relocked = mic.Relock(16000, 1, 160);
+            Check(relocked, "the same instance locks again at 16 kHz mono");
+            if (relocked)
+            {
+                double db = steadyNoiseDb(160, 400);
+                mic.apo->GetLatency(&latency);
+                printf("     after the change to 16 kHz: noise %.1f dB, %.2f ms reported\n", db, latency / 10000.0);
+                Check(db < -20 && latency > 210000 && latency < 230000, "after a change to 16 kHz noise still goes and about 22 ms is reported");
+            }
+            relocked = mic.Relock(48000, 2, 480);
+            Check(relocked, "and again at 48 kHz stereo");
+            if (relocked)
+            {
+                double db = steadyNoiseDb(480, 400);
+                mic.apo->GetLatency(&latency);
+                printf("     after the change to 48 kHz: noise %.1f dB, %.2f ms reported\n", db, latency / 10000.0);
+                Check(db < -20 && latency == 200000, "after a change to 48 kHz noise still goes and 20 ms is reported");
+            }
+
+            // New settings while the stream runs: the effect rereads them and runs the mic part with them (from its start again).
+            WriteSettings("denoise 50\ngate -40 5 200 150\n", SettingsPath(micGuid).c_str());
+            Sleep(1500);
+            double db = steadyNoiseDb(480, 100);
+            std::string status = Status(micGuid);
+            printf("     new settings: noise %.1f dB, status %s", db, status.c_str());
+            Check(status.find("noise suppression 50 %") != std::string::npos && status.find("gate -40") != std::string::npos && db > -10,
+                  "new settings while the stream runs are taken (50 %: much less noise removed)");
+
+            // A NaN from the driver: it reaches RNNoise's output 20 ms later, and that buffer goes out as it came; from then on every buffer
+            // passes untouched (the gate would change them otherwise), the status says so once, no delay is reported; new settings start
+            // it again.
+            auto sine = [&](int block) {
+                for (size_t i = 0; i < mic.buffer.size(); i++) mic.buffer[i] = static_cast<float>(0.05 * std::sin(0.01 * (block * 960.0 + i)));
+            };
+            sine(0);
+            mic.buffer[7] = std::numeric_limits<float>::quiet_NaN();
+            mic.Process();
+            bool finite = true;
+            for (int block = 1; block <= 4; block++)
+            {
+                sine(block);
+                mic.Process();
+                for (float v : mic.buffer) finite = finite && std::isfinite(v);
+            }
+            sine(5);
+            std::vector<float> before = mic.buffer;
+            mic.Process();
+            bool same = std::memcmp(before.data(), mic.buffer.data(), sizeof(float) * before.size()) == 0;
+            Sleep(400);
+            mic.apo->GetLatency(&latency);
+            status = Status(micGuid);
+            printf("     after a NaN: status %s", status.c_str());
+            Check(finite && same && status.find("failed") == 0 && latency == 0,
+                  "after a NaN nothing non-finite goes out, the buffers pass as they came, the status says failed, no delay is reported");
+            WriteSettings("denoise 90\n", SettingsPath(micGuid).c_str());
+            Sleep(1500);
+            db = steadyNoiseDb(480, 100);
+            status = Status(micGuid);
+            Check(status.find("applied") == 0 && db < -10, "new settings after the failure start the mic part again");
         }
     }
     DeleteFileW(SettingsPath(micGuid).c_str());

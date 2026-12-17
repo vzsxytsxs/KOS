@@ -319,6 +319,25 @@ public class MicCoreTests
         Assert.True(20 * Math.Log10(r.Levels[(int)(1.8 / perBuffer)] + 1e-12) < -60);
     }
 
+    [Fact]
+    public void TheGateOpensAtItsThresholdAndNotBelow()
+    {
+        // Threshold -40 dB: a tone peaking at -43 dB (0 to 0.5 s) stays shut out, one peaking at -37 dB (1.0 to 1.5 s) opens it.
+        const double rate = 48000;
+        var n = (int)(rate * 1.6);
+        var x = new float[n];
+        for (var i = 0; i < n; i++)
+        {
+            var peak = i < rate * 0.5 ? Math.Pow(10, -43 / 20.0) : i >= rate * 1.0 && i < rate * 1.5 ? Math.Pow(10, -37 / 20.0) : 0;
+            x[i] = (float)(peak * Math.Sin(2 * Math.PI * 440 * i / rate));
+        }
+        var r = Run(rate, x, [480], gate: -40, attack: 5, hold: 200, release: 150);
+        double Gain(double t) => Math.Sqrt(Power(r.Output, (int)(t * rate) - 96, (int)(t * rate) + 96) / Power(x, (int)(t * rate) - 96, (int)(t * rate) + 96));
+        _out.WriteLine($"gain at 0.3 s (-43 dB) {Gain(0.3):0.000}, at 1.3 s (-37 dB) {Gain(1.3):0.000}");
+        Assert.True(Gain(0.3) < 0.001, "3 dB under the threshold: shut");
+        Assert.True(Gain(1.3) > 0.99, "3 dB over the threshold: open");
+    }
+
     // ---------- failures pass the sound ----------
 
     [Fact]

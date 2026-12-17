@@ -397,7 +397,10 @@ void Reload(Shared& s, bool force)
     else if (next->leveler.on)
         sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz, leveler %.0f dB%s\r\n", next->preampDb, next->count, s.rate, next->leveler.targetDb, mic);
     else sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz%s\r\n", next->preampDb, next->count, s.rate, mic);
-    s.failureReported = false; // the audio thread starts the mic part again with these settings
+    // The audio thread starts the mic part again with these settings: the old failure is no longer the news (left set, the watcher
+    // would report it again over the status just written).
+    s.micFailed.store(0);
+    s.failureReported = false;
     WriteStatus(s.guid, status);
 }
 
@@ -539,11 +542,13 @@ public:
     STDMETHODIMP GetLatency(HNSTIME* time) override
     {
         if (!time) return E_POINTER;
-        *time = 0;
-        Shared* s = m_shared;
-        Chain* chain = s ? s->chain.load() : nullptr;
-        if (m_mic && chain && chain->mic.denoise > 0 && m_mic->denoiseReady) *time = static_cast<HNSTIME>(m_mic->denoiser.LatencySeconds() * 1e7);
+        *time = m_micLatency.load(std::memory_order_relaxed); // kept by the stream's setup and the audio thread: no chain read here
         return S_OK;
+    }
+    // The delay the mic part adds with these settings now: 0 when noise suppression is off, can't run here or has failed.
+    HNSTIME MicLatency(const kos::MicSettings& mic) const
+    {
+        return m_mic && mic.denoise > 0 && m_mic->denoiseReady && !m_micFailed ? static_cast<HNSTIME>(m_mic->denoiser.LatencySeconds() * 1e7) : 0;
     }
     STDMETHODIMP GetRegistrationProperties(APO_REG_PROPERTIES** props) override
     {
@@ -619,6 +624,15 @@ public:
         shared->capture = m_capture;
         wcscpy_s(shared->guid, m_guid);
         Reload(*shared, true);
+        m_micLatency.store(0);
+        if (Chain* chain = shared->chain.load(); m_mic && chain)
+        {
+            // The mic part set up here, off the audio thread, for the settings as they are (the audio thread does it again only after a
+            // change), so the delay is known before the first buffer.
+            m_micFailed = !kos::MicInitGuarded(*m_mic, m_rn, m_out, m_outCapacity, chain->mic, m_rate);
+            m_micGeneration = chain->generation;
+            m_micLatency.store(chain->mic.Active() ? MicLatency(chain->mic) : 0);
+        }
         if (!micMemory && shared->chain.load() && shared->chain.load()->mic.Active()) WriteStatus(m_guid, "applied without noise suppression and the gate: no memory for them at this device's format\r\n");
         m_shared = shared;
         StartWatcher();
@@ -663,8 +677,7 @@ public:
             // KOS Mic first: noise suppression and the gate, in place on the output buffer; the equalizer then works from there.
             if (chain->generation != m_micGeneration)
             {
-                kos::MicInit(*m_mic, m_rn, m_out, m_outCapacity, chain->mic, m_rate);
-                m_micFailed = false;
+                m_micFailed = !kos::MicInitGuarded(*m_mic, m_rn, m_out, m_outCapacity, chain->mic, m_rate);
                 m_micGeneration = chain->generation;
             }
             if (dst != src) CopyMemory(dst, src, sizeof(float) * frames * m_channels);
@@ -673,7 +686,9 @@ public:
             s->micLevel.store(m_mic->level);
             s->micOpen.store(m_mic->gate.open ? 1 : 0);
             s->micFailed.store(m_micFailed ? 1 : 0);
+            m_micLatency.store(MicLatency(chain->mic), std::memory_order_relaxed);
         }
+        else if (m_mic) m_micLatency.store(0, std::memory_order_relaxed);
         if (!chain || (chain->count == 0 && chain->preamp == 1.0 && !chain->leveler.on))
         {
             if (dst != src) CopyMemory(dst, src, sizeof(float) * frames * m_channels);
@@ -773,6 +788,7 @@ private:
     float* m_out = nullptr;         // the noise suppression's output queue
     int m_outCapacity = 0;
     unsigned m_micGeneration = ~0u;
+    std::atomic<HNSTIME> m_micLatency{ 0 }; // what GetLatency answers (another thread may ask while the stream runs)
     bool m_micFailed = false;
     Shared* m_shared = nullptr;
     HANDLE m_watcher = nullptr;

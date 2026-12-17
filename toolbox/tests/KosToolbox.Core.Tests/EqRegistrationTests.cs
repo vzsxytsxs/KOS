@@ -223,6 +223,23 @@ public class EqRegistrationTests
     }
 
     [Fact]
+    public void TheUninstallerTurnsOffEveryJournaledDevice_MicrophonesIncluded_PastAFailure()
+    {
+        // --equalizer-uninstall (Program.cs) calls DeactivateAll, which takes the journal's records as they are.
+        const string speakers = "{0.0.0.00000000}.{aaaaaaaa-0000-0000-0000-000000000001}", mic = "{0.0.1.00000000}.{bbbbbbbb-0000-0000-0000-000000000002}",
+            headset = "{0.0.1.00000000}.{cccccccc-0000-0000-0000-000000000003}";
+        var records = new[] { speakers, mic, headset }.Select((id, i) => new EqEndpointRecord { EndpointId = id, Name = $"device {i}" }).ToList();
+        var off = new List<string>();
+        var failures = EqRegistration.DeactivateAll(records, id =>
+        {
+            off.Add(id);
+            return id == mic ? throw new InvalidOperationException("the key is gone") : new List<string>();
+        });
+        Assert.Equal([speakers, mic, headset], off);           // the microphones too, and the one after a failure
+        Assert.Equal(["device 1: the key is gone"], failures); // the uninstaller then returns 1 and KOS Toolbox stays
+    }
+
+    [Fact]
     public void FxValuesCompareByKindAndText()
     {
         Assert.True(FxValue.Same(FxValue.String(Other.ToLowerInvariant()), FxValue.String(Other)));

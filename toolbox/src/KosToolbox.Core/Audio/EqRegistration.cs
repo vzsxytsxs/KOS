@@ -469,11 +469,14 @@ public static class EqRegistration
     }
 
     /// <summary>Turns KOS Equalizer off for every endpoint it's on for (the uninstaller). Returns the failures, one line each.</summary>
-    public static List<string> DeactivateAll()
+    public static List<string> DeactivateAll() => DeactivateAll(LoadJournal().Endpoints, Deactivate);
+
+    /// <summary>Every journaled endpoint, playback and recording (KOS Mic) alike, through <paramref name="deactivate"/>; a failure doesn't stop the rest.</summary>
+    internal static List<string> DeactivateAll(IEnumerable<EqEndpointRecord> records, Func<string, List<string>> deactivate)
     {
         var failures = new List<string>();
-        foreach (var record in LoadJournal().Endpoints.ToList())
-            try { Deactivate(record.EndpointId); }
+        foreach (var record in records.ToList())
+            try { deactivate(record.EndpointId); }
             catch (Exception ex) { failures.Add($"{record.Name}: {ex.Message}"); Log.Error($"KOS Equalizer: turning off {record.Name} failed", ex); }
         return failures;
     }

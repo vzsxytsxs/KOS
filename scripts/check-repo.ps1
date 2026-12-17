@@ -128,6 +128,14 @@ Check 'THIRD-PARTY.md lists every manifest id' ($missing.Count -eq 0) ("-> " + (
 $downloadIds = @((Get-Content -LiteralPath (Join-Path $root 'manifests\downloads.json') -Raw -Encoding UTF8 | ConvertFrom-Json).entries | Where-Object { $_.sha256 } | ForEach-Object { $_.id })
 $missingDownloads = @($downloadIds | Where-Object { $tp.IndexOf('`' + $_ + '`') -lt 0 })
 Check 'THIRD-PARTY.md lists every pinned download' ($downloadIds.Count -gt 0 -and $missingDownloads.Count -eq 0) ("-> " + ($missingDownloads | Select-Object -First 5) -join ', ')
+# Source compiled into a KOS binary at build time (manifests\dependencies.json compiledIn): its build script pins the same URL and SHA-256, and THIRD-PARTY.md names it.
+$badCompiled = @($doc.compiledIn | Where-Object {
+        $pin = Join-Path $root ($_.pinnedIn -replace '/', '\')
+        $text = if (Test-Path -LiteralPath $pin) { Get-Content -LiteralPath $pin -Raw } else { '' }
+        -not ($_.download.sha256 -match '^[0-9a-f]{64}$' -and $_.download.url -match '^https://' -and $text.Contains($_.download.url) -and
+            $text.ToLowerInvariant().Contains($_.download.sha256) -and $tp.Contains($_.download.sha256) -and $_.license -and $_.redistributionTerms)
+    } | ForEach-Object { $_.id })
+Check 'compiled-in source: its build pins the manifest''s URL and SHA-256, and THIRD-PARTY.md lists it' (@($doc.compiledIn).Count -gt 0 -and $badCompiled.Count -eq 0) ("-> " + ($badCompiled -join ', '))
 
 Write-Output "failed checks: $fail"
 exit $fail

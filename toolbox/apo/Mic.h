@@ -365,8 +365,13 @@ inline bool MicInit(MicState& m, void* rnState, float* out, int outCapacity, con
 #ifdef KOS_MIC_TEST
 inline volatile int g_micFault = 0; // tests only: makes the next MicRunGuarded fault inside the guard
 #endif
-// MicRun inside a structured exception guard: a fault (an access violation, say) is caught and reported as a failure, never
-// thrown into the audio engine. No C++ object with a destructor lives in this function.
+// What the guards catch: any fault (an access violation, say), but not a stack overflow, which would leave the thread's guard
+// page gone (the next one would end the audio engine without a word): it goes on as if there were no guard. A fault caught here
+// may follow memory the mic part already damaged; the mic part stops for good (until the settings change) for that reason.
+inline int MicFilter(unsigned long code) { return code == EXCEPTION_STACK_OVERFLOW ? EXCEPTION_CONTINUE_SEARCH : EXCEPTION_EXECUTE_HANDLER; }
+
+// MicRun inside a structured exception guard: a fault is caught and reported as a failure, never thrown into the audio engine.
+// No C++ object with a destructor lives in this function.
 inline bool MicRunGuarded(MicState& m, const MicSettings& s, float* x, int frames, int channels)
 {
     __try
@@ -376,7 +381,18 @@ inline bool MicRunGuarded(MicState& m, const MicSettings& s, float* x, int frame
 #endif
         return MicRun(m, s, x, frames, channels);
     }
-    __except (1) { return false; }
+    __except (MicFilter(GetExceptionCode())) { return false; }
+}
+
+// MicInit inside the same guard (the audio thread runs it after a settings change). False: it faulted.
+inline bool MicInitGuarded(MicState& m, void* rnState, float* out, int outCapacity, const MicSettings& s, double rate)
+{
+    __try
+    {
+        MicInit(m, rnState, out, outCapacity, s, rate);
+        return true;
+    }
+    __except (MicFilter(GetExceptionCode())) { return false; }
 }
 
 // The DLL's step for one buffer: the mic part, unless it failed before. On a failure the buffer goes back as it came (copy holds
