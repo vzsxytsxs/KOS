@@ -387,7 +387,7 @@ public sealed class LogSinkTests : IDisposable
         // breaks, characters that hide or reorder text (zero-width, bidi, BOM, soft hyphen, a tag character, which is a surrogate pair)
         var s = Sink(elevated: false);
         var forged = "2026-01-01 00:00:00.000 [INFO] [pid 4, admin] forged";
-        var normal = @"caf\u00E9 \u00FC \u65E5\u672C \uD83D\uDE00 C:\Program Files\x \u0041"; // text that hides nothing is written as it is, backslashes too
+        var normal = "caf\u00E9 \u00FC \u65E5\u672C \uD83D\uDE00" + @" C:\Program Files\x \u0041"; // real accents, CJK and an emoji, then backslashes and text that only looks like an escape: all written as they are
         s.Warn($"a\r\n{forged}|b\n{forged}|c\r{forged}|d\u0085e\u2028f\u2029g|\u001b[31mred\0nul\u007f\u009b|\u202Eevil\u2066|tab\tkept|" +
             $"z\u200Bw\u200Ex\uFEFFy\u00ADv\u061Cu\U000E0041t|{normal}");
         s.Error("failed", new InvalidOperationException("line one\nline two"));
