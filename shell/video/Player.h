@@ -69,4 +69,29 @@ namespace KosVideo
         IMFDXGIDeviceManager* _manager = nullptr;
         bool _started = false;
     };
+
+    /// The volume and mute the user left when the app last closed, for every video: HKEY_CURRENT_USER\<key>, DWORD VideoVolume
+    /// (0 to 100) and DWORD VideoMuted (0 or 1). A value that is absent, of another type or out of range reads as the default:
+    /// full volume, not muted.
+    struct SavedVolume
+    {
+        double Volume = 1;
+        bool Muted = false;
+    };
+    constexpr const wchar_t* VolumeKey = L"Software\\TheKOS\\Media";
+    SavedVolume ReadVolume(const wchar_t* key = VolumeKey);
+    /// The volume is kept in whole percents (clamped to 0-100). False when it couldn't be written.
+    bool SaveVolume(const SavedVolume& saved, const wchar_t* key = VolumeKey);
 }
+
+// The test exports live in KosVideoCore.dll only (shell\build.cmd defines KOS_VIDEO_EXPORTS on its line): KosVideo.exe exports nothing.
+#ifdef KOS_VIDEO_EXPORTS
+extern "C"
+{
+    /// Test only: ReadVolume from HKEY_CURRENT_USER\<key> (never the app's own key: null is refused with -1). The volume in percents,
+    /// and in `muted` 1 or 0.
+    __declspec(dllexport) int KosVideoReadVolume(const wchar_t* key, int* muted);
+    /// Test only: SaveVolume to HKEY_CURRENT_USER\<key>. 1 or 0 (null key: 0).
+    __declspec(dllexport) int KosVideoSaveVolume(const wchar_t* key, double volume, int muted);
+}
+#endif
