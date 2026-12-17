@@ -778,6 +778,7 @@ namespace KosPhotos
     }
 }
 
+#ifdef KOS_PHOTOS_EXPORTS // the tests' functions: KosPhotosCore.dll only, never KosPhotos.exe (shell\build.cmd)
 extern "C" int KosPhotosScan(const unsigned char* data, int size, wchar_t* out, int outLength)
 {
     using namespace KosPhotos;
@@ -803,3 +804,4 @@ extern "C" int KosPhotosStrip(const unsigned char* data, int size, unsigned char
     }
     return static_cast<int>(r);
 }
+#endif
