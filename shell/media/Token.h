@@ -42,6 +42,7 @@ namespace KosMedia
     bool LeaveAdmin();
 }
 
+#ifdef KOS_MEDIA_EXPORTS // the tests' functions: KosMediaCore.dll only (Save.h)
 extern "C"
 {
     /// Test only: LeaveAdmin's decision with the setting read from HKEY_CURRENT_USER\<key> and another program started instead of
@@ -54,3 +55,4 @@ extern "C"
     __declspec(dllexport) int KosMediaOpenWithoutAdmin(const wchar_t* key, int set);
     __declspec(dllexport) int KosMediaIsElevated();
 }
+#endif

@@ -283,6 +283,7 @@ namespace KosPhotos
     }
 }
 
+#ifdef KOS_PHOTOS_EXPORTS // the tests' functions: KosPhotosCore.dll only, never KosPhotos.exe (shell\build.cmd)
 namespace
 {
     KosPhotos::Mark MakeMark(int tool, unsigned color, const int* xy, int count, float scale, const wchar_t* text)
@@ -336,3 +337,4 @@ extern "C" void KosPhotosCanvasCopy(void* canvas, unsigned* pixels)
     memcpy(pixels, c->Pixels(), static_cast<size_t>(c->Width()) * c->Height() * 4);
 }
 extern "C" void KosPhotosCanvasFree(void* canvas) { delete static_cast<KosPhotos::Canvas*>(canvas); }
+#endif

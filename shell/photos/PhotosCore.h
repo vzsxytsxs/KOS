@@ -255,6 +255,7 @@ namespace KosPhotos
     const std::vector<std::wstring>& Extensions();
 }
 
+#ifdef KOS_PHOTOS_EXPORTS // the tests' functions: KosPhotosCore.dll only, never KosPhotos.exe (shell\build.cmd)
 extern "C"
 {
     /// Lines of text: "format|support|orientation|more", then one "kind|kept|bytes|value" for each item. Returns the length, -1 when out is too small.
@@ -289,3 +290,4 @@ extern "C"
     __declspec(dllexport) void KosPhotosView(int what, float* view, const float* args, int pictureWidth, int pictureHeight, float viewWidth, float viewHeight);
     __declspec(dllexport) int KosPhotosListed(const wchar_t* name);
 }
+#endif

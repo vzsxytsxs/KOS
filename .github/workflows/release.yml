@@ -44,7 +44,7 @@ jobs:
 
       # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Toolbox (its equalizer): built first, so the publishes pick them up (the same
       # order as the /publish skill), and before the tests, which load shell\bin\KosStartCore.dll (as in ci.yml). The same build makes
-      # KOS Photos' whole part, photos\publish\win-x64 (a C++ exe: nothing else publishes it).
+      # KOS Photos' whole part, photos\publish\win-x64 (a C++ exe: nothing else publishes it), and KOS Video's, video\publish\win-x64.
       - name: Build KOS Shell (C++)
         shell: cmd
         run: shell\build.cmd
@@ -94,6 +94,7 @@ jobs:
             toolbox/publish/win-x64/
             firewall/publish/win-x64/
             photos/publish/win-x64/
+            video/publish/win-x64/
           if-no-files-found: error
           retention-days: 7
 

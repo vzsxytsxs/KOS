@@ -179,6 +179,7 @@ namespace KosMedia
     }
 }
 
+#ifdef KOS_MEDIA_EXPORTS // the tests' functions: KosMediaCore.dll only (Save.h)
 extern "C" int KosMediaLeaveAdmin(const wchar_t* key, const wchar_t* exe, const wchar_t* commandLine, unsigned long* processId)
 {
     if (!key || !*key || !exe || !commandLine || !processId) return 0;
@@ -203,3 +204,4 @@ extern "C" void CALLBACK KosMediaDropPrivilegesW(HWND, HINSTANCE, LPWSTR, int)
     KosMedia::DropPrivileges();
     Sleep(60000);
 }
+#endif

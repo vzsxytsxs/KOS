@@ -803,7 +803,7 @@ namespace
         const int w = g_canvas.Width(), h = g_canvas.Height();
         std::vector<uint8_t> data;
         if (!Encode(g_canvas.Pixels(), w, h, g_shown.Pic.Alpha, format, g_shown.Bytes->data(), g_shown.Bytes->size(), data)) { Notice(T::SaveFailedEncode(), true); return; }
-        const auto write = [&](const std::wstring& path) { return KosMedia::WriteNew(path, data.data(), data.size()); };
+        const auto write = [&](const std::wstring& path, const std::wstring&) { return KosMedia::WriteNew(path, data.data(), data.size()); };
         // what is on the disk is what was encoded, it opens at the same size, and it carries no metadata
         const auto verify = [&](const std::wstring& path)
         {
@@ -843,7 +843,7 @@ namespace
         if (!ListedExtension(g_shown.Path)) { Notice(T::StripNotAPictureName(), true); return; }
         std::vector<uint8_t> clean;
         if (Strip(g_shown.Bytes->data(), g_shown.Bytes->size(), clean) != StripResult::Ok) return; // the buttons are off then, with the reason beside them
-        const auto write = [&](const std::wstring& path) { return KosMedia::WriteNew(path, clean.data(), clean.size()); };
+        const auto write = [&](const std::wstring& path, const std::wstring&) { return KosMedia::WriteNew(path, clean.data(), clean.size()); };
         const auto verify = [&](const std::wstring& path)
         {
             std::vector<uint8_t> back;
@@ -1593,7 +1593,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
     // KOS Setup, the KOS image's first boot and /publish, as an administrator: tell Windows what KOS Photos opens, or take that back
     // (Register.h). Without the rights nothing is asked for: it fails, and the exit code says so.
-    if (const int verb = KosPhotosVerb(GetCommandLineW())) // --register or --unregister, read as arguments (Register.h says why)
+    if (const int verb = KosPhotos::Verb(GetCommandLineW())) // --register or --unregister, read as arguments (Register.h says why)
     {
         wchar_t exe[MAX_PATH * 2] = L"";
         PWSTR programs = nullptr;
