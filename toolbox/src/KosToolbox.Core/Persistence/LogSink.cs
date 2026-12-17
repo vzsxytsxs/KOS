@@ -141,11 +141,14 @@ public sealed class LogSink
 
     /// <summary>
     /// A message as it goes into the file: text from outside (a phone's setting name, a file name, a device's) can't start a line that looks
-    /// like an entry of its own. Each line break (CR, LF, CR LF) continues the entry on a new line indented by four spaces (stack traces stay
-    /// readable); every other control character, the Unicode line and paragraph separators and the bidi overrides become a visible \uXXXX.
+    /// like an entry of its own. Each line break (CR, LF, CR LF) continues the entry on a new line that starts with <see cref="Continuation"/>
+    /// (stack traces stay readable, and no search or parser can take it for an entry); every other control character, the Unicode line and
+    /// paragraph separators and every format character (zero-width ones, bidi marks and overrides, soft hyphen, BOM, tag characters) become a
+    /// visible \uXXXX (each half of a surrogate pair). A backslash stays as it is: the escapes show what was hidden, the text is still the sender's.
     /// </summary>
-    internal static string Clean(string message)
+    internal static string Clean(string? message)
     {
+        message ??= "";
         var b = new System.Text.StringBuilder(message.Length + 16);
         for (var i = 0; i < message.Length; i++)
         {
@@ -153,14 +156,22 @@ public sealed class LogSink
             if (c is '\r' or '\n')
             {
                 if (c == '\r' && i + 1 < message.Length && message[i + 1] == '\n') i++;
-                b.Append(Environment.NewLine).Append("    ");
+                b.Append(Environment.NewLine).Append(Continuation);
             }
-            else if (c != '\t' && (char.IsControl(c) || c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')))
+            else if (c != '\t' && (char.IsControl(c) || (int)c is 0x2028 or 0x2029 || IsFormat(message, i)))
                 b.Append("\\u").Append(((int)c).ToString("X4"));
             else b.Append(c);
         }
         return b.ToString();
     }
+
+    /// <summary>What starts each further line of an entry: a timestamp can't start like it.</summary>
+    internal const string Continuation = "    | ";
+
+    // the category of a surrogate pair is read at its first half: the second half of a format pair goes with it
+    static bool IsFormat(string s, int i) => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(s, i) == System.Globalization.UnicodeCategory.Format
+        || (char.IsLowSurrogate(s[i]) && i > 0 && char.IsHighSurrogate(s[i - 1])
+            && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(s, i - 1) == System.Globalization.UnicodeCategory.Format);
 
     public void Write(string level, string message)
     {

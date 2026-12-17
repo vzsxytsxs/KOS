@@ -383,10 +383,13 @@ public sealed class LogSinkTests : IDisposable
     [Fact]
     public void Text_from_outside_can_not_start_a_line_of_its_own_or_hide_in_control_characters()
     {
-        // what a paired phone could send as a setting name, a file or device name could carry: forged entries, terminal escapes, NUL, Unicode breaks
+        // what a paired phone could send as a setting name, a file or device name could carry: forged entries, terminal escapes, NUL, Unicode
+        // breaks, characters that hide or reorder text (zero-width, bidi, BOM, soft hyphen, a tag character, which is a surrogate pair)
         var s = Sink(elevated: false);
         var forged = "2026-01-01 00:00:00.000 [INFO] [pid 4, admin] forged";
-        s.Warn($"a\r\n{forged}|b\n{forged}|c\r{forged}|d\u0085e\u2028f\u2029g|\u001b[31mred\0nul\u007f\u009b|\u202Eevil\u2066|tab\tkept");
+        var normal = @"caf\u00E9 \u00FC \u65E5\u672C \uD83D\uDE00 C:\Program Files\x \u0041"; // text that hides nothing is written as it is, backslashes too
+        s.Warn($"a\r\n{forged}|b\n{forged}|c\r{forged}|d\u0085e\u2028f\u2029g|\u001b[31mred\0nul\u007f\u009b|\u202Eevil\u2066|tab\tkept|" +
+            $"z\u200Bw\u200Ex\uFEFFy\u00ADv\u061Cu\U000E0041t|{normal}");
         s.Error("failed", new InvalidOperationException("line one\nline two"));
 
         var text = File.ReadAllText(s.CurrentFile);
@@ -394,12 +397,17 @@ public sealed class LogSinkTests : IDisposable
         Assert.Equal("", lines[^1]); // the file ends with a line break
         var entry = new System.Text.RegularExpressions.Regex(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[(WARN|ERROR)\] \[pid " + Environment.ProcessId + @"\] ");
         Assert.Equal(2, lines.Count(l => entry.IsMatch(l))); // the two real entries, and no other line starts like one
-        Assert.All(lines[..^1], l => Assert.True(entry.IsMatch(l) || l.StartsWith("    ", StringComparison.Ordinal), l));
-        Assert.DoesNotContain(lines, l => l.StartsWith("2026-01-01", StringComparison.Ordinal));
-        Assert.Equal(3, lines.Count(l => l.StartsWith("    " + forged, StringComparison.Ordinal))); // CR LF, LF and CR alone each continue the entry
-        Assert.DoesNotContain(text.Replace(Environment.NewLine, "").Replace("\t", ""), c => char.IsControl(c) || c is '\u2028' or '\u2029' or '\u202E' or '\u2066');
-        foreach (var shown in new[] { @"d\u0085e\u2028f\u2029g", @"\u001B[31mred\u0000nul\u007F\u009B", @"\u202Eevil\u2066", "tab\tkept" }) Assert.Contains(shown, text);
-        Assert.Contains("    line two", text); // an exception's own lines stay readable, under its entry
+        Assert.All(lines[..^1], l => Assert.True(entry.IsMatch(l) || l.StartsWith(LogSink.Continuation, StringComparison.Ordinal), l));
+        var stamp = new System.Text.RegularExpressions.Regex(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}"); // any entry, whatever its pid
+        Assert.Equal(2, lines.Count(l => stamp.IsMatch(l.TrimStart()))); // a parser that trims spaces still finds no forged entry
+        Assert.Equal(3, lines.Count(l => l.StartsWith(LogSink.Continuation + forged, StringComparison.Ordinal))); // CR LF, LF and CR alone each continue it
+        var rest = text.Replace(Environment.NewLine, "").Replace("\t", "");
+        Assert.DoesNotContain(rest, c => char.IsControl(c) || (int)c is 0x2028 or 0x2029
+            || System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format); // the tag pair: by its escape below
+        foreach (var shown in new[] { @"d\u0085e\u2028f\u2029g", @"\u001B[31mred\u0000nul\u007F\u009B", @"\u202Eevil\u2066", "tab\tkept",
+            @"z\u200Bw\u200Ex\uFEFFy\u00ADv\u061Cu\uDB40\uDC41t", normal }) Assert.Contains(shown, text);
+        Assert.Contains(LogSink.Continuation + "line two", text); // an exception's own lines stay readable, under its entry
+        Assert.Equal("", LogSink.Clean(null));
     }
 
     // ---------- the elevated job ----------
