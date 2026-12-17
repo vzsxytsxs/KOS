@@ -187,7 +187,7 @@ namespace KosVideo
 #ifdef KOS_VIDEO_EXPORTS
 int KosVideoReadVolume(const wchar_t* key, int* muted)
 {
-    if (!key) return -1;
+    if (!key || !*key) return -1;
     const auto saved = KosVideo::ReadVolume(key);
     if (muted) *muted = saved.Muted ? 1 : 0;
     return static_cast<int>(saved.Volume * 100 + 0.5);
@@ -195,6 +195,6 @@ int KosVideoReadVolume(const wchar_t* key, int* muted)
 
 int KosVideoSaveVolume(const wchar_t* key, double volume, int muted)
 {
-    return key && KosVideo::SaveVolume({ volume, muted != 0 }, key) ? 1 : 0;
+    return key && *key && KosVideo::SaveVolume({ volume, muted != 0 }, key) ? 1 : 0;
 }
 #endif

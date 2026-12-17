@@ -123,6 +123,8 @@ public sealed class KosVideoVolumeTests : IDisposable
     {
         Assert.Equal(-1, KosVideoReadVolume(null, out _));
         Assert.Equal(0, KosVideoSaveVolume(null, 0.5, 0));
+        Assert.Equal(-1, KosVideoReadVolume("", out _)); // empty would be HKEY_CURRENT_USER itself
+        Assert.Equal(0, KosVideoSaveVolume("", 0.5, 0));
     }
 
     /// <summary>

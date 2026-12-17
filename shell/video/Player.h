@@ -88,10 +88,10 @@ namespace KosVideo
 #ifdef KOS_VIDEO_EXPORTS
 extern "C"
 {
-    /// Test only: ReadVolume from HKEY_CURRENT_USER\<key> (never the app's own key: null is refused with -1). The volume in percents,
+    /// Test only: ReadVolume from HKEY_CURRENT_USER\<key> (never the app's own key: null or empty is refused with -1). The volume in percents,
     /// and in `muted` 1 or 0.
     __declspec(dllexport) int KosVideoReadVolume(const wchar_t* key, int* muted);
-    /// Test only: SaveVolume to HKEY_CURRENT_USER\<key>. 1 or 0 (null key: 0).
+    /// Test only: SaveVolume to HKEY_CURRENT_USER\<key>. 1 or 0 (null or empty key: 0).
     __declspec(dllexport) int KosVideoSaveVolume(const wchar_t* key, double volume, int muted);
 }
 #endif
