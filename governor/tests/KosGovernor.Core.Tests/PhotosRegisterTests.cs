@@ -87,6 +87,20 @@ public sealed class PhotosRegisterTests : IDisposable
         Assert.True(File.Exists(Shortcut));
     }
 
+    /// <summary>
+    /// A file whose app is KOS Photos shows Windows' own picture file icon where it has no thumbnail, not KOS's logo (asked after the
+    /// phase's first real use). Registering again, as /publish does over an installed copy, replaces the old icon.
+    /// </summary>
+    [Fact]
+    public void The_type_has_Windows_own_picture_icon_also_over_an_older_registration()
+    {
+        using (var k = Registry.CurrentUser.CreateSubKey(_key + @"\" + Classes + ProgId + @"\DefaultIcon")) k.SetValue(null, $"\"{Exe}\",0"); // the old one
+        Assert.True(Register());
+        Assert.Equal(@"%SystemRoot%\System32\imageres.dll,-72", Value(Classes + ProgId + @"\DefaultIcon", null));
+        using var icon = Registry.CurrentUser.OpenSubKey(_key + @"\" + Classes + ProgId + @"\DefaultIcon")!;
+        Assert.Equal(RegistryValueKind.ExpandString, icon.GetValueKind(null)); // %SystemRoot% is expanded where it is read
+    }
+
     [Fact]
     public void Registering_never_says_which_app_opens_a_type()
     {

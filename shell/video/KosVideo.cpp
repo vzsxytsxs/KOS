@@ -1452,7 +1452,11 @@ namespace
                 }
                 DestroyWindow(window);
                 return 0;
+            case WM_ENDSESSION: // Windows signing out or shutting down ends the process without WM_DESTROY
+                if (wParam) SaveVolume({ g_volume, g_muted });
+                return 0;
             case WM_DESTROY:
+                SaveVolume({ g_volume, g_muted }); // the volume the user left, for the next video (Player.h)
                 g_quit = true;
                 SetEvent(g_ticking);
                 if (g_ticker.joinable()) g_ticker.join();
@@ -1484,6 +1488,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     if (KosMedia::LeaveAdmin()) return 0;
     g_withoutAdmin = KosMedia::OpenWithoutAdmin();
     ReadLanguage();
+    const SavedVolume saved = ReadVolume(); // before any video opens: the player starts at it
+    g_volume = saved.Volume;
+    g_muted = saved.Muted;
     if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.put())) ||
         FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(g_dw.put())))) return 1;
     g_ticking = CreateEventW(nullptr, TRUE, FALSE, nullptr);

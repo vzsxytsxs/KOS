@@ -6,7 +6,8 @@ drawing, the codecs, the view, the registration) also builds as `KosPhotosCore.d
 KOS Video is in `shell/media` (saving, the notice inside the window, the theme's colors, the option to open without administrator
 rights). It makes no network call and links no network library.
 
-It is installed by default (a part of KOS Setup of its own, `photos`) and listed in **Open with** and in Settings › Apps › Default apps.
+It is installed by default (a part of KOS Setup of its own, `photos`) and listed in **Open with** and in Settings › Apps › Default apps. A file it opens keeps Windows' own look in Explorer: its
+thumbnail where Windows makes one, else Windows' picture file icon (not KOS's logo).
 **It never makes itself the default app**: what opens a picture on a double click stays what it was.
 
 ## Opening

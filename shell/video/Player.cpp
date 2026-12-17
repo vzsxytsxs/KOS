@@ -163,4 +163,38 @@ namespace KosVideo
         const MFARGB black{ 0, 0, 0, 255 };
         return SUCCEEDED(_engine->TransferVideoFrame(target, &whole, &where, &black));
     }
+
+    SavedVolume ReadVolume(const wchar_t* key)
+    {
+        SavedVolume saved;
+        DWORD value = 0, size = sizeof value;
+        if (RegGetValueW(HKEY_CURRENT_USER, key, L"VideoVolume", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS && value <= 100)
+            saved.Volume = value / 100.0;
+        size = sizeof value;
+        saved.Muted = RegGetValueW(HKEY_CURRENT_USER, key, L"VideoMuted", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS && value == 1;
+        return saved;
+    }
+
+    bool SaveVolume(const SavedVolume& saved, const wchar_t* key)
+    {
+        const double volume = saved.Volume > 1 ? 1 : saved.Volume > 0 ? saved.Volume : 0; // a NaN fails both: it is saved as 0
+        const DWORD percent = static_cast<DWORD>(volume * 100 + 0.5), muted = saved.Muted ? 1 : 0;
+        return RegSetKeyValueW(HKEY_CURRENT_USER, key, L"VideoVolume", REG_DWORD, &percent, sizeof percent) == ERROR_SUCCESS &&
+               RegSetKeyValueW(HKEY_CURRENT_USER, key, L"VideoMuted", REG_DWORD, &muted, sizeof muted) == ERROR_SUCCESS;
+    }
 }
+
+#ifdef KOS_VIDEO_EXPORTS
+int KosVideoReadVolume(const wchar_t* key, int* muted)
+{
+    if (!key || !*key) return -1;
+    const auto saved = KosVideo::ReadVolume(key);
+    if (muted) *muted = saved.Muted ? 1 : 0;
+    return static_cast<int>(saved.Volume * 100 + 0.5);
+}
+
+int KosVideoSaveVolume(const wchar_t* key, double volume, int muted)
+{
+    return key && *key && KosVideo::SaveVolume({ volume, muted != 0 }, key) ? 1 : 0;
+}
+#endif

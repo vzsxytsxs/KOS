@@ -4,7 +4,7 @@
 // from the same list of extensions (Extensions() below). The same pattern as KOS Photos' (shell\photos\Register.h).
 //
 // What it never does: choose KOS Video as the app that opens anything. It writes only things with its own name:
-//   SOFTWARE\Classes\KOS.Video.File                        the "open" command
+//   SOFTWARE\Classes\KOS.Video.File                        the "open" command, and Windows' own video icon (imageres.dll)
 //   SOFTWARE\Classes\Applications\KosVideo.exe             its name and the types it opens ("Open with")
 //   SOFTWARE\Classes\<.ext>\OpenWithProgids                one value, KOS.Video.File, beside the other apps' values
 //   SOFTWARE\KOS\Video\Capabilities, and its value in SOFTWARE\RegisteredApplications   (Settings > Default apps)
