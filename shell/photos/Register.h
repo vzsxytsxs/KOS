@@ -4,7 +4,7 @@
 // from the same list of extensions (Extensions() in PhotosCore.h).
 //
 // What it never does: choose KOS Photos as the app that opens anything. It writes only things with its own name:
-//   SOFTWARE\Classes\KOS.Photos.Image                      the "open" command
+//   SOFTWARE\Classes\KOS.Photos.Image                      the "open" command, and Windows' own picture icon (imageres.dll)
 //   SOFTWARE\Classes\Applications\KosPhotos.exe            its name and the types it opens ("Open with")
 //   SOFTWARE\Classes\<.ext>\OpenWithProgids                one value, KOS.Photos.Image, beside the other apps' values
 //   SOFTWARE\KOS\Photos\Capabilities, and its value in SOFTWARE\RegisteredApplications   (Settings > Default apps)

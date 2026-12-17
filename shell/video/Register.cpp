@@ -17,9 +17,9 @@ namespace
     const wchar_t* const Registered = L"SOFTWARE\\RegisteredApplications";
 
     /// A value; its key is made when it isn't there, and left as it is when it is (other values in it stay).
-    bool Set(HKEY root, const std::wstring& key, const wchar_t* name, const std::wstring& value)
+    bool Set(HKEY root, const std::wstring& key, const wchar_t* name, const std::wstring& value, DWORD type = REG_SZ)
     {
-        return RegSetKeyValueW(root, key.c_str(), name, REG_SZ, value.c_str(), static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
+        return RegSetKeyValueW(root, key.c_str(), name, type, value.c_str(), static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS;
     }
 
     bool Gone(LSTATUS status) { return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND || status == ERROR_PATH_NOT_FOUND; }
@@ -58,7 +58,9 @@ namespace KosVideo
     {
         const std::wstring command = L"\"" + exe + L"\" \"%1\"";
         bool ok = Set(root, Classes + ProgId + L"\\shell\\open\\command", nullptr, command) &&
-                  Set(root, Classes + ProgId + L"\\DefaultIcon", nullptr, L"\"" + exe + L"\",0") &&
+                  // Windows' own video file icon, not the app's: a file shows its own thumbnail where Windows has one (that comes
+                  // from the type, not from here), and else looks like any video, not like KOS
+                  Set(root, Classes + ProgId + L"\\DefaultIcon", nullptr, L"%SystemRoot%\\System32\\imageres.dll,-23", REG_EXPAND_SZ) &&
                   Set(root, AppKey, L"FriendlyAppName", Name) &&
                   Set(root, AppKey + L"\\shell\\open\\command", nullptr, command) &&
                   Set(root, OwnKey + L"\\Capabilities", L"ApplicationName", Name) &&

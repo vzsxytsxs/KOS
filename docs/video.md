@@ -7,7 +7,8 @@ the registration) also builds as `KosVideoCore.dll`, which the xUnit tests load.
 (saving, the notice inside the window, the theme's colors, the option to open without administrator rights). It links no network
 library and asks for no elevation.
 
-It is installed by default (a part of KOS Setup of its own, `video`) and listed in **Open with** and in Settings › Apps › Default apps.
+It is installed by default (a part of KOS Setup of its own, `video`) and listed in **Open with** and in Settings › Apps › Default apps. A file it opens keeps Windows' own look in Explorer: its
+thumbnail where Windows makes one, else Windows' video file icon (not KOS's logo).
 **It never makes itself the default app**: what opens a video on a double click stays what it was.
 
 ## Playing
