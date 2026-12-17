@@ -127,6 +127,66 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 - **Sound**: Windows' own audio endpoints and sessions (`IMMDeviceEnumerator`, `IAudioEndpointVolume`, `IAudioSessionManager2`, `ISimpleAudioVolume`; the default output through the same interface Windows' sound settings use). An `id` is the first 12 hex digits of the SHA-256 of the endpoint id or of the program's path; nothing else about the PC leaves it.
 - **Screenshot**: taken by the screenshot tool KOS Engine already has (the monitor the game in front is on, else the main one), saved where screenshots are saved, and sent only to the phone that asked, at most one every 3 s per phone (per paired phone, across all its connections).
 
+## Web page for iPhones
+
+**Beta, off by default.** The card's switch is labeled *Beta* with a line saying it was tested only in a browser on a PC, not yet on an iPhone (the user's decision, 2026-12-16: published as Beta before the iPhone checks). Off, KOS Engine opens no port for it and no firewall rule is made (`PhoneWebGateTests`). It stays Beta until the checks marked *blocking* below pass on a real iPhone.
+
+An iPhone controls the PC through a page KOS Engine serves on the local network: the same screens as the app (PC, gamemode, profile, Stream Deck, games, sound, power, screenshot, save clip), in English and Portuguese (Brazil), and it can be added to the Home Screen. No terminal (refused by the engine for a web device whatever the toolbox allowed) and no Wake PC (a browser can't send the packet; with the PC off the page isn't there).
+
+**Its own switch** in KOS Toolbox, Settings › Phone › *iPhone (web page)*, apart from the app's, off by default, as administrator, with the same refusals as the app's (KOS Engine not installed, no local network, only Public networks). Turning it on:
+
+1. makes a **certificate authority of this PC's own**: an ECDSA P-256 key in CNG, not exportable and never written (no PFX, no key container: `Making_the_certificates_writes_no_key_file`), a CA with path length 0, key usage *certificate signing* and *CRL signing* only, the same validity as the page's certificate, and **critical name constraints**: it may only sign this PC's IPv4 addresses (each /32, the addresses of the app's QR code), the DNS name and the e-mail `invalid` (RFC 5280 §4.2.1.10: a constraint covers only the name form it names, so without these the authority could still sign any site's or mailbox's name), and no IPv6 address at all;
+2. signs with it the **page's certificate** (P-256, those addresses as IP SANs, *server authentication*, 825 days: Apple's limit for a server certificate, also under a root the user installed) and the authority's key is gone. `%ProgramData%\TheKOS\Phone\web-cert.pfx` (with its key) and `web-ca.cer` are readable by SYSTEM and Administrators only;
+3. saves `WebEnabled` and adds the KOS Firewall rule `KOS Phone web page` (and Windows Firewall's of the same name) for **TCP 47914**, built like the app's;
+4. wakes KOS Engine, which opens the port.
+
+**Turning it off** removes both rules (fails closed like the app's) and **deletes the page's certificate and its key** (KOS Engine's TLS needs the key in Windows' machine key store while the page is on, as the app's port does; Windows deletes that copy when the engine closes the page, but an engine that crashes or is killed meanwhile leaves that key file under `%ProgramData%\Microsoft\Crypto\Keys`): turned on again, a new authority is made and every iPhone installs the new profile. Uninstalling deletes the `Phone` folder and both Windows Firewall rules. When this PC's addresses change, the card says so and offers *New certificate* (every iPhone again); a reserved address in the router avoids it.
+
+### Pairing an iPhone
+
+*Pair iPhone* on the card:
+
+1. **The profile.** The card writes a random file name and a deadline in `phone.json`; KOS Engine then serves the profile on **TCP 47915**, plain HTTP, for at most **5 minutes** and **only until its first complete download**, with the rule `KOS Phone profile` for that time only. It answers one `GET` of that name with a Host that is one of this PC's addresses and the port (DNS rebinding refused); one connection at a time, each with 5 s in all for its request however slowly the bytes come; nothing is counted against an address (any page open on the iPhone could send what would count and shut it out); the name is never logged. Before showing the QR code, the card checks that the program listening on that port is the installed `KosEngine.exe` (`GetExtendedTcpTable`), so a program of the user that took the port first serves nothing the QR code points at. The card shows the address of each download. The profile holds **exactly one payload**, the authority's certificate (`com.apple.security.root`): no Home Screen icon, VPN, DNS or Wi-Fi.
+2. **The read-back.** On the iPhone, before tapping *Install*, the user opens the downloaded profile, checks it lists one certificate, opens its details, and types in the card **the first 20 hex characters (80 bits) of its SHA-256** and **how many certificates the profile lists**. The card never shows the fingerprint itself. Only when both match (1 certificate) does it make a pairing code; otherwise it says the profile may have been swapped on the way, to delete it from the iPhone and not turn its trust on. 80 bits because the same profile serves every iPhone for up to 825 days: whoever saw the real one pass has that long to search for a look-alike, and 32 or 64 bits could be matched; the count because a swapped profile could carry the real certificate plus a second authority.
+3. **Trust and pair.** Install, then turn on full trust in Settings › General › About › Certificate Trust Settings (exactly one new entry), open the page from the card's second QR code (`https://<address>:47914/`), *Add to Home Screen*, open it from the Home Screen and **type the code there** (10 characters of Crockford's base32, 50 bits, shown `ABCDE-FGHJK`; spaces, dashes, case, O/0 and I/L/1 don't matter; five minutes, once, dropped after five wrong answers).
+
+What this protects against, and what not:
+
+- Someone who later steals the page's key (or the PC) can stand in, for that iPhone, for **those IP addresses only, on any port, for any app, on any network** until the certificate expires (more than the app allows: there the certificate is pinned inside the app). Never for a named site, never for e-mail, never as another authority (if iOS honors the constraints: blocking check). Turning the page off deletes the key (but see *Turning it off* for a crashed engine).
+- The first contact: an active attacker on the home network during those minutes could swap the profile; the read-back is the defence, and it holds only if the user checks before turning trust on and answers the count truthfully.
+- If the PC is already compromised when pairing, nothing here helps.
+
+### The connection
+
+HTTPS and WebSocket over TLS 1.2/1.3 with the page's certificate, on TCP 47914, through the same server as the app (`PhoneServer`): the same messages (version 2), one JSON object per WebSocket text message, at most 1024 bytes from the phone, text only; the same time limits, sign-in deadline and attempt limits (counted per address across both ports), at most 8 web connections and 6 not signed in per address (a browser fetches the page's files on connections of their own). Only what the page's own WebSocket does (a wrong code or token, no sign-in in time) and a wrong Host count: a `POST`, another `Origin`, an aborted request or a dropped or idle handshake don't, since any site open on the iPhone (and Safari's own idle connections) could send them and lock the iPhone out. The cost: a device on the network can keep the page's free connections busy (the page only; codes and tokens are still counted).
+
+- **Host**: every request must carry a Host that is one of the addresses the certificate names, with the port; anything else (another address, `localhost`, a name pointing at this PC: DNS rebinding) gets `421` and counts as a failure of the address (a browser that trusts the page never sends one: the certificate names no host). Only `GET`; a request head of at most 4 KB, every header once.
+- **Origin**: `/ws` becomes a WebSocket only with the WebSocket headers and an `Origin` exactly `https://<that Host>`; another site's page, `null` or none gets `403` before anything reaches the engine.
+- **The page's files** are embedded in KosEngine.exe and served with `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' wss://<host>; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `nosniff`, `no-referrer`, no CORS header. The page has no inline script or style, asks nothing of any other origin (`PhoneWebPageTests`), shows text from the PC only as text, and keeps its token in `localStorage` (never in an address).
+- **Tokens are of their own class**: a web device's token signs in only on the web page, an app's only on the app's port; each side's pairing code pairs only its own side. Revoking closes the connection as for the app. The toolbox's switches (power, screenshots, save clip) apply to web devices too, checked by the engine.
+
+### Checks on a real iPhone
+
+With a test authority made on the test machine for the purpose (never committed or published, the same restrictions as the real one), on a test iPhone, removing the profile at the end. Not done yet: **NOT VERIFIED**.
+
+**Blocking** (until all pass, the switch stays *Beta*):
+
+1. A certificate from the test authority for **another IP address** → Safari refuses.
+2. For a **DNS name** → refused.
+3. With an **IPv6** address in the SAN → refused.
+4. With an **e-mail** address in the SAN → refused.
+5. An **intermediate authority** under it (path length 0) → refused.
+6. iOS shows **the authority's SHA-256 and the profile's contents before *Install*** (or at least before trust is turned on: record which), and the 20-character and count checks work.
+
+**Must work** (or the page doesn't deliver, without a security risk):
+
+7. IP SAN and P-256 accepted; the page opens with no warning; `wss://` connects.
+8. Add to Home Screen › Open as Web App; the pairing typed inside it is kept there.
+9. 825 days accepted, 826 refused.
+10. Revoking in the toolbox closes the iPhone's connection; removing the profile brings the warning back.
+
+Windows' own chain engine already refuses checks 1-5 under the same restrictions (`PhoneWebTests.Windows_too_refuses_what_the_authority_may_not_sign`, `Windows_refuses_an_authority_under_it`); that says nothing about iOS. The page was used end to end only in a desktop Chromium on loopback.
+
 ## Limits
 
 - Only this PC (loopback) and addresses inside one of its local networks may connect; others are closed before TLS (checked by the engine whatever the firewall says). The firewall rules narrow that to the address ranges of the Private or Domain networks of the moment the API was turned on (or the last new QR code). **Limit:** the network's category is read only then. A Public network joined later that uses the same address range (many routers use `192.168.1.0/24`) is let in by the KOS Firewall rule and the engine; with KOS Firewall on, Windows Firewall's profiles are off, so its `profile=private,domain` doesn't help either. The pairing code, the tokens and the attempt limits still apply; turn the API off before joining a network you don't trust.
@@ -137,7 +197,7 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 
 ## Network
 
-The phone API is the only place KOS Engine **listens**; it makes no request. Nothing goes outside the local network: see [network.md](network.md#kos-engines-phone-api-opt-in-local-network-only).
+The phone API (and, when its Beta switch is on, its web page) is the only place KOS Engine **listens**; it makes no request. Nothing goes outside the local network: see [network.md](network.md#kos-engines-phone-api-opt-in-local-network-only).
 
 ## Cost
 

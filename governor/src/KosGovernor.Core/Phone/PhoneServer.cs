@@ -77,10 +77,15 @@ public sealed class PhoneFileStore : IPhoneStore
 /// once a second, and takes the closed list of actions. Only built while the API is on: off, the engine has no socket and no thread for it.
 /// Limits: <see cref="MaxConnections"/> connections, lines up to <see cref="MaxLine"/> bytes, time limits on every step, and an address
 /// that fails <see cref="MaxFailures"/> times is refused for <see cref="BlockTime"/>.
+/// The iPhone web page (<see cref="PhoneWebEndpoint"/>, its own port and switch) is a second way in to the same server: HTTPS for the page's
+/// files and a WebSocket that carries the same messages (<see cref="PhoneWebFront"/>); only web devices sign in there, never on the app's port,
+/// and the terminal is never theirs. Attempts and blocks are counted per address across both.
 /// </summary>
 public sealed class PhoneServer : IDisposable
 {
     public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 2, MaxGames = 300;
+    /// <summary>The web page's port: a browser fetches the page's files on connections of their own, a few at once.</summary>
+    public const int MaxWebConnections = 8, MaxWebUnsignedPerAddress = 6;
     /// <summary>A phone may ask for a screenshot at most this often.</summary>
     internal static TimeSpan ShotInterval = TimeSpan.FromSeconds(3);
     /// <summary>
@@ -103,11 +108,12 @@ public sealed class PhoneServer : IDisposable
 
     readonly IPhoneHost _host;
     readonly IPhoneStore _store;
-    readonly X509Certificate2 _cert;
+    readonly X509Certificate2? _cert;
+    readonly PhoneWebEndpoint? _web;
     readonly Func<IPAddress, bool> _allowed;
     readonly Func<DateTime> _now;
-    readonly TcpListener _listener;
-    readonly Thread _accept;
+    readonly TcpListener? _listener, _webListener;
+    readonly List<Thread> _accept = new();
     readonly object _lock = new();
     readonly List<Connection> _connections = new();
     readonly Dictionary<IPAddress, (int Count, DateTime First, DateTime Until)> _failures = new();
@@ -121,19 +127,35 @@ public sealed class PhoneServer : IDisposable
     volatile PhoneApiState _state = new();
     volatile bool _stopped;
 
-    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    /// <summary>The app's port (0 when only the web page is on).</summary>
+    public int Port => _listener is null ? 0 : ((IPEndPoint)_listener.LocalEndpoint).Port;
+    public int WebPort => _webListener is null ? 0 : ((IPEndPoint)_webListener.LocalEndpoint).Port;
     /// <summary>Phones connected and signed in now (the status window).</summary>
     public int Clients { get { lock (_lock) return _connections.Count(c => c.Device is not null); } }
 
+    /// <param name="cert">The app's certificate; null = the app's port stays closed (only the web page is on).</param>
     /// <param name="allowed">Whether a remote address may connect at all (this PC's local networks; any in the tests).</param>
-    public PhoneServer(IPhoneHost host, IPhoneStore store, X509Certificate2 cert, int port, Func<IPAddress, bool> allowed, Func<DateTime>? now = null, IPAddress? bind = null)
+    /// <param name="web">The web page's port, certificate and addresses; null = closed.</param>
+    public PhoneServer(IPhoneHost host, IPhoneStore store, X509Certificate2? cert, int port, Func<IPAddress, bool> allowed, Func<DateTime>? now = null, IPAddress? bind = null, PhoneWebEndpoint? web = null)
     {
-        (_host, _store, _cert, _allowed, _now) = (host, store, cert, allowed, now ?? (() => DateTime.UtcNow));
-        _listener = new TcpListener(bind ?? IPAddress.Any, port);
-        _listener.Server.ExclusiveAddressUse = true; // no other program can take the port beside it
-        _listener.Start(MaxConnections);
-        _accept = new Thread(AcceptLoop) { IsBackground = true, Name = "KOS phone API" };
-        _accept.Start();
+        (_host, _store, _cert, _web, _allowed, _now) = (host, store, cert, web, allowed, now ?? (() => DateTime.UtcNow));
+        try
+        {
+            if (cert is not null) _listener = Listen(bind, port, MaxConnections, false);
+            if (web is not null) _webListener = Listen(bind, web.Port, MaxWebConnections, true);
+        }
+        catch { Dispose(); throw; }
+    }
+
+    TcpListener Listen(IPAddress? bind, int port, int backlog, bool web)
+    {
+        var listener = new TcpListener(bind ?? IPAddress.Any, port);
+        listener.Server.ExclusiveAddressUse = true; // no other program can take the port beside it
+        listener.Start(backlog);
+        var thread = new Thread(() => AcceptLoop(listener, web)) { IsBackground = true, Name = web ? "KOS phone web page" : "KOS phone API" };
+        _accept.Add(thread);
+        thread.Start();
+        return listener;
     }
 
     /// <summary>Sends the readings now (gamemode or the profile just changed), not at the next second.</summary>
@@ -169,14 +191,15 @@ public sealed class PhoneServer : IDisposable
 
     PhoneMessage DeckMessage() => new() { T = "deck", Deck = _deck.Select(b => new PhoneDeckItem { Id = b.Id, Name = b.Name, Icon = b.Icon }).ToArray() };
 
-    void AcceptLoop()
+    void AcceptLoop(TcpListener listener, bool web)
     {
+        var (max, unsigned) = web ? (MaxWebConnections, MaxWebUnsignedPerAddress) : (MaxConnections, MaxUnsignedPerAddress);
         while (!_stopped)
         {
             TcpClient? client = null;
             try
             {
-                client = _listener.AcceptTcpClient();
+                client = listener.AcceptTcpClient();
                 var remote = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
                 if (remote.IsIPv4MappedToIPv6) remote = remote.MapToIPv4();
                 if (IPAddress.IsLoopback(remote)) remote = IPAddress.Loopback; // 127.0.0.2, 127.0.0.3...: one address for the limits
@@ -184,16 +207,16 @@ public sealed class PhoneServer : IDisposable
                 Connection? connection = null;
                 var allowed = _allowed(remote);
                 lock (_lock)
-                    if (allowed && !Blocked(remote) && _connections.Count < MaxConnections
-                        && _connections.Count(c => c.Device is null && c.Remote.Equals(remote)) < MaxUnsignedPerAddress)
-                        _connections.Add(connection = new Connection(this, client, remote));
+                    if (allowed && !Blocked(remote) && _connections.Count(c => c.Web == web) < max
+                        && _connections.Count(c => c.Web == web && c.Device is null && c.Remote.Equals(remote)) < unsigned)
+                        _connections.Add(connection = new Connection(this, client, remote, web));
                 if (connection is null)
                 {
                     if (!allowed) Log.Warn($"Phone API: a connection from {remote} refused (not this PC's local network).");
                     client.Dispose();
                     continue;
                 }
-                new Thread(connection.Run) { IsBackground = true, Name = "KOS phone connection" }.Start();
+                new Thread(connection.Run) { IsBackground = true, Name = web ? "KOS phone web connection" : "KOS phone connection" }.Start();
             }
             catch (Exception ex)
             {
@@ -280,20 +303,22 @@ public sealed class PhoneServer : IDisposable
     public void Dispose()
     {
         _stopped = true;
-        _listener.Stop(); // closes the port: the accept loop ends
+        _listener?.Stop(); // closes the port: the accept loop ends
+        _webListener?.Stop();
         List<Connection> open;
         lock (_lock) open = _connections.ToList();
         foreach (var c in open) c.Close(); // outside _lock, as in Update
         _poke.Set();
-        _accept.Join(2000);
+        foreach (var t in _accept) t.Join(2000);
         _sampler?.Join(2000);
     }
 
     /// <summary>One phone's connection, on its own thread: TLS, then a pair or auth line first, then requests until it closes.</summary>
-    sealed class Connection(PhoneServer server, TcpClient client, IPAddress remote)
+    sealed class Connection(PhoneServer server, TcpClient client, IPAddress remote, bool web)
     {
         readonly object _write = new();
         SslStream? _ssl;
+        volatile IPhoneChannel? _channel;
         PhoneSnapshot? _sent;
         volatile string? _device;
         volatile bool _closed;
@@ -301,10 +326,15 @@ public sealed class PhoneServer : IDisposable
         public string? Device => _device;
         public IPAddress Remote => remote;
 
+        // On the web port only what the page's own WebSocket does counts (and a wrong Host, which no browser sends to a page it trusts):
+        // any site the iPhone opens can make it send a POST, a WebSocket with its own Origin or an aborted request, and would lock it out.
+        bool Counts => !web || _channel is not null;
+        public bool Web => web;
+
         public void Run()
         {
             // Not signed in by then: closed and counted against the address, however slowly the bytes keep coming.
-            using var deadline = new Timer(_ => { if (_device is null && !_closed) { server.Failed(remote); Close(); } }, null, SignInTimeout, Timeout.InfiniteTimeSpan);
+            using var deadline = new Timer(_ => { if (_device is null && !_closed) { if (Counts) server.Failed(remote); Close(); } }, null, SignInTimeout, Timeout.InfiniteTimeSpan);
             try
             {
                 client.NoDelay = true; // a gamemode press answers in one round trip, not after Nagle's delay
@@ -312,22 +342,36 @@ public sealed class PhoneServer : IDisposable
                 _ssl = new SslStream(client.GetStream(), leaveInnerStreamOpen: false);
                 _ssl.AuthenticateAsServer(new SslServerAuthenticationOptions
                 {
-                    ServerCertificate = server._cert, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13, ClientCertificateRequired = false,
+                    ServerCertificate = web ? server._web!.Cert : server._cert, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13, ClientCertificateRequired = false,
                 });
                 client.ReceiveTimeout = (int)FirstLineTimeout.TotalMilliseconds;
-                var reader = new LineReader(_ssl);
-                while (!_closed && reader.Next() is { } line)
+                if (web)
+                {
+                    // a page file (answered, closed), a refused request (counted against the address) or the WebSocket
+                    var front = PhoneWebFront.Serve(_ssl, server._web!);
+                    if (front.Refused is { } why)
+                    {
+                        if (front.Status == 421) server.Failed(remote);
+                        Log.Warn($"Phone web page: a request from {remote} refused ({why}).");
+                    }
+                    if (front.Socket is null) return;
+                    _channel = new PhoneWebFront.WebSocketChannel(front.Socket);
+                }
+                else _channel = new LineChannel(_ssl, client);
+                var timeout = FirstLineTimeout;
+                while (!_closed && _channel.Next(timeout) is { } line)
                 {
                     if (!Handle(line)) break;
-                    client.ReceiveTimeout = (int)IdleTimeout.TotalMilliseconds;
+                    timeout = IdleTimeout;
                 }
             }
             catch (Exception ex)
             {
                 // A TLS handshake that failed or a connection silent too long counts against the address; anything unexpected is logged
                 // (a connection's thread never takes the engine down).
-                if (_device is null && !_closed) server.Failed(remote);
-                if (ex is not (IOException or AuthenticationException or SocketException or ObjectDisposedException or InvalidOperationException))
+                if (_device is null && !_closed && Counts) server.Failed(remote);
+                if (ex is not (IOException or AuthenticationException or SocketException or ObjectDisposedException or InvalidOperationException
+                    or System.Net.WebSockets.WebSocketException or OperationCanceledException))
                     Log.Error($"Phone API: the connection from {remote} failed", ex);
             }
             finally
@@ -349,6 +393,13 @@ public sealed class PhoneServer : IDisposable
                     "auth" => Auth(r),
                     _ => Refuse(r, "not-signed-in"),
                 };
+            if (web && t.StartsWith("term-", StringComparison.Ordinal))
+            {
+                // never from the web page, whatever the toolbox allowed that device: not an action a web token can ask for
+                Log.Warn($"Phone web page: the terminal refused to \"{DeviceName}\" from {remote}.");
+                Send(new PhoneMessage { T = "error", N = r.N, Error = "unknown-action" });
+                return false;
+            }
             switch (t)
             {
                 case "ping":
@@ -524,7 +575,7 @@ public sealed class PhoneServer : IDisposable
         {
             string? token = null;
             PhoneDevice? device = null;
-            var result = server._store.Change(s => PhoneApi.TryPair(s, r.Code, r.Name, server._now(), out device, out token));
+            var result = server._store.Change(s => PhoneApi.TryPair(s, r.Code, r.Name, server._now(), out device, out token, web));
             if (result != PairResult.Paired)
             {
                 Log.Warn($"Phone API: pairing from {remote} refused ({result}).");
@@ -538,7 +589,7 @@ public sealed class PhoneServer : IDisposable
         bool Auth(PhoneRequest r)
         {
             PhoneDevice? device = null;
-            var result = server._store.Change(s => PhoneApi.Authenticate(s, r.Id, r.Token, server._now(), out device));
+            var result = server._store.Change(s => PhoneApi.Authenticate(s, r.Id, r.Token, server._now(), out device, web));
             if (result != AuthResult.Ok)
             {
                 Log.Warn($"Phone API: sign-in from {remote} refused ({result}).");
@@ -714,13 +765,14 @@ public sealed class PhoneServer : IDisposable
 
         void Send(PhoneMessage message)
         {
-            if (_closed || _ssl is null) return;
-            var bytes = Encoding.UTF8.GetBytes(PhoneJson.Write(message) + "\n");
+            if (_closed || _channel is not { } channel) return;
+            var json = PhoneJson.Write(message);
             var failed = false;
             lock (_write)
             {
-                try { _ssl.Write(bytes); _ssl.Flush(); }
-                catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { failed = true; } // the phone went away
+                try { channel.Write(json); }
+                catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException
+                    or System.Net.WebSockets.WebSocketException or OperationCanceledException) { failed = true; } // the phone went away
             }
             if (failed) Close(); // outside _write: closing ends the terminal, which takes its own lock
         }
@@ -743,6 +795,31 @@ public sealed class PhoneServer : IDisposable
         readonly Socket _socket = client.Client;
 
         static string Shown(string t) => t.Length > 32 ? $"\"{t[..32]}…\"" : $"\"{t}\"";
+    }
+
+    /// <summary>One connection's messages: JSON lines over TLS (the app) or WebSocket text messages (the web page).</summary>
+    internal interface IPhoneChannel
+    {
+        /// <summary>The next message, null when the other side closed; IOException (too long), or a timeout after <paramref name="timeout"/>.</summary>
+        string? Next(TimeSpan timeout);
+        void Write(string json);
+    }
+
+    sealed class LineChannel(SslStream ssl, TcpClient client) : IPhoneChannel
+    {
+        readonly LineReader _reader = new(ssl);
+
+        public string? Next(TimeSpan timeout)
+        {
+            client.ReceiveTimeout = (int)timeout.TotalMilliseconds;
+            return _reader.Next();
+        }
+
+        public void Write(string json)
+        {
+            ssl.Write(Encoding.UTF8.GetBytes(json + "\n"));
+            ssl.Flush();
+        }
     }
 
     /// <summary>Lines of at most <see cref="MaxLine"/> bytes (UTF-8); a longer one ends the connection (IOException).</summary>

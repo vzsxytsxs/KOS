@@ -10,6 +10,8 @@
   <ItemGroup>
     <!-- Base list for automatic gamemode (CapFrameX process list format). -->
     <EmbeddedResource Include="Resources\games.json" LogicalName="KosGovernor.Core.Resources.games.json" />
+    <!-- The iPhone web page's files (PhoneWebFront serves them by name; nothing is fetched from anywhere else). -->
+    <EmbeddedResource Include="Phone\Web\site\*" LogicalName="kosweb/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Fan curve from the GPU page: the engine uses the same controller (NVML) as the toolbox. -->

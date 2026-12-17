@@ -1176,8 +1176,10 @@ begin
   // KOS Photos' entries in "Open with" and the Start menu (it removes only what it wrote: the default apps stay as they are).
   if FileExists(Kos + '\photos\KosPhotos.exe') then Exec(Kos + '\photos\KosPhotos.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if FileExists(Kos + '\video\KosVideo.exe') then Exec(Kos + '\video\KosVideo.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
-  // The phone API's Windows Firewall rule (KOS Firewall's own rule goes with its config); exit 1 when there is none.
+  // The phone API's Windows Firewall rules (the app's, the web page's and its profile's; KOS Firewall's own rules go with its config); exit 1 when there is none.
   Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone API"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone web page"', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone profile"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // The boot safety net: its SYSTEM task runs the Toolbox, and nothing would confirm a good start without KOS Engine.
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "TheKOS\Boot safety net" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   DelIf(Data + '\BootGuard');
