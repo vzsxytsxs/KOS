@@ -118,10 +118,10 @@ public class AntiCheatPolicyTests
     {
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var file = Path.Combine(dir.FullName, "governor", "src", "KosGovernor.Core", "Engine.cs");
+            var file = Path.Combine(dir.FullName, "governor", "src", "KosGovernor.Core", "Engine", "Engine.cs");
             if (File.Exists(file)) return File.ReadAllText(file);
         }
-        throw new FileNotFoundException("governor/src/KosGovernor.Core/Engine.cs was not found above " + AppContext.BaseDirectory);
+        throw new FileNotFoundException("governor/src/KosGovernor.Core/Engine/Engine.cs was not found above " + AppContext.BaseDirectory);
     }
 
     [Fact]

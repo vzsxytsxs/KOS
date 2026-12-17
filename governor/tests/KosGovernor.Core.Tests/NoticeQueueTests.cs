@@ -175,4 +175,21 @@ public class NoticeQueueTests
         (int, int, int)? Box(int? top) => top switch { null => null, -1 => (0, 400, 100), { } t => (1500, 1860, t) };
         Assert.Equal(bottom, NoticePopup.Bottom(work, 1500, 1860, Box(firewall), Box(panel)));
     }
+
+    [Fact]
+    public void UnderTheFullScreenQuickPanelTheNoticesWaitWithTheirWholeTime()
+    {
+        // the panel covers the whole monitor (phase 18): its top is the screen's, so no notice fits above it and they are hidden
+        var bottom = NoticePopup.Bottom(1040, 1548, 1908, null, (0, 1920, 0));
+        Assert.True(NoticePopup.Stack(bottom, [92], 12, 8)[0] < 0);
+        // hidden meanwhile, their time is renewed: once the panel closes each still has its whole time
+        var q = new NoticeQueue();
+        q.Add(Info("a"), 0, false);
+        q.Add(Warn("b"), 0, false);
+        q.Renew(4000);
+        Assert.Equal([4000 + NoticePopup.InfoMs, 4000 + NoticePopup.WarningMs], q.Shown.Select(e => e.Until));
+        Assert.False(q.Expire(8000)); // the info would have gone at 5000 without the renewal
+        q.Renew(1000); // never shortened
+        Assert.Equal([4000 + NoticePopup.InfoMs, 4000 + NoticePopup.WarningMs], q.Shown.Select(e => e.Until));
+    }
 }

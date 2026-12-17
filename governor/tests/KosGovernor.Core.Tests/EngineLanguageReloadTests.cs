@@ -14,16 +14,16 @@ public class EngineLanguageReloadTests
     /// <summary>File (under KosGovernor.Core), the line that starts the entry point, and how many lines after it the call may be.</summary>
     static readonly (string File, string Anchor, int Within)[] EntryPoints =
     [
-        ("EngineHost.cs", "var guardOpen = true;", 3), // the worker's tick: tooltip, notices, texts for the Governor
-        ("EngineHost.cs", "$\"The {what} hotkey couldn't be registered", 1), // the busy-hotkey balloon
-        ("EngineHost.cs", "void ToggleKillswitch()", 2),
-        ("EngineHost.cs", "void ShowMenu()", 2), // the tray menu
-        ("FirewallPopup.cs", "public void Add(FirewallAsk ask)", 2),
-        ("HotkeyThread.cs", "$\"The {what} hotkey couldn't be registered", 1),
+        ("Engine/EngineHost.cs", "var guardOpen = true;", 3), // the worker's tick: tooltip, notices, texts for the Governor
+        ("Engine/EngineHost.cs", "$\"The {what} hotkey couldn't be registered", 1), // the busy-hotkey balloon
+        ("Engine/EngineHost.cs", "void ToggleKillswitch()", 2),
+        ("Engine/EngineHost.cs", "void ShowMenu()", 2), // the tray menu
+        ("Firewall/FirewallPopup.cs", "public void Add(FirewallAsk ask)", 2),
+        ("Engine/HotkeyThread.cs", "$\"The {what} hotkey couldn't be registered", 1),
         ("Panel/QuickPanelHost.cs", "void Pressed()", 4),
         ("Screenshot/ScreenshotHost.cs", "if (!_overlay.IsOpen && _settings().IsOn) {", 0), // the overlay opens on its key
         ("Screenshot/ScreenshotHost.cs", "screenshot hotkey couldn't be registered", 1),
-        ("StatusWindow.cs", "public void Show()", 2),
+        ("Ui/StatusWindow.cs", "public void Show()", 2),
     ];
 
     static string CoreSource([System.Runtime.CompilerServices.CallerFilePath] string self = "") =>

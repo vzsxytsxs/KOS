@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="clr-namespace:KosToolbox.Views"
         xmlns:vm="clr-namespace:KosToolbox.ViewModels"
-        xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf"
+        xmlns:w="clr-namespace:KosToolbox.Wpf"
         xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
         Title="{Binding Title}"
         Width="1180" Height="780" MinWidth="1000" MinHeight="500" WindowStartupLocation="CenterScreen"

@@ -32,8 +32,7 @@
     <ProjectReference Include="..\..\..\governor\src\KosGovernor.Core\KosGovernor.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The apps that are one page in this toolbox's window style (AppWindow) use its helpers too. -->
-    <InternalsVisibleTo Include="KosFirewall" />
+    <!-- KOS Builder embeds the toolbox's Partitions page and uses its helpers (KOS Firewall no longer references the toolbox). -->
     <InternalsVisibleTo Include="KosBuilder" />
     <InternalsVisibleTo Include="KosBuilder.App.Tests" />
     <InternalsVisibleTo Include="KosToolbox.App.Tests" />

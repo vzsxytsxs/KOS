@@ -8,4 +8,12 @@
     <RootNamespace>KosToolbox.Wpf</RootNamespace>
     <AssemblyName>KosToolbox.Wpf</AssemblyName>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- The window KOS Firewall and KOS Builder share (AppWindow, PageViewModel, Toasts, Dialog) names the app's texts and log. -->
+    <ProjectReference Include="..\KosToolbox.Core\KosToolbox.Core.csproj" />
+    <!-- The view-model tests watch every toast (Toasts.Observer). -->
+    <InternalsVisibleTo Include="KosToolbox.App.Tests" />
+    <!-- Its view models (namespace KosToolbox.ViewModels, as in the toolbox) use the building blocks as the toolbox does. -->
+    <Using Include="KosToolbox.Wpf" />
+  </ItemGroup>
 </Project>

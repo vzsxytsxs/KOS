@@ -108,6 +108,13 @@ internal sealed class NoticeQueue
         return freed;
     }
 
+    /// <summary>The shown ones can't be seen now (the open quick panel covers their column): each keeps at least its whole time from now,
+    /// so it is read once the panel closes.</summary>
+    public void Renew(long nowMs)
+    {
+        foreach (var e in _shown) e.Until = Math.Max(e.Until, nowMs + Duration(e.Notice.Warning));
+    }
+
     /// <summary>The game left full screen: the held notices still valid are shown, the rest dropped. True when what is shown changed.</summary>
     public bool Release(long nowMs)
     {

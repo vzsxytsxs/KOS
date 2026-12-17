@@ -53,29 +53,6 @@ public sealed class NavListViewModel(Action<PageViewModel> select, AppSettings s
     }
 }
 
-/// <summary>One tab of a sidebar entry that holds more than one page: the tab's name and the page it shows.</summary>
-public sealed record PageTab(string Title, PageViewModel Page);
-
-/// <summary>
-/// A sidebar entry's pages as tabs under the window's title (Home: Overview, KOS state; Settings: General, Phone), and the one shown.
-/// One object for all of the entry's pages, so the mark stays while the window goes from one of them to another.
-/// </summary>
-public sealed class PageTabsViewModel : ObservableObject
-{
-    readonly Action<PageViewModel> _select;
-    PageTab _selected;
-
-    public PageTabsViewModel(Action<PageViewModel> select, IReadOnlyList<PageTab> tabs)
-    {
-        (_select, Tabs, _selected) = (select, tabs, tabs[0]);
-        foreach (var tab in tabs) tab.Page.PageTabs = this;
-    }
-
-    public IReadOnlyList<PageTab> Tabs { get; }
-    public PageTab Selected { get => _selected; set { if (value is not null) _select(value.Page); } }
-    public void Show(PageViewModel current) => Set(ref _selected, Tabs.FirstOrDefault(t => t.Page == current) ?? _selected, nameof(Selected));
-}
-
 public sealed class MainViewModel : ObservableObject
 {
     /// <summary>The sidebar: each category's entries, by page key, in order. A page not here is a tab of an entry (Tabbed) or at the foot.</summary>
@@ -347,16 +324,8 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    /// <summary>Background reads: an unexpected failure goes to the log instead of vanishing.</summary>
-    internal static async void Fire(Task task)
-    {
-        try { await task; }
-        catch (Exception ex) { Log.Error("Page refresh failed", ex); }
-    }
-
-    // Ignores case and accents.
-    internal static bool Matches(string text, string query) => CultureInfo.InvariantCulture.CompareInfo
-        .IndexOf(text, query, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0;
+    internal static void Fire(Task task) => PageViewModel.Fire(task);
+    internal static bool Matches(string text, string query) => PageViewModel.Matches(text, query);
 
     string PageTitle(string key) => Pages.FirstOrDefault(p => p.Key == key)?.Title ?? key;
 }

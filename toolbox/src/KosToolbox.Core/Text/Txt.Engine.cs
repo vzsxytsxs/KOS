@@ -107,7 +107,6 @@ public static partial class Txt
     // ---------- quick panel and hotkeys of the engine's own threads ----------
     public static string EngPanelNoWindow => L("Unavailable (its window couldn't be made)", "Indisponível (não foi possível criar a janela)");
     public static string EngPanelKeyTaken => L("On, but another program has its key", "Ligado, mas outro programa usa o atalho");
-    public static string EngPanelPage(int from, int to, int total) => L($"{from}–{to} of {total}", $"{from}–{to} de {total}");
     public static string EngPanelSettingsMissing => L("The quick panel settings are missing.", "Faltam as configurações do painel rápido.");
     public static string EngPanelPartsWrong => L("The quick panel's parts must be from its list, each once.", "As partes do painel rápido precisam ser da lista dele, cada uma uma vez.");
     public static string EngKeyBusyTitle => L("Hotkey doesn't work", "O atalho não funciona");

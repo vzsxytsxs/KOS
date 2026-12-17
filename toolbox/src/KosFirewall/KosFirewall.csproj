@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- KOS Firewall: one page in the toolbox's window style (AppWindow), with the toolbox's theme and helpers. -->
+  <!-- KOS Firewall: one page in the toolbox's window style (AppWindow, in KosToolbox.Wpf). It doesn't reference the toolbox's exe (an
+       administrator app carries only KosToolbox.Wpf and KosToolbox.Core). -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <UseWPF>true</UseWPF>
@@ -14,17 +15,11 @@
     <TieredPGO>false</TieredPGO>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="..\KosToolbox\KosToolbox.csproj" />
+    <ProjectReference Include="..\KosToolbox.Core\KosToolbox.Core.csproj" />
     <ProjectReference Include="..\KosToolbox.Wpf\KosToolbox.Wpf.csproj" />
     <!-- The toolbox's templates use "/Assets/..." relative to the running app: the same files go in this one. -->
     <Resource Include="..\KosToolbox\Assets\*.png;..\KosToolbox\Assets\*.ico" Link="Assets\%(Filename)%(Extension)" />
   </ItemGroup>
-  <!-- Referencing the toolbox (an exe) brings its app host and runtimeconfig into the publish folder: they aren't part of this app. -->
-  <Target Name="DropToolboxHost" AfterTargets="ComputeResolvedFilesToPublishList">
-    <ItemGroup>
-      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="'%(RelativePath)' == 'KosToolbox.exe' Or '%(RelativePath)' == 'KosToolbox.runtimeconfig.json'" />
-    </ItemGroup>
-  </Target>
   <ItemGroup>
     <!-- The shared WPF building blocks (view-model base classes, window helpers) are in scope everywhere in the app. -->
     <Using Include="KosToolbox.Wpf" />

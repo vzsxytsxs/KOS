@@ -483,7 +483,7 @@ public static class GamemodeSystem
     internal static void Save(GamemodeSystemState state)
     {
         ConfigStore.PrepareDirectory();
-        File.WriteAllText(StatePath, JsonSerializer.Serialize(state, GovernorJson.Default.GamemodeSystemState));
+        KosToolbox.Core.Persistence.AdminFolder.ReplaceFile(StatePath, JsonSerializer.Serialize(state, GovernorJson.Default.GamemodeSystemState));
     }
 
     internal static void Step(string what, Action action)
