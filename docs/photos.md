@@ -84,6 +84,11 @@ megapixel one. **The eraser paints white** over whatever is under it, the photo 
 - **Replace the original** writes a temporary file in the same folder, opens it again to check it, and only then renames it over the
   original. Whatever fails, the original is whole. The file in the original's place is a new one: it takes the folder's permissions
   (ones set on the original file alone are not carried over), and a hard link to the original keeps the old content.
+- A save follows no junction in the folder's path once it has begun (with UAC off the app runs as an administrator, and the folder may be one another
+  account can change). The original's folder is opened once and held: it can't be deleted or renamed, nor can a folder above it.
+  The save works where that folder really is, keeps a hidden file of its own in it (`name.kos-....tmp.guard`, gone when the save
+  ends) so it can't be made a junction, renames the new file by its handle relative to the folder's, and deletes by handle. A
+  folder where another volume is mounted is never on the way. Shared with KOS Video (`shell\media\Save.cpp`).
 - Nothing asks "are you sure?": the result (the name written, or why it failed) is the notice in the window.
 - Leaving the mode, switching photos or closing with an unsaved drawing doesn't ask either; the notice says the drawing was discarded.
 - The saved file has the original's color profile and **no other metadata** (no EXIF, GPS, XMP, thumbnail, comment).

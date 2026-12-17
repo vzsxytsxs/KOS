@@ -8,7 +8,7 @@ namespace KosToolbox.App.Tests;
 
 /// <summary>The Phone page with a fake service: turning on shows a QR code, off hides it, each result is a toast; nothing is turned on.</summary>
 [Collection("AppPaths.DataRoot")] // statics (the toasts' observer): one class at a time
-public sealed class PhonePageTests : IDisposable
+public sealed partial class PhonePageTests : IDisposable
 {
     readonly List<(string Message, ToastKind Kind)> _toasts = new();
     static readonly DateTime Now = new(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);
@@ -523,10 +523,11 @@ public sealed class PhonePageTests : IDisposable
                  {
                      ("HeroSwitch", "IsOn", "ToggleCommand"), ("Switch", "Terminal", "TerminalCommand"), ("Switch", "PowerOn", "PowerToggleCommand"),
                      ("Switch", "ShotOn", "ShotToggleCommand"), ("Switch", "ClipOn", "ClipToggleCommand"), ("Switch", "TerminalOn", "TerminalToggleCommand"),
+                     ("Switch", "WebOn", "WebToggleCommand"),
                  })
             Assert.Contains($"Style=\"{{StaticResource {style}}}\" IsChecked=\"{{Binding {state}, Mode=OneWay}}\" Command=\"{{Binding {command}}}\"", xaml);
-        Assert.Equal(6, Count(xaml, "IsChecked="));
-        Assert.Equal(6, Count(xaml, "Mode=OneWay}\" Command="));
+        Assert.Equal(7, Count(xaml, "IsChecked="));
+        Assert.Equal(7, Count(xaml, "Mode=OneWay}\" Command="));
         Assert.DoesNotContain("TwoWay", xaml);
 
         // Wake on LAN is only ever turned on from here: a button, never a switch.

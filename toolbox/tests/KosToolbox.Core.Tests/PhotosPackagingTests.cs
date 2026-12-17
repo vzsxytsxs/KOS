@@ -17,11 +17,11 @@ public class PhotosPackagingTests
     {
         var iss = Read("installer", "KOS-Setup.iss");
         Assert.Matches(@"(?m)^Name: ""photos""; Description: ""[^""]+""; Types: default\r?$", iss); // ticked on a new install
-        Assert.Contains("PartCount = 8;", iss);
+        Assert.Contains("PartCount = 9;", iss); // KOS Video is the ninth
         Assert.Contains("Parts[7] := 'photos';", iss);
         Assert.Contains("'photos': Result := 'KosPhotos.exe';", iss);
         Assert.Contains("'photos': Result := 'KosPhotos.zip';", iss);
-        Assert.Contains("Result := IsApp(Part) and (Part <> 'photos');", iss); // a native program: it doesn't ask for the .NET runtime
+        Assert.Contains("Result := IsApp(Part) and (Part <> 'photos') and (Part <> 'video');", iss); // a native program: it doesn't ask for the .NET runtime
         Assert.Contains("if WizardIsComponentSelected(Part) and NeedsRuntime(Part) and not RuntimeInstalled then NeedRuntime := True;", iss);
         // an update from a setup that didn't have the part ticks it, and this setup records how many parts it has
         Assert.Contains("if not RegQueryDWordValue(HKLM64, InstallerKey, 'Parts', Known) then Known := 7;", iss);
@@ -59,7 +59,7 @@ public class PhotosPackagingTests
     {
         var app = Read("shell", "photos", "KosPhotos.cpp");
         var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
-        var register = main.IndexOf("if (const int verb = KosPhotosVerb(GetCommandLineW()))", StringComparison.Ordinal);
+        var register = main.IndexOf("if (const int verb = KosPhotos::Verb(GetCommandLineW()))", StringComparison.Ordinal);
         var leave = main.IndexOf("if (KosMedia::LeaveAdmin()) return 0;", StringComparison.Ordinal);
         var open = main.IndexOf("OpenFile(", StringComparison.Ordinal);
         Assert.True(register > 0 && register < leave && leave < open, $"register {register}, leave {leave}, open {open}");

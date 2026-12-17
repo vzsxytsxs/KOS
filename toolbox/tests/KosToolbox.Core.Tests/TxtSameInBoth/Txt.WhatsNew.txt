@@ -4,3 +4,4 @@ WhatsNewStartTitle
 WhatsNewBarTitle
 WhatsNewFirewallTitle
 WhatsNewPhotosTitle
+WhatsNewVideoTitle
