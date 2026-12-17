@@ -139,10 +139,33 @@ public sealed class LogSink
 
     static long SizeOf(string f) { var i = new FileInfo(f); return i.Exists ? i.Length : 0; }
 
+    /// <summary>
+    /// A message as it goes into the file: text from outside (a phone's setting name, a file name, a device's) can't start a line that looks
+    /// like an entry of its own. Each line break (CR, LF, CR LF) continues the entry on a new line indented by four spaces (stack traces stay
+    /// readable); every other control character, the Unicode line and paragraph separators and the bidi overrides become a visible \uXXXX.
+    /// </summary>
+    internal static string Clean(string message)
+    {
+        var b = new System.Text.StringBuilder(message.Length + 16);
+        for (var i = 0; i < message.Length; i++)
+        {
+            var c = message[i];
+            if (c is '\r' or '\n')
+            {
+                if (c == '\r' && i + 1 < message.Length && message[i + 1] == '\n') i++;
+                b.Append(Environment.NewLine).Append("    ");
+            }
+            else if (c != '\t' && (char.IsControl(c) || c is '\u2028' or '\u2029' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069')))
+                b.Append("\\u").Append(((int)c).ToString("X4"));
+            else b.Append(c);
+        }
+        return b.ToString();
+    }
+
     public void Write(string level, string message)
     {
         var now = DateTime.Now;
-        var line = $"{now:yyyy-MM-dd HH:mm:ss.fff} [{level}] [pid {Environment.ProcessId}{(IsElevated() ? ", admin" : "")}] {message}{Environment.NewLine}";
+        var line = $"{now:yyyy-MM-dd HH:mm:ss.fff} [{level}] [pid {Environment.ProcessId}{(IsElevated() ? ", admin" : "")}] {Clean(message)}{Environment.NewLine}";
         lock (_gate)
         {
             Exception? last = null;

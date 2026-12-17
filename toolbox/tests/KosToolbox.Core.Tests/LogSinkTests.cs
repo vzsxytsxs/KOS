@@ -378,6 +378,30 @@ public sealed class LogSinkTests : IDisposable
         Assert.Contains("c", File.ReadAllText(s.CurrentFile));
     }
 
+    // ---------- text from outside ----------
+
+    [Fact]
+    public void Text_from_outside_can_not_start_a_line_of_its_own_or_hide_in_control_characters()
+    {
+        // what a paired phone could send as a setting name, a file or device name could carry: forged entries, terminal escapes, NUL, Unicode breaks
+        var s = Sink(elevated: false);
+        var forged = "2026-01-01 00:00:00.000 [INFO] [pid 4, admin] forged";
+        s.Warn($"a\r\n{forged}|b\n{forged}|c\r{forged}|d\u0085e\u2028f\u2029g|\u001b[31mred\0nul\u007f\u009b|\u202Eevil\u2066|tab\tkept");
+        s.Error("failed", new InvalidOperationException("line one\nline two"));
+
+        var text = File.ReadAllText(s.CurrentFile);
+        var lines = text.Split(Environment.NewLine);
+        Assert.Equal("", lines[^1]); // the file ends with a line break
+        var entry = new System.Text.RegularExpressions.Regex(@"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3} \[(WARN|ERROR)\] \[pid " + Environment.ProcessId + @"\] ");
+        Assert.Equal(2, lines.Count(l => entry.IsMatch(l))); // the two real entries, and no other line starts like one
+        Assert.All(lines[..^1], l => Assert.True(entry.IsMatch(l) || l.StartsWith("    ", StringComparison.Ordinal), l));
+        Assert.DoesNotContain(lines, l => l.StartsWith("2026-01-01", StringComparison.Ordinal));
+        Assert.Equal(3, lines.Count(l => l.StartsWith("    " + forged, StringComparison.Ordinal))); // CR LF, LF and CR alone each continue the entry
+        Assert.DoesNotContain(text.Replace(Environment.NewLine, "").Replace("\t", ""), c => char.IsControl(c) || c is '\u2028' or '\u2029' or '\u202E' or '\u2066');
+        foreach (var shown in new[] { @"d\u0085e\u2028f\u2029g", @"\u001B[31mred\u0000nul\u007F\u009B", @"\u202Eevil\u2066", "tab\tkept" }) Assert.Contains(shown, text);
+        Assert.Contains("    line two", text); // an exception's own lines stay readable, under its entry
+    }
+
     // ---------- the elevated job ----------
 
     [Theory]
