@@ -333,7 +333,7 @@ struct Shared
     bool capture = false;              // a recording device: the mic part runs
     std::atomic<float> micLevel{0};    // the audio thread's: the gate's detector after the last buffer (linear)
     std::atomic<int> micOpen{0};       // and whether the gate was open
-    std::atomic<int> micFailed{0};     // the mic part failed and is off until the settings change
+    std::atomic<unsigned> micFailed{0}; // the settings generation the mic part failed under (0: none): off until they change
     bool failureReported = false;      // watcher only
 
     void AddRef() { refs++; }
@@ -397,9 +397,8 @@ void Reload(Shared& s, bool force)
     else if (next->leveler.on)
         sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz, leveler %.0f dB%s\r\n", next->preampDb, next->count, s.rate, next->leveler.targetDb, mic);
     else sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz%s\r\n", next->preampDb, next->count, s.rate, mic);
-    // The audio thread starts the mic part again with these settings: the old failure is no longer the news (left set, the watcher
-    // would report it again over the status just written).
-    s.micFailed.store(0);
+    // The audio thread starts the mic part again with these settings; a failure is reported only for the settings it happened under
+    // (a buffer still running on the old ones may store its failure after this).
     s.failureReported = false;
     WriteStatus(s.guid, status);
 }
@@ -446,7 +445,7 @@ DWORD WINAPI Watch(void* param)
     {
         if (tick % 5 == 0) Reload(*s, false);
         if (!s->capture || !s->guid[0]) continue;
-        if (s->micFailed.load() && !s->failureReported)
+        if (s->micFailed.load() == s->generation && s->generation != 0 && !s->failureReported)
         {
             WriteStatus(s->guid, "failed: noise suppression and the gate stopped after an error; the sound passes as it came until the settings change\r\n");
             s->failureReported = true;
@@ -645,6 +644,7 @@ public:
         if (!m_locked) return APOERR_ALREADY_UNLOCKED;
         StopWatcher();
         Free();
+        m_micLatency.store(0);
         m_locked = false;
         return S_OK;
     }
@@ -685,7 +685,7 @@ public:
             src = dst;
             s->micLevel.store(m_mic->level);
             s->micOpen.store(m_mic->gate.open ? 1 : 0);
-            s->micFailed.store(m_micFailed ? 1 : 0);
+            s->micFailed.store(m_micFailed ? m_micGeneration : 0);
             m_micLatency.store(MicLatency(chain->mic), std::memory_order_relaxed);
         }
         else if (m_mic) m_micLatency.store(0, std::memory_order_relaxed);
