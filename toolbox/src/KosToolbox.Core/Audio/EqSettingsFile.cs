@@ -64,8 +64,25 @@ public static class EqSettingsFile
     /// The whole file: the profile (null: flat), then the volume leveler's line when it's on (<paramref name="leveler"/>: its target
     /// in dB RMS). Without that line (every file written before the leveler existed) the leveler is off.
     /// </summary>
-    public static string Text(EqProfile? profile, double? leveler) =>
-        (profile is null ? FlatText : Format(profile)) + (leveler is { } target ? string.Create(CultureInfo.InvariantCulture, $"leveler {target:0.#}\r\n") : "");
+    public static string Text(EqProfile? profile, double? leveler, string mic = "") =>
+        (profile is null ? FlatText : Format(profile)) + (leveler is { } target ? string.Create(CultureInfo.InvariantCulture, $"leveler {target:0.#}\r\n") : "") + mic;
+
+    /// <summary>KOS Mic's ranges as the DLL takes them (toolbox/apo/KosEqApo.cpp ParseLine and Mic.h).</summary>
+    public const double DenoiseMin = 1, DenoiseMax = 100, GateThresholdMin = -80, GateThresholdMax = 0, GateAttackMin = 0.1, GateAttackMax = 100,
+        GateHoldMax = 2000, GateReleaseMin = 1, GateReleaseMax = 3000;
+
+    /// <summary>
+    /// KOS Mic's lines ("denoise 90", "gate -50 5 200 150"), each value clamped to what the DLL takes; null leaves that one off.
+    /// The DLL reads them on a recording device only.
+    /// </summary>
+    public static string MicText(double? denoise, (double Threshold, double Attack, double Hold, double Release)? gate)
+    {
+        var text = new StringBuilder();
+        if (denoise is { } d) text.Append(CultureInfo.InvariantCulture, $"denoise {Math.Clamp(d, DenoiseMin, DenoiseMax):0}\r\n");
+        if (gate is { } g)
+            text.Append(CultureInfo.InvariantCulture, $"gate {Math.Clamp(g.Threshold, GateThresholdMin, GateThresholdMax):0.#} {Math.Clamp(g.Attack, GateAttackMin, GateAttackMax):0.#} {Math.Clamp(g.Hold, 0, GateHoldMax):0} {Math.Clamp(g.Release, GateReleaseMin, GateReleaseMax):0}\r\n");
+        return text.ToString();
+    }
 
     /// <summary>Null when the DLL would take the profile; otherwise why not (invalid values or a boost above <see cref="MaxBoost"/>).</summary>
     public static string? Problem(EqProfile p) =>
@@ -91,7 +108,7 @@ public static class EqSettingsFile
     /// through a temporary file, and reads it back. Needs administrator: the folders are created admin-only, an existing folder
     /// that's a link or someone else's is refused.
     /// </summary>
-    public static void Write(string endpointId, EqProfile? profile, double? leveler = null)
+    public static void Write(string endpointId, EqProfile? profile, double? leveler = null, string mic = "")
     {
         if (profile is not null && Problem(profile) is { } problem) throw new InvalidOperationException(problem);
         if (leveler is { } target && !(target is >= LevelerMin and <= LevelerMax))
@@ -100,7 +117,7 @@ public static class EqSettingsFile
         GpuTuner.PrepareDirectory(AudioDirectory);
         GpuTuner.PrepareDirectory(Directory);
         var path = PathFor(endpointId);
-        var text = Text(profile, leveler);
+        var text = Text(profile, leveler, mic);
         var tmp = $"{path}.{Environment.ProcessId}.tmp"; // KOS Equalizer and KOS Engine may write at once: each its own temporary file
         File.Delete(tmp); // an old .tmp could be a hard link to another file
         File.WriteAllText(tmp, text, Encoding.ASCII);

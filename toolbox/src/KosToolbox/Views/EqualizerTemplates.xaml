@@ -276,6 +276,92 @@
                     </StackPanel>
                 </Expander>
 
+                <!-- KOS Mic, a recording device only: noise suppression and the gate, per device, off by default. -->
+                <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.MicDenoiseTitle}" Tag="{Binding DenoiseSummary}" Padding="14,0,14,14" Margin="0,0,0,12"
+                          ToolTip="{x:Static t:Txt.MicDenoiseHint}" Visibility="{Binding IsRecording, Converter={StaticResource BoolToVis}}">
+                    <StackPanel IsEnabled="{Binding IsEditable}">
+                        <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding DenoiseOn, Mode=TwoWay}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="{x:Static t:Txt.MicDenoiseToggle}" AutomationProperties.HelpText="{x:Static t:Txt.MicDenoiseHint}" />
+                                <TextBlock Text="{x:Static t:Txt.MicDenoiseToggle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                            <Grid IsEnabled="{Binding DenoiseOn}">
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicDenoiseStrength}" VerticalAlignment="Center" />
+                                <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="1" Maximum="100" SmallChange="1" LargeChange="10"
+                                        Value="{Binding DenoiseStrength, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.MicDenoiseStrength}" />
+                                <TextBlock Grid.Column="2" Text="{Binding DenoiseText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                            </Grid>
+                        </Border>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicDenoiseHint}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Expander>
+                <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.MicGateTitle}" Tag="{Binding GateSummary}" Padding="14,0,14,14" Margin="0,0,0,12"
+                          ToolTip="{x:Static t:Txt.MicGateHint}" Visibility="{Binding IsRecording, Converter={StaticResource BoolToVis}}">
+                    <StackPanel IsEnabled="{Binding IsEditable}">
+                        <Border Style="{StaticResource FieldRow}" BorderThickness="0">
+                            <DockPanel>
+                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding GateOn, Mode=TwoWay}" VerticalAlignment="Center"
+                                          AutomationProperties.Name="{x:Static t:Txt.MicGateToggle}" AutomationProperties.HelpText="{x:Static t:Txt.MicGateHint}" />
+                                <TextBlock Text="{x:Static t:Txt.MicGateToggle}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <StackPanel IsEnabled="{Binding GateOn}">
+                            <!-- The meter: the level now on the threshold slider's scale, so where the gate opens is where the thumb is. -->
+                            <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0" Visibility="{Binding ShowGateMeter, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicGateMeter}" VerticalAlignment="Center" />
+                                    <ProgressBar Grid.Column="1" Minimum="0" Maximum="1" Value="{Binding GateLevel, Mode=OneWay}" Height="6" VerticalAlignment="Center"
+                                                 AutomationProperties.Name="{x:Static t:Txt.MicGateMeter}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GateLevelText}" MinWidth="72" Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                               Typography.NumeralAlignment="Tabular" />
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicGateThreshold}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="-80" Maximum="0" SmallChange="1" LargeChange="6"
+                                            Value="{Binding GateThreshold, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.MicGateThreshold}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GateThresholdText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicGateAttack}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0.1" Maximum="100" SmallChange="1" LargeChange="10"
+                                            Value="{Binding GateAttack, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.MicGateAttack}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GateAttackText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicGateHold}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="0" Maximum="2000" SmallChange="10" LargeChange="100"
+                                            Value="{Binding GateHold, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.MicGateHold}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GateHoldText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                </Grid>
+                            </Border>
+                            <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions><ColumnDefinition Width="150" /><ColumnDefinition Width="*" /><ColumnDefinition Width="72" /></Grid.ColumnDefinitions>
+                                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicGateRelease}" VerticalAlignment="Center" />
+                                    <Slider Grid.Column="1" Style="{StaticResource GpuSlider}" Minimum="1" Maximum="3000" SmallChange="10" LargeChange="100"
+                                            Value="{Binding GateRelease, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.MicGateRelease}" />
+                                    <TextBlock Grid.Column="2" Text="{Binding GateReleaseText}" HorizontalAlignment="Right" VerticalAlignment="Center" Typography.NumeralAlignment="Tabular" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.MicGateHint}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                    </StackPanel>
+                </Expander>
+
                 <!-- Import and export: Equalizer APO / AutoEQ text, from a file or pasted, becomes a new profile. -->
                 <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.EqImportTitle}" Padding="14,0,14,14" Margin="0,0,0,12">
                     <StackPanel>

@@ -1,7 +1,8 @@
 // Test host: drives KosEqApo.dll the way the audio engine does (class factory, Initialize with a device collection naming the
 // endpoint, LockForProcess with float stereo at 48 kHz, APOProcess on buffers) and checks what comes out. Nothing is
-// registered: the DLL is loaded from its folder. The settings file for the fake endpoint is created and deleted again.
-// Run it elevated: files the DLL accepts must be owned by Administrators (an elevated process's default owner).
+// registered: the DLL is loaded from its folder. The settings files for the fake endpoints (a playback one, and a recording one for
+// KOS Mic) are created and deleted again. Run it elevated: files the DLL accepts must be owned by Administrators (an elevated
+// process's default owner).
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -14,6 +15,7 @@
 #include <ksmedia.h>
 #include <chrono>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -21,6 +23,7 @@
 
 DEFINE_GUID(CLSID_KosEqApo, 0x610c4861, 0xeb61, 0x417d, 0xa6, 0x53, 0x45, 0xb0, 0x3d, 0x49, 0x31, 0x23);
 static const wchar_t* EndpointId = L"{0.0.0.00000000}.{6b05e7a1-0000-4c6f-9a11-000000000042}";
+static const wchar_t* MicEndpointId = L"{0.0.1.00000000}.{6b05e7a1-0000-4c6f-9a11-000000000043}";
 static int failures;
 
 static void Check(bool ok, const char* what)
@@ -52,7 +55,8 @@ struct FakeDevice : IMMDevice
 // As the audio engine passes it: the driver's topology device first, the endpoint always last.
 struct FakeCollection : IMMDeviceCollection
 {
-    FakeDevice topology{ L"{2}.topology-of-the-driver" }, endpoint{ EndpointId };
+    FakeDevice topology{ L"{2}.topology-of-the-driver" }, endpoint;
+    explicit FakeCollection(const wchar_t* id = EndpointId) : endpoint(id) {}
     STDMETHODIMP QueryInterface(REFIID, void** out) override { *out = nullptr; return E_NOINTERFACE; }
     STDMETHODIMP_(ULONG) AddRef() override { return 2; }
     STDMETHODIMP_(ULONG) Release() override { return 1; }
@@ -93,11 +97,11 @@ struct Outer : IUnknown
     STDMETHODIMP_(ULONG) Release() override { return --refs; }
 };
 
-static std::wstring SettingsPath()
+static std::wstring SettingsPath(const wchar_t* guid = L"6b05e7a1-0000-4c6f-9a11-000000000042")
 {
     wchar_t data[MAX_PATH];
     GetEnvironmentVariableW(L"ProgramData", data, MAX_PATH);
-    return std::wstring(data) + L"\\TheKOS\\Audio\\Eq\\6b05e7a1-0000-4c6f-9a11-000000000042.eq";
+    return std::wstring(data) + L"\\TheKOS\\Audio\\Eq\\" + guid + L".eq";
 }
 
 static void WriteSettings(const char* text, const wchar_t* path = nullptr)
@@ -107,14 +111,14 @@ static void WriteSettings(const char* text, const wchar_t* path = nullptr)
     if (f) { fputs(text, f); fclose(f); }
 }
 
-// The DLL's status line for the fake endpoint (in this process's TEMP, as audiodg's is in its own).
-static std::string Status()
+// The DLL's status line for a fake endpoint (in this process's TEMP, as audiodg's is in its own); ".level" for the meter's file.
+static std::string Status(const wchar_t* guid = L"6b05e7a1-0000-4c6f-9a11-000000000042", const wchar_t* extension = L".txt")
 {
     wchar_t temp[MAX_PATH];
     GetTempPathW(MAX_PATH, temp);
     FILE* f = nullptr;
     std::string text;
-    if (_wfopen_s(&f, (std::wstring(temp) + L"KosEqApo-6b05e7a1-0000-4c6f-9a11-000000000042.txt").c_str(), L"rb") == 0 && f)
+    if (_wfopen_s(&f, (std::wstring(temp) + L"KosEqApo-" + guid + extension).c_str(), L"rb") == 0 && f)
     {
         char line[200] = {};
         if (fgets(line, sizeof line, f)) text = line;
@@ -230,6 +234,261 @@ static void Bench(IAudioProcessingObjectRT* rt, APO_CONNECTION_PROPERTY& pin, st
         printf("BENCH 10 bands, leveler %s: %.0f s of stereo 48 kHz in %.3f s: %.2f ns per sample, %.3f %% of one core\n",
             leveler ? "on " : "off", seconds, best, best * 1e9 / samples, 100 * best / (buffers * frames / 48000.0));
     }
+}
+
+// One more instance of the DLL, initialized for `id` and locked for float `channels` x `frames` at `rate`, as the audio engine does.
+struct Instance
+{
+    IAudioProcessingObject* apo = nullptr;
+    IAudioProcessingObjectRT* rt = nullptr;
+    IAudioProcessingObjectConfiguration* config = nullptr;
+    FakeCollection devices;
+    UNCOMPRESSEDAUDIOFORMAT format;
+    MediaType media;
+    std::vector<float> buffer;
+    APO_CONNECTION_PROPERTY pin;
+    Instance(HRESULT(STDAPICALLTYPE* getClass)(REFCLSID, REFIID, void**), const wchar_t* id, float rate, UINT32 channels, UINT32 frames)
+        : devices(id), format{ KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, channels, 4, 32, rate, static_cast<DWORD>(channels == 1 ? KSAUDIO_SPEAKER_MONO : KSAUDIO_SPEAKER_STEREO) },
+          media(format), buffer(static_cast<size_t>(frames) * channels), pin{ reinterpret_cast<UINT_PTR>(buffer.data()), frames, BUFFER_VALID, APO_CONNECTION_PROPERTY_SIGNATURE }
+    {
+        IClassFactory* factory = nullptr;
+        if (FAILED(getClass(CLSID_KosEqApo, __uuidof(IClassFactory), reinterpret_cast<void**>(&factory)))) return;
+        factory->CreateInstance(nullptr, __uuidof(IAudioProcessingObject), reinterpret_cast<void**>(&apo));
+        factory->Release();
+        if (!apo) return;
+        apo->QueryInterface(__uuidof(IAudioProcessingObjectRT), reinterpret_cast<void**>(&rt));
+        apo->QueryInterface(__uuidof(IAudioProcessingObjectConfiguration), reinterpret_cast<void**>(&config));
+        APOInitSystemEffects2 init = {};
+        init.APOInit.cbSize = sizeof init;
+        init.APOInit.clsid = CLSID_KosEqApo;
+        init.pDeviceCollection = &devices;
+        apo->Initialize(sizeof init, reinterpret_cast<BYTE*>(&init));
+        APO_CONNECTION_DESCRIPTOR in = { APO_CONNECTION_BUFFER_TYPE_EXTERNAL, reinterpret_cast<UINT_PTR>(buffer.data()), frames, &media, APO_CONNECTION_DESCRIPTOR_SIGNATURE };
+        APO_CONNECTION_DESCRIPTOR out = in;
+        APO_CONNECTION_DESCRIPTOR* ins[] = { &in };
+        APO_CONNECTION_DESCRIPTOR* outs[] = { &out };
+        HRESULT hr = config->LockForProcess(1, ins, 1, outs);
+        if (FAILED(hr)) { printf("     LockForProcess: 0x%08lX\n", hr); config->Release(); rt->Release(); apo->Release(); apo = nullptr; }
+    }
+    ~Instance()
+    {
+        if (!apo) return;
+        config->UnlockForProcess();
+        config->Release();
+        rt->Release();
+        apo->Release();
+    }
+    // A format change while the stream lives, as the audio engine does it: the same instance unlocked and locked again.
+    bool Relock(float rate, UINT32 channels, UINT32 frames)
+    {
+        config->UnlockForProcess();
+        format.fFramesPerSecond = rate;
+        format.dwSamplesPerFrame = channels;
+        format.dwChannelMask = channels == 1 ? KSAUDIO_SPEAKER_MONO : KSAUDIO_SPEAKER_STEREO;
+        media.format = format;
+        buffer.assign(static_cast<size_t>(frames) * channels, 0.0f);
+        pin.pBuffer = reinterpret_cast<UINT_PTR>(buffer.data());
+        APO_CONNECTION_DESCRIPTOR in = { APO_CONNECTION_BUFFER_TYPE_EXTERNAL, reinterpret_cast<UINT_PTR>(buffer.data()), frames, &media, APO_CONNECTION_DESCRIPTOR_SIGNATURE };
+        APO_CONNECTION_DESCRIPTOR out = in;
+        APO_CONNECTION_DESCRIPTOR* ins[] = { &in };
+        APO_CONNECTION_DESCRIPTOR* outs[] = { &out };
+        return SUCCEEDED(config->LockForProcess(1, ins, 1, outs));
+    }
+    // One buffer in place: the input is what's in `buffer`.
+    void Process()
+    {
+        APO_CONNECTION_PROPERTY* pins[] = { &pin };
+        pin.u32ValidFrameCount = static_cast<UINT32>(buffer.size() * 1 / format.dwSamplesPerFrame);
+        pin.u32BufferFlags = BUFFER_VALID;
+        rt->APOProcess(1, pins, 1, pins);
+    }
+};
+
+// KOS Mic on a recording device: the equalizer the same as on a playback one, noise suppression and the gate after their lines,
+// the delay reported, the meter's file only while asked for; on a playback device their lines do nothing.
+static void MicChecks(HRESULT(STDAPICALLTYPE* getClass)(REFCLSID, REFIID, void**), IAudioProcessingObjectRT* playRt, APO_CONNECTION_PROPERTY& playPin, std::vector<float>& playBuffer)
+{
+    const wchar_t* micGuid = L"6b05e7a1-0000-4c6f-9a11-000000000043";
+    const char* curve = "preamp -3\npeak 1000 6 1\nlowshelf 120 4 0.7\nhighpass 80 0 0.7\n";
+    WriteSettings(curve);
+    WriteSettings(curve, SettingsPath(micGuid).c_str());
+    {
+        Instance mic(getClass, MicEndpointId, 48000, 2, 480);
+        Check(mic.apo != nullptr, "an instance for a recording device, locked");
+        if (!mic.apo) return;
+        Sleep(1200);
+        // The same input through both: the playback device's equalizer and the recording device's give the same samples.
+        APO_CONNECTION_PROPERTY* pins[] = { &playPin };
+        bool same = true;
+        for (int block = 0; block < 100; block++)
+        {
+            for (UINT32 i = 0; i < 480 * 2; i++)
+                mic.buffer[i] = playBuffer[i] = static_cast<float>(0.3 * std::sin(0.002 * (block * 960 + i) * (1 + i % 5)) + 0.05 * std::sin(0.31 * (block * 960 + i)));
+            playPin.u32ValidFrameCount = 480; playPin.u32BufferFlags = BUFFER_VALID;
+            playRt->APOProcess(1, pins, 1, pins);
+            mic.Process();
+            for (UINT32 i = 0; i < 480 * 2; i++) same &= mic.buffer[i] == playBuffer[i];
+        }
+        printf("     recording device status: %s", Status(micGuid).c_str());
+        Check(same, "the microphone's equalizer gives the same samples as the playback one's for the same curve");
+        HNSTIME latency = -1;
+        Check(SUCCEEDED(mic.apo->GetLatency(&latency)) && latency == 0, "no delay reported while noise suppression is off");
+
+        // Noise suppression and the gate: steady noise at -30 dBFS fades out; the status names both; 20 ms reported at 48 kHz.
+        WriteSettings("denoise 100\ngate -50 5 200 150\n", SettingsPath(micGuid).c_str());
+        Sleep(1200);
+        std::string status = Status(micGuid);
+        printf("     status: %s", status.c_str());
+        Check(status.find("noise suppression 100 %") != std::string::npos && status.find("gate -50 dB") != std::string::npos, "the status names noise suppression and the gate");
+        unsigned x = 12345;
+        double inSum = 0, outSum = 0;
+        bool finite = true;
+        for (int block = 0; block < 300; block++)
+        {
+            std::vector<float> original(480 * 2);
+            for (UINT32 i = 0; i < 480; i++)
+            {
+                x = x * 1664525u + 1013904223u;
+                float v = static_cast<float>(0.0316 * 1.732 * (x / 2147483648.0 - 1)); // white noise, -30 dB RMS
+                original[2 * i] = original[2 * i + 1] = mic.buffer[2 * i] = mic.buffer[2 * i + 1] = v;
+            }
+            mic.Process();
+            for (float v : mic.buffer) finite &= std::isfinite(v) != 0;
+            if (block < 200) continue;
+            for (UINT32 i = 0; i < 960; i++) { inSum += original[i] * original[i]; outSum += mic.buffer[i] * mic.buffer[i]; }
+        }
+        printf("     steady white noise: %.1f dB after 2 s with noise suppression and the gate\n", Db(outSum / 960 / 100) - Db(inSum / 960 / 100));
+        Check(finite && Db(outSum) - Db(inSum) < -40, "steady noise goes");
+        Check(SUCCEEDED(mic.apo->GetLatency(&latency)) && latency == 200000, "the 20 ms delay is reported while it runs");
+
+        // The meter: written only while KOS Toolbox asks for it (meter.on, touched lately).
+        wchar_t data[MAX_PATH], temp[MAX_PATH];
+        GetEnvironmentVariableW(L"ProgramData", data, MAX_PATH);
+        GetTempPathW(MAX_PATH, temp);
+        std::wstring marker = std::wstring(data) + L"\\TheKOS\\Audio\\meter.on", level = std::wstring(temp) + L"KosEqApo-" + micGuid + L".level";
+        DeleteFileW(level.c_str());
+        Sleep(400);
+        Check(GetFileAttributesW(level.c_str()) == INVALID_FILE_ATTRIBUTES, "no meter file while nobody asks for it");
+        WriteSettings("", marker.c_str());
+        Sleep(400);
+        std::string meter = Status(micGuid, L".level");
+        printf("     meter: %s", meter.c_str());
+        Check(meter.rfind("level ", 0) == 0 && meter.find("closed") != std::string::npos, "the meter's file while asked for: the level, the gate closed on quiet noise");
+        DeleteFileW(marker.c_str());
+        DeleteFileW(level.c_str());
+
+        // The playback device ignores the mic lines: bit for bit what it gives without them.
+        WriteSettings("denoise 100\ngate -20 5 200 150\n");
+        Sleep(1200);
+        bool untouched = true;
+        for (int block = 0; block < 20; block++)
+        {
+            std::vector<float> original(480 * 2);
+            for (UINT32 i = 0; i < 960; i++) original[i] = playBuffer[i] = static_cast<float>(0.01 * std::sin(0.01 * (block * 960 + i)));
+            playPin.u32ValidFrameCount = 480; playPin.u32BufferFlags = BUFFER_VALID;
+            playRt->APOProcess(1, pins, 1, pins);
+            for (UINT32 i = 0; i < 960; i++) untouched &= playBuffer[i] == original[i];
+        }
+        Check(untouched && Status().find("noise suppression") == std::string::npos, "a playback device ignores the mic lines");
+    }
+    {
+        // 44.1 kHz mono in 441-frame buffers (a common USB microphone): suppression through the resampler, about 21 ms reported.
+        WriteSettings("denoise 90\n", SettingsPath(micGuid).c_str());
+        Instance mic(getClass, MicEndpointId, 44100, 1, 441);
+        Check(mic.apo != nullptr, "a 44.1 kHz mono recording device, locked");
+        if (mic.apo)
+        {
+            for (int block = 0; block < 50; block++)
+            {
+                for (UINT32 i = 0; i < 441; i++) mic.buffer[i] = static_cast<float>(0.1 * std::sin(2 * 3.14159265358979323846 * 440 * (block * 441 + i) / 44100.0));
+                mic.Process();
+            }
+            HNSTIME latency = 0;
+            mic.apo->GetLatency(&latency);
+            printf("     44.1 kHz: %.2f ms reported, status %s", latency / 10000.0, Status(micGuid).c_str());
+            Check(latency > 200000 && latency < 225000, "at 44.1 kHz the delay reported is 20 to 22.5 ms");
+
+            // The device's format changes under the same instance (16 kHz mono, then 48 kHz stereo): the mic part's memory and state are
+            // set up again for each, steady noise still goes, the delay follows the rate.
+            unsigned seed = 12345;
+            auto noise = [&seed] { seed = seed * 1664525u + 1013904223u; return static_cast<float>((seed >> 8) / 16777216.0 - 0.5) * 0.2f; };
+            auto steadyNoiseDb = [&](UINT32 frames, int blocks) {
+                double in = 0, out = 0;
+                for (int block = 0; block < blocks; block++)
+                {
+                    std::vector<float> x(mic.buffer.size());
+                    for (auto& v : x) v = noise();
+                    mic.buffer = x;
+                    mic.Process();
+                    if (block >= blocks / 2)
+                        for (size_t i = 0; i < x.size(); i++) { in += x[i] * x[i]; out += mic.buffer[i] * mic.buffer[i]; }
+                }
+                (void)frames;
+                return 10 * std::log10((out + 1e-20) / in);
+            };
+            bool relocked = mic.Relock(16000, 1, 160);
+            Check(relocked, "the same instance locks again at 16 kHz mono");
+            if (relocked)
+            {
+                double db = steadyNoiseDb(160, 400);
+                mic.apo->GetLatency(&latency);
+                printf("     after the change to 16 kHz: noise %.1f dB, %.2f ms reported\n", db, latency / 10000.0);
+                Check(db < -20 && latency > 210000 && latency < 230000, "after a change to 16 kHz noise still goes and about 22 ms is reported");
+            }
+            relocked = mic.Relock(48000, 2, 480);
+            Check(relocked, "and again at 48 kHz stereo");
+            if (relocked)
+            {
+                double db = steadyNoiseDb(480, 400);
+                mic.apo->GetLatency(&latency);
+                printf("     after the change to 48 kHz: noise %.1f dB, %.2f ms reported\n", db, latency / 10000.0);
+                Check(db < -20 && latency == 200000, "after a change to 48 kHz noise still goes and 20 ms is reported");
+            }
+
+            // New settings while the stream runs: the effect rereads them and runs the mic part with them (from its start again).
+            WriteSettings("denoise 50\ngate -40 5 200 150\n", SettingsPath(micGuid).c_str());
+            Sleep(1500);
+            double db = steadyNoiseDb(480, 100);
+            std::string status = Status(micGuid);
+            printf("     new settings: noise %.1f dB, status %s", db, status.c_str());
+            Check(status.find("noise suppression 50 %") != std::string::npos && status.find("gate -40") != std::string::npos && db > -10,
+                  "new settings while the stream runs are taken (50 %: much less noise removed)");
+
+            // A NaN from the driver: it reaches RNNoise's output 20 ms later, and that buffer goes out as it came; from then on every buffer
+            // passes untouched (the gate would change them otherwise), the status says so once, no delay is reported; new settings start
+            // it again.
+            auto sine = [&](int block) {
+                for (size_t i = 0; i < mic.buffer.size(); i++) mic.buffer[i] = static_cast<float>(0.05 * std::sin(0.01 * (block * 960.0 + i)));
+            };
+            sine(0);
+            mic.buffer[7] = std::numeric_limits<float>::quiet_NaN();
+            mic.Process();
+            bool finite = true;
+            for (int block = 1; block <= 4; block++)
+            {
+                sine(block);
+                mic.Process();
+                for (float v : mic.buffer) finite = finite && std::isfinite(v);
+            }
+            sine(5);
+            std::vector<float> before = mic.buffer;
+            mic.Process();
+            bool same = std::memcmp(before.data(), mic.buffer.data(), sizeof(float) * before.size()) == 0;
+            Sleep(400);
+            mic.apo->GetLatency(&latency);
+            status = Status(micGuid);
+            printf("     after a NaN: status %s", status.c_str());
+            Check(finite && same && status.find("failed") == 0 && latency == 0,
+                  "after a NaN nothing non-finite goes out, the buffers pass as they came, the status says failed, no delay is reported");
+            WriteSettings("denoise 90\n", SettingsPath(micGuid).c_str());
+            Sleep(1500);
+            db = steadyNoiseDb(480, 100);
+            status = Status(micGuid);
+            Check(status.find("applied") == 0 && db < -10, "new settings after the failure start the mic part again");
+        }
+    }
+    DeleteFileW(SettingsPath(micGuid).c_str());
+    WriteSettings("");
 }
 
 int main(int argc, char** argv)
@@ -453,6 +712,8 @@ int main(int argc, char** argv)
     Check(std::isfinite(after) && std::fabs(after - before) < 0.05, "and the next buffers play as before");
 
     if (benchSeconds > 0) Bench(rt, pin, buffer, benchSeconds, Frames);
+
+    MicChecks(getClass, rt, pin, buffer);
 
     Check(SUCCEEDED(config->UnlockForProcess()), "UnlockForProcess");
     rt->Release();

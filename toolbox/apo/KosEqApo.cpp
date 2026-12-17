@@ -13,6 +13,11 @@
 //
 // A "leveler <target dB>" line turns on the volume leveler after the equalizer (Leveler.h); without it the processing is what it
 // was before the leveler existed: one test per buffer, nothing per sample.
+//
+// On a recording device (KOS Mic), "denoise <percent>" and "gate <threshold dB> <attack ms> <hold ms> <release ms>" run noise
+// suppression (RNNoise) and a noise gate before the equalizer (Mic.h). The effect sits in the endpoint-effect slot, which Windows
+// runs for every stream, raw ones too. Any failure there (a fault, a sample that isn't finite) puts that buffer back as it came and
+// leaves the mic part off until the settings change; the status file says so. Their lines do nothing on a playback device.
 
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -30,6 +35,7 @@
 #include <locale.h>
 #include <new>
 #include "Leveler.h"
+#include "Mic.h"
 
 // Locked memory for real-time use (audioeng.dll; declared in the SDK's base APO header, which needs ATL)
 extern "C" STDAPI AERT_Allocate(size_t size, void** memory);
@@ -95,6 +101,7 @@ struct Chain
     Coefficients filters[MaxBands];
     double centers[MaxBands];  // each band's frequency as designed: where its peak sits
     kos::LevelerParams leveler; // off unless the file has a leveler line
+    kos::MicSettings mic;       // off unless the file has denoise or gate lines (used on recording devices only)
     unsigned generation = 0;
 };
 
@@ -166,8 +173,9 @@ bool ParseType(const char* word, FilterType& type)
     return false;
 }
 
-// One line: "preamp -3.5", "peak 1000 6 1.41" (type, frequency Hz, gain dB, Q) or "leveler -20" (the leveler's target, dB RMS,
-// -40 to -6). Anything else is skipped; numbers use a decimal point.
+// One line: "preamp -3.5", "peak 1000 6 1.41" (type, frequency Hz, gain dB, Q), "leveler -20" (the leveler's target, dB RMS,
+// -40 to -6), "denoise 90" (noise suppression, 1 to 100 %) or "gate -50 5 200 150" (threshold dB, attack, hold and release ms).
+// Anything else, or out of range, is skipped; numbers use a decimal point.
 void ParseLine(char* line, Chain& chain, double rate, _locale_t c)
 {
     char word[32] = {};
@@ -184,6 +192,21 @@ void ParseLine(char* line, Chain& chain, double rate, _locale_t c)
     {
         double db = _strtod_l(p, &end, c);
         if (end != p && db >= kos::LevelerMinTarget && db <= kos::LevelerMaxTarget) chain.leveler = kos::LevelerDesign(db, rate);
+        return;
+    }
+    if (_stricmp(word, "denoise") == 0)
+    {
+        double percent = _strtod_l(p, &end, c);
+        if (end != p && percent >= 1 && percent <= 100) chain.mic.denoise = percent / 100;
+        return;
+    }
+    if (_stricmp(word, "gate") == 0)
+    {
+        double v[4];
+        for (double& x : v) { x = _strtod_l(p, &end, c); if (end == p) return; p = end; }
+        if (v[0] >= kos::GateMinThreshold && v[0] <= kos::GateMaxThreshold && v[1] >= kos::GateMinAttack && v[1] <= kos::GateMaxAttack
+            && v[2] >= 0 && v[2] <= kos::GateMaxHold && v[3] >= kos::GateMinRelease && v[3] <= kos::GateMaxRelease)
+            chain.mic.gate = kos::GateDesign::Make(v[0], v[1], v[2], v[3], rate);
         return;
     }
     FilterType type;
@@ -307,6 +330,11 @@ struct Shared
     unsigned retiredAt = 0;
     unsigned generation = 0;
     FILETIME stamp = {};
+    bool capture = false;              // a recording device: the mic part runs
+    std::atomic<float> micLevel{0};    // the audio thread's: the gate's detector after the last buffer (linear)
+    std::atomic<int> micOpen{0};       // and whether the gate was open
+    std::atomic<unsigned> micFailed{0}; // the settings generation the mic part failed under (0: none): off until they change
+    bool failureReported = false;      // watcher only
 
     void AddRef() { refs++; }
     void Release() { if (--refs == 0) delete this; }
@@ -342,7 +370,7 @@ void Reload(Shared& s, bool force)
     auto next = new (std::nothrow) Chain();
     if (!next) return;
     const char* problem = "";
-    char status[160];
+    char status[256];
     Load load = ReadSettings(s.guid, *next, s.rate, problem);
     double peak = load == Load::Ok ? PeakDb(*next, s.rate) : 0;
     if (load == Load::Refused || peak > MaxBoost + 0.5)
@@ -361,18 +389,70 @@ void Reload(Shared& s, bool force)
     Chain* previous = s.chain.exchange(next);
     s.retired = previous;
     s.retiredAt = s.processed.load();
+    char mic[96] = "";
+    if (s.capture && next->mic.denoise > 0)
+        sprintf_s(mic, kos::Denoiser::RateSupported(s.rate) ? ", noise suppression %.0f %%" : ", noise suppression %.0f %% (not at this rate)", next->mic.denoise * 100);
+    if (s.capture && next->mic.gate.on) sprintf_s(mic + strlen(mic), sizeof mic - strlen(mic), ", gate %.0f dB", next->mic.gate.thresholdDb);
     if (load == Load::Missing) sprintf_s(status, "flat: %s\r\n", problem);
     else if (next->leveler.on)
-        sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz, leveler %.0f dB\r\n", next->preampDb, next->count, s.rate, next->leveler.targetDb);
-    else sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz\r\n", next->preampDb, next->count, s.rate);
+        sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz, leveler %.0f dB%s\r\n", next->preampDb, next->count, s.rate, next->leveler.targetDb, mic);
+    else sprintf_s(status, "applied: preamp %.2f dB, %d bands, %.0f Hz%s\r\n", next->preampDb, next->count, s.rate, mic);
+    // The audio thread starts the mic part again with these settings; a failure is reported only for the settings it happened under
+    // (a buffer still running on the old ones may store its failure after this).
+    s.failureReported = false;
     WriteStatus(s.guid, status);
 }
 
-// Watcher thread: rereads the settings when the file changes (checked twice a second).
+// KOS Toolbox shows the gate's meter while %ProgramData%\TheKOS\Audio\meter.on was touched in the last 10 s: only then is the level
+// written, ten times a second, to %TEMP%\KosEqApo-<guid>.level (audiodg's TEMP, like the status line): "level -42.5 open".
+bool MeterWanted()
+{
+    wchar_t data[MAX_PATH] = L"C:\\ProgramData", path[MAX_PATH];
+    DWORD n = GetEnvironmentVariableW(L"ProgramData", data, MAX_PATH);
+    if (n == 0 || n >= MAX_PATH) wcscpy_s(data, L"C:\\ProgramData");
+    swprintf_s(path, L"%s\\TheKOS\\Audio\\meter.on", data);
+    WIN32_FILE_ATTRIBUTE_DATA info = {};
+    if (!GetFileAttributesExW(path, GetFileExInfoStandard, &info)) return false;
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    ULARGE_INTEGER a, b;
+    a.LowPart = now.dwLowDateTime; a.HighPart = now.dwHighDateTime;
+    b.LowPart = info.ftLastWriteTime.dwLowDateTime; b.HighPart = info.ftLastWriteTime.dwHighDateTime;
+    return a.QuadPart >= b.QuadPart && a.QuadPart - b.QuadPart < 10ULL * 10000000;
+}
+
+void WriteLevel(Shared& s)
+{
+    wchar_t temp[MAX_PATH], path[MAX_PATH];
+    DWORD n = GetTempPathW(MAX_PATH, temp);
+    if (n == 0 || n >= MAX_PATH || swprintf_s(path, L"%sKosEqApo-%s.level", temp, s.guid) < 0) return;
+    float level = s.micLevel.load();
+    char text[48];
+    int length = sprintf_s(text, "level %.1f %s\r\n", level > 1e-6f ? 20 * std::log10(level) : -120.0, s.micOpen.load() ? "open" : "closed");
+    HANDLE h = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (h == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    if (length > 0) WriteFile(h, text, static_cast<DWORD>(length), &written, nullptr);
+    CloseHandle(h);
+}
+
+// Watcher thread: rereads the settings when the file changes (checked twice a second); on a recording device it also reports a
+// failure of the mic part once and, with the gate on, writes the meter's level while KOS Toolbox shows it.
 DWORD WINAPI Watch(void* param)
 {
     auto s = static_cast<Shared*>(param);
-    while (WaitForSingleObject(s->stop, 500) == WAIT_TIMEOUT) Reload(*s, false);
+    for (unsigned tick = 1; WaitForSingleObject(s->stop, 100) == WAIT_TIMEOUT; tick++)
+    {
+        if (tick % 5 == 0) Reload(*s, false);
+        if (!s->capture || !s->guid[0]) continue;
+        if (s->micFailed.load() == s->generation && s->generation != 0 && !s->failureReported)
+        {
+            WriteStatus(s->guid, "failed: noise suppression and the gate stopped after an error; the sound passes as it came until the settings change\r\n");
+            s->failureReported = true;
+        }
+        Chain* chain = s->chain.load(); // only this thread swaps or frees it
+        if (chain && chain->mic.gate.on && MeterWanted()) WriteLevel(*s);
+    }
     HMODULE module = s->module;
     s->Release();
     FreeLibraryAndExitThread(module, 0);
@@ -456,7 +536,19 @@ public:
     }
 
     STDMETHODIMP Reset() override { return S_OK; }
-    STDMETHODIMP GetLatency(HNSTIME* time) override { if (!time) return E_POINTER; *time = 0; return S_OK; }
+    // The noise suppression's delay while it runs (RNNoise's 20 ms and the queue's start), so recording programs can line the
+    // sound up; 0 otherwise.
+    STDMETHODIMP GetLatency(HNSTIME* time) override
+    {
+        if (!time) return E_POINTER;
+        *time = m_micLatency.load(std::memory_order_relaxed); // kept by the stream's setup and the audio thread: no chain read here
+        return S_OK;
+    }
+    // The delay the mic part adds with these settings now: 0 when noise suppression is off, can't run here or has failed.
+    HNSTIME MicLatency(const kos::MicSettings& mic) const
+    {
+        return m_mic && mic.denoise > 0 && m_mic->denoiseReady && !m_micFailed ? static_cast<HNSTIME>(m_mic->denoiser.LatencySeconds() * 1e7) : 0;
+    }
     STDMETHODIMP GetRegistrationProperties(APO_REG_PROPERTIES** props) override
     {
         if (!props) return E_POINTER;
@@ -495,6 +587,7 @@ public:
         if (out[0]->u32MaxFrameCount < in[0]->u32MaxFrameCount) return APOERR_INVALID_OUTPUT_MAXFRAMECOUNT;
         Trace("LockForProcess: %u channels, %.0f Hz, %u frames", fi.dwSamplesPerFrame, fi.fFramesPerSecond, in[0]->u32MaxFrameCount);
         m_channels = fi.dwSamplesPerFrame;
+        m_rate = fi.fFramesPerSecond;
         size_t bytes = sizeof(double) * 2 * MaxBands * m_channels;
         HRESULT hr = AERT_Allocate(bytes, reinterpret_cast<void**>(&m_state));
         if (FAILED(hr)) return hr;
@@ -502,11 +595,44 @@ public:
         m_stateBytes = bytes;
         m_ranGeneration = ~0u;
         m_level = {};
+        bool micMemory = true;
+        if (m_capture)
+        {
+            // KOS Mic: its state, RNNoise's and a copy of one buffer (to put back on a failure), all locked memory, all taken now
+            // (at most 32 KB a block). Without them the equalizer still runs: the microphone never stops over the mic part.
+            m_maxFrames = in[0]->u32MaxFrameCount;
+            if (FAILED(AERT_Allocate(sizeof(kos::MicState), reinterpret_cast<void**>(&m_mic)))
+                || FAILED(AERT_Allocate(static_cast<size_t>(rnnoise_get_size()), &m_rn))
+                || FAILED(AERT_Allocate(sizeof(float) * m_maxFrames * m_channels, reinterpret_cast<void**>(&m_copy)))
+                || FAILED(AERT_Allocate(sizeof(float) * (m_outCapacity = kos::Denoiser::OutCapacity(static_cast<int>(m_maxFrames), m_rate)), reinterpret_cast<void**>(&m_out))))
+            {
+                FreeMic();
+                micMemory = false;
+            }
+            else
+            {
+                new (m_mic) kos::MicState();
+                kos::RsKernel(); // the resampler's table, made here rather than on the audio thread
+                m_micGeneration = ~0u;
+                m_micFailed = false;
+            }
+        }
         auto shared = new (std::nothrow) Shared();
         if (!shared) { Free(); return E_OUTOFMEMORY; }
         shared->rate = fi.fFramesPerSecond;
+        shared->capture = m_capture;
         wcscpy_s(shared->guid, m_guid);
         Reload(*shared, true);
+        m_micLatency.store(0);
+        if (Chain* chain = shared->chain.load(); m_mic && chain)
+        {
+            // The mic part set up here, off the audio thread, for the settings as they are (the audio thread does it again only after a
+            // change), so the delay is known before the first buffer.
+            m_micFailed = !kos::MicInitGuarded(*m_mic, m_rn, m_out, m_outCapacity, chain->mic, m_rate);
+            m_micGeneration = chain->generation;
+            m_micLatency.store(chain->mic.Active() ? MicLatency(chain->mic) : 0);
+        }
+        if (!micMemory && shared->chain.load() && shared->chain.load()->mic.Active()) WriteStatus(m_guid, "applied without noise suppression and the gate: no memory for them at this device's format\r\n");
         m_shared = shared;
         StartWatcher();
         m_locked = true;
@@ -518,6 +644,7 @@ public:
         if (!m_locked) return APOERR_ALREADY_UNLOCKED;
         StopWatcher();
         Free();
+        m_micLatency.store(0);
         m_locked = false;
         return S_OK;
     }
@@ -545,6 +672,23 @@ public:
         }
         s->busy.store(1); // before taking the chain (sequentially consistent): the watcher frees a retired chain only when this is 0
         Chain* chain = s->chain.load();
+        if (m_mic && chain && chain->mic.Active() && frames <= m_maxFrames)
+        {
+            // KOS Mic first: noise suppression and the gate, in place on the output buffer; the equalizer then works from there.
+            if (chain->generation != m_micGeneration)
+            {
+                m_micFailed = !kos::MicInitGuarded(*m_mic, m_rn, m_out, m_outCapacity, chain->mic, m_rate);
+                m_micGeneration = chain->generation;
+            }
+            if (dst != src) CopyMemory(dst, src, sizeof(float) * frames * m_channels);
+            kos::MicBuffer(*m_mic, chain->mic, dst, m_copy, static_cast<int>(frames), static_cast<int>(m_channels), m_micFailed);
+            src = dst;
+            s->micLevel.store(m_mic->level);
+            s->micOpen.store(m_mic->gate.open ? 1 : 0);
+            s->micFailed.store(m_micFailed ? m_micGeneration : 0);
+            m_micLatency.store(MicLatency(chain->mic), std::memory_order_relaxed);
+        }
+        else if (m_mic) m_micLatency.store(0, std::memory_order_relaxed);
         if (!chain || (chain->count == 0 && chain->preamp == 1.0 && !chain->leveler.on))
         {
             if (dst != src) CopyMemory(dst, src, sizeof(float) * frames * m_channels);
@@ -635,6 +779,17 @@ private:
     size_t m_stateBytes = 0;
     unsigned m_ranGeneration = ~0u;
     kos::LevelerState m_level;  // the audio thread's own: the leveler's detector and gains
+    bool m_capture = false;     // a recording device ("{0.0.1." id): KOS Mic runs
+    double m_rate = 48000;
+    UINT32 m_maxFrames = 0;
+    kos::MicState* m_mic = nullptr; // recording devices only, from LockForProcess
+    void* m_rn = nullptr;           // RNNoise's state
+    float* m_copy = nullptr;        // the buffer as it came, while the mic part runs on it
+    float* m_out = nullptr;         // the noise suppression's output queue
+    int m_outCapacity = 0;
+    unsigned m_micGeneration = ~0u;
+    std::atomic<HNSTIME> m_micLatency{ 0 }; // what GetLatency answers (another thread may ask while the stream runs)
+    bool m_micFailed = false;
     Shared* m_shared = nullptr;
     HANDLE m_watcher = nullptr;
 
@@ -656,6 +811,7 @@ private:
         LPWSTR id = nullptr;
         if (SUCCEEDED(device->GetId(&id)) && id)
         {
+            m_capture = wcsncmp(id, L"{0.0.1.", 7) == 0; // recording devices' ids start so (playback "{0.0.0.")
             const wchar_t* guid = wcsrchr(id, L'.');
             guid = guid ? guid + 1 : id;
             size_t j = 0;
@@ -696,6 +852,15 @@ private:
     void Free()
     {
         if (m_state) { AERT_Free(m_state); m_state = nullptr; }
+        FreeMic();
+    }
+
+    void FreeMic()
+    {
+        if (m_mic) { AERT_Free(m_mic); m_mic = nullptr; }
+        if (m_rn) { AERT_Free(m_rn); m_rn = nullptr; }
+        if (m_copy) { AERT_Free(m_copy); m_copy = nullptr; }
+        if (m_out) { AERT_Free(m_out); m_out = nullptr; }
     }
 };
 

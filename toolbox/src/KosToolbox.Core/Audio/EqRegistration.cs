@@ -258,20 +258,24 @@ public static class EqRegistration
     /// Where KOS Equalizer sits on an endpoint: 7, the endpoint effect, on most; 5, the stream effect, on a Bluetooth A2DP endpoint
     /// (its instance id, endpoint property {b3f8fa53-0004-438e-9003-51a46e139bfc},2, is a BTHENUM one). Measured on a Soundcore Life Q30:
     /// with the effect in slot 7 the audio engine never loaded it while a stream played; in slot 5 it loaded and applied the curve.
+    /// A recording endpoint (a Bluetooth headset's microphone too) is always 7: a stream effect isn't applied to raw streams, which
+    /// calls in a browser open, and KOS Mic has to reach them.
     /// </summary>
-    public static int EffectSlot(string endpointId) => IsBluetoothA2dp(endpointId) ? 5 : 7;
-
-    static bool IsBluetoothA2dp(string endpointId)
+    public static int EffectSlot(string endpointId)
     {
         try
         {
             var (flow, guid) = Endpoint(endpointId);
             using var root = Hklm;
             using var key = root.OpenSubKey($@"{Endpoints}\{flow}\{guid}\Properties");
-            return key?.GetValue("{b3f8fa53-0004-438e-9003-51a46e139bfc},2") is string id && id.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase);
+            return EffectSlot(flow, key?.GetValue("{b3f8fa53-0004-438e-9003-51a46e139bfc},2") as string);
         }
-        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { return false; }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException or ArgumentException) { return 7; }
     }
+
+    /// <summary>The rule: <paramref name="flow"/> Render or Capture, <paramref name="instanceId"/> the endpoint's device instance id.</summary>
+    public static int EffectSlot(string flow, string? instanceId) =>
+        flow == "Render" && instanceId?.Contains("BTHENUM", StringComparison.OrdinalIgnoreCase) == true ? 5 : 7;
 
     /// <summary>The endpoint's FxProperties values; null when the endpoint has no such key (no effects at all).</summary>
     public static Dictionary<string, FxValue>? ReadFx(string endpointId)
@@ -384,6 +388,42 @@ public static class EqRegistration
     }
 
     /// <summary>
+    /// Asks the effect for KOS Mic's gate meter: while %ProgramData%\TheKOS\Audio\meter.on was touched in the last 10 s, it writes the
+    /// level ten times a second (<see cref="MicLevel"/>). Administrator (the folder is admin-only).
+    /// </summary>
+    public static void WantMeter()
+    {
+        GpuTuner.PrepareDirectory(EqSettingsFile.AudioDirectory);
+        var marker = Path.Combine(EqSettingsFile.AudioDirectory, "meter.on");
+        if (!File.Exists(marker)) File.WriteAllText(marker, "");
+        File.SetLastWriteTimeUtc(marker, DateTime.UtcNow);
+    }
+
+    /// <summary>
+    /// The gate's detector (dB) and whether it's open, from the line the effect wrote ("level -42.5 open"); null when there's none,
+    /// it's older than a second (the effect stopped writing) or isn't one. Display only, like <see cref="EffectStatus"/>.
+    /// </summary>
+    public static (double Db, bool Open)? MicLevel(string endpointId)
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "ServiceProfiles", "LocalService", "AppData", "Local", "Temp",
+            $"KosEqApo-{EqSettingsFile.FileName(endpointId)}.level");
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists || info.Length > 64 || DateTime.UtcNow - info.LastWriteTimeUtc > TimeSpan.FromSeconds(1)) return null;
+            return ParseLevel(File.ReadAllText(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public static (double Db, bool Open)? ParseLevel(string text)
+    {
+        var w = text.Trim().Split(' ');
+        return w.Length == 3 && w[0] == "level" && double.TryParse(w[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var db) && w[2] is "open" or "closed"
+            ? (Math.Clamp(db, -120, 0), w[2] == "open") : null;
+    }
+
+    /// <summary>
     /// Turns KOS Equalizer on for an endpoint: registers the installed DLL (<see cref="InstalledDll"/>, owned by SYSTEM or
     /// Administrators), writes the endpoint's effect values (journaled first) and a flat settings file if there's none, reads the
     /// values back and restarts the audio service. Any failure undoes what was written.
@@ -429,11 +469,14 @@ public static class EqRegistration
     }
 
     /// <summary>Turns KOS Equalizer off for every endpoint it's on for (the uninstaller). Returns the failures, one line each.</summary>
-    public static List<string> DeactivateAll()
+    public static List<string> DeactivateAll() => DeactivateAll(LoadJournal().Endpoints, Deactivate);
+
+    /// <summary>Every journaled endpoint, playback and recording (KOS Mic) alike, through <paramref name="deactivate"/>; a failure doesn't stop the rest.</summary>
+    internal static List<string> DeactivateAll(IEnumerable<EqEndpointRecord> records, Func<string, List<string>> deactivate)
     {
         var failures = new List<string>();
-        foreach (var record in LoadJournal().Endpoints.ToList())
-            try { Deactivate(record.EndpointId); }
+        foreach (var record in records.ToList())
+            try { deactivate(record.EndpointId); }
             catch (Exception ex) { failures.Add($"{record.Name}: {ex.Message}"); Log.Error($"KOS Equalizer: turning off {record.Name} failed", ex); }
         return failures;
     }

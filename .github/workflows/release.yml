@@ -49,6 +49,11 @@ jobs:
         shell: cmd
         run: shell\build.cmd
 
+      # Before the tests too: they load toolbox\apo\bin\KosMicCore.dll (KOS Mic's code, built from the same sources as the DLL).
+      - name: Build the Equalizer APO (C++)
+        shell: cmd
+        run: toolbox\apo\build.cmd
+
       - name: Test toolbox
         run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
 
@@ -62,10 +67,6 @@ jobs:
       # This workflow publishes KOS Governor: its WPF app's tests run here too (as in ci.yml).
       - name: Test governor app
         run: dotnet test governor/tests/KosGovernor.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
-
-      - name: Build the Equalizer APO (C++)
-        shell: cmd
-        run: toolbox\apo\build.cmd
 
       # Product and version are the same on every file, so a release's files can be told apart from any other build.
       - name: Publish KOS Engine (Native AOT)
