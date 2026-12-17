@@ -114,7 +114,7 @@ public sealed class PhoneWebPageTests
         var js = File.ReadAllText(Path.Combine(Site(), "app.js"));
         var table = js[js.IndexOf("en: {", StringComparison.Ordinal)..js.IndexOf("pt: {", StringComparison.Ordinal)];
         // every whole key inside t(...), t(on ? "a" : "b") too; t("effect_" + name) builds one from a list
-        var asked = Regex.Matches(js, @"\bt\(([^()]*)\)").SelectMany(c => Regex.Matches(c.Groups[1].Value, @"""([a-z0-9_]+)""(?!\s*\+)"))
+        var asked = Regex.Matches(js, @"\bt\(([^()]*)\)").SelectMany(c => Regex.Matches(c.Groups[1].Value, @"""([A-Za-z0-9_]+)""(?!\s*\+)"))
             .Select(m => m.Groups[1].Value).Distinct().ToList();
         Assert.True(asked.Count > 50, $"{asked.Count} keys asked for");
         Assert.Equal([], asked.Where(k => !Regex.IsMatch(table, $@"\b{k}:\s*""")));
@@ -123,8 +123,11 @@ public sealed class PhoneWebPageTests
     [Fact]
     public void Every_device_refusal_of_the_engine_has_its_own_text()
     {
+        // the codes the engine sends (its source) and the ones the docs promise: the same four
         var doc = File.ReadAllText(Path.Combine(Site(), @"..\..\..\..\..\..\docs\phone-api.md"));
-        var codes = Regex.Matches(doc, @"`(device-[a-z-]+)`").Select(m => m.Groups[1].Value).Distinct().ToList();
+        var engine = File.ReadAllText(Path.Combine(Site(), @"..\..\PhonePeripheralHost.cs"));
+        var codes = Regex.Matches(doc, @"`(device-[a-z-]+)`").Select(m => m.Groups[1].Value).Distinct().Order().ToList();
+        Assert.Equal(codes, Regex.Matches(engine, @"""(device-[a-z-]+)""").Select(m => m.Groups[1].Value).Distinct().Order());
         Assert.Equal(4, codes.Count);
         var js = File.ReadAllText(Path.Combine(Site(), "app.js"));
         Assert.All(codes, c => Assert.Matches($@"""{c}"":\s*""reply_", js));
