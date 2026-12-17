@@ -116,6 +116,12 @@ public sealed class KosVideoVolumeTests : IDisposable
         Raw("VideoVolume", 30, RegistryValueKind.DWord);
         Raw("VideoMuted", new byte[] { 1, 0, 0, 0, 0, 0, 0, 0 }, RegistryValueKind.Binary);
         Assert.Equal((30, false), Read());
+        // shorter than a DWORD: a size left from that read must not cut the next one short
+        Raw("VideoMuted", 1, RegistryValueKind.DWord);
+        Raw("VideoVolume", new byte[] { 50 }, RegistryValueKind.Binary);
+        Assert.Equal((100, true), Read());
+        Raw("VideoVolume", "", RegistryValueKind.String);
+        Assert.Equal((100, true), Read());
     }
 
     [Fact]
