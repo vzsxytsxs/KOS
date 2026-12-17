@@ -77,6 +77,20 @@
       reply_replay_off: "Instant replay is off on the PC (KOS Governor › Instant replay).",
       reply_replay_not_recording: "Instant replay isn't recording right now (it records while gamemode is on).",
       reply_replay_unavailable: "Instant replay can't record on this PC (see KOS Governor › Instant replay).",
+      tab_devices: "Devices", devices_connected: "%1 connected",
+      devices_reading: "Reading the devices…", devices_offline: "Connect to the PC to see its devices.",
+      devices_none: "No supported device is connected to the PC.", devices_refresh: "Refresh",
+      device_open: "Open", device_closed: "Closed", device_charging: "%1 %, charging", device_asleep: "asleep",
+      dock_battery_shown: "The dock is showing the mouse battery.", dock_battery_off: "Turn off battery on the dock",
+      dock_battery_off_toolbox: "Turn it off in KOS Toolbox, Peripherals.", dock_battery_on: "Show mouse battery on the dock",
+      device_no_answer: "Didn't answer (asleep or unplugged).", device_dpi: "DPI", device_polling: "Polling rate",
+      device_profile: "Onboard profile", device_lighting: "Lighting",
+      effect_off: "Off", effect_static: "Static", effect_breathing: "Breathing", effect_spectrum: "Spectrum",
+      device_colour: "Colour #%1", device_brightness: "Brightness %1 %", device_brightness_label: "Brightness",
+      reply_device_unknown: "That device isn't connected to the PC any more: refresh.",
+      reply_device_refused: "The device doesn't take that value (see KOS Engine's log).",
+      reply_device_dock_battery: "The dock is showing the mouse battery: turn that off first.",
+      reply_device_failed: "The device didn't take the change (asleep or busy?): try again.",
       reply_other: "The PC refused: %1",
     },
     pt: {
@@ -152,6 +166,20 @@
       reply_replay_off: "O replay instantâneo está desligado no PC (KOS Governor › Replay instantâneo).",
       reply_replay_not_recording: "O replay instantâneo não está gravando agora (ele grava enquanto o Gamemode está ligado).",
       reply_replay_unavailable: "O replay instantâneo não pode gravar neste PC (veja KOS Governor › Replay instantâneo).",
+      tab_devices: "Dispositivos", devices_connected: "%1 conectados",
+      devices_reading: "Lendo os dispositivos…", devices_offline: "Conecte-se ao PC para ver os dispositivos.",
+      devices_none: "Nenhum dispositivo compatível está conectado ao PC.", devices_refresh: "Atualizar",
+      device_open: "Aberto", device_closed: "Fechado", device_charging: "%1 %, carregando", device_asleep: "em repouso",
+      dock_battery_shown: "O dock está mostrando a bateria do mouse.", dock_battery_off: "Desligar a bateria no dock",
+      dock_battery_off_toolbox: "Desligue no KOS Toolbox, Periféricos.", dock_battery_on: "Mostrar a bateria do mouse no dock",
+      device_no_answer: "Não respondeu (em repouso ou desconectado).", device_dpi: "DPI", device_polling: "Taxa de polling",
+      device_profile: "Perfil interno", device_lighting: "Iluminação",
+      effect_off: "Desligado", effect_static: "Estático", effect_breathing: "Pulsante", effect_spectrum: "Espectro",
+      device_colour: "Cor #%1", device_brightness: "Brilho %1 %", device_brightness_label: "Brilho",
+      reply_device_unknown: "Esse dispositivo não está mais conectado ao PC: atualize.",
+      reply_device_refused: "O dispositivo não aceita esse valor (veja o log do KOS Engine).",
+      reply_device_dock_battery: "O dock está mostrando a bateria do mouse: desligue isso primeiro.",
+      reply_device_failed: "O dispositivo não aceitou a mudança (em repouso ou ocupado?): tente de novo.",
       reply_other: "O PC recusou: %1",
     },
   };
@@ -170,6 +198,8 @@
     "audio-unknown": "reply_audio_unknown", "audio-failed": "reply_audio_failed", "shot-off": "reply_shot_off", "shot-busy": "reply_shot_busy",
     "shot-failed": "reply_shot_failed", "clip-off": "reply_clip_off", "clip-busy": "reply_clip_busy", "clip-limit": "reply_clip_limit",
     "replay-off": "reply_replay_off", "replay-not-recording": "reply_replay_not_recording", "replay-unavailable": "reply_replay_unavailable",
+    "device-unknown": "reply_device_unknown", "device-refused": "reply_device_refused", "device-dock-battery": "reply_device_dock_battery",
+    "device-failed": "reply_device_failed",
   };
   const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k); // ES2020: the newer static helper is missing before iOS 15.4
   const reply = (code) => has(REPLIES, code) ? t(REPLIES[code]) : t("reply_other", code);
@@ -185,6 +215,31 @@
   const image = (v, mime, max, magic) =>
     typeof v === "string" && v.length <= Math.ceil(max / 3) * 4 && v.startsWith(magic) && B64.test(v) ? "data:" + mime + ";base64," + v : null;
   const JPEG = "/9j/", PNG = "iVBORw0KGgo";
+  const maybe = (v) => typeof v === "number" && Number.isFinite(v) ? Math.trunc(v) : null;
+  const EFFECTS = ["off", "static", "breathing", "spectrum"];
+  /** The colours offered for a static or breathing light, as the app offers them. */
+  const SWATCHES = [0xFFFFFF, 0xFF3B30, 0xFF9500, 0xFFD60A, 0x3DDC84, 0x0A84FF, 0xBF5AF2];
+  /** A peripheral as the PC sends it ("devices" or "device"), each value checked for its type and range. */
+  function device(d) {
+    const battery = maybe(d.battery), color = maybe(d.color), profiles = maybe(d.profiles), brightness = maybe(d.brightness);
+    return {
+      id: d.id, name: str(d.name, 48), kind: str(d.kind, 16), dpi: maybe(d.dpi), dpiMin: maybe(d.dpiMin), dpiMax: maybe(d.dpiMax), dpiStep: maybe(d.dpiStep),
+      pollingHz: maybe(d.pollingHz), pollingRates: arr(d.pollingRates).slice(0, 16).map((r) => num(r, 0)).filter((r) => r > 0),
+      profile: maybe(d.profile), profiles: profiles === null ? null : Math.min(16, Math.max(0, profiles)),
+      effect: EFFECTS.includes(d.effect) ? d.effect : null, color: color !== null && color >= 0 && color <= 0xFFFFFF ? color : null,
+      brightness: brightness === null ? null : Math.min(100, Math.max(0, brightness)),
+      settings: arr(d.settings).slice(0, 8).filter((x) => typeof x === "string"), dockBattery: flag(d.dockBattery), asleep: flag(d.asleep),
+      battery: battery === null ? null : Math.min(100, Math.max(0, battery)), charging: flag(d.charging),
+    };
+  }
+  /** DPI steps offered as chips (each one the device takes), with the device's own value added when it is another. */
+  function dpiStages(d) {
+    if (d.dpiMin === null || d.dpiMax === null) return d.dpi === null ? [] : [d.dpi];
+    const step = d.dpiStep > 0 ? d.dpiStep : 1;
+    const list = [400, 800, 1600, 3200].filter((v) => v >= d.dpiMin && v <= d.dpiMax && (v - d.dpiMin) % step === 0);
+    if (d.dpi !== null) list.push(d.dpi);
+    return [...new Set(list)].sort((a, b) => a - b);
+  }
 
   // ---- The pairing, kept in this browser only ----
   const KEY = "kos.web.v1";
@@ -213,6 +268,7 @@
     saved: loadSaved(), link: "off", st: { ...DEF }, v: 1, power: false, shotOn: false, clipOn: false, pc: "", texts: [],
     deck: [], deckVer: 0, games: null, covers: new Map(), audio: null, audioVer: 0, summary: null, shot: null, shotVer: 0, shotPending: false,
     message: null, pending: null, tab: 0, gmTab: 0, deckTab: 0, settings: false, infoSheet: null, search: "",
+    devices: null, devOpen: new Map(),
   };
   S.pc = S.saved ? S.saved.pc : "";
   const online = () => S.link === "online";
@@ -280,6 +336,7 @@
 
   function closed(wasPairing) {
     drop();
+    S.devices = null; // read again on the next connection
     coverReset();
     S.shotPending = false;
     if (!S.saved) {
@@ -310,7 +367,7 @@
     store(null);
     S.saved = null;
     S.link = "off";
-    Object.assign(S, { st: { ...DEF }, pc: "", texts: [], deck: [], games: null, audio: null, summary: null, shot: null, settings: false, infoSheet: null, pending: null, tab: 0 });
+    Object.assign(S, { st: { ...DEF }, pc: "", texts: [], deck: [], games: null, audio: null, summary: null, shot: null, settings: false, infoSheet: null, pending: null, tab: 0, devices: null });
     S.covers.clear();
     coverDone.clear();
   }
@@ -396,6 +453,13 @@
         if (src) { S.shot = src; S.shotVer++; } else S.message = reply("shot-failed");
         break;
       }
+      case "devices":
+      case "device": {
+        const list = arr(m.devices).slice(0, 32).map(obj).filter((d) => typeof d.id === "string" && /^[0-9A-F]{12}$/.test(d.id)).map(device);
+        if (m.t === "devices") S.devices = list;
+        else if (S.devices) S.devices = S.devices.map((d) => list.find((x) => x.id === d.id) || d); // the one just changed, read back
+        break;
+      }
       case "ok":
         if (what === "mute") send("audio"); // the PC answers volume and output with "audio" itself, not mute
         break;
@@ -414,11 +478,11 @@
     render();
   }
 
-  /** The library and the sound are read each time their tab is shown. */
+  /** The library and the sound are read each time their tab is shown; the devices when their tab first shows (then by Refresh). */
   function askForTab() {
-    if (!signedIn || S.tab !== 2 || S.v < 2) return;
-    if (S.deckTab === 1) send("games");
-    else if (S.deckTab === 2) send("audio");
+    if (!signedIn || S.v < 2) return;
+    if (S.tab === 3) { if (S.devices === null) send("devices"); }
+    else if (S.tab === 2) { if (S.deckTab === 1) send("games"); else if (S.deckTab === 2) send("audio"); }
   }
 
   // ---- Covers: asked one at a time, only for tiles on screen, each once per visit ----
@@ -856,6 +920,74 @@
     return parts;
   }
 
+  /** One card per device KOS supports; a tap on its name opens DPI, polling rate, onboard profile and the light, as the PC allows for each. */
+  function devicesParts() {
+    const on = online();
+    if (S.devices === null) return [["dev-wait", sig(on), () => card(muted(t(on ? "devices_reading" : "devices_offline")))]];
+    const parts = [];
+    if (!S.devices.length) parts.push(["dev-none", "", () => card(muted(t("devices_none")))]);
+    S.devices.forEach((d, i) => {
+      const open = S.devOpen.has(d.id) ? S.devOpen.get(d.id) : i === 0;
+      parts.push(["dev-" + d.id, sig(d, open, on), () => deviceCard(d, open, on)]);
+    });
+    parts.push(["dev-refresh", sig(on), () => button(t("devices_refresh"), "btn", () => send("devices"), on)]);
+    return parts;
+  }
+
+  function deviceCard(d, open, on) {
+    const set = (key, value, color) => send("device", color === null || color === undefined ? { id: d.id, key, value } : { id: d.id, key, value, color });
+    const state = d.battery !== null ? (d.charging ? t("device_charging", d.battery) : d.battery + " %") : d.asleep ? t("device_asleep") : d.kind;
+    const head = button(h("b", "grow ellipsis", d.name), "devhead", () => { S.devOpen.set(d.id, !open); render(); });
+    head.append(h("span", "muted", state));
+    head.setAttribute("aria-expanded", String(open));
+    const c = card(head);
+    // before "asleep": the battery colours are the PC's option, not a write to the dock, so they work with the dock asleep too
+    if (d.dockBattery) {
+      c.append(h("p", "notice", t("dock_battery_shown")));
+      c.append(d.settings.includes("dockBattery") ? button(t("dock_battery_off"), "btn", () => set("dockBattery", 0), on) : muted(t("dock_battery_off_toolbox")));
+    } else if (d.settings.includes("dockBattery")) c.append(button(t("dock_battery_on"), "btn", () => set("dockBattery", 1), on));
+    if (d.asleep) { c.append(muted(t("device_no_answer"))); return c; }
+    if (!open) return c;
+    if (d.settings.includes("dpi") && d.dpi !== null) c.append(section(t("device_dpi")), h("div", "chips", ...dpiStages(d).map((v) => {
+      const b = button(String(v), "chip" + (v === d.dpi ? " on" : ""), () => set("dpi", v), on && v !== d.dpi);
+      b.setAttribute("aria-pressed", String(v === d.dpi));
+      return b;
+    })));
+    if (d.settings.includes("polling") && d.pollingRates.length) c.append(section(t("device_polling")),
+      seg(d.pollingRates.map(String), d.pollingRates.indexOf(d.pollingHz), on, Math.min(4, d.pollingRates.length), (i) => set("polling", d.pollingRates[i])));
+    if (d.settings.includes("profile") && d.profiles) c.append(section(t("device_profile")),
+      seg(Array.from({ length: d.profiles }, (_, i) => String(i + 1)), (d.profile ?? 0) - 1, on, Math.min(5, d.profiles), (i) => set("profile", i + 1)));
+    if (d.settings.includes("lighting")) {
+      c.append(section(t("device_lighting")), seg(EFFECTS.map((e) => t("effect_" + e)), EFFECTS.indexOf(d.effect), on, 4, (i) => set("lighting", i, d.color)));
+      if (d.effect === "static" || d.effect === "breathing") c.append(h("div", "swatches", ...SWATCHES.map((rgb) => {
+        const hex = rgb.toString(16).toUpperCase().padStart(6, "0");
+        const b = button("", "swatch" + (rgb === d.color ? " on" : ""), () => set("lighting", EFFECTS.indexOf(d.effect), rgb), on && rgb !== d.color);
+        b.style.backgroundColor = "#" + hex; // through the style object: the policy allows no inline style attribute
+        b.setAttribute("aria-label", t("device_colour", hex));
+        b.setAttribute("aria-pressed", String(rgb === d.color));
+        return b;
+      })));
+    }
+    if (d.settings.includes("brightness") && d.brightness !== null) {
+      const range = h("input", "range");
+      range.type = "range";
+      range.min = "0";
+      range.max = "100";
+      range.step = "1";
+      range.value = String(d.brightness);
+      range.disabled = !on;
+      range.setAttribute("aria-label", t("device_brightness_label"));
+      const label = muted(t("device_brightness", d.brightness));
+      range.addEventListener("input", () => { label.textContent = t("device_brightness", range.value); });
+      range.addEventListener("change", () => { // sent once, when let go
+        const v = Number(range.value);
+        if (Number.isInteger(v) && v >= 0 && v <= 100 && v !== d.brightness) set("brightness", v);
+      });
+      c.append(h("div", "row", range), label);
+    }
+    return c;
+  }
+
   // ---- Pairing ----
   const pairCode = h("input", "field");
   pairCode.type = "text";
@@ -888,7 +1020,7 @@
   const root = document.getElementById("app");
   const top = h("header", "top"), main = h("main", "main"), nav = h("nav", "nav"), sheets = h("div", "sheets");
   root.append(top, main, nav, sheets);
-  const TABS = ["tab_pc", "tab_gamemode", "tab_deck"];
+  const TABS = ["tab_pc", "tab_gamemode", "tab_deck", "tab_devices"];
 
   function linkLabel() {
     return h("span", "link", h("span", "dot" + (S.link === "online" ? " on" : "")), h("span", "muted", t("link_" + S.link)));
@@ -910,6 +1042,7 @@
     const title = !paired ? t("app_name") : S.tab === 0 ? (S.pc || t("tab_pc")) : t(TABS[S.tab]);
     const profiles = arr(S.st.profiles);
     const right = !paired || S.tab === 0 ? "link" : S.tab === 1 ? str(profiles[num(S.st.profile)], 64)
+      : S.tab === 3 ? (S.devices ? t("devices_connected", S.devices.filter((d) => !d.asleep).length) : "")
       : (S.v >= 2 ? S.deckTab : 0) === 0 ? t("deck_hold_hint") : S.deckTab === 1 && S.games ? t("deck_games_count", S.games.length) : "";
     patch(top, [["title", sig(title, right, S.link, paired, S.tab), () => {
       const bar = h("div", "bar", h("h1", null, title));
@@ -934,6 +1067,7 @@
       parts.push(["pair", "", () => pairForm]);
     } else if (S.tab === 0) parts.push(...pcParts());
     else if (S.tab === 1) parts.push(...gamemodeTabParts());
+    else if (S.tab === 3) parts.push(...devicesParts());
     else parts.push(...deckParts());
     patch(main, parts);
     if (S.tab === 2 && S.deckTab === 1) filterGames();

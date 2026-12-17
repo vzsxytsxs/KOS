@@ -131,7 +131,7 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 
 **Beta, off by default.** The card's switch is labeled *Beta* with a line saying it was tested only in a browser on a PC, not yet on an iPhone (the user's decision, 2026-12-16: published as Beta before the iPhone checks). Off, KOS Engine opens no port for it and no firewall rule is made (`PhoneWebGateTests`). It stays Beta until the checks marked *blocking* below pass on a real iPhone.
 
-An iPhone controls the PC through a page KOS Engine serves on the local network: the same screens as the app (PC, gamemode, profile, Stream Deck, games, sound, power, screenshot, save clip), in English and Portuguese (Brazil), and it can be added to the Home Screen. No terminal (refused by the engine for a web device whatever the toolbox allowed) and no Wake PC (a browser can't send the packet; with the PC off the page isn't there).
+An iPhone controls the PC through a page KOS Engine serves on the local network: the same screens as the app (PC, gamemode, profile, Stream Deck, games, sound, power, screenshot, save clip, devices), in English and Portuguese (Brazil), and it can be added to the Home Screen. No terminal (refused by the engine for a web device whatever the toolbox allowed) and no Wake PC (a browser can't send the packet; with the PC off the page isn't there).
 
 **Its own switch** in KOS Toolbox, Settings › Phone › *iPhone (web page)*, apart from the app's, off by default, as administrator, with the same refusals as the app's (KOS Engine not installed, no local network, only Public networks). Turning it on:
 
