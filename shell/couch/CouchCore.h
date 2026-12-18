@@ -118,6 +118,32 @@ namespace KosCouch
     /// How many captures fit a row: 4 on 1920x1080 and on 1280x800, more on a wider screen (none narrower than 370).
     int CaptureColumns(float width, float height);
 
+    // ---------- what moves ----------
+    /// The moves on the screen: the page's push and the cover in focus growing. MoveMs: how long each takes, in milliseconds.
+    enum class Moved { Scroll, Focus, Count };
+    constexpr double MoveMs[] = { 220, 120 };
+    /// What of the state the moves follow: when one of these changes, its move begins.
+    struct Look { int Focus = -1; float Scroll = 0; };
+    Look Seen(const State& state);
+    /// When each move began, on one clock of milliseconds, and where the page's push goes from and to.
+    struct Motion
+    {
+        double At[static_cast<int>(Moved::Count)]{};
+        float ScrollFrom = 0, ScrollTo = 0;
+        Look Was;
+    };
+    /// Everything at rest as this state shows it (couch mode opens): no move is under way.
+    void Rest(Motion& motion, const State& state);
+    /// After the state changed: the moves of what changed since the last call begin now. The page goes on from where it is.
+    void Follow(Motion& motion, const State& state, double now, bool animate);
+    /// How far a move is: 0 until it begins, 1 from its end on, and always 1 with the animations off.
+    float Progress(const Motion& motion, Moved move, double now, bool animate);
+    /// How far the page is pushed up at this time (eased out), in the preview's units.
+    float ScrollAt(const Motion& motion, double now, bool animate);
+    /// A move is under way at this time: the window draws another frame. Never with the animations off, nor while the window
+    /// isn't the one in front (behind a game it draws no frame of a move).
+    bool Moving(const Motion& motion, double now, bool animate, bool front);
+
     /// What a line from the engine asks of the window (the state is already changed).
     struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; };
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
@@ -127,8 +153,9 @@ namespace KosCouch
     /// or malformed line changes nothing.
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
-    /// The window (KosCouch.cpp) sends four more, with no value: ready (its pipes are open), shown (it is on the screen: the engine
-    /// then brings it to the front), left (the user left couch mode) and open (the Start menu's shortcut asked for it). The engine
+    /// The window (KosCouch.cpp) sends five more: ready (its pipes are open), shown (it is on the screen: the engine then brings it
+    /// to the front), left (the user left couch mode) and open (the Start menu's shortcut asked for it), those four with no value,
+    /// and frames (how its moves were drawn: the frames, the milliseconds they spanned, the milliseconds spent drawing). The engine
     /// checks every line against this closed list (KosGovernor.Core's CouchVerb.Parse).
     std::wstring Verb(const Action& action);
 

@@ -375,6 +375,52 @@ namespace KosCouch
         return row >= 1 ? (std::max)(0.0f, GridTop(state) + row * RowPitch - FocusRow) : 0;
     }
 
+    Look Seen(const State& state)
+    {
+        return { state.On == Screen::Games && state.In == Zone::Grid ? state.Gi : -1, ScrollY(state) };
+    }
+
+    void Rest(Motion& motion, const State& state)
+    {
+        for (auto& at : motion.At) at = -1e12; // long over on any clock
+        motion.Was = Seen(state);
+        motion.ScrollFrom = motion.ScrollTo = motion.Was.Scroll;
+    }
+
+    float Progress(const Motion& motion, Moved move, double now, bool animate)
+    {
+        if (!animate) return 1;
+        const int i = static_cast<int>(move);
+        return static_cast<float>((std::min)(1.0, (std::max)(0.0, (now - motion.At[i]) / MoveMs[i])));
+    }
+
+    float ScrollAt(const Motion& motion, double now, bool animate)
+    {
+        const float left = 1 - Progress(motion, Moved::Scroll, now, animate);
+        return motion.ScrollFrom + (motion.ScrollTo - motion.ScrollFrom) * (1 - left * left * left); // ease out
+    }
+
+    void Follow(Motion& motion, const State& state, double now, bool animate)
+    {
+        const auto look = Seen(state);
+        if (look.Scroll != motion.ScrollTo)
+        {
+            motion.ScrollFrom = ScrollAt(motion, now, animate); // from where the page is, also in the middle of a push
+            motion.ScrollTo = look.Scroll;
+            motion.At[static_cast<int>(Moved::Scroll)] = now;
+        }
+        if (look.Focus != motion.Was.Focus) motion.At[static_cast<int>(Moved::Focus)] = now;
+        motion.Was = look;
+    }
+
+    bool Moving(const Motion& motion, double now, bool animate, bool front)
+    {
+        if (!animate || !front) return false;
+        for (int i = 0; i < static_cast<int>(Moved::Count); i++)
+            if (now < motion.At[i] + MoveMs[i]) return true;
+        return false;
+    }
+
     Step Feed(State& s, const std::wstring& line)
     {
         Step step;

@@ -2,6 +2,7 @@
 // drawn to a PNG with the boxes of what can be pressed, for the xUnit tests and for the captures put beside the preview.
 #include <windows.h>
 #include <objbase.h>
+#include <cmath>
 #include "CouchCore.h"
 #include "CouchDraw.h"
 #include "Text.h"
@@ -145,6 +146,47 @@ extern "C"
             text += std::to_wstring(static_cast<int>(b.What)) + L" " + std::to_wstring(b.Index) + L" " + std::to_wstring(b.Left) + L" " + std::to_wstring(b.Top) + L" "
                 + std::to_wstring(b.Right) + L" " + std::to_wstring(b.Bottom) + L" " + std::to_wstring(b.Focus) + L"\n";
         return Copy(text, boxes, boxesLength);
+    }
+
+    /// Tests: the moves a script leaves, followed after each of Run's commands as the window follows them. Its own commands: "at <ms>"
+    /// (the clock), "animate 0|1", "front 0|1", "rest" (as when couch mode opens) and "moves", which adds a line to the answer:
+    /// "moving=<0|1> scroll=<thousandths> focus=<thousandths> y=<the page's push, rounded>". Returns the answer's length, -1 when out
+    /// is too small.
+    __declspec(dllexport) int KosCouchMoves(const wchar_t* script, wchar_t* out, int outLength)
+    {
+        State state;
+        Motion motion;
+        Rest(motion, state);
+        double now = 0;
+        bool animate = true, front = true;
+        std::wstring text;
+        const std::wstring all = script;
+        for (size_t at = 0; at <= all.size();)
+        {
+            auto end = all.find(L'\n', at);
+            if (end == std::wstring::npos) end = all.size();
+            const auto line = all.substr(at, end - at);
+            at = end + 1;
+            const auto space = line.find(L' ');
+            const auto command = line.substr(0, space), rest = space == std::wstring::npos ? std::wstring() : line.substr(space + 1);
+            if (command == L"at") now = _wtof(rest.c_str());
+            else if (command == L"animate") animate = rest == L"1";
+            else if (command == L"front") front = rest == L"1";
+            else if (command == L"rest") { Clamp(state); Rest(motion, state); }
+            else if (command == L"moves")
+            {
+                const auto thousandths = [&](Moved move) { return std::to_wstring(lround(Progress(motion, move, now, animate && front) * 1000)); };
+                text += L"moving=" + std::to_wstring(Moving(motion, now, animate, front)) + L" scroll=" + thousandths(Moved::Scroll) + L" focus=" + thousandths(Moved::Focus)
+                    + L" y=" + std::to_wstring(lround(ScrollAt(motion, now, animate && front))) + L"\n";
+            }
+            else if (!line.empty())
+            {
+                Run(state, line);
+                Clamp(state);
+                Follow(motion, state, now, animate && front);
+            }
+        }
+        return Copy(text, out, outLength);
     }
 
     /// Tests: Columns.

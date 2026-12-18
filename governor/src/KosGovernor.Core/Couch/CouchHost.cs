@@ -615,6 +615,9 @@ internal sealed class CouchHost : IDisposable
                 _sent.Remove("display"); // the app showed its own guess: it is told what is true, changed or not
                 SendChanged([_display.Line()]);
                 break;
+            case CouchVerbKind.Frames: // how the app's moves were drawn while it was in front: the log is where the screen's rate shows
+                if (CouchVerb.FramesLine(verb.Text) is { } said) Log.Info(said);
+                break;
         }
     }
 

@@ -33,6 +33,7 @@ public sealed class CouchAppTests
     const string D = "KosCouchCore.dll";
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchRun(string script, char[] output, int outLength);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchRender(string script, int width, int height, string png, string clock, long now, int offsetMinutes, string? toast, char[] boxes, int boxesLength);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchMoves(string script, char[] output, int outLength);
     [DllImport(D)] static extern int KosCouchColumns(int width, int height);
     [DllImport(D)] static extern int KosCouchCaptureColumns(int width, int height);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchFavoriteIds(string startConfig, char[] output, int outLength);
@@ -948,6 +949,95 @@ public sealed class CouchAppTests
     [InlineData(659, "10 h")]
     [InlineData(2475, "41 h")]
     public void TheTimePlayed(int minutes, string text) => Assert.Equal(text, Time(-minutes, Now));
+
+    // ---- what moves, for how long, and when a frame is owed ----
+
+    /// <summary>The script's "moves" lines (CouchTest.cpp's KosCouchMoves): whether another frame is owed, how far the page's push and
+    /// the focus's move are (0 to 1000), and where the page is.</summary>
+    static List<(bool Moving, int Scroll, int Focus, int Y)> Moves(string script)
+    {
+        var output = new char[1 << 12];
+        var length = KosCouchMoves(script, output, output.Length);
+        Assert.True(length >= 0, "the answer didn't fit");
+        return new string(output, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line =>
+        {
+            var v = line.Split(' ').Select(p => int.Parse(p[(p.IndexOf('=') + 1)..])).ToArray();
+            return (v[0] == 1, v[1], v[2], v[3]);
+        }).ToList();
+    }
+
+    static string At(int ms) => "\nat " + ms + "\nmoves";
+
+    [Fact]
+    public void TheFocusMoves_For120Ms_AndThenNoFrameIsOwed()
+    {
+        var m = Moves(Base + "\nrest\nmoves\nat 1000" + Press("Right") + "\nmoves" + At(1060) + At(1119) + At(1120) + At(5000));
+        Assert.Equal((false, 1000, 1000), (m[0].Moving, m[0].Scroll, m[0].Focus)); // at rest nothing moves
+        Assert.Equal((true, 0), (m[1].Moving, m[1].Focus));
+        Assert.Equal((true, 500), (m[2].Moving, m[2].Focus));
+        Assert.Equal((true, 992), (m[3].Moving, m[3].Focus));
+        Assert.Equal((false, 1000), (m[4].Moving, m[4].Focus)); // over: the window draws nothing more until something changes
+        Assert.Equal((false, 1000), (m[5].Moving, m[5].Focus));
+        Assert.All(m, x => Assert.Equal((1000, m[0].Y), (x.Scroll, x.Y))); // the same row: the page stays
+    }
+
+    [Fact]
+    public void BackOnTheSameCover_FromTheFilters_ItGrowsAgain()
+    {
+        var m = Moves(Base + "\nrest\nat 1000" + Press("Up") + "\nmoves\nat 2000\nmoves" + Press("Down") + "\nmoves" + At(2120));
+        Assert.Equal("0", State(Base + Press("Up", "Down"))["gi"]);                // the same cover
+        Assert.NotEqual("Grid", State(Base + Press("Up"))["zone"]);                // by way of the filters
+        Assert.False(m[1].Moving);
+        Assert.Equal((true, 0), (m[2].Moving, m[2].Focus));
+        Assert.Equal((false, 1000), (m[3].Moving, m[3].Focus));
+    }
+
+    [Fact]
+    public void CouchModeOpens_AtRest_WhateverTheClockSays()
+    {
+        var m = Moves(Base + "\nat 100\nrest\nmoves" + At(101));
+        Assert.All(m, x => Assert.Equal((false, 1000, 1000), (x.Moving, x.Scroll, x.Focus)));
+    }
+
+    [Fact]
+    public void ThePagesPush_Takes220Ms_FastFirst_AndASecondOneStartsFromWhereThePageIs()
+    {
+        var rows = Base + "\ncols 4"; // four rows of four: the second and the third each push the page
+        var m = Moves(rows + "\nrest\nmoves\nat 1000" + Press("Down") + "\nmoves" + At(1110) + At(1219) + At(1220));
+        int from = m[0].Y, to = m[4].Y;
+        Assert.True(to - from > 100, $"the second row pushes the page: {from} to {to}");
+        Assert.Equal((true, 0, from), (m[1].Moving, m[1].Scroll, m[1].Y));
+        Assert.Equal((true, 500), (m[2].Moving, m[2].Scroll));
+        Assert.InRange(m[2].Y - (from + (to - from) * 0.875), -1, 1); // half the time, seven eighths of the way
+        Assert.True(m[3].Moving); // the focus's move ended at 1120: the push alone keeps the frames coming
+        Assert.Equal((false, 1000), (m[4].Moving, m[4].Scroll));
+
+        // pushed again in the middle of the first push: no jump, and 220 ms from then
+        var again = Moves(rows + "\nrest\nat 1000" + Press("Down") + At(1110) + Press("Down") + "\nmoves" + At(1329) + At(1330));
+        Assert.InRange(again[1].Y - again[0].Y, -1, 1);
+        Assert.Equal((true, 0), (again[1].Moving, again[1].Scroll));
+        Assert.True(again[2].Moving);
+        Assert.False(again[3].Moving);
+        Assert.True(again[3].Y - to > 100, $"the third row's place: {again[3].Y}");
+    }
+
+    [Theory]
+    [InlineData("animate 0")] // KOS's animations switch is off
+    [InlineData("front 0")]   // behind a game: no frame of a move is drawn there
+    public void WithAnimationsOff_OrBehindAnotherWindow_NothingMoves(string off)
+    {
+        var moving = Moves(Base + "\nrest\nat 1000" + Press("Down") + At(1220));
+        var m = Moves(Base + "\nrest\n" + off + "\nat 1000" + Press("Down") + "\nmoves" + At(1050));
+        Assert.Equal(2, m.Count);
+        Assert.All(m, x => Assert.Equal((false, 1000, 1000, moving[0].Y), (x.Moving, x.Scroll, x.Focus, x.Y))); // there at once
+    }
+
+    [Fact]
+    public void AChangeThatMovesNothing_OwesNoFrame()
+    {
+        var m = Moves(Base + "\nrest\nat 1000\nfeed gamemode\t0\nmoves");
+        Assert.Equal((false, 1000, 1000), (m[0].Moving, m[0].Scroll, m[0].Focus));
+    }
 
     // ---- the layout, at three screen sizes ----
 
