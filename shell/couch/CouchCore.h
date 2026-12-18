@@ -119,24 +119,55 @@ namespace KosCouch
     int CaptureColumns(float width, float height);
 
     // ---------- what moves ----------
-    /// The moves on the screen: the page's push and the cover in focus growing. MoveMs: how long each takes, in milliseconds.
-    enum class Moved { Scroll, Focus, Count };
-    constexpr double MoveMs[] = { 220, 120 };
-    /// What of the state the moves follow: when one of these changes, its move begins.
-    struct Look { int Focus = -1; float Scroll = 0; };
+    /// The moves on the screen, each one toward the scene at rest: the page's push, the mark of what is in focus coming in (a cover
+    /// grows with it), couch mode coming out of the dark as it opens, a page coming in (another tab, a game's page), the glow behind
+    /// changing to another game's, a notice coming in, a toast coming in. MoveMs: how long each takes, in milliseconds.
+    enum class Moved { Scroll, Focus, Open, Page, Tint, Note, Toast, Count };
+    constexpr double MoveMs[] = { 220, 120, 180, 180, 300, 150, 150 };
+    /// Play was pressed: the scene goes away in LeaveMs, and the window hides then. Couch mode opened behind another window: the
+    /// scene waits in the dark for the window to come to the front, WaitMs at most. Never: a time no move began at.
+    constexpr double LeaveMs = 160, WaitMs = 400, Never = -1e12;
+    /// The game whose picture glows behind the tabs: the grid's game in focus, else the hero's, else the first; null with no game.
+    /// And how strong that glow is: none on a game's page, which has the game's own picture.
+    const Game* HeroGame(const State& state);
+    const Game* Behind(const State& state);
+    float Glow(const State& state);
+    /// What of the state the moves follow: when one of these changes, its move begins. Focus: which thing has the focus, a number
+    /// that differs between any two (a notice's button, with a notice open).
+    struct Look
+    {
+        int Focus = -1;
+        float Scroll = 0, Glow = 0;
+        Screen On = Screen::Games;
+        std::wstring Behind;
+        Notice Note = Notice::None;
+    };
     Look Seen(const State& state);
-    /// When each move began, on one clock of milliseconds, and where the page's push goes from and to.
+    /// When each move began, on one clock of milliseconds; where the page's push goes from and to; the glow the backdrop changes
+    /// from (that game's id, and how strong it was); since when an opening waits (Opening) and when Play was pressed (Leave).
     struct Motion
     {
         double At[static_cast<int>(Moved::Count)]{};
-        float ScrollFrom = 0, ScrollTo = 0;
+        float ScrollFrom = 0, ScrollTo = 0, GlowFrom = 0;
+        std::wstring BehindFrom;
+        double Waits = Never, Left = Never;
         Look Was;
     };
-    /// Everything at rest as this state shows it (couch mode opens): no move is under way.
+    /// Everything at rest as this state shows it (couch mode opens, or hides): no move is under way.
     void Rest(Motion& motion, const State& state);
-    /// After the state changed: the moves of what changed since the last call begin now. The page goes on from where it is.
+    /// After the state changed: the moves of what changed since the last call begin now. The page goes on from where it is. A
+    /// notice that opens or closes moves no mark: its buttons come in with it, and what it covered kept its own.
     void Follow(Motion& motion, const State& state, double now, bool animate);
-    /// How far a move is: 0 until it begins, 1 from its end on, and always 1 with the animations off.
+    /// A move that no change of the state begins (a toast shown) begins now.
+    void Begin(Motion& motion, Moved move, double now);
+    /// Couch mode opens behind another window: the scene waits in the dark until Fronted, or is shown whole after WaitMs.
+    void Opening(Motion& motion, double now);
+    /// The window came to the front: an opening that still waits comes out of the dark from now.
+    void Fronted(Motion& motion, double now);
+    /// Play was pressed: the scene goes away from now. Leaving: how far it has gone, 0 (all there, and always before Leave) to 1.
+    void Leave(Motion& motion, double now);
+    float Leaving(const Motion& motion, double now);
+    /// How far a move is: 0 until it begins, 1 from its end on, and always 1 with the animations off. An opening that waits is at 0.
     float Progress(const Motion& motion, Moved move, double now, bool animate);
     /// How far the page is pushed up at this time (eased out), in the preview's units.
     float ScrollAt(const Motion& motion, double now, bool animate);

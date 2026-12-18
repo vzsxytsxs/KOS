@@ -29,6 +29,23 @@ namespace
         return text;
     }
 
+    /// The moves' names in the scripts and the answers, in Moved's order.
+    const wchar_t* const MoveNames[] = { L"scroll", L"focus", L"open", L"page", L"tint", L"note", L"toast" };
+
+    /// Calls each(command, rest, line) for every line of a script: the command is the line's first word, rest what follows it.
+    template <class Each> void Lines(const std::wstring& script, Each each)
+    {
+        for (size_t at = 0; at <= script.size();)
+        {
+            auto end = script.find(L'\n', at);
+            if (end == std::wstring::npos) end = script.size();
+            const auto line = script.substr(at, end - at);
+            at = end + 1;
+            const auto space = line.find(L' ');
+            each(line.substr(0, space), space == std::wstring::npos ? std::wstring() : line.substr(space + 1), line);
+        }
+    }
+
     std::wstring Dump(const State& s)
     {
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
@@ -114,7 +131,9 @@ extern "C"
     /// Tests and captures: the scene a script leaves on a screen of width x height (the columns are that screen's), drawn to a PNG.
     /// boxes receives a line per pressable part: "part index left top right bottom focus", in pixels (part: 0 tab, 1 hero button,
     /// 2 filter, 3 cover, 4 page button, 5 control, 6 notice button, 7 capture). Returns its length, -1 when boxes is too small, -2 when the
-    /// drawing failed.
+    /// drawing failed. The scene is the one at rest, but for what the script's own "scene" lines say: "scene <move> <thousandths>" (how
+    /// far that move is: scroll, focus, open, page, tint, note, toast), "scene leaving <thousandths>" (how far the scene has gone after
+    /// Play) and "scene from <thousandths> <game id>" (the glow the backdrop changes from: how strong, and whose).
     __declspec(dllexport) int KosCouchRender(const wchar_t* script, int width, int height, const wchar_t* png, const wchar_t* clock, long long now, int offsetMinutes,
                                              const wchar_t* toast, wchar_t* boxes, int boxesLength)
     {
@@ -132,6 +151,20 @@ extern "C"
         scene.Toast = toast ? toast : L"";
         scene.Now = now;
         scene.Offset = offsetMinutes;
+        Lines(script, [&](const std::wstring& command, const std::wstring& rest, const std::wstring&)
+        {
+            const auto space = rest.find(L' ');
+            if (command != L"scene" || space == std::wstring::npos) return;
+            const auto name = rest.substr(0, space);
+            const float value = _wtoi(rest.c_str() + space + 1) / 1000.0f;
+            if (name == L"leaving") scene.Leaving = value;
+            else if (name == L"from")
+            {
+                scene.GlowFrom = value;
+                if (const auto id = rest.find(L' ', space + 1); id != std::wstring::npos) scene.BehindFrom = rest.substr(id + 1);
+            }
+            else for (int i = 0; i < static_cast<int>(Moved::Count); i++) if (name == MoveNames[i]) scene.Moves[i] = value;
+        });
         std::vector<Box> drawn;
         const auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         bool ok = false;
@@ -149,9 +182,11 @@ extern "C"
     }
 
     /// Tests: the moves a script leaves, followed after each of Run's commands as the window follows them. Its own commands: "at <ms>"
-    /// (the clock), "animate 0|1", "front 0|1", "rest" (as when couch mode opens) and "moves", which adds a line to the answer:
-    /// "moving=<0|1> scroll=<thousandths> focus=<thousandths> y=<the page's push, rounded>". Returns the answer's length, -1 when out
-    /// is too small.
+    /// (the clock), "animate 0|1", "front 0|1" (coming to the front as the window does: an opening that waits begins), "rest" (as
+    /// when couch mode opens), "opening" (it opens behind another window), "toast" (one is shown), "leave" (Play was pressed) and
+    /// "moves", which adds a line to the answer: "moving=<0|1>", each move's "<name>=<thousandths>" (scroll, focus, open, page, tint,
+    /// note, toast), "y=<the page's push, rounded>", "leaving=<thousandths>", "glow=<thousandths>" and "from=<game id>" (the glow the
+    /// backdrop changes from). Returns the answer's length, -1 when out is too small.
     __declspec(dllexport) int KosCouchMoves(const wchar_t* script, wchar_t* out, int outLength)
     {
         State state;
@@ -160,24 +195,27 @@ extern "C"
         double now = 0;
         bool animate = true, front = true;
         std::wstring text;
-        const std::wstring all = script;
-        for (size_t at = 0; at <= all.size();)
+        Lines(script, [&](const std::wstring& command, const std::wstring& rest, const std::wstring& line)
         {
-            auto end = all.find(L'\n', at);
-            if (end == std::wstring::npos) end = all.size();
-            const auto line = all.substr(at, end - at);
-            at = end + 1;
-            const auto space = line.find(L' ');
-            const auto command = line.substr(0, space), rest = space == std::wstring::npos ? std::wstring() : line.substr(space + 1);
             if (command == L"at") now = _wtof(rest.c_str());
             else if (command == L"animate") animate = rest == L"1";
-            else if (command == L"front") front = rest == L"1";
+            else if (command == L"front")
+            {
+                front = rest == L"1";
+                if (front) Fronted(motion, now);
+            }
             else if (command == L"rest") { Clamp(state); Rest(motion, state); }
+            else if (command == L"opening") Opening(motion, now);
+            else if (command == L"toast") Begin(motion, Moved::Toast, now);
+            else if (command == L"leave") Leave(motion, now);
             else if (command == L"moves")
             {
-                const auto thousandths = [&](Moved move) { return std::to_wstring(lround(Progress(motion, move, now, animate && front) * 1000)); };
-                text += L"moving=" + std::to_wstring(Moving(motion, now, animate, front)) + L" scroll=" + thousandths(Moved::Scroll) + L" focus=" + thousandths(Moved::Focus)
-                    + L" y=" + std::to_wstring(lround(ScrollAt(motion, now, animate && front))) + L"\n";
+                const auto thousandths = [](float part) { return std::to_wstring(lround(part * 1000)); };
+                text += L"moving=" + std::to_wstring(Moving(motion, now, animate, front));
+                for (int i = 0; i < static_cast<int>(Moved::Count); i++)
+                    text += std::wstring(L" ") + MoveNames[i] + L"=" + thousandths(Progress(motion, static_cast<Moved>(i), now, animate && front));
+                text += L" y=" + std::to_wstring(lround(ScrollAt(motion, now, animate && front))) + L" leaving=" + thousandths(Leaving(motion, now))
+                    + L" glow=" + thousandths(motion.GlowFrom) + L" from=" + motion.BehindFrom + L"\n";
             }
             else if (!line.empty())
             {
@@ -185,7 +223,7 @@ extern "C"
                 Clamp(state);
                 Follow(motion, state, now, animate && front);
             }
-        }
+        });
         return Copy(text, out, outLength);
     }
 

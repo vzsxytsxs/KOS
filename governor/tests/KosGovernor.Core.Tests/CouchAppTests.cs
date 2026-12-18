@@ -952,17 +952,21 @@ public sealed class CouchAppTests
 
     // ---- what moves, for how long, and when a frame is owed ----
 
-    /// <summary>The script's "moves" lines (CouchTest.cpp's KosCouchMoves): whether another frame is owed, how far the page's push and
-    /// the focus's move are (0 to 1000), and where the page is.</summary>
-    static List<(bool Moving, int Scroll, int Focus, int Y)> Moves(string script)
+    /// <summary>A "moves" line of a script (CouchTest.cpp's KosCouchMoves): whether another frame is owed, how far each move is (0 to
+    /// 1000), where the page is, how far the scene has gone away after Play, and the glow the backdrop changes from (how strong, in
+    /// thousandths, and whose).</summary>
+    readonly record struct Move(bool Moving, int Scroll, int Focus, int Open, int Page, int Tint, int Note, int Toast, int Y, int Leaving, int Glow, string From);
+
+    static List<Move> Moves(string script)
     {
         var output = new char[1 << 12];
         var length = KosCouchMoves(script, output, output.Length);
         Assert.True(length >= 0, "the answer didn't fit");
         return new string(output, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(line =>
         {
-            var v = line.Split(' ').Select(p => int.Parse(p[(p.IndexOf('=') + 1)..])).ToArray();
-            return (v[0] == 1, v[1], v[2], v[3]);
+            var from = line.IndexOf(" from=", StringComparison.Ordinal); // the last one: a game's id may have spaces
+            var v = line[..from].Split(' ').Select(p => int.Parse(p[(p.IndexOf('=') + 1)..])).ToArray();
+            return new Move(v[0] == 1, v[1], v[2], v[3], v[4], v[5], v[6], v[7], v[8], v[9], v[10], line[(from + 6)..]);
         }).ToList();
     }
 
@@ -971,7 +975,8 @@ public sealed class CouchAppTests
     [Fact]
     public void TheFocusMoves_For120Ms_AndThenNoFrameIsOwed()
     {
-        var m = Moves(Base + "\nrest\nmoves\nat 1000" + Press("Right") + "\nmoves" + At(1060) + At(1119) + At(1120) + At(5000));
+        // from a filter to the next: the mark alone moves (the glow behind and the page stay)
+        var m = Moves(Base + Press("Up") + "\nrest\nmoves\nat 1000" + Press("Right") + "\nmoves" + At(1060) + At(1119) + At(1120) + At(5000));
         Assert.Equal((false, 1000, 1000), (m[0].Moving, m[0].Scroll, m[0].Focus)); // at rest nothing moves
         Assert.Equal((true, 0), (m[1].Moving, m[1].Focus));
         Assert.Equal((true, 500), (m[2].Moving, m[2].Focus));
@@ -979,6 +984,122 @@ public sealed class CouchAppTests
         Assert.Equal((false, 1000), (m[4].Moving, m[4].Focus)); // over: the window draws nothing more until something changes
         Assert.Equal((false, 1000), (m[5].Moving, m[5].Focus));
         Assert.All(m, x => Assert.Equal((1000, m[0].Y), (x.Scroll, x.Y))); // the same row: the page stays
+
+        // from a cover to the next: the cover grows over the same 120 ms, and the glow behind goes on changing (300 ms)
+        var cover = Moves(Base + "\nrest\nat 1000" + Press("Right") + "\nmoves" + At(1060) + At(1120) + At(1299) + At(1300));
+        Assert.Equal(new[] { 0, 500, 1000, 1000, 1000 }, cover.Select(x => x.Focus));
+        Assert.Equal(new[] { true, true, true, true, false }, cover.Select(x => x.Moving));
+    }
+
+    /// <summary>Phase 26c item 12: whatever takes the focus has its mark come in over those 120 ms, on every screen and in a notice.</summary>
+    [Fact]
+    public void TheMarkOfWhatIsInFocus_ComesIn_OnEveryScreen()
+    {
+        var there = new (string Script, string Button)[]
+        {
+            (Playing, "Right"),                              // the hero's two buttons
+            (Base + Press("Right", "A"), "Right"),           // a game's page
+            (Base + Press("RB"), "Down"),                    // the controls
+            (OnCaptures, "Right"),                           // the captures
+            (Playing + "\nfeed note\tstuck", "Right"),       // a notice's buttons
+        };
+        foreach (var (script, button) in there)
+        {
+            var m = Moves(script + "\nrest\nat 1000" + Press(button) + "\nmoves" + At(1060) + At(1120));
+            Assert.Equal((true, 0), (m[0].Moving, m[0].Focus));
+            Assert.Equal((true, 500), (m[1].Moving, m[1].Focus));
+            Assert.Equal((false, 1000), (m[2].Moving, m[2].Focus)); // none of these changes the page or the glow behind: the mark alone
+        }
+    }
+
+    /// <summary>A notice comes in over 150 ms. Opening or closing it moves no mark: its buttons come in with it, and what it covered
+    /// kept its own all along.</summary>
+    [Fact]
+    public void ANoticeComesIn_For150Ms_AndMovesNoMark()
+    {
+        var m = Moves(Playing + "\nrest\nat 1000\nfeed note\tstuck\nmoves" + At(1075) + At(1149) + At(1150) + "\nat 2000" + Press("B") + "\nmoves");
+        Assert.Equal("None", State(Playing + "\nfeed note\tstuck" + Press("B"))["note"]); // B closes it
+        Assert.Equal(new[] { 0, 500, 993, 1000, 1000 }, m.Select(x => x.Note));
+        Assert.Equal(new[] { true, true, true, false, false }, m.Select(x => x.Moving)); // closing it owes no frame but the one that draws it gone
+        Assert.All(m, x => Assert.Equal(1000, x.Focus));
+    }
+
+    /// <summary>Couch mode opens behind another window (the engine brings it to the front a moment later): the scene waits in the dark,
+    /// owing no frame, and comes out of it over 180 ms from when the window is in front. A wait of 400 ms ends with the scene whole.</summary>
+    [Fact]
+    public void CouchModeOpening_WaitsInTheDark_ForTheWindowToBeInFront()
+    {
+        var m = Moves(Base + "\nrest\nfront 0\nat 1000\nopening\nmoves" + At(1099) + "\nat 1100\nfront 1\nmoves" + At(1190) + At(1279) + At(1280));
+        Assert.Equal(new[] { 0, 0, 0, 500, 994, 1000 }, m.Select(x => x.Open));
+        Assert.Equal(new[] { false, false, true, true, true, false }, m.Select(x => x.Moving));
+
+        // never in front: whole after 400 ms, and coming to the front later moves nothing
+        var never = Moves(Base + "\nrest\nfront 0\nat 1000\nopening" + At(1399) + At(1400) + "\nat 1500\nfront 1\nmoves");
+        Assert.Equal(new[] { 0, 1000, 1000 }, never.Select(x => x.Open));
+        Assert.All(never, x => Assert.False(x.Moving));
+
+        Assert.Equal(1000, Moves(Base + "\nrest\nmoves")[0].Open);                                    // opened in front already: no dark
+        Assert.Equal(1000, Moves(Base + "\nfront 0\nat 1000\nopening\nrest" + At(1001))[0].Open);     // hidden, or opened again, while it waited
+        Assert.Equal(1000, Moves(Base + "\nrest\nat 1000\nfront 0\nfront 1\nmoves")[0].Open);         // back in front with no opening: no dark
+    }
+
+    /// <summary>Another tab, a game's page and the way back from it come in over 180 ms, each at its own place: a page isn't pushed
+    /// there from where the last one was.</summary>
+    [Fact]
+    public void APageComesIn_For180Ms_AtItsOwnPlace()
+    {
+        foreach (var (script, button) in new[] { (Base, "RB"), (Base + Press("Right"), "A"), (Base + Press("Right", "A"), "B") })
+        {
+            var m = Moves(script + "\nrest\nmoves\nat 1000" + Press(button) + "\nmoves" + At(1090) + At(1179) + At(1180));
+            Assert.Equal(new[] { 1000, 0, 500, 994, 1000 }, m.Select(x => x.Page));
+            Assert.Equal(new[] { false, true, true, true }, m.Take(4).Select(x => x.Moving));
+        }
+        var rows = Base + "\ncols 4" + Times("Down", 2); // the grid's third row: the page is pushed up
+        var back = Moves(rows + "\nrest\nmoves\nat 1000" + Press("A") + "\nmoves\nat 2000" + Press("B") + "\nmoves" + At(2180));
+        Assert.True(back[0].Y > 100, $"the third row pushes the page: {back[0].Y}");
+        Assert.Equal((0, 1000), (back[1].Y, back[1].Scroll));                 // a game's page isn't pushed
+        Assert.Equal((back[0].Y, 1000), (back[2].Y, back[2].Scroll));         // and back: the grid where it was, at once
+        Assert.Equal(back[0].Y, back[3].Y);
+    }
+
+    /// <summary>The glow behind the tabs changes over 300 ms, from the game it was of and from how strong it was: another cover in
+    /// focus, another tab (the same game's, weaker), back from a game's page (which has none).</summary>
+    [Fact]
+    public void TheGlowBehind_ChangesFor300Ms_FromWhatItWas()
+    {
+        var m = Moves(Base + "\nrest\nmoves\nat 1000" + Press("Right") + "\nmoves" + At(1150) + At(1299) + At(1300));
+        Assert.Equal(new[] { 1000, 0, 500, 997, 1000 }, m.Select(x => x.Tint));
+        Assert.Equal(new[] { false, true, true, true, false }, m.Select(x => x.Moving)); // at 1299 the glow alone keeps the frames coming
+        Assert.Equal((420, "steam:1"), (m[1].Glow, m[1].From));
+
+        var tab = Moves(Base + Press("Right") + "\nrest\nat 1000" + Press("RB") + "\nmoves")[0];
+        Assert.Equal((0, 420, "epic:2"), (tab.Tint, tab.Glow, tab.From)); // from the cover's game, strong, to the one to continue, weak
+        var games = Moves(Base + Press("RB") + "\nrest\nat 1000" + Press("LB") + "\nmoves")[0];
+        Assert.Equal((0, 200, "steam:1"), (games.Tint, games.Glow, games.From)); // and back to the games: the same game's, from the weak one
+        var page = Moves(Base + "\nrest\nat 1000" + Press("A") + "\nat 2000" + Press("B") + "\nmoves")[0];
+        Assert.Equal((0, 0), (page.Tint, page.Glow)); // out of nothing
+        // the focus leaves the first cover for the filters: the game behind is the same one (the one to continue), as strong
+        Assert.Equal(1000, Moves(Base + "\nrest\nat 1000" + Press("Up") + "\nmoves")[0].Tint);
+    }
+
+    [Fact]
+    public void AToastComesIn_For150Ms()
+    {
+        var m = Moves(Base + "\nrest\nmoves\nat 1000\ntoast\nmoves" + At(1075) + At(1149) + At(1150));
+        Assert.Equal(new[] { 1000, 0, 500, 993, 1000 }, m.Select(x => x.Toast));
+        Assert.Equal(new[] { false, true, true, true, false }, m.Select(x => x.Moving));
+    }
+
+    /// <summary>After Play the scene goes away over 160 ms (the window hides then) and stays gone, owing no frame, until couch mode is
+    /// at rest again: hidden, or shown anew.</summary>
+    [Fact]
+    public void AfterPlay_TheSceneGoesAway_For160Ms()
+    {
+        var m = Moves(Base + "\nrest\nmoves\nat 1000\nleave\nmoves" + At(1080) + At(1159) + At(1160) + At(9000) + "\nrest\nmoves");
+        Assert.Equal(new[] { 0, 0, 500, 994, 1000, 1000, 0 }, m.Select(x => x.Leaving));
+        Assert.Equal(new[] { false, true, true, true, false, false, false }, m.Select(x => x.Moving));
+        // behind another window, or with the animations off, it owes no frame either way (the window hides at once then)
+        Assert.All(new[] { "front 0", "animate 0" }, off => Assert.False(Moves(Base + "\nrest\n" + off + "\nat 1000\nleave\nmoves")[0].Moving));
     }
 
     [Fact]
@@ -1009,16 +1130,20 @@ public sealed class CouchAppTests
         Assert.Equal((true, 0, from), (m[1].Moving, m[1].Scroll, m[1].Y));
         Assert.Equal((true, 500), (m[2].Moving, m[2].Scroll));
         Assert.InRange(m[2].Y - (from + (to - from) * 0.875), -1, 1); // half the time, seven eighths of the way
-        Assert.True(m[3].Moving); // the focus's move ended at 1120: the push alone keeps the frames coming
-        Assert.Equal((false, 1000), (m[4].Moving, m[4].Scroll));
+        Assert.Equal((995, 1000), (m[3].Scroll, m[4].Scroll));
 
         // pushed again in the middle of the first push: no jump, and 220 ms from then
         var again = Moves(rows + "\nrest\nat 1000" + Press("Down") + At(1110) + Press("Down") + "\nmoves" + At(1329) + At(1330));
         Assert.InRange(again[1].Y - again[0].Y, -1, 1);
         Assert.Equal((true, 0), (again[1].Moving, again[1].Scroll));
-        Assert.True(again[2].Moving);
-        Assert.False(again[3].Moving);
+        Assert.Equal((995, 1000), (again[2].Scroll, again[3].Scroll));
         Assert.True(again[3].Y - to > 100, $"the third row's place: {again[3].Y}");
+
+        // The captures' third row pushes their page the same way, and there nothing else moves that long (the glow behind stays, the
+        // mark's move ends at 120 ms): the push alone keeps the frames coming, to its last millisecond.
+        var captures = Moves(OnCaptures + Press("Down") + "\nrest\nmoves\nat 1000" + Press("Down") + "\nmoves" + At(1219) + At(1220));
+        Assert.True(captures[3].Y - captures[0].Y > 100, $"the third row pushes the captures: {captures[0].Y} to {captures[3].Y}");
+        Assert.Equal(new[] { false, true, true, false }, captures.Select(x => x.Moving));
     }
 
     [Theory]
@@ -1030,6 +1155,9 @@ public sealed class CouchAppTests
         var m = Moves(Base + "\nrest\n" + off + "\nat 1000" + Press("Down") + "\nmoves" + At(1050));
         Assert.Equal(2, m.Count);
         Assert.All(m, x => Assert.Equal((false, 1000, 1000, moving[0].Y), (x.Moving, x.Scroll, x.Focus, x.Y))); // there at once
+        // nor does another tab come in, the glow behind change, a notice or a toast come in: each is at its end at once
+        var rest = Moves(Playing + "\nrest\n" + off + "\nat 1000" + Press("RB") + "\nfeed note\tstuck\ntoast\nmoves")[0];
+        Assert.Equal(new Move(false, 1000, 1000, 1000, 1000, 1000, 1000, 1000, 0, 0, rest.Glow, rest.From), rest);
     }
 
     [Fact]
@@ -1037,6 +1165,187 @@ public sealed class CouchAppTests
     {
         var m = Moves(Base + "\nrest\nat 1000\nfeed gamemode\t0\nmoves");
         Assert.Equal((false, 1000, 1000), (m[0].Moving, m[0].Scroll, m[0].Focus));
+    }
+
+    // ---- the moves as drawn: a scene part of the way through one ("scene <move> <thousandths>" in the script) ----
+
+    /// How many pixels inside the rectangle differ between two pictures.
+    static int Unlike(Picture a, Picture b, float left, float top, float right, float bottom) => a.Count(left, top, right, bottom, (x, y) => a.Color(x, y) != b.Color(x, y));
+
+    /// The first row, from `top` down, where a picture is lighter than another by that much somewhere between two columns; -1 when
+    /// there is none above `bottom`.
+    static int FirstLighterRow(Picture p, Picture than, float left, float right, float top, float bottom, int by)
+    {
+        for (var y = (int)top; y < bottom; y++)
+            if (p.Count(left, y, right, y + 1, (x, row) => p.Light(x, row) - than.Light(x, row) >= by) > 0) return y;
+        return -1;
+    }
+
+    /// <summary>The mark of what is in focus is drawn as far as its move has come: at the move's start there is none (each box is as
+    /// in the scene where it hasn't the focus), for every kind of thing that takes the focus. What a notice covers keeps its mark.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void AtItsMovesStart_TheFocusMarkIsntDrawnYet(int width, int height)
+    {
+        var m = 6 * height / 1080f; // around a box: past its border, and the ring outside it
+        const string plain = "\nscene tint 0", start = plain + "\nscene focus 0"; // no glow behind: it is another game's from one cover to the next
+        var controls = Base + Press("RB");
+        var stuck = Playing + "\nfeed note\tstuck";
+        var pairs = new (string One, string Other)[]
+        {
+            (Base, Base + Press("Right")),                                                // two covers
+            (Base + Press("Up"), Base + Press("Up", "Right", "Right")),                   // the chosen filter and another
+            (Playing, Playing + Press("Right")),                                          // the hero's buttons
+            (Base + Press("Right", "A"), Base + Press("Right", "A", "Right")),            // a game's page
+            (controls, controls + Press("Down")),                                         // two rows
+            (controls + Times("Down", 7), controls + Times("Down", 7) + Press("Right")),  // two tiles
+            (stuck, stuck + Press("Right")),                                              // a notice's buttons
+            (OnCaptures, OnCaptures + Press("Right")),                                    // two captures
+        };
+        static Box InFocus(List<Box> boxes) => Assert.Single(boxes, x => x.Focus && x.Part != Tab && (x.Part == NoticeButton || !boxes.Any(n => n.Part == NoticeButton)));
+        int Around(Picture a, Picture b, Box box) => Unlike(a, b, box.Left - m, box.Top - m, box.Right + m, box.Bottom + m);
+        foreach (var (one, other) in pairs)
+        {
+            var (a, b, whole) = (Shot(one + start, width, height), Shot(other + start, width, height), Shot(one + plain, width, height));
+            Box mine = InFocus(a.Boxes), theirs = InFocus(b.Boxes);
+            Assert.NotEqual((mine.Part, mine.Index), (theirs.Part, theirs.Index));
+            Assert.Equal((0, 0), (Around(a.Picture, b.Picture, mine), Around(a.Picture, b.Picture, theirs)));
+            Assert.True(Around(whole.Picture, a.Picture, mine) > 0, $"part {mine.Part} number {mine.Index} has no mark at its move's end");
+        }
+        // under a notice, the hero's button in focus keeps its mark while the notice's own button gets its
+        var (covered, coveredWhole) = (Shot(stuck + start, width, height), Shot(stuck + plain, width, height));
+        Assert.Equal(0, Around(covered.Picture, coveredWhole.Picture, Assert.Single(coveredWhole.Boxes, x => x.Part == HeroButton && x.Focus)));
+    }
+
+    /// <summary>Half-way through the move a control's mark is half there: its surface is between its two looks.</summary>
+    [Fact]
+    public void HalfWayThroughItsMove_AControlsMarkIsHalfThere()
+    {
+        var controls = Base + Press("RB");
+        foreach (var script in new[] { controls, controls + Times("Down", 7) }) // a row, and a tile
+        {
+            var (none, half, whole) = (Shot(script + "\nscene focus 0", 1920, 1080), Shot(script + "\nscene focus 500", 1920, 1080), Shot(script, 1920, 1080));
+            var box = Assert.Single(whole.Boxes, b => b.Focus && b.Part == Control);
+            int x = (int)box.Left + 8, y = (int)(box.Top + box.Bottom) / 2; // its surface, clear of the border and of what is written on it
+            int from = none.Picture.Light(x, y), to = whole.Picture.Light(x, y);
+            Assert.True(to - from >= 8, $"the focus makes the surface lighter: {from} to {to}");
+            Near((from + to) / 2f, half.Picture.Light(x, y), 1.5f, "the surface half-way");
+        }
+        // a cover: half grown (3.5% bigger about its middle, of the 7%), inside a ring half as strong
+        const string plain = "\nscene tint 0"; // no glow behind
+        var (flat, part, grown) = (Shot(Base + plain + "\nscene focus 0", 1920, 1080).Picture, Shot(Base + plain + "\nscene focus 500", 1920, 1080).Picture, Shot(Base + plain, 1920, 1080));
+        var cover = Assert.Single(grown.Boxes, b => b.Focus && b.Part == Cover);
+        int Edge(Picture p, int by) => FirstLighterRow(p, flat, cover.Left + 80, cover.Left + 120, cover.Top - 30, cover.Top + 30, by); // the ring's top
+        Near(cover.Top - (0.035f * 297 + 4 * 1.07f), Edge(grown.Picture, 60), 1.6f, "the top of the ring around the cover, grown");
+        Near(cover.Top - (0.0175f * 297 + 4 * 1.035f), Edge(part, 30), 1.6f, "the top of the ring around the cover, half grown");
+        var (cx, cy) = ((int)cover.Left + 100, Edge(part, 30) + 2); // inside the ring's four units
+        Near((flat.Light(cx, cy) + 0xF2) / 2f, part.Light(cx, cy), 14, "the ring half-way");
+    }
+
+    /// <summary>A page coming in is drawn fainter and lower than its place, fast first (a fifth of the time in, 18 x 0.8^3 = 9.2 units
+    /// are left to go), under a top bar that stays as it is. What the mouse can press is marked where it will be.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void APageComingIn_IsFainterAndLower_UnderTheTopBarThatStays(int width, int height)
+    {
+        var k = height / 1080f;
+        var (none, fifth, half, whole) = (Shot(Base + "\nscene page 0", width, height), Shot(Base + "\nscene page 200", width, height),
+            Shot(Base + "\nscene page 500", width, height), Shot(Base, width, height));
+        Assert.Equal(whole.Boxes, fifth.Boxes);
+        Assert.Equal(0, Unlike(none.Picture, whole.Picture, 0, 0, width, 100 * k)); // the top bar
+        int Ink(Picture p) => p.Count(0, 108 * k, width, 980 * k, (x, y) => p.Light(x, y) >= LightInk);
+        Assert.Equal(0, Ink(none.Picture)); // at the start nothing of the page is drawn
+        Assert.True(Ink(whole.Picture) > 500);
+        // the chosen filter is a light box: its top edge, down a few columns clear of its text
+        var filter = Assert.Single(whole.Boxes, b => b.Part == Filter && b.Index == 0);
+        int Top(Picture p, int by) => FirstLighterRow(p, none.Picture, filter.Left + 6 * k, filter.Left + 16 * k, filter.Top - 8 * k, filter.Bottom + 30 * k, by);
+        Near(Top(whole.Picture, 60) + 18 * 0.512f * k, Top(fifth.Picture, 12), 1.6f, "the page a fifth of the way in");
+        // the cover in focus, drawn bigger about its own middle, comes with the page: the top edge of the ring around it
+        var cover = Assert.Single(whole.Boxes, b => b.Part == Cover && b.Focus);
+        int Ring(Picture p, int by) => FirstLighterRow(p, none.Picture, cover.Right - 60 * k, cover.Right - 40 * k, filter.Bottom + 11 * k, cover.Top + 30 * k, by);
+        Assert.InRange(Ring(whole.Picture, 60), filter.Bottom + 12 * k, cover.Top - 8 * k);
+        Near(Ring(whole.Picture, 60) + 18 * 0.512f * k, Ring(fifth.Picture, 12), 1.6f, "the cover in focus a fifth of the way in");
+        int x = (int)(filter.Left + 11 * k), y = (int)((filter.Top + filter.Bottom) / 2);
+        Near((none.Picture.Light(x, y) + whole.Picture.Light(x, y)) / 2f, half.Picture.Light(x, y), 3, "the page half-way in");
+    }
+
+    /// <summary>A notice coming in rises to its place and a toast comes down to its own, both fainter on the way and fast first (a
+    /// fifth of the time in, 0.8^3 of the way is left: of 24 units for the notice, of 12 for the toast).</summary>
+    [Fact]
+    public void ANoticeComingIn_RisesToItsPlace_AndAToastComesDownToIts()
+    {
+        const int width = 1920, height = 1080;
+        var stuck = Playing + "\nfeed note\tstuck" + Press("Right"); // the focus on "Force": "Wait", the light button, has no ring around it
+        var (none, fifth, whole) = (Shot(stuck + "\nscene note 0", width, height), Shot(stuck + "\nscene note 200", width, height), Shot(stuck, width, height));
+        Assert.Equal(whole.Boxes, fifth.Boxes);
+        var wait = Assert.Single(whole.Boxes, b => b.Part == NoticeButton && b.Index == 0);
+        // at the start nothing of the notice is drawn: where its card will be, the picture is the one with no notice
+        var under = Shot(Playing, width, height).Picture;
+        Assert.Equal(0, Unlike(none.Picture, under, 510, wait.Top - 150, 1410, wait.Bottom + 25));
+        Assert.True(Unlike(whole.Picture, under, 510, wait.Top - 150, 1410, wait.Bottom + 25) > 100_000);
+        int Top(Picture p, int by) => FirstLighterRow(p, none.Picture, wait.Left + 6, wait.Left + 16, wait.Top - 8, wait.Bottom + 40, by);
+        Near(Top(whole.Picture, 60) + 24 * 0.512f, Top(fifth.Picture, 12), 1.6f, "the notice a fifth of the way in");
+
+        const string said = "Saved to the captures.";
+        var (bare, start, part, shown) = (Shot(Base, width, height), Shot(Base + "\nscene toast 0", width, height, said),
+            Shot(Base + "\nscene toast 200", width, height, said), Shot(Base, width, height, said));
+        Assert.Equal(0, Unlike(start.Picture, bare.Picture, 0, 0, width, height)); // at its start nothing of the toast is drawn
+        int Text(Picture p, int by) => FirstLighterRow(p, bare.Picture, width / 2f - 60, width / 2f + 60, 100, 220, by); // its text's top
+        Assert.InRange(Text(shown.Picture, 100), 121, 200);
+        Near(Text(shown.Picture, 100) - 12 * 0.512f, Text(part.Picture, 20), 1.6f, "the toast a fifth of the way in");
+    }
+
+    /// <summary>While the glow behind changes, the one it was goes as the new one comes: at the start it is all the old game's, and
+    /// half-way each has half its strength, the new one over the old one.</summary>
+    [Fact]
+    public void TheGlowBehind_AsItChanges_IsTheOldOneGoingUnderTheNewOneComing()
+    {
+        const int width = 1920, height = 1080;
+        const string from = "\nscene from 420 steam:1";
+        var second = Base + Press("Right");
+        var (was, now, start, half) = (Shot(Base, width, height).Picture, Shot(second, width, height).Picture,
+            Shot(second + "\nscene tint 0" + from, width, height).Picture, Shot(second + "\nscene tint 500" + from, width, height).Picture);
+        const float top = 106, bottom = 128; // a strip between the top bar and the page: nothing but the glow
+        Assert.True(Unlike(was, now, 0, top, width, bottom) > 5000, "the two games' glows should differ");
+        Assert.Equal(0, Unlike(start, was, 0, top, width, bottom));
+        // Half-way, over the dark (10, 10, 11): the old one at 0.21 under the new one at 0.21, each 0.42 when alone. So the old one's
+        // light counts 0.21 x 0.79 / 0.42 and the new one's 0.21 / 0.42.
+        static double Mixed(int a, int b, int dark) => dark + 0.395 * (a - dark) + 0.5 * (b - dark);
+        Assert.Equal(0, half.Count(0, top, width, bottom, (x, y) =>
+        {
+            var (a, b, h) = (was.Color(x, y), now.Color(x, y), half.Color(x, y));
+            return Math.Abs(h.R - Mixed(a.R, b.R, 10)) > 4 || Math.Abs(h.G - Mixed(a.G, b.G, 10)) > 4 || Math.Abs(h.B - Mixed(a.B, b.B, 11)) > 4;
+        }));
+        Assert.True(Unlike(half, was, 0, top, width, bottom) > 5000 && Unlike(half, now, 0, top, width, bottom) > 5000, "half-way it is neither one");
+    }
+
+    /// <summary>Couch mode opening comes out of the dark, and after Play the scene goes into it while coming a little closer (4% bigger
+    /// at the end, about the screen's middle). What the mouse can press stays marked where it is.</summary>
+    [Fact]
+    public void OpeningComesOutOfTheDark_AndAfterPlayTheSceneGoesIntoIt_ComingCloser()
+    {
+        const int width = 1920, height = 1080;
+        var whole = Shot(Base, width, height);
+        var black = Shot(Base + "\nscene open 0", width, height).Picture;
+        static int Lit(Picture p) => p.Count(0, 0, width, height, (x, y) => p.Color(x, y) != (0x0A, 0x0A, 0x0B));
+        Assert.Equal((0, 0), (Lit(black), Lit(Shot(Base + "\nscene leaving 1000", width, height).Picture)));
+        Assert.True(Lit(whole.Picture) > 100_000);
+        // half-way out of the dark: every pixel half-way to its color
+        var half = Shot(Base + "\nscene open 500", width, height).Picture;
+        Assert.Equal(0, half.Count(0, 0, width, height, (x, y) =>
+        {
+            var (w, h) = (whole.Picture.Color(x, y), half.Color(x, y));
+            return Math.Abs(h.R - (0x0A + w.R) / 2.0) > 1.5 || Math.Abs(h.G - (0x0A + w.G) / 2.0) > 1.5 || Math.Abs(h.B - (0x0B + w.B) / 2.0) > 1.5;
+        }));
+        // half-way gone after Play: half as light, and 2% bigger about the middle: the top bar's first letters are higher up
+        var leaving = Shot(Base + "\nscene leaving 500", width, height);
+        Assert.Equal(whole.Boxes, leaving.Boxes);
+        int Top(Picture p, int by) => FirstLighterRow(p, black, 72, 150, 0, 100, by);
+        var at = Top(whole.Picture, 100);
+        Assert.InRange(at, 30, 70);
+        Near(540 + (at - 540) * 1.02f, Top(leaving.Picture, 50), 1.6f, "the scene half-way gone");
     }
 
     // ---- the layout, at three screen sizes ----
@@ -1207,14 +1516,14 @@ public sealed class CouchAppTests
     /// Draws the scene the script leaves to a PNG of that size; returns the boxes of what can be pressed, in pixels.
     static List<Box> Draw(string script, int width, int height) => Shot(script, width, height).Boxes;
 
-    /// The same, with the picture that was drawn.
-    static (List<Box> Boxes, Picture Picture) Shot(string script, int width, int height)
+    /// The same, with the picture that was drawn (and a toast over it, when one is given).
+    static (List<Box> Boxes, Picture Picture) Shot(string script, int width, int height, string? toast = null)
     {
         var png = Path.Combine(Path.GetTempPath(), $"kos-couch-test-{Guid.NewGuid():N}.png");
         try
         {
             var boxes = new char[1 << 16];
-            var length = KosCouchRender(script, width, height, png, "21:47", Now, -180, null, boxes, boxes.Length);
+            var length = KosCouchRender(script, width, height, png, "21:47", Now, -180, toast, boxes, boxes.Length);
             Assert.True(length > 0, $"the drawing failed ({length})");
             var file = File.ReadAllBytes(png);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, file[..8]);

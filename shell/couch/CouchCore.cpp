@@ -375,20 +375,66 @@ namespace KosCouch
         return row >= 1 ? (std::max)(0.0f, GridTop(state) + row * RowPitch - FocusRow) : 0;
     }
 
+    const Game* HeroGame(const State& state)
+    {
+        if (!state.Running) return Continue(state);
+        const auto known = Find(state, state.Now.Id);
+        return known ? known : &state.Now;
+    }
+
+    const Game* Behind(const State& state)
+    {
+        if (state.On == Screen::Games && state.In == Zone::Grid)
+            if (const auto list = List(state); state.Gi >= 0 && state.Gi < Count(list.size())) return &state.Games[list[state.Gi]];
+        if (const auto hero = HeroGame(state)) return hero;
+        return state.Games.empty() ? nullptr : &state.Games[0];
+    }
+
+    float Glow(const State& state) { return state.On == Screen::Detail ? 0 : state.On == Screen::Games ? 0.42f : 0.2f; }
+
     Look Seen(const State& state)
     {
-        return { state.On == Screen::Games && state.In == Zone::Grid ? state.Gi : -1, ScrollY(state) };
+        const auto of = [](int part, int index) { return part * 10000 + index; }; // a part holds fewer things than that (MaxGames)
+        Look look;
+        look.Focus = state.Note != Notice::None ? of(0, state.Ni) // a notice takes every press
+            : state.On == Screen::Detail ? of(1, state.Di) : state.On == Screen::Controls ? of(2, state.Ci) : state.On == Screen::Captures ? of(3, state.Ki)
+            : state.In == Zone::Hero ? of(4, state.Hi) : state.In == Zone::Filters ? of(5, state.Fi) : of(6, state.Gi);
+        look.Scroll = ScrollY(state);
+        look.Glow = Glow(state);
+        look.On = state.On;
+        if (const auto behind = Behind(state)) look.Behind = behind->Id;
+        look.Note = state.Note;
+        return look;
     }
 
     void Rest(Motion& motion, const State& state)
     {
-        for (auto& at : motion.At) at = -1e12; // long over on any clock
+        for (auto& at : motion.At) at = Never; // long over on any clock
+        motion.Waits = motion.Left = Never;
         motion.Was = Seen(state);
         motion.ScrollFrom = motion.ScrollTo = motion.Was.Scroll;
     }
 
+    void Begin(Motion& motion, Moved move, double now) { motion.At[static_cast<int>(move)] = now; }
+
+    void Opening(Motion& motion, double now) { motion.Waits = now; }
+
+    void Fronted(Motion& motion, double now)
+    {
+        if (now < motion.Waits + WaitMs) Begin(motion, Moved::Open, now);
+        motion.Waits = Never;
+    }
+
+    void Leave(Motion& motion, double now) { motion.Left = now; }
+
+    float Leaving(const Motion& motion, double now)
+    {
+        return motion.Left <= Never ? 0 : static_cast<float>((std::min)(1.0, (std::max)(0.0, (now - motion.Left) / LeaveMs)));
+    }
+
     float Progress(const Motion& motion, Moved move, double now, bool animate)
     {
+        if (move == Moved::Open && now < motion.Waits + WaitMs) return 0; // in the dark until the window is in front
         if (!animate) return 1;
         const int i = static_cast<int>(move);
         return static_cast<float>((std::min)(1.0, (std::max)(0.0, (now - motion.At[i]) / MoveMs[i])));
@@ -403,19 +449,35 @@ namespace KosCouch
     void Follow(Motion& motion, const State& state, double now, bool animate)
     {
         const auto look = Seen(state);
-        if (look.Scroll != motion.ScrollTo)
+        const auto& was = motion.Was;
+        if (look.On != was.On)
+        {
+            motion.ScrollFrom = motion.ScrollTo = look.Scroll; // another page comes in at its own place, not pushed there from the last one's
+            Begin(motion, Moved::Page, now);
+        }
+        else if (look.Scroll != motion.ScrollTo)
         {
             motion.ScrollFrom = ScrollAt(motion, now, animate); // from where the page is, also in the middle of a push
             motion.ScrollTo = look.Scroll;
-            motion.At[static_cast<int>(Moved::Scroll)] = now;
+            Begin(motion, Moved::Scroll, now);
         }
-        if (look.Focus != motion.Was.Focus) motion.At[static_cast<int>(Moved::Focus)] = now;
+        if (look.Focus != was.Focus && (look.Note == Notice::None) == (was.Note == Notice::None)) Begin(motion, Moved::Focus, now);
+        if (look.Behind != was.Behind || look.Glow != was.Glow)
+        {
+            // shortcut: a change in the middle of another starts from the picture that one was going to, whole (what was left of the
+            // first is jumped); keep a third picture if holding a direction over the covers shows it
+            motion.BehindFrom = was.Behind;
+            motion.GlowFrom = was.Glow;
+            Begin(motion, Moved::Tint, now);
+        }
+        if (look.Note != was.Note && look.Note != Notice::None) Begin(motion, Moved::Note, now);
         motion.Was = look;
     }
 
     bool Moving(const Motion& motion, double now, bool animate, bool front)
     {
         if (!animate || !front) return false;
+        if (now < motion.Left + LeaveMs) return true;
         for (int i = 0; i < static_cast<int>(Moved::Count); i++)
             if (now < motion.At[i] + MoveMs[i]) return true;
         return false;

@@ -32,6 +32,16 @@ namespace KosCouch
         enum class Face { Text, Display, Icon };
 
         D2D1_COLOR_F C(unsigned rgb, float alpha = 1) { return D2D1::ColorF(rgb, alpha); }
+        /// A color part of the way from one to another: the first at 0, the second at 1.
+        unsigned Mix(unsigned from, unsigned to, float part)
+        {
+            const auto channel = [&](int shift)
+            {
+                const float a = static_cast<float>(from >> shift & 0xFF), b = static_cast<float>(to >> shift & 0xFF);
+                return static_cast<unsigned>(a + (b - a) * part + 0.5f) << shift;
+            };
+            return channel(16) | channel(8) | channel(0);
+        }
 
         bool HasFont(IDWriteFactory* dw, const wchar_t* family)
         {
@@ -205,7 +215,8 @@ namespace KosCouch
         std::vector<Box>* boxes = nullptr;
         /// Pixels per unit, and the screen's width in units (1920 on a 16:9 screen).
         float scale = 1, width = 1920;
-        D2D1::Matrix3x2F base;
+        /// The scene's own transform, and the one in use: the same, but for what is sliding in (Coming).
+        D2D1::Matrix3x2F whole, base;
 
         // ---------- primitives ----------
         ID2D1SolidColorBrush* Brush(unsigned rgb, float alpha = 1)
@@ -265,6 +276,31 @@ namespace KosCouch
             if (boxes) boxes->push_back({ part, index, r.left * scale, r.top * scale, r.right * scale, r.bottom * scale, focus });
         }
         int Px(float units) const { return (std::max)(1, static_cast<int>(units * scale + 0.5f)); }
+
+        // ---------- what moves ----------
+        float At(Moved move) const { return scene->Moves[static_cast<int>(move)]; }
+        /// How far the mark of a thing in focus has come in. Only what has the focus now follows the move: with a notice open that
+        /// is the notice's button, and what the notice covers keeps its mark whole.
+        float Lit(Part part) const { return (scene->S->Note != Notice::None) == (part == Part::NoticeButton) ? At(Moved::Focus) : 1; }
+        /// Draws what comes in with a move: fading in, from that many units below its place (above it, with a negative number),
+        /// fast first. What the mouse can press is marked where it will be (Mark doesn't follow the slide).
+        template <class Draw> void Coming(Moved move, float from, Draw draw)
+        {
+            const float at = At(move), left = 1 - at;
+            if (at < 1)
+            {
+                base = D2D1::Matrix3x2F::Translation(0, from * left * left * left) * whole;
+                rt->SetTransform(base);
+                rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), at), nullptr);
+            }
+            draw();
+            if (at < 1)
+            {
+                rt->PopLayer();
+                base = whole;
+                rt->SetTransform(base);
+            }
+        }
 
         // ---------- text ----------
         IDWriteTextFormat* Format(Face face, float size, DWRITE_FONT_WEIGHT weight)
@@ -458,9 +494,10 @@ namespace KosCouch
             const auto label = Lay(text, Face::Text, 22, SemiBold);
             const float w = 30 + 22 + 12 + label.Width + 30;
             const D2D1_RECT_F r{ x, y, x + w, y + 62 };
-            if (focus) Ring(r, White, primary ? 0.333f : 0.188f, 8, 4);
+            const float lit = Lit(part);
+            if (focus) Ring(r, White, (primary ? 0.333f : 0.188f) * lit, 8, 4);
             Fill(r, primary ? Light : White, primary ? 1 : 0.102f, 8);
-            if (focus) Border(r, Light, 1, 8, 2);
+            if (focus) Border(r, Light, lit, 8, 2);
             Icon(icon, x + 30 + 11, y + 31, 22, primary ? Black : Light);
             Put(label, x + 30 + 22 + 12, y + (62 - label.Height) / 2, primary ? Black : Light);
             Mark(part, index, r, focus);
@@ -517,26 +554,19 @@ namespace KosCouch
             return w + 10 + label.Width;
         }
 
-        const Game* HeroGame(const State& s)
-        {
-            if (!s.Running) return Continue(s);
-            const auto known = Find(s, s.Now.Id);
-            return known ? known : &s.Now;
-        }
         std::wstring ProfileOf(const State& s, const Game& g)
         {
             return !g.Profile.empty() ? g.Profile : s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile];
         }
 
-        /// The glow behind the games and the controls: the picture of the game in focus, under the preview's shade.
+        /// The glow behind the games and the controls: the picture of the game in focus (Behind), under the preview's shade. While
+        /// it changes, the one it was goes as the new one comes.
         void Backdrop(const State& s)
         {
-            const Game* g = nullptr;
-            const auto list = List(s);
-            if (s.On == Screen::Games && s.In == Zone::Grid && !list.empty()) g = &s.Games[list[s.Gi]];
-            if (!g) g = HeroGame(s);
-            if (!g && !s.Games.empty()) g = &s.Games[0];
-            if (g) Wash(*g, { -0.1f * width, -200, 1.1f * width, 800 }, s.On == Screen::Games ? 0.42f : 0.2f);
+            const float came = At(Moved::Tint);
+            const D2D1_RECT_F glow{ -0.1f * width, -200, 1.1f * width, 800 };
+            if (const auto was = came < 1 && scene->GlowFrom > 0 ? Find(s, scene->BehindFrom) : nullptr) Wash(*was, glow, scene->GlowFrom * (1 - came));
+            if (const auto g = Behind(s)) Wash(*g, glow, Glow(s) * came);
             Down({ 0, 0, width, 1080 }, { { 0, C(Dark, 0) }, { 420.0f / 1080, C(Dark, 0.6f) }, { 820.0f / 1080, C(Dark, 1) }, { 1, C(Dark, 1) } });
         }
 
@@ -656,8 +686,8 @@ namespace KosCouch
                 const float w = 24 + (star ? 30 : 0) + label.Width + 24;
                 const D2D1_RECT_F r{ x, top, x + w, top + FilterHeight };
                 Fill(r, on ? Light : S1, 1, 8);
-                if (focus) Border(r, Light, 1, 8, 2);
-                if (focus && on) Ring(r, White, 0.333f, 8, 4); // the light border can't be seen on the chosen filter's light box
+                if (focus) Border(r, Light, Lit(Part::Filter), 8, 2);
+                if (focus && on) Ring(r, White, 0.333f * Lit(Part::Filter), 8, 4); // the light border can't be seen on the chosen filter's light box
                 if (star) Icon(0xE734, x + 24 + 10, top + FilterHeight / 2, 20, on ? Black : Soft);
                 Put(label, x + 24 + (star ? 30 : 0), top + (FilterHeight - label.Height) / 2, on ? Black : Soft);
                 Mark(Part::Filter, i, r, focus);
@@ -668,7 +698,7 @@ namespace KosCouch
         void Cell(const State& s, const Game& g, int index, float x, float y, bool focus)
         {
             const D2D1_RECT_F r{ x, y, x + CoverWidth, y + CoverHeight };
-            const float grown = focus ? scene->Focus : 0;
+            const float grown = focus ? Lit(Part::Cover) : 0;
             if (grown > 0)
             {
                 const float k = 1 + 0.07f * grown;
@@ -722,7 +752,8 @@ namespace KosCouch
             const auto g = Find(s, s.Detail);
             if (!g) return;
             Wash(*g, { -60, -60, width + 60, 1140 }, 0.55f);
-            Across({ 0, 0, width, 1080 }, { { 0, C(Dark, 1) }, { 0.45f, C(Dark, 0.85f) }, { 1, C(Dark, 0.5f) } });
+            // from above the screen: while the page slides in from a little lower, the shade still reaches the top
+            Across({ 0, -20, width, 1080 }, { { 0, C(Dark, 1) }, { 0.45f, C(Dark, 0.85f) }, { 1, C(Dark, 0.5f) } });
             const D2D1_RECT_F cover{ 120, 170, 540, 800 };
             Shadow(cover, 14, 30, 80, 0.8f);
             Cover(*g, cover, 14, 48, 28, 0.094f);
@@ -773,8 +804,8 @@ namespace KosCouch
             const float mid = y + 34, right = r.right - 20, room = w - 40 - 270 - 18;
             if (focus)
             {
-                Fill(r, S2, 1, 9);
-                Border(r, Light, 1, 9, 2);
+                Fill(r, S2, Lit(Part::Control), 9);
+                Border(r, Light, Lit(Part::Control), 9, 2);
             }
             const auto label = Lay(name, Face::Text, 23, Normal, 0, 270);
             Put(label, x + 20, mid - label.Height / 2, Light);
@@ -802,8 +833,9 @@ namespace KosCouch
         {
             const bool focus = s.Ci == static_cast<int>(control);
             const float cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-            Fill(r, focus ? S2 : S1, 1, 10);
-            if (focus) Border(r, Light, 1, 10, 2);
+            const float lit = focus ? Lit(Part::Control) : 0;
+            Fill(r, Mix(S1, S2, lit), 1, 10); // one fill of the color between: two, one over the other, would change the round corners' edge
+            if (focus) Border(r, Light, lit, 10, 2);
             const auto label = Lay(name, Face::Text, 21, Normal, 0, r.right - r.left - (wide ? 80 : 16));
             if (wide)
             {
@@ -875,10 +907,10 @@ namespace KosCouch
                 const auto& c = s.Captures[k];
                 const D2D1_RECT_F r{ left, top, left + tile, top + CaptureHeight };
                 const bool focus = k == s.Ki;
-                if (focus) Ring(r, White, 0.188f, 10, 4);
+                if (focus) Ring(r, White, 0.188f * Lit(Part::Capture), 10, 4);
                 Fill(r, Block, 1, 10);
                 if (const auto picture = Thumb(c, Px(tile), Px(CaptureHeight))) Picture(picture, r, 10);
-                if (focus) Border(r, Light, 1, 10, 2);
+                if (focus) Border(r, Light, Lit(Part::Capture), 10, 2);
                 Icon(c.Clip ? 0xE714 : 0xEB9F, r.left + 14 + 11, r.bottom - 14 - 11 + 1, 22, Black, 0.6f); // a shade: the picture may be light
                 Icon(c.Clip ? 0xE714 : 0xEB9F, r.left + 14 + 11, r.bottom - 14 - 11, 22, Light);
                 if (const auto length = ClipLength(c.Seconds); c.Clip && !length.empty())
@@ -942,22 +974,29 @@ namespace KosCouch
             const State& s = *sc.S;
             scale = sc.Height / 1080;
             width = sc.Width / scale;
-            base = D2D1::Matrix3x2F::Scale(scale, scale);
+            whole = D2D1::Matrix3x2F::Scale(scale, scale);
+            // Play was pressed: the scene comes a little closer as it goes dark.
+            if (sc.Leaving > 0) whole = whole * D2D1::Matrix3x2F::Scale(1 + 0.04f * sc.Leaving, 1 + 0.04f * sc.Leaving, { sc.Width / 2, sc.Height / 2 });
+            base = whole;
             rt->SetTransform(base);
             rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             rt->Clear(C(Dark));
-            if (s.On == Screen::Detail) Detail(s);
-            else
+            // A page comes in under the top bar and the foot, which stay; the glow behind the tabs changes by itself (Backdrop).
+            const bool page = s.On == Screen::Detail;
+            if (!page) Backdrop(s);
+            Coming(Moved::Page, 18, [&]
             {
-                Backdrop(s);
-                if (s.On == Screen::Games) Games(s);
+                if (page) Detail(s);
+                else if (s.On == Screen::Games) Games(s);
                 else if (s.On == Screen::Captures) Captures(s);
                 else Controls(s);
-                TopBar(s);
-            }
+            });
+            if (!page) TopBar(s);
             Foot(s);
-            if (s.Note != Notice::None) Note(s);
-            if (!sc.Toast.empty()) Toast(sc.Toast);
+            if (s.Note != Notice::None) Coming(Moved::Note, 24, [&] { Note(s); });
+            if (!sc.Toast.empty()) Coming(Moved::Toast, -12, [&] { Toast(sc.Toast); });
+            // Couch mode opening comes out of the dark; after Play the scene goes into it.
+            if (const float dark = (std::max)(1 - At(Moved::Open), sc.Leaving); dark > 0) Fill({ 0, 0, width, 1080 }, Dark, dark);
             rt->SetTransform(D2D1::Matrix3x2F::Identity());
         }
     };

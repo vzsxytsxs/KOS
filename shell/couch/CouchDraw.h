@@ -24,12 +24,19 @@ namespace KosCouch
         float Width = 1920, Height = 1080;
         /// How far the games page is pushed up now, in the preview's units (ScrollY when nothing moves).
         float Scroll = 0;
-        /// How far the cover in focus has grown: 0 to 1.
-        float Focus = 1;
+        /// How far each move is, 0 to 1, in Moved's order (the page's push is Scroll, above): all over until the window says
+        /// otherwise, which is the scene at rest.
+        float Moves[static_cast<int>(Moved::Count)];
+        /// The glow the backdrop is changing from (Motion's): that game's id, and how strong it was.
+        std::wstring BehindFrom;
+        float GlowFrom = 0;
+        /// How far the scene has gone away after Play: 0 all there, 1 dark.
+        float Leaving = 0;
         std::wstring Toast, Clock;
         /// Now (Unix seconds) and the local time's minutes east of UTC, for "yesterday" and "running for".
         long long Now = 0;
         int Offset = 0;
+        Scene() { for (auto& move : Moves) move = 1; }
     };
 
     class Painter

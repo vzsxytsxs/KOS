@@ -35,7 +35,8 @@ using namespace KosCouch;
 namespace
 {
     constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4, WmPicture = WM_APP + 5;
-    constexpr UINT_PTR TickTimer = 1;
+    // The clock's second; the end of an opening's wait in the dark; the end of the scene's going away after Play.
+    constexpr UINT_PTR TickTimer = 1, OpenTimer = 2, LeaveTimer = 3;
     const wchar_t* const WindowClass = L"KosCouch";
     const wchar_t* const GameBarFamily = L"Microsoft.XboxGamingOverlay_8wekyb3d8bbwe";
 
@@ -53,7 +54,7 @@ namespace
     double g_toastUntil; // on Now()'s clock
     bool g_animate = true, g_noCursor;
     POINT g_mouse{ -1, -1 };
-    // The page's push and the growing of the cover in focus: when each move began.
+    // What moves on the screen: when each move began.
     Motion g_motion;
     // How the moves were drawn since the window came to the front: the frames that followed another, the time they spanned and the
     // time spent drawing them (milliseconds). The engine's log gets them when the window leaves the front (Frames).
@@ -240,7 +241,10 @@ namespace
         scene.Width = static_cast<float>(size.width);
         scene.Height = static_cast<float>(size.height);
         scene.Scroll = ScrollAt(g_motion, now, animate);
-        scene.Focus = Progress(g_motion, Moved::Focus, now, animate);
+        for (int i = 0; i < static_cast<int>(Moved::Count); i++) scene.Moves[i] = Progress(g_motion, static_cast<Moved>(i), now, animate);
+        scene.BehindFrom = g_motion.BehindFrom;
+        scene.GlowFrom = g_motion.GlowFrom;
+        scene.Leaving = Leaving(g_motion, now);
         scene.Toast = g_toast;
         scene.Clock = g_clock;
         scene.Now = time(nullptr);
@@ -282,7 +286,7 @@ namespace
         InvalidateRect(g_window, nullptr, FALSE); // the next frame, after the messages that wait: a button pressed comes first
     }
 
-    /// After anything changed the state: the page and the cover in focus start moving to their new places.
+    /// After anything changed the state: what changed starts moving to its new place or look.
     void Changed()
     {
         Clamp(g_state);
@@ -293,7 +297,9 @@ namespace
     void Toast(const wchar_t* text)
     {
         g_toast = text;
-        g_toastUntil = Now() + (std::min)(7000.0, 1600 + 45.0 * g_toast.size()); // the preview's 1.6 s, longer for a longer text
+        const double now = Now();
+        g_toastUntil = now + (std::min)(7000.0, 1600 + 45.0 * g_toast.size()); // the preview's 1.6 s, longer for a longer text
+        Begin(g_motion, Moved::Toast, now);
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
@@ -318,6 +324,14 @@ namespace
     {
         Refresh();
         Rest(g_motion, g_state);
+        KillTimer(g_window, LeaveTimer);
+        // Still behind another window (the engine brings this one to the front on "shown"): the scene waits in the dark for that, and
+        // comes out of it in front of the user, not behind what they are looking at. OpenTimer ends a wait nothing else ends.
+        if (g_animate && !Front())
+        {
+            Opening(g_motion, Now());
+            SetTimer(g_window, OpenTimer, static_cast<UINT>(WaitMs), nullptr);
+        }
         if (!Shown()) ShowWindow(g_window, SW_SHOWNA);
         Paint(); // the first frame is there before the window comes to the front
         SetForegroundWindow(g_window); // when Windows allows it; the engine brings it to the front on "shown" either way
@@ -328,9 +342,10 @@ namespace
     void Hide(bool leaving)
     {
         if (!Shown()) return;
-        KillTimer(g_window, TickTimer);
+        for (const auto timer : { TickTimer, OpenTimer, LeaveTimer }) KillTimer(g_window, timer);
         Frames();
         ShowWindow(g_window, SW_HIDE);
+        Rest(g_motion, g_state); // no move is left half-way, and the going away after Play is over
         g_state.Note = Notice::None;
         g_toast.clear();
         g_painter->Drop(); // a hidden window keeps no covers
@@ -371,13 +386,22 @@ namespace
 
     void Do(const Action& action)
     {
+        // After Play the scene goes away before the window hides, unless nothing moves (the animations off, or not in front).
+        const bool leaving = action.What == Act::Play && g_animate && Front();
         // The engine starts the viewer, and this window is the one in front: whichever program shows the capture may take the
-        // front from it (asked before the engine is, so the viewer never comes up behind the couch).
-        if (action.What == Act::OpenCapture) AllowSetForegroundWindow(ASFW_ANY);
+        // front from it (asked before the engine is, so the viewer never comes up behind the couch). The same for a game's or its
+        // launcher's window, while the scene is still going away.
+        if (action.What == Act::OpenCapture || leaving) AllowSetForegroundWindow(ASFW_ANY);
         Send(Verb(action));
         switch (action.What)
         {
-        case Act::Play: Hide(false); break; // the launcher's own windows and the game come up on the desktop
+        case Act::Play: // the launcher's own windows and the game come up on the desktop
+            if (!leaving) { Hide(false); break; }
+            // The engine was asked already: only the hiding waits, and for the clock, never for a frame. A frame that failed or was
+            // skipped can't leave couch mode over the game.
+            Leave(g_motion, Now());
+            SetTimer(g_window, LeaveTimer, static_cast<UINT>(LeaveMs), nullptr);
+            break;
         case Act::Exit: Hide(true); break;
         case Act::CloseGame: Toast(Text::GameClosing()); break;
         case Act::Favorite: ToggleFavorite(action.Text); break;
@@ -386,15 +410,19 @@ namespace
         }
     }
 
+    /// Play was pressed and the scene is going away: no button does anything until the window hides.
+    bool Leaves() { return g_motion.Left > Never; }
+
     void Pressed(Button button)
     {
+        if (Leaves()) return;
         Do(Press(g_state, button));
         Changed();
     }
 
     void Line(const std::wstring& line)
     {
-        if (!Shown() && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen
+        if ((!Shown() || Leaves()) && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen, and is staying
         const auto step = Feed(g_state, line);
         if (step.Quit) { DestroyWindow(g_window); return; }
         if (step.Hide) Hide(false);
@@ -408,6 +436,7 @@ namespace
     /// A click is the focus put there and A; on a value changed with left and right, the side of its row that was clicked.
     void Click(int x, int y)
     {
+        if (Leaves()) return;
         for (auto box = g_boxes.rbegin(); box != g_boxes.rend(); ++box) // the last drawn lies on top
         {
             if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
@@ -473,6 +502,8 @@ namespace
             }
             if (Shown())
             {
+                KillTimer(window, OpenTimer);
+                Fronted(g_motion, Now()); // an opening that waited in the dark comes out of it now
                 SetTimer(window, TickTimer, 1000, nullptr);
                 InvalidateRect(window, nullptr, FALSE); // the clock, and what stopped half-way
             }
@@ -495,6 +526,13 @@ namespace
             break;
         case WM_TIMER:
             if (wParam == TickTimer && Tick(Now())) InvalidateRect(window, nullptr, FALSE); // the minute turned (the clock, "running for"), or the toast is over
+            else if (wParam == OpenTimer) // the window never came to the front: the scene is shown whole, behind whatever is there
+            {
+                KillTimer(window, OpenTimer);
+                g_motion.Waits = Never;
+                InvalidateRect(window, nullptr, FALSE);
+            }
+            else if (wParam == LeaveTimer) Hide(false); // the scene has gone away: the launcher's own windows and the game come up on the desktop
             return 0;
         case WM_DISPLAYCHANGE:
             if (Shown()) { Refresh(); Changed(); }
