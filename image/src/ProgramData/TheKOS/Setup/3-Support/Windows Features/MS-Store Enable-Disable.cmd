@@ -30,7 +30,7 @@ if "%input%"=="1" (
 :: NgcCtnrSvc), IP Helper and Windows Update's download services (dosvc, bits) aren't part of the Store and stay as they are.
 :disable
 for %%s in (InstallService PushToInstall) do (
-  PowerRun.exe /SW:0 Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%s" /v "Start" /t REG_DWORD /d "4" /f
+  %windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%s" /v "Start" /t REG_DWORD /d "4" /f
 )
 
 echo restart your pc
@@ -39,7 +39,7 @@ exit /b
 
 :enable
 for %%s in (InstallService PushToInstall AppXSvc ClipSVC LicenseManager) do (
-  PowerRun.exe /SW:0 Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%s" /v "Start" /t REG_DWORD /d "3" /f
+  %windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%s" /v "Start" /t REG_DWORD /d "3" /f
 )
 
 echo The Store app downloads through Windows Update's services: to download from it, run

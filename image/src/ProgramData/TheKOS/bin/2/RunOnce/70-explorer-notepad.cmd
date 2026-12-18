@@ -4,10 +4,10 @@ call "%KOS_LIB%" --lib :KOSLog "module" "START" "0" "70-explorer-notepad"
 
 :: KnownDLLs
 echo [K?] KnownDLLs
-powerrun /SW:0 Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wow64win" /f > NUL 2>&1
-powerrun /SW:0 Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wowarmhw" /f > NUL 2>&1
-powerrun /SW:0 Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wow64" /f > NUL 2>&1
-powerrun /SW:0 Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wow64cpu" /f > NUL 2>&1
+%windir%\superUser64.exe /ws Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wow64win" /f > NUL 2>&1
+%windir%\superUser64.exe /ws Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wowarmhw" /f > NUL 2>&1
+%windir%\superUser64.exe /ws Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wow64" /f > NUL 2>&1
+%windir%\superUser64.exe /ws Reg.exe delete "HKLM\System\CurrentControlSet\Control\Session Manager\KnownDLLs" /v "_wow64cpu" /f > NUL 2>&1
 
 :: CSRSS to high priority / io (RESPONSIBLE FOR RAW INPUT)
 :: Left off: Windows ignores PerfOptions for csrss (it already runs at High, base 13; Realtime changed no thread in a 26H2 test).

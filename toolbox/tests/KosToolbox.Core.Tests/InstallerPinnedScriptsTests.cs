@@ -37,6 +37,24 @@ public class InstallerPinnedScriptsTests
         return entries;
     }
 
+    /// <summary>Carried though the catalog doesn't pin them (Update-PinnedScripts.ps1): the scripts whose older versions called PowerRun, which KOS Setup deletes.</summary>
+    static readonly string[] Carried = [@"bin\3\windows-update-policy.cmd", @"Setup\3-Support\Windows Features\MS-Store Enable-Disable.cmd",
+        @"Setup\3-Support\Windows Features\Safe FiveM-Minecraft Services.cmd", @"Setup\3-Support\Windows Features\Taskmgr Enable-Disable.bat",
+        @"Setup\3-Support\Windows Features\TextInputHost Enable-Disable.bat"];
+
+    /// <summary>Every image script that ran PowerRun before 2026-12-18 and that an older install keeps (bin\3 and Setup) is carried or pinned, so KOS Setup
+    /// replaces its PowerRun version when it deletes PowerRun 1.6.</summary>
+    [Fact]
+    public void EveryKeptScriptThatCallsSuperUserIsCarried()
+    {
+        var root = Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS");
+        var ini = Ini().Select(e => e.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var kept = new[] { "Setup", @"bin\3" }.SelectMany(d => Directory.EnumerateFiles(Path.Combine(root, d), "*", SearchOption.AllDirectories))
+            .Where(f => Regex.IsMatch(File.ReadAllText(f), @"(?i)superUser64\.exe|%SUPERUSER%")).Select(f => Path.GetRelativePath(root, f)).ToList();
+        Assert.True(kept.Count >= 15, string.Join(", ", kept));
+        Assert.Empty(kept.Where(f => !ini.Contains(f)));
+    }
+
     [Fact]
     public void TheIniListsExactlyTheCatalogsPins()
     {
@@ -44,6 +62,8 @@ public class InstallerPinnedScriptsTests
         Assert.Equal(pins.Count, pins.Select(p => p.RelativePath.ToLowerInvariant()).Distinct().Count()); // one SHA-256 per path
         var ini = Ini().ToDictionary(e => e.Path, e => e.Sha256, StringComparer.OrdinalIgnoreCase);
         var catalog = pins.ToDictionary(p => p.RelativePath, p => p.Sha256.ToUpperInvariant(), StringComparer.OrdinalIgnoreCase);
+        foreach (var c in Carried)
+            catalog[c] = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS", c))));
         Assert.True(ini.Count == catalog.Count && catalog.All(p => ini.TryGetValue(p.Key, out var s) && s == p.Value),
             "installer\\pinned-scripts.ini is out of date: run installer\\Update-PinnedScripts.ps1 (it keeps the old pin as an older version).\n" +
             string.Join("\n", catalog.Where(p => !ini.TryGetValue(p.Key, out var s) || s != p.Value).Select(p => "catalog: " + p.Key + " " + p.Value)
@@ -81,6 +101,8 @@ public class InstallerPinnedScriptsTests
     [InlineData(@"Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd", "4F922AF38E974A0DCBC375509E8D4326A435983FADD59E9743061A394F5F29F6")]
     [InlineData(@"Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat", "CC3288D9A1EA660860E15AFB3D169EC523A99AA1860C0D66837F9695B363D039")]
     [InlineData(@"bin\3\XHCI-IMOD-Interval.ps1", "6C4B04C03B2CDE824E185966B9F42A9FC00007929052C5B1149BAA7177B4FA47")]
+    // Its PowerRun version (every logon): KOS Setup deletes PowerRun 1.6, so it must be replaced by the superUser one.
+    [InlineData(@"bin\3\windows-update-policy.cmd", "018E467EBB572A4128FB2225F024532CA8A6F91E0D3A874B1BE4F975FF43461C")]
     public void TheScriptsOfAnOlderInstallAreKnownOlderVersions(string path, string sha) =>
         Assert.Contains(sha, Ini().Single(e => e.Path == path).Old);
 

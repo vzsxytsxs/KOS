@@ -270,8 +270,8 @@
       {"type": "custom", "class": "UtilmanSetting", "args": [], "targets": {"on": "on", "off": "off"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011", "args": "on", "timeoutSeconds": 900},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011", "args": "off", "timeoutSeconds": 900}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "EE83441EF34B80681B59515ADF55D7EEFFEA4F18BB019F79C6E523EFF34A3566", "args": "on", "timeoutSeconds": 900},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "EE83441EF34B80681B59515ADF55D7EEFFEA4F18BB019F79C6E523EFF34A3566", "args": "off", "timeoutSeconds": 900}
     },
     "securityNote": "This allows anyone with physical access to open a SYSTEM command prompt at the sign-in screen, without knowing a password.",
     "lessSecureOption": "on",

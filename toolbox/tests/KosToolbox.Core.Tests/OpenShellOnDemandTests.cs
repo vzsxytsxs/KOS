@@ -142,7 +142,7 @@ public class OpenShellOnDemandTests : IDisposable
         var enabled = kosStart.IndexOf("Reg.exe add \"HKCU\\Software\\TheKOS\\Start\" /v \"Enabled\" /t REG_DWORD /d \"1\" /f", StringComparison.Ordinal);
         var renamed = kosStart.IndexOf("-NewName \"StartMenuExperienceHost.old\"", StringComparison.Ordinal);
         Assert.True(enabled >= 0 && renamed > enabled, "20-installers makes KOS Start the menu, then renames Windows' menu away");
-        Assert.Contains(@"PowerRun.exe /SW:0 ""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item", kosStart);
+        Assert.Contains(@"%windir%\superUser64.exe /ws ""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item", kosStart);
         // Every later user gets it through the default profile: kos-expected.json's HKCU values are written there by the build.
         Assert.Contains("{\"root\":\"HKCU\",\"key\":\"Software\\\\TheKOS\\\\Start\",\"name\":\"Enabled\",\"type\":\"dword\",\"data\":\"1\"", File.ReadAllText(Path.Combine(bin2, "kos-expected.json")));
         Assert.DoesNotContain("Open-Shell", File.ReadAllText(Path.Combine(Repo(), "data", "image", "registry.json")), StringComparison.OrdinalIgnoreCase);

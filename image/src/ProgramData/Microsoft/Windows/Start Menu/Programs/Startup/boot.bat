@@ -1,6 +1,8 @@
 @echo off
 Title First Boot
 setlocal EnableDelayedExpansion
+:: cmd skips the current folder when looking for programs, and so does superUser, which gets this environment.
+set "NoDefaultCurrentDirectoryInExePath=1"
 :: vantageos
 
 echo [K?] Do not close this window.
@@ -10,7 +12,7 @@ cls
 
 echo [K?] TheKOS Reg
 regedit /s "%programdata%\TheKOS\bin\2\TheKOS_reg.reg"
-PowerRun.exe "regedit.exe" /s "%programdata%\TheKOS\bin\2\TheKOS_reg.reg" >nul 2>&1
+%windir%\superUser64.exe /ws "regedit.exe" /s "%programdata%\TheKOS\bin\2\TheKOS_reg.reg" >nul 2>&1
 cls
 
 echo [K?] RunOnce entry added for VantageOS.bat 

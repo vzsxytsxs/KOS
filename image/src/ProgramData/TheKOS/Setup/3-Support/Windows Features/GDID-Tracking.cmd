@@ -16,10 +16,9 @@ title GDID Tracking - Enable or Disable
 set "HOSTS_DIR=%SystemRoot%\System32\drivers\etc"
 set "ERRORS=0"
 
-where.exe PowerRun.exe >nul 2>&1
-if errorlevel 1 (
-    echo [ERROR] PowerRun.exe was not found.
-    echo Run this script from the normal TheKOS environment.
+if not exist "%windir%\superUser64.exe" (
+    echo [ERROR] superUser64.exe is not in the Windows folder.
+    echo Run KOS Setup again: it installs it.
     goto :failure
 )
 
@@ -73,16 +72,17 @@ echo GDID Tracking was disabled successfully.
 goto :restart_notice
 
 :SetServiceStart
-PowerRun.exe /SW:0 Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
-if errorlevel 1 (
+:: superUser's own failures are negative exit codes, which "if errorlevel 1" misses.
+%windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
+if not "%errorlevel%"=="0" (
     echo [ERROR] Could not update the %~1 service.
     set /a ERRORS+=1
 )
 exit /b 0
 
 :SetTrackingState
-PowerRun.exe /SW:0 Reg.exe add "HKLM\SOFTWARE\TheKOS" /v "GDIDTRACKING" /t REG_SZ /d "%~1" /f >nul 2>&1
-if errorlevel 1 (
+%windir%\superUser64.exe /ws Reg.exe add "HKLM\SOFTWARE\TheKOS" /v "GDIDTRACKING" /t REG_SZ /d "%~1" /f >nul 2>&1
+if not "%errorlevel%"=="0" (
     echo [ERROR] Could not update the GDIDTRACKING state.
     set /a ERRORS+=1
 )

@@ -13,10 +13,10 @@ exit /b %errorlevel%
 set "TARGET=%windir%\System32\Utilman.exe"
 set "CMD=%windir%\System32\cmd.exe"
 set "BACKUP=%ProgramData%\TheKOS\Backup\Utilman.exe"
-set "POWERRUN=%windir%\PowerRun.exe"
+set "SUPERUSER=%windir%\superUser64.exe"
 if not exist "%TARGET%" exit /b 1
 if not exist "%CMD%" exit /b 1
-if not exist "%POWERRUN%" exit /b 1
+if not exist "%SUPERUSER%" exit /b 1
 call :prepareBackup || exit /b 1
 call :isCmd
 if /i "%~1"=="on" (
@@ -26,7 +26,7 @@ if /i "%~1"=="on" (
         copy /y "%TARGET%" "%BACKUP%" >nul || exit /b 1
     )
     call :verifyOriginal "%BACKUP%" || exit /b 1
-    "%POWERRUN%" /SW:0 cmd.exe /d /c copy /y "%CMD%" "%TARGET%" >nul || exit /b 1
+    "%SUPERUSER%" /ws cmd.exe /d /c copy /y "%CMD%" "%TARGET%" >nul || exit /b 1
     call :isCmd
     if errorlevel 1 exit /b 1
     exit /b 0
@@ -34,7 +34,7 @@ if /i "%~1"=="on" (
 if errorlevel 1 exit /b 0
 if exist "%BACKUP%" (
     call :verifyOriginal "%BACKUP%" || exit /b 1
-    "%POWERRUN%" /SW:0 cmd.exe /d /c copy /y "%BACKUP%" "%TARGET%" >nul || exit /b 1
+    "%SUPERUSER%" /ws cmd.exe /d /c copy /y "%BACKUP%" "%TARGET%" >nul || exit /b 1
 ) else (
     sfc /scanfile="%TARGET%" >nul
 )

@@ -66,8 +66,8 @@ echo Done, restart your computer.
 if "%~1"=="" pause
 exit /b 0
 
-:: Start type of a Hyper-V driver or service, only where it exists; some are protected, hence PowerRun.
+:: Start type of a Hyper-V driver or service, only where it exists; some are protected, hence superUser (TrustedInstaller).
 :svc
 reg query "HKLM\SYSTEM\CurrentControlSet\Services\%~1" >nul 2>&1 || exit /b 0
-PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
+%windir%\superUser64.exe /ws Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
 exit /b 0
