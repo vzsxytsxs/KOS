@@ -162,14 +162,16 @@ public sealed class PendingChanges
     }
 
     /// <summary>
-    /// The disk read now has the layout the steps before predicted: every partition that was there or that a step kept or resized is at
-    /// its place with its size, and as many others as the pending creations predicted (Windows chooses where those go).
+    /// The disk read now has the layout the steps before predicted: every partition that was there or that a step kept, resized or
+    /// formatted is at its place with its size, type, file system and letter, and as many others as the pending creations predicted
+    /// (Windows chooses where those go and what letter they get).
     /// </summary>
     internal static bool LaidOutAs(DiskInfo disk, DiskInfo predicted)
     {
         var known = predicted.Partitions.Where(p => !p.Planned).ToList();
         return disk.PartitionStyle == predicted.PartitionStyle && disk.Partitions.Count == predicted.Partitions.Count &&
-               known.All(k => disk.Partitions.Any(p => p.Offset == k.Offset && p.Size == k.Size));
+               known.All(k => disk.Partitions.Any(p => p.Offset == k.Offset && p.Size == k.Size && p.Type == k.Type && p.DriveLetter == k.DriveLetter &&
+                                                       string.Equals(p.FileSystem, k.FileSystem, StringComparison.OrdinalIgnoreCase)));
     }
 
     /// <summary>The disk as it will be after <paramref name="op"/> (already checked on it). A new partition is drawn at the start of the largest

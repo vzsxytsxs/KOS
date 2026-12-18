@@ -247,7 +247,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
         BrowseCommand = new RelayCommand(Browse);
         EnableStorageCommand = new AsyncCommand(EnableStorageAsync, () => !_busy && _storageOff && !_storageRestart);
         RestartCommand = new RelayCommand(() => Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/r /t 5") { UseShellExecute = false, CreateNoWindow = true }));
-        PendingBar = new PendingBar(Txt.ChangesNotApplied, Txt.Discard, Txt.Apply, () => ApplyCommand.CanExecute(null) ? ApplyAsync() : Task.CompletedTask, Discard, () => CanApply)
+        PendingBar = new PendingBar(Txt.ChangesNotApplied, Txt.Discard, Txt.Apply, () => ApplyCommand.CanExecute(null) ? ApplyAsync() : Task.CompletedTask, Discard, () => CanApply, () => !_busy)
             { ExtraText = Txt.PartsUndo, ExtraCommand = UndoCommand, Note = Txt.PartsPendingShown };
     }
 
@@ -419,6 +419,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
         if (BuildOp() is not { } op) return;
         if (_pending.Add(op, _advanced, DiskLayout.SystemDrive) is { } why) { FormRefusal = why; return; }
         FormOpen = false;
+        foreach (var c in _confirms.Where(c => c.Disk.Number == op.Disk)) c.Typed = ""; // what was typed confirmed the list before this change
         Rebuild();
     }
 
@@ -434,8 +435,15 @@ public sealed class PartitionsPageViewModel : PageViewModel
     public IReadOnlyList<DiskConfirm> Confirms => _confirms;
     public bool CanApply => !_busy && HasPending && _confirms.All(c => c.Matches);
 
-    void Undo() { if (_pending.Undo()) Rebuild(); }
-    void Discard() { _pending.Clear(); Rebuild(); }
+    void Undo() { if (!_busy && _pending.Undo()) Rebuild(); }
+    void Discard() { if (_busy) return; _pending.Clear(); Rebuild(); } // never while Apply runs: the run would go on with the list gone from the page
+
+    /// <summary>Typing a disk's confirmation opens the plans: what is confirmed is in front of the user.</summary>
+    void ConfirmTyped()
+    {
+        if (_confirms.Any(c => c.Typed.Trim().Length > 0)) ShowPlan = true;
+        CommandManager.InvalidateRequerySuggested();
+    }
 
     /// <summary>Draws the disks as the pending list leaves them, keeping the selection where it was (or the line that took its place).</summary>
     void Rebuild()
@@ -468,7 +476,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
         FillPartitions();
         var typed = _confirms.ToDictionary(c => c.Disk.Number, c => c.Typed);
         _confirms = _pending.Steps.Select(s => s.Op.Disk).Distinct().Select(n => _pending.Read.First(d => d.Number == n))
-            .Select(d => new DiskConfirm(d, CommandManager.InvalidateRequerySuggested) { Typed = typed.GetValueOrDefault(d.Number, "") }).ToList();
+            .Select(d => new DiskConfirm(d, ConfirmTyped) { Typed = typed.GetValueOrDefault(d.Number, "") }).ToList();
         PendingBar!.Count = _pending.Steps.Count;
         if (!HasPending) ShowPlan = false;
         foreach (var name in new[] { nameof(PendingSteps), nameof(PendingLines), nameof(HasPending), nameof(Confirms), nameof(Actions), nameof(CanApply) }) Raise(name);
@@ -505,6 +513,7 @@ public sealed class PartitionsPageViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
+        if (_busy) return; // Apply (or an install) runs: it reads the disks itself when it ends
         SetBusy(true, Txt.PartsReading);
         string? status = null;
         try

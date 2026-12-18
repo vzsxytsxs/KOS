@@ -19,17 +19,20 @@ public sealed class PartitionsPageTests
         public List<PartitionJob> Applied { get; } = new();
         public List<InstallJob> Installs { get; } = new();
         public Func<PartitionJob, string?>? Fail;
+        /// <summary>Holds every change until the test opens it: Apply is still running.</summary>
+        public TaskCompletionSource? Gate;
         public Task<List<DiskInfo>> ReadAsync() { Reads++; return Task.FromResult(System.Text.Json.JsonSerializer.Deserialize<List<DiskInfo>>(System.Text.Json.JsonSerializer.Serialize(Now))!); }
-        public Task<PartitionResult> ApplyAsync(PartitionJob job)
+        public async Task<PartitionResult> ApplyAsync(PartitionJob job)
         {
             Applied.Add(job);
-            if (Fail?.Invoke(job) is { } why) return Task.FromResult(new PartitionResult { RunId = job.RunId, Error = why });
+            if (Gate is { } gate) await gate.Task;
+            if (Fail?.Invoke(job) is { } why) return new PartitionResult { RunId = job.RunId, Error = why };
             var disk = Now.Single(d => d.Number == job.Op.Disk);
             Assert.Equal(disk.Fingerprint, job.Fingerprint);           // the elevated side's own checks
             Assert.Equal(disk.ConfirmationText, job.Typed, ignoreCase: true);
             Now[Now.IndexOf(disk)] = PendingChanges.Predict(disk, job.Op);
             foreach (var p in Now.SelectMany(d => d.Partitions)) p.Planned = false;
-            return Task.FromResult(new PartitionResult { RunId = job.RunId, Ok = true });
+            return new PartitionResult { RunId = job.RunId, Ok = true };
         }
         public Task<PartitionResult> InstallAsync(InstallJob job) { Installs.Add(job); return Task.FromResult(new PartitionResult { RunId = job.RunId, Ok = true }); }
         public bool StorageOff { get; set; }
@@ -474,7 +477,9 @@ public sealed class PartitionsPageTests
         Assert.Equal(new[] { 1, 0 }, page.Confirms.Select(c => c.Disk.Number));
         Assert.Equal(Txt.PartsTypeToConfirm("DISK 1 1000.0 GB"), page.Confirms[0].Prompt);
         Assert.False(page.CanApply);
+        Assert.False(page.ShowPlan);
         page.Confirms[0].Typed = "disk 1 1000.0 gb";
+        Assert.True(page.ShowPlan); // typing a confirmation opens the plans: what is confirmed is in sight
         Assert.False(page.CanApply); // disk 0 still to type
         page.Confirms[1].Typed = "DISK 1 1000.0 GB";
         Assert.False(page.CanApply); // another disk's text
@@ -483,6 +488,16 @@ public sealed class PartitionsPageTests
         Assert.True(page.CanApply);
         // What was typed stays while the list changes, for the disks still in it.
         page.UndoCommand.Execute(null);
+        Assert.True(page.CanApply);
+        // A change added to a disk wipes what was typed for that disk (it confirmed the list without it); the other disk's stays.
+        page.Selected = Q(page);
+        Choose(page, "SetLabel");
+        page.Label = "Games2";
+        page.AddCommand.Execute(null);
+        Assert.Equal(new[] { "", page.Confirms[1].Disk.ConfirmationText }, page.Confirms.Select(c => c.Typed));
+        Assert.False(page.CanApply);
+        page.UndoCommand.Execute(null);
+        page.Confirms[0].Typed = page.Confirms[0].Disk.ConfirmationText;
         Assert.True(page.CanApply);
 
         var reads = host.Reads;
@@ -494,6 +509,33 @@ public sealed class PartitionsPageTests
         Assert.False(page.HasPending);
         Assert.Equal(Txt.PartsRunDone(2), page.Status);
         Assert.Equal("exFAT", Q(page).FileSystem); // what the disks say now
+    }
+
+    [Fact]
+    public async Task While_Apply_runs_Discard_Undo_and_a_new_read_do_nothing()
+    {
+        var (page, host) = await Page();
+        page.Selected = Q(page);
+        Choose(page, "Format");
+        page.FileSystem = "exFAT";
+        page.AddCommand.Execute(null);
+        TypeAll(page);
+        host.Gate = new TaskCompletionSource();
+        var running = page.ApplyAsync();
+        Assert.True(page.IsBusy);
+        Assert.False(page.PendingBar!.DiscardCommand.CanExecute(null));
+        page.PendingBar.DiscardCommand.Execute(null);
+        page.UndoCommand.Execute(null);
+        Assert.True(page.HasPending); // the list being applied stays on the page
+        var reads = host.Reads;
+        await page.RefreshAsync();
+        Assert.Equal(reads, host.Reads);
+        Assert.True(page.IsBusy);
+        host.Gate.SetResult();
+        await running;
+        Assert.False(page.IsBusy);
+        Assert.Equal(Txt.PartsRunDone(1), page.Status);
+        Assert.Equal("exFAT", Q(page).FileSystem);
     }
 
     [Fact]

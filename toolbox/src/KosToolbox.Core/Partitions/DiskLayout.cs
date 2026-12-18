@@ -85,8 +85,10 @@ public sealed class DiskInfo
     public string ConfirmationText => $"DISK {Number} {SizeText(Size)}";
 
     /// <summary>
-    /// Identifies this disk and its exact layout: the elevated side recomputes it from a fresh read and refuses when it differs, so
-    /// the plan the user confirmed is the one applied (another disk under the same number, or a partition added since, is refused).
+    /// Identifies this disk and its exact layout: the elevated side recomputes it from a fresh read and refuses when it differs
+    /// (another disk under the same number, or a partition added since, is refused). For a pending list's first step on a disk it is
+    /// the fingerprint of the read the user saw; a later step sends the one read just before it, and what ties that step to what the
+    /// user saw is <see cref="PendingChanges"/>' layout check (LaidOutAs).
     /// </summary>
     public string Fingerprint
     {

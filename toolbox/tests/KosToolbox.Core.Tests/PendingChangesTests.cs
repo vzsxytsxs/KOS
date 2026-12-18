@@ -266,6 +266,22 @@ public class PendingChangesTests
         Assert.Equal((Txt.PartsPendingDiskChanged(1), 1), (run.Error, run.Done.Count));
         Assert.Single(lied.Jobs);
 
+        // Between two steps another program re-lettered, formatted or retyped a partition the list keeps: the next step doesn't run.
+        foreach (var outside in new Action<PartitionInfo>[] { x => x.DriveLetter = 'Z', x => x.FileSystem = "FAT32", x => x.Type = "Recovery" })
+        {
+            var meddled = new FakeWindows(Disks());
+            meddled.Answer = j =>
+            {
+                if (j.Op.Kind != PartitionOpKind.Delete) return null;
+                var d = meddled.Now[0];
+                d.Partitions.RemoveAt(0);
+                outside(d.Partitions.Single(x => x.PartitionNumber == 3));
+                return new PartitionResult { RunId = j.RunId, Ok = true };
+            };
+            run = await meddled.Run(p);
+            Assert.Equal((Txt.PartsPendingDiskChanged(1), 1), (run.Error, run.Done.Count));
+        }
+
         // Another disk now answers to the number.
         var swapped = Disks(); swapped[0].UniqueId = "U9";
         run = await new FakeWindows(swapped).Run(p);
