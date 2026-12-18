@@ -72,12 +72,19 @@ namespace KosCouch::Text
     inline const Pair BlockSound{ L"Sound", L"Som" };
     inline const Pair BlockGame{ L"Game", L"Jogo" };
     inline const Pair BlockPower{ L"Power", L"Energia" };
+    inline const Pair BlockDisplay{ L"Display", L"Tela" };
     inline const Pair Volume{ L"Volume", L"Volume" };
     inline const Pair Mute{ L"Mute", L"Mudo" };
     inline const Pair Muted{ L"muted", L"mudo" };
     inline const Pair Output{ L"Sound output", L"Sa\u00EDda de som" };
     inline const Pair Gamemode{ L"Gamemode", L"Gamemode" };
     inline const Pair Profile{ L"Profile", L"Perfil" };
+    inline const Pair Where{ L"Show on", L"Onde mostrar" };
+    inline const Pair Hdr{ L"HDR", L"HDR" };
+    inline const Pair WhereOne{ L"This screen only", L"S\u00F3 esta tela" };
+    inline const Pair WhereExtend{ L"Extend", L"Estender" };
+    inline const Pair WhereDuplicate{ L"Duplicate", L"Duplicar" };
+    inline const Pair NotAvailable{ L"Not available", L"N\u00E3o dispon\u00EDvel" };
     inline const Pair Sleep{ L"Sleep", L"Suspender" };
     inline const Pair Restart{ L"Restart", L"Reiniciar" };
     inline const Pair Shutdown{ L"Shut down", L"Desligar" };
@@ -112,6 +119,10 @@ namespace KosCouch::Text
         L"Ele recebeu o pedido para fechar h\u00E1 10 segundos e continua aberto. For\u00E7ar o fechamento encerra o processo: o que n\u00E3o foi salvo se perde." };
     inline const Pair StuckWait{ L"Keep waiting", L"Continuar esperando" };
     inline const Pair StuckForce{ L"Force it to close", L"For\u00E7ar o fechamento" };
+    inline const Pair DisplayTitle{ L"Keep the picture this way?", L"Manter a imagem assim?" };
+    inline const Pair DisplayText{ L"If nobody answers, it goes back to how it was in %d s.", L"Se ningu\u00E9m responder, volta a como estava em %d s." };
+    inline const Pair DisplayKeep{ L"Keep", L"Manter" };
+    inline const Pair DisplayBackNow{ L"Go back now", L"Voltar agora" };
 
     // what a button did
     inline const Pair GameClosing{ L"Asking the game to close\u2026", L"Pedindo para o jogo fechar\u2026" };
@@ -123,6 +134,7 @@ namespace KosCouch::Text
     inline const Pair GameBarRemoveFailed{ L"The Game Bar couldn't be uninstalled.", L"N\u00E3o foi poss\u00EDvel desinstalar a Game Bar." };
     inline const Pair PlayFailed{ L"The game couldn't be started.", L"N\u00E3o foi poss\u00EDvel abrir o jogo." };
     inline const Pair CaptureFailed{ L"That one couldn't be opened.", L"N\u00E3o foi poss\u00EDvel abrir esse." };
+    inline const Pair DisplayWentBack{ L"The picture went back to how it was.", L"A imagem voltou a como estava." };
     inline const Pair ActionFailed{ L"That didn't work.", L"Isso n\u00E3o funcionou." };
     inline const Pair PinsFull{ L"KOS Start's pins are full (24): unpin something first.", L"Os fixados do KOS Start est\u00E3o cheios (24): tire um antes." };
 }

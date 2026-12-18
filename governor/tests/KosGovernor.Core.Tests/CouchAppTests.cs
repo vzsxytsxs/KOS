@@ -78,7 +78,7 @@ public sealed class CouchAppTests
     static string Last(string script) => Run(script)[^1];
 
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
-        "profile", "out", "battery", "percent", "pad", "ki", "captures", "scroll", "filters", "list", "hints"];
+        "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "ki", "captures", "scroll", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -481,19 +481,202 @@ public sealed class CouchAppTests
     [Fact]
     public void ThePowerTiles_FireOnlyOnA_EachItsOwnAction()
     {
-        var sleep = Base + Press("RB") + Times("Down", 5);
-        Assert.Equal("5", At(sleep, "ci"));
+        var sleep = Base + Press("RB") + Times("Down", 7);
+        Assert.Equal("7", At(sleep, "ci"));
         Assert.StartsWith("A:Choose,", At(sleep, "hints"));
         Assert.Equal(("Power sleep", "power\tsleep"), (Did(Last(sleep + Press("A"))), Verb(Last(sleep + Press("A")))));
-        Assert.Equal(("None", "6"), (Did(Last(sleep + Press("Right"))), At(sleep + Press("Right"), "ci"))); // moving over a tile never fires it
+        Assert.Equal(("None", "8"), (Did(Last(sleep + Press("Right"))), At(sleep + Press("Right"), "ci"))); // moving over a tile never fires it
         Assert.Equal("power\trestart", Verb(Last(sleep + Press("Right", "A"))));
         Assert.Equal("power\tshutdown", Verb(Last(sleep + Press("Right", "Right", "A"))));
         Assert.Equal("power\tlock", Verb(Last(sleep + Times("Right", 3) + Press("A"))));
         Assert.Equal(("Exit", ""), (Did(Last(sleep + Times("Right", 4) + Press("A"))), Verb(Last(sleep + Times("Right", 4) + Press("A"))))); // "Exit to the desktop" closes couch mode
-        Assert.Equal("9", At(sleep + Times("Right", 9), "ci"));
-        Assert.Equal("9", At(sleep + Times("Down", 9), "ci"));
+        Assert.Equal("11", At(sleep + Times("Right", 9), "ci"));
+        Assert.Equal("11", At(sleep + Times("Down", 9), "ci"));
         Assert.Equal("power\tshutdown", Verb(Last(sleep + Times("Right", 4) + Press("Left", "Left", "A"))));
         Assert.Equal("0", At(Base + Press("RB", "Down", "Up", "Up"), "ci"));
+    }
+
+    // ---- the controls tab: the Display block (phase 26c) ----
+
+    /// Two screens connected, each with its own picture, HDR off; the focus on "Show on".
+    static readonly string OnWhere = Base + "\nfeed display\t1\t2\t0" + Press("RB") + Times("Down", 5);
+
+    /// The engine's word on a switch's count: the seconds left (0: it is over).
+    static string Count(int seconds) => "\nfeed note\tdisplay\t" + seconds.ToString(CultureInfo.InvariantCulture);
+
+    [Fact]
+    public void WhereThePictureIsShown_IsAskedOfTheEngine_AndShownOnlyWhenItSaysSo()
+    {
+        Assert.Equal("5 1 2 0", At(OnWhere, "ci where screens hdr"));
+        Assert.StartsWith("A:Change with", At(OnWhere, "hints"));
+        // right: the next way (the same on all), left: the one before (this screen only); round and round
+        Assert.Equal(("Where 2", "display\t2"), (Did(Last(OnWhere + Press("Right"))), Verb(Last(OnWhere + Press("Right")))));
+        Assert.Equal(("Where 0", "display\t0"), (Did(Last(OnWhere + Press("Left"))), Verb(Last(OnWhere + Press("Left")))));
+        Assert.Equal("display\t0", Verb(Last(Base + "\nfeed display\t2\t2\t0" + Press("RB") + Times("Down", 5) + Press("Right")))); // past the last: the first
+        Assert.Equal("display\t2", Verb(Last(Base + "\nfeed display\t0\t2\t0" + Press("RB") + Times("Down", 5) + Press("Left"))));  // before the first: the last
+        // the picture may not follow: what is shown stays what the engine said, until it says otherwise
+        Assert.Equal("1", At(OnWhere + Press("Right"), "where"));
+        Assert.Equal("2", At(OnWhere + Press("Right") + "\nfeed display\t2\t2\t0", "where"));
+        Assert.Equal("None", Did(Last(OnWhere + Press("A")))); // a value: A does nothing there
+        // one screen connected: nowhere else to show it, nothing is asked
+        var alone = Base + "\nfeed display\t0\t1\t0" + Press("RB") + Times("Down", 5);
+        Assert.Equal("None", Did(Last(alone + Press("Right"))));
+        Assert.Equal("None", Did(Last(alone + Press("Left"))));
+        Assert.Equal("5", At(alone + Press("Left"), "ci")); // and the focus stays on it (it is a row, not a tile)
+        Assert.Equal("None", Did(Last(Base + Press("RB") + Times("Down", 5) + Press("Right")))); // nor before the engine said anything
+    }
+
+    [Fact]
+    public void Hdr_IsASwitch_OnlyOnAScreenThatHasIt()
+    {
+        var hdr = OnWhere + Press("Down");
+        Assert.Equal("6", At(hdr, "ci"));
+        Assert.StartsWith("A:Turn on or off,", At(hdr, "hints"));
+        Assert.Equal(("Hdr 1", "hdr\t1", "1"), (Did(Last(hdr + Press("A"))), Verb(Last(hdr + Press("A"))), At(hdr + Press("A"), "hdr")));
+        Assert.Equal("hdr\t0", Verb(Last(hdr + Press("A", "A"))));
+        Assert.Equal("hdr\t0", Verb(Last(Base + "\nfeed display\t1\t2\t1" + Press("RB") + Times("Down", 6) + Press("A"))));
+        Assert.Equal("None", Did(Last(hdr + Press("Right")))); // not a value: left and right do nothing
+        // a screen without HDR: nothing to turn on
+        var none = Base + "\nfeed display\t1\t2\t-1" + Press("RB") + Times("Down", 6);
+        Assert.Equal(("None", "-1"), (Did(Last(none + Press("A"))), At(none + Press("A"), "hdr")));
+        Assert.Equal("-1", At(Base, "hdr")); // nor before the engine said anything
+        Assert.Equal("None", Did(Last(Base + Press("RB") + Times("Down", 6) + Press("A"))));
+        // the engine's word comes after the press and is what stays (Windows refused: off again)
+        Assert.Equal("0", At(hdr + Press("A") + "\nfeed display\t1\t2\t0", "hdr"));
+    }
+
+    [Fact]
+    public void AfterASwitch_TheQuestionCountsDown_AndAKeepsThePicture()
+    {
+        var asked = OnWhere + Press("Right") + "\nfeed display\t2\t2\t0" + Count(15);
+        Assert.Equal("Display 0 15", At(asked, "note ni seconds")); // on "Keep"
+        Assert.Equal("Display 0 9", At(asked + Count(14) + Count(9), "note ni seconds"));
+        Assert.Equal(("DisplayKeep", "display-keep"), (Did(Last(asked + Press("A"))), Verb(Last(asked + Press("A")))));
+        Assert.Equal("None", At(asked + Press("A"), "note"));
+        // the focus stays where the person put it while the seconds go by
+        Assert.Equal("Display 1 12", At(asked + Press("Right") + Count(12), "note ni seconds"));
+        Assert.Equal(("DisplayBack", "display-back"), (Did(Last(asked + Press("Right", "A"))), Verb(Last(asked + Press("Right", "A")))));
+        Assert.Equal("DisplayKeep", Did(Last(asked + Press("Right", "Left", "A"))));
+        // it takes every button, as any notice does: nothing behind it moves, no second switch is asked
+        Assert.Equal("Controls 5 Display", At(asked + Press("Down", "Up", "X", "Y", "LB", "RB"), "screen ci note"));
+        Assert.Equal("None", Did(Last(asked + Press("Down"))));
+    }
+
+    [Fact]
+    public void LeavingTheQuestion_PutsThePictureBack_OnlyKeepKeepsIt()
+    {
+        var asked = OnWhere + Press("Right") + Count(15);
+        Assert.Equal(("DisplayBack", "display-back", "None"), (Did(Last(asked + Press("B"))), Verb(Last(asked + Press("B"))), At(asked + Press("B"), "note")));
+        Assert.Equal(("DisplayBack", "display-back", "None"), (Did(Last(asked + Press("Logo"))), Verb(Last(asked + Press("Logo"))), At(asked + Press("Logo"), "note")));
+        Assert.Equal("Controls", At(asked + Press("Logo"), "screen")); // the tap answers the question: couch mode stays open
+        // the other notices' B still asks nothing
+        Assert.Equal("None", Did(Last(Base + "\nfeed note\tgamebar" + Press("B"))));
+    }
+
+    [Fact]
+    public void TheCountsEnd_ClosesTheQuestion_AndTheTimeRunningOutSaysSo()
+    {
+        static string Toast(string line) => line[(line.IndexOf(" toast=", StringComparison.Ordinal) + 7)..];
+        var asked = OnWhere + Press("Right") + Count(15) + Count(1);
+        Assert.Equal("Display 1", At(asked, "note seconds"));
+        Assert.Equal("None 0", At(asked + Count(0), "note seconds"));
+        Assert.Equal("The picture went back to how it was.", Toast(Last(asked + Count(0) + "\nfeed done\tdisplay-back")));
+        Assert.Equal("A imagem voltou a como estava.", Toast(Last(asked + "\npt\nfeed done\tdisplay-back")));
+        Assert.Equal("None", At(Base + Count(0), "note")); // with no question up: nothing
+        // a line that doesn't fit changes nothing
+        const string nothing = "feed changed=0 show=0 hide=0 quit=0 do=None verb= toast=";
+        foreach (var line in new[] { "note\tdisplay", "note\tdisplay\t16", "note\tdisplay\t-1", "note\tdisplay\tsoon", "note\tdisplay\t5\t5", "note\tscreen\t5", "note\tgamebar\t5",
+            "display", "display\t3\t2\t0", "display\t-1\t2\t0", "display\t1\t0\t0", "display\t1\t100\t0", "display\t1\t2\t2", "display\t1\t2\t-2", "display\t1\t2", "display\t1\t2\t0\t0" })
+            Assert.Equal(nothing, Last(Base + "\nfeed " + line));
+        Assert.Equal("1 2 0", At(OnWhere + "\nfeed display\t3\t2\t1\nfeed display\t2\t0\t1\nfeed display\t2\t2\t5", "where screens hdr")); // and what was said before stays
+        Assert.Equal("2 99 -1", At(Base + "\nfeed display\t2\t99\t-1", "where screens hdr"));
+    }
+
+    [Fact]
+    public void TheCountsQuestion_AndTheOtherNotices_DontTakeEachOthersPlace()
+    {
+        var asked = OnWhere + Press("Right") + Count(15);
+        Assert.Equal("Display 0", At(asked + "\nfeed note\tgamebar", "note ni")); // its time is running: it stays up
+        Assert.Equal("Display", At(asked + "\nfeed note\tstuck", "note"));
+        var gameBar = Base + "\nfeed note\tgamebar";
+        Assert.Equal("GameBar 1 0", At(gameBar + Count(15), "note ni seconds"));  // nor does it push another notice out (the engine puts the picture back by itself)
+        Assert.Equal("GameBar", At(gameBar + Count(0), "note"));                  // or close it
+        Assert.Equal("Stuck", At(Playing + "\nfeed note\tstuck" + Count(8), "note"));
+        // hidden and shown again while the count runs: the question is back with the next second, on "Keep"
+        Assert.Equal("None", At(asked + "\nfeed hide", "note"));
+        Assert.Equal("Display 0 11", At(asked + Press("Right") + "\nfeed hide" + Open + Count(11), "note ni seconds"));
+    }
+
+    /// <summary>The Display block shows what the engine says: where the picture is, with arrows only when there is another screen to
+    /// show it on; HDR as a switch, light when it is on, and no switch on a screen that has no HDR.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheDisplayBlock_ShowsWhereThePictureIs_AndTheHdr(int width, int height)
+    {
+        var k = height / 1080f;
+        (Box Where, Box Hdr, Picture Picture) Drawn(string display)
+        {
+            var (boxes, picture) = Shot(Base + "\nfeed display\t" + display + Press("RB"), width, height);
+            return (boxes.Single(b => b.Part == Control && b.Index == 5), boxes.Single(b => b.Part == Control && b.Index == 6), picture);
+        }
+        // what is written or drawn in gray or lighter, over the block's dark surface
+        static int Ink(Picture p, float left, float top, float right, float bottom) => p.Count(left, top, right, bottom, (x, y) => p.Light(x, y) >= 0x0A + 50);
+        // "Show on": its value, right of its name up to where the right arrow is; and that arrow's place (16 wide, ending 20 from the row's end)
+        int Value((Box Where, Box Hdr, Picture Picture) d) => Ink(d.Picture, d.Where.Left + 300 * k, d.Where.Top + 4 * k, d.Where.Right - 38 * k, d.Where.Bottom - 4 * k);
+        int Arrow((Box Where, Box Hdr, Picture Picture) d) => Ink(d.Picture, d.Where.Right - 37 * k, d.Where.Top + 4 * k, d.Where.Right - 19 * k, d.Where.Bottom - 4 * k);
+        // HDR: its switch's place (58 by 30, ending 20 from the row's end), and the row's value left of it
+        int SwitchLight((Box Where, Box Hdr, Picture Picture) d) =>
+            d.Picture.Count(d.Hdr.Right - 78 * k, d.Hdr.Top + 19 * k, d.Hdr.Right - 20 * k, d.Hdr.Bottom - 19 * k, (x, y) => d.Picture.Light(x, y) >= LightInk);
+        int SwitchInk((Box Where, Box Hdr, Picture Picture) d) => Ink(d.Picture, d.Hdr.Right - 78 * k, d.Hdr.Top + 19 * k, d.Hdr.Right - 20 * k, d.Hdr.Bottom - 19 * k);
+        int LeftOfSwitch((Box Where, Box Hdr, Picture Picture) d) => Ink(d.Picture, d.Hdr.Left + 300 * k, d.Hdr.Top + 4 * k, d.Hdr.Right - 84 * k, d.Hdr.Bottom - 4 * k);
+
+        var (one, extend, duplicate) = (Drawn("0\t2\t0"), Drawn("1\t2\t0"), Drawn("2\t2\t0"));
+        // "This screen only", "Duplicate", "Extend": each its own name, the longer the more ink
+        Assert.True(Value(one) > Value(duplicate) + 20 * k && Value(duplicate) > Value(extend) + 20 * k,
+            $"the three ways aren't told apart at {width}x{height}: {Value(one)}, {Value(extend)}, {Value(duplicate)} pixels of ink");
+        Assert.True(Value(extend) >= 40 * k, $"nothing says where the picture is at {width}x{height}");
+        foreach (var d in new[] { one, extend, duplicate }) Assert.True(Arrow(d) >= 4, $"no arrow beside where the picture is at {width}x{height} ({Arrow(d)})");
+        // one screen connected: its name alone, no arrow on either side
+        var alone = Drawn("0\t1\t0");
+        Assert.Equal(0, Arrow(alone));
+        Assert.True(Value(alone) >= 40 * k && Value(alone) <= Value(one) - 4, $"one screen: {Value(alone)} pixels of ink, {Value(one)} with the arrows, at {width}x{height}");
+
+        // HDR on: the switch is light. Off: it is there, dark. No HDR: no switch, and the row says so.
+        var (on, none) = (Drawn("1\t2\t1"), Drawn("1\t2\t-1"));
+        var area = 58 * k * 30 * k;
+        Assert.True(SwitchLight(on) >= 0.5f * area, $"HDR on isn't a light switch at {width}x{height}: {SwitchLight(on)} light pixels of {area}");
+        Assert.Equal(0, SwitchLight(extend));
+        Assert.True(SwitchInk(extend) >= 0.1f * area, $"HDR off has no switch at {width}x{height}: {SwitchInk(extend)}"); // its knob
+        Assert.Equal((0, 0), (LeftOfSwitch(on), LeftOfSwitch(extend)));
+        Assert.Equal(0, SwitchLight(none));
+        Assert.True(LeftOfSwitch(none) >= 40 * k, $"a screen without HDR isn't said to be one at {width}x{height}: {LeftOfSwitch(none)}");
+    }
+
+    /// <summary>The count's question: the seconds left are written in it, and "Keep" is its light button.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheCountsQuestion_ShowsTheSecondsLeft_AndKeepIsItsLightButton(int width, int height)
+    {
+        var k = height / 1080f;
+        var (boxes15, at15) = Shot(OnWhere + Count(15), width, height);
+        var (boxes7, at7) = Shot(OnWhere + Count(15) + Count(7), width, height);
+        var buttons = boxes15.Where(b => b.Part == NoticeButton).OrderBy(b => b.Index).ToList();
+        Assert.Equal(new[] { (0, true), (1, false) }, buttons.Select(b => (b.Index, b.Focus)));
+        Assert.Equal(buttons, boxes7.Where(b => b.Part == NoticeButton).OrderBy(b => b.Index)); // the seconds change nothing else
+        foreach (var b in buttons) Inside(b, width, height);
+        Assert.True(buttons[1].Left >= buttons[0].Right);
+        // the text, above the buttons: the two pictures differ there (the number), and nowhere on the buttons
+        int Differ(float left, float top, float right, float bottom) => at15.Count(left, top, right, bottom, (x, y) => Math.Abs(at15.Light(x, y) - at7.Light(x, y)) >= 40);
+        var text = Differ(buttons[0].Left, buttons[0].Top - 70 * k, buttons[0].Left + 830 * k, buttons[0].Top - 12 * k);
+        Assert.True(text >= 8, $"the seconds left aren't written at {width}x{height}: 15 and 7 look the same ({text} pixels differ)");
+        foreach (var b in buttons) Assert.Equal(0, Differ(b.Left, b.Top, b.Right, b.Bottom));
+        // "Keep" is filled light, "Go back now" isn't
+        int Light(Box b) => at15.Count(b.Left, b.Top, b.Right, b.Bottom, (x, y) => at15.Light(x, y) >= LightInk);
+        float Area(Box b) => (b.Right - b.Left) * (b.Bottom - b.Top);
+        Assert.True(Light(buttons[0]) >= 0.6f * Area(buttons[0]), $"\"Keep\" isn't the light button at {width}x{height}");
+        Assert.True(Light(buttons[1]) <= 0.3f * Area(buttons[1]), $"\"Go back now\" is light too at {width}x{height}");
     }
 
     // ---- the engine's lines ----
@@ -1045,9 +1228,11 @@ public sealed class CouchAppTests
             (Playing, Playing + Press("Right"), HeroButton),                                // "Back to the game" and "Close the game"
             (Base + Press("Right", "A"), Base + Press("Right", "A", "Right"), PageButton),  // a game's page: "Play" and the favorite
             (controls, controls + Press("Down"), Control),                                  // two rows
-            (controls + Times("Down", 5), controls + Times("Down", 5) + Press("Right"), Control), // two tiles
+            (controls + Times("Down", 5), controls + Times("Down", 6), Control),            // the display's two rows
+            (controls + Times("Down", 7), controls + Times("Down", 7) + Press("Right"), Control), // two tiles
             (gameBar, gameBar + Press("Left"), NoticeButton),
             (stuck, stuck + Press("Right"), NoticeButton),
+            (OnWhere + Count(15), OnWhere + Count(15) + Press("Right"), NoticeButton),      // the count's "Keep" and "Go back now"
             (OnCaptures, OnCaptures + Press("Right"), CaptureTile),                         // two captures
         };
         foreach (var (one, other, part) in pairs)
@@ -1177,18 +1362,20 @@ public sealed class CouchAppTests
     {
         var boxes = Draw(Base + Press("RB", "Down", "Down"), width, height);
         var controls = boxes.Where(b => b.Part == Control).OrderBy(b => b.Index).ToList();
-        Assert.Equal(Enumerable.Range(0, 10), controls.Select(b => b.Index));
+        Assert.Equal(Enumerable.Range(0, 12), controls.Select(b => b.Index));
         foreach (var b in controls) Inside(b, width, height);
         Assert.Equal(2, Assert.Single(boxes, b => b.Focus && b.Part != Tab).Index);
         Assert.Equal(new[] { (0, false), (1, true), (2, false) }, boxes.Where(b => b.Part == Tab).Select(b => (b.Index, b.Focus)));
-        // The preview's arrangement: the sound's three rows on the left, the game's two beside them, the four power tiles on one
-        // line below and "Exit to the desktop" under the tiles.
+        // The preview's arrangement, two blocks a row: the sound's three rows on the left and the game's two beside them; below, the
+        // display's two rows on the left and, beside them, the four power tiles on one line with "Exit to the desktop" under the tiles.
         for (var i = 1; i <= 2; i++) Assert.True(controls[i].Top >= controls[i - 1].Bottom && controls[i].Left == controls[0].Left, $"control {i} isn't under control {i - 1}");
         Assert.True(controls[3].Left >= controls[0].Right && controls[3].Top == controls[0].Top, "the game's block isn't beside the sound's");
         Assert.True(controls[4].Top >= controls[3].Bottom && controls[4].Left == controls[3].Left, "the profile isn't under the gamemode switch");
-        Assert.True(controls[5].Top >= controls[2].Bottom, "the tiles aren't below the rows");
-        for (var i = 6; i <= 8; i++) Assert.True(controls[i].Left >= controls[i - 1].Right && controls[i].Top == controls[5].Top, $"tile {i} isn't beside tile {i - 1}");
-        Assert.True(controls[9].Top >= controls[5].Bottom, "the exit isn't under the tiles");
+        Assert.True(controls[5].Top >= controls[2].Bottom && controls[5].Left == controls[0].Left, "the display's block isn't under the sound's");
+        Assert.True(controls[6].Top >= controls[5].Bottom && controls[6].Left == controls[5].Left, "HDR isn't under where the picture is shown");
+        Assert.True(controls[7].Left == controls[3].Left && controls[7].Top == controls[5].Top, "the tiles aren't beside the display's block, under the game's");
+        for (var i = 8; i <= 10; i++) Assert.True(controls[i].Left >= controls[i - 1].Right && controls[i].Top == controls[7].Top, $"tile {i} isn't beside tile {i - 1}");
+        Assert.True(controls[11].Top >= controls[7].Bottom && controls[11].Left == controls[7].Left, "the exit isn't under the tiles");
         foreach (var a in controls)
             foreach (var b in controls.Where(b => b.Index > a.Index))
                 Assert.True(a.Right <= b.Left || b.Right <= a.Left || a.Bottom <= b.Top || b.Bottom <= a.Top, $"controls {a.Index} and {b.Index} are over each other");
@@ -1208,7 +1395,7 @@ public sealed class CouchAppTests
         Assert.True(buttons[1].Left >= buttons[0].Right);
         Assert.DoesNotContain(page, b => b.Part == Cover);
 
-        foreach (var (note, focus) in new[] { ("gamebar", 1), ("stuck", 0) })
+        foreach (var (note, focus) in new[] { ("gamebar", 1), ("stuck", 0), ("display\t15", 0) })
         {
             var notice = Draw(Playing + "\nfeed note\t" + note, width, height).Where(b => b.Part == NoticeButton).OrderBy(b => b.Index).ToList();
             Assert.Equal(new[] { 0, 1 }, notice.Select(b => b.Index));

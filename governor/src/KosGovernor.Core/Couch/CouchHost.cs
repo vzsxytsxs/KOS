@@ -14,8 +14,9 @@ namespace KosGovernor.Core;
 /// engine, talking over two named pipes made like KOS Replay's (only that user may open them, checked to be that process). One thread
 /// of its own does everything here: it reads the controllers (XInput's, and PlayStation ones by HID: <see cref="PadSet"/>) for the logo
 /// button and, only while the app's window is in front, hands it the buttons; it sends the app what it shows (games, the game open
-/// now, sound, gamemode) and does what the app asks, a closed list checked again here (<see cref="CouchVerb"/>). Off: no process,
-/// no pipe, no controller read; the thread looks at the switch every two seconds.
+/// now, sound, gamemode) and does what the app asks, a closed list checked again here (<see cref="CouchVerb"/>). A switch of where
+/// the picture is shown and its 15 s return are <see cref="CouchDisplay"/>'s; the seconds left are told to the app from here. Off:
+/// no process, no pipe, no controller read; the thread looks at the switch every two seconds.
 /// </summary>
 internal sealed class CouchHost : IDisposable
 {
@@ -23,6 +24,8 @@ internal sealed class CouchHost : IDisposable
     const string WindowClass = "KosCouch", ShortcutName = "KOS Couch.lnk", Who = "Couch mode";
     /// <summary>Between two looks at the switch and at the controller slots that were empty (reading an empty slot is the slow one).</summary>
     const int SettingsMs = 2000, FrontMs = 16, HiddenMs = 33, BusyMs = 250;
+    /// <summary>Between two looks at the clock while a switch of screens waits for its answer: the app shows the seconds left.</summary>
+    const int CountMs = 100;
     /// <summary>How long after the logo button opened the couch Windows' Game Bar, opened by the same press, is looked for.</summary>
     const int GameBarMs = 4000, KillMs = 5000;
     /// <summary>Lines of the app that may wait for the couch thread; the app sends one for a button pressed, so more than this is no hand's doing.</summary>
@@ -52,6 +55,7 @@ internal sealed class CouchHost : IDisposable
     readonly GameWatch _watch = new();
     readonly GameClose _close = new();
     readonly CouchPace _pace = new();
+    readonly CouchDisplay _display = new();
     volatile bool _stop;
     volatile Func<string> _state = () => Txt.Off; // read when shown: it follows the language
     CouchSettings? _settings;
@@ -100,6 +104,7 @@ internal sealed class CouchHost : IDisposable
 
     void Loop()
     {
+        _display.RecoverAtStart(); // a switch of screens nobody answered before the engine closed
         while (!_stop)
         {
             var wait = SettingsMs;
@@ -141,7 +146,12 @@ internal sealed class CouchHost : IDisposable
         while (_lines.TryDequeue(out var item))
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
-        if (_app is not { Ended: false, Ready: true }) return BusyMs;
+        // After the app's lines: an answer that came in time counts. Before anything that depends on the window: the screens go back
+        // when the time ends whether the couch is in front, behind a game or hidden.
+        var waited = _display.Pending;
+        if (_display.Tell(now) is { } told) Send(told);
+        if (waited && !_display.Pending) ScreensChanged(); // nobody answered: they went back
+        if (_app is not { Ended: false, Ready: true }) return _display.Pending ? CountMs : BusyMs;
 
         var window = Window();
         var shown = window != IntPtr.Zero && IsWindowVisible(window);
@@ -158,7 +168,8 @@ internal sealed class CouchHost : IDisposable
             Second(now, shown, forward, front);
         }
         var wait = pads ? forward ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
-        return Math.Min(wait, _pace.WaitMs(now) ?? wait); // a request that waits for its turn is done when it comes
+        wait = Math.Min(wait, _pace.WaitMs(now) ?? wait); // a request that waits for its turn is done when it comes
+        return _display.Pending ? Math.Min(wait, CountMs) : wait;
     }
 
     // ---------- the app's process ----------
@@ -282,6 +293,7 @@ internal sealed class CouchHost : IDisposable
         (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
         _captures = null;
         _pads.Release();
+        _display.Back(); // nobody is left to answer a switch of screens: as they were, now
     }
 
     /// <summary>
@@ -428,7 +440,16 @@ internal sealed class CouchHost : IDisposable
         lines.Add(CouchLines.Gamemode(_engine.Gamemode));
         lines.Add(CouchLines.Profiles(config.ActiveProfile, config.Profiles.Select(p => p.Name).ToList()));
         lines.AddRange(Controller());
+        lines.Add(_display.Line());
         return lines;
+    }
+
+    /// <summary>After the screens changed: the app is told how they are now, and an open couch stays in front (Windows moves the
+    /// windows about when a screen goes on or off).</summary>
+    void ScreensChanged()
+    {
+        SendChanged([_display.Line()]);
+        if (_inCouch && Window() is var window && IsWindowVisible(window)) ToFront(window);
     }
 
     /// <summary>The controller in use: whose icons the app shows, and its battery.</summary>
@@ -534,6 +555,7 @@ internal sealed class CouchHost : IDisposable
                 _inCouch = false;
                 _watch.Forget();
                 Log.Info("Couch mode: closed by the user.");
+                if (_display.Pending) { _display.Back(); ScreensChanged(); } // left with a switch of screens unanswered: as they were
                 break;
             case CouchVerbKind.Play:
                 Play(verb.Text, now);
@@ -576,6 +598,22 @@ internal sealed class CouchHost : IDisposable
                 break;
             case CouchVerbKind.CaptureOpen:
                 OpenCapture(verb.Text);
+                break;
+            case CouchVerbKind.Display: // the count starts: Step tells the app the seconds left
+                if (_display.Pending) break; // its question is up: a press that was on its way is no new switch, and no failure
+                if (!_display.Switch((KosToolbox.Core.Gpu.DisplayWhere)verb.Value, now)) Send("done\tfailed");
+                ScreensChanged();
+                break;
+            case CouchVerbKind.DisplayKeep:
+                _display.Keep();
+                break;
+            case CouchVerbKind.DisplayBack:
+                if (_display.Pending) { _display.Back(); ScreensChanged(); }
+                break;
+            case CouchVerbKind.Hdr:
+                if (!_display.SetHdr(verb.Value == 1)) Send("done\tfailed");
+                _sent.Remove("display"); // the app showed its own guess: it is told what is true, changed or not
+                SendChanged([_display.Line()]);
                 break;
         }
     }

@@ -755,13 +755,15 @@ namespace KosCouch
             if (!on) Border(r, Line2, 1, 15, 1);
             rt->FillEllipse(D2D1::Ellipse({ r.left + (on ? 42.0f : 14.0f), mid }, 10, 10), Brush(on ? Dark : S3));
         }
-        /// A value changed with left and right: its name between two arrows, ending at `right`.
-        void Pick(float right, float mid, const std::wstring& value, float room)
+        /// A value changed with left and right: its name between two arrows, ending at `right`. Without the arrows: nothing to
+        /// choose from (the name stays where it is with them).
+        void Pick(float right, float mid, const std::wstring& value, float room, bool arrows = true)
         {
             const auto label = Lay(value, Face::Text, 23, Normal, 0, (std::max)(40.0f, room - 60));
-            Icon(0xE76C, right - 8, mid, 16, S3);
             const float x = right - 16 - 14 - label.Width;
             Put(label, x, mid - label.Height / 2, Soft);
+            if (!arrows) return;
+            Icon(0xE76C, right - 8, mid, 16, S3);
             Icon(0xE76B, x - 14 - 8, mid, 16, S3);
         }
         void ControlRow(const State& s, Control control, const wchar_t* name, float x, float y, float w)
@@ -788,7 +790,12 @@ namespace KosCouch
             else if (control == Control::Mute) Switch(right, mid, s.Muted);
             else if (control == Control::Gamemode) Switch(right, mid, s.Gamemode);
             else if (control == Control::Output) Pick(right, mid, s.Outputs.empty() ? std::wstring() : s.Outputs[s.Out].Name, room);
-            else Pick(right, mid, s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile], room);
+            else if (control == Control::Profile) Pick(right, mid, s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile], room);
+            // With one screen connected there is nowhere else to show the picture: no arrows.
+            else if (control == Control::Where)
+                Pick(right, mid, s.Where == 1 ? Text::WhereExtend() : s.Where == 2 ? Text::WhereDuplicate() : Text::WhereOne(), room, s.Screens > 1);
+            else if (s.Hdr >= 0) Switch(right, mid, s.Hdr == 1);
+            else Pick(right, mid, Text::NotAvailable(), room, false); // this screen has no HDR
             Mark(Part::Control, static_cast<int>(control), r, focus);
         }
         void Tile(const State& s, Control control, wchar_t icon, const wchar_t* name, const D2D1_RECT_F& r, bool wide)
@@ -832,17 +839,21 @@ namespace KosCouch
             ControlRow(s, Control::Output, Text::Output(), Margin + 19, y + 136, inner);
             ControlRow(s, Control::Gamemode, Text::Gamemode(), second + 19, y, inner);
             ControlRow(s, Control::Profile, Text::Profile(), second + 19, y + 68, inner);
+            // The second row, as the preview's grid lays its four blocks: Display at the left, as tall as Power beside it.
             const float below = top + rowsHigh + 26, tile = (inner - 36) / 4;
-            BlockAt({ Margin, below, Margin + column, below + tilesHigh }, 0xE7E8, Text::BlockPower());
+            BlockAt({ Margin, below, Margin + column, below + tilesHigh }, 0xE7F4, Text::BlockDisplay());
+            BlockAt({ second, below, second + column, below + tilesHigh }, 0xE7E8, Text::BlockPower());
             y = below + 19 + head;
+            ControlRow(s, Control::Where, Text::Where(), Margin + 19, y, inner);
+            ControlRow(s, Control::Hdr, Text::Hdr(), Margin + 19, y + 68, inner);
             const struct { Control What; wchar_t Icon; const wchar_t* Name; } tiles[] = { { Control::Sleep, 0xE708, Text::Sleep() },
                 { Control::Restart, 0xE72C, Text::Restart() }, { Control::Shutdown, 0xE7E8, Text::Shutdown() }, { Control::Lock, 0xE72E, Text::Lock() } };
             for (int i = 0; i < 4; i++)
             {
-                const float x = Margin + 19 + i * (tile + 12);
+                const float x = second + 19 + i * (tile + 12);
                 Tile(s, tiles[i].What, tiles[i].Icon, tiles[i].Name, { x, y, x + tile, y + 120 }, false);
             }
-            Tile(s, Control::Desktop, 0xE737, Text::Desktop(), { Margin + 19, y + 132, Margin + 19 + inner, y + 202 }, true);
+            Tile(s, Control::Desktop, 0xE737, Text::Desktop(), { second + 19, y + 132, second + 19 + inner, y + 202 }, true);
         }
 
         /// The clips and the screenshots, the newest first: each one's picture (its middle, in the tile's shape), what it is at the
@@ -886,10 +897,12 @@ namespace KosCouch
 
         void Note(const State& s)
         {
-            const bool bar = s.Note == Notice::GameBar;
+            const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display;
             const float w = 900, x = (width - w) / 2, left = x + 35;
-            const auto title = Lay(bar ? Text::GameBarTitle() : Text::StuckTitle(), Face::Display, 30, Bold);
-            const auto body = Lay(bar ? Text::GameBarText() : Text::StuckText(), Face::Text, 22, Normal, 28.6f, w - 70, 6);
+            wchar_t count[200]{}; // the Display notice's text says the seconds left
+            if (display) swprintf_s(count, Text::DisplayText(), s.Seconds);
+            const auto title = Lay(display ? Text::DisplayTitle() : bar ? Text::GameBarTitle() : Text::StuckTitle(), Face::Display, 30, Bold);
+            const auto body = Lay(display ? count : bar ? Text::GameBarText() : Text::StuckText(), Face::Text, 22, Normal, 28.6f, w - 70, 6);
             const float h = 31 + title.Height + 8 + body.Height + 24 + 62 + 31;
             float y = 1080 - 120 - h;
             const D2D1_RECT_F r{ x, y, x + w, y + h };
@@ -897,14 +910,17 @@ namespace KosCouch
             Fill(r, Card, 1, 14);
             Border(r, Line2, 1, 14, 1);
             y += 31;
-            Icon(0xE7BA, left + 14, y + title.Height / 2, 28, Light);
+            Icon(display ? 0xE7F4 : 0xE7BA, left + 14, y + title.Height / 2, 28, Light);
             Put(title, left + 28 + 14, y, Light);
             y += title.Height + 8;
             Put(body, left, y, Soft);
             y += body.Height + 24;
-            // The Game Bar's: the recommended button is the light one. The game that didn't close: waiting is, never "Force".
-            const float first = Button(left, y, bar ? 0xE711 : 0xE823, bar ? Text::GameBarClose() : Text::StuckWait(), !bar, s.Ni == 0, Part::NoticeButton, 0);
-            Button(left + first + 16, y, bar ? 0xE74D : 0xE711, bar ? Text::GameBarRemove() : Text::StuckForce(), bar, s.Ni == 1, Part::NoticeButton, 1);
+            // The Game Bar's: the recommended button is the light one. The game that didn't close: waiting is, never "Force". The
+            // switch of screens: keeping is (what A answers), and going back needs no press at all.
+            const float first = Button(left, y, display ? 0xE73E : bar ? 0xE711 : 0xE823,
+                display ? Text::DisplayKeep() : bar ? Text::GameBarClose() : Text::StuckWait(), !bar, s.Ni == 0, Part::NoticeButton, 0);
+            Button(left + first + 16, y, display ? 0xE72B : bar ? 0xE74D : 0xE711,
+                display ? Text::DisplayBackNow() : bar ? Text::GameBarRemove() : Text::StuckForce(), bar, s.Ni == 1, Part::NoticeButton, 1);
         }
 
         void Toast(const std::wstring& text)

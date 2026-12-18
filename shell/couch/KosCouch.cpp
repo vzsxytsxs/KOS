@@ -385,7 +385,7 @@ namespace
             case Part::NoticeButton: g_state.Ni = box->Index; break;
             case Part::Control:
                 g_state.Ci = box->Index;
-                if (const auto control = static_cast<Control>(box->Index); control == Control::Volume || control == Control::Output || control == Control::Profile)
+                if (const auto control = static_cast<Control>(box->Index); control == Control::Volume || control == Control::Output || control == Control::Profile || control == Control::Where)
                     button = x < box->Left + (box->Right - box->Left) * 0.75f ? Button::Left : Button::Right;
                 break;
             }

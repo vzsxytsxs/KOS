@@ -78,11 +78,15 @@ namespace KosCouch
             case Button::Left: s.Ni = 0; break;
             case Button::Right: s.Ni = 1; break;
             case Button::A:
-                if (s.Note == Notice::GameBar) a.What = s.Ni == 0 ? Act::GameBarClose : Act::GameBarRemove;
+                if (s.Note == Notice::Display) a.What = s.Ni == 0 ? Act::DisplayKeep : Act::DisplayBack;
+                else if (s.Note == Notice::GameBar) a.What = s.Ni == 0 ? Act::GameBarClose : Act::GameBarRemove;
                 else if (s.Ni == 1) a.What = Act::ForceClose; // the other button keeps waiting
                 s.Note = Notice::None;
                 break;
-            case Button::B: case Button::Logo: s.Note = Notice::None; break;
+            case Button::B: case Button::Logo:
+                if (s.Note == Notice::Display) a.What = Act::DisplayBack; // leaving the question is "as it was": only A on "Keep" keeps
+                s.Note = Notice::None;
+                break;
             default: break;
             }
             return a;
@@ -180,12 +184,15 @@ namespace KosCouch
                     s.Profile = (s.Profile + d + n) % n;
                     return { Act::Profile, {}, s.Profile };
                 }
+                // Asked for, not shown yet: the engine says where the picture is once Windows took the switch (and counts it back).
+                if (at == Control::Where && s.Screens > 1) return { Act::Where, {}, (s.Where + d + 3) % 3 };
                 if (tile) s.Ci = std::clamp(s.Ci + d, 0, ControlCount - 1);
                 break;
             }
             case Button::A:
                 if (at == Control::Mute) { s.Muted = !s.Muted; return { Act::Mute, {}, s.Muted ? 1 : 0 }; }
                 if (at == Control::Gamemode) { s.Gamemode = !s.Gamemode; return { Act::Gamemode, {}, s.Gamemode ? 1 : 0 }; }
+                if (at == Control::Hdr && s.Hdr >= 0) { s.Hdr = 1 - s.Hdr; return { Act::Hdr, {}, s.Hdr }; } // a screen without HDR: nothing to turn on
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
@@ -334,7 +341,8 @@ namespace KosCouch
         if (s.On == Screen::Controls)
         {
             const auto at = static_cast<Control>(s.Ci);
-            const auto what = at >= Control::Sleep ? Text::HintChoose() : at == Control::Mute || at == Control::Gamemode ? Text::HintOnOff() : Text::HintChange();
+            const auto what = at >= Control::Sleep ? Text::HintChoose()
+                : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr ? Text::HintOnOff() : Text::HintChange();
             return { { Glyph::A, what }, back, gap, tabs, logo };
         }
         if (s.On == Screen::Captures) return { { Glyph::A, Text::HintOpen() }, back, gap, tabs, logo };
@@ -455,15 +463,33 @@ namespace KosCouch
             return step;
         }
         else if (what == L"captures-end") { s.Captures = std::move(s.Arriving); s.Arriving.clear(); }
+        else if (what == L"display" && n == 4 && Number(f[1], 0, 2, v))
+        {
+            long long screens = 0, hdr = 0;
+            if (!Number(f[2], 1, 99, screens) || !Number(f[3], -1, 1, hdr)) return step;
+            s.Where = static_cast<int>(v);
+            s.Screens = static_cast<int>(screens);
+            s.Hdr = static_cast<int>(hdr);
+        }
         else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
         {
+            if (s.Note == Notice::Display) return step; // the count's question stays up: its time is running
             s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;
             s.Ni = s.Note == Notice::GameBar ? 1 : 0; // on the recommended button; never on "Force"
+        }
+        else if (what == L"note" && n == 3 && f[1] == L"display" && Number(f[2], 0, 15, v))
+        {
+            // The seconds left of a switch of where the picture is shown; 0: it is over (kept, or put back).
+            if (s.Note != Notice::None && s.Note != Notice::Display) return step;
+            if (v > 0 && s.Note == Notice::None) s.Ni = 0; // on "Keep": A keeps it, as the question says
+            s.Note = v > 0 ? Notice::Display : Notice::None;
+            s.Seconds = static_cast<int>(v);
         }
         else if (what == L"done" && n == 2)
         {
             step.Toast = f[1] == L"closed" ? Text::GameClosed() : f[1] == L"force-refused" ? Text::ForceRefused() : f[1] == L"gamebar-closed" ? Text::GameBarClosed()
-                : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"capture-failed" ? Text::CaptureFailed() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
+                : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"capture-failed" ? Text::CaptureFailed() : f[1] == L"display-back" ? Text::DisplayWentBack()
+                : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
             if (!step.Toast) return step;
         }
         else return step;
@@ -489,6 +515,10 @@ namespace KosCouch
         case Act::GameBarClose: return L"gamebar-close";
         case Act::Captures: return L"captures";
         case Act::OpenCapture: return L"capture\t" + a.Text;
+        case Act::Where: return L"display\t" + std::to_wstring(a.Value);
+        case Act::Hdr: return L"hdr\t" + std::to_wstring(a.Value);
+        case Act::DisplayKeep: return L"display-keep";
+        case Act::DisplayBack: return L"display-back";
         default: return {};
         }
     }

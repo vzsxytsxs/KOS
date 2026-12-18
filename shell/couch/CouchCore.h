@@ -10,12 +10,13 @@ namespace KosCouch
     enum class Screen { Games, Detail, Controls, Captures };
     enum class Zone { Hero, Filters, Grid };
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
-    enum class Notice { None, GameBar, Stuck };
+    /// Display: where the picture is shown was switched, and goes back by itself unless it is kept (State::Seconds counts down).
+    enum class Notice { None, GameBar, Stuck, Display };
     /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
     enum class Pad { Xbox, PlayStation };
     /// The controls, in focus order (the tiles from Sleep on).
-    enum class Control { Volume, Mute, Output, Gamemode, Profile, Sleep, Restart, Shutdown, Lock, Desktop };
-    constexpr int ControlCount = 10;
+    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop };
+    constexpr int ControlCount = 12;
 
     /// A game as the engine lists it: last played (Unix seconds, 0 never) and the minutes played are already worked out there.
     struct Game { std::wstring Id, Name, Launcher, Cover, Exe, Icon, Profile; long long LastPlayed = 0; int Minutes = 0; };
@@ -62,13 +63,18 @@ namespace KosCouch
         int Percent = -1;
         /// The controller in use (the last one a button was pressed on): its icons are the ones shown.
         Pad Icons = Pad::Xbox;
+        /// The Display block, as the engine says it: where the picture is shown (0 this screen only, 1 each screen its own, 2 the
+        /// same on all), the screens connected (with one there is nothing to choose) and this screen's HDR (-1 it has none, 0 off,
+        /// 1 on). Seconds: what is left of a switch's count (the Display notice shows it).
+        int Where = 0, Screens = 1, Hdr = -1, Seconds = 0;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
-        Captures, OpenCapture };
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
-    /// capture's file name (OpenCapture). Value: the volume, 1 or 0 (Mute, Gamemode), the profile's index. Captures asks the engine
-    /// for the list (the tab was opened).
+    /// capture's file name (OpenCapture). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr), the profile's index, where to show the
+    /// picture (Where: 0 to 2). Captures asks the engine for the list (the tab was opened). DisplayKeep and DisplayBack answer the
+    /// Display notice: the picture stays where it was switched to, or goes back now.
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -116,8 +122,9 @@ namespace KosCouch
     struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; };
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
     /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons),
-    /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, note (a notice), done (a result, shown as a
-    /// toast). An unknown or malformed line changes nothing.
+    /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, display (where, screens, HDR), note (a notice;
+    /// "note display" with the seconds left of a switch's count, 0 when it is over), done (a result, shown as a toast). An unknown
+    /// or malformed line changes nothing.
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
     /// The window (KosCouch.cpp) sends four more, with no value: ready (its pipes are open), shown (it is on the screen: the engine
