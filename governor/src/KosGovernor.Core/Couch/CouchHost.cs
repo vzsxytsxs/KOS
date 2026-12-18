@@ -406,8 +406,7 @@ internal sealed class CouchHost : IDisposable
         if (!ReferenceEquals(library, _libraryUsed)) _programs = Engine.LibraryPrograms(library, null);
         Games(library);
         _running = UserLaunch.ShellSession() is { } session
-            ? CouchRunning.Find(Snapshot.Take(), session, _programs, _watch.Id ?? _engine.GamemodeLibraryId,
-                pid => ProcessControl.ImagePath(pid) is { } path ? GameLibrary.Owner(library, path) : null)
+            ? CouchRunning.Find(Snapshot.Take(), session, _programs, _watch.Id ?? _engine.GamemodeLibraryId, library, ProcessControl.ImagePath)
             : null;
         if (_running is null || _running.Pids[0] != _exclusivePid) (_exclusive, _exclusivePid) = (false, _running?.Pids[0] ?? 0);
         if (_running is not null && front != IntPtr.Zero && GetWindowThreadProcessId(front, out var pid) != 0 && _running.Pids.Contains(pid))

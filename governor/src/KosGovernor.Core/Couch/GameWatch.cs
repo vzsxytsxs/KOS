@@ -12,18 +12,17 @@ public static class CouchRunning
     /// The game whose program (<paramref name="programs"/>: program name to game, helpers already left out) runs in the user's
     /// <paramref name="session"/>: the one asked for (<paramref name="prefer"/>, the game the couch opened) when it runs, else the one
     /// whose process started last. Null: none. Several games can have a program of the same name, and <paramref name="programs"/>
-    /// knows one game per name: the game whose folder the process runs from (<paramref name="owner"/>, by process id) is the one,
-    /// when it has a program of that name.
+    /// knows one game per name (the others never learn it): a process whose program file (<paramref name="path"/>, by process id) is
+    /// not that game's (<see cref="IsOf"/>) and is in the folder of another of the <paramref name="games"/> is that other game's.
     /// </summary>
     public static RunningGame? Find(IReadOnlyList<ProcessEntry> snapshot, int session, IReadOnlyDictionary<string, LibraryGame> programs, string? prefer,
-        Func<int, LibraryGame?>? owner = null)
+        IReadOnlyList<LibraryGame>? games = null, Func<int, string?>? path = null)
     {
         Dictionary<string, (LibraryGame Game, List<int> Pids, long First, long Last)>? found = null;
         foreach (var p in snapshot)
         {
-            var name = GameList.Key(p.Name);
-            if (p.SessionId != session || p.Pid <= 4 || !programs.TryGetValue(name, out var game)) continue;
-            if (owner?.Invoke(p.Pid) is { } there && there.Programs.Contains(name, StringComparer.OrdinalIgnoreCase)) game = there;
+            if (p.SessionId != session || p.Pid <= 4 || !programs.TryGetValue(GameList.Key(p.Name), out var game)) continue;
+            if (games is not null && path?.Invoke(p.Pid) is { } file && !IsOf(games, game, file) && GameLibrary.Owner(games, file) is { } owner) game = owner;
             found ??= new(StringComparer.Ordinal);
             if (found.TryGetValue(game.Id, out var g)) { g.Pids.Add(p.Pid); found[game.Id] = (g.Game, g.Pids, Math.Min(g.First, p.CreateTime), Math.Max(g.Last, p.CreateTime)); }
             else found[game.Id] = (game, [p.Pid], p.CreateTime, p.CreateTime);

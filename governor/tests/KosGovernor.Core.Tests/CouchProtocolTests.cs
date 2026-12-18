@@ -181,22 +181,31 @@ public sealed class CouchProtocolTests
     [Fact]
     public void OfTwoGamesWithAProgramOfTheSameName_TheOneWhoseFolderItRunsFrom()
     {
-        var mars = new LibraryGame { Id = "epic:mars", Name = "Echoes of Mars", Launcher = "Epic", Programs = ["game"] };
-        var kart = new LibraryGame { Id = "added:kart", Name = "Pixel Kart", Launcher = "Added", Programs = ["Game", "kart"] };
-        var programs = Engine.LibraryPrograms([mars, kart], null); // "game" is the first game's there
+        var mars = new LibraryGame { Id = "epic:mars", Name = "Echoes of Mars", Launcher = "Epic", Folder = @"D:\Games\Mars", Programs = ["game"] };
+        // a store's game learns its program when it first runs, and never does when another game has that name already
+        var drift = new LibraryGame { Id = "steam:5", Name = "Neon Drift", Launcher = "Steam", Folder = @"D:\Games\Neon Drift" };
+        var tool = new LibraryGame { Id = "added:tool", Name = "Tool", Launcher = "Added", Folder = @"D:\Tools", Exe = @"D:\Tools\tool.exe", Programs = ["tool"] };
+        var other = new LibraryGame { Id = "added:other", Name = "Other", Launcher = "Added", Folder = @"D:\Tools", Exe = @"D:\Tools\other.exe", Programs = ["other"] };
+        LibraryGame[] games = [mars, drift, tool, other];
+        var programs = Engine.LibraryPrograms(games, null); // "game" is the first game's there
+        string Id(ProcessEntry[] processes, string? prefer, Func<int, string?> path) => CouchRunning.Find(processes, 1, programs, prefer, games, path)!.Game.Id;
+
         ProcessEntry[] one = [P(40, "game.exe", 1_000_000)];
-        Assert.Equal("epic:mars", CouchRunning.Find(one, 1, programs, "added:kart")!.Game.Id); // nothing says where it runs from
-        var found = CouchRunning.Find(one, 1, programs, "added:kart", pid => pid == 40 ? kart : null)!;
-        Assert.Equal("added:kart", found.Game.Id);
-        Assert.Equal(new[] { 40 }, found.Pids);
-        Assert.Equal("epic:mars", CouchRunning.Find(one, 1, programs, null, _ => null)!.Game.Id);  // it runs from no game's folder
-        Assert.Equal("epic:mars", CouchRunning.Find(one, 1, programs, null, _ => Drift)!.Game.Id); // a game that has no such program
+        Assert.Equal("epic:mars", CouchRunning.Find(one, 1, programs, "steam:5")!.Game.Id); // nothing says where it runs from
+        Assert.Equal("steam:5", Id(one, "steam:5", _ => @"D:\Games\Neon Drift\bin\game.exe"));
+        Assert.Equal("steam:5", Id(one, null, _ => @"D:\Games\Neon Drift\bin\game.exe"));   // also when the couch didn't open it
+        Assert.Equal(new[] { 40 }, CouchRunning.Find(one, 1, programs, null, games, _ => @"D:\Games\Neon Drift\game.exe")!.Pids);
+        Assert.Equal("epic:mars", Id(one, null, _ => @"D:\Games\Mars\game.exe"));
+        Assert.Equal("epic:mars", Id(one, null, _ => @"D:\Elsewhere\game.exe"));            // in no game's folder: the name says, as before
+        Assert.Equal("epic:mars", Id(one, null, _ => null));                                // a program file that can't be read
+        // two programs added from one folder: each is its own game, though the folder alone names the first
+        Assert.Equal("added:other", Id([P(41, "other.exe", 1_000_000)], null, _ => @"D:\Tools\other.exe"));
         // a program no game has is no game's, wherever it runs from
-        Assert.Null(CouchRunning.Find([P(41, "notepad.exe", 1_000_000)], 1, programs, null, _ => kart));
-        // each of the two running at once is its own game
+        Assert.Null(CouchRunning.Find([P(42, "notepad.exe", 1_000_000)], 1, programs, null, games, _ => @"D:\Games\Neon Drift\notepad.exe"));
+        // the two running at once: each process is its own game's
         ProcessEntry[] both = [P(40, "game.exe", 1_000_000), P(50, "game.exe", 2_000_000)];
-        var each = CouchRunning.Find(both, 1, programs, "added:kart", pid => pid == 40 ? kart : mars)!;
-        Assert.Equal(("added:kart", 40), (each.Game.Id, each.Pids.Single()));
+        var each = CouchRunning.Find(both, 1, programs, "steam:5", games, pid => pid == 40 ? @"D:\Games\Neon Drift\game.exe" : @"D:\Games\Mars\game.exe")!;
+        Assert.Equal(("steam:5", 40), (each.Game.Id, each.Pids.Single()));
     }
 
     // ---- back when the game closed ----
