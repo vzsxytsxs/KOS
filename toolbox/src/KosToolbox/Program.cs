@@ -16,7 +16,7 @@ public static class Program
         Log.Initialize();
 
         // Elevated child process: runs a request validated against the catalog and exits. It does not load WPF and
-        // has no synchronization context, so synchronous waits (PowerRun, bcdedit) do not deadlock.
+        // has no synchronization context, so synchronous waits (superUser, bcdedit) do not deadlock.
         if (args.Length == 2 && args[0] == "--elevated-job")
             return ElevatedJob.ExecuteFromArgumentAsync(args[1]).GetAwaiter().GetResult();
 
