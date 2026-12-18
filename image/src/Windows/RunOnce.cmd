@@ -5,6 +5,8 @@ if /i "%~1"=="--lib" (
 )
 :: PowerShell started from here (every module included) loads modules only from Windows' folders, never from the user's (an elevated one would run them).
 set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
+:: cmd skips the current folder when looking for programs, and so does Windows when superUser starts a bare name (its child gets this environment): a reg.exe dropped there is never run.
+set "NoDefaultCurrentDirectoryInExePath=1"
 title "KOS-26H2 Post-Script / Don't close this Window"
 SETLOCAL EnableDelayedExpansion
 set "KOS_LOG_ENABLED=0"

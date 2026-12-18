@@ -74,10 +74,8 @@ endlocal & set "KOS_DEVICE_TYPE=%deviceType%" & exit /b 1
 :return
 endlocal & set "KOS_DEVICE_TYPE=%deviceType%" & exit /b 0
 
+:: The Wi-Fi and Bluetooth scripts are done when they return (the Wi-Fi one's superUser waits for reg.exe): read back once.
 :checkStart
-for /l %%R in (1,1,5) do (
-    for /f "tokens=3" %%V in ('reg query "HKLM\SYSTEM\CurrentControlSet\Services\%~1" /v Start 2^>nul') do if /i "%%V"=="0x%~2" exit /b 0
-    timeout /t 1 /nobreak >nul
-)
+for /f "tokens=3" %%V in ('reg query "HKLM\SYSTEM\CurrentControlSet\Services\%~1" /v Start 2^>nul') do if /i "%%V"=="0x%~2" exit /b 0
 echo [KOS] Failed to set %~1 Start=%~2.
 exit /b 1

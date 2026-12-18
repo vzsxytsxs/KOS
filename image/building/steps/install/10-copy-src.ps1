@@ -7,6 +7,7 @@ $src = Join-Path $PSScriptRoot '..\..\..\src'
 $lf = Get-ChildItem $src -Recurse -File -Include *.cmd, *.bat | Where-Object { [IO.File]::ReadAllText($_.FullName) -match '(?<!\r)\n' }
 if ($lf) { throw "Convert these to CRLF before building the image:`n$($lf.FullName -join "`n")" }
 # Defender Enable-Disable.cmd stays out of the image (KOS always removes Defender); it is in src\ for the Toolbox on another Windows, where
-# the online installer puts the Setup scripts.
-robocopy $src $Mount /E /B /R:0 /W:0 /NFL /NDL /NP /NJH /XF "Defender Enable-Disable.cmd"
+# the online installer puts the Setup scripts. PowerRun.exe left the image on 2026-12-18 (superUser replaced it): a copy a checkout still has from
+# an older restore-dependencies run is git-ignored, and stays out.
+robocopy $src $Mount /E /B /R:0 /W:0 /NFL /NDL /NP /NJH /XF "Defender Enable-Disable.cmd" PowerRun.exe
 if ($LASTEXITCODE -ge 8) { throw "robocopy exited with code $LASTEXITCODE." }

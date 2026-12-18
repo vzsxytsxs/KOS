@@ -51,11 +51,6 @@ $StateFile = [IO.Path]::GetFullPath($StateFile)
 # before anything is created: what this build puts in the image is owned by Administrators, whatever the session's default was
 Set-BuildOwner
 
-# This process and the ones above it (the prompt that opened the build) mention the mount when it comes via -MountDir: do not wait for them
-$Ancestors = @{}
-$p = $PID
-while ($p -and -not $Ancestors.ContainsKey([int]$p)) { $Ancestors[[int]$p] = $true; $p = (Get-CimInstance Win32_Process -Filter "ProcessId=$p").ParentProcessId }
-
 function Dism {
     $code = Invoke-Native (Join-Path $env:SystemRoot 'System32\dism.exe') $args
     if ($code -notin 0, 3010) { throw "DISM exited with code $code." }
@@ -113,15 +108,6 @@ function Edit-ImageRegistry([string]$Mount, [string]$Hive, [scriptblock]$Edit, [
     }
 }
 
-# PowerRun (used by prepareiso) returns before the command finishes: waits for the processes that still mention the mount
-function Wait-MountFree([string]$Dir) {
-    $limit = (Get-Date).AddMinutes(10)
-    while ($busy = @(Get-CimInstance Win32_Process | Where-Object { -not $Ancestors.ContainsKey([int]$_.ProcessId) -and $_.CommandLine -and $_.CommandLine.IndexOf($Dir, [StringComparison]::OrdinalIgnoreCase) -ge 0 })) {
-        if ((Get-Date) -gt $limit) { throw "Processes are still using $Dir after 10 minutes:$(($busy.Name | Sort-Object -Unique) -join ', ')." }
-        Start-Sleep -Milliseconds 500
-    }
-}
-
 # Clean mount folder: discards the mount of a build that crashed and deletes the leftovers, as the old command did
 function Reset-MountDir([string]$Dir) {
     if (Get-Mount $Dir) { Dism /Unmount-Wim /MountDir:$Dir /Discard }
@@ -157,7 +143,6 @@ function Dismount-Install([switch]$Discard) {
     $m = Get-Mount $MountDir
     if (-not $m) { Write-Host 'install.wim is not mounted.'; return }
     if ($m.MountStatus -eq 'NeedsRemount' -and -not $Discard) { Dism /Remount-Wim /MountDir:$MountDir }
-    Wait-MountFree $MountDir
     $mode = if ($Discard) { '/Discard' } else { '/Commit' }
     try { Dism /Unmount-Wim /MountDir:$MountDir $mode }
     catch { Write-Host 'If the error is about a folder in use, close Explorer and any prompts open on the mount and try again.' -ForegroundColor Yellow; throw }
@@ -173,7 +158,6 @@ function Invoke-Step([IO.FileInfo]$Step, [string]$Mount) {
         $proc = Start-Process cmd.exe -ArgumentList "/c `"`"$($Step.FullName)`" `"$Mount`" `"$IsoDir`"`"" -NoNewWindow -Wait -PassThru
         if ($proc.ExitCode) { throw "$($Step.Name) exited with code $($proc.ExitCode)." }
     }
-    Wait-MountFree $Mount
 }
 
 # Rewrites the image into a new file with only what the indexes use: /Commit leaves the old versions inside the .wim

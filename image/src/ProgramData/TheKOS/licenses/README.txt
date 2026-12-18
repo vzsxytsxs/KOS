@@ -18,9 +18,8 @@ NVIDIA Profile Inspector 3.0.2.1          MIT                                   
   (tools\nvidiaProfileInspector)          https://github.com/Orbmu2k/nvidiaProfileInspector
 PresentMon 2.6.1 (bin\3\PresentMon)       MIT (Intel Corporation)                       PresentMon-LICENSE.txt
 Microsoft Edit 2.0.0 (Windows\edit.exe)   MIT (Microsoft Corporation)                   Microsoft-Edit-LICENSE.txt
-PowerRun 1.6 (Windows\PowerRun.exe)       Sordum freeware license, https://www.sordum.org/eula/
-                                          ("distribute the SOFTWARE in its unmodified form"); its page:
-                                          https://www.sordum.org/9416/powerrun-v1-9-run-with-highest-privileges/
+superUser 6.2 (Windows\superUser64.exe)   Apache License 2.0                            superUser-LICENSE.txt
+                                          https://github.com/mspaintmsi/superUser (tag v6.2)
 DevManView 1.81 x64 (Windows\devmanview.exe)
                                           NirSoft freeware, distributed free of charge with all its files:
                                           bin\3\DevManView\readme.txt and DevManView.chm

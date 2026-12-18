@@ -36,11 +36,11 @@
       {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\WindowsUpdate\\UX\\Settings", "name": "PauseUpdatesExpiryTime", "kind": "String", "targets": {"on": null, "manual": null, "paused": "2038-01-19T03:14:07Z", "store": null, "off": null}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365", "args": "1"},
-      "manual": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365", "args": "2"},
-      "paused": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365", "args": "5"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365", "args": "3"},
-      "store": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365", "args": "4"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950", "args": "1"},
+      "manual": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950", "args": "2"},
+      "paused": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950", "args": "5"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950", "args": "3"},
+      "store": {"path": "Setup\\3-Support\\Windows Features\\Windows Update Enable-Disable.cmd", "sha256": "2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950", "args": "4"}
     },
     "requiresReboot": true,
     "kosDefault": "off",
@@ -67,8 +67,8 @@
       {"type": "service-start", "service": "WinDefend", "optional": true, "targets": {"on": "2", "off": "4"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "sha256": "85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4", "args": "on"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "sha256": "85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4", "args": "off"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "sha256": "382DD95B7EA7D668D3BB446BABBF9A46E53B1932390DEF57314A8A095FC7B8F8", "args": "on"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Defender Enable-Disable.cmd", "sha256": "382DD95B7EA7D668D3BB446BABBF9A46E53B1932390DEF57314A8A095FC7B8F8", "args": "off"}
     },
     "requiresReboot": true,
     "restorable": false,

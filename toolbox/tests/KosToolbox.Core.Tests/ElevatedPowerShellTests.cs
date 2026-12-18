@@ -10,15 +10,16 @@ namespace KosToolbox.Core.Tests;
 /// PowerShell 5.1 puts the user's Documents\WindowsPowerShell\Modules (or an HKCU PSModulePath) first unless PSModulePath is exactly
 /// its own folder: a standard user's module there would be loaded elevated through command auto-discovery. Each kind of start is pinned
 /// here: ProcessRunner (every Toolbox, Governor, Engine and Builder child), the Installer's .ps1, KOS Setup, the image's .cmd/.bat, the
-/// PowerRun commands (SYSTEM's environment, not ours) and the .ps1 that start elevated without our environment (RunAs, a verb, a task).
+/// superUser commands (SYSTEM, which may get another environment than ours) and the .ps1 that start elevated without our environment (RunAs, a verb, a task).
 /// </summary>
 public class ElevatedPowerShellTests
 {
     static string Repo() => Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
     static string PowerShell => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe");
     const string CmdPin = @"set ""PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules""";
-    // PowerRun's child: System32's powershell by its full path (no search through PowerRun's or the current folder) and its own pin.
-    const string PowerRunPin = @"""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules';";
+    // superUser's child (SYSTEM, with the caller's environment): System32's powershell by its full path (no search through superUser's or the
+    // current folder) and its own pin, whatever the caller's environment holds.
+    const string SuperUserPin = @"%SystemRoot%\superUser64.exe /ws ""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules';";
     const string Ps1Pin = @"$env:PSModulePath = ""$PSHOME\Modules""";
     // powershell as a command (not "...\PowerShell\ScriptBlockLogging" or "Microsoft-Hyper-V-Management-PowerShell").
     static readonly Regex Command = new(@"(?i)(?<=^|[\s('""&|\\])powershell(\.exe)?""?(?=\s|$)");
@@ -106,6 +107,34 @@ public class ElevatedPowerShellTests
         // What an app starts through ShellExecute or Process.Start (no ProcessRunner) inherits this. This class is the only one in the
         // test process that changes PSModulePath, and its tests run one at a time, each putting the value back.
         Assert.Equal(ProcessRunner.SystemModulePath, Environment.GetEnvironmentVariable("PSModulePath"));
+        // The same for the Windows folder: the KOS scripts a child runs call %SystemRoot%\superUser64.exe as TrustedInstaller.
+        Assert.Equal(Path.GetDirectoryName(Environment.SystemDirectory), ProcessRunner.WindowsFolder);
+        Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("windir"));
+        Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("SystemRoot"));
+        // Here both already hold Windows' folder: the pin is checked against what a user's HKCU\Environment would hand an elevated app.
+        try
+        {
+            Environment.SetEnvironmentVariable("windir", @"C:\planted");
+            Environment.SetEnvironmentVariable("SystemRoot", @"C:\planted");
+            ProcessRunner.PinOwnEnvironment();
+            Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("windir"));
+            Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("SystemRoot"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("windir", ProcessRunner.WindowsFolder);
+            Environment.SetEnvironmentVariable("SystemRoot", ProcessRunner.WindowsFolder);
+        }
+    }
+
+    [Fact]
+    public async Task EveryChildGetsTheWindowsFolderFromWindows_WhateverTheCallerPasses()
+    {
+        // What a user's HKCU\Environment windir or SystemRoot would hand an elevated app: the child still gets Windows' own folder.
+        var r = await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c echo %windir%;%SystemRoot%",
+            environment: new Dictionary<string, string> { ["windir"] = @"C:\planted", ["SystemRoot"] = @"C:\planted" });
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(ProcessRunner.WindowsFolder + ";" + ProcessRunner.WindowsFolder, r.Output.Trim());
     }
 
     [Fact]
@@ -179,8 +208,10 @@ public class ElevatedPowerShellTests
             checkedFiles++;
             var name = Path.GetRelativePath(Repo(), file);
             foreach (var i in starts.Where(i => !HasNoProfile(lines[i]))) problems.Add($"{name}:{i + 1}: no -NoProfile");
-            foreach (var i in starts.Where(i => Regex.IsMatch(lines[i], @"(?i)\bpowerrun\b") && !lines[i].Contains(PowerRunPin, StringComparison.Ordinal)))
-                problems.Add($"{name}:{i + 1}: PowerRun's powershell (SYSTEM's environment, not this one) doesn't pin PSModulePath itself");
+            foreach (var i in starts.Where(i => Regex.IsMatch(lines[i], @"(?i)\bsuperUser64\b") && !lines[i].Contains(SuperUserPin, StringComparison.Ordinal)))
+                problems.Add($"{name}:{i + 1}: superUser's powershell (runs as SYSTEM) doesn't pin PSModulePath itself");
+            foreach (var i in Enumerable.Range(0, lines.Length).Where(i => Regex.IsMatch(lines[i], @"(?i)\bpowerrun\b")))
+                problems.Add($"{name}:{i + 1}: PowerRun is gone (superUser replaced it)");
             // RunOnce's modules are only called by RunOnce.cmd, which pins it for all of them (checked below).
             if (Path.GetDirectoryName(file) == modules) continue;
             var pin = Array.IndexOf(lines, CmdPin);
@@ -259,7 +290,7 @@ public class ElevatedPowerShellTests
         var starts = Regex.Matches(iss, @"powershell\.exe'\)[^;]*", RegexOptions.IgnoreCase).Select(m => m.Value).ToList();
         Assert.Equal(3, starts.Count);
         Assert.All(starts, l => Assert.Contains("-NoProfile", l));
-        // PowerRun's child gets SYSTEM's environment: that command pins it itself.
+        // The rename runs through superUser as SYSTEM: that command pins it itself, whatever environment it gets.
         Assert.Contains(@"'"" -NoProfile $env:PSModulePath=''' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\Modules') + '''; Rename-Item", iss);
     }
 
