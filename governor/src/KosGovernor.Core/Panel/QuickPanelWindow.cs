@@ -8,10 +8,13 @@ namespace KosGovernor.Core;
 /// The quick panel's window: plain Windows API and GDI on the panel's own thread (<see cref="HotkeyThread"/>), made hidden in advance so
 /// a key shows it at once. It covers the game's monitor: the game dimmed, the readings in big numbers, the blocks Game, Sound and Capture
 /// (<see cref="QuickPanelModel.Layout"/>, drawn by <see cref="QuickPanelPaint"/> into a 32-bit surface with per-pixel alpha). It fades in
-/// only while KOS's animations are on. It never takes the focus (as the engine's notices): a game in full screen loses it when another
-/// window is activated, so the game stays the active window and the panel's keys (arrows, Enter, Space, Tab, Shift+Tab, Home, End, Esc)
-/// are registered as hotkeys only while it is open. Mouse: click, wheel, and a click off the blocks closes it. Esc, its key again or
-/// another window in front closes it. What it does goes to <see cref="QuickPanelHost"/> as a <see cref="PanelCommand"/>.
+/// only while KOS's animations are on. Opened by its key it never takes the focus (as the engine's notices): a game in full screen
+/// loses it when another window is activated, so the game stays the active window and the panel's keys (arrows, Enter, Space, Tab,
+/// Shift+Tab, Home, End, Esc) are registered as hotkeys only while it is open. Mouse: click, wheel, and a click off the blocks closes it.
+/// Esc, its key again or another window in front closes it. What it does goes to <see cref="QuickPanelHost"/> as a <see cref="PanelCommand"/>.
+/// Opened by the controller (couch mode's hold of the logo button) it does take the focus, since many games stop reading the
+/// controller without it, and gives it back to the game when it closes; the controller's buttons come through <see cref="Pad"/> and
+/// the hints are theirs.
 /// </summary>
 internal sealed unsafe class QuickPanelWindow : IDisposable
 {
@@ -35,7 +38,9 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     byte _alpha = 255;
     (int X, int Y, int W, int H) _screen; // the monitor, in pixels
     IntPtr _game;
-    bool _keyWarned;
+    bool _keyWarned, _byPad;
+    /// <summary>The controller's hint as last drawn (null: the keys' hints): it is on the part drawn only whole.</summary>
+    PadHint? _hint;
     const int KeyId = 0x100;
     const uint ModShift = 0x0004;
     /// <summary>The panel's keys while it is open (no MOD_NOREPEAT: a held arrow repeats).</summary>
@@ -45,6 +50,8 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     /// <summary>The time from the key to the first frame painted, in ms (logged at each open).</summary>
     public double LastOpenMs { get; private set; }
     public bool IsOpen { get; private set; }
+    /// <summary>Open by the controller: it has the focus, and the controller's buttons are its own.</summary>
+    public bool ByPad => IsOpen && _byPad;
     public IntPtr Handle => _hwnd;
 
     public QuickPanelWindow(Action<PanelCommand> run, Action refresh, Action closed)
@@ -63,10 +70,11 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         if (_hwnd == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
 
-    /// <summary>Shows it over <paramref name="game"/>'s monitor with the data it has (fresh data follows through <see cref="Update"/>).</summary>
-    public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey)
+    /// <summary>Shows it over <paramref name="game"/>'s monitor with the data it has (fresh data follows through <see cref="Update"/>).
+    /// <paramref name="byPad"/>: opened by the controller, so it takes the focus from the game.</summary>
+    public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey, bool byPad = false)
     {
-        (_title, _data, _items) = (title, data, items);
+        (_title, _data, _items, _byPad) = (title, data, items, byPad);
         _rows = QuickPanelModel.Rows(data, items);
         _hover = -1;
         SetWindowDisplayAffinity(_hwnd, inCaptures ? 0u : 0x11u); // WDA_EXCLUDEFROMCAPTURE: not in screenshots or the replay
@@ -85,6 +93,8 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         Render(all: true);
         SetWindowPos(_hwnd, (IntPtr)(-1), r.Left, r.Top, _screen.W, _screen.H, 0x0040 | 0x0010); // HWND_TOPMOST, SWP_SHOWWINDOW | SWP_NOACTIVATE
         if (animate) SetTimer(_hwnd, TimerMotion, 15, IntPtr.Zero);
+        // Without the focus the panel still works, but the game goes on reading the controller too
+        if (byPad && !CouchHost.ToFront(_hwnd)) Log.Warn("Quick panel: Windows didn't give it the focus; the game may still read the controller.");
         for (var i = 0; i < Keys.Length; i++)
             if (!RegisterHotKey(_hwnd, KeyId + i, Keys[i].Mods, Keys[i].Vk) && !_keyWarned)
             {
@@ -110,7 +120,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         Render(all: Shape(_layout) != before); // the same places: only the cards are drawn again
     }
 
-    /// <summary>Hides it and gives its keys back to the game.</summary>
+    /// <summary>Hides it and gives its keys back to the game; the focus too, when it took it and still has it.</summary>
     public void Close()
     {
         if (!IsOpen) return;
@@ -118,6 +128,8 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         for (var i = 0; i < Keys.Length; i++) UnregisterHotKey(_hwnd, KeyId + i);
         KillTimer(_hwnd, TimerMotion);
         KillTimer(_hwnd, TimerRefresh);
+        // Before it hides: the game gets the focus from this window, not whichever window Windows would pick next
+        if (_byPad && GetForegroundWindow() == _hwnd) CouchHost.ToFront(_game);
         ShowWindow(_hwnd, 0); // SW_HIDE
         Free();
         _closed();
@@ -145,6 +157,16 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     {
         if (_selected < 0 || _selected >= _rows.Count) return;
         if (QuickPanelModel.Key(_rows[_selected], key, _data) is { } command) Do(command);
+    }
+
+    /// <summary>A controller button (on the panel's thread), while it is open by the controller.</summary>
+    public void Pad(PadKey key)
+    {
+        if (!ByPad) return;
+        var step = QuickPanelModel.Pad(_layout, _rows, _selected, key, _data);
+        if (step.Close) { Close(); return; }
+        Select(step.Selected);
+        if (step.Command is { } command) Do(command);
     }
 
     void Do(PanelCommand command)
@@ -220,7 +242,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
                 }
                 return IntPtr.Zero;
             case 0x0113 when w == TimerRefresh:
-                if (GetForegroundWindow() != _game) { Close(); return IntPtr.Zero; } // the user went to another window
+                if (QuickPanelModel.ClosesFor(GetForegroundWindow(), _game, _hwnd, _byPad)) { Close(); return IntPtr.Zero; } // the user went to another window
                 _refresh();
                 return IntPtr.Zero;
             case 0x02E0: // WM_DPICHANGED
@@ -292,12 +314,14 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
             all = true;
         }
         if (_fonts is null) { _fonts = new QuickPanelPaint.Fonts(_layout.Scale, _dpi); _fontsDpi = _dpi; }
+        var hint = _byPad ? QuickPanelModel.Hint(_selected >= 0 && _selected < _rows.Count ? _rows[_selected] : null) : (PadHint?)null;
+        if (hint != _hint) { _hint = hint; all = true; } // what A does follows the selected row
         var px = new Span<uint>((void*)_bits, w * h);
         var cards = QuickPanelPaint.Cards(_layout, _dpi).ToList();
         if (all)
         {
             px.Clear();
-            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: false);
+            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: false, _hint);
             QuickPanelPaint.Alpha(px, w, new Rect { Right = w, Bottom = h }, cards);
         }
         else

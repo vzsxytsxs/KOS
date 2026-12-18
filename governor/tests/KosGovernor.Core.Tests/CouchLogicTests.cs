@@ -19,7 +19,35 @@ public sealed class CouchLogicTests
     public void TheTap(bool enabled, bool shown, bool inFront, CouchAction expected)
     {
         Assert.Equal(expected, CouchLogic.OnTap(new CouchScene(enabled, shown, inFront)));
-        Assert.Equal(CouchAction.None, CouchLogic.OnHold(new CouchScene(enabled, shown, inFront)));
+        // a game in front changes nothing for a tap: couch mode opens over it, or comes in front of it
+        Assert.Equal(expected, CouchLogic.OnTap(new CouchScene(enabled, shown, inFront, GameInFront: true)));
+    }
+
+    [Theory] // shown, in front, a game in front, the overlay open
+    [InlineData(false, false, true, false, CouchAction.Overlay)]      // a game in front, couch mode not open
+    [InlineData(true, false, true, false, CouchAction.Overlay)]       // couch mode open behind the game
+    [InlineData(false, false, false, false, CouchAction.None)]        // the desktop or another program in front: nothing
+    [InlineData(true, false, false, false, CouchAction.None)]
+    [InlineData(true, true, false, false, CouchAction.Forward)]       // couch mode in front: the app says what a hold is for
+    [InlineData(true, true, true, false, CouchAction.Forward)]
+    [InlineData(false, false, true, true, CouchAction.CloseOverlay)]  // open already: the button again closes it
+    [InlineData(false, false, false, true, CouchAction.CloseOverlay)]
+    [InlineData(true, true, false, true, CouchAction.CloseOverlay)]
+    public void TheHold_OpensTheOverlayOnlyWithAGameInFront(bool shown, bool inFront, bool game, bool overlay, CouchAction expected)
+    {
+        Assert.Equal(expected, CouchLogic.OnHold(new CouchScene(true, shown, inFront, game, overlay)));
+        Assert.Equal(CouchAction.None, CouchLogic.OnHold(new CouchScene(false, shown, inFront, game, overlay))); // couch mode off
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ATapWithTheOverlayOpen_ClosesIt_AndNeverOpensCouchMode(bool shown, bool inFront)
+    {
+        Assert.Equal(CouchAction.CloseOverlay, CouchLogic.OnTap(new CouchScene(true, shown, inFront, Overlay: true)));
+        Assert.Equal(CouchAction.CloseOverlay, CouchLogic.OnTap(new CouchScene(true, shown, inFront, GameInFront: true, Overlay: true)));
+        Assert.Equal(CouchAction.None, CouchLogic.OnTap(new CouchScene(false, shown, inFront, Overlay: true)));
     }
 
     [Theory]

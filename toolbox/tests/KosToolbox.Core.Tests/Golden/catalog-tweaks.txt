@@ -6246,7 +6246,7 @@ tweak kos-couch-hold
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding is kept for a menu over the game that comes in a later version: for now a hold does nothing."
+  Description = "How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Couch mode"
@@ -6275,7 +6275,7 @@ tweak kos-couch-hold
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: holding the logo button How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding is kept for a menu over the game that comes in a later version: for now a hold does nothing. Gaming Couch mode"
+  SearchText = "Couch mode: holding the logo button How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open. Gaming Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchSettings, GuideButton)"

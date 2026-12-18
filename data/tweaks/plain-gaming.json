@@ -201,10 +201,10 @@
     "id": "kos-couch-hold",
     "kind": "choice",
     "name": "Couch mode: holding the logo button",
-    "description": "How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding is kept for a menu over the game that comes in a later version: for now a hold does nothing.",
+    "description": "How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller's buttons while it is open.",
     "pt": {
       "name": "Modo sofá: segurar o botão do logo",
-      "description": "Por quanto tempo o botão do logo é segurado até contar como segurar em vez de um toque. O toque abre o modo sofá, ou alterna entre ele e o jogo. Segurar fica guardado para um menu sobre o jogo que vem em uma versão futura: por enquanto, segurar não faz nada.",
+      "description": "Por quanto tempo o botão do logo é segurado até contar como segurar em vez de um toque. O toque abre o modo sofá, ou alterna entre ele e o jogo. Segurar com um jogo na frente abre o painel rápido sobre o jogo, usado com o controle; alguns jogos continuam lendo os botões do controle enquanto ele está aberto.",
       "options": {"300": "0,3 s", "500": "0,5 s", "750": "0,75 s", "1000": "1 s"}
     },
     "page": "windows",

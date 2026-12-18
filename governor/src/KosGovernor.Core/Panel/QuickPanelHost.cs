@@ -10,6 +10,8 @@ namespace KosGovernor.Core;
 /// The engine side of the quick panel: its hotkey and window on a thread of their own (made hidden at start: a key shows it at once),
 /// the data read off that thread (the phone API's readers: sound, readings, the Stream Deck, screenshots), and what its rows do. Closed,
 /// it holds no sensor, timer or read: the thread waits in GetMessage. Over a game in exclusive full screen it doesn't open and says why.
+/// Couch mode opens it too, as its overlay, when the controller's logo button is held over a game (<see cref="OpenByPad"/>): whether or
+/// not the panel's own key is on, with the focus taken from the game and the controller's buttons as its keys (<see cref="Pad"/>).
 /// </summary>
 internal sealed class QuickPanelHost : IDisposable
 {
@@ -34,6 +36,8 @@ internal sealed class QuickPanelHost : IDisposable
     }
 
     public bool IsOpen => _window?.IsOpen == true;
+    /// <summary>Open, and by the controller: the controller's buttons are the panel's until it closes.</summary>
+    public bool PadOpen => _window?.ByPad == true;
     public double LastOpenMs => _window?.LastOpenMs ?? 0;
     /// <summary>The status window's line.</summary>
     public string State => _engine.Config.Panel is not { Enabled: true } ? KosToolbox.Core.Text.Txt.Off : _window is null ? KosToolbox.Core.Text.Txt.EngPanelNoWindow
@@ -45,17 +49,37 @@ internal sealed class QuickPanelHost : IDisposable
     public void Sync()
     {
         var p = _engine.Config.Panel;
-        _thread.Set(HotkeyPanel, p is { Enabled: true } ? p.Hotkey : null, "quick panel", Pressed);
-        if (p is not { Enabled: true }) _thread.Post(() => _window?.Close());
+        _thread.Set(HotkeyPanel, p is { Enabled: true } ? p.Hotkey : null, "quick panel", () => Toggle(byPad: false));
+        // Turned off: closed, unless couch mode opened it (its overlay doesn't depend on the panel's key, and what it changes saves the settings)
+        if (p is not { Enabled: true }) _thread.Post(() => { if (_window is { ByPad: false }) _window.Close(); });
     }
 
-    /// <summary>The key (panel thread): opens it over the window in front, or closes it.</summary>
-    void Pressed()
+    /// <summary>Couch mode's hold of the logo button over a game (any thread): opens it over the window in front with the focus and the
+    /// controller's hints; open already by the controller, it closes; open by its key, it opens again as the overlay.</summary>
+    public void OpenByPad() => _thread.Post(() => Toggle(byPad: true));
+
+    /// <summary>Closes it (any thread).</summary>
+    public void Close() => _thread.Post(() => _window?.Close());
+
+    /// <summary>The controller's buttons, in order, while it is open by the controller (any thread).</summary>
+    public void Pad(IReadOnlyList<PadKey> keys)
+    {
+        PadKey[] pressed = [.. keys];
+        _thread.Post(() => { foreach (var key in pressed) _window?.Pad(key); });
+    }
+
+    /// <summary>The key, or the controller (panel thread): opens it over the window in front, or closes it.</summary>
+    void Toggle(bool byPad)
     {
         var since = Stopwatch.StartNew();
         if (_window is null) return;
         KosToolbox.Core.Text.UiLanguage.Reload(); // the panel's texts follow a language chosen while the engine runs
-        if (_window.IsOpen) { _window.Close(); return; }
+        if (_window.IsOpen)
+        {
+            var takenOver = QuickPanelModel.OpensAgain(byPad, _window.ByPad); // open by its key, held by the controller: the overlay
+            _window.Close();
+            if (!takenOver) return;
+        }
         var game = GetForegroundWindow();
         var path = GetWindowThreadProcessId(game, out var pid) != 0 && pid != 0 ? ProcessControl.ImagePath(pid) : null;
         var name = path is null ? "" : Path.GetFileName(path);
@@ -69,8 +93,8 @@ internal sealed class QuickPanelHost : IDisposable
         _game = game;
         var p = _engine.Config.Panel;
         _last = Quick(_last);
-        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since);
-        Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the key{(label.Length > 0 ? $", over {label}" : "")}.");
+        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since, byPad);
+        Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the {(byPad ? "controller" : "key")}{(label.Length > 0 ? $", over {label}" : "")}.");
         Refresh();
     }
 

@@ -40,6 +40,10 @@ public sealed record PanelButton(string Id, string Name);
 public enum PanelRowKind { Toggle, Choice, Slider, Button, Info }
 public enum PanelAction { Gamemode, Profile, FpsLimit, Volume, Mute, AppVolume, AppMute, Output, Clip, Screenshot, Deck, Gpu }
 public enum PanelKey { Up, Down, Left, Right, Enter, Home, End, Tab, BackTab }
+/// <summary>What the controller's A does on the selected row, as the hint beside its sign says it (None: no row to act on).</summary>
+public enum PadHint { None, Do, Change, ChangeWithArrows }
+/// <summary>What a controller button does in the panel: the selection after it, what it asks the engine to do, or closing.</summary>
+public readonly record struct PadStep(int Selected, PanelCommand? Command = null, bool Close = false);
 
 /// <summary>One line of the panel. <see cref="Level"/> is a slider's 0–100; <see cref="Id"/> the program, output or button it acts on.</summary>
 public sealed record PanelRow(string Item, PanelRowKind Kind, string Label, string Value, int Level = -1, string? Id = null, bool Enabled = true)
@@ -391,6 +395,63 @@ public static class QuickPanelModel
         }
         return here.Row;
     }
+
+    // ---------- the controller (the panel opened by couch mode's hold of the logo button) ----------
+
+    /// <summary>
+    /// The selection after a direction of the controller, which has no Tab: <see cref="Move"/>, and Up and Down go on past a block's
+    /// first and last line, to the block before (its last usable row) and the block after (its first). At the panel's two ends it stays.
+    /// </summary>
+    public static int PadMove(PanelLayout l, IReadOnlyList<PanelRow> rows, int from, PanelKey key)
+    {
+        var to = Move(l, rows, from, key);
+        if (to != from || key is not (PanelKey.Up or PanelKey.Down)) return to;
+        var cells = l.Cells.Where(c => rows[c.Row].Interactive).ToList();
+        var here = cells.Find(c => c.Row == from);
+        if (here is null) return to;
+        var blocks = cells.Select(c => c.Block).Distinct().ToList();
+        var b = blocks.IndexOf(here.Block) + (key == PanelKey.Down ? 1 : -1);
+        if (b < 0 || b >= blocks.Count) return to;
+        var block = cells.Where(c => c.Block == blocks[b]);
+        return (key == PanelKey.Down ? block.First() : block.Last()).Row;
+    }
+
+    /// <summary>
+    /// A controller button in the panel: the directions move (<see cref="PadMove"/>) and, on a slider or a choice, Left and Right change
+    /// it, as the arrow keys do; A is Enter; B closes. The other buttons do nothing here.
+    /// </summary>
+    public static PadStep Pad(PanelLayout l, IReadOnlyList<PanelRow> rows, int selected, PadKey key, PanelData d)
+    {
+        var row = selected >= 0 && selected < rows.Count ? rows[selected] : null;
+        switch (key)
+        {
+            case PadKey.B: return new(selected, Close: true);
+            case PadKey.A: return new(selected, row is null ? null : Key(row, PanelKey.Enter, d));
+            case PadKey.Up: return new(PadMove(l, rows, selected, PanelKey.Up));
+            case PadKey.Down: return new(PadMove(l, rows, selected, PanelKey.Down));
+            case PadKey.Left or PadKey.Right:
+                var arrow = key == PadKey.Left ? PanelKey.Left : PanelKey.Right;
+                return row is { Steps: true } ? new(selected, Key(row, arrow, d)) : new(Move(l, rows, selected, arrow));
+        }
+        return new(selected);
+    }
+
+    /// <summary>What A does on a row: a button is done, a slider changes with Left and Right (A mutes it), a switch or a choice changes.</summary>
+    public static PadHint Hint(PanelRow? row) => row is not { Interactive: true } ? PadHint.None
+        : row.Kind switch { PanelRowKind.Button => PadHint.Do, PanelRowKind.Slider => PadHint.ChangeWithArrows, _ => PadHint.Change };
+
+    /// <summary>
+    /// Whether the open panel closes for the window now in front. Opened by its key it never has the focus, so any window but the game's
+    /// in front means the user went elsewhere. Opened by the controller it takes the focus itself: it stays while it is in front, or the
+    /// game still is (Windows refused it the focus).
+    /// </summary>
+    public static bool ClosesFor(IntPtr front, IntPtr game, IntPtr panel, bool byPad) => front != game && !(byPad && front == panel);
+
+    /// <summary>
+    /// The open panel asked for again closes. It then opens again only when its key opened it and the controller's hold asks: the hold
+    /// over a game is always the overlay, and a panel opened by its key has neither the focus nor the controller's hints.
+    /// </summary>
+    public static bool OpensAgain(bool byPad, bool openByPad) => byPad && !openByPad;
 
     /// <summary>
     /// Whether the panel may open over the window in front: SHQueryUserNotificationState says 3 (QUNS_RUNNING_D3D_FULL_SCREEN) only for a
