@@ -508,20 +508,22 @@ public sealed class GamesPageTests : IDisposable
         host.PickedImage = @"C:\pictures\valorant.png";
         lock (host.Images) host.Images.Clear();
         await game.SetImage(pick: true);
-        Assert.Equal(["set image riot:valorant.live C:\\pictures\\valorant.png"], host.Calls);
+        Assert.Equal(["set image riot:valorant.live C:\\pictures\\valorant.png", "wake"], host.Calls); // the engine names it in games.json
         Assert.Equal(["riot:valorant.live"], host.Images);                // the tile reads its image again
         Assert.True(tile.IsCover);                                        // the user's image fills the tile like a cover
         Assert.True(game.RemoveImageCommand.CanExecute(null));
         Assert.Contains((Txt.GameImageSet("VALORANT"), ToastKind.Success), _toasts);
 
         host.ImageWhy = Txt.GameImageNotImage;                            // refused: the reason, nothing changes
+        host.Calls.Clear();
         await game.SetImage(pick: true);
         Assert.Contains((Txt.GameImageNotSaved(Txt.GameImageNotImage), ToastKind.Error), _toasts);
+        Assert.DoesNotContain("wake", host.Calls);
         Assert.True(tile.IsCover);
 
         host.ImageWhy = null;
         await game.SetImage(pick: false);
-        Assert.Contains("set image riot:valorant.live -", host.Calls);
+        Assert.Equal(["set image riot:valorant.live C:\\pictures\\valorant.png", "set image riot:valorant.live -", "wake"], host.Calls);
         Assert.False(tile.IsCover);
         Assert.Contains((Txt.GameImageRemoved("VALORANT"), ToastKind.Success), _toasts);
     }
@@ -576,28 +578,73 @@ public sealed class GamesPageTests : IDisposable
             Assert.False(File.Exists(target));                                          // nothing written for a refused file
             Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(target)!, "*.tmp"));
 
-            var a = GamesHost.OwnImagePath("steam:730");                                 // by a hash of the id, inside KOS's data folder
-            Assert.Equal(a, GamesHost.OwnImagePath("steam:730"));
-            Assert.NotEqual(a, GamesHost.OwnImagePath("steam:731"));
+            var a = GameCovers.NewPath(GameCovers.Folder, "steam:730");                 // by a hash of the id and a stamp, inside KOS's data folder
+            Assert.StartsWith(GameCovers.Key("steam:730") + "-", Path.GetFileName(a));
+            Assert.NotEqual(GameCovers.Key("steam:730"), GameCovers.Key("steam:731"));
             Assert.Equal(Path.Combine(AppPaths.DataRoot, "Covers"), Path.GetDirectoryName(a));
-            Assert.Matches("^[0-9a-f]{32}\\.png$", Path.GetFileName(a));
+            Assert.Matches("^[0-9a-f]{32}-[0-9a-f]+\\.png$", Path.GetFileName(a));
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void A_new_image_gets_a_new_file_the_old_ones_go_and_the_default_cover_removes_them_all()
+    {
+        var before = AppPaths.DataRoot;
+        var dir = Directory.CreateTempSubdirectory("kos-own-covers-").FullName;
+        AppPaths.DataRoot = dir;
+        try
+        {
+            string Png(string name)
+            {
+                var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+                encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(System.Windows.Media.Imaging.BitmapSource.Create(4, 6, 96, 96, PixelFormats.Bgra32, null, new byte[4 * 6 * 4], 16)));
+                var path = Path.Combine(dir, name);
+                using (var f = File.Create(path)) encoder.Save(f);
+                return path;
+            }
+            var game = new LibraryGame { Id = "steam:730", Launcher = "Steam", Name = "Counter-Strike 2" };
+            var other = new LibraryGame { Id = "steam:620", Launcher = "Steam", Name = "Portal 2" };
+            var host = new GamesHost { Elevated = () => false };
+            Directory.CreateDirectory(GameCovers.Folder);
+            var phase17 = Path.Combine(GameCovers.Folder, GameCovers.Key(game.Id) + ".png");      // an image saved before stamps
+            File.Copy(Png("a.png"), phase17);
+            Assert.Null(host.SetOwnImage(other, Png("b.png")));
+
+            Assert.Null(host.SetOwnImage(game, Png("c.png")));
+            var first = GameCovers.Own(GameCovers.Folder, game.Id)!;
+            Assert.NotEqual(phase17, first);
+            Assert.False(File.Exists(phase17));                                                   // replaced: the old file is gone
+            Thread.Sleep(2);
+            Assert.Null(host.SetOwnImage(game, Png("d.png")));
+            var second = GameCovers.Own(GameCovers.Folder, game.Id)!;
+            Assert.NotEqual(first, second);                                                       // a new name: KOS Start and couch mode load it again
+            Assert.Equal([second], GameCovers.Others(GameCovers.Folder, game.Id, null));
+
+            Assert.NotNull(host.SetOwnImage(game, Path.Combine(dir, "missing.png")));             // the file can't be read: why, nothing removed
+            Assert.True(File.Exists(second));                                                     // a refused or failed image keeps the one there
+
+            Assert.Null(host.SetOwnImage(game, null));
+            Assert.Empty(GameCovers.Others(GameCovers.Folder, game.Id, null));
+            Assert.False(host.HasOwnImage(game));
+            Assert.True(host.HasOwnImage(other));                                                 // another game's image stays
+        }
+        finally { AppPaths.DataRoot = before; Directory.Delete(dir, true); }
     }
 
     [Fact]
     public void AsAdministratorAGamesImageIsNeitherWrittenNorRemoved()
     {
         var game = new LibraryGame { Id = "kos-test:not-a-real-game-" + Guid.NewGuid(), Launcher = "Steam", Name = "Nothing" };
-        var target = GamesHost.OwnImagePath(game.Id);
+        bool Saved() => GameCovers.Others(GameCovers.Folder, game.Id, null).Any();
         File.WriteAllText(Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt"), "x");
         var admin = new GamesHost { Elevated = () => true };
         Assert.Equal(Txt.GameImageNotAsAdmin, admin.SetOwnImage(game, Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt")));
         Assert.Equal(Txt.GameImageNotAsAdmin, admin.SetOwnImage(game, null));
-        Assert.False(File.Exists(target));
+        Assert.False(Saved());
         // not elevated, the same file reaches the decoder (and is refused as no image): the refusal above came from the administrator check
         Assert.Equal(Txt.GameImageNotImage, new GamesHost { Elevated = () => false }.SetOwnImage(game, Path.Combine(Path.GetTempPath(), "kos-not-an-image.txt")));
-        Assert.False(File.Exists(target));
+        Assert.False(Saved());
     }
 
     [Fact]
