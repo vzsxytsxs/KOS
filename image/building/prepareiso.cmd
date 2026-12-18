@@ -3,7 +3,11 @@
 :: %1 = mounted image folder (build.ps1 passes it); without an argument it uses the usual one and pauses at the end
 set "mountDir=%~1"
 if not defined mountDir set "mountDir=%temp%\MOUNT_DIR"
-where powerrun >nul 2>&1 || (echo PowerRun not found in PATH. & exit /b 1)
+:: Files TrustedInstaller owns go through superUser (the manifest's copy, scripts\restore-dependencies.ps1 -Download): /ws waits for each
+:: command, in this console. System32's cmd.exe by its full path.
+set "superUser=%~dp0..\src\Windows\superUser64.exe"
+if not exist "%superUser%" (echo %superUser% is missing: run scripts\restore-dependencies.ps1 -Download. & exit /b 1)
+set TI="%superUser%" /ws "%SystemRoot%\System32\cmd.exe"
 
 :: remove the new Notepad (the classic notepad.exe stays) and the Windows Security app
 echo appx\
@@ -18,10 +22,10 @@ reg unload HKLM\KOS_SOFTWARE >nul
 
 :: the KOS wallpaper (src\Windows\Web\Wallpaper\Windows\img0.jpg) is the only one: other wallpapers and the themes that use them go
 echo wallpapers\
-for /d %%d in ("%mountDir%\Windows\Web\Wallpaper\*") do if /i not "%%~nxd"=="Windows" powerrun cmd.exe /c rmdir /s /q "%%~d"
-powerrun cmd.exe /c rmdir /s /q "%mountDir%\Windows\Web\4K"
-for %%a in (img19.jpg img0.png) do powerrun cmd.exe /c del /f "%mountDir%\Windows\Web\Wallpaper\Windows\%%a"
-for %%a in (dark spotlight themeA themeB themeC themeD) do powerrun cmd.exe /c del /f "%mountDir%\Windows\Resources\Themes\%%a.theme"
+for /d %%d in ("%mountDir%\Windows\Web\Wallpaper\*") do if /i not "%%~nxd"=="Windows" %TI% /c rmdir /s /q "%%~d"
+%TI% /c rmdir /s /q "%mountDir%\Windows\Web\4K"
+for %%a in (img19.jpg img0.png) do %TI% /c del /f "%mountDir%\Windows\Web\Wallpaper\Windows\%%a"
+for %%a in (dark spotlight themeA themeB themeC themeD) do %TI% /c del /f "%mountDir%\Windows\Resources\Themes\%%a.theme"
 
 :: remove useless/bloat system32 files
 echo system32\
@@ -39,40 +43,40 @@ for %%a in (
     dtdump.exe
     DeviceCensus.exe
 ) do (
-    powerrun cmd.exe /c del /f "%mountDir%\Windows\system32\%%a" 
+    %TI% /c del /f "%mountDir%\Windows\system32\%%a" 
 )
 
 :: cleanup systemapps
 echo systemapps\
-PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\MicrosoftWindows.Client.Photon_cw5n1h2txyewy"
-PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy"
+%TI% /c rmdir /s /q "%mountDir%\Windows\systemapps\MicrosoftWindows.Client.Photon_cw5n1h2txyewy"
+%TI% /c rmdir /s /q "%mountDir%\Windows\systemapps\MicrosoftWindows.Client.CoreAI_cw5n1h2txyewy"
 
-PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\Microsoft.AIFabric.CBS.1.6_8wekyb3d8bbwe"
-PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\MicrosoftWindows.Client.AIX_cw5n1h2txyewy"
-PowerRun cmd.exe /c rmdir /s /q "%mountDir%\Windows\systemapps\Microsoft.Windows.AugLoop.CBS_8wekyb3d8bbwe"
+%TI% /c rmdir /s /q "%mountDir%\Windows\systemapps\Microsoft.AIFabric.CBS.1.6_8wekyb3d8bbwe"
+%TI% /c rmdir /s /q "%mountDir%\Windows\systemapps\MicrosoftWindows.Client.AIX_cw5n1h2txyewy"
+%TI% /c rmdir /s /q "%mountDir%\Windows\systemapps\Microsoft.Windows.AugLoop.CBS_8wekyb3d8bbwe"
 
 :: SoftLanding is an app inside the Client.CBS package, which can't be removed: only its files go.
 :: CrossDeviceResume stays: the shell starts its exe at every sign-in and, when the exe is missing, shows "Windows cannot find ...".
 :: It is turned off by the Connectivity/DisableCrossDeviceResume policy instead (TheKOS_reg.reg).
 set "cbs=%mountDir%\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy"
-for %%d in (SoftLanding SoftLandingTask) do PowerRun cmd.exe /c rmdir /s /q "%cbs%\%%d"
+for %%d in (SoftLanding SoftLandingTask) do %TI% /c rmdir /s /q "%cbs%\%%d"
 
 :: not Defender's: Windows Error Reporting's UI and the Game Bar presence writer and broadcast DVR go in every build
-for %%d in ("%mountDir%\Windows\System32\DWWIN.EXE" "%mountDir%\Windows\SysWOW64\GameBarPresenceWriter.exe" "%mountDir%\Windows\System32\GameBarPresenceWriter.exe") DO PowerRun cmd.exe /c del /f "%%~d"
-for /d %%d in ("%mountDir%\Windows\GameBarPresenceWriter" "%mountDir%\Windows\bcastdvr") DO PowerRun cmd.exe /c rmdir "%%~d" /s /q
+for %%d in ("%mountDir%\Windows\System32\DWWIN.EXE" "%mountDir%\Windows\SysWOW64\GameBarPresenceWriter.exe" "%mountDir%\Windows\System32\GameBarPresenceWriter.exe") DO %TI% /c del /f "%%~d"
+for /d %%d in ("%mountDir%\Windows\GameBarPresenceWriter" "%mountDir%\Windows\bcastdvr") DO %TI% /c rmdir "%%~d" /s /q
 
 :: remove anything related to windows defender (and SmartScreen with it)
 echo win def 
-for %%d in ("%mountDir%\Windows\System32\SecurityAndMaintenance_Error.png" "%mountDir%\Windows\System32\SecurityAndMaintenance.png" "%mountDir%\Windows\System32\SecurityHealthSystray.exe" "%mountDir%\Windows\System32\SecurityHealthService.exe" "%mountDir%\Windows\System32\SecurityHealthHost.exe" "%mountDir%\Windows\System32\drivers\WdDevFlt.sys" "%mountDir%\Windows\System32\drivers\WdBoot.sys" "%mountDir%\Windows\System32\drivers\WdFilter.sys" "%mountDir%\Windows\System32\wscsvc.dll" "%mountDir%\Windows\System32\drivers\WdNisDrv.sys" "%mountDir%\Windows\System32\wscsvc.dll" "%mountDir%\Windows\System32\wscproxystub.dll" "%mountDir%\Windows\System32\wscisvif.dll" "%mountDir%\Windows\System32\SecurityHealthProxyStub.dll" "%mountDir%\Windows\System32\smartscreen.dll" "%mountDir%\Windows\SysWOW64\smartscreen.dll" "%mountDir%\Windows\System32\smartscreen.exe" "%mountDir%\Windows\SysWOW64\smartscreenps.dll" "%mountDir%\Windows\System32\smartscreenps.dll" "%mountDir%\Windows\System32\SecurityHealthCore.dll" "%mountDir%\Windows\System32\SecurityHealthSsoUdk.dll" "%mountDir%\Windows\System32\SecurityHealthUdk.dll" "%mountDir%\Windows\System32\SecurityHealthAgent.dll" "%mountDir%\Windows\System32\wscapi.dll" "%mountDir%\Windows\System32\wscadminui.exe" "%mountDir%\Windows\system32\drivers\msseccore.sys" "%mountDir%\Windows\system32\drivers\MsSecFlt.sys") DO PowerRun cmd.exe /c del /f "%%d"
+for %%d in ("%mountDir%\Windows\System32\SecurityAndMaintenance_Error.png" "%mountDir%\Windows\System32\SecurityAndMaintenance.png" "%mountDir%\Windows\System32\SecurityHealthSystray.exe" "%mountDir%\Windows\System32\SecurityHealthService.exe" "%mountDir%\Windows\System32\SecurityHealthHost.exe" "%mountDir%\Windows\System32\drivers\WdDevFlt.sys" "%mountDir%\Windows\System32\drivers\WdBoot.sys" "%mountDir%\Windows\System32\drivers\WdFilter.sys" "%mountDir%\Windows\System32\wscsvc.dll" "%mountDir%\Windows\System32\drivers\WdNisDrv.sys" "%mountDir%\Windows\System32\wscsvc.dll" "%mountDir%\Windows\System32\wscproxystub.dll" "%mountDir%\Windows\System32\wscisvif.dll" "%mountDir%\Windows\System32\SecurityHealthProxyStub.dll" "%mountDir%\Windows\System32\smartscreen.dll" "%mountDir%\Windows\SysWOW64\smartscreen.dll" "%mountDir%\Windows\System32\smartscreen.exe" "%mountDir%\Windows\SysWOW64\smartscreenps.dll" "%mountDir%\Windows\System32\smartscreenps.dll" "%mountDir%\Windows\System32\SecurityHealthCore.dll" "%mountDir%\Windows\System32\SecurityHealthSsoUdk.dll" "%mountDir%\Windows\System32\SecurityHealthUdk.dll" "%mountDir%\Windows\System32\SecurityHealthAgent.dll" "%mountDir%\Windows\System32\wscapi.dll" "%mountDir%\Windows\System32\wscadminui.exe" "%mountDir%\Windows\system32\drivers\msseccore.sys" "%mountDir%\Windows\system32\drivers\MsSecFlt.sys") DO %TI% /c del /f "%%d"
 :: /d: the items with wildcards are folders (without /d, for only finds files and nothing was deleted)
-for /d %%d in ("%mountDir%\Windows\WinSxS\amd64_security-octagon*" "%mountDir%\Windows\WinSxS\x86_windows-defender*" "%mountDir%\Windows\WinSxS\wow64_windows-defender*" "%mountDir%\Windows\WinSxS\amd64_windows-defender*" "%mountDir%\Windows\SystemApps\Microsoft.Windows.AppRep.ChxApp_cw5n1h2txyewy" "%mountDir%\ProgramData\Microsoft\Windows Defender" "%mountDir%\ProgramData\Microsoft\Windows Defender Advanced Threat Protection" "%mountDir%\Program Files\Windows Defender Advanced Threat Protection" "%mountDir%\ProgramData\Microsoft\Windows Security Health" "%mountDir%\ProgramData\Microsoft\Storage Health" "%mountDir%\Program Files (x86)\Windows Defender" "%mountDir%\Program Files\Windows Defender" "%mountDir%\Windows\System32\SecurityHealth" "%mountDir%\Windows\System32\WebThreatDefSvc" "%mountDir%\Windows\SysWOW64\WindowsPowerShell\v1.0\Modules\DefenderPerformance" "%mountDir%\Windows\System32\WindowsPowerShell\v1.0\Modules\DefenderPerformance" "%mountDir%\Windows\System32\WindowsPowerShell\v1.0\Modules\Defender" "%mountDir%\Windows\SysWOW64\WindowsPowerShell\v1.0\Modules\Defender" "%mountDir%\Windows\System32\HealthAttestationClient") DO PowerRun cmd.exe /c rmdir "%%~d" /s /q
+for /d %%d in ("%mountDir%\Windows\WinSxS\amd64_security-octagon*" "%mountDir%\Windows\WinSxS\x86_windows-defender*" "%mountDir%\Windows\WinSxS\wow64_windows-defender*" "%mountDir%\Windows\WinSxS\amd64_windows-defender*" "%mountDir%\Windows\SystemApps\Microsoft.Windows.AppRep.ChxApp_cw5n1h2txyewy" "%mountDir%\ProgramData\Microsoft\Windows Defender" "%mountDir%\ProgramData\Microsoft\Windows Defender Advanced Threat Protection" "%mountDir%\Program Files\Windows Defender Advanced Threat Protection" "%mountDir%\ProgramData\Microsoft\Windows Security Health" "%mountDir%\ProgramData\Microsoft\Storage Health" "%mountDir%\Program Files (x86)\Windows Defender" "%mountDir%\Program Files\Windows Defender" "%mountDir%\Windows\System32\SecurityHealth" "%mountDir%\Windows\System32\WebThreatDefSvc" "%mountDir%\Windows\SysWOW64\WindowsPowerShell\v1.0\Modules\DefenderPerformance" "%mountDir%\Windows\System32\WindowsPowerShell\v1.0\Modules\DefenderPerformance" "%mountDir%\Windows\System32\WindowsPowerShell\v1.0\Modules\Defender" "%mountDir%\Windows\SysWOW64\WindowsPowerShell\v1.0\Modules\Defender" "%mountDir%\Windows\System32\HealthAttestationClient") DO %TI% /c rmdir "%%~d" /s /q
 
 echo inboxapps\
-powerrun cmd.exe /c rmdir /s /q "%mountDir%\Windows\inboxapps"
+%TI% /c rmdir /s /q "%mountDir%\Windows\inboxapps"
 
 echo removing edge
 :: Keep EdgeWebView, EdgeUpdate and EdgeCore for the inbox WebView2 runtime.
-powerrun cmd.exe /c rmdir /S /Q "%mountDir%\Program Files (x86)\Microsoft\Edge" >NUL 2>&1
+%TI% /c rmdir /S /Q "%mountDir%\Program Files (x86)\Microsoft\Edge" >NUL 2>&1
 
 echo done.
 if "%~1"=="" pause
@@ -92,7 +96,7 @@ reg load HKLM\KOS_SOFTWARE "%mountDir%\Windows\System32\config\SOFTWARE" >nul ||
 if "%appxOffline%"=="1" (
     reg delete "HKLM\KOS_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Applications\%appxFull%" /f >nul || (echo Removing %~1 failed. & reg unload HKLM\KOS_SOFTWARE >nul & set "appxFailed=1" & exit /b 1)
     reg delete "HKLM\KOS_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Staged\%~1_8wekyb3d8bbwe" /f >nul 2>&1
-    powerrun cmd.exe /c rmdir /s /q "%mountDir%\Program Files\WindowsApps\%appxFull%"
+    %TI% /c rmdir /s /q "%mountDir%\Program Files\WindowsApps\%appxFull%"
 )
 reg add "HKLM\KOS_SOFTWARE\Microsoft\Windows\CurrentVersion\Appx\AppxAllUserStore\Deprovisioned\%~1_8wekyb3d8bbwe" /f >nul
 reg unload HKLM\KOS_SOFTWARE >nul

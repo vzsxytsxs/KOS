@@ -2,6 +2,8 @@
 :: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
 set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 setlocal EnableExtensions
+:: cmd skips the current folder when looking for programs, and so does Windows when superUser starts a bare name (its child gets this environment).
+set "NoDefaultCurrentDirectoryInExePath=1"
 if /i not "%~1"=="on" if /i not "%~1"=="off" exit /b 2
 fltmc >nul 2>&1 && goto admin
 set "KOS_SCRIPT=%~f0"
@@ -10,13 +12,13 @@ powershell.exe -NoProfile -Command "try { $p=Start-Process -Verb RunAs -Wait -Pa
 exit /b %errorlevel%
 
 :admin
-set "TARGET=%windir%\System32\Utilman.exe"
-set "CMD=%windir%\System32\cmd.exe"
+set "TARGET=%SystemRoot%\System32\Utilman.exe"
+set "CMD=%SystemRoot%\System32\cmd.exe"
 set "BACKUP=%ProgramData%\TheKOS\Backup\Utilman.exe"
-set "POWERRUN=%windir%\PowerRun.exe"
+set "SUPERUSER=%SystemRoot%\superUser64.exe"
 if not exist "%TARGET%" exit /b 1
 if not exist "%CMD%" exit /b 1
-if not exist "%POWERRUN%" exit /b 1
+if not exist "%SUPERUSER%" exit /b 1
 call :prepareBackup || exit /b 1
 call :isCmd
 if /i "%~1"=="on" (
@@ -26,7 +28,7 @@ if /i "%~1"=="on" (
         copy /y "%TARGET%" "%BACKUP%" >nul || exit /b 1
     )
     call :verifyOriginal "%BACKUP%" || exit /b 1
-    "%POWERRUN%" /SW:0 cmd.exe /d /c copy /y "%CMD%" "%TARGET%" >nul || exit /b 1
+    "%SUPERUSER%" /ws "%CMD%" /d /c copy /y "%CMD%" "%TARGET%" >nul || exit /b 1
     call :isCmd
     if errorlevel 1 exit /b 1
     exit /b 0
@@ -34,7 +36,7 @@ if /i "%~1"=="on" (
 if errorlevel 1 exit /b 0
 if exist "%BACKUP%" (
     call :verifyOriginal "%BACKUP%" || exit /b 1
-    "%POWERRUN%" /SW:0 cmd.exe /d /c copy /y "%BACKUP%" "%TARGET%" >nul || exit /b 1
+    "%SUPERUSER%" /ws "%CMD%" /d /c copy /y "%BACKUP%" "%TARGET%" >nul || exit /b 1
 ) else (
     sfc /scanfile="%TARGET%" >nul
 )

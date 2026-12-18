@@ -415,7 +415,7 @@ public static class ServiceSnapshots
         try { RestoreDirect(root, n, item); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
         {
-            // Protected key: same values through RegistrySetting, which uses the KOS PowerRun (TrustedInstaller).
+            // Protected key: same values through RegistrySetting, which uses the KOS superUser (TrustedInstaller).
             Log.Warn($"Service restore: access denied on {n}; writing through TrustedInstaller.");
             RestoreViaSettings(n, item);
         }

@@ -315,7 +315,10 @@ public sealed class TweakEngine
         return snap;
     }
 
-    /// <summary>Re-reads the system until the option is confirmed (scripts via PowerRun may write with a delay).</summary>
+    /// <summary>
+    /// Re-reads the system until the option is confirmed: a script's TrustedInstaller steps are done when it ends (superUser waits), but some
+    /// changes settle a moment later (a service stopping, Windows reacting to a value).
+    /// </summary>
     async Task<OperationResult> VerifyAsync(Tweak tweak, string option, string label)
     {
         TweakState state = Query(tweak);

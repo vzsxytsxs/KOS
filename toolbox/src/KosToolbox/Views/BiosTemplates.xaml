@@ -126,6 +126,9 @@
                         <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="14,0,0,-6">
                             <Button Content="{x:Static t:Txt.BiosOpenTools}" Margin="8,0,0,6" Command="{Binding OpenToolsCommand}"
                                     Visibility="{Binding HasScewin, Converter={StaticResource InverseBoolToVis}}" />
+                            <!-- SCEWIN has no public download: the user points at the one they have (copied and checked as administrator). -->
+                            <Button Content="{x:Static t:Txt.ScewinChoose}" Margin="8,0,0,6" Command="{Binding ChooseScewinCommand}" ToolTip="{x:Static t:Txt.ScewinChooseTitle}"
+                                    Visibility="{Binding ShowChooseScewin, Converter={StaticResource BoolToVis}}" />
                             <Button Content="{x:Static t:Txt.OpenFolder}" Margin="8,0,0,6" Command="{Binding OpenFolderCommand}" ToolTip="{Binding Folder}" />
                             <Button Content="{x:Static t:Txt.BiosRead}" Margin="8,0,0,6" Command="{Binding ReadCommand}" ToolTip="{x:Static t:Txt.BiosReadTooltip}" />
                             <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.BiosRecommended}" Margin="8,0,0,6" Command="{Binding RecommendedCommand}" ToolTip="{x:Static t:Txt.BiosRecommendedTooltip}" />
@@ -149,6 +152,8 @@
                                        Visibility="{Binding RecommendedText, Converter={StaticResource NotEmptyToVis}}" />
                             <TextBlock Style="{StaticResource Secondary}" Text="{Binding Problem}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="0,4,0,0"
                                        Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.ScewinWhere}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Visibility="{Binding ShowChooseScewin, Converter={StaticResource BoolToVis}}" />
                             <TextBlock Text="{Binding Status}" Margin="0,6,0,0" Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}" />
                             <ProgressBar IsIndeterminate="{Binding HasStatus}" Margin="0,6,0,0" Visibility="{Binding HasStatus, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>

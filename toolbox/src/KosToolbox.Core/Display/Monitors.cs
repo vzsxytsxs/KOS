@@ -214,8 +214,8 @@ public static class Monitors
         using var db = hklm.OpenSubKey(Gpu.DisplaySettings.DisplayDatabase) ?? throw new InvalidOperationException("The NVIDIA driver has no display database.");
         // The names come from the driver; they go on reg.exe's command line, so only plain ones.
         var keys = Gpu.DisplaySettings.ScalingKeys(db, product).Where(k => k.All(c => char.IsAsciiLetterOrDigit(c) || c == '_')).ToList();
-        // Only SYSTEM may write the database (administrators read it): PowerRun, as the KOS does for protected keys.
-        if (!Settings.TrustedInstaller.Available) throw new InvalidOperationException("Writing the NVIDIA display database needs PowerRun (in the Windows folder on KOS).");
+        // Only SYSTEM may write the database (administrators read it): superUser, as the KOS does for protected keys.
+        if (Settings.TrustedInstaller.Problem is { } noSuperUser) throw new InvalidOperationException(noSuperUser);
         // Checked before touching the adapters: an unknown layout writes nothing.
         if (!keys.Any(k => { using var key = db.OpenSubKey(k); return Gpu.DisplaySettings.WithScalingOverride(key?.GetValue("ScalingConfig") as byte[], on) is not null; }))
             throw new InvalidOperationException("The NVIDIA driver has no scaling settings saved for this monitor yet (or an unknown format).");

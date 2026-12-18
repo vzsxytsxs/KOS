@@ -166,8 +166,9 @@ public static class WindowsUpdates
         int error;
         try { Interop.ServiceControl.SetStartType(service, start, null); return true; }
         catch (System.ComponentModel.Win32Exception ex) { error = ex.NativeErrorCode; }
-        if (error == 5 && TrustedInstaller.Available && TrustedInstaller.SetServiceStart(service, start)) return true;
-        Log.Info($"Windows Update: the Service Control Manager refused {service}'s startup type ({error}); the registry value counts after a restart.");
+        try { if (error == 5 && TrustedInstaller.Available && TrustedInstaller.SetServiceStart(service, start)) return true; }
+        catch (TrustedInstallerException ex) { Log.Warn($"Windows Update: {ex.Message}"); } // logged by TrustedInstaller too; the registry value still counts
+        Log.Info($"Windows Update: the Service Control Manager refused {service}'s startup type ({error}){(error == 5 && TrustedInstaller.Problem is { } why ? $" ({why})" : "")}; the registry value counts after a restart.");
         return false;
     }
 

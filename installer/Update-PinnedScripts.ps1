@@ -30,6 +30,11 @@ foreach ($f in Get-ChildItem -LiteralPath (Join-Path $root 'toolbox\src\KosToolb
     }
 }
 if ($pins.Count -eq 0) { throw 'No pinned script found in the catalog sources.' }
+# Carried too though KOS Toolbox doesn't run them: the scripts whose older KOS versions called PowerRun (gone since 2026-12-18; KOS Setup deletes an older
+# install's PowerRun 1.6 whatever parts are picked), so an older install gets their superUser version, and startup.vbs, which now takes windir and SystemRoot
+# from Windows before starting the logon scripts that run superUser. Pinned at what image\src has.
+$wf = 'Setup\3-Support\Windows Features\'
+foreach ($c in @('bin\3\windows-update-policy.cmd', 'bin\3\startup.vbs',"${wf}MS-Store Enable-Disable.cmd", "${wf}Safe FiveM-Minecraft Services.cmd", "${wf}Taskmgr Enable-Disable.bat", "${wf}TextInputHost Enable-Disable.bat")) { $pins[$c] = (Get-FileHash -LiteralPath (Join-Path $root "image\src\ProgramData\TheKOS\$c") -Algorithm SHA256).Hash }
 
 # What the .ini lists now (older versions, and the pin, which becomes an older version when it changed).
 $known = @{}

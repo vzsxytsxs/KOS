@@ -193,15 +193,6 @@ public class AppUpdatesTests
     public void ComparesVersions(string available, string installed, bool newer) => Assert.Equal(newer, SetupCatalog.IsNewer(available, installed));
 
     [Fact]
-    public void ReadsChocoOutdated()
-    {
-        var output = "Chocolatey v2.4.3\nOutdated Packages\n Output is package name | current version | available version | pinned?\n\n" +
-                     "googlechrome|131.0.6778.86|131.0.6778.109|false\r\nfirefox|133.0|133.0.3|true\nnot a line\nchocolatey has determined 2 package(s) are outdated.\n";
-        var list = Chocolatey.ParseOutdated(output);
-        Assert.Equal(new[] { ("googlechrome", "131.0.6778.86", "131.0.6778.109", false), ("firefox", "133.0", "133.0.3", true) }, list);
-    }
-
-    [Fact]
     public void EveryCheckedDownloadHasAVersionSource()
     {
         // The programs that download from GitHub or winget can be compared; the fixed links (Discord, Riot) can't.

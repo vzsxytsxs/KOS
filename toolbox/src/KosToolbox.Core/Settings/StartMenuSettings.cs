@@ -69,15 +69,13 @@ public static class StartMenus
         return key?.GetValue(KosStartValue) is int v && v == 1;
     }
 
-    /// <summary>PowerRun in the Windows folder (KOS image): the Start menu script renames the Windows Start menu app through it (the app belongs to TrustedInstaller).</summary>
-    public static string PowerRunExe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "PowerRun.exe");
-
     /// <summary>
-    /// Why KOS Start can't be the menu here; null = it can. KOS Start turns the Windows Start menu off, so without KosStart.exe, without PowerRun
-    /// (the rename can't happen) or without KOS Engine starting at sign-in (nothing would start KOS Start after a restart) there would be no menu.
+    /// Why KOS Start can't be the menu here; null = it can. KOS Start turns the Windows Start menu off, so without KosStart.exe, without superUser
+    /// (the Start menu script renames Windows' menu app, which belongs to TrustedInstaller, through it) or without KOS Engine starting at sign-in
+    /// (nothing would start KOS Start after a restart) there would be no menu.
     /// </summary>
-    internal static string? KosStartProblem(bool kosStartExe, bool powerRun, bool engineAtSignIn) =>
-        !kosStartExe ? Txt.KosStartMissing : !powerRun ? Txt.KosStartNoPowerRun : !engineAtSignIn ? Txt.KosStartNoSignIn : null;
+    internal static string? KosStartProblem(bool kosStartExe, bool superUser, bool engineAtSignIn) =>
+        !kosStartExe ? Txt.KosStartMissing : !superUser ? Txt.KosStartNoSuperUser : !engineAtSignIn ? Txt.KosStartNoSignIn : null;
 
     /// <summary>KOS Engine's sign-in task ("KOS Engine", made by the installer or by KOS Governor's Settings) exists. Read only.</summary>
     static bool EngineStartsAtSignIn()
@@ -136,7 +134,7 @@ public static class StartMenus
     /// </summary>
     public static string? Prepare(string option)
     {
-        if (option == "kosstart" && KosStartProblem(File.Exists(KosStartExe), File.Exists(PowerRunExe), EngineStartsAtSignIn()) is { } problem) return problem;
+        if (option == "kosstart" && KosStartProblem(File.Exists(KosStartExe), File.Exists(TrustedInstaller.Exe), EngineStartsAtSignIn()) is { } problem) return problem;
         if (option == "openshell" && OpenShellPackage.Install() is { } why) return why;
         SetKosStart(option == "kosstart");
         return null;
