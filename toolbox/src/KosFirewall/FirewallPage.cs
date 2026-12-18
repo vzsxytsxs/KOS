@@ -13,6 +13,7 @@ using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
 
 using KosToolbox.ViewModels;
+using KosToolbox.Views;
 
 namespace KosFirewallApp;
 
@@ -168,7 +169,7 @@ public sealed class FirewallPageViewModel : PageViewModel, IAppNav
         RuleActions = [new OptionItem("allow", Txt.FwAllow) { IsSelected = true }, new OptionItem("block", Txt.FwBlock)];
         (_ruleDirection, _ruleProtocol) = (Directions[0], Protocols[0]);
 
-        SelectTabCommand = new RelayCommand(p => MainViewModel.Fire(SelectTabAsync((string)p!)));
+        SelectTabCommand = new RelayCommand(p => PageViewModel.Fire(SelectTabAsync((string)p!)));
         ToggleKosCommand = new AsyncCommand(ToggleKosAsync, () => CanEdit && _bfe is null);
         TogglePopupsCommand = new AsyncCommand(TogglePopupsAsync, () => CanEdit);
         ToggleKillswitchLanCommand = new AsyncCommand(ToggleKillswitchLanAsync, () => CanEdit);
@@ -186,7 +187,7 @@ public sealed class FirewallPageViewModel : PageViewModel, IAppNav
         CloseDrawerCommand = new RelayCommand(() => Drawer = null);
         // The drawer was closed (its button, Esc): no program is selected, so a click on the same row opens it again.
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null) SelectedApp = null; };
-        RestartAsAdminCommand = new RelayCommand(SettingsViewModel.RestartAsAdmin);
+        RestartAsAdminCommand = new RelayCommand(SingleInstance.RestartAsAdmin);
     }
 
     public override bool ScrollsItself => true;
@@ -221,7 +222,7 @@ public sealed class FirewallPageViewModel : PageViewModel, IAppNav
     public AppNavEntry Selected
     {
         get => Entries.First(e => e.Key == _tab);
-        set { if (value is not null) MainViewModel.Fire(SelectTabAsync(value.Key)); }
+        set { if (value is not null) PageViewModel.Fire(SelectTabAsync(value.Key)); }
     }
     public ICommand SelectTabCommand { get; }
     /// <summary>Opens the form of a new custom rule in the drawer; nothing is added before its Add rule.</summary>
@@ -456,7 +457,7 @@ public sealed class FirewallPageViewModel : PageViewModel, IAppNav
 
     ListCollectionView View(List<FirewallTargetRow> rows) => new(rows)
     {
-        Filter = o => _search.Trim() is not { Length: > 0 } q || o is FirewallTargetRow r && (MainViewModel.Matches(r.Name, q) || MainViewModel.Matches(r.Detail, q)),
+        Filter = o => _search.Trim() is not { Length: > 0 } q || o is FirewallTargetRow r && (PageViewModel.Matches(r.Name, q) || PageViewModel.Matches(r.Detail, q)),
     };
 
     async Task LoadLogAsync()

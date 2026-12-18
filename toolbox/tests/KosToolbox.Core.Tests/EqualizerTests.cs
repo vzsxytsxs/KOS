@@ -51,6 +51,47 @@ public class EqualizerTests
     }
 
     [Fact]
+    public void KosMicIsOffInAnOldConfigAndItsLinesGoOnlyToARecordingDevice()
+    {
+        const string old = """{"Devices":[{"EndpointId":"{0.0.1.00000000}.{bbbb}","Name":"Mic","Profiles":[],"Active":null,"Gamemode":null}]}""";
+        var mic = System.Text.Json.JsonSerializer.Deserialize(old, KosToolbox.Core.Persistence.KosJson.Default.EqConfig)!.Devices.Single();
+        Assert.False(mic.Denoise);
+        Assert.False(mic.Gate);
+        Assert.Equal("", mic.MicOn()); // off: the file is byte for byte what it was before KOS Mic
+
+        mic.Denoise = true;
+        Assert.Equal("denoise 90\r\n", mic.MicOn());
+        mic.Gate = true;
+        Assert.Equal("denoise 90\r\ngate -50 5 200 150\r\n", mic.MicOn());
+        var json = System.Text.Json.JsonSerializer.Serialize(new EqConfig { Devices = { mic } }, KosToolbox.Core.Persistence.KosJson.Default.EqConfig);
+        var back = System.Text.Json.JsonSerializer.Deserialize(json, KosToolbox.Core.Persistence.KosJson.Default.EqConfig)!.Devices.Single();
+        Assert.Equal(mic.MicOn(), back.MicOn());
+
+        // A hand-edited config: clamped to what the DLL takes (it would ignore a line out of range).
+        (back.DenoiseStrength, back.GateThreshold, back.GateAttack, back.GateHold, back.GateRelease) = (0, -200, 0, 9000, 0.1);
+        Assert.Equal("denoise 1\r\ngate -80 0.1 2000 1\r\n", back.MicOn());
+        (back.DenoiseStrength, back.GateThreshold, back.GateAttack, back.GateRelease) = (300, 10, 500, 9000);
+        Assert.Equal("denoise 100\r\ngate 0 100 2000 3000\r\n", back.MicOn());
+
+        var speakers = new EqDevice { EndpointId = "{0.0.0.00000000}.{aaaa}", Denoise = true, Gate = true };
+        Assert.Equal("", speakers.MicOn()); // a playback device never gets them
+
+        var p = One(EqFilterType.Peak, 1000, 6, 1);
+        Assert.Equal(EqSettingsFile.Format(p) + "leveler -20\r\ndenoise 90\r\n", EqSettingsFile.Text(p, -20, EqSettingsFile.MicText(90, null)));
+    }
+
+    [Fact]
+    public void TheGateMetersLineIsReadAsTheEffectWritesIt()
+    {
+        Assert.Equal((-42.5, true), EqRegistration.ParseLevel("level -42.5 open\r\n"));     // KosEqApo.cpp WriteLevel's format
+        Assert.Equal((-120.0, false), EqRegistration.ParseLevel("level -120.0 closed"));
+        Assert.Equal((-120.0, false), EqRegistration.ParseLevel("level -999 closed"));     // clamped
+        Assert.Null(EqRegistration.ParseLevel("level -42.5 maybe"));
+        Assert.Null(EqRegistration.ParseLevel("applied: flat"));
+        Assert.Null(EqRegistration.ParseLevel(""));
+    }
+
+    [Fact]
     public void PeakBoostsAtCenterOnly()
     {
         var p = One(EqFilterType.Peak, 1000, 6, 1);

@@ -107,16 +107,25 @@ public sealed class OnReleaseTests
     {
         var xaml = AntiCheatViewModelTests.Source("Views", "PeripheralTemplates.xaml");
         Assert.DoesNotContain("Txt.Apply}", xaml);
-        foreach (var command in new[] { "ApplyDpiCommand", "ApplyBrightnessCommand", "ApplyColorCommand", "ApplySwitchesCommand", "ApplySleepCommand", "ApplyLowCommand",
+        foreach (var command in new[] { "ApplyDpiCommand", "ApplyBrightnessCommand", "ApplySwitchesCommand", "ApplySleepCommand", "ApplyLowCommand",
                      "DeepSleepCommand", "DebounceCommand", "ApplyRemapCommand", "ApplyCommand" })
             Assert.Contains($"w:OnRelease.Command=\"{{Binding {command}}}\"", xaml);
         // a slider and its box write the same field: both report
         Assert.Equal(2, xaml.Split("w:OnRelease.Command=\"{Binding ApplyDpiCommand}\"").Length - 1);
         Assert.Equal(2, xaml.Split("w:OnRelease.Command=\"{Binding ApplyBrightnessCommand}\"").Length - 1);
         Assert.Equal(5, xaml.Split("w:OnRelease.Command=\"{Binding ApplySwitchesCommand}\"").Length - 1);
-        // the color picker: the square, the value bar, the hex box and the three numbers; its model list only changes what the numbers show
-        Assert.Equal(6, xaml.Split("w:OnRelease.Command=\"{Binding ApplyColorCommand}\"").Length - 1);
-        Assert.DoesNotContain("OnRelease", xaml.Split('\n').Single(l => l.Contains("Picker.ModeIndex")));
+        // the color picker, one template for every device's color: the square, the value bar, the hex box and the three numbers report its
+        // release; its model list only changes what the numbers show
+        Assert.Equal(6, xaml.Split("w:OnRelease.Command=\"{Binding ReleaseCommand}\"").Length - 1);
+        Assert.DoesNotContain("OnRelease", xaml.Split('\n').Single(l => l.Contains("ModeIndex")));
+        // every place with a device's color shows it, and none keeps a color box of its own
+        foreach (var picker in new[] { "Picker", "PaintPicker", "SharkPicker", "GmPicker", "SyncPicker" })
+            Assert.Contains($"<ContentControl Content=\"{{Binding {picker}}}\"", xaml);
+        foreach (var box in new[] { "ColorText", "PaintText", "GmColorText", "SyncColorText" })
+            Assert.DoesNotContain($"Text=\"{{Binding {box}", xaml);
+        var games = AntiCheatViewModelTests.Source("Views", "GamesTemplates.xaml");
+        Assert.Contains("<ContentControl Content=\"{Binding Picker}\"", games);
+        Assert.DoesNotContain("Text=\"{Binding Color", games);
         // the forms that only make sense whole keep one button each, named by what it does
         Assert.Contains("Content=\"{x:Static t:Txt.PeripheralModeSet}\" Command=\"{Binding ApplyModeCommand}\"", xaml);
     }

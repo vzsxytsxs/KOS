@@ -8,6 +8,7 @@ public static class Program
     [STAThread]
     public static int Main(string[] args)
     {
+        AdminFolder.UseAdministratorsAsDefaultOwner(); // before anything is written (UAC off: not the launcher's owner)
         // WPF loads this assembly only when the window closes (controls telemetry). Loaded now, from inside the .exe:
         // if the .exe is replaced or renamed while the toolbox is open, closing does not crash with FileNotFoundException.
         System.Reflection.Assembly.Load("System.Diagnostics.Tracing");

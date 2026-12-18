@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The iPhone checks of docs/phone-api.md (Web page for iPhones): a test authority and one HTTPS port per case. A tool for the person
+       doing them, never part of KOS or a release; see README.md. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\toolbox\src\KosToolbox.Core\KosToolbox.Core.csproj" />
+  </ItemGroup>
+</Project>

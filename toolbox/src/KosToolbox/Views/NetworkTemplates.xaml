@@ -137,8 +137,12 @@
             <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{Binding Note}" Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
             <TextBlock Style="{StaticResource RowNote}" Text="{Binding Error}" Foreground="{StaticResource ErrorBrush}" Visibility="{Binding HasError, Converter={StaticResource BoolToVis}}" />
             <TextBlock Style="{StaticResource NicKeyword}" Text="{Binding Key}" Margin="0,6,0,0" />
-            <Button Content="{x:Static t:Txt.NetUseRecommended}" Command="{Binding UseRecommendedCommand}" Margin="0,10,0,0" HorizontalAlignment="Left"
-                    Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
+            <WrapPanel Margin="0,10,0,0">
+                <Button Content="{x:Static t:Txt.NetUseRecommended}" Command="{Binding UseRecommendedCommand}" Margin="0,0,14,6"
+                        Visibility="{Binding HasRecommended, Converter={StaticResource BoolToVis}}" />
+                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.NetUseWindowsDefault}" Command="{Binding UseDefaultCommand}" Margin="0,0,0,6" VerticalAlignment="Center"
+                        Visibility="{Binding HasDefault, Converter={StaticResource BoolToVis}}" />
+            </WrapPanel>
         </StackPanel>
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:NetGlobalViewModel}">
@@ -149,7 +153,7 @@
                     <Grid DockPanel.Dock="Right" Width="170" Margin="12,0,0,0">
                         <ComboBox Style="{StaticResource NicEditor}" ItemsSource="{Binding Options}" ItemTemplate="{StaticResource OptionText}" SelectedItem="{Binding SelectedOption, Mode=TwoWay}"
                                   AutomationProperties.Name="{Binding Name}" Visibility="{Binding IsEnum, Converter={StaticResource BoolToVis}}" />
-                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
+                        <TextBox Text="{Binding Text, UpdateSourceTrigger=PropertyChanged}" Tag="{Binding Placeholder}" VerticalAlignment="Center" AutomationProperties.Name="{Binding Name}"
                                  Visibility="{Binding IsText, Converter={StaticResource BoolToVis}}" />
                     </Grid>
                     <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
@@ -266,6 +270,21 @@
                         <StackPanel>
                             <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.UiLoading}" Margin="14,8" Visibility="{Binding SlowLoading, Converter={StaticResource BoolToVis}}" />
                             <ItemsControl ItemsSource="{Binding GlobalRows}" Focusable="False" />
+                        </StackPanel>
+                    </Expander>
+                    <!-- The adapter's IPv4 / IPv6 interface: applies at once, no adapter restart. -->
+                    <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.NetIpInterfaceHeader}" Tag="{Binding InterfaceText}" IsExpanded="{Binding InterfaceOpen, Mode=TwoWay}" Padding="0,0,0,4"
+                              Visibility="{Binding HasInterface, Converter={StaticResource BoolToVis}}">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{x:Static t:Txt.NetIpInterfaceNote}" Margin="14,8,14,8" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding InterfaceRows}" Focusable="False" />
+                        </StackPanel>
+                    </Expander>
+                    <!-- Winsock (AFD): system-wide, after a Windows restart. -->
+                    <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.NetWinsockHeader}" Tag="{Binding WinsockText}" IsExpanded="{Binding WinsockOpen, Mode=TwoWay}" Padding="0,0,0,4">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" FontSize="11.5" Text="{x:Static t:Txt.NetWinsockNote}" Margin="14,8,14,8" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding WinsockRows}" Focusable="False" />
                         </StackPanel>
                     </Expander>
                     <!-- DNS: applies right away (not a pending change). -->

@@ -138,7 +138,16 @@ public sealed class EqDeviceViewModel : ObservableObject
     public string Glyph => IsRecording ? "" : ""; // microphone, speakers
     public string FlowText => IsRecording ? Txt.AudioRecordingDevice : Txt.AudioPlaybackDevice;
     public string Sub => Txt.EqRowText(Settings?.IsDefault == true, IsConnected, StateShort, Find() is { } entry ? entry.Find(entry.Active)?.Name : null);
-    public bool IsSelected { get => _selected; set { if (Set(ref _selected, value) && !value) StopMonitor(); } }
+    public bool IsSelected
+    {
+        get => _selected;
+        set
+        {
+            if (!Set(ref _selected, value)) return;
+            if (!value) StopMonitor();
+            UpdateMeter();
+        }
+    }
 
     internal EqDeviceViewModel Update(AudioDevice? device)
     {
@@ -180,7 +189,8 @@ public sealed class EqDeviceViewModel : ObservableObject
     {
         (_status, _statusError, _gamemodeOn) = (status, error, gamemodeOn);
         foreach (var name in new[] { nameof(StateText), nameof(StateWarning), nameof(Detail), nameof(ShowOtherNote), nameof(ShowReplacedNote), nameof(EffectText),
-                     nameof(IsOn), nameof(HasToggle), nameof(ToggleText), nameof(OffHint), nameof(GamemodeNote), nameof(Sub) }) Raise(name);
+                     nameof(IsOn), nameof(HasToggle), nameof(ToggleText), nameof(OffHint), nameof(GamemodeNote), nameof(Sub), nameof(ShowGateMeter) }) Raise(name);
+        UpdateMeter();
         CommandManager.InvalidateRequerySuggested();
     }
 
@@ -318,6 +328,120 @@ public sealed class EqDeviceViewModel : ObservableObject
         _page.Apply(this, Txt.EqLevelerSet(LevelerOn, LevelerTarget.Label));
     }
 
+    // ---------- KOS Mic (a recording device: noise suppression and the gate, per device, off by default) ----------
+    public bool DenoiseOn
+    {
+        get => Find()?.Denoise == true;
+        set
+        {
+            if (_loading || !CanEdit || value == DenoiseOn) return;
+            Entry().Denoise = value;
+            RaiseMic();
+            _page.Apply(this, Txt.MicDenoiseSet(value));
+        }
+    }
+    /// <summary>1 to 100 %; how much of the suppressed sound is heard (the rest is the original).</summary>
+    public double DenoiseStrength
+    {
+        get => Find()?.DenoiseStrength ?? 90;
+        set => MicEdit(d => d.DenoiseStrength = Math.Round(Math.Clamp(value, EqSettingsFile.DenoiseMin, EqSettingsFile.DenoiseMax)), DenoiseStrength, value);
+    }
+    public string DenoiseText => $"{DenoiseStrength:0} %";
+    public string DenoiseSummary => DenoiseOn ? $"{Txt.On} · {DenoiseText}" : Txt.Off;
+
+    public bool GateOn
+    {
+        get => Find()?.Gate == true;
+        set
+        {
+            if (_loading || !CanEdit || value == GateOn) return;
+            Entry().Gate = value;
+            RaiseMic();
+            _page.Apply(this, Txt.MicGateSet(value));
+        }
+    }
+    public double GateThreshold
+    {
+        get => Find()?.GateThreshold ?? -50;
+        set => MicEdit(d => d.GateThreshold = Math.Round(Math.Clamp(value, EqSettingsFile.GateThresholdMin, EqSettingsFile.GateThresholdMax)), GateThreshold, value);
+    }
+    public double GateAttack
+    {
+        get => Find()?.GateAttack ?? 5;
+        set => MicEdit(d => d.GateAttack = Math.Round(Math.Clamp(value, EqSettingsFile.GateAttackMin, EqSettingsFile.GateAttackMax), 1), GateAttack, value);
+    }
+    public double GateHold
+    {
+        get => Find()?.GateHold ?? 200;
+        set => MicEdit(d => d.GateHold = Math.Round(Math.Clamp(value, 0, EqSettingsFile.GateHoldMax) / 10) * 10, GateHold, value);
+    }
+    public double GateRelease
+    {
+        get => Find()?.GateRelease ?? 150;
+        set => MicEdit(d => d.GateRelease = Math.Round(Math.Clamp(value, EqSettingsFile.GateReleaseMin, EqSettingsFile.GateReleaseMax) / 10) * 10, GateRelease, value);
+    }
+    public string GateThresholdText => Txt.EqDb(GateThreshold);
+    public string GateAttackText => $"{GateAttack:0.#} ms";
+    public string GateHoldText => $"{GateHold:0} ms";
+    public string GateReleaseText => $"{GateRelease:0} ms";
+    public string GateSummary => GateOn ? $"{Txt.On} · {GateThresholdText}" : Txt.Off;
+
+    /// <summary>A slider's move: saved and played once the moves rest (like the preamp); its own value coming back isn't an edit.</summary>
+    void MicEdit(Action<EqDevice> change, double now, double value)
+    {
+        if (_loading || !CanEdit || value == now) return;
+        change(Entry());
+        RaiseMic();
+        _page.EditedLater(this);
+    }
+
+    void RaiseMic()
+    {
+        foreach (var name in new[] { nameof(DenoiseOn), nameof(DenoiseStrength), nameof(DenoiseText), nameof(DenoiseSummary), nameof(GateOn), nameof(GateThreshold),
+                     nameof(GateAttack), nameof(GateHold), nameof(GateRelease), nameof(GateThresholdText), nameof(GateAttackText), nameof(GateHoldText),
+                     nameof(GateReleaseText), nameof(GateSummary), nameof(ShowGateMeter) }) Raise(name);
+        UpdateMeter();
+    }
+
+    // The gate's meter: while the device is shown, KOS Equalizer is on for it and the gate is on, the effect is asked for the level
+    // (EqRegistration.WantMeter, every 5 s) and the bar shows it ten times a second, with where the gate opens.
+    DispatcherTimer? _meterTimer;
+    int _meterTicks;
+    double _gateLevel;
+    bool _gateOpen;
+    string? _gateLevelText;
+    public bool ShowGateMeter => IsRecording && IsOn && GateOn;
+    /// <summary>The detector on a -80..0 dB scale, 0 to 1 (the threshold slider's range).</summary>
+    public double GateLevel { get => _gateLevel; private set => Set(ref _gateLevel, value); }
+    public bool GateOpen { get => _gateOpen; private set => Set(ref _gateOpen, value); }
+    public string? GateLevelText { get => _gateLevelText; private set => Set(ref _gateLevelText, value); }
+
+    internal void UpdateMeter()
+    {
+        if (_selected && ShowGateMeter && IsConnected)
+        {
+            if (_meterTimer is null)
+            {
+                _meterTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+                _meterTimer.Tick += (_, _) => MeterTick();
+            }
+            if (!_meterTimer.IsEnabled) { _meterTicks = 0; _meterTimer.Start(); }
+            return;
+        }
+        _meterTimer?.Stop();
+        (GateLevel, GateOpen, GateLevelText) = (0, false, null);
+    }
+
+    void MeterTick()
+    {
+        if (_meterTicks++ % 50 == 0)
+            try { EqRegistration.WantMeter(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Log.Warn($"Equalizer: the gate meter can't be asked for: {ex.Message}"); }
+        if (EqRegistration.MicLevel(Id) is { } level)
+            (GateLevel, GateOpen, GateLevelText) = (Math.Clamp((level.Db + 80) / 80, 0, 1), level.Open, Txt.MicGateLevel(Txt.EqDb(Math.Round(level.Db)), level.Open));
+        else (GateLevel, GateOpen, GateLevelText) = (0, false, _meterTicks > 20 ? Txt.MicGateNoLevel : null);
+    }
+
     public bool HasProfile => _profile is not null;
     public string RenameText
     {
@@ -359,6 +483,7 @@ public sealed class EqDeviceViewModel : ObservableObject
             _renameText = _profile?.Name ?? "";
             foreach (var name in new[] { nameof(ActiveItem), nameof(GamemodeSummary), nameof(RenameText), nameof(RenameProblem), nameof(HasProfile),
                          nameof(LevelerOn), nameof(LevelerTarget), nameof(LevelerSummary), nameof(IsEditable), nameof(ConfigError), nameof(Sub) }) Raise(name);
+            RaiseMic();
             ShowEditor();
         }
         finally { _loading = false; }

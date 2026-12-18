@@ -24,6 +24,9 @@
     <!-- The equalizer's audio effect (toolbox/apo, built by build.cmd) goes beside the exe, outside the single file: it's registered from there. -->
     <None Include="..\..\apo\bin\KosEqApo.dll" Condition="Exists('..\..\apo\bin\KosEqApo.dll')" Link="KosEqApo.dll"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <!-- RNNoise's BSD-3-Clause notice (KOS Mic's noise suppression, compiled into the DLL): its license asks for it with the binary. -->
+    <None Include="..\..\apo\bin\KosEqApo-RNNoise-COPYING.txt" Condition="Exists('..\..\apo\bin\KosEqApo-RNNoise-COPYING.txt')" Link="KosEqApo-RNNoise-COPYING.txt"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\KosToolbox.Core\KosToolbox.Core.csproj" />
@@ -32,8 +35,7 @@
     <ProjectReference Include="..\..\..\governor\src\KosGovernor.Core\KosGovernor.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The apps that are one page in this toolbox's window style (AppWindow) use its helpers too. -->
-    <InternalsVisibleTo Include="KosFirewall" />
+    <!-- KOS Builder embeds the toolbox's Partitions page and uses its helpers (KOS Firewall no longer references the toolbox). -->
     <InternalsVisibleTo Include="KosBuilder" />
     <InternalsVisibleTo Include="KosBuilder.App.Tests" />
     <InternalsVisibleTo Include="KosToolbox.App.Tests" />

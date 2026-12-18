@@ -138,9 +138,21 @@ Invoke-Check 'Installers' {
 # ---------- the KOS apps and the first boot ----------
 Invoke-Check 'KOS apps' {
     # Copied by the build (steps\install\14-kos-apps.ps1) into KOS Setup's folders, without debug symbols.
-    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; builder = 'KosBuilder.exe' }.GetEnumerator()) {
+    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; builder = 'KosBuilder.exe'; photos = 'KosPhotos.exe'; video = 'KosVideo.exe' }.GetEnumerator()) {
         Test-Item 'KOS apps' (Test-Path "$env:ProgramFiles\KOS\$($app.Key)\$($app.Value)") "Program Files\KOS\$($app.Key)\$($app.Value)"
     }
+    # KOS Photos registered by RunOnce (84-first-boot: KosPhotos.exe --register): in "Open with" and in the Start menu, and not the app that opens .jpg.
+    $photosOpenWith = (Get-Item 'HKLM:\SOFTWARE\Classes\.jpg\OpenWithProgids' -ErrorAction SilentlyContinue).Property -contains 'KOS.Photos.Image'
+    Test-Item 'KOS apps' ($photosOpenWith -and (Test-Path 'HKLM:\SOFTWARE\Classes\Applications\KosPhotos.exe')) 'KOS Photos in "Open with" (.jpg)'
+    Test-Item 'KOS apps' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\KOS Photos.lnk") 'KOS Photos in the Start menu'
+    $jpgChoice = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.jpg\UserChoice' -ErrorAction SilentlyContinue).ProgId
+    Test-Item 'KOS apps' ($jpgChoice -ne 'KOS.Photos.Image') "KOS Photos is not the default for .jpg (the user's choice: $jpgChoice)"
+    # KOS Video, the same: registered by RunOnce (KosVideo.exe --register), and not the app that opens .mp4.
+    $videoOpenWith = (Get-Item 'HKLM:\SOFTWARE\Classes\.mp4\OpenWithProgids' -ErrorAction SilentlyContinue).Property -contains 'KOS.Video.File'
+    Test-Item 'KOS apps' ($videoOpenWith -and (Test-Path 'HKLM:\SOFTWARE\Classes\Applications\KosVideo.exe')) 'KOS Video in "Open with" (.mp4)'
+    Test-Item 'KOS apps' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\KOS Video.lnk") 'KOS Video in the Start menu'
+    $mp4Choice = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.mp4\UserChoice' -ErrorAction SilentlyContinue).ProgId
+    Test-Item 'KOS apps' ($mp4Choice -ne 'KOS.Video.File') "KOS Video is not the default for .mp4 (the user's choice: $mp4Choice)"
     # The equalizer's audio effect beside KOS Toolbox (KOS Equalizer, its own app before Phase 17, is gone).
     Test-Item 'KOS apps' ((Test-Path "$env:ProgramFiles\KOS\toolbox\KosEqApo.dll") -and -not (Test-Path "$env:ProgramFiles\KOS\equalizer")) 'Program Files\KOS\toolbox\KosEqApo.dll, no KOS\equalizer'
     Test-Item 'KOS apps' (-not (Get-ChildItem "$env:ProgramFiles\KOS" -Recurse -Filter *.pdb -ErrorAction SilentlyContinue)) 'no debug symbols under Program Files\KOS'

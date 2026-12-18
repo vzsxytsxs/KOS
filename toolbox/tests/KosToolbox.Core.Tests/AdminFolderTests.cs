@@ -130,7 +130,7 @@ public sealed class AdminFolderTests : IDisposable
         if (TestLinks.NotElevated(_out)) return;
         Assert.True(TestTokenOwner.Apply(), "this elevated shell could not set the default owner of its token: the owner-dependent tests can't be trusted here");
         var made = Directory.CreateDirectory(Path.Combine(_root, "made")).FullName;
-        // What the sandbox promised (KOS_TEST_TOKEN_OWNER=user is the deliberate way to run the suite as a UAC-off PC whose elevated token defaults to the user).
+        // What the sandbox promised (KOS_TEST_TOKEN_OWNER=user is the deliberate way to run the suite as a shell whose elevated token defaults to the user, as one started from Git Bash).
         var expected = Environment.GetEnvironmentVariable("KOS_TEST_TOKEN_OWNER") == "user" ? System.Security.Principal.WindowsIdentity.GetCurrent().User! : new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         Assert.Equal(expected, new DirectoryInfo(made).GetAccessControl().GetOwner(typeof(SecurityIdentifier)));
         TestLinks.OwnByAdministrators(made); // explicit, whatever the default was: throws when it can't

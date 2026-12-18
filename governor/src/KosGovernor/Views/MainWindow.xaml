@@ -1302,9 +1302,9 @@
                                             </StackPanel>
                                         </DockPanel>
                                         <Grid>
-                                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="320" /></Grid.ColumnDefinitions>
+                                            <Grid.RowDefinitions><RowDefinition Height="Auto" /><RowDefinition Height="Auto" /></Grid.RowDefinitions>
                                             <StackPanel>
-                                                <!-- What it shows: a switch per part. What a part is, is its tooltip; the preview beside shows it too. -->
+                                                <!-- What it shows: a switch per part. What a part is, is its tooltip; the preview under them shows it too. -->
                                                 <Border Style="{StaticResource GmCard}" Padding="14,12,14,2" Margin="0,0,0,10">
                                                     <StackPanel>
                                                         <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.GvWhatItShows}" />
@@ -1336,20 +1336,16 @@
                                                     </Border>
                                                 </Border>
                                             </StackPanel>
-                                            <!-- The panel's rows for the chosen parts, with made-up values: the engine's own function builds them (ConfigViewModel.PanelSample). -->
-                                            <StackPanel Grid.Column="2">
+                                            <!-- The panel for the chosen parts, with made-up values, over a stand-in game: the engine draws it as it draws its window
+                                                 (ConfigViewModel.Picture, QuickPanelPaint.Picture); a screen reader hears each part and its value. -->
+                                            <StackPanel Grid.Row="1" MaxWidth="960" HorizontalAlignment="Stretch">
                                                 <TextBlock Text="{x:Static t:Txt.GvPreview}" Foreground="{StaticResource TextSecondaryBrush}" FontSize="12" Margin="0,0,0,6" />
-                                                <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="12,6" MinHeight="44">
-                                                    <ItemsControl ItemsSource="{Binding PanelPreview}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.GvPreview}">
-                                                        <ItemsControl.ItemTemplate>
-                                                            <DataTemplate>
-                                                                <DockPanel MinHeight="30">
-                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Value}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" />
-                                                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                                </DockPanel>
-                                                            </DataTemplate>
-                                                        </ItemsControl.ItemTemplate>
-                                                    </ItemsControl>
+                                                <Border BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" ClipToBounds="True">
+                                                    <Border.Background>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#3C4A5E" Offset="0" /><GradientStop Color="#5A4632" Offset="1" /></LinearGradientBrush>
+                                                    </Border.Background>
+                                                    <Image Source="{Binding PanelPicture}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality" Focusable="False"
+                                                           AutomationProperties.Name="{x:Static t:Txt.GvPreview}" AutomationProperties.HelpText="{Binding PanelPreviewText}" />
                                                 </Border>
                                             </StackPanel>
                                         </Grid>

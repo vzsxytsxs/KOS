@@ -30,6 +30,8 @@ public interface IPhoneService
     string? TerminalAccountProblem();
     /// <summary>UAC is off and the account is a full administrator's: the terminal still opens (the warning next to its switch).</summary>
     bool TerminalIsAdministrator();
+    /// <summary>What the question before turning the terminal on says: EnableLUA is a DWORD 0 (restarted or not), and the account is an administrator's.</summary>
+    (bool UacOff, bool Administrator) TerminalRisk();
     /// <summary>Power from the phone: its own switch.</summary>
     void SetPower(bool on);
     void SetShot(bool on);
@@ -57,6 +59,7 @@ sealed class RealPhoneService : IPhoneService
     public IReadOnlyList<PhoneTerminal.HistoryLine> TerminalHistory() => PhoneTerminal.History();
     public string? TerminalAccountProblem() => PhoneTerminal.AccountProblem(PhoneTerminal.ReadAccount());
     public bool TerminalIsAdministrator() => PhoneTerminal.OpensAsAdministrator(PhoneTerminal.ReadAccount());
+    public (bool UacOff, bool Administrator) TerminalRisk() { var a = PhoneTerminal.ReadAccount(); return (!a.UacOn, PhoneTerminal.AdministratorAccount(a)); }
     public void SetPower(bool on) => PhoneControl.SetPower(on);
     public void SetShot(bool on) => PhoneControl.SetShot(on);
     public void SetClip(bool on) => PhoneControl.SetClip(on);
@@ -66,11 +69,13 @@ sealed class RealPhoneService : IPhoneService
 
 public sealed class PhoneDeviceRow(PhoneDevice device, DateTime now, ICommand revoke, ICommand terminal)
 {
+    /// <summary>Paired through the web page: it never opens the terminal, so the row has no terminal switch.</summary>
+    public bool CanTerminal { get; } = !device.Web;
     public bool Terminal { get; } = device.Terminal;
     public string TerminalText { get; } = device.Terminal ? Txt.TermDisallow : Txt.TermAllow;
     public ICommand TerminalCommand { get; } = terminal;
     public string Id { get; } = device.Id;
-    public string Name { get; } = device.Name;
+    public string Name { get; } = device.Web ? $"{device.Name} ({Txt.PhoneWebDevice})" : device.Name;
     public string Line { get; } = Txt.PhoneDeviceLine(device.PairedUtc.ToLocalTime(), device.LastSeenUtc.ToLocalTime(), device.ExpiresUtc.ToLocalTime(), now > device.ExpiresUtc);
     public ICommand RevokeCommand { get; } = revoke;
 }
@@ -143,6 +148,7 @@ public sealed partial class PhonePageViewModel : PageViewModel
             _state = await Task.Run(_svc.Load);
             Problem = null;
             _check = await _svc.CheckAsync(_state.Port, _state.Enabled, TimeSpan.Zero);
+            await RefreshWebAsync();
             if (!_historyRead) { await LoadHistoryAsync(); await LoadWakeAsync(); } // once; then their own buttons (the 3 s refresh doesn't reread them)
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -156,7 +162,7 @@ public sealed partial class PhonePageViewModel : PageViewModel
     public override void OnShown(bool shown)
     {
         if (!shown) { _timer?.Stop(); return; }
-        _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, async (_, _) => { if (IsOn && !_busy) await RefreshAsync(); }, Dispatcher.CurrentDispatcher);
+        _timer ??= new DispatcherTimer(TimeSpan.FromSeconds(3), DispatcherPriority.Background, async (_, _) => { if ((IsOn || WebOn) && !_busy) await RefreshAsync(); }, Dispatcher.CurrentDispatcher);
         _timer.Start();
     }
 

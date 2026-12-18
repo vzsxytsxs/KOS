@@ -23,6 +23,27 @@ public sealed partial class PeripheralRowViewModel
     public string? DeepSleepText { get => _deepSleepText; set => Set(ref _deepSleepText, value); }
     public string? DebounceText { get => _debounceText; set => Set(ref _debounceText, value); }
     public IReadOnlyList<SharkStageViewModel> SharkStages { get; private set; } = Array.Empty<SharkStageViewModel>();
+
+    // One picker for the chosen stage's color, kept by the row: the stage rows are built again by every read (by index, then).
+    int _sharkStage;
+    ColorPicker? _sharkPicker;
+    ICommand? _sharkStageCommand, _sharkStageRelease;
+    SharkStageViewModel? SharkStage => SharkStages.ElementAtOrDefault(_sharkStage);
+    public string? SharkColorText { get => SharkStage?.ColorText; set { if (SharkStage is { } s && s.ColorText != value) { s.ColorText = value; Raise(); } } }
+    public string SharkStageColorLabel => Txt.SharkStageColor(_sharkStage + 1);
+    /// <summary>The chosen stage's color: what the mouse has while the box isn't one; a release writes the stage as its own box does.</summary>
+    public ColorPicker SharkPicker => _sharkPicker ??= new(this, nameof(SharkColorText), () => SharkStage?.ColorText, v => SharkColorText = v, () => SharkStage?.ReadColor,
+        _sharkStageRelease ??= new RelayCommand(_ => SharkStage?.ApplyCommand.Execute(null)));
+    /// <summary>A stage's swatch clicked (its number): the picker edits that stage.</summary>
+    public ICommand SharkStageCommand => _sharkStageCommand ??= new RelayCommand(p => { if (p is int n && n >= 1 && n <= SharkStages.Count) PickStage(n - 1); });
+
+    void PickStage(int index)
+    {
+        _sharkStage = index;
+        foreach (var s in SharkStages) s.IsPicked = s.Stage == index + 1;
+        Raise(nameof(SharkColorText));
+        Raise(nameof(SharkStageColorLabel));
+    }
     public IReadOnlyList<SharkButtonViewModel> SharkButtons { get; private set; } = Array.Empty<SharkButtonViewModel>();
     public IReadOnlyList<SharkButtonViewModel> SharkMacroButtons => SharkButtons.Where(b => b.Slot != 0).ToList();
     public SharkButtonViewModel? SharkMacroButton { get; set; }
@@ -47,6 +68,8 @@ public sealed partial class PeripheralRowViewModel
         DebounceText = x.DebounceMs.ToString();
         var stages = _state?.Dpi?.Stages ?? Array.Empty<DpiStage>();
         SharkStages = stages.Select((s, i) => new SharkStageViewModel(i + 1, s.X, x.StageColors[i], ApplyStage)).ToList();
+        if (_sharkStage >= SharkStages.Count) _sharkStage = 0;
+        PickStage(_sharkStage);
         if (x.Buttons is { } b)
         {
             var keep = SharkMacroButton?.Slot;
@@ -70,7 +93,7 @@ public sealed partial class PeripheralRowViewModel
             var state = shark.SetStageDpi(n, dpi);
             return shark.Extras?.StageColors[n - 1] == color ? state : shark.SetStageColor(n, color);
         };
-    }, back: s.Back);
+    }, back: () => { s.Back(); Raise(nameof(SharkColorText)); });
 
     Task ApplyButton(SharkButtonViewModel b) => Write(Txt.SharkButton(b.Label), () =>
     {
@@ -158,8 +181,14 @@ public sealed class SharkStageViewModel : ObservableObject
     public int Stage { get; }
     public string Label => Txt.SharkStageLabel(Stage);
     public string? DpiText { get => _dpiText; set => Set(ref _dpiText, value); }
-    public string? ColorText { get => _colorText; set => Set(ref _colorText, value); }
+    public string? ColorText { get => _colorText; set { if (Set(ref _colorText, value)) Raise(nameof(ColorBrush)); } }
     public ICommand ApplyCommand { get; }
+    /// <summary>The color the mouse has for this stage (what a wrong number goes back to).</summary>
+    internal int? ReadColor => Hsv.ParseHex(_read.Color);
+    public System.Windows.Media.Brush? ColorBrush => Hsv.ParseHex(_colorText) is { } c ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c)) : null;
+    bool _picked;
+    /// <summary>The picker under the stages edits this stage's color.</summary>
+    public bool IsPicked { get => _picked; set => Set(ref _picked, value); }
 }
 
 /// <summary>One of the X11's five buttons: a function from the list, a key (with modifiers) or a macro (set in the macro editor).</summary>

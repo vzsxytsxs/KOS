@@ -99,7 +99,8 @@ public sealed class OdmBatteryDriver : PeripheralDriver
     {
         new(0x3554, 0xF55D, "Redragon wireless mouse", true), new(0x3554, 0xF5D5, "Redragon wireless mouse", true),
         new(0x3554, 0xF55E, "Redragon wireless mouse", false),
-        new(0x3710, 0x5402, "Pulsar wireless mouse", true), new(0x3710, 0x5403, "Pulsar wireless mouse", true), new(0x3710, 0x5406, "Pulsar 8K dongle", true),
+        // Not 3710:5402 / 5403: per Wireless Battery pulsar.cpp they don't speak report 08, and the probe can leave the dongle stuck until replugged.
+        new(0x3710, 0x5406, "Pulsar 8K dongle", true),
         new(0x3770, 0x0200, "Hitscan Hyperlight", true),
     };
 

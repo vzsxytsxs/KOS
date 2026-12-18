@@ -57,6 +57,12 @@ Listed in [`manifests/downloads.json`](manifests/downloads.json) with a versione
 
 Link only (Tools › Get tools opens the official page; the Toolbox downloads nothing): CPU-Z (https://www.cpuid.com/softwares/cpu-z.html), Display Driver Uninstaller (https://www.wagnardsoft.com/), LatencyMon (https://www.resplendence.com/latencymon), HWiNFO (https://www.hwinfo.com/download/), GPU-Z (https://www.techpowerup.com/gpuz/), NVCleanstall (https://www.techpowerup.com/nvcleanstall/), Sysinternals (Process Explorer, Autoruns, Process Monitor, TCPView) (https://learn.microsoft.com/sysinternals/), WizTree (https://diskanalyzer.com/), TestMem5 (https://testmem.tz.ru/), y-cruncher (https://www.numberworld.org/y-cruncher/), Custom Resolution Utility (https://www.monitortests.com/forum/Thread-Custom-Resolution-Utility-CRU), DeviceCleanup and UsbTreeView (https://www.uwe-sieber.de/misc_tools_e.html), GoInterruptPolicy (https://github.com/spddl/GoInterruptPolicy/releases), Explorer++ (https://explorerplusplus.com/), NirSoft NetworkLatencyView and ServiWin (https://www.nirsoft.net/), Mem Reduct (https://github.com/henrypp/memreduct/releases), simplewall (https://github.com/henrypp/simplewall/releases), HiBit Uninstaller (https://www.hibitsoft.ir/Uninstaller.html), Geek Uninstaller (https://geekuninstaller.com/), Dism++ (https://github.com/Chuyu-Team/Dism-Multi-language/releases), Snappy Driver Installer Origin (https://www.glenn.delahoy.com/snappy-driver-installer-origin/), WinNTSetup (https://msfn.org/board/topic/149612-winntsetup/), TCP Optimizer (https://www.speedguide.net/downloads.php), Process Lasso (https://bitsum.com/).
 
+## Compiled into KOS from a pinned source release (not in Git)
+
+| Name | Version | License | Source | Where it goes | Checked |
+|---|---|---|---|---|---|
+| RNNoise (noise suppression, with its trained model) | 0.2 (tag `v0.2`, commit 904a876dce1f9ab8860c0a5000ed151f9f6eef58) | BSD-3-Clause | https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz, SHA-256 `90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37`, pinned in `toolbox/apo/build.cmd` · [license](https://github.com/xiph/rnnoise/blob/v0.2/COPYING) | Compiled unmodified into `KosEqApo.dll` (KOS Mic's noise suppression). The license asks: "Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution." Its `COPYING` ships beside the DLL as `KosEqApo-RNNoise-COPYING.txt`. | 2026-12-16 |
+
 ## In Git, with their license
 
 | Path | What | License |
@@ -129,11 +135,11 @@ The Android app in `phone/` is built by Gradle (CI, or `docs/phone-app.md`), whi
 | AndroidX Activity Compose | 1.9.3 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/activity | Apache-2.0 section 4: "You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium ... provided that You meet the following conditions: (a) You must give any other recipients of the Work or Derivative Works a copy of this License" | 2026-12-06 |
 | Jetpack Compose (UI, Foundation, Material 3) | BOM 2024.12.01 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/compose | Same (Apache-2.0 section 4) | 2026-12-06 |
 | CameraX (camera2, lifecycle, view) | 1.4.1 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/camera | Same (Apache-2.0 section 4) | 2026-12-06 |
-| ZXing core | 3.5.3 | Apache-2.0 | https://github.com/zxing/zxing | Same (Apache-2.0 section 4) | 2026-12-06 |
+| ZXing core | 3.5.4 | Apache-2.0 | https://github.com/zxing/zxing | Same (Apache-2.0 section 4) | 2026-12-15 |
 | Kotlin standard library | 2.0.21 | Apache-2.0 | https://kotlinlang.org | Same (Apache-2.0 section 4) | 2026-12-06 |
 | Brought along by those (Gradle's `releaseRuntimeClasspath`): the other AndroidX libraries they use, kotlinx.coroutines 1.7.3, Kotlin stdlib jdk7/jdk8 1.8.20, JetBrains annotations 23.0.0, Guava ListenableFuture 1.0, AutoValue annotations 1.6.3 | as listed | Apache-2.0 | https://developer.android.com/jetpack/androidx · https://github.com/Kotlin/kotlinx.coroutines · https://github.com/JetBrains/java-annotations · https://github.com/google/guava · https://github.com/google/auto | Same (Apache-2.0 section 4) | 2026-12-06 |
 
-Only used to build or test, not in the APK: the Android Gradle plugin 8.7.3, the Kotlin compiler 2.0.21, Gradle 8.11.1 (Apache-2.0), JUnit 4.13.2 (EPL-1.0) and org.json 20240303 (public domain) for the JVM tests.
+Only used to build or test, not in the APK: the Android Gradle plugin 8.7.3, the Kotlin compiler 2.0.21, Gradle 8.11.1 (Apache-2.0), JUnit 4.13.2 (EPL-1.0) and org.json 20260814 (public domain) for the JVM tests.
 
 ## Windows itself
 

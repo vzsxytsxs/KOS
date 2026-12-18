@@ -4,7 +4,7 @@ call "%KOS_LIB%" --lib :KOSLog "module" "START" "0" "74-ai-and-directx"
 
 :: new/catto
 echo [K?] Background App Diagnostic Log
-powershell Disable-AppBackgroundTaskDiagnosticLog >NUL 2>&1
+powershell -NoProfile Disable-AppBackgroundTaskDiagnosticLog >NUL 2>&1
 
 echo [K?] Copilot 
 reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI"                                                 /v "DisableAIDataAnalysis" /t "REG_DWORD" /d 1 /f >NUL 2>&1

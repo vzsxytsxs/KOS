@@ -26,7 +26,7 @@ jobs:
       # The input reaches the shell only through this variable, checked below: never interpolated into a command.
       KOS_VERSION: ${{ github.event_name == 'workflow_dispatch' && inputs.version || '0.0.0' }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -43,10 +43,16 @@ jobs:
         run: ./scripts/check-repo.ps1
 
       # KOS Shell goes beside the engine and KosEqApo.dll beside KOS Toolbox (its equalizer): built first, so the publishes pick them up (the same
-      # order as the /publish skill), and before the tests, which load shell\bin\KosStartCore.dll (as in ci.yml).
+      # order as the /publish skill), and before the tests, which load shell\bin\KosStartCore.dll (as in ci.yml). The same build makes
+      # KOS Photos' whole part, photos\publish\win-x64 (a C++ exe: nothing else publishes it), and KOS Video's, video\publish\win-x64.
       - name: Build KOS Shell (C++)
         shell: cmd
         run: shell\build.cmd
+
+      # Before the tests too: they load toolbox\apo\bin\KosMicCore.dll (KOS Mic's code, built from the same sources as the DLL).
+      - name: Build the Equalizer APO (C++)
+        shell: cmd
+        run: toolbox\apo\build.cmd
 
       - name: Test toolbox
         run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
@@ -54,16 +60,13 @@ jobs:
       - name: Test toolbox app (view models)
         run: dotnet test toolbox/tests/KosToolbox.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
 
+      # These load shell\bin\KosPhotosCore.dll too: the same sources as the KosPhotos.exe this run uploads.
       - name: Test governor
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
 
       # This workflow publishes KOS Governor: its WPF app's tests run here too (as in ci.yml).
       - name: Test governor app
         run: dotnet test governor/tests/KosGovernor.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal"
-
-      - name: Build the Equalizer APO (C++)
-        shell: cmd
-        run: toolbox\apo\build.cmd
 
       # Product and version are the same on every file, so a release's files can be told apart from any other build.
       - name: Publish KOS Engine (Native AOT)
@@ -83,7 +86,7 @@ jobs:
         run: ./scripts/check-release-build.ps1 -Version $env:KOS_VERSION
 
       - name: Upload the apps
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kos-apps
           path: |
@@ -91,6 +94,8 @@ jobs:
             governor/publish/win-x64/
             toolbox/publish/win-x64/
             firewall/publish/win-x64/
+            photos/publish/win-x64/
+            video/publish/win-x64/
           if-no-files-found: error
           retention-days: 7
 

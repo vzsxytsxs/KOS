@@ -46,8 +46,8 @@ public static partial class Txt
     public static string WhatsNewEqualizerTitle => L("Equalizer", "Equalizador");
     public static string WhatsNewEqualizerText => L("A system-wide equalizer per playback device, in Audio › Equalizer.", "Um equalizador para o sistema todo, por dispositivo de reprodução, em Áudio › Equalizador.");
     public static string WhatsNewEqualizerItems => L(
-        "Bluetooth devices too\nA Footsteps (FPS) preset and separate profiles for gamemode\nFind my headphones: a ready-made correction for your model\nImport presets and correction files; what can't play is refused with the reason",
-        "Dispositivos Bluetooth também\nUm preset Passos (FPS) e perfis separados para o gamemode\nEncontrar meus fones: uma correção pronta para o seu modelo\nImporte presets e arquivos de correção; o que não dá para tocar é recusado com o motivo");
+        "Bluetooth devices too\nA Footsteps (FPS) preset and separate profiles for gamemode\nFind my headphones: a ready-made correction for your model\nImport presets and correction files; what can't play is refused with the reason\nKOS Mic: noise suppression and a noise gate for your microphone, in calls and games too",
+        "Dispositivos Bluetooth também\nUm preset Passos (FPS) e perfis separados para o gamemode\nEncontrar meus fones: uma correção pronta para o seu modelo\nImporte presets e arquivos de correção; o que não dá para tocar é recusado com o motivo\nKOS Mic: supressão de ruído e noise gate para o seu microfone, em chamadas e jogos também");
 
     public static string WhatsNewGovernorTitle => L("KOS Governor and KOS Engine", "KOS Governor e KOS Engine");
     public static string WhatsNewGovernorText => L("Process rules and gamemode, run by KOS Engine in the background.", "Regras de processos e gamemode, executados pelo KOS Engine em segundo plano.");
@@ -66,6 +66,17 @@ public static partial class Txt
     public static string WhatsNewFirewallItems => L(
         "A popup for a blocked program: allow it for good or until restart\nApps, Services, Store apps, Rules, Log and Hosts\nNetwork killswitch: Ctrl+Shift+K cuts all traffic at once\nWindows Firewall, KOS Firewall or off",
         "Um aviso para um programa bloqueado: permita de vez ou até reiniciar\nApps, Serviços, Apps da Store, Regras, Registro e Hosts\nKillswitch de rede: Ctrl+Shift+K corta todo o tráfego de uma vez\nFirewall do Windows, KOS Firewall ou desligado");
+
+    public static string WhatsNewPhotosTitle => L("KOS Photos", "KOS Photos");
+    public static string WhatsNewPhotosText => L("A photo viewer that opens fast. It is in \"Open with\"; your default app stays the one you chose.", "Um visualizador de fotos que abre rápido. Ele está em \"Abrir com\"; o seu app padrão continua o que você escolheu.");
+    public static string WhatsNewPhotosItems => L(
+        "Arrows go through the folder; wheel to zoom, drag to move, F11 for full screen\nDraw on a photo: pen, line, arrow, rectangle, marker, text and an eraser\nSaving writes a copy beside the photo; replacing the original is a second button\nRemove all metadata (GPS, date, camera) without touching the picture's quality\nAfter removing, it reads the file again and shows what it found",
+        "As setas passam pela pasta; roda do mouse para zoom, arraste para mover, F11 para tela cheia\nDesenhe na foto: caneta, linha, seta, retângulo, marca-texto, texto e uma borracha\nSalvar grava uma cópia ao lado da foto; substituir o original é um segundo botão\nRemova todos os metadados (GPS, data, câmera) sem mexer na qualidade da imagem\nDepois de remover, ele lê o arquivo de novo e mostra o que encontrou");
+    public static string WhatsNewVideoTitle => L("KOS Video", "KOS Video");
+    public static string WhatsNewVideoText => L("A video player that cuts and cleans videos. It is in \"Open with\"; your default app stays the one you chose.", "Um player de vídeo que corta e limpa vídeos. Ele está em \"Abrir com\"; o seu app padrão continua o que você escolheu.");
+    public static string WhatsNewVideoItems => L(
+        "Space plays and pauses; the arrows jump 5 seconds, comma and period step one frame, F11 for full screen\nCut a part out or keep only a part: fast, with no quality loss, or exact on the frame\nRemove the sound of a video\nRemove all metadata (GPS, date, camera, software) without re-encoding\nSaving writes a copy beside the video; replacing the original is a second button",
+        "Espaço reproduz e pausa; as setas pulam 5 segundos, vírgula e ponto andam um quadro, F11 para tela cheia\nCorte uma parte fora ou fique só com uma parte: rápido, sem perder qualidade, ou exato no quadro\nRemova o som de um vídeo\nRemova todos os metadados (GPS, data, câmera, programa) sem recodificar\nSalvar grava uma cópia ao lado do vídeo; substituir o original é um segundo botão");
 
     public static string WhatsNewSafetyTitle => L("Safety and updates", "Segurança e atualizações");
     public static string WhatsNewSafetyText => L("Changes you can undo, and KOS updates you choose.", "Mudanças que você pode desfazer, e atualizações do KOS que você escolhe.");
