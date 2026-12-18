@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using KosToolbox.Core.Catalog;
+using KosToolbox.Core.Execution;
 using KosToolbox.Core.KosState;
 using KosToolbox.Core.Settings;
 using KosToolbox.Core.Tweaks;
@@ -112,6 +113,17 @@ public class CrossDeviceResumeTests
 
             Assert.Throws<InvalidOperationException>(() => new CrossDeviceResumeExeSetting().Write("present"));
             Assert.False(File.Exists(Path.Combine(real, "CrossDeviceResume.exe")));
+
+            // a WinSxS component that is a link is never a source
+            CrossDeviceResumeExeSetting.Folder = real;
+            var component = Path.Combine(root, "WinSxS", "amd64_userexperience-desktop_a");
+            Directory.Move(component, Path.Combine(root, "elsewhere"));
+            var j = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c mklink /J \"{component}\" \"{Path.Combine(root, "elsewhere")}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+            j.WaitForExit();
+            Assert.Equal(0, j.ExitCode);
+            Assert.NotNull(new CrossDeviceResumeExeSetting().Unavailable());
+            Assert.Throws<FileNotFoundException>(() => new CrossDeviceResumeExeSetting().Write("present"));
+            Directory.Delete(component); // the junction only
         }
         finally
         {
@@ -137,6 +149,13 @@ public class CrossDeviceResumeTests
             Assert.Throws<InvalidOperationException>(() => TrustedInstaller.CopyFile(source, Path.Combine(root, "b&calc.exe")));
             Assert.Throws<InvalidOperationException>(() => TrustedInstaller.CopyFile(Path.Combine(root, "%x%.exe"), Path.Combine(root, "c.exe")));
             Assert.False(ran);
+
+            // the success path: copy /y with both paths quoted, then read back
+            string? args = null;
+            var target = Path.Combine(root, "d.exe");
+            TrustedInstaller.Runner = (_, a, _) => { args = a; File.Copy(source, target); return new ProcessResult(0, "", false); };
+            TrustedInstaller.CopyFile(source, target);
+            Assert.EndsWith($"/d /c copy /y \"{source}\" \"{target}\"", args);
         }
         finally
         {
