@@ -23,6 +23,44 @@ public sealed class PhoneWakeTests
         Assert.True(PhoneWake.Status(Nic, [Wake("1")], kosImage: true).On);
     }
 
+    static NetProperty S5(string? current, string? @default = "1", bool unlisted = false, string keyword = "S5WakeOnLan") =>
+        new(keyword, "Shutdown Wake-On-Lan", "enum", @default, current, OnOff, null, null, null, 10, 0) { Unlisted = unlisted };
+
+    [Fact]
+    public void RealteksShutdownWakeOnLanIsReadNextToWakeOnMagicPacket()
+    {
+        // The user's RTL8168 after KOS's setup: magic packet on, the driver's shutdown switch off, so it can't wake the PC from shut down.
+        var off = PhoneWake.Status(Nic, [Wake("1"), S5("0")], kosImage: true);
+        Assert.Equal(new WakeStatus(Nic.InstanceId, "Ethernet", true, false, false, true), off);
+        Assert.True(off.CanTurnOn);
+        Assert.False(PhoneWake.Status(Nic, [Wake("1"), S5("0")], kosImage: false).ShutdownOffByKos);
+        Assert.False(PhoneWake.Status(Nic, [Wake("1"), S5("0", @default: "0")], kosImage: true).ShutdownOffByKos); // HP's INF defaults it off
+
+        var on = PhoneWake.Status(Nic, [Wake("1"), S5(null)], kosImage: true);
+        Assert.True(on.Shutdown);
+        Assert.False(on.CanTurnOn);
+        Assert.False(PhoneWake.Status(Nic, [Wake("1"), S5("0", keyword: "WAKEFROMS5")], kosImage: true).Shutdown); // JMicron's, any case
+    }
+
+    [Fact]
+    public void StrayShutdownValuesTheDriverDoesntListAreNotItsSwitch()
+    {
+        // This PC: the listed S5WakeOnLan on, and KOS's tweaks' unlisted WakeFromS5=0 beside it.
+        var s = PhoneWake.Status(Nic, [Wake("1"), S5("0", keyword: "WakeFromS5", unlisted: true), S5("1")], kosImage: true);
+        Assert.True(s.Shutdown);
+        Assert.Null(PhoneWake.Status(Nic, [Wake("1"), S5("0", unlisted: true)], kosImage: true).Shutdown); // no switch: nothing said about shut down
+        Assert.False(PhoneWake.Status(Nic, [Wake("1")], kosImage: true).CanTurnOn);
+    }
+
+    [Fact]
+    public void TurnOnWritesOnlyWhatIsOffInOneGo()
+    {
+        Assert.Equal(["*WakeOnMagicPacket=1", "S5WakeOnLan=1"], PhoneWake.Writes([Wake("0"), S5("0")]).Select(w => $"{w.Keyword}={w.Value}"));
+        Assert.Equal(["S5WakeOnLan=1"], PhoneWake.Writes([Wake("1"), S5("0")]).Select(w => $"{w.Keyword}={w.Value}"));
+        Assert.Equal(["*WakeOnMagicPacket=1"], PhoneWake.Writes([Wake("0"), S5("0", unlisted: true)]).Select(w => $"{w.Keyword}={w.Value}"));
+        Assert.Empty(PhoneWake.Writes([Wake(null), S5("1")]));
+    }
+
     [Fact]
     public void AnAdapterWithoutTheSettingCantWakeThePc()
     {

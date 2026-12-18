@@ -144,7 +144,7 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
-                    <!-- Wake PC: nothing to switch off here; an adapter whose Wake on Magic Packet is off gets Turn on. -->
+                    <!-- Wake PC: nothing to switch off here; an adapter whose Wake on Magic Packet or wake from shut down is off gets Turn on. -->
                     <Border Style="{StaticResource FieldRow}" Padding="0,8">
                         <StackPanel>
                             <DockPanel>
@@ -162,6 +162,8 @@
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding Name}" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" />
                                                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextWrapping="Wrap" />
+                                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding ShutdownLine}" TextWrapping="Wrap"
+                                                           Visibility="{Binding HasShutdownLine, Converter={StaticResource BoolToVis}}" />
                                             </StackPanel>
                                         </DockPanel>
                                     </DataTemplate>
