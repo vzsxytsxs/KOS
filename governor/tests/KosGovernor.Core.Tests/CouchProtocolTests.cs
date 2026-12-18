@@ -39,6 +39,14 @@ public sealed class CouchProtocolTests
     [InlineData("Ready")]                  // the list is exact
     [InlineData("ready\t")]                // a verb without a value takes none
     [InlineData("back\tnow")]
+    [InlineData("shown\t1")]
+    [InlineData("left\t1")]
+    [InlineData("open\t1")]
+    [InlineData("close-game\tsteam:1")]
+    [InlineData("force-close\tsteam:1")]
+    [InlineData("gamebar-close\t1")]
+    [InlineData("ready\ta\tb")]            // two fields too many: the second isn't read as "no value"
+    [InlineData("back\ta\tb")]
     [InlineData("play")]                   // a value is missing
     [InlineData("play\t")]
     [InlineData("play\tsteam:1\textra")]   // a field too many

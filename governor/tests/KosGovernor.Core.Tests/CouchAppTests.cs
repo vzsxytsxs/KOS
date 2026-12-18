@@ -691,7 +691,10 @@ public sealed class CouchAppTests
     const int Tab = 0, HeroButton = 1, Filter = 2, Cover = 3, PageButton = 4, Control = 5, NoticeButton = 6;
 
     /// Draws the scene the script leaves to a PNG of that size; returns the boxes of what can be pressed, in pixels.
-    static List<Box> Draw(string script, int width, int height)
+    static List<Box> Draw(string script, int width, int height) => Shot(script, width, height).Boxes;
+
+    /// The same, with the picture that was drawn.
+    static (List<Box> Boxes, Picture Picture) Shot(string script, int width, int height)
     {
         var png = Path.Combine(Path.GetTempPath(), $"kos-couch-test-{Guid.NewGuid():N}.png");
         try
@@ -703,10 +706,167 @@ public sealed class CouchAppTests
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, file[..8]);
             Assert.Equal((width, height), (BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(20)))); // the picture is the screen's size
             static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
-            return new string(boxes, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' '))
-                .Select(f => new Box(int.Parse(f[0]), int.Parse(f[1]), F(f[2]), F(f[3]), F(f[4]), F(f[5]), f[6] == "1")).ToList();
+            return (new string(boxes, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' '))
+                .Select(f => new Box(int.Parse(f[0]), int.Parse(f[1]), F(f[2]), F(f[3]), F(f[4]), F(f[5]), f[6] == "1")).ToList(), new Picture(file));
         }
         finally { File.Delete(png); }
+    }
+
+    /// A drawn PNG's pixels, read back here: 8 bits a channel with alpha and not interlaced, as the app's encoder writes it.
+    sealed class Picture
+    {
+        readonly byte[] _rgba;
+        readonly int _width, _height;
+
+        public Picture(byte[] png)
+        {
+            (_width, _height) = (BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(20)));
+            Assert.Equal((8, 6, 0), (png[24], png[25], png[28])); // depth, red green blue alpha, no interlace
+            using var packed = new MemoryStream();
+            for (var at = 8; at < png.Length;)
+            {
+                var length = BinaryPrimitives.ReadInt32BigEndian(png.AsSpan(at));
+                if (png.AsSpan(at + 4, 4).SequenceEqual("IDAT"u8)) packed.Write(png, at + 8, length);
+                at += 12 + length;
+            }
+            packed.Position = 0;
+            using var lines = new System.IO.Compression.ZLibStream(packed, System.IO.Compression.CompressionMode.Decompress);
+            var stride = _width * 4;
+            _rgba = new byte[stride * _height];
+            var line = new byte[stride + 1]; // a filter's number, then the row
+            for (var y = 0; y < _height; y++)
+            {
+                lines.ReadExactly(line);
+                for (var x = 0; x < stride; x++)
+                {
+                    int left = x >= 4 ? _rgba[y * stride + x - 4] : 0, up = y > 0 ? _rgba[(y - 1) * stride + x] : 0, corner = x >= 4 && y > 0 ? _rgba[(y - 1) * stride + x - 4] : 0;
+                    var guess = line[0] switch { 0 => 0, 1 => left, 2 => up, 3 => (left + up) / 2, 4 => Paeth(left, up, corner), _ => throw new InvalidDataException($"PNG filter {line[0]}") };
+                    _rgba[y * stride + x] = (byte)(line[x + 1] + guess);
+                }
+            }
+        }
+
+        static int Paeth(int a, int b, int c)
+        {
+            int p = a + b - c, pa = Math.Abs(p - a), pb = Math.Abs(p - b), pc = Math.Abs(p - c);
+            return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+        }
+
+        /// A pixel's lightness, 0 to 255 (the app draws in grays but for the covers).
+        public int Light(int x, int y) => (_rgba[(y * _width + x) * 4] + _rgba[(y * _width + x) * 4 + 1] + _rgba[(y * _width + x) * 4 + 2]) / 3;
+
+        /// How many pixels whose middle is inside the rectangle pass.
+        public int Count(float left, float top, float right, float bottom, Func<int, int, bool> pass)
+        {
+            var count = 0;
+            for (var y = Math.Max(0, (int)MathF.Ceiling(top - 0.5f)); y < _height && y + 0.5f < bottom; y++)
+                for (var x = Math.Max(0, (int)MathF.Ceiling(left - 0.5f)); x < _width && x + 0.5f < right; x++)
+                    if (pass(x, y)) count++;
+            return count;
+        }
+    }
+
+    /// The app's light color (0xF2F2F2: texts, the focus border, the open tab's line), a little antialiasing allowed.
+    const int LightInk = 0xF2 - 24;
+
+    /// <summary>
+    /// How much of a box's left and right edges is lighter in one picture than in the other, in pixels: the focus mark. A box in focus
+    /// has a light border just inside it or a ring just outside; a cover in focus grows by 7% and has its ring past that, so only where
+    /// that ring is counts there (what the growing uncovers doesn't). The middle of the edges only: away from the round corners.
+    /// </summary>
+    static int Lit(Picture focused, Picture other, Box b, float k)
+    {
+        float top = b.Top + 0.2f * (b.Bottom - b.Top), bottom = b.Bottom - 0.2f * (b.Bottom - b.Top);
+        var (from, to) = b.Part == Cover ? (8 * k, 13 * k) : (-3 * k, 5 * k); // outward from the edge
+        bool Lighter(int x, int y) => focused.Light(x, y) - other.Light(x, y) >= 40;
+        return focused.Count(b.Left - to, top, b.Left - from, bottom, Lighter) + focused.Count(b.Right + from, top, b.Right + to, bottom, Lighter);
+    }
+
+    /// <summary>The focus can be seen: of two scenes that differ only in what is in focus, each one's box has the mark in its own scene
+    /// and not in the other. Every kind of thing that takes the focus, the light buttons and the chosen filter included.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void WhatIsInFocus_IsMarkedOnTheScreen(int width, int height)
+    {
+        var k = height / 1080f;
+        var controls = Base + Press("RB");
+        var gameBar = Playing + "\nfeed note\tgamebar";
+        var stuck = Playing + "\nfeed note\tstuck";
+        var pairs = new (string One, string Other, int Part)[]
+        {
+            (Base, Base + Press("Right"), Cover),                                           // two covers
+            (Base + Press("Up"), Base + Press("Up", "Right", "Right"), Filter),             // the chosen filter (a light box) and another
+            (Base + Press("Up", "Up"), Base, -1),                                           // Continue's "Play" (a light button) and a cover
+            (Playing, Playing + Press("Right"), HeroButton),                                // "Back to the game" and "Close the game"
+            (Base + Press("Right", "A"), Base + Press("Right", "A", "Right"), PageButton),  // a game's page: "Play" and the favorite
+            (controls, controls + Press("Down"), Control),                                  // two rows
+            (controls + Times("Down", 5), controls + Times("Down", 5) + Press("Right"), Control), // two tiles
+            (gameBar, gameBar + Press("Left"), NoticeButton),
+            (stuck, stuck + Press("Right"), NoticeButton),
+        };
+        foreach (var (one, other, part) in pairs)
+        {
+            var (a, b) = (Shot(one, width, height), Shot(other, width, height));
+            // a notice takes the focus from what is under it, which keeps its own mark
+            static Box InFocus(List<Box> boxes) => Assert.Single(boxes, x => x.Focus && x.Part != Tab && (x.Part == NoticeButton || !boxes.Any(n => n.Part == NoticeButton)));
+            Box inA = InFocus(a.Boxes), inB = InFocus(b.Boxes);
+            Assert.NotEqual((inA.Part, inA.Index), (inB.Part, inB.Index));
+            if (part >= 0) Assert.Equal((part, part), (inA.Part, inB.Part));
+            foreach (var (mine, theirs, box) in new[] { (a, b, inA), (b, a, inB) })
+            {
+                // the same box is in the other scene, at the same place, without the focus
+                Assert.Equal(box with { Focus = false }, Assert.Single(theirs.Boxes, x => x.Part == box.Part && x.Index == box.Index));
+                var edge = 0.6f * (box.Bottom - box.Top); // of each side's height that is looked at
+                var lit = Lit(mine.Picture, theirs.Picture, box, k);
+                Assert.True(lit >= edge, $"part {box.Part} number {box.Index} in focus has no mark at {width}x{height}: {lit} lighter pixels on its sides, at least {edge} expected");
+                Assert.Equal(0, Lit(theirs.Picture, mine.Picture, box, k));
+            }
+        }
+    }
+
+    /// <summary>The open tab has a light line under its name, and the other has none.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheOpenTab_IsUnderlined(int width, int height)
+    {
+        var k = height / 1080f;
+        foreach (var (script, open) in new[] { (Base, 0), (Base + Press("RB"), 1) })
+        {
+            var (boxes, picture) = Shot(script, width, height);
+            foreach (var tab in boxes.Where(b => b.Part == Tab))
+            {
+                // the line: the tab's last 3 rows (of 1080), 16 in from each side
+                float left = tab.Left + 16 * k + 2, right = tab.Right - 16 * k - 2;
+                var light = picture.Count(left, tab.Bottom - 3 * k, right, tab.Bottom, (x, y) => picture.Light(x, y) >= LightInk);
+                // at least one whole row of pixels of it (on a small screen its 3 rows of 1080 are two, one of them half covered)
+                if (tab.Index == open) Assert.True(light >= 0.9f * (right - left), $"the open tab has no line under it at {width}x{height} ({light} light pixels)");
+                else Assert.Equal(0, light);
+            }
+        }
+    }
+
+    /// <summary>Under each cover its store is written: gray, and light under the cover in focus.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void UnderEachCover_ItsStoreIsWritten(int width, int height)
+    {
+        var k = height / 1080f;
+        var (boxes, picture) = Shot(Base, width, height);
+        var row = boxes.Where(b => b.Part == Cover && b.Index < KosCouchColumns(width, height)).ToList();
+        Assert.True(row.Count >= 4);
+        foreach (var cover in row)
+        {
+            // the line of text under the cover, below where the ring of a cover in focus ends
+            float top = cover.Bottom + 16 * k, bottom = cover.Bottom + 40 * k;
+            var ink = picture.Count(cover.Left, top, cover.Right, bottom, (x, y) => picture.Light(x, y) >= 0x0A + 50);
+            var light = picture.Count(cover.Left, top, cover.Right, bottom, (x, y) => picture.Light(x, y) >= LightInk);
+            Assert.True(ink >= 20, $"nothing is written under cover {cover.Index} at {width}x{height} ({ink} pixels of ink)");
+            if (cover.Focus) Assert.True(light >= 5, $"the store under the cover in focus isn't light at {width}x{height} ({light} light pixels)");
+            else Assert.Equal(0, light);
+        }
     }
 
     static void Inside(Box b, int width, int height) =>
