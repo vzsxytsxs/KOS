@@ -115,12 +115,14 @@ public sealed class ElevatedJob
     public string? ToolInstall { get; set; }
     /// <summary>The first-boot assistant's programs (runtimes and a browser), by id: each must be one <see cref="Setup.FirstBoot"/> allows, pinned in the manifest.</summary>
     public List<string>? FirstBootApps { get; set; }
+    /// <summary>A program from the winget repository, by its winget id only (<see cref="Setup.Winget.Id"/>); the user clicked Install.</summary>
+    public string? WingetInstall { get; set; }
 
     string Describe() => TweakId ?? ActionId ?? (Writes.Count > 0 ? "startup entries" : null) ?? (TaskChange is not null ? $"task {TaskChange.Path}" : null)
         ?? (Service is not null ? $"service {Service.Name}" : null) ?? (Power.Count > 0 ? "power plan" : null) ?? (PowerPlan is not null ? $"power plan {PowerPlan.Op}" : null)
         ?? (Interrupts is not null ? $"interrupts {Interrupts.InstanceId}" : null) ?? (InterruptBatch is not null ? $"interrupts of {InterruptBatch.Configs.Count} devices, {InterruptBatch.Restart.Count} restarts" : null) ?? (RemoveDevices.Count > 0 ? $"remove {RemoveDevices.Count} devices" : null) ?? (Gpu is not null ? "GPU tuning" : null) ?? (CleanJunk.Count > 0 ? $"cleanup {string.Join(",", CleanJunk)}" : null) ?? (NetAdapter is not null ? $"network adapter {NetAdapter.InstanceId}" : null) ?? (Drivers is not null ? "driver store" : null) ?? (Display is not null ? "display" : null)
         ?? (Bios is not null ? $"BIOS {Bios.Mode}" : null) ?? (Debloat is not null ? $"debloat {Debloat.App}/{Debloat.Option}" : null) ?? (Ddu is not null ? $"DDU {Ddu.Vendor}" : null) ?? (NvidiaInstall is not null ? "NVIDIA driver install" : null) ?? (BluetoothDriver is not null ? "Bluetooth driver install" : null) ?? (KosFix is not null ? $"KOS state ({KosFix.Ids.Count} items)" : null) ?? (Repair is not null ? $"Windows repair ({Repair.Tool})" : null) ?? (Update is not null ? $"KOS update {Update.Version}" : null)
-        ?? (Partition is not null ? $"partitions ({Partition.Op.Kind}, disk {Partition.Op.Disk})" : null) ?? (Install is not null ? $"install ({Install.Mode}, disk {Install.Disk})" : null) ?? (ToolInstall is not null ? $"tool {ToolInstall}" : null) ?? (FirstBootApps is not null ? $"first boot ({string.Join(", ", FirstBootApps)})" : null) ?? $"service snapshots ({Snapshot?.Mode})";
+        ?? (Partition is not null ? $"partitions ({Partition.Op.Kind}, disk {Partition.Op.Disk})" : null) ?? (Install is not null ? $"install ({Install.Mode}, disk {Install.Disk})" : null) ?? (ToolInstall is not null ? $"tool {ToolInstall}" : null) ?? (FirstBootApps is not null ? $"first boot ({string.Join(", ", FirstBootApps)})" : null) ?? (WingetInstall is not null ? $"winget {WingetInstall}" : null) ?? $"service snapshots ({Snapshot?.Mode})";
 
     /// <summary>Unelevated side: opens UAC with the request and waits. Returns the elevated process's exit code.</summary>
     public async Task<int> RunElevatedAsync(CancellationToken ct = default)
@@ -128,7 +130,7 @@ public sealed class ElevatedJob
         var payload = Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(this));
         Log.Info($"Requesting elevation for {Describe()}.");
         // sfc and DISM stop themselves after 4 hours (WindowsRepair); everything else fits in the default limit.
-        var limit = Repair is not null ? TimeSpan.FromHours(4.5) : Install is not null ? TimeSpan.FromHours(2.5) : Partition is not null ? TimeSpan.FromMinutes(40) : (TimeSpan?)null;
+        var limit = Repair is not null ? TimeSpan.FromHours(4.5) : Install is not null ? TimeSpan.FromHours(2.5) : Partition is not null || WingetInstall is not null ? TimeSpan.FromMinutes(40) : (TimeSpan?)null;
         var code = await Elevation.RunSelfElevatedAsync(new[] { "--elevated-job", payload }, ct, limit).ConfigureAwait(false);
         Log.Info($"Elevated process for {Describe()} exited with code {code}.");
         if (ExitProblem(code) is { } problem) throw new InvalidOperationException(problem);
@@ -175,7 +177,7 @@ public sealed class ElevatedJob
 
     int Kinds() => new[] { TweakId is not null, ActionId is not null, Writes.Count > 0, TaskChange is not null, Service is not null, Power.Count > 0, PowerPlan is not null, Snapshot is not null,
         Interrupts is not null, InterruptBatch is not null, RemoveDevices.Count > 0, Gpu is not null, CleanJunk.Count > 0, NetAdapter is not null, Drivers is not null, Display is not null,
-        Bios is not null, Debloat is not null, Ddu is not null, NvidiaInstall is not null, BluetoothDriver is not null, KosFix is not null, Repair is not null, Update is not null, Partition is not null, Install is not null, ToolInstall is not null, FirstBootApps is not null }.Count(b => b);
+        Bios is not null, Debloat is not null, Ddu is not null, NvidiaInstall is not null, BluetoothDriver is not null, KosFix is not null, Repair is not null, Update is not null, Partition is not null, Install is not null, ToolInstall is not null, FirstBootApps is not null, WingetInstall is not null }.Count(b => b);
 
     /// <summary>Refuses mixed requests and anything that is not exactly an allowed value.</summary>
     internal void Validate()
@@ -217,6 +219,7 @@ public sealed class ElevatedJob
         if (Install is not null) { Partitions.WindowsInstall.Validate(Install); return; }
         if (ToolInstall is not null) { Tools.ToolCatalog.Validate(ToolInstall); return; }
         if (FirstBootApps is not null) { Setup.FirstBoot.Validate(FirstBootApps); return; }
+        if (WingetInstall is not null) { if (!Setup.Winget.Id().IsMatch(WingetInstall)) throw new ArgumentException($"Not a winget id: {WingetInstall}"); return; }
 
         var tweak = FindTweak(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
         if (Option is null || tweak.Options.All(o => o.Key != Option))
@@ -324,6 +327,7 @@ public sealed class ElevatedJob
         if (ToolInstall is not null) { await Tools.ToolCatalog.InstallAsync(ToolInstall, CancellationToken.None).ConfigureAwait(false); return ExitOk; }
         // What got installed is read back by the assistant; the exit code only says whether every installer ran.
         if (FirstBootApps is not null) return await Setup.FirstBoot.ExecuteAsync(FirstBootApps, CancellationToken.None).ConfigureAwait(false);
+        if (WingetInstall is not null) return await Setup.Winget.InstallAsync(WingetInstall, CancellationToken.None).ConfigureAwait(false);
         if (RemoveDevices.Count > 0) return PnpDevices.RemoveNotPresent(RemoveDevices, out _).All(r => r.Error is null) ? ExitOk : ExitPartial;
         if (Snapshot is not null)
         {

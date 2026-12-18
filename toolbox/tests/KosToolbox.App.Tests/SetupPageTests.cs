@@ -15,10 +15,10 @@ public sealed class SetupPageTests
     static IEnumerable<SetupAppViewModel> Apps(SetupPageViewModel page) => page.Categories.SelectMany(c => c.Apps);
 
     [Fact]
-    public void DownloadsIsTheFourthTab_ATabSaysHowManyItHas_TheBarBelongsToItsTab()
+    public void DownloadsIsTheFifthTab_ATabSaysHowManyItHas_TheBarBelongsToItsTab()
     {
         var page = new SetupPageViewModel();
-        Assert.Equal(new[] { Txt.TabSetupApps, Txt.TabSetupUpdates, Txt.TabSetupStore, Txt.TabSetupDownloads }, page.Tabs.Select(t => t.Title));
+        Assert.Equal(new[] { Txt.TabSetupApps, Txt.TabSetupUpdates, Txt.TabSetupStore, Txt.TabSetupWinget, Txt.TabSetupDownloads }, page.Tabs.Select(t => t.Title));
         Assert.Null(page.HeaderCommand);                          // the downloads were an icon in the page's header
         Assert.Same(page.Tabs[0], page.SelectedTab);
         var bar = page.PendingBar!;
@@ -27,8 +27,9 @@ public sealed class SetupPageTests
         Assert.NotSame(bar, page.BarFor("updates"));
         Assert.Null(page.BarFor("store"));                        // the Store tab and the downloads act at once
         Assert.Null(page.BarFor("downloads"));
+        Assert.Null(page.BarFor("winget"));
 
-        page.SelectedTab = page.Tabs[3];
+        page.SelectedTab = page.Tabs[4];
         Assert.True(page.ShowDownloads);
         Assert.False(page.ShowApps);
         Assert.Null(page.PendingBar);
@@ -42,9 +43,9 @@ public sealed class SetupPageTests
 
         var row = new DownloadViewModel(Apps(page).First());      // a row in the list is running until its download ends
         page.Downloads.Add(row);
-        Assert.Equal(Txt.TabSetupDownloads + " 1", page.Tabs[3].Title);
+        Assert.Equal(Txt.TabSetupDownloads + " 1", page.Tabs[4].Title);
         page.Downloads.Remove(row);
-        Assert.Equal(Txt.TabSetupDownloads, page.Tabs[3].Title);
+        Assert.Equal(Txt.TabSetupDownloads, page.Tabs[4].Title);
 
         var tab = new CountTab("updates", "Updates");
         var raised = new List<string?>();
@@ -85,7 +86,7 @@ public sealed class SetupPageTests
             if (a.IsUnavailable) Assert.False(a.HasAction);       // dimmed: nothing to click, its status line says why
             else if (a.App.StoreUrl is not null) Assert.Equal((true, Txt.SetupOpenStore), (a.HasAction, a.TileAction));
         }
-        var dimmed = Apps(page).First(a => a.IsUnavailable);      // (a winget card is one, until item 2)
+        var dimmed = Apps(page).First(a => a.IsUnavailable);      // (a download the manifest hasn't pinned)
         dimmed.ExistingFile = @"C:\x\tool.exe";                  // even with a file of it on disk
         Assert.False(dimmed.HasAction);
         dimmed.ExistingFile = null;

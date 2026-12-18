@@ -13,7 +13,7 @@ public sealed class AppUpdateRowViewModel(AppUpdate update, SetupAppViewModel ap
     public AppUpdate Update { get; } = update;
     public SetupAppViewModel App { get; } = app;
     public string Name => App.Name;
-    public string Icon => App.Icon;
+    public string? Icon => App.Icon;
     public string Versions => $"{Update.Installed} → {Update.Available}";
     public string Source => Txt.SetupUpdNewInstaller;
     public bool IsChecked { get => _checked; set { if (Set(ref _checked, value)) CommandManager.InvalidateRequerySuggested(); } }

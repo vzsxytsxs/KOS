@@ -21,9 +21,12 @@ public class SetupTests
                 continue;
             }
             // Exactly one way: winget, a download or the Store.
-            Assert.Equal(1, new[] { a.Winget is not null, a.Resolve is not null, a.StoreUrl is not null }.Count(b => b));
+            if (a.Winget is { } id) Assert.Matches(Winget.Id(), id);
+            if (a.LicenseUrl is { } license) Assert.StartsWith("https://", license);
+            Assert.Equal(1, new[] { a.InstallsThroughWinget, a.Resolve is not null, a.StoreUrl is not null }.Count(b => b));
             foreach (var d in a.Detect) _ = new Regex(d);
-            if (a.Winget is { } package) { Assert.Matches(@"^[A-Za-z0-9][A-Za-z0-9+_\-]*(\.[A-Za-z0-9+_\-]+){1,7}\z", package); Assert.Null(a.ZipEntry); Assert.NotEmpty(a.Detect); continue; }
+            if (a.InstallsThroughWinget) { Assert.Null(a.ZipEntry); Assert.NotEmpty(a.Detect); continue; }
+            Assert.Null(a.LicenseUrl); // only the winget cards link a license here; a pinned download names it in the manifest
             Assert.Contains(Path.GetExtension(a.FileName).ToLowerInvariant(), new[] { ".exe", ".msi", ".zip", ".ps1" });
             Assert.Equal(a.ZipEntry is not null, a.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
         }

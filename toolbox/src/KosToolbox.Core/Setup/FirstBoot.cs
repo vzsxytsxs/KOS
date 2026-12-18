@@ -24,7 +24,7 @@ public static class FirstBoot
 
     /// <summary>A program the assistant may install: one of <see cref="Browsers"/> or <see cref="Runtimes"/>, pinned in the manifest.</summary>
     public static SetupApp? Allowed(string id) =>
-        (Browsers.Contains(id) || Runtimes.Contains(id)) && SetupCatalog.Find(id) is { UnavailableReason: null, Variants.Length: 0 } app ? app : null;
+        (Browsers.Contains(id) || Runtimes.Contains(id)) && SetupCatalog.Find(id) is { UnavailableReason: null, Variants.Length: 0, Resolve: not null } app ? app : null; // pinned downloads only, never winget
 
     /// <summary>Elevated side: every id must be allowed, once; at most every runtime plus one browser.</summary>
     public static void Validate(IReadOnlyList<string> ids)

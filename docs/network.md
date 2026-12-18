@@ -38,6 +38,21 @@ An entry missing any of them is shown as unavailable, with the reason, and **no 
 | `github.com` (memtest_vulkan's release 0.5.0, redirected to GitHub's download host) | GPU › Overclock › *Test VRAM*, the first time (and again only if the saved copy no longer matches): `memtest_vulkan-v0.5.0.exe` | Pinned in the Toolbox and in `manifests\dependencies.json` (onDemand): versioned link, size and SHA-256, checked before the exe is written to an administrators-only folder and again before every run. The exe isn't Authenticode-signed upstream, so the pin is the check. |
 | `obsproject.com` | OBS theme Fluent Dark (Grey) | A theme file from a forum page that serves its latest version: unavailable. |
 
+## Install: the winget repository (only on a click)
+
+The Install cards without a pinned download (Chrome, Edge, Steam, Epic, VS Code, Git and the others the catalog gives a winget id) and Install › *More programs* use winget, Microsoft's App Installer that comes with Windows, with the **`winget` source only** (`https://cdn.winget.microsoft.com/cache`; the install job refuses when an administrator pointed that source elsewhere). KOS pins nothing here: the card and the result say "From the winget repository (Microsoft), not checked by KOS". A program the download manifest pins installs from its pin, never through winget.
+
+Before winget runs at all, the Toolbox writes `"telemetry": {"disable": true}` and `"network": {"downloader": "wininet"}` (WinINet instead of Delivery Optimization) into winget's own settings, `%LOCALAPPDATA%\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json`, keeping anything else in it, and reads them back; if they don't hold, winget isn't run.
+
+| Host | When | What is sent | How what comes back is checked |
+|---|---|---|---|
+| None, normally | *Search* | **Nothing leaves the PC**: winget reads its local index (the `source.msix` package App Installer keeps). Measured in Phase 21: a search with a current index made no connection (packet capture empty). When the index is older than winget's refresh interval, winget first asks `cdn.winget.microsoft.com` for a newer one (the request itself, no search text). | The index is a package signed by Microsoft (winget's own check). |
+| `cdn.winget.microsoft.com` | *Details* and *Install* | The package id, in the path (`/cache/packages/<id>/<hash>/versionData.mszyml`, then its manifest) | Winget's own: the source data is signed by Microsoft and the manifest carries the installer's SHA-256. |
+| The installer's own host, which **varies per package** (the developer's site, `github.com`, a CDN) | *Install*, after the click | The request for the installer link in the manifest | Winget checks the file against the manifest's SHA-256. KOS never passes `--ignore-security-hash` or `--force`, and the job refuses when the administrator setting that would allow skipping the hash or the malware scan is on. KOS checks no hash or signature of its own. |
+| `github.com` (`microsoft/winget-pkgs`), and the license pages the cards link (`www.google.com`, `www.microsoft.com`, `chromium.googlesource.com`, `discord.com`, `store.steampowered.com`, `epicgames.com`, `tos.ea.com`, `www.libreoffice.org`, `code.visualstudio.com`, `www.vb-audio.com`, `ntlite.com`, `www.cloudflare.com`) | The *License* or *Package page* link on a card or result | Nothing: they open in your browser; the Toolbox makes no request | Not applicable. |
+
+The package agreements are accepted (`--accept-package-agreements`) only by the elevated job the *Install* click starts, with the license link already on the card or the row. There is no "update all" and nothing installs or updates by itself; the first-boot assistant never uses winget. Without a connection (or with the KOS Firewall blocking App Installer), *Details* and *Install* say so; the search still works from the local index.
+
 ## Calls that stay (vendor metadata, signed or checked downloads)
 
 | Host | Called by | Why | What is sent | How what comes back is checked |

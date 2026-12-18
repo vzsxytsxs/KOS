@@ -123,7 +123,7 @@ public sealed class ToolCatalogTests : IDisposable
         {
             var app = SetupCatalog.All.Single(a => a.Id == id);
             Assert.Null(app.UnavailableReason);
-            Assert.Null(app.Winget);
+            Assert.False(app.InstallsThroughWinget); // their winget id only shows them through the KOS list
             Assert.NotNull(DownloadManifest.Find(id)!.Publisher);
         }
         var vc = SetupCatalog.All.Single(a => a.Id == "vcredist");

@@ -97,7 +97,7 @@ public class DownloadManifestTests : IDisposable
     {
         foreach (var a in SetupCatalog.All.Where(a => a.Variants.Length == 0))
         {
-            if (a.StoreUrl is not null) Assert.Null(a.UnavailableReason);
+            if (a.StoreUrl is not null || a.InstallsThroughWinget) Assert.Null(a.UnavailableReason); // the Store and winget cards install on a click
             else Assert.Equal(DownloadManifest.Unavailable(a.Id), a.UnavailableReason);
         }
         Assert.Equal(Txt.SetupVersionsUnavailable, SetupCatalog.Find("spotify")!.UnavailableReason);
