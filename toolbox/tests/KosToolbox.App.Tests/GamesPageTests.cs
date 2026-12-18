@@ -588,6 +588,15 @@ public sealed class GamesPageTests : IDisposable
     }
 
     [Fact]
+    public void A_removed_own_image_still_named_by_the_library_is_not_drawn_as_a_cover()
+    {
+        var own = Path.Combine(GameCovers.Folder, GameCovers.Key("steam:730") + "-1.png");      // games.json before the engine read again
+        Assert.False(new GameTile(new LibraryGame { Id = "steam:730", Name = "CS2", Cover = own }, null).IsCover); // the icon stays its own size
+        Assert.True(new GameTile(new LibraryGame { Id = "steam:730", Name = "CS2", Cover = own }, null) { OwnImage = true }.IsCover);
+        Assert.True(new GameTile(new LibraryGame { Id = "steam:730", Name = "CS2", Cover = @"C:\Steam\appcache\librarycache\730.jpg" }, null).IsCover);
+    }
+
+    [Fact]
     public async Task The_cover_download_switch_is_off_by_default_saves_the_option_and_wakes_the_engine()
     {
         var (page, host) = await Open();

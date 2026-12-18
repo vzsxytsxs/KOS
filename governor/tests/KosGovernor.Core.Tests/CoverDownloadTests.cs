@@ -140,6 +140,41 @@ public sealed class CoverDownloadTests : IDisposable
     }
 
     [Fact]
+    public async Task A_cover_that_cant_be_written_ends_the_round_and_pauses_instead_of_asking_again()
+    {
+        var fake = new Fake(_ => Ok(Jpeg));
+        Directory.CreateDirectory(Path.Combine(_dir, GameCovers.Key("steam:1") + ".jpg.tmp"));      // the write fails (a folder where its .tmp goes)
+        var d = Make(fake);
+        Assert.Equal(0, await d.RunAsync([Game("steam:1", "A"), Game("steam:2", "B")]));         // not counted: the library isn't read again
+        Assert.Single(fake.Asked);                                                                 // the round ended there
+        Assert.Equal(0, await d.RunAsync([Game("steam:1", "A"), Game("steam:2", "B")]));
+        Assert.Single(fake.Asked);                                                                 // paused: nothing asked again at once
+        Assert.Null(CoverDownload.Cached(_dir, "steam:1"));
+    }
+
+    [Fact]
+    public void The_real_folder_must_be_KOS_Engines_and_a_link_is_refused_anywhere()
+    {
+        var target = Directory.CreateTempSubdirectory("kos-covers-target-").FullName;
+        var link = Path.Combine(_dir, "link");
+        try
+        {
+            Directory.CreateSymbolicLink(link, target);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Directory.Delete(target); return; } // no right to make a link here: nothing to test
+        try
+        {
+            Assert.NotNull(CoverDownload.FolderProblem(link));
+            File.WriteAllBytes(Path.Combine(target, GameCovers.Key("steam:1") + ".jpg"), Jpeg);
+            var file = new GameLibraryFile { Games = [Game("steam:1", "A")] };
+            CoverDownload.Apply(file, link);
+            Assert.Null(file.Games[0].Cover);                                                     // never read through a link
+            Assert.Null(CoverDownload.FolderProblem(_dir));
+        }
+        finally { Directory.Delete(link); Directory.Delete(target, true); }
+    }
+
+    [Fact]
     public async Task What_isnt_a_jpeg_or_png_a_redirect_or_too_big_is_not_kept()
     {
         var fake = new Fake(u => u.AbsolutePath switch

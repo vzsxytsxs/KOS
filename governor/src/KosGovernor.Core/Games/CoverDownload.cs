@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using KosToolbox.Core.Persistence;
 
 namespace KosGovernor.Core;
 
@@ -48,6 +49,7 @@ public sealed class CoverDownload
     internal static void Apply(GameLibraryFile file, string? folder)
     {
         if (folder is null || !Directory.Exists(folder)) return;
+        if (FolderProblem(folder) is { } problem) { Log.Warn($"Covers: the downloaded ones aren't used ({problem})."); return; }
         foreach (var g in file.Games)
             if (g.Cover is null && Cached(folder, g.Id) is { } cover) g.Cover = cover;
     }
@@ -65,9 +67,9 @@ public sealed class CoverDownload
         if (_now() < _pausedUntil || Interlocked.Exchange(ref _running, 1) == 1) return 0;
         try
         {
+            if (Prepare() is { } problem) { Log.Warn($"Covers: not downloaded ({problem})."); return 0; }
             var todo = games.Where(g => g.Cover is null && Cached(_folder, g.Id) is null && !Missed(g.Id)).Take(MaxGames).ToList();
             if (todo.Count == 0) return 0;
-            if (Prepare() is { } problem) { Log.Warn($"Covers: not downloaded ({problem})."); return 0; }
             using var http = new HttpClient(_handler(), disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
             _first = true;
             var saved = 0;
@@ -75,9 +77,10 @@ public sealed class CoverDownload
             {
                 var (answer, image) = await CoverFor(http, g, cancel);
                 if (answer == Answer.Failed) { _pausedUntil = _now() + Backoff; Log.Warn($"Covers: the Steam store didn't answer; trying again in {Backoff.TotalMinutes:0} minutes at the earliest."); break; }
-                if (answer == Answer.None || image is null) { Mark(g.Id); continue; }
-                Save(g.Id, image);
-                saved++;
+                // a file that can't be written ends the round and pauses too: the next read wouldn't find it and would ask again at once
+                if (!(answer == Answer.None || image is null ? Mark(g.Id) : Save(g.Id, image)))
+                { _pausedUntil = _now() + Backoff; Log.Warn($"Covers: the folder can't be written; trying again in {Backoff.TotalMinutes:0} minutes at the earliest."); break; }
+                if (answer == Answer.Ok && image is not null) saved++;
             }
             if (saved > 0) Log.Info($"Covers: {saved} downloaded from the Steam store.");
             return saved;
@@ -183,16 +186,23 @@ public sealed class CoverDownload
 
     // ---------- the folder ----------
 
-    /// <summary>The folder ready to write (KOS Engine's own, not a link); null, else why not.</summary>
+    /// <summary>
+    /// Why the folder can't be trusted (null = it can): the real one must be KOS Engine's (Governor not a link and administrators', Covers not a
+    /// link and owned by SYSTEM, Administrators or TrustedInstaller), checked before every read and write: whoever owned it could swap it for a
+    /// link between two writes of the elevated engine.
+    /// </summary>
+    internal static string? FolderProblem(string folder) => folder == Folder
+        ? ConfigStore.FolderProblem() ?? AdminFolder.Problem(ConfigStore.Directory, folder)
+        : AdminFolder.IsLink(folder) ? "the folder is a link" : null; // shortcut: a test's temp folder can't be the administrators'; only the link is checked there
+
+    /// <summary>The folder ready to write: the real one made protected (<see cref="AdminFolder.Prepare"/>, a foreign owner refused); null, else why not.</summary>
     string? Prepare()
     {
         try
         {
-            if (_folder == Folder) { ConfigStore.PrepareDirectory(); if (ConfigStore.FolderProblem() is { } p) return p; }
-            var dir = new DirectoryInfo(_folder);
-            if (dir.Exists && (dir.Attributes & FileAttributes.ReparsePoint) != 0) return "the folder is a link";
-            dir.Create();
-            return null;
+            if (_folder == Folder) { ConfigStore.PrepareDirectory(); AdminFolder.Prepare(ConfigStore.Directory, _folder); }
+            else Directory.CreateDirectory(_folder);
+            return FolderProblem(_folder);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return ex.Message; }
     }
@@ -203,29 +213,34 @@ public sealed class CoverDownload
         return mark.Exists && _now() - mark.LastWriteTimeUtc < Retry;
     }
 
-    void Mark(string gameId) => Write(Path.Combine(_folder, GameCovers.Key(gameId) + ".miss"), []);
+    bool Mark(string gameId) => Write(Path.Combine(_folder, GameCovers.Key(gameId) + ".miss"), []);
 
-    void Save(string gameId, byte[] image)
+    /// <summary>Writes the game's cover; whether it was written.</summary>
+    bool Save(string gameId, byte[] image)
     {
         var key = GameCovers.Key(gameId);
-        Write(Path.Combine(_folder, key + Picture(image)), image);
+        if (!Write(Path.Combine(_folder, key + Picture(image)), image)) return false;
         try
         {
             File.Delete(Path.Combine(_folder, key + (Picture(image) == ".jpg" ? ".png" : ".jpg"))); // one cover per game
             File.Delete(Path.Combine(_folder, key + ".miss"));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Covers: an old file of {key} not removed ({ex.Message})."); }
+        return true;
     }
 
-    void Write(string path, byte[] bytes)
+    /// <summary>Writes the file through a .tmp in the folder, checked again first; whether it was written.</summary>
+    bool Write(string path, byte[] bytes)
     {
         try
         {
+            if (FolderProblem(_folder) is { } problem) { Log.Warn($"Covers: {Path.GetFileName(path)} not written ({problem})."); return false; }
             File.Delete(path + ".tmp"); // an old .tmp could be a hard link to another file
             File.WriteAllBytes(path + ".tmp", bytes);
             File.Move(path + ".tmp", path, overwrite: true);
             File.SetLastWriteTimeUtc(path, _now());
+            return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Covers: {Path.GetFileName(path)} not written ({ex.Message})."); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Covers: {Path.GetFileName(path)} not written ({ex.Message})."); return false; }
     }
 }
