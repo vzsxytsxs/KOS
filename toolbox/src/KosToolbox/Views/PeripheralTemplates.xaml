@@ -259,23 +259,44 @@
         </Canvas>
     </DataTemplate>
 
-    <!-- Controller, from the front: the grips, d-pad, four face buttons, two sticks and the light bar. -->
+    <!-- Controller, from the front, shaped like the PlayStation pads (no brand symbols): the shoulder buttons, the body with its long
+         grips, the touchpad with a light strip on each side (where the DualSense's light shows), the d-pad, four face buttons, the
+         small buttons and two sticks low in the middle. -->
+    <RadialGradientBrush x:Key="ArtStickCap" GradientOrigin="0.4,0.35" Center="0.45,0.4" RadiusX="0.6" RadiusY="0.6">
+        <GradientStop Color="#2E2E2E" Offset="0" /><GradientStop Color="#161616" Offset="0.7" /><GradientStop Color="#0C0C0C" Offset="1" />
+    </RadialGradientBrush>
     <DataTemplate x:Key="ArtController">
-        <Canvas Width="260" Height="190">
-            <Path Fill="{StaticResource ArtBody}" Stroke="{StaticResource ArtEdge}" StrokeThickness="1.2" Effect="{StaticResource ArtShadow}"
-                  Data="M70,30 C90,24 110,32 130,32 C150,32 170,24 190,30 C222,40 246,92 252,132 C256,162 236,176 218,162 C204,150 194,128 176,124 L84,124 C66,128 56,150 42,162 C24,176 4,162 8,132 C14,92 38,40 70,30 Z" />
-            <Path Fill="#101010" Stroke="#333333" Data="M64,70 h12 v-12 h12 v12 h12 v12 h-12 v12 h-12 v-12 h-12 Z" />
-            <Ellipse Canvas.Left="179" Canvas.Top="55" Width="14" Height="14" Fill="#101010" Stroke="#3A3A3A" />
-            <Ellipse Canvas.Left="165" Canvas.Top="69" Width="14" Height="14" Fill="#101010" Stroke="#3A3A3A" />
-            <Ellipse Canvas.Left="193" Canvas.Top="69" Width="14" Height="14" Fill="#101010" Stroke="#3A3A3A" />
-            <Ellipse Canvas.Left="179" Canvas.Top="83" Width="14" Height="14" Fill="#101010" Stroke="#3A3A3A" />
-            <Ellipse Canvas.Left="88" Canvas.Top="94" Width="32" Height="32" Fill="{StaticResource ArtDark}" Stroke="{StaticResource ArtEdge}" />
-            <Ellipse Canvas.Left="95" Canvas.Top="101" Width="18" Height="18" Fill="#1E1E1E" />
-            <Ellipse Canvas.Left="140" Canvas.Top="94" Width="32" Height="32" Fill="{StaticResource ArtDark}" Stroke="{StaticResource ArtEdge}" />
-            <Ellipse Canvas.Left="147" Canvas.Top="101" Width="18" Height="18" Fill="#1E1E1E" />
-            <Path Style="{StaticResource ArtLens}" Data="M112,36 h36 a3,3 0 0 1 0,6 h-36 a3,3 0 0 1 0,-6 Z" />
-            <Path Style="{StaticResource ArtGlowPath}" Data="M112,36 h36 a3,3 0 0 1 0,6 h-36 a3,3 0 0 1 0,-6 Z" />
-            <Path Style="{StaticResource ArtLit}" Data="M112,36 h36 a3,3 0 0 1 0,6 h-36 a3,3 0 0 1 0,-6 Z" />
+        <Canvas Width="300" Height="214">
+            <Path Fill="#1A1A1A" Stroke="{StaticResource ArtEdge}" Data="M54,50 C60,30 98,24 118,36 L118,48 Z M246,50 C240,30 202,24 182,36 L182,48 Z" />
+            <Path Stroke="{StaticResource ArtEdge}" StrokeThickness="1.2" Effect="{StaticResource ArtShadow}"
+                  Data="M150,44 C175,44 200,36 222,38 C250,40 266,58 274,84 C284,116 292,160 288,184 C285,204 262,210 250,196 C238,182 226,158 206,150 C190,144 170,144 150,144 C130,144 110,144 94,150 C74,158 62,182 50,196 C38,210 15,204 12,184 C8,160 16,116 26,84 C34,58 50,40 78,38 C100,36 125,44 150,44 Z">
+                <Path.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                        <GradientStop Color="#2A2A2A" Offset="0" /><GradientStop Color="#1C1C1C" Offset="0.45" /><GradientStop Color="#101010" Offset="1" />
+                    </LinearGradientBrush>
+                </Path.Fill>
+            </Path>
+            <Rectangle Canvas.Left="110" Canvas.Top="49" Width="80" Height="46" RadiusX="8" RadiusY="8" Stroke="#333333">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#202020" Offset="0" /><GradientStop Color="#151515" Offset="1" /></LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+            <Path Style="{StaticResource ArtLens}" Data="M102,56 a2.5,2.5 0 0 1 5,0 v32 a2.5,2.5 0 0 1 -5,0 Z M193,56 a2.5,2.5 0 0 1 5,0 v32 a2.5,2.5 0 0 1 -5,0 Z" />
+            <Path Style="{StaticResource ArtGlowPath}" StrokeThickness="10" Data="M102,56 a2.5,2.5 0 0 1 5,0 v32 a2.5,2.5 0 0 1 -5,0 Z M193,56 a2.5,2.5 0 0 1 5,0 v32 a2.5,2.5 0 0 1 -5,0 Z" />
+            <Path Style="{StaticResource ArtLit}" Data="M102,56 a2.5,2.5 0 0 1 5,0 v32 a2.5,2.5 0 0 1 -5,0 Z M193,56 a2.5,2.5 0 0 1 5,0 v32 a2.5,2.5 0 0 1 -5,0 Z" />
+            <Rectangle Canvas.Left="84" Canvas.Top="50" Width="10" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="#101010" Stroke="#4C4C4C" StrokeThickness="0.8" />
+            <Rectangle Canvas.Left="206" Canvas.Top="50" Width="10" Height="5" RadiusX="2.5" RadiusY="2.5" Fill="#101010" Stroke="#4C4C4C" StrokeThickness="0.8" />
+            <Path Fill="#121212" Stroke="#4C4C4C" StrokeThickness="0.9" StrokeLineJoin="Round"
+                  Data="M56,64 h12 v9 l-6,6 l-6,-6 Z M56,100 h12 v-9 l-6,-6 l-6,6 Z M44,76 v12 h9 l6,-6 l-6,-6 Z M80,76 v12 h-9 l-6,-6 l6,-6 Z" />
+            <Ellipse Canvas.Left="230.5" Canvas.Top="57.5" Width="15" Height="15" Fill="#121212" Stroke="#4C4C4C" />
+            <Ellipse Canvas.Left="213.5" Canvas.Top="74.5" Width="15" Height="15" Fill="#121212" Stroke="#4C4C4C" />
+            <Ellipse Canvas.Left="247.5" Canvas.Top="74.5" Width="15" Height="15" Fill="#121212" Stroke="#4C4C4C" />
+            <Ellipse Canvas.Left="230.5" Canvas.Top="91.5" Width="15" Height="15" Fill="#121212" Stroke="#4C4C4C" />
+            <Ellipse Canvas.Left="144" Canvas.Top="110" Width="12" Height="12" Fill="#121212" Stroke="#4C4C4C" />
+            <Ellipse Canvas.Left="91" Canvas.Top="105" Width="38" Height="38" Fill="{StaticResource ArtDark}" Stroke="{StaticResource ArtEdge}" />
+            <Ellipse Canvas.Left="97" Canvas.Top="111" Width="26" Height="26" Fill="{StaticResource ArtStickCap}" Stroke="#2E2E2E" />
+            <Ellipse Canvas.Left="171" Canvas.Top="105" Width="38" Height="38" Fill="{StaticResource ArtDark}" Stroke="{StaticResource ArtEdge}" />
+            <Ellipse Canvas.Left="177" Canvas.Top="111" Width="26" Height="26" Fill="{StaticResource ArtStickCap}" Stroke="#2E2E2E" />
         </Canvas>
     </DataTemplate>
 
