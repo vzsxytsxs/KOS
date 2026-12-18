@@ -1,0 +1,832 @@
+using System.Buffers.Binary;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Xunit;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>
+/// KOS Couch (phase 26a), the app's side without its window: what is in focus and what each button does on every screen, the
+/// notices, what the engine's lines change, the favorites kept as KOS Start's game pins, the times shown and the layout at three
+/// screen sizes (shell\couch\CouchCore.cpp and CouchDraw.cpp through shell\bin\KosCouchCore.dll, built by shell\build.cmd; a
+/// missing DLL fails, it is never skipped). Every script runs over a new state.
+/// </summary>
+public sealed class CouchAppTests
+{
+    internal static readonly string ShellFolder = FindShell();
+    static readonly string Dll = Path.Combine(ShellFolder, "bin", "KosCouchCore.dll");
+
+    static string FindShell([System.Runtime.CompilerServices.CallerFilePath] string self = "")
+    {
+        foreach (var start in new[] { AppContext.BaseDirectory, Path.GetDirectoryName(self) ?? "" })
+            for (var dir = start.Length == 0 ? null : new DirectoryInfo(start); dir is not null; dir = dir.Parent)
+                if (File.Exists(Path.Combine(dir.FullName, "shell", "couch", "CouchCore.cpp"))) return Path.Combine(dir.FullName, "shell");
+        throw new Xunit.Sdk.XunitException("shell\\ was not found above " + AppContext.BaseDirectory + " or " + self);
+    }
+
+    static CouchAppTests()
+    {
+        Assert.True(File.Exists(Dll), $"{Dll} is missing: run shell\\build.cmd first.");
+        NativeLibrary.Load(Dll);
+    }
+
+    const string D = "KosCouchCore.dll";
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchRun(string script, char[] output, int outLength);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchRender(string script, int width, int height, string png, string clock, long now, int offsetMinutes, string? toast, char[] boxes, int boxesLength);
+    [DllImport(D)] static extern int KosCouchColumns(int width, int height);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchFavoriteIds(string startConfig, char[] output, int outLength);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchToggleFavorite(string startConfig, string id, out int result, char[] output, int outLength);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchTime(long played, long now, int offsetMinutes, int portuguese, char[] output, int outLength);
+
+    // ---- the scene every test starts from: the preview's library ----
+
+    static string G(string id, string name, string launcher, long lastPlayed, int minutes = 0, string profile = "") =>
+        $"feed game\t{id}\t{name}\t{launcher}\t\t\t\t{lastPlayed}\t{minutes}\t{profile}";
+
+    /// Sixteen games as the engine lists them (last played first; the two last never played), three of them favorites.
+    static readonly string Library = string.Join('\n',
+        "feed games-begin",
+        G("steam:1", "Final Route", "Steam", 1797473400, 2475, "Competitive"), G("epic:2", "Echoes of Mars", "Epic", 1797300000, 300, "Balanced"),
+        G("ea:3", "League 26", "EA", 1797200000), G("gog:4", "Dark Valley", "GOG", 1796900000, 95), G("steam:5", "Neon Drift", "Steam", 1796800000, 38, "Competitive"),
+        G("ubisoft:6", "Fort Nine", "Ubisoft", 1796700000), G("steam:7", "High Tide", "Steam", 1796600000), G(@"added:C:\Games\Pixel Kart\kart.exe", "Pixel Kart", "Added", 1796500000),
+        G("riot:9", "Steel Sky", "Riot", 1796400000), G("ea:10", "Last Lap", "EA", 1796300000), G("epic:11", "Slow City", "Epic", 1796200000), G("steam:12", "Thin Ice", "Steam", 1796100000),
+        G("gog:13", "White Noise", "GOG", 1796000000), G("ubisoft:14", "Tower 7", "Ubisoft", 1795900000), G("steam:15", "Adrift", "Steam", 0), G("riot:16", "Gunpowder", "Riot", 0),
+        "feed games-end",
+        "favorites ea:3,ubisoft:6,ea:10");
+
+    const string Facts = "\nfeed audio\t70\t0\nfeed gamemode\t1\nfeed profiles\t0\tCompetitive\tBalanced\tQuiet\nfeed outputs\t1\ta\tHeadphones (USB)\tb\tTV (HDMI)\tc\tSpeakers\nfeed battery\t2";
+    const string Open = "\nfeed show\ttap";
+    const string NeonDriftRuns = "\nfeed running\tsteam:5\tNeon Drift\tSteam\tCompetitive\t1797552540";
+    /// Couch mode just opened by the button, no game running: the focus on the first cover.
+    static readonly string Base = Library + Facts + Open;
+    /// Opened by the button with a game behind: "playing now".
+    static readonly string Playing = Library + Facts + NeonDriftRuns + Open;
+
+    static string Press(params string[] buttons) => string.Concat(buttons.Select(b => "\npress " + b));
+    static string Times(string button, int count) => Press(Enumerable.Repeat(button, count).ToArray());
+
+    static string[] Run(string script)
+    {
+        var output = new char[1 << 16];
+        var length = KosCouchRun(script, output, output.Length);
+        Assert.True(length >= 0, "the answer didn't fit");
+        return new string(output, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    /// The answer to the script's last feed or press.
+    static string Last(string script) => Run(script)[^1];
+
+    static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
+        "profile", "out", "battery", "scroll", "filters", "list", "hints"];
+
+    /// The state the script leaves, by name (CouchTest.cpp's dump).
+    static Dictionary<string, string> State(string script)
+    {
+        var dump = Run(script + "\ndump")[^1];
+        var state = new Dictionary<string, string>();
+        var at = 0;
+        for (var i = 0; i < Keys.Length; i++)
+        {
+            var start = dump.IndexOf(Keys[i] + "=", at, StringComparison.Ordinal);
+            Assert.True(start >= 0, $"no {Keys[i]} in: {dump}");
+            start += Keys[i].Length + 1;
+            var end = i + 1 < Keys.Length ? dump.IndexOf(" " + Keys[i + 1] + "=", start, StringComparison.Ordinal) : dump.Length;
+            Assert.True(end >= 0, $"no {Keys[i + 1 < Keys.Length ? i + 1 : i]} in: {dump}");
+            state[Keys[i]] = dump[start..end];
+            at = end;
+        }
+        return state;
+    }
+
+    /// Some of the state's values, in the order asked: "zone gi" gives "Grid 3".
+    static string At(string script, string keys)
+    {
+        var state = State(script);
+        return string.Join(' ', keys.Split(' ').Select(k => state[k]));
+    }
+
+    // ---- the games tab: the grid ----
+
+    [Fact]
+    public void ItOpensOnTheFirstCover_WithContinueAbove()
+    {
+        var s = State(Base);
+        Assert.Equal(("Games", "Grid", "0", "all", "None"), (s["screen"], s["zone"], s["gi"], s["filter"], s["note"]));
+        Assert.Equal(("1", "steam:1", ""), (s["hero"], s["continue"], s["running"]));
+        Assert.Equal(("70", "0", "1", "0", "1", "2"), (s["volume"], s["muted"], s["gamemode"], s["profile"], s["out"], s["battery"]));
+        Assert.Equal(16, s["list"].Split(',').Length);
+        Assert.StartsWith("steam:1,epic:2,ea:3,gog:4,", s["list"]);
+        Assert.Equal("A:Open,B:Back,X:Filters,Y:Favorite,|:,Tabs:Tabs,Logo:Close couch mode", s["hints"]);
+    }
+
+    [Fact]
+    public void TheGrid_MovesByColumnAndRow_AndStopsAtItsEdges()
+    {
+        Assert.Equal("Grid 1", At(Base + Press("Right"), "zone gi"));
+        Assert.Equal("Grid 9", At(Base + Press("Right", "Down"), "zone gi"));
+        Assert.Equal("Grid 9", At(Base + Press("Right", "Down", "Down"), "zone gi"));          // the last row
+        Assert.Equal("Grid 8", At(Base + Press("Right", "Down", "Left"), "zone gi"));
+        Assert.Equal("Grid 8", At(Base + Press("Right", "Down", "Left", "Left"), "zone gi"));  // the first column: never to the row above's end
+        Assert.Equal("Grid 0", At(Base + Press("Right", "Down", "Left", "Up"), "zone gi"));
+        Assert.Equal("Grid 7", At(Base + Times("Right", 7), "zone gi"));
+        Assert.Equal("Grid 7", At(Base + Times("Right", 8), "zone gi"));                       // the last column: never to the next row's start
+        Assert.Equal("Grid 15", At(Base + Press("Down") + Times("Right", 9), "zone gi"));      // the last game
+    }
+
+    [Fact]
+    public void AboveTheGridAreTheFilters_AndAboveThemTheBigBlock()
+    {
+        Assert.Equal("Filters 0", At(Base + Press("Up"), "zone gi"));
+        Assert.Equal("Hero 0", At(Base + Press("Up", "Up"), "zone hi"));
+        Assert.Equal("Hero", At(Base + Press("Up", "Up", "Up"), "zone"));
+        Assert.Equal("Filters", At(Base + Press("Up", "Up", "Down"), "zone"));
+        Assert.Equal("Grid 2", At(Base + Press("Right", "Right", "Up", "Down"), "zone gi")); // back on the cover it left
+    }
+
+    [Fact]
+    public void AShortLastRow_IsReachedFromAnyColumn()
+    {
+        var five = Library + Facts + "\ncols 5" + Open; // rows of 5: the sixteenth game is alone on the fourth
+        Assert.Equal("8", At(five + Times("Right", 3) + Press("Down"), "gi"));
+        Assert.Equal("13", At(five + Times("Right", 3) + Press("Down", "Down"), "gi"));
+        Assert.Equal("15", At(five + Times("Right", 3) + Press("Down", "Down", "Down"), "gi"));
+        Assert.Equal("15", At(five + Times("Right", 3) + Times("Down", 4), "gi"));
+        Assert.Equal("10", At(five + Times("Right", 3) + Times("Down", 3) + Press("Up"), "gi"));
+        Assert.Equal("4", At(five + Times("Right", 9), "gi"));
+    }
+
+    [Fact]
+    public void BOnTheGrid_GoesBackToTheFirstCover()
+    {
+        Assert.Equal("Grid 0 Games", At(Base + Press("Right", "Down", "B"), "zone gi screen"));
+        Assert.Equal("Filters 2", At(Base + Press("Up", "Right", "Right", "B"), "zone fi")); // only on the grid
+    }
+
+    [Fact]
+    public void FromTheSecondRowOn_ThePageIsPushedUpSoTheRowInFocusSitsAtTheSamePlace()
+    {
+        Assert.Equal("0", At(Base, "scroll"));
+        Assert.Equal("0", At(Base + Times("Right", 7), "scroll"));
+        Assert.Equal("420", At(Base + Press("Down"), "scroll"));    // 132 + 380 + 30 + 50 + 30 + 371 - 573
+        Assert.Equal("0", At(Base + Press("Down", "Up"), "scroll"));
+        Assert.Equal("0", At(Base + Press("Down", "X"), "scroll")); // only while the focus is on the grid
+        var five = Library + Facts + "\ncols 5" + Open;
+        Assert.Equal("791", At(five + Press("Down", "Down"), "scroll"));
+        var neverPlayed = "feed games-begin\n" + string.Join('\n', Enumerable.Range(1, 12).Select(i => G("steam:" + i, "Game " + i, "Steam", 0))) + "\nfeed games-end" + Open;
+        Assert.Equal("0 10", At(neverPlayed + Press("Down"), "hero scroll")); // no block above: the grid starts higher
+    }
+
+    // ---- the games tab: Continue ----
+
+    [Fact]
+    public void Continue_IsTheGamePlayedLast_AndAPlaysIt()
+    {
+        Assert.Equal("play\tsteam:1", Verb(Last(Base + Press("Up", "Up", "A"))));
+        Assert.Equal("Play steam:1", Did(Last(Base + Press("Up", "Up", "A"))));
+        Assert.StartsWith("A:Play,", At(Base + Press("Up", "Up"), "hints"));
+        Assert.Equal("0", At(Base + Press("Up", "Up", "Right"), "hi")); // one button only: "Close the game" is for a game that runs
+        // By the time played, whatever the order the list came in.
+        var shuffled = "feed games-begin\n" + G("steam:1", "Old", "Steam", 1000) + "\n" + G("gog:4", "Newest", "GOG", 3000) + "\n" + G("epic:2", "Middle", "Epic", 2000) + "\nfeed games-end" + Open;
+        Assert.Equal("gog:4", At(shuffled, "continue"));
+        Assert.Equal("play\tgog:4", Verb(Last(shuffled + Press("Up", "Up", "A"))));
+    }
+
+    [Fact]
+    public void WithNothingEverPlayed_ThereIsNoContinue()
+    {
+        var neverPlayed = "feed games-begin\n" + G("steam:1", "One", "Steam", 0) + "\n" + G("epic:2", "Two", "Epic", 0) + "\nfeed games-end" + Open;
+        Assert.Equal("0  Grid", At(neverPlayed, "hero continue zone"));
+        Assert.Equal("Filters", At(neverPlayed + Press("Up", "Up"), "zone")); // nothing above the filters
+        Assert.Equal("None", Did(Last(neverPlayed + Press("Up", "Up", "A"))));
+    }
+
+    // ---- the games tab: filters ----
+
+    [Fact]
+    public void TheFilters_AreAllGames_TheStoresThatHaveGames_AndTheFavorites()
+    {
+        Assert.Equal("all,Steam,Epic,GOG,EA,Ubisoft,Riot,*", At(Base, "filters"));
+        var two = "feed games-begin\n" + G("steam:1", "One", "Steam", 5) + "\n" + G(@"added:C:\a.exe", "Mine", "Added", 4) + "\nfeed games-end" + Open;
+        Assert.Equal("all,Steam,*", At(two, "filters")); // no button for a store without a game, none for the user's own programs
+        var riot = "feed games-begin\n" + G("riot:9", "Only", "Riot", 5) + "\nfeed games-end" + Open;
+        Assert.Equal("all,Riot,*", At(riot, "filters"));
+        Assert.Equal("all,*", At("feed games-begin\nfeed games-end" + Open, "filters"));
+    }
+
+    [Fact]
+    public void AFilter_ShowsOnlyThatStoresGames_FromTheFirstCover()
+    {
+        Assert.Equal("Filters 1 all", At(Base + Press("Right", "X", "Right"), "zone fi filter")); // moving over a filter doesn't apply it
+        var steam = Base + Press("Right", "Right", "X", "Right", "A");
+        Assert.Equal("Steam steam:1,steam:5,steam:7,steam:12,steam:15 0", At(steam, "filter list gi"));
+        Assert.Equal("Grid 0", At(steam + Press("Down"), "zone gi"));
+        Assert.Equal("gog:4,gog:13", At(Base + Press("X", "Right", "Right", "Right", "A"), "list"));
+        Assert.Equal(16, At(steam + Press("Left", "A"), "list").Split(',').Length); // back to every game
+        Assert.StartsWith("A:Filter,", At(Base + Press("X"), "hints"));
+        Assert.Equal("7", At(Base + Press("X") + Times("Right", 12), "fi")); // the row ends at the favorites
+    }
+
+    [Fact]
+    public void TheFavoritesFilter_ShowsTheFavorites()
+    {
+        var favorites = Base + Press("X") + Times("Right", 7) + Press("A");
+        Assert.Equal("* ea:3,ubisoft:6,ea:10", At(favorites, "filter list"));
+        Assert.Equal("Favorite ubisoft:6", Did(Last(favorites + Press("Down", "Right", "Y"))));
+        // None marked yet: an empty grid can't take the focus.
+        var none = Library + "\nfavorites" + Open + Press("X") + Times("Right", 7) + Press("A");
+        Assert.Equal("*  Filters", At(none, "filter list zone"));
+        Assert.Equal("Filters", At(none + Press("Down"), "zone"));
+        Assert.Equal("None", Did(Last(none + Press("Down", "Y"))));
+    }
+
+    [Fact]
+    public void AFilterWhoseStoreLostItsGames_GoesBackToEveryGame()
+    {
+        var riot = Base + Press("X") + Times("Right", 6) + Press("A", "Down");
+        Assert.Equal("Riot riot:9,riot:16 Grid", At(riot, "filter list zone"));
+        var gone = riot + "\nfeed games-begin\n" + G("steam:1", "Final Route", "Steam", 1797473400) + "\n" + G("epic:2", "Echoes of Mars", "Epic", 1797300000) + "\nfeed games-end";
+        Assert.Equal("all steam:1,epic:2 all,Steam,Epic,* 3", At(gone, "filter list filters fi"));
+    }
+
+    // ---- a game's page ----
+
+    [Fact]
+    public void AOnACover_OpensItsPage_AndBGoesBackToThatCover()
+    {
+        var page = Base + Press("Right", "A");
+        Assert.Equal("Detail epic:2 0", At(page, "screen detail di"));
+        Assert.Equal("A:Play,B:Back,Y:Favorite,|:,Logo:Close couch mode", At(page, "hints"));
+        Assert.Equal("Games Grid 1", At(page + Press("B"), "screen zone gi"));
+        Assert.Equal("Detail", At(page + Press("LB", "RB", "X", "Up", "Down"), "screen")); // the tabs don't change under a page
+    }
+
+    [Fact]
+    public void OnThePage_PlayOpensThatGame_AndTheOtherButtonAndYMarkItFavorite()
+    {
+        var page = Base + Press("Right", "A");
+        Assert.Equal(("Play epic:2", "play\tepic:2"), (Did(Last(page + Press("A"))), Verb(Last(page + Press("A")))));
+        Assert.Equal(("Favorite epic:2", ""), (Did(Last(page + Press("Right", "A"))), Verb(Last(page + Press("Right", "A"))))); // the app's own: no line to the engine
+        Assert.Equal("Favorite epic:2", Did(Last(page + Press("Y"))));
+        Assert.Equal("Favorite epic:2", Did(Last(page + Press("Right", "Y"))));
+        Assert.StartsWith("A:Favorite,", At(page + Press("Right"), "hints"));
+        Assert.Equal("Play epic:2", Did(Last(page + Press("Right", "Left", "A"))));
+        Assert.Equal("play\t" + @"added:C:\Games\Pixel Kart\kart.exe", Verb(Last(Base + Times("Right", 7) + Press("A", "A")))); // an id with a space and a path, whole
+    }
+
+    [Fact]
+    public void YOnACover_MarksThatGame()
+    {
+        Assert.Equal(("Favorite ea:3", ""), (Did(Last(Base + Press("Right", "Right", "Y"))), Verb(Last(Base + Press("Right", "Right", "Y")))));
+        Assert.Equal("Favorite steam:5", Did(Last(Base + Press("X", "Right", "A", "Down", "Right", "Y")))); // the game under the focus in a filtered grid
+        Assert.Equal("None", Did(Last(Base + Press("Up", "Y"))));       // not from the filters
+        Assert.Equal("None", Did(Last(Base + Press("Up", "Up", "Y")))); // nor from Continue
+    }
+
+    [Fact]
+    public void APageWhoseGameLeftTheLibrary_Closes()
+    {
+        var gone = Base + Press("Right", "A") + "\nfeed games-begin\n" + G("steam:1", "Final Route", "Steam", 1797473400) + "\nfeed games-end";
+        Assert.Equal("Games", At(gone, "screen"));
+    }
+
+    // ---- the logo button's tap, and a game open behind ----
+
+    [Fact]
+    public void WithNoGameOpen_TheTapClosesCouchMode_FromAnyScreen()
+    {
+        Assert.Equal(("Exit", ""), (Did(Last(Base + Press("Logo"))), Verb(Last(Base + Press("Logo")))));
+        Assert.Equal("Exit", Did(Last(Base + Press("A", "Logo"))));
+        Assert.Equal("Exit", Did(Last(Base + Press("RB", "Down", "Logo"))));
+        Assert.Equal("Exit", Did(Last(Base + Press("X", "Logo"))));
+    }
+
+    [Fact]
+    public void WithAGameOpenBehind_TheTapGoesBackToIt_FromAnyScreen()
+    {
+        Assert.Equal(("Back", "back"), (Did(Last(Playing + Press("Logo"))), Verb(Last(Playing + Press("Logo")))));
+        Assert.Equal("Back", Did(Last(Playing + Press("Down", "Down", "A", "Logo"))));
+        Assert.Equal("Back", Did(Last(Playing + Press("RB", "Logo"))));
+        Assert.EndsWith("Logo:Tap: back to the game", At(Playing, "hints"));
+        Assert.EndsWith("Logo:Tap: back to the game", At(Playing + Press("RB"), "hints"));
+    }
+
+    [Fact]
+    public void PlayingNow_OpensOnBackToTheGame_WithCloseTheGameBeside()
+    {
+        Assert.Equal("Games Hero 0 steam:5@1797552540 1", At(Playing, "screen zone hi running hero"));
+        Assert.StartsWith("A:Back to the game,", At(Playing, "hints"));
+        Assert.Equal(("Back", "back"), (Did(Last(Playing + Press("A"))), Verb(Last(Playing + Press("A")))));
+        Assert.StartsWith("A:Close the game,", At(Playing + Press("Right"), "hints"));
+        Assert.Equal(("CloseGame", "close-game"), (Did(Last(Playing + Press("Right", "A"))), Verb(Last(Playing + Press("Right", "A"))))); // a polite close: never the kill
+        Assert.Equal("1", At(Playing + Press("Right", "Right"), "hi"));
+        Assert.Equal("Back", Did(Last(Playing + Press("Right", "Left", "A"))));
+    }
+
+    [Fact]
+    public void TheRunningGamesPage_OffersBackToTheGame_InsteadOfPlay()
+    {
+        var its = Playing + Press("Down", "Down") + Times("Right", 4) + Press("A"); // Neon Drift is the fifth cover
+        Assert.Equal("Detail steam:5", At(its, "screen detail"));
+        Assert.StartsWith("A:Back to the game,", At(its, "hints"));
+        Assert.Equal(("Back", "back"), (Did(Last(its + Press("A"))), Verb(Last(its + Press("A")))));
+        Assert.Equal("Favorite steam:5", Did(Last(its + Press("Right", "A"))));
+        Assert.Equal("Games Hero 0", At(its + Press("Right", "B"), "screen zone hi")); // back from a page: on "Back to the game" again
+        // Another game's page still plays that other game.
+        Assert.Equal("play\tsteam:1", Verb(Last(Playing + Press("Down", "Down", "A", "A"))));
+    }
+
+    [Fact]
+    public void WhenTheGameCloses_TheFocusLeavesItsButtons_AndTheTapClosesCouchModeAgain()
+    {
+        var closed = Playing + Press("Right") + "\nfeed running";
+        Assert.Equal("Grid  0 1", At(closed, "zone running hi hero")); // Continue is still there; the focus didn't land on its "Play"
+        Assert.Equal("Exit", Did(Last(closed + Press("Logo"))));
+        Assert.Equal("Controls", At(Playing + Press("RB") + "\nfeed running", "screen")); // whatever is open stays open
+    }
+
+    [Fact]
+    public void BackAfterAGameClosed_TheFocusIsWhereItWas_ANewOpeningStartsOver()
+    {
+        var left = Base + Press("Right", "Right", "Down"); // on the eleventh cover when Play hid the app
+        Assert.Equal("Grid 10", At(left + "\nfeed hide\nfeed show\tclosed", "zone gi"));
+        Assert.Equal("Grid 0", At(left + "\nfeed hide\nfeed show\ttap", "zone gi"));
+        Assert.Equal("Grid 0", At(left + "\nfeed hide\nfeed show\topen", "zone gi"));
+        Assert.Equal("Games Grid 0", At(Base + Press("RB", "Down") + Open, "screen zone gi")); // and on the games tab
+        Assert.Equal("Games Hero 0", At(Playing + Press("RB", "Down", "Down") + Open, "screen zone hi"));
+    }
+
+    [Fact]
+    public void ShowHideAndQuit_AreForTheWindow()
+    {
+        Assert.Equal("feed changed=1 show=1 hide=0 quit=0 do=None verb= toast=", Last(Library + Open));
+        Assert.Equal("feed changed=1 show=0 hide=1 quit=0 do=None verb= toast=", Last(Base + "\nfeed hide"));
+        Assert.Equal("feed changed=1 show=0 hide=0 quit=1 do=None verb= toast=", Last(Base + "\nfeed quit"));
+    }
+
+    // ---- the notices ----
+
+    [Fact]
+    public void TheGameBarNotice_StartsOnUninstall_AndEachButtonDoesItsOwn()
+    {
+        var notice = Base + Press("Right") + "\nfeed note\tgamebar";
+        Assert.Equal("GameBar 1", At(notice, "note ni"));
+        Assert.Equal(("GameBarRemove", ""), (Did(Last(notice + Press("A"))), Verb(Last(notice + Press("A"))))); // the app's own: as the Toolbox removes a Store app
+        Assert.Equal(("GameBarClose", "gamebar-close"), (Did(Last(notice + Press("Left", "A"))), Verb(Last(notice + Press("Left", "A")))));
+        Assert.Equal("GameBarRemove", Did(Last(notice + Press("Left", "Right", "A"))));
+        Assert.Equal("None", At(notice + Press("A"), "note"));
+        Assert.Equal("None", At(notice + Press("Left", "A"), "note"));
+    }
+
+    [Fact]
+    public void ANotice_TakesEveryButton_UntilItIsAnsweredOrDismissed()
+    {
+        var notice = Base + Press("Right") + "\nfeed note\tgamebar";
+        Assert.Equal("Games Grid 1 GameBar", At(notice + Press("Down", "Up", "X", "Y", "LB", "RB"), "screen zone gi note")); // nothing behind it moves
+        Assert.Equal("None", Did(Last(notice + Press("Y"))));
+        Assert.Equal(("None", "None"), (Did(Last(notice + Press("B"))), At(notice + Press("B"), "note")));
+        Assert.Equal(("None", "None"), (Did(Last(notice + Press("Logo"))), At(notice + Press("Logo"), "note"))); // the tap closes the notice, not couch mode
+        Assert.Equal("Grid 2", At(notice + Press("B", "Right"), "zone gi"));
+        Assert.Equal("None", At(notice + "\nfeed hide", "note")); // gone with the window
+        Assert.Equal("None", At(notice + Open, "note"));
+    }
+
+    [Fact]
+    public void AGameThatDidntClose_IsOnlyKilledByForce_AndTheFocusStartsOnWaiting()
+    {
+        var stuck = Playing + Press("Right", "A") + "\nfeed note\tstuck";
+        Assert.Equal("Stuck 0", At(stuck, "note ni"));
+        Assert.Equal(("None", ""), (Did(Last(stuck + Press("A"))), Verb(Last(stuck + Press("A"))))); // keep waiting: nothing is sent
+        Assert.Equal("None", At(stuck + Press("A"), "note"));
+        Assert.Equal(("ForceClose", "force-close"), (Did(Last(stuck + Press("Right", "A"))), Verb(Last(stuck + Press("Right", "A")))));
+        Assert.Equal("None", Did(Last(stuck + Press("Right", "Left", "A"))));
+        Assert.Equal("None", Did(Last(stuck + Press("B"))));
+        Assert.Equal("None", Did(Last(stuck + Press("Right", "Logo"))));
+        Assert.Equal("None", At(stuck + "\nfeed running", "note")); // it closed by itself meanwhile: nothing left to force
+        Assert.Equal("GameBar", At(Base + "\nfeed note\tgamebar\nfeed running", "note")); // the other notice isn't about the game
+    }
+
+    [Fact]
+    public void AResultFromTheEngine_IsAToast()
+    {
+        static string Toast(string line) => line[(line.IndexOf(" toast=", StringComparison.Ordinal) + 7)..];
+        Assert.Equal("The game was closed.", Toast(Last(Base + "\nfeed done\tclosed")));
+        Assert.StartsWith("Not forced: the game is in exclusive full screen", Toast(Last(Base + "\nfeed done\tforce-refused"))); // says why
+        Assert.Equal("The Game Bar was closed.", Toast(Last(Base + "\nfeed done\tgamebar-closed")));
+        Assert.Equal("The game couldn't be started.", Toast(Last(Base + "\nfeed done\tplay-failed")));
+        Assert.Equal("That didn't work.", Toast(Last(Base + "\nfeed done\tfailed")));
+        Assert.Equal("O jogo foi fechado.", Toast(Last(Base + "\npt\nfeed done\tclosed")));
+        Assert.Equal("feed changed=0 show=0 hide=0 quit=0 do=None verb= toast=", Last(Base + "\nfeed done\tformatted"));
+    }
+
+    // ---- the controls tab ----
+
+    [Fact]
+    public void LbAndRb_SwitchBetweenTheTwoTabs()
+    {
+        Assert.Equal("Controls 0", At(Base + Press("Right", "RB"), "screen ci"));
+        Assert.Equal("Controls 0", At(Base + Press("LB"), "screen ci"));
+        Assert.Equal("Games Grid 1", At(Base + Press("Right", "RB", "Down", "RB"), "screen zone gi"));
+        Assert.Equal("Games", At(Base + Press("LB", "LB"), "screen"));
+        Assert.Equal("Games", At(Base + Press("RB", "B"), "screen"));
+        Assert.Equal("Controls 0", At(Base + Press("RB", "Down", "Down", "RB", "RB"), "screen ci")); // it opens on its first control
+        Assert.Equal("Games Hero 0", At(Playing + Press("Down", "RB", "B"), "screen zone hi"));      // with a game behind: on "Back to the game"
+    }
+
+    [Fact]
+    public void TheVolume_ChangesByFive_BetweenZeroAndAHundred()
+    {
+        var controls = Base + Press("RB");
+        Assert.Equal(("Volume 75", "volume\t75"), (Did(Last(controls + Press("Right"))), Verb(Last(controls + Press("Right")))));
+        Assert.Equal("volume\t65", Verb(Last(controls + Press("Left"))));
+        Assert.Equal("volume\t100", Verb(Last(controls + Times("Right", 6))));
+        Assert.Equal(("volume\t100", "100"), (Verb(Last(controls + Times("Right", 9))), At(controls + Times("Right", 9), "volume")));
+        Assert.Equal(("volume\t0", "0"), (Verb(Last(controls + Times("Left", 20))), At(controls + Times("Left", 20), "volume")));
+        Assert.Equal("None", Did(Last(controls + Press("A")))); // a value: A does nothing there
+        Assert.StartsWith("A:Change with", At(controls, "hints"));
+    }
+
+    [Fact]
+    public void MuteAndGamemode_AreSwitches()
+    {
+        var mute = Base + Press("RB", "Down");
+        Assert.Equal(("Mute 1", "mute\t1", "1"), (Did(Last(mute + Press("A"))), Verb(Last(mute + Press("A"))), At(mute + Press("A"), "muted")));
+        Assert.Equal("mute\t0", Verb(Last(mute + Press("A", "A"))));
+        Assert.Equal("None", Did(Last(mute + Press("Right"))));
+        Assert.StartsWith("A:Turn on or off,", At(mute, "hints"));
+        var gamemode = Base + Press("RB", "Down", "Down", "Down");
+        Assert.Equal(("Gamemode 0", "gamemode\t0", "0"), (Did(Last(gamemode + Press("A"))), Verb(Last(gamemode + Press("A"))), At(gamemode + Press("A"), "gamemode")));
+        Assert.Equal("gamemode\t1", Verb(Last(gamemode + Press("A", "A"))));
+    }
+
+    [Fact]
+    public void TheOutputAndTheProfile_GoRound()
+    {
+        var output = Base + Press("RB", "Down", "Down");
+        Assert.Equal(("Output c", "output\tc", "2"), (Did(Last(output + Press("Right"))), Verb(Last(output + Press("Right"))), At(output + Press("Right"), "out")));
+        Assert.Equal("output\ta", Verb(Last(output + Press("Right", "Right")))); // past the last: the first
+        Assert.Equal("output\ta", Verb(Last(output + Press("Left"))));
+        Assert.Equal("output\tc", Verb(Last(output + Press("Left", "Left"))));
+        var profile = Base + Press("RB") + Times("Down", 4);
+        Assert.Equal(("Profile 2", "profile\t2"), (Did(Last(profile + Press("Left"))), Verb(Last(profile + Press("Left"))))); // before the first: the last
+        Assert.Equal("profile\t1", Verb(Last(profile + Press("Right"))));
+        Assert.Equal("profile\t0", Verb(Last(profile + Times("Right", 3))));
+        // Nothing to choose from: nothing is asked.
+        var bare = Library + Open + Press("RB", "Down", "Down");
+        Assert.Equal("None", Did(Last(bare + Press("Right"))));
+        Assert.Equal("None", Did(Last(bare + Press("Down", "Down", "Left"))));
+    }
+
+    [Fact]
+    public void ThePowerTiles_FireOnlyOnA_EachItsOwnAction()
+    {
+        var sleep = Base + Press("RB") + Times("Down", 5);
+        Assert.Equal("5", At(sleep, "ci"));
+        Assert.StartsWith("A:Choose,", At(sleep, "hints"));
+        Assert.Equal(("Power sleep", "power\tsleep"), (Did(Last(sleep + Press("A"))), Verb(Last(sleep + Press("A")))));
+        Assert.Equal(("None", "6"), (Did(Last(sleep + Press("Right"))), At(sleep + Press("Right"), "ci"))); // moving over a tile never fires it
+        Assert.Equal("power\trestart", Verb(Last(sleep + Press("Right", "A"))));
+        Assert.Equal("power\tshutdown", Verb(Last(sleep + Press("Right", "Right", "A"))));
+        Assert.Equal("power\tlock", Verb(Last(sleep + Times("Right", 3) + Press("A"))));
+        Assert.Equal(("Exit", ""), (Did(Last(sleep + Times("Right", 4) + Press("A"))), Verb(Last(sleep + Times("Right", 4) + Press("A"))))); // "Exit to the desktop" closes couch mode
+        Assert.Equal("9", At(sleep + Times("Right", 9), "ci"));
+        Assert.Equal("9", At(sleep + Times("Down", 9), "ci"));
+        Assert.Equal("power\tshutdown", Verb(Last(sleep + Times("Right", 4) + Press("Left", "Left", "A"))));
+        Assert.Equal("0", At(Base + Press("RB", "Down", "Up", "Up"), "ci"));
+    }
+
+    // ---- the engine's lines ----
+
+    [Fact]
+    public void ALineOutOfItsRange_ChangesNothing()
+    {
+        const string nothing = "feed changed=0 show=0 hide=0 quit=0 do=None verb= toast=";
+        var before = Run(Base + "\ndump")[^1];
+        foreach (var line in new[] { "audio\t101\t0", "audio\t-1\t0", "audio\t50\t2", "audio\t50", "audio\t5 \t0", "battery\t9", "battery\t-2", "gamemode\t2", "gamemode\ton",
+            "pad\tStart", "pad\tA\tB", "pad", "profiles\tx\tOne", "outputs\t0\ta", "outputs\t-1\ta\tOne", "note\tother", "note", "running\tsteam:5\tNeon Drift\tSteam",
+            "running\tsteam:5\tNeon Drift\tSteam\tCompetitive\tsoon", "format\tC:", "", "running\tsteam:5\t" + new string('N', 4096) + "\tSteam\t\t5" })
+        {
+            var answers = Run(Base + "\nfeed " + line + "\ndump");
+            Assert.True(nothing == answers[^2] && before == answers[^1], $"\"{(line.Length > 80 ? line[..80] : line)}\" changed something: {answers[^2]}");
+        }
+        Assert.Equal("steam:5@5", At(Base + "\nfeed running\tsteam:5\t" + new string('N', 4000) + "\tSteam\t\t5", "running")); // the same line under the limit is taken
+    }
+
+    [Fact]
+    public void AGameLineThatIsOff_IsLeftOut_AndAListShowsOnlyOnceItIsWhole()
+    {
+        var list = "feed games-begin\n" + G("steam:1", "Good", "Steam", 10, 5) + "\nfeed game\tsteam:2\tNine fields\tSteam\t\t\t\t10\t5\n" + G("", "No id", "Steam", 1) + "\n" + G("steam:3", "", "Steam", 1)
+            + "\n" + G("steam:4", "Negative", "Steam", -5) + "\nfeed game\tsteam:6\tWords\tSteam\t\t\t\tnow\t5\t\nfeed game\tsteam:7\tWords\tSteam\t\t\t\t10\tfive\t\n" + G("epic:8", "Also good", "Epic", 0);
+        Assert.Equal("steam:1,epic:8", At(list + "\nfeed games-end" + Open, "list"));
+        Assert.Equal("", At(list + Open, "list")); // not yet whole
+        Assert.Equal(16, At(Base + "\n" + list, "list").Split(',').Length); // the list shown stays until the new one ended
+        Assert.Equal("steam:1,epic:8", At(Base + "\n" + list + "\nfeed games-end", "list"));
+    }
+
+    [Fact]
+    public void TheEnginesFacts_AreTaken()
+    {
+        var s = State(Library + "\nfeed audio\t35\t1\nfeed gamemode\t0\nfeed profiles\t2\tA\tB\tC\nfeed outputs\t0\tx\tOne\ty\tTwo\nfeed battery\t-1" + Open);
+        Assert.Equal(("35", "1", "0", "2", "0", "-1"), (s["volume"], s["muted"], s["gamemode"], s["profile"], s["out"], s["battery"]));
+        Assert.Equal("output\ty", Verb(Last(Library + "\nfeed outputs\t0\tx\tOne\ty\tTwo" + Open + Press("RB", "Down", "Down", "Right"))));
+        Assert.Equal("1", At(Library + "\nfeed profiles\t7\tA\tB" + Open, "profile")); // an index past the end: the last
+        Assert.Equal("@77", At(Base + "\nfeed running\t\tSomething else\t\t\t77", "running")); // a game the library doesn't have still counts as open
+    }
+
+    // ---- favorites: KOS Start's game pins ----
+
+    static (int Result, string Config) Toggle(string config, string id)
+    {
+        var output = new char[1 << 16];
+        var length = KosCouchToggleFavorite(config, id, out var result, output, output.Length);
+        Assert.True(length >= 0, "the config didn't fit");
+        return (result, new string(output, 0, length));
+    }
+
+    static string[] Favorites(string config)
+    {
+        var output = new char[1 << 16];
+        var length = KosCouchFavoriteIds(config, output, output.Length);
+        Assert.True(length >= 0, "the ids didn't fit");
+        return new string(output, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+    }
+
+    [Fact]
+    public void MarkingAFavorite_PinsTheGameInKosStartsConfig_AndUnmarkingUnpinsIt()
+    {
+        var (first, one) = Toggle("", "steam:1");
+        Assert.Equal(1, first);
+        Assert.Equal(new[] { "steam:1" }, Favorites(one));
+        Assert.Contains("\"game:steam:1\"", one); // as KOS Start writes a game pin: the same star there and here
+        var (second, two) = Toggle(one, @"added:C:\Games\Pixel Kart\kart.exe");
+        Assert.Equal(1, second);
+        Assert.Equal(new[] { "steam:1", @"added:C:\Games\Pixel Kart\kart.exe" }, Favorites(two));
+        var (third, three) = Toggle(two, "STEAM:1"); // ids compare as the library's do
+        Assert.Equal(0, third);
+        Assert.Equal(new[] { @"added:C:\Games\Pixel Kart\kart.exe" }, Favorites(three));
+        Assert.Empty(Favorites(""));
+    }
+
+    [Fact]
+    public void AFavorite_IsThereAfterTheAppClosed_AndTheFilterShowsIt()
+    {
+        // What is written is all there is: the favorites are read back from the file's text alone, by the app when it opens.
+        var config = Toggle(Toggle("", "gog:13").Config, "steam:5").Config;
+        var again = Library + "\nfavorites " + string.Join(',', Favorites(config)) + Open + Press("X") + Times("Right", 7) + Press("A");
+        Assert.Equal("steam:5,gog:13", At(again, "list")); // in the library's order
+        var without = Library + "\nfavorites " + string.Join(',', Favorites(Toggle(config, "gog:13").Config)) + Open + Press("X") + Times("Right", 7) + Press("A");
+        Assert.Equal("steam:5", At(without, "list"));
+    }
+
+    [Fact]
+    public void TheRestOfKosStartsConfig_IsKept()
+    {
+        const string config = """{"version":1,"layout":"B3","animations":"off","quick":[],"pins":["C:\\Tools\\notes.lnk","game:epic:2"],"folders":["music"]}""";
+        Assert.Equal(new[] { "epic:2" }, Favorites(config)); // only the game pins are favorites
+        var (result, after) = Toggle(config, "steam:1");
+        Assert.Equal(1, result);
+        Assert.Equal(new[] { "epic:2", "steam:1" }, Favorites(after));
+        foreach (var kept in new[] { "\"layout\":\"B3\"", "\"animations\":\"off\"", "\"quick\":[]", "C:\\\\Tools\\\\notes.lnk", "\"folders\":[\"music\"]" }) Assert.Contains(kept, after);
+        var (off, back) = Toggle(after, "epic:2");
+        Assert.Equal(0, off);
+        Assert.Equal(new[] { "steam:1" }, Favorites(back));
+        Assert.Contains("C:\\\\Tools\\\\notes.lnk", back);
+    }
+
+    [Fact]
+    public void WithKosStartsPinsFull_OrAnIdThatCantBeAPin_NothingIsWritten()
+    {
+        var full = "{\"version\":1,\"pins\":[" + string.Join(',', Enumerable.Range(100, 24).Select(i => $"\"game:steam:{i}\"")) + "]}";
+        Assert.Equal(24, Favorites(full).Length);
+        Assert.Equal((-1, full), Toggle(full, "epic:2"));
+        var (off, room) = Toggle(full, "steam:110"); // unmarking still works when full
+        Assert.Equal((0, 23), (off, Favorites(room).Length));
+        Assert.Equal(1, Toggle(room, "epic:2").Result);
+        const string one = """{"version":1,"pins":["game:steam:1"]}""";
+        foreach (var id in new[] { "", "steam:", "nostore:5", "steam:1\u0007", "c:\\windows\\system32\\cmd.exe" }) Assert.Equal((-1, one), Toggle(one, id));
+    }
+
+    // ---- the times shown ----
+
+    static string Time(long played, long now, int offsetMinutes = -180, bool portuguese = false)
+    {
+        var output = new char[128];
+        var length = KosCouchTime(played, now, offsetMinutes, portuguese ? 1 : 0, output, output.Length);
+        Assert.True(length >= 0);
+        return new string(output, 0, length);
+    }
+
+    const long Now = 1797554820; // 21:47 at three hours west of UTC
+    const long Day = 86400;
+
+    [Theory]
+    [InlineData(3600, "Today, 20:47")]
+    [InlineData(21 * 3600 + 47 * 60, "Today, 00:00")]
+    [InlineData(21 * 3600 + 48 * 60, "Yesterday, 23:59")]
+    [InlineData(Day, "Yesterday, 21:47")]
+    [InlineData(2 * Day, "2 days ago")]
+    [InlineData(6 * Day, "6 days ago")]
+    [InlineData(7 * Day, "1 week ago")]
+    [InlineData(13 * Day, "1 week ago")]
+    [InlineData(14 * Day, "2 weeks ago")]
+    [InlineData(29 * Day, "4 weeks ago")]
+    [InlineData(30 * Day, "1 month ago")]
+    [InlineData(59 * Day, "1 month ago")]
+    [InlineData(60 * Day, "2 months ago")]
+    [InlineData(364 * Day, "12 months ago")]
+    [InlineData(365 * Day, "Over a year ago")]
+    [InlineData(3000 * Day, "Over a year ago")]
+    public void WhenAGameWasLastPlayed(long secondsAgo, string text) => Assert.Equal(text, Time(Now - secondsAgo, Now));
+
+    [Fact]
+    public void LastPlayed_GoesByTheCalendarDayWhereTheUserIs()
+    {
+        Assert.Equal("Never", Time(0, Now));
+        Assert.Equal("Yesterday, 23:50", Time(1797563400 - 1200, 1797563400)); // twenty minutes ago, at ten past midnight
+        Assert.Equal("Today, 00:30", Time(1797561000 - 23 * 3600, 1797561000));  // twenty-three hours ago, at half past eleven at night
+        Assert.Equal("Today, 20:47", Time(Now - 3600, Now));
+        Assert.Equal("Yesterday, 23:47", Time(Now - 3600, Now, offsetMinutes: 0)); // the same hour ago where it is already 00:47
+        Assert.Equal("Yesterday, 22:47", Time(Now - 3 * 3600, Now, offsetMinutes: 60));
+        Assert.Equal("Today, 21:57", Time(Now + 600, Now));                         // a clock that was set back: never "-1 days ago"
+        Assert.Equal("Today, 21:47", Time(Now + 2 * Day, Now));
+    }
+
+    [Fact]
+    public void TheTimes_InPortuguese()
+    {
+        Assert.Equal("Hoje, 20:47", Time(Now - 3600, Now, portuguese: true));
+        Assert.Equal("Ontem, 21:47", Time(Now - Day, Now, portuguese: true));
+        Assert.Equal("Há 3 dias", Time(Now - 3 * Day, Now, portuguese: true));
+        Assert.Equal("Nunca", Time(0, Now, portuguese: true));
+        Assert.Equal("Today, 20:47", Time(Now - 3600, Now)); // one call's language doesn't stay for the next
+    }
+
+    [Theory]
+    [InlineData(1, "1 min")]
+    [InlineData(38, "38 min")]
+    [InlineData(59, "59 min")]
+    [InlineData(60, "1 h")]
+    [InlineData(95, "1 h 35 min")]
+    [InlineData(125, "2 h 05 min")]
+    [InlineData(599, "9 h 59 min")]
+    [InlineData(600, "10 h")]
+    [InlineData(659, "10 h")]
+    [InlineData(2475, "41 h")]
+    public void TheTimePlayed(int minutes, string text) => Assert.Equal(text, Time(-minutes, Now));
+
+    // ---- the layout, at three screen sizes ----
+
+    [Theory]
+    [InlineData(3840, 2160, 8)]  // a 4K TV
+    [InlineData(1920, 1080, 8)]  // the preview's size
+    [InlineData(1280, 800, 7)]   // a laptop's 800p: a narrower shape, a column fewer
+    [InlineData(1280, 720, 8)]
+    [InlineData(2560, 1080, 10)] // a wide monitor: more columns, never bigger covers
+    [InlineData(3440, 1440, 10)]
+    [InlineData(1024, 768, 5)]
+    [InlineData(200, 1080, 1)]   // never none
+    [InlineData(0, 0, 8)]
+    public void TheGridsColumns_FollowTheScreensShape(int width, int height, int columns) => Assert.Equal(columns, KosCouchColumns(width, height));
+
+    readonly record struct Box(int Part, int Index, float Left, float Top, float Right, float Bottom, bool Focus);
+    const int Tab = 0, HeroButton = 1, Filter = 2, Cover = 3, PageButton = 4, Control = 5, NoticeButton = 6;
+
+    /// Draws the scene the script leaves to a PNG of that size; returns the boxes of what can be pressed, in pixels.
+    static List<Box> Draw(string script, int width, int height)
+    {
+        var png = Path.Combine(Path.GetTempPath(), $"kos-couch-test-{Guid.NewGuid():N}.png");
+        try
+        {
+            var boxes = new char[1 << 16];
+            var length = KosCouchRender(script, width, height, png, "21:47", Now, -180, null, boxes, boxes.Length);
+            Assert.True(length > 0, $"the drawing failed ({length})");
+            var file = File.ReadAllBytes(png);
+            Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, file[..8]);
+            Assert.Equal((width, height), (BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(20)))); // the picture is the screen's size
+            static float F(string s) => float.Parse(s, CultureInfo.InvariantCulture);
+            return new string(boxes, 0, length).Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Split(' '))
+                .Select(f => new Box(int.Parse(f[0]), int.Parse(f[1]), F(f[2]), F(f[3]), F(f[4]), F(f[5]), f[6] == "1")).ToList();
+        }
+        finally { File.Delete(png); }
+    }
+
+    static void Inside(Box b, int width, int height) =>
+        Assert.True(b.Left >= 0 && b.Top >= 0 && b.Right <= width && b.Bottom <= height && b.Right > b.Left && b.Bottom > b.Top, $"{b} isn't whole on a {width}x{height} screen");
+
+    static void Near(float expected, float actual, float tolerance, string what) =>
+        Assert.True(Math.Abs(expected - actual) <= tolerance, $"{what}: {actual}, expected {expected}");
+
+    [Theory]
+    [InlineData(3840, 2160)]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheGamesTab_FitsTheScreen_AtTheSameProportions(int width, int height)
+    {
+        float k = height / 1080f, tolerance = 0.01f * k + 0.01f;
+        var boxes = Draw(Base, width, height);
+        var focused = Assert.Single(boxes, b => b.Focus && b.Part != Tab);
+        Assert.Equal((Cover, 0), (focused.Part, focused.Index));
+        Assert.Equal(new[] { (0, true), (1, false) }, boxes.Where(b => b.Part == Tab).Select(b => (b.Index, b.Focus))); // a tab's mark: the one that is open
+        Assert.Equal(Enumerable.Range(0, 8), boxes.Where(b => b.Part == Filter).Select(b => b.Index));
+        Assert.Equal(new[] { 0 }, boxes.Where(b => b.Part == HeroButton).Select(b => b.Index)); // Continue has "Play" alone
+        foreach (var b in boxes.Where(b => b.Part is Tab or Filter or HeroButton)) Inside(b, width, height);
+
+        var columns = KosCouchColumns(width, height);
+        var row = boxes.Where(b => b.Part == Cover && b.Index < columns).OrderBy(b => b.Index).ToList();
+        Assert.Equal(columns, row.Count);
+        Near(72 * k, row[0].Left, tolerance, "the left margin");
+        Near((132 + 380 + 30 + 50 + 30) * k, row[0].Top, tolerance, "the grid's top");
+        for (var i = 0; i < row.Count; i++)
+        {
+            Inside(row[i], width, height);
+            Near(198 * k, row[i].Right - row[i].Left, tolerance, $"cover {i}'s width"); // a cover is the preview's size times the screen's height
+            Near(297 * k, row[i].Bottom - row[i].Top, tolerance, $"cover {i}'s height");
+            Near(row[0].Top, row[i].Top, tolerance, $"cover {i}'s top");
+            if (i > 0) Near(26 * k, row[i].Left - row[i - 1].Right, tolerance, $"the gap before cover {i}");
+        }
+        Assert.True(row[^1].Right <= width - 72 * k + tolerance, $"the row ends at {row[^1].Right}, past the right margin of a {width} wide screen");
+        // The next row starts under the first column, a row lower.
+        var next = boxes.Single(b => b.Part == Cover && b.Index == columns);
+        Near(row[0].Left, next.Left, tolerance, "the second row's left");
+        Near(row[0].Top + 371 * k, next.Top, tolerance, "the second row's top");
+    }
+
+    [Theory]
+    [InlineData(3840, 2160)]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheSecondRowInFocus_IsWholeOnTheScreen(int width, int height)
+    {
+        var columns = KosCouchColumns(width, height);
+        var boxes = Draw(Base + Press("Down", "Right"), width, height);
+        var focused = Assert.Single(boxes, b => b.Focus && b.Part != Tab);
+        Assert.Equal((Cover, columns + 1), (focused.Part, focused.Index));
+        Inside(focused, width, height);
+        Near(573 * height / 1080f, focused.Top, 0.02f * height / 1080f + 0.01f, "the top of the row in focus"); // always at the same height
+    }
+
+    [Theory]
+    [InlineData(3840, 2160)]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheControlsTab_IsWholeOnTheScreen(int width, int height)
+    {
+        var boxes = Draw(Base + Press("RB", "Down", "Down"), width, height);
+        var controls = boxes.Where(b => b.Part == Control).OrderBy(b => b.Index).ToList();
+        Assert.Equal(Enumerable.Range(0, 10), controls.Select(b => b.Index));
+        foreach (var b in controls) Inside(b, width, height);
+        Assert.Equal(2, Assert.Single(boxes, b => b.Focus && b.Part != Tab).Index);
+        Assert.Equal(new[] { (0, false), (1, true) }, boxes.Where(b => b.Part == Tab).Select(b => (b.Index, b.Focus)));
+        // The preview's arrangement: the sound's three rows on the left, the game's two beside them, the four power tiles on one
+        // line below and "Exit to the desktop" under the tiles.
+        for (var i = 1; i <= 2; i++) Assert.True(controls[i].Top >= controls[i - 1].Bottom && controls[i].Left == controls[0].Left, $"control {i} isn't under control {i - 1}");
+        Assert.True(controls[3].Left >= controls[0].Right && controls[3].Top == controls[0].Top, "the game's block isn't beside the sound's");
+        Assert.True(controls[4].Top >= controls[3].Bottom && controls[4].Left == controls[3].Left, "the profile isn't under the gamemode switch");
+        Assert.True(controls[5].Top >= controls[2].Bottom, "the tiles aren't below the rows");
+        for (var i = 6; i <= 8; i++) Assert.True(controls[i].Left >= controls[i - 1].Right && controls[i].Top == controls[5].Top, $"tile {i} isn't beside tile {i - 1}");
+        Assert.True(controls[9].Top >= controls[5].Bottom, "the exit isn't under the tiles");
+        foreach (var a in controls)
+            foreach (var b in controls.Where(b => b.Index > a.Index))
+                Assert.True(a.Right <= b.Left || b.Right <= a.Left || a.Bottom <= b.Top || b.Bottom <= a.Top, $"controls {a.Index} and {b.Index} are over each other");
+        Assert.DoesNotContain(boxes, b => b.Part is Cover or Filter or HeroButton); // nothing of the other tab can be pressed
+    }
+
+    [Theory]
+    [InlineData(3840, 2160)]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void AGamesPage_AndTheNotices_AreWholeOnTheScreen(int width, int height)
+    {
+        var page = Draw(Base + Press("Right", "A", "Right"), width, height);
+        var buttons = page.Where(b => b.Part == PageButton).OrderBy(b => b.Index).ToList();
+        Assert.Equal(new[] { (0, false), (1, true) }, buttons.Select(b => (b.Index, b.Focus)));
+        foreach (var b in buttons) Inside(b, width, height);
+        Assert.True(buttons[1].Left >= buttons[0].Right);
+        Assert.DoesNotContain(page, b => b.Part == Cover);
+
+        foreach (var (note, focus) in new[] { ("gamebar", 1), ("stuck", 0) })
+        {
+            var notice = Draw(Playing + "\nfeed note\t" + note, width, height).Where(b => b.Part == NoticeButton).OrderBy(b => b.Index).ToList();
+            Assert.Equal(new[] { 0, 1 }, notice.Select(b => b.Index));
+            foreach (var b in notice) Inside(b, width, height);
+            Assert.True(notice[1].Left >= notice[0].Right);
+            Assert.Equal(focus, Assert.Single(notice, b => b.Focus).Index);
+        }
+
+        var playing = Draw(Playing, width, height).Where(b => b.Part == HeroButton).OrderBy(b => b.Index).ToList();
+        Assert.Equal(new[] { (0, true), (1, false) }, playing.Select(b => (b.Index, b.Focus))); // "Back to the game" and "Close the game"
+        foreach (var b in playing) Inside(b, width, height);
+    }
+
+    static string Did(string answer)
+    {
+        var start = answer.IndexOf(" do=", StringComparison.Ordinal) + 4;
+        return answer[start..answer.IndexOf(" verb=", start, StringComparison.Ordinal)];
+    }
+
+    static string Verb(string answer)
+    {
+        var start = answer.IndexOf(" verb=", StringComparison.Ordinal) + 6;
+        var end = answer.IndexOf(" toast=", start, StringComparison.Ordinal);
+        return end < 0 ? answer[start..] : answer[start..end];
+    }
+}

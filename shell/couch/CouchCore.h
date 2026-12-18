@@ -94,6 +94,9 @@ namespace KosCouch
     /// changes nothing.
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
+    /// The window (KosCouch.cpp) sends four more, with no value: ready (its pipes are open), shown (it is on the screen: the engine
+    /// then brings it to the front), left (the user left couch mode) and open (the Start menu's shortcut asked for it). The engine
+    /// checks every line against this closed list (KosGovernor.Core's CouchVerb.Parse).
     std::wstring Verb(const Action& action);
 
     /// The favorites in KOS Start's config (its game pins' library ids).

@@ -506,6 +506,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     RegisterClassExW(&wc);
     g_window = CreateWindowExW(0, WindowClass, Text::AppName.En, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     if (!g_window) return 3;
+    ShowWindow(g_window, SW_HIDE); // a process's first ShowWindow can take its starter's show command (the engine starts this hidden): spent here
     // Everything slow happens now, hidden: the screen's size, Direct2D's device and a first frame. Showing it later is one frame.
     Refresh();
     Paint(true);

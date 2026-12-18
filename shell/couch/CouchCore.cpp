@@ -336,6 +336,7 @@ namespace KosCouch
         else if (what == L"running" && n == 1)
         {
             if (s.Running && s.In == Zone::Hero) s.In = Zone::Grid; // the focus doesn't land on "Play" of the game that just closed
+            if (s.Note == Notice::Stuck) s.Note = Notice::None; // it closed by itself: nothing left to force
             s.Running = false;
             s.Now = {};
             s.Since = 0;
