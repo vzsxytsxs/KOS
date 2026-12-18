@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
+using KosToolbox.Core.Text;
 using Xunit;
 
 namespace KosGovernor.Core.Tests;
@@ -853,15 +854,17 @@ public sealed class BarTests
         var read = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(config, GovernorJson.Default.GovernorConfig), GovernorJson.Default.GovernorConfig)!;
         Assert.True(read.Active.System.BarOff);
 
-        // A game every few minutes closes it each time on purpose (BarHost forgets the starts then): it is never given up.
+        // A game every few minutes closes it each time on purpose (BarHost.Stopped, as Tick calls it): it is never given up.
         var r = new BarRestarts();
         var t = new DateTime(2026, 12, 18, 20, 0, 0, DateTimeKind.Utc);
         for (var game = 0; game < 10; game++, t = t.AddMinutes(1))
         {
             Assert.Equal(BarRestarts.Next.Now, r.Start(t));
-            r.Off();
+            Assert.Equal((null, Txt.BarOffInGame), BarHost.Stopped(BarHost.Want.Game, null, r));
         }
-        Assert.Contains("_restarts.Off(); // closed on purpose", File.ReadAllText(Path.Combine(Path.GetDirectoryName(Dll)!, "..", "..", "governor", "src", "KosGovernor.Core", "Shell", "BarHost.cs")));
+        // a game keeps "gave up" (only off and on tries again); turned off forgets it
+        Assert.Equal(("kept closing", "kept closing"), BarHost.Stopped(BarHost.Want.Game, "kept closing", r));
+        Assert.Equal((null, Txt.Off), BarHost.Stopped(BarHost.Want.Off, "kept closing", r));
     }
 
     [Fact]

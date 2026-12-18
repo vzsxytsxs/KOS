@@ -66,10 +66,8 @@ internal sealed class BarHost : IDisposable
         if (wanted != Want.Run)
         {
             if (_process != IntPtr.Zero) { Close(); Log.Info(wanted == Want.Off ? "KOS Bar: turned off, its window closed." : "KOS Bar: closed while gamemode is on."); }
-            if (wanted == Want.Off) _gaveUp = null;
-            _restarts.Off(); // closed on purpose: a game a minute never counts towards giving up
+            (_gaveUp, _state) = Stopped(wanted, _gaveUp, _restarts);
             if (_sampled) { _sampling(false); _sampled = false; }
-            _state = wanted == Want.Off ? Txt.Off : _gaveUp ?? Txt.BarOffInGame;
             return;
         }
         if (_gaveUp is not null) { _state = _gaveUp; return; }
@@ -169,6 +167,16 @@ internal sealed class BarHost : IDisposable
 
     /// <summary>Whether KosBar runs: turned on and not closed for gamemode. Turned off wins (its state says Off).</summary>
     internal static Want Wanted(bool enabled, bool gameOff) => !enabled ? Want.Off : gameOff ? Want.Game : Want.Run;
+
+    /// <summary>
+    /// KosBar closed on purpose (turned off, or for a game): the starts are forgotten, so a game every few minutes never makes it give
+    /// up. Turned off also forgets that it gave up (off and on tries again); a game keeps it. Returns what it gave up on and the state line.
+    /// </summary>
+    internal static (string? GaveUp, string State) Stopped(Want wanted, string? gaveUp, BarRestarts restarts)
+    {
+        restarts.Off();
+        return wanted == Want.Off ? (null, Txt.Off) : (gaveUp, gaveUp ?? Txt.BarOffInGame);
+    }
 
     /// <summary>The toolbox's own reading (it writes the value), so the two can't drift apart.</summary>
     internal static uint Parts(object? value) => (uint)KosToolbox.Core.Settings.BarPartSetting.Parts(value);
