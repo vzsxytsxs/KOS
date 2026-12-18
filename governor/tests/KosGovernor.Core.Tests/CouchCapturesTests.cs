@@ -330,69 +330,108 @@ public sealed class CouchCapturesTests : IDisposable
     public void AFolderThatDoesntAnswer_HoldsItsOwnThread_NotTheOneThatAsked()
     {
         using var folder = new ManualResetEventSlim(); // answers when set
-        using var arrived = new SemaphoreSlim(0);
+        var arrived = new SemaphoreSlim(0); // never disposed: a read that ends after an assert failed still tells it, on its own thread
         var listing = new CaptureListing(() => arrived.Release());
         var app = new object();
         var reader = 0;
         try
         {
-            Assert.True(listing.Ask(app, () =>
+            listing.Ask(app, () =>
             {
                 reader = Environment.CurrentManagedThreadId;
                 folder.Wait(TimeSpan.FromSeconds(5));
                 return [Clip("KOS Replay 2026-12-18 21-03-07.mp4")];
-            }));
-            Assert.Null(listing.Take()); // back at once, with nothing yet
+            });
+            Assert.Null(listing.Take(app)); // back at once, with nothing yet
         }
         finally { folder.Set(); }
         Assert.True(arrived.Wait(10_000));
         Assert.NotEqual(Environment.CurrentManagedThreadId, Volatile.Read(ref reader));
-        var came = listing.Take();
-        Assert.NotNull(came);
-        Assert.Same(app, came.Value.For); // whom it was read for: the couch drops a list read for an app that is gone
-        Assert.Equal("KOS Replay 2026-12-18 21-03-07.mp4", Assert.Single(came.Value.List).Name);
-        Assert.Null(listing.Take()); // handed over once
+        Assert.Equal("KOS Replay 2026-12-18 21-03-07.mp4", Assert.Single(listing.Take(app)!).Name);
+        Assert.Null(listing.Take(app)); // handed over once
     }
 
     [Fact]
-    public void WhileOneReadIsOut_AnotherIsntStarted_AndTheNextIsOnceItCame()
+    public void WhileOneReadIsOut_AnotherIsntStarted_AndTheLastAskedIsReadOnceItCame()
     {
         using var folder = new ManualResetEventSlim();
-        using var arrived = new SemaphoreSlim(0);
+        using var started = new SemaphoreSlim(0);
+        var arrived = new SemaphoreSlim(0); // never disposed: a read that ends after an assert failed still tells it, on its own thread
         var listing = new CaptureListing(() => arrived.Release());
         var reads = 0;
-        List<CouchCapture> Read()
+        List<CouchCapture> Read(string name)
         {
             Interlocked.Increment(ref reads);
+            started.Release();
             folder.Wait(TimeSpan.FromSeconds(5));
-            return [];
+            return [Clip(name)];
         }
         try
         {
-            Assert.True(listing.Ask(this, Read));
-            for (var i = 0; i < 5; i++) Assert.False(listing.Ask(this, Read)); // the tab opened again and again meanwhile: one thread waits, not six
+            listing.Ask(this, () => Read("KOS Replay 2026-12-18 21-03-00.mp4"));
+            Assert.True(started.Wait(10_000));
+            // the tab opened again and again meanwhile: one thread waits, not six, and of those that asked only the last is still owed
+            for (var i = 1; i <= 5; i++) { var name = $"KOS Replay 2026-12-18 21-03-0{i}.mp4"; listing.Ask(this, () => Read(name)); }
+            Assert.False(started.Wait(300));
+            Assert.Equal(1, Volatile.Read(ref reads));
         }
         finally { folder.Set(); }
         Assert.True(arrived.Wait(10_000));
-        Assert.Equal(1, Volatile.Read(ref reads));
-        Assert.True(listing.Ask(this, Read));
-        Assert.True(arrived.Wait(10_000));
+        Assert.True(arrived.Wait(10_000)); // the one that waited: what was saved while the first was out is in the list
+        Assert.Equal("KOS Replay 2026-12-18 21-03-05.mp4", Assert.Single(listing.Take(this)!).Name);
+        Assert.False(arrived.Wait(300));
         Assert.Equal(2, Volatile.Read(ref reads));
+    }
+
+    [Fact]
+    public void AskedWhileAnothersReadIsOut_TheNewAppStillGetsItsList_AndNeverTheOthers()
+    {
+        using var first = new ManualResetEventSlim();
+        using var second = new ManualResetEventSlim();
+        using var started = new SemaphoreSlim(0);
+        var arrived = new SemaphoreSlim(0); // never disposed: a read that ends after an assert failed still tells it, on its own thread
+        var listing = new CaptureListing(() => arrived.Release());
+        object gone = new(), app = new();
+        try
+        {
+            listing.Ask(gone, () => { started.Release(); first.Wait(TimeSpan.FromSeconds(5)); return [Clip("KOS Replay 2026-12-18 21-03-07.mp4")]; });
+            Assert.True(started.Wait(10_000));
+            // the app ended and the one started in its place opened the tab, with the first one's read still out
+            listing.Ask(app, () => { second.Wait(TimeSpan.FromSeconds(5)); return [Clip("KOS Replay 2026-12-18 21-03-08.mp4")]; });
+            first.Set();
+            Assert.True(arrived.Wait(10_000));
+            Assert.Null(listing.Take(app)); // read for the app that is gone: not this one's, whatever it holds
+            Assert.Null(listing.Take(gone)); // and dropped, not kept for later
+        }
+        finally { first.Set(); second.Set(); }
+        Assert.True(arrived.Wait(10_000));
+        Assert.Equal("KOS Replay 2026-12-18 21-03-08.mp4", Assert.Single(listing.Take(app)!).Name);
+    }
+
+    [Fact]
+    public void AListIsNobodysButTheOneItWasReadFor()
+    {
+        var arrived = new SemaphoreSlim(0); // never disposed: a read that ends after an assert failed still tells it, on its own thread
+        var listing = new CaptureListing(() => arrived.Release());
+        listing.Ask(this, () => [Clip("KOS Replay 2026-12-18 21-03-07.mp4")]);
+        Assert.True(arrived.Wait(10_000));
+        Assert.Null(listing.Take(null)); // no app at all
+        listing.Ask(this, () => [Clip("KOS Replay 2026-12-18 21-03-07.mp4")]);
+        Assert.True(arrived.Wait(10_000));
+        Assert.NotNull(listing.Take(this));
     }
 
     [Fact]
     public void AReadThatFails_ComesBackEmpty_AndTheNextOneIsStillRead()
     {
-        using var arrived = new SemaphoreSlim(0);
+        var arrived = new SemaphoreSlim(0); // never disposed: a read that ends after an assert failed still tells it, on its own thread
         var listing = new CaptureListing(() => arrived.Release());
         var app = new object();
-        Assert.True(listing.Ask(app, () => throw new InvalidOperationException("no Explorer to take the user from")));
+        listing.Ask(app, () => throw new InvalidOperationException("no Explorer to take the user from"));
         Assert.True(arrived.Wait(10_000));
-        var came = listing.Take();
-        Assert.NotNull(came);
-        Assert.Same(app, came.Value.For);
-        Assert.Empty(came.Value.List); // the tab shows there is none, rather than the list of before
-        Assert.True(listing.Ask(app, () => []));
+        Assert.Empty(listing.Take(app)!); // the tab shows there is none, rather than the list of before
+        listing.Ask(app, () => [Clip("KOS Replay 2026-12-18 21-03-07.mp4")]);
         Assert.True(arrived.Wait(10_000));
+        Assert.Single(listing.Take(app)!);
     }
 }

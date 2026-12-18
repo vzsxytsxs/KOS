@@ -166,10 +166,10 @@ internal sealed class CouchHost : IDisposable
         while (_lines.TryDequeue(out var item))
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
-        if (_listing.Take() is { } listed && ReferenceEquals(listed.For, _app)) // read for an app that is gone: dropped
+        if (_listing.Take(_app) is { } listed) // one read for an app that is gone never comes out of there
         {
-            _captures = listed.List;
-            SendChanged([CouchCaptures.Lines(listed.List)]);
+            _captures = listed;
+            SendChanged([CouchCaptures.Lines(listed)]);
         }
         // After the app's lines: an answer that came in time counts. Before anything that depends on the window: the screens go back
         // when the time ends whether the couch is in front, behind a game or hidden.
