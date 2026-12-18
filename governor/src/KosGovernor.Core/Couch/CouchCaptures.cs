@@ -123,3 +123,38 @@ public static partial class CouchCaptures
         return null;
     }
 }
+
+/// <summary>
+/// The Captures tab's list, read off the couch's thread: a folder that doesn't answer (a share that is gone, a file another program
+/// holds) keeps this read waiting and never the couch, whose thread counts a switch of screens back and reads the logo button. One
+/// read at a time: while one is out another isn't started, so a folder that never answers costs one thread however often the tab is
+/// opened. The list is handed back to the couch's thread (<see cref="Take"/>) with whom it was read for.
+/// </summary>
+// shortcut: a read that never comes back leaves the tab with the list it has until the engine starts again; end the read after a
+// time (its handle cancelled) if a share does that to someone.
+internal sealed class CaptureListing(Action arrived)
+{
+    sealed record Read(object For, List<CouchCapture> List);
+
+    int _out;
+    Read? _ready;
+
+    /// <summary>Starts a read for <paramref name="who"/> on a thread of its own; false: one is still out, and none was started.</summary>
+    public bool Ask(object who, Func<List<CouchCapture>> read)
+    {
+        if (Interlocked.Exchange(ref _out, 1) == 1) return false;
+        new Thread(() =>
+        {
+            List<CouchCapture> list = [];
+            try { list = read(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the captures weren't listed: {ex.Message}"); } // no Explorer to take the user from
+            Volatile.Write(ref _ready, new Read(who, list));
+            Volatile.Write(ref _out, 0);
+            arrived();
+        }) { IsBackground = true, Name = "KOS Couch captures" }.Start();
+        return true;
+    }
+
+    /// <summary>The list that came since the last call and whom it was read for, once; null: none came.</summary>
+    public (object For, List<CouchCapture> List)? Take() => Interlocked.Exchange(ref _ready, null) is { } read ? (read.For, read.List) : null;
+}

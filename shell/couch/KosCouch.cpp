@@ -390,7 +390,9 @@ namespace
         const bool leaving = action.What == Act::Play && g_animate && Front();
         // The engine starts the viewer, and this window is the one in front: whichever program shows the capture may take the
         // front from it (asked before the engine is, so the viewer never comes up behind the couch). The same for a game's or its
-        // launcher's window, while the scene is still going away.
+        // launcher's window, while the scene is still going away. Any program, not one: the engine starts it, so there is no process
+        // to name here, and a game's window is rarely the process that was started. Until the next key or button another program
+        // could take the front in that moment, as one can whenever the user starts something.
         if (action.What == Act::OpenCapture || leaving) AllowSetForegroundWindow(ASFW_ANY);
         Send(Verb(action));
         switch (action.What)

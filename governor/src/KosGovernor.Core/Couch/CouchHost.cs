@@ -57,7 +57,8 @@ internal sealed class CouchHost : IDisposable
     readonly GameWatch _watch = new();
     readonly GameClose _close = new();
     readonly CouchPace _pace = new();
-    readonly CouchDisplay _display = new();
+    readonly CouchDisplay _display;
+    readonly CaptureListing _listing;
     volatile bool _stop;
     volatile Func<string> _state = () => Txt.Off; // read when shown: it follows the language
     CouchSettings? _settings;
@@ -85,9 +86,14 @@ internal sealed class CouchHost : IDisposable
     Dictionary<string, LibraryGame> _programs = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="panel">The quick panel: the overlay the logo button's hold opens over a game.</param>
-    public CouchHost(Engine engine, QuickPanelHost panel)
+    public CouchHost(Engine engine, QuickPanelHost panel) : this(engine, panel, new CouchDisplay()) { }
+
+    /// <param name="display">The screens this couch switches. The tests give one over screens of their own: there is no other way
+    /// in, so nothing they do here reaches a real screen.</param>
+    internal CouchHost(Engine engine, QuickPanelHost panel, CouchDisplay display)
     {
-        (_engine, _panel) = (engine, panel);
+        (_engine, _panel, _display) = (engine, panel, display);
+        _listing = new CaptureListing(() => _wake.Set());
         _pads = new PadSet(_playStation, _xinput);
         _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
         _thread = new Thread(Loop) { IsBackground = true, Name = "KOS Couch" };
@@ -95,6 +101,9 @@ internal sealed class CouchHost : IDisposable
 
     /// <summary>The status window's line.</summary>
     public string State => _state();
+
+    /// <summary>The couch is open: set when the app is told to show itself. The tests, with no app to tell, say so themselves.</summary>
+    internal bool InCouch { get => _inCouch; set => _inCouch = value; }
 
     public void Start() => _thread.Start();
 
@@ -115,8 +124,16 @@ internal sealed class CouchHost : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: a step failed", ex); }
             _wake.WaitOne(wait);
         }
+        End();
+    }
+
+    /// <summary>The engine is stopping: the app is closed and, however that went, a switch of screens nobody answered is undone now
+    /// (nobody is left to count it back; without this it would wait for the engine's next start).</summary>
+    internal void End()
+    {
         try { StopApp(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: stopping KosCouch.exe failed", ex); }
+        _display.Back();
     }
 
     /// <summary>One round; returns how long to wait for the next (a line from the app or <see cref="Poke"/> cuts the wait short).</summary>
@@ -149,6 +166,11 @@ internal sealed class CouchHost : IDisposable
         while (_lines.TryDequeue(out var item))
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
+        if (_listing.Take() is { } listed && ReferenceEquals(listed.For, _app)) // read for an app that is gone: dropped
+        {
+            _captures = listed.List;
+            SendChanged([CouchCaptures.Lines(listed.List)]);
+        }
         // After the app's lines: an answer that came in time counts. Before anything that depends on the window: the screens go back
         // when the time ends whether the couch is in front, behind a game or hidden.
         var waited = _display.Pending;
@@ -284,7 +306,7 @@ internal sealed class CouchHost : IDisposable
     }
 
     /// <summary>Nothing of the app that is gone carries over to the next one.</summary>
-    void Forget()
+    internal void Forget()
     {
         _app = null;
         _window = IntPtr.Zero;
@@ -570,7 +592,7 @@ internal sealed class CouchHost : IDisposable
     /// window, its memory): the list holds only what such a program could do by itself or through the quick panel, each kind is done
     /// at most once per its interval (<see cref="CouchPace"/>), and a game is closed with that user's rights (<see cref="UserProcesses"/>).
     /// </summary>
-    void Handle(string line, long now)
+    internal void Handle(string line, long now)
     {
         if (CouchVerb.Parse(line) is not { } verb) Refused(); // not from the list, or a value out of range
         else if (_pace.Take(verb, now)) Do(verb, now);
@@ -664,7 +686,10 @@ internal sealed class CouchHost : IDisposable
                 _sent.Remove("display"); // the app showed its own guess: it is told what is true, changed or not
                 SendChanged([_display.Line()]);
                 break;
-            case CouchVerbKind.Frames: // how the app's moves were drawn while it was in front: the log is where the screen's rate shows
+            // How the app's moves were drawn while it was in front: the log is where the screen's rate shows. Taken with the couch
+            // closed too (it is sent as the window leaves the front), so any program of the user can have it written: three capped
+            // numbers, at most two lines a second (CouchPace), in a log that rotates.
+            case CouchVerbKind.Frames:
                 if (CouchVerb.FramesLine(verb.Text) is { } said) Log.Info(said);
                 break;
         }
@@ -672,17 +697,16 @@ internal sealed class CouchHost : IDisposable
 
     /// <summary>
     /// The Captures tab's list, read when the app asks (its tab was opened, or its window came back to the front on it), with the
-    /// user's rights: the two folders are the user's to choose and can be anywhere.
+    /// user's rights: the two folders are the user's to choose and can be anywhere, so they are read on a thread of their own
+    /// (<see cref="CaptureListing"/>) and the list reaches the app at the round after it came (<see cref="Step"/>).
     /// </summary>
-    // shortcut: every listing opens each clip listed for its length (at most 200 short reads, on the couch's thread); keep the
-    // lengths by path, size and time if a slow disk makes the tab wait.
+    // shortcut: every listing opens each clip listed for its length (at most 200 short reads); keep the lengths by path, size and
+    // time if a slow disk makes the tab wait.
     void ListCaptures()
     {
         var config = _engine.Config;
-        var clips = config.Replay.FolderPath; // as KOS Replay names it
-        try { _captures = UserLaunch.AsStandardUser(() => CouchCaptures.List(clips, config.Screenshots.Folder ?? ScreenshotOverlay.DefaultFolder)); }
-        catch (InvalidOperationException ex) { Log.Warn($"{Who}: the captures weren't listed: {ex.Message}"); _captures = []; } // no Explorer to take the user from
-        SendChanged([CouchCaptures.Lines(_captures)]);
+        string clips = config.Replay.FolderPath, shots = config.Screenshots.Folder ?? ScreenshotOverlay.DefaultFolder; // as KOS names them
+        _listing.Ask(_app!, () => UserLaunch.AsStandardUser(() => CouchCaptures.List(clips, shots)));
     }
 
     /// <summary>Opens a capture of the list the app was sent, as the user: in KOS Video or KOS Photos when installed, else in the

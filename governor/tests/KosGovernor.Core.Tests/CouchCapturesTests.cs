@@ -323,4 +323,76 @@ public sealed class CouchCapturesTests : IDisposable
         Assert.Equal(new LaunchCommand(explorer, $"\"{clip.Path}\""), CouchCaptures.Open(clip, null, photos, explorer));
         Assert.Equal(new LaunchCommand(explorer, $"\"{shot.Path}\""), CouchCaptures.Open(shot, video, null, explorer));
     }
+
+    // ---- the list is read off the couch's thread ----
+
+    [Fact]
+    public void AFolderThatDoesntAnswer_HoldsItsOwnThread_NotTheOneThatAsked()
+    {
+        using var folder = new ManualResetEventSlim(); // answers when set
+        using var arrived = new SemaphoreSlim(0);
+        var listing = new CaptureListing(() => arrived.Release());
+        var app = new object();
+        var reader = 0;
+        try
+        {
+            Assert.True(listing.Ask(app, () =>
+            {
+                reader = Environment.CurrentManagedThreadId;
+                folder.Wait(TimeSpan.FromSeconds(5));
+                return [Clip("KOS Replay 2026-12-18 21-03-07.mp4")];
+            }));
+            Assert.Null(listing.Take()); // back at once, with nothing yet
+        }
+        finally { folder.Set(); }
+        Assert.True(arrived.Wait(10_000));
+        Assert.NotEqual(Environment.CurrentManagedThreadId, Volatile.Read(ref reader));
+        var came = listing.Take();
+        Assert.NotNull(came);
+        Assert.Same(app, came.Value.For); // whom it was read for: the couch drops a list read for an app that is gone
+        Assert.Equal("KOS Replay 2026-12-18 21-03-07.mp4", Assert.Single(came.Value.List).Name);
+        Assert.Null(listing.Take()); // handed over once
+    }
+
+    [Fact]
+    public void WhileOneReadIsOut_AnotherIsntStarted_AndTheNextIsOnceItCame()
+    {
+        using var folder = new ManualResetEventSlim();
+        using var arrived = new SemaphoreSlim(0);
+        var listing = new CaptureListing(() => arrived.Release());
+        var reads = 0;
+        List<CouchCapture> Read()
+        {
+            Interlocked.Increment(ref reads);
+            folder.Wait(TimeSpan.FromSeconds(5));
+            return [];
+        }
+        try
+        {
+            Assert.True(listing.Ask(this, Read));
+            for (var i = 0; i < 5; i++) Assert.False(listing.Ask(this, Read)); // the tab opened again and again meanwhile: one thread waits, not six
+        }
+        finally { folder.Set(); }
+        Assert.True(arrived.Wait(10_000));
+        Assert.Equal(1, Volatile.Read(ref reads));
+        Assert.True(listing.Ask(this, Read));
+        Assert.True(arrived.Wait(10_000));
+        Assert.Equal(2, Volatile.Read(ref reads));
+    }
+
+    [Fact]
+    public void AReadThatFails_ComesBackEmpty_AndTheNextOneIsStillRead()
+    {
+        using var arrived = new SemaphoreSlim(0);
+        var listing = new CaptureListing(() => arrived.Release());
+        var app = new object();
+        Assert.True(listing.Ask(app, () => throw new InvalidOperationException("no Explorer to take the user from")));
+        Assert.True(arrived.Wait(10_000));
+        var came = listing.Take();
+        Assert.NotNull(came);
+        Assert.Same(app, came.Value.For);
+        Assert.Empty(came.Value.List); // the tab shows there is none, rather than the list of before
+        Assert.True(listing.Ask(app, () => []));
+        Assert.True(arrived.Wait(10_000));
+    }
 }

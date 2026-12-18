@@ -29,7 +29,7 @@ public sealed class CouchDisplayTests : IDisposable
     static DisplayLayout Layout(params byte[][] paths) => new([.. paths.SelectMany(p => p)], new byte[64 * paths.Length]);
     static readonly DisplayLayout OneScreen = Layout(PathOf(0, 100)), Extended = Layout(PathOf(0, 100), PathOf(1, 101)), Duplicated = Layout(PathOf(0, 100), PathOf(0, 101));
 
-    sealed class Screens(string journal) : ICouchScreens
+    internal sealed class Screens(string journal) : ICouchScreens // CouchHostTests' screens too
     {
         public int Count = 2;
         public DisplayLayout Now = Extended;
