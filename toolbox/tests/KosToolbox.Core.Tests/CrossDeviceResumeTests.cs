@@ -93,6 +93,59 @@ public class CrossDeviceResumeTests
     }
 
     [Fact]
+    public void NothingIsCopiedThroughALinkOnTheAppsFolder()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-cdr-").FullName;
+        var (folder, winsxs) = (CrossDeviceResumeExeSetting.Folder, CrossDeviceResumeExeSetting.WinSxS);
+        try
+        {
+            var real = Directory.CreateDirectory(Path.Combine(root, "real", "CBS")).FullName;
+            var dll = Path.Combine(Environment.SystemDirectory, "kernel32.dll");
+            File.Copy(dll, Path.Combine(real, "CrossDeviceResumeView.dll"));
+            File.Copy(dll, Path.Combine(Directory.CreateDirectory(Path.Combine(root, "WinSxS", "amd64_userexperience-desktop_a", "CBS")).FullName, "CrossDeviceResume.exe"));
+            var link = Path.Combine(root, "link");
+            var r = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c mklink /J \"{link}\" \"{Path.Combine(root, "real")}\"") { CreateNoWindow = true, UseShellExecute = false })!;
+            r.WaitForExit();
+            Assert.Equal(0, r.ExitCode);
+            CrossDeviceResumeExeSetting.Folder = Path.Combine(link, "CBS");
+            CrossDeviceResumeExeSetting.WinSxS = Path.Combine(root, "WinSxS");
+
+            Assert.Throws<InvalidOperationException>(() => new CrossDeviceResumeExeSetting().Write("present"));
+            Assert.False(File.Exists(Path.Combine(real, "CrossDeviceResume.exe")));
+        }
+        finally
+        {
+            (CrossDeviceResumeExeSetting.Folder, CrossDeviceResumeExeSetting.WinSxS) = (folder, winsxs);
+            Directory.Delete(Path.Combine(root, "link")); // the junction only, never its target
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
+    public void CopyFileRefusesAnExistingTargetAndCmdCharactersBeforeRunningAnything()
+    {
+        var root = Directory.CreateTempSubdirectory("kos-cdr-").FullName;
+        var (tiExe, runner) = (TrustedInstaller.Exe, TrustedInstaller.Runner);
+        var ran = false;
+        try
+        {
+            TrustedInstaller.Exe = Path.Combine(Environment.SystemDirectory, "cmd.exe"); // exists, so only the checks can stop it
+            TrustedInstaller.Runner = (_, _, _) => { ran = true; return default!; };
+            var source = Path.Combine(root, "a.exe");
+            File.WriteAllText(source, "x");
+            Assert.Throws<IOException>(() => TrustedInstaller.CopyFile(source, source));
+            Assert.Throws<InvalidOperationException>(() => TrustedInstaller.CopyFile(source, Path.Combine(root, "b&calc.exe")));
+            Assert.Throws<InvalidOperationException>(() => TrustedInstaller.CopyFile(Path.Combine(root, "%x%.exe"), Path.Combine(root, "c.exe")));
+            Assert.False(ran);
+        }
+        finally
+        {
+            (TrustedInstaller.Exe, TrustedInstaller.Runner) = (tiExe, runner);
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public void TheImageKeepsTheExe()
     {
         Assert.DoesNotContain(KosExpected.Embedded.Files, f => f.Path.Contains("CrossDeviceResume", StringComparison.OrdinalIgnoreCase));

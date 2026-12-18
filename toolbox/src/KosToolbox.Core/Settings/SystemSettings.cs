@@ -307,9 +307,11 @@ public sealed class CrossDeviceResumeExeSetting : ISetting
     {
         var dll = Path.Combine(Folder, "CrossDeviceResumeView.dll");
         if (!File.Exists(dll) || !Directory.Exists(WinSxS)) return null;
-        var version = FileVersionInfo.GetVersionInfo(dll).FileVersion;
-        return Directory.EnumerateDirectories(WinSxS, "*_userexperience-desktop_*")
+        if (FileVersionInfo.GetVersionInfo(dll).FileVersion is not { Length: > 0 } version) return null;
+        var arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "amd64";
+        return Directory.EnumerateDirectories(WinSxS, arch + "_userexperience-desktop_*")
+            .Where(d => !AdminFolder.IsLink(d))
             .Select(d => Path.Combine(d, "CBS", "CrossDeviceResume.exe"))
-            .FirstOrDefault(f => File.Exists(f) && FileVersionInfo.GetVersionInfo(f).FileVersion == version);
+            .FirstOrDefault(f => File.Exists(f) && !AdminFolder.IsLink(f) && FileVersionInfo.GetVersionInfo(f).FileVersion == version);
     }
 }
