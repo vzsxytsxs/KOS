@@ -28,7 +28,11 @@ public sealed class CoverDownload
     DateTime _pausedUntil;
     bool _first;
 
-    public CoverDownload(string? folder = null, Func<HttpMessageHandler>? handler = null, TimeSpan? gap = null, Func<DateTime>? now = null)
+    /// <summary>KOS Engine's: the real folder, the real network.</summary>
+    public CoverDownload() : this(null) { }
+
+    /// <summary>Tests only (internal): another folder gets only the link check (<see cref="FolderProblem"/>), a fake handler, no gap, a clock.</summary>
+    internal CoverDownload(string? folder, Func<HttpMessageHandler>? handler = null, TimeSpan? gap = null, Func<DateTime>? now = null)
     {
         _folder = folder ?? Folder;
         _handler = handler ?? (() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, ConnectTimeout = TimeSpan.FromSeconds(15) });
@@ -67,9 +71,11 @@ public sealed class CoverDownload
         if (_now() < _pausedUntil || Interlocked.Exchange(ref _running, 1) == 1) return 0;
         try
         {
-            if (Prepare() is { } problem) { Log.Warn($"Covers: not downloaded ({problem})."); return 0; }
+            // the folder is checked before it is read (Cached, Missed), and made only when a game needs a cover
+            if (Directory.Exists(_folder) && FolderProblem(_folder) is { } bad) { Log.Warn($"Covers: not downloaded ({bad})."); return 0; }
             var todo = games.Where(g => g.Cover is null && Cached(_folder, g.Id) is null && !Missed(g.Id)).Take(MaxGames).ToList();
             if (todo.Count == 0) return 0;
+            if (Prepare() is { } problem) { Log.Warn($"Covers: not downloaded ({problem})."); return 0; }
             using var http = new HttpClient(_handler(), disposeHandler: true) { Timeout = System.Threading.Timeout.InfiniteTimeSpan };
             _first = true;
             var saved = 0;
@@ -236,7 +242,7 @@ public sealed class CoverDownload
         {
             if (FolderProblem(_folder) is { } problem) { Log.Warn($"Covers: {Path.GetFileName(path)} not written ({problem})."); return false; }
             File.Delete(path + ".tmp"); // an old .tmp could be a hard link to another file
-            File.WriteAllBytes(path + ".tmp", bytes);
+            using (var tmp = new FileStream(path + ".tmp", FileMode.CreateNew, FileAccess.Write, FileShare.None)) tmp.Write(bytes); // a .tmp planted after the delete fails it
             File.Move(path + ".tmp", path, overwrite: true);
             File.SetLastWriteTimeUtc(path, _now());
             return true;
