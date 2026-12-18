@@ -85,7 +85,7 @@ public sealed class SetupPageTests
             if (a.IsUnavailable) Assert.False(a.HasAction);       // dimmed: nothing to click, its status line says why
             else if (a.App.StoreUrl is not null) Assert.Equal((true, Txt.SetupOpenStore), (a.HasAction, a.TileAction));
         }
-        var dimmed = Apps(page).First(a => a.IsUnavailable);      // (a Chocolatey package is one, always)
+        var dimmed = Apps(page).First(a => a.IsUnavailable);      // (a winget card is one, until item 2)
         dimmed.ExistingFile = @"C:\x\tool.exe";                  // even with a file of it on disk
         Assert.False(dimmed.HasAction);
         dimmed.ExistingFile = null;

@@ -34,7 +34,7 @@ public sealed class SetupAppViewModel : ObservableObject
     public bool HasVariants => Variants.Count > 0;
     public string Name => App.Name;
     public string Description => App.Description;
-    /// <summary>Why this program can't be downloaded (not pinned in the download manifest, or a Chocolatey community package), or null.</summary>
+    /// <summary>Why this program can't be downloaded (not pinned in the download manifest), or null.</summary>
     public string? Unavailable => App.UnavailableReason;
     public bool CanSelect => App.StoreUrl is null && Unavailable is null;
     public string SearchText => $"{Name} {Description} {App.Category} {string.Join(' ', Variants.Select(v => v.Name))}";
@@ -152,7 +152,7 @@ public sealed class DownloadViewModel(SetupAppViewModel app) : ObservableObject
     public string RunText => App.App.Portable ? Txt.Open : Txt.SetupRun;
 
     /// <summary>
-    /// The bar runs (indeterminate) while a step has no percentage: waiting, the signature check, Chocolatey, an installer that is open.
+    /// The bar runs (indeterminate) while a step has no percentage: waiting, the signature check, an installer that is open.
     /// It fills only while bytes are coming in. Those steps show how long they have been running, so it is visibly alive.
     /// </summary>
     public bool Indeterminate => _busy && !_determinate;
@@ -423,7 +423,6 @@ public sealed class SetupPageViewModel : PageViewModel
         var app = d.App.App;
         var ct = d.Cts.Token;
         if (app.UnavailableReason is { } why) { d.Finish(why, error: true); return; } // defense in depth: Start already leaves these out
-        if (app.Choco is { } package) { await ChocoAsync(d, package); return; }
         try
         {
             await DownloadSlots.WaitAsync(ct);
@@ -461,39 +460,6 @@ public sealed class SetupPageViewModel : PageViewModel
             Log.Error($"Setup: {app.Name} failed", ex);
             d.Finish(Txt.SetupFailed(Message(ex)), error: true);
         }
-    }
-
-    /// <summary>
-    /// Programs with a Chocolatey package: Chocolatey itself first (its signed MSI, the first time), then "choco upgrade",
-    /// one at a time like the installers; the result is checked in Programs and Features.
-    /// </summary>
-    async Task ChocoAsync(DownloadViewModel d, string package)
-    {
-        var app = d.App.App;
-        d.Step(Txt.SetupWaitingInstaller);
-        try { await InstallerSlot.WaitAsync(d.Cts.Token); }
-        catch (OperationCanceledException) { d.Finish(Txt.SetupCancelled); return; }
-        try
-        {
-            if (Chocolatey.Exe is null) d.Step(Txt.ChocoInstalling);
-            var progress = new Progress<DownloadProgress>(d.Report);
-            var exe = await Task.Run(() => Chocolatey.EnsureAsync(progress, d.Cts.Token));
-            d.IsInstalling = true; // a running choco is not cancelled by the toolbox
-            d.Step(Txt.ChocoInstallingPackage(package));
-            var code = await Chocolatey.InstallAsync(exe, package, CancellationToken.None);
-            d.App.Installed = SetupCatalog.Installed(app, await Task.Run(InstalledPrograms.List));
-            if (d.App.IsInstalled) d.Finish(Txt.SetupInstalledDone);
-            else if (Chocolatey.Succeeded(code)) d.Finish(Txt.ChocoDoneNotDetected);
-            else d.Finish(Txt.ChocoFailed(code), error: true);
-        }
-        catch (OperationCanceledException) when (d.Cts.IsCancellationRequested) { d.Finish(Txt.SetupCancelled); }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { d.Finish(Txt.SetupInstallerCancelled, error: true); }
-        catch (Exception ex)
-        {
-            Log.Error($"Setup: {app.Name} through Chocolatey failed", ex);
-            d.Finish(Txt.SetupFailed(Message(ex)), error: true);
-        }
-        finally { InstallerSlot.Release(); }
     }
 
     /// <summary>Opens the installer (one at a time) and, when it closes, checks whether the program ended up installed.</summary>

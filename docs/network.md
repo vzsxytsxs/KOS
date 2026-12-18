@@ -16,13 +16,13 @@ Off by default; turned on in KOS Toolbox › Settings › Phone ([phone-api.md](
 
 ## What the Toolbox downloads and runs: the download manifest
 
-Everything the Toolbox downloads **and installs or runs** (Setup page programs, the Chocolatey bootstrap, Discord's OpenAsar and Vencord installer, the OBS theme) is listed in [`manifests/downloads.json`](../manifests/downloads.json), which is embedded in the Toolbox. An entry is **available only with**:
+Everything the Toolbox downloads **and installs or runs** (Setup page programs, Discord's OpenAsar and Vencord installer, the OBS theme) is listed in [`manifests/downloads.json`](../manifests/downloads.json), which is embedded in the Toolbox. An entry is **available only with**:
 
 - an `https` link that does not obviously move (the Toolbox refuses a link with `/main/`, `/master/`, `latest`, `nightly` or `current` in it; this is a heuristic, the hash is the guarantee),
 - the **SHA-256** of the file, checked on the final file before anything opens or unpacks it (a file that does not match is deleted),
 - the **Authenticode publisher** expected on what runs (a Setup program with a different signer is refused).
 
-An entry missing any of them is shown as unavailable, with the reason, and **no request is made**. Nothing is guessed: fields stay empty until someone verifies them against the vendor's page. Artifacts that have no signature to check (the programs the catalog marks as unsigned by their developer, SpotX's script, OpenAsar, Vencord's installer, the OBS theme) cannot name a publisher and so stay unavailable for good unless the design changes. The pinned entries are the browsers, the game runtimes and two tools (below); the list of what is missing is `manifests/downloads.json` itself (`null` fields), plus every program that installs through Chocolatey, whose community packages cannot be verified at all.
+An entry missing any of them is shown as unavailable, with the reason, and **no request is made**. Nothing is guessed: fields stay empty until someone verifies them against the vendor's page. Artifacts that have no signature to check (the programs the catalog marks as unsigned by their developer, SpotX's script, OpenAsar, Vencord's installer, the OBS theme) cannot name a publisher and so stay unavailable for good unless the design changes. The pinned entries are the browsers, the game runtimes and two tools (below); the list of what is missing is `manifests/downloads.json` itself (`null` fields).
 
 | Host | What | Notes |
 |---|---|---|
@@ -53,7 +53,7 @@ An entry missing any of them is shown as unavailable, with the reason, and **no 
 | Windows Update servers | Windows Update page | The page uses Windows' own Update Agent API: the traffic is Windows', not the Toolbox's | Windows' own | Windows' own. |
 | `time` servers `0.pool.ntp.org` … `3.pool.ntp.org` | `startuptweaks.cmd` in the image (`w32tm /manualpeerlist`) | Windows' clock sync when the setting is on | Windows' own NTP | Windows' own. |
 
-Hosts that only appear in the answers of the services above (NVIDIA's `download.nvidia.com`, Microsoft's download and delivery hosts, the place `aka.ms` redirects to) are contacted too; KOS Setup is covered below. `choco outdated`, which asks Chocolatey's community feed, is no longer run (the Chocolatey programs are unavailable).
+Hosts that only appear in the answers of the services above (NVIDIA's `download.nvidia.com`, Microsoft's download and delivery hosts, the place `aka.ms` redirects to) are contacted too; KOS Setup is covered below.
 
 Calls the Toolbox used to make and no longer does: the NVIDIA card name from `pci.ids` on a branch of a third-party repository, the newest-release lookups through the GitHub and winget APIs, and the NVIDIA profiles downloaded from the owner's GitHub (now embedded and pinned, see `Gpu\NipProfiles.cs`).
 

@@ -20,10 +20,10 @@ public class SetupTests
                 Assert.All(a.Variants, v => Assert.Empty(v.Variants));
                 continue;
             }
-            // Exactly one way: Chocolatey, a download or the Store.
-            Assert.Equal(1, new[] { a.Choco is not null, a.Resolve is not null, a.StoreUrl is not null }.Count(b => b));
+            // Exactly one way: winget, a download or the Store.
+            Assert.Equal(1, new[] { a.Winget is not null, a.Resolve is not null, a.StoreUrl is not null }.Count(b => b));
             foreach (var d in a.Detect) _ = new Regex(d);
-            if (a.Choco is { } package) { Assert.Matches(Chocolatey.PackageId(), package); Assert.Null(a.ZipEntry); Assert.NotEmpty(a.Detect); continue; }
+            if (a.Winget is { } package) { Assert.Matches(@"^[A-Za-z0-9][A-Za-z0-9+_\-]*(\.[A-Za-z0-9+_\-]+){1,7}\z", package); Assert.Null(a.ZipEntry); Assert.NotEmpty(a.Detect); continue; }
             Assert.Contains(Path.GetExtension(a.FileName).ToLowerInvariant(), new[] { ".exe", ".msi", ".zip", ".ps1" });
             Assert.Equal(a.ZipEntry is not null, a.FileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
         }
