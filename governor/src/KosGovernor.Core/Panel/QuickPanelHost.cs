@@ -118,7 +118,17 @@ internal sealed class QuickPanelHost : IDisposable
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the look for Steam's overlay failed ({ex.Message})."); }
     }
 
-    void Closed() => ThreadPool.QueueUserWorkItem(_ => { lock (_phone) { _phone.Sampling(false); _sampling = false; } }); // sensors close with the panel
+    /// <summary>The sensors close with the panel, unless it is open again by then (the controller's hold over one opened by its key
+    /// closes and opens it in one go): turned off after that opening's reading began, they would stay off under an open panel.</summary>
+    void Closed() => ThreadPool.QueueUserWorkItem(_ =>
+    {
+        lock (_phone)
+        {
+            if (IsOpen) return;
+            _phone.Sampling(false);
+            _sampling = false;
+        }
+    });
 
     /// <summary>Reads everything off the panel's thread (sound and sensors can take a moment) and hands it to the window.</summary>
     void Refresh()
