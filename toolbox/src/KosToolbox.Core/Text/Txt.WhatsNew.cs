@@ -16,8 +16,8 @@ public static partial class Txt
     public static string WhatsNewToolboxTitle => L("KOS Toolbox", "KOS Toolbox");
     public static string WhatsNewToolboxText => L("One app for tweaks, hardware, games, audio, peripherals, diagnostics and repair.", "Um app para ajustes, hardware, jogos, áudio, periféricos, diagnóstico e reparo.");
     public static string WhatsNewToolboxItems => L(
-        "In English and Portuguese (Brazil): Settings › General\nSearch every page and setting with Ctrl+K\nOne row per setting; a click on its name explains it\nChanges wait on a bar with Apply and Discard\nHigh-risk tweaks ask once; the rest apply with a click\nPartitions, Install, Debloat, Cleanup and BIOS pages",
-        "Em inglês e português (Brasil): Configurações › Geral\nPesquise qualquer página e ajuste com Ctrl+K\nUma linha por ajuste; um clique no nome explica o ajuste\nAs mudanças esperam numa barra com Aplicar e Descartar\nAjustes de alto risco perguntam uma vez; o resto aplica com um clique\nPáginas de Partições, Instalar, Debloat, Limpeza e BIOS");
+        "In English and Portuguese (Brazil): Settings › General\nSearch every page and setting with Ctrl+K\nOne row per setting; a click on its name explains it\nChanges wait on a bar with Apply and Discard\nHigh-risk tweaks ask once; the rest apply with a click\nPartitions, Install, Debloat, Cleanup and BIOS pages\nShare my setup on Home: a picture of your PC to paste or save; nothing is sent",
+        "Em inglês e português (Brasil): Configurações › Geral\nPesquise qualquer página e ajuste com Ctrl+K\nUma linha por ajuste; um clique no nome explica o ajuste\nAs mudanças esperam numa barra com Aplicar e Descartar\nAjustes de alto risco perguntam uma vez; o resto aplica com um clique\nPáginas de Partições, Instalar, Debloat, Limpeza e BIOS\nCompartilhar meu setup na página Início: uma imagem do seu PC para colar ou salvar; nada é enviado");
 
     public static string WhatsNewStartTitle => L("KOS Start", "KOS Start");
     public static string WhatsNewStartText => L("KOS's own Start menu, the default on a KOS install.", "O menu Iniciar do próprio KOS, o padrão numa instalação do KOS.");
