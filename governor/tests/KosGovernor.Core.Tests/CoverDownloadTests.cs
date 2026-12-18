@@ -11,7 +11,7 @@ namespace KosGovernor.Core.Tests;
 public sealed class CoverDownloadTests : IDisposable
 {
     readonly string _dir = Directory.CreateTempSubdirectory("kos-covers-").FullName;
-    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { /* a file still open: the temp folder is left */ } }
 
     static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
     static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
