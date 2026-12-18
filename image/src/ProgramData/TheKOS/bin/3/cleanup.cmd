@@ -18,7 +18,11 @@ for %%a in (
     %windir%\temp\
     %temp%\
 ) do (
-    rd /s /q "%%a"
+    rem only what is inside: Windows and programs expect the folders themselves, and an MSI running as SYSTEM fails without the Windows Temp folder
+    if exist "%%a" (
+        del /f /s /q "%%a*" >nul 2>&1
+        for /d %%d in ("%%a*") do rd /s /q "%%d" >nul 2>&1
+    )
 )
 
 set "wupState="
