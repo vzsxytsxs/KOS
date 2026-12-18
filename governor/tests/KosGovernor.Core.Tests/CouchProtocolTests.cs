@@ -178,6 +178,27 @@ public sealed class CouchProtocolTests
         Assert.Equal(new[] { 30 }, CouchRunning.Find(both, 1, Programs, null)!.Pids);           // only that game's processes
     }
 
+    [Fact]
+    public void OfTwoGamesWithAProgramOfTheSameName_TheOneWhoseFolderItRunsFrom()
+    {
+        var mars = new LibraryGame { Id = "epic:mars", Name = "Echoes of Mars", Launcher = "Epic", Programs = ["game"] };
+        var kart = new LibraryGame { Id = "added:kart", Name = "Pixel Kart", Launcher = "Added", Programs = ["Game", "kart"] };
+        var programs = Engine.LibraryPrograms([mars, kart], null); // "game" is the first game's there
+        ProcessEntry[] one = [P(40, "game.exe", 1_000_000)];
+        Assert.Equal("epic:mars", CouchRunning.Find(one, 1, programs, "added:kart")!.Game.Id); // nothing says where it runs from
+        var found = CouchRunning.Find(one, 1, programs, "added:kart", pid => pid == 40 ? kart : null)!;
+        Assert.Equal("added:kart", found.Game.Id);
+        Assert.Equal(new[] { 40 }, found.Pids);
+        Assert.Equal("epic:mars", CouchRunning.Find(one, 1, programs, null, _ => null)!.Game.Id);  // it runs from no game's folder
+        Assert.Equal("epic:mars", CouchRunning.Find(one, 1, programs, null, _ => Drift)!.Game.Id); // a game that has no such program
+        // a program no game has is no game's, wherever it runs from
+        Assert.Null(CouchRunning.Find([P(41, "notepad.exe", 1_000_000)], 1, programs, null, _ => kart));
+        // each of the two running at once is its own game
+        ProcessEntry[] both = [P(40, "game.exe", 1_000_000), P(50, "game.exe", 2_000_000)];
+        var each = CouchRunning.Find(both, 1, programs, "added:kart", pid => pid == 40 ? kart : mars)!;
+        Assert.Equal(("added:kart", 40), (each.Game.Id, each.Pids.Single()));
+    }
+
     // ---- back when the game closed ----
 
     [Fact]
