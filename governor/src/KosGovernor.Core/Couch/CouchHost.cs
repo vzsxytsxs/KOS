@@ -368,7 +368,11 @@ internal sealed class CouchHost : IDisposable
             Log.Warn("Couch mode: this Windows' XInput doesn't report the logo button; the button combination and the Start menu shortcut open it.");
             _state = () => Txt.CouchOnCombination;
         }
-        if (_pads.InUse != was) SendChanged(Controller()); // before its key: the icons are that controller's from this press on
+        if (_pads.InUse != was)
+        {
+            SendChanged(Controller()); // before its key: the icons are that controller's from this press on
+            _panel.PadSigns(_pads.PlayStation); // and the signs in the overlay's hints
+        }
         if (logo == GuideEvent.Tap) Tap(now, byButton: true);
         else if (logo == GuideEvent.Hold) Hold();
         else if (_keys.Count > 0)
