@@ -25,8 +25,11 @@ public static class PlayStationCodec
             if (at == 0 || r.Length <= at) return null;
             int level = r[at] & 0x0F;
             var cable = (r[at] & 0x10) != 0;
-            // On the battery the level runs 0 to 8 (full): the 5 % steps of 10n+5 never reached 100 %. On the cable it runs 0 to 11.
-            return cable ? new PeripheralBattery(Math.Min(level * 10, 100), level < 11) : new PeripheralBattery(Math.Min(level * 100 / 8, 100), false);
+            // On the battery the level runs 0 to 8 (full): the 5 % steps of 10n+5 never reached 100 %. On the cable it reads one step
+            // higher at the same charge (a v2, 2026-12-18: 7 on Bluetooth, 8 the moment the cable went in; it was 80 % there and 100 %
+            // just after unplugging), up to 11 = full: the same scale one step down, under 100 % until full.
+            if (!cable) return new PeripheralBattery(Math.Min(level * 100 / 8, 100), false);
+            return level >= 11 ? new PeripheralBattery(100, false) : new PeripheralBattery(Math.Clamp((level - 1) * 100 / 8, 0, 95), true);
         }
         if (IsDualSense(pid))
         {

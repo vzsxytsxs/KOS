@@ -486,6 +486,15 @@ public class PeripheralDriversTests
         Assert.Equal(new PeripheralBattery(100, true), PlayStationCodec.Decode(0x0CE6, ds));
         var ds4 = new byte[64]; ds4[0] = 0x01; ds4[30] = 0x07; // level 7 on battery
         Assert.Equal(new PeripheralBattery(87, false), PlayStationCodec.Decode(0x09CC, ds4)); // 7 of 8
+        // On the cable (bit 4) one step higher at the same charge, up to 11 = full (the maintainer's v2: 7 on Bluetooth, 8 on the cable)
+        ds4[30] = 0x18;
+        Assert.Equal(new PeripheralBattery(87, true), PlayStationCodec.Decode(0x09CC, ds4)); // what level 7 shows on the battery
+        ds4[30] = 0x1A;
+        Assert.Equal(new PeripheralBattery(95, true), PlayStationCodec.Decode(0x09CC, ds4)); // 100 % only when full
+        ds4[30] = 0x1B;
+        Assert.Equal(new PeripheralBattery(100, false), PlayStationCodec.Decode(0x09CC, ds4));
+        ds4[30] = 0x10;
+        Assert.Equal(new PeripheralBattery(0, true), PlayStationCodec.Decode(0x09CC, ds4));
         ds4[0] = 0x05;
         Assert.Null(PlayStationCodec.Decode(0x09CC, ds4));
     }
