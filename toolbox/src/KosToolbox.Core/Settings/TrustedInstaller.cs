@@ -138,6 +138,15 @@ static class TrustedInstaller
         if (folder ? Directory.Exists(path) : File.Exists(path)) throw new IOException($"Couldn't delete {path}, not even as TrustedInstaller (in use?).");
     }
 
+    /// <summary>Copies a file into a folder TrustedInstaller owns (copy /y). The caller checks that no link is on the paths.</summary>
+    public static void CopyFile(string source, string target)
+    {
+        foreach (var path in new[] { source, target })
+            if (path.IndexOfAny(new[] { '"', '%', '!', '&', '|', '<', '>', '^' }) >= 0) throw new InvalidOperationException($"Unexpected path: {path}");
+        Run(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c copy /y \"{source}\" \"{target}\"", Quick);
+        if (!File.Exists(target)) throw new IOException($"Couldn't copy {source} to {target}, not even as TrustedInstaller.");
+    }
+
     static string RegType(RegistryValueKind k) => k switch
     {
         RegistryValueKind.DWord => "REG_DWORD",

@@ -1,5 +1,7 @@
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Execution;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
@@ -270,4 +272,44 @@ public sealed class RenamedExeSetting(string key, string exe) : ISetting
         var (on, off) => StartMenus.HostState(on, off),
     };
     public void Write(string? value) => throw new NotSupportedException("A reviewed KOS script renames this file.");
+}
+
+/// <summary>
+/// CrossDeviceResume.exe in the Client.CBS app, needed whether the feature is on or off: when it is missing (older KOS images deleted it), Windows shows
+/// "Windows cannot find ...CrossDeviceResume.exe" at every sign-in. "present" puts back the WinSxS copy of the version the app's DLL has.
+/// </summary>
+public sealed class CrossDeviceResumeExeSetting : ISetting
+{
+    internal static string Folder { get; set; } = Path.Combine(ProcessRunner.WindowsFolder, @"SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy"); // tests set it
+    internal static string WinSxS { get; set; } = Path.Combine(ProcessRunner.WindowsFolder, "WinSxS"); // tests set it
+    static string Exe => Path.Combine(Folder, "CrossDeviceResume.exe");
+
+    public string Key => "file:cross-device-resume";
+    public string Display => @"SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\CrossDeviceResume.exe";
+    public bool MachineWide => true;
+    public string? Unavailable() => File.Exists(Exe) || Source() is not null ? null : Txt.FileMissing(Exe);
+    public string? Read() => File.Exists(Exe) ? "present" : "missing";
+
+    public void Write(string? value)
+    {
+        if (value != "present") throw new NotSupportedException("CrossDeviceResume.exe is only ever put back, never removed.");
+        if (File.Exists(Exe)) return;
+        var source = Source() ?? throw new FileNotFoundException(Txt.FileMissing(Exe));
+        for (var p = Folder; p.Length > Path.GetPathRoot(p)!.Length; p = Path.GetDirectoryName(p)!)
+            if (AdminFolder.IsLink(p)) throw new InvalidOperationException($"{Exe}: {p} is a link; nothing was copied.");
+        if (TrustedInstaller.Available) TrustedInstaller.CopyFile(source, Exe);
+        else File.Copy(source, Exe);
+        Log.Info($"Put back {Exe} from {source}");
+    }
+
+    /// <summary>The WinSxS copy whose version is the one of the app's CrossDeviceResumeView.dll (an older component can sit next to it).</summary>
+    internal static string? Source()
+    {
+        var dll = Path.Combine(Folder, "CrossDeviceResumeView.dll");
+        if (!File.Exists(dll) || !Directory.Exists(WinSxS)) return null;
+        var version = FileVersionInfo.GetVersionInfo(dll).FileVersion;
+        return Directory.EnumerateDirectories(WinSxS, "*_userexperience-desktop_*")
+            .Select(d => Path.Combine(d, "CBS", "CrossDeviceResume.exe"))
+            .FirstOrDefault(f => File.Exists(f) && FileVersionInfo.GetVersionInfo(f).FileVersion == version);
+    }
 }
