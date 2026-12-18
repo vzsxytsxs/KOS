@@ -367,7 +367,14 @@ namespace KosCouch
             for (size_t i = 2; i + 1 < n; i += 2) s.Outputs.push_back({ f[i], f[i + 1] });
             s.Out = static_cast<int>(v);
         }
-        else if (what == L"battery" && n == 2 && Number(f[1], -1, 3, v)) s.Battery = static_cast<int>(v);
+        else if (what == L"battery" && (n == 2 || n == 3) && Number(f[1], -1, 3, v))
+        {
+            long long percent = -1;
+            if (n == 3 && !Number(f[2], 0, 100, percent)) return step;
+            s.Battery = static_cast<int>(v);
+            s.Percent = static_cast<int>(percent);
+        }
+        else if (what == L"controller" && n == 2 && (f[1] == L"ps" || f[1] == L"xbox")) s.Icons = f[1] == L"ps" ? Pad::PlayStation : Pad::Xbox;
         else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
         {
             s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;

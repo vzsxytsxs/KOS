@@ -11,6 +11,8 @@ namespace KosCouch
     enum class Zone { Hero, Filters, Grid };
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
     enum class Notice { None, GameBar, Stuck };
+    /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
+    enum class Pad { Xbox, PlayStation };
     /// The controls, in focus order (the tiles from Sleep on).
     enum class Control { Volume, Mute, Output, Gamemode, Profile, Sleep, Restart, Shutdown, Lock, Desktop };
     constexpr int ControlCount = 10;
@@ -49,6 +51,10 @@ namespace KosCouch
         int Out = 0;
         /// The controller's battery: -1 unknown (or on a cable), 0 empty to 3 full.
         int Battery = -1;
+        /// The battery of a controller that says a percentage instead (0 to 100); -1 when it doesn't.
+        int Percent = -1;
+        /// The controller in use (the last one a button was pressed on): its icons are the ones shown.
+        Pad Icons = Pad::Xbox;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove };
@@ -90,8 +96,8 @@ namespace KosCouch
     /// What a line from the engine asks of the window (the state is already changed).
     struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; };
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
-    /// gamemode, profiles, audio, outputs, battery, note (a notice), done (a result, shown as a toast). An unknown or malformed line
-    /// changes nothing.
+    /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons), note (a
+    /// notice), done (a result, shown as a toast). An unknown or malformed line changes nothing.
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
     /// The window (KosCouch.cpp) sends four more, with no value: ready (its pipes are open), shown (it is on the screen: the engine

@@ -99,8 +99,11 @@ public static class HidDevices
         return PeripheralKind.Other;
     }
 
-    /// <summary>Every present HID collection except FIDO ones; a path that can't be opened or read is left out.</summary>
-    public static List<HidCollection> Collections()
+    /// <summary>
+    /// Every present HID collection except FIDO ones; a path that can't be opened or read is left out. With <paramref name="wanted"/>,
+    /// only the paths it accepts are opened at all (a caller that looks often asks no other device for anything).
+    /// </summary>
+    public static List<HidCollection> Collections(Func<string, bool>? wanted = null)
     {
         HidNative.HidD_GetHidGuid(out var guid);
         var set = SetupDiGetClassDevs(ref guid, IntPtr.Zero, IntPtr.Zero, DigcfPresent | DigcfDeviceInterface);
@@ -113,7 +116,7 @@ public static class HidDevices
             for (uint i = 0; SetupDiEnumDeviceInterfaces(set, IntPtr.Zero, ref guid, i, ref data); i++)
             {
                 var node = new DevInfoData { Size = (uint)Marshal.SizeOf<DevInfoData>() };
-                if (InterfacePath(set, ref data, ref node) is not { } path) continue;
+                if (InterfacePath(set, ref data, ref node) is not { } path || wanted?.Invoke(path) == false) continue;
                 if (IsFido(Strings(set, ref node, HardwareIds).Concat(Strings(set, ref node, CompatibleIds)))) continue; // never opened
                 var container = Bytes(set, ref node, ContainerId) is { Length: 16 } g ? new Guid(g) : (Guid?)null;
                 var bluetooth = Text(set, ref node, Parent)?.StartsWith("BTH", StringComparison.OrdinalIgnoreCase) == true; // BTHENUM\, BTHLEDEVICE\

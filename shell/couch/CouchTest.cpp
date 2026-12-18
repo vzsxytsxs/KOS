@@ -41,6 +41,7 @@ namespace
             + L" di=" + n(s.Di) + L" ci=" + n(s.Ci) + L" ni=" + n(s.Ni) + L" filter=" + (s.Filter.empty() ? L"all" : s.Filter) + L" detail=" + s.Detail
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
             + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
+            + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox")
             + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 

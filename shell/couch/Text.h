@@ -26,6 +26,7 @@ namespace KosCouch::Text
     inline const Pair BatteryLow{ L"Battery low", L"Bateria baixa" };
     inline const Pair BatteryMedium{ L"Battery medium", L"Bateria m\u00E9dia" };
     inline const Pair BatteryFull{ L"Battery full", L"Bateria cheia" };
+    inline const Pair BatteryPercent{ L"Controller %d%%", L"Controle %d%%" };
     inline const Pair GamemodeOn{ L"Gamemode on", L"Gamemode ligado" };
     inline const Pair GamemodeOff{ L"Gamemode off", L"Gamemode desligado" };
 

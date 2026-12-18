@@ -87,6 +87,8 @@ namespace KosCouch
         /// The target the brush and the pictures belong to.
         ID2D1RenderTarget* rt = nullptr;
         com_ptr<ID2D1SolidColorBrush> brush;
+        /// Lines with round ends and corners (the PlayStation buttons' shapes).
+        com_ptr<ID2D1StrokeStyle> round;
         std::map<std::tuple<int, int, int>, com_ptr<IDWriteTextFormat>> formats;
         std::map<IDWriteTextFormat*, com_ptr<IDWriteInlineObject>> ellipses;
         std::map<std::wstring, com_ptr<ID2D1Bitmap>> bitmaps;
@@ -349,13 +351,30 @@ namespace KosCouch
             Put(label, x + (w - label.Width) / 2, mid - label.Height / 2, Light);
             return w;
         }
-        /// A round button's sign: a letter, or the logo button's icon.
-        void Round(const wchar_t* letter, float x, float mid)
+        bool PlayStation() const { return scene->S->Icons == Pad::PlayStation; }
+        /// A round button's sign: its letter and the logo button's icon, or a PlayStation controller's own (Cross, Circle, Square,
+        /// Triangle, drawn: no font has to have them; "PS").
+        void Round(Glyph what, float x, float mid)
         {
-            rt->DrawEllipse(D2D1::Ellipse({ x + 17, mid }, 16, 16), Brush(S3), 2);
-            if (!letter) { Icon(0xE7FC, x + 17, mid, 16, Light); return; }
-            const auto label = Lay(letter, Face::Text, 16, Bold);
-            Put(label, x + 17 - label.Width / 2, mid - label.Height / 2, Light);
+            const float cx = x + 17;
+            rt->DrawEllipse(D2D1::Ellipse({ cx, mid }, 16, 16), Brush(S3), 2);
+            const bool ps = PlayStation();
+            if (what == Glyph::Logo && !ps) { Icon(0xE7FC, cx, mid, 16, Light); return; }
+            if (ps && what != Glyph::Logo)
+            {
+                const auto line = [&](float x0, float y0, float x1, float y1) { rt->DrawLine({ cx + x0, mid + y0 }, { cx + x1, mid + y1 }, Brush(Light), 2, round.get()); };
+                switch (what)
+                {
+                case Glyph::A: line(-5, -5, 5, 5); line(-5, 5, 5, -5); break;
+                case Glyph::B: rt->DrawEllipse(D2D1::Ellipse({ cx, mid }, 6, 6), Brush(Light), 2); break;
+                case Glyph::X: rt->DrawRectangle({ cx - 5.5f, mid - 5.5f, cx + 5.5f, mid + 5.5f }, Brush(Light), 2); break;
+                default: line(0, -6.5f, 6.5f, 4.5f); line(6.5f, 4.5f, -6.5f, 4.5f); line(-6.5f, 4.5f, 0, -6.5f); break;
+                }
+                return;
+            }
+            const auto label = Lay(what == Glyph::Logo ? L"PS" : what == Glyph::A ? L"A" : what == Glyph::B ? L"B" : what == Glyph::X ? L"X" : L"Y", Face::Text,
+                what == Glyph::Logo ? 12.0f : 16.0f, Bold);
+            Put(label, cx - label.Width / 2, mid - label.Height / 2, Light);
         }
         /// One hint of the foot; returns its width.
         float HintAt(const Hint& hint, float x, float mid, bool draw)
@@ -364,10 +383,10 @@ namespace KosCouch
             float w = 34;
             if (hint.What == Glyph::Tabs)
             {
-                const float lb = Shoulder(L"LB", x, mid, draw);
-                w = lb + 10 + Shoulder(L"RB", x + lb + 10, mid, draw);
+                const float lb = Shoulder(PlayStation() ? L"L1" : L"LB", x, mid, draw);
+                w = lb + 10 + Shoulder(PlayStation() ? L"R1" : L"RB", x + lb + 10, mid, draw);
             }
-            else if (draw) Round(hint.What == Glyph::A ? L"A" : hint.What == Glyph::B ? L"B" : hint.What == Glyph::X ? L"X" : hint.What == Glyph::Y ? L"Y" : nullptr, x, mid);
+            else if (draw) Round(hint.What, x, mid);
             if (draw) Put(label, x + w + 10, mid - label.Height / 2, Soft);
             return w + 10 + label.Width;
         }
@@ -402,7 +421,7 @@ namespace KosCouch
             const auto brand = Lay(L"KOS", Face::Display, 30, Bold, 0, 0, 1, 1.2f);
             Put(brand, x, mid - brand.Height / 2, Light);
             x += brand.Width + 18 + 22;
-            x += Shoulder(L"LB", x, mid) + 22;
+            x += Shoulder(PlayStation() ? L"L1" : L"LB", x, mid) + 22;
             const wchar_t* const tabs[] = { Text::TabGames(), Text::TabControls() };
             for (int i = 0; i < 2; i++)
             {
@@ -414,7 +433,7 @@ namespace KosCouch
                 Mark(Part::Tab, i, r, on);
                 x = r.right + 22;
             }
-            Shoulder(L"RB", x, mid);
+            Shoulder(PlayStation() ? L"R1" : L"RB", x, mid);
             const auto status = [&](wchar_t icon, const std::wstring& text, float right)
             {
                 const auto label = Lay(text, Face::Text, 20, Normal);
@@ -427,7 +446,13 @@ namespace KosCouch
             right = status(0xE7FC, s.Gamemode ? Text::GamemodeOn() : Text::GamemodeOff(), right) - 30;
             static const wchar_t levels[] = { 0xE850, 0xE853, 0xE856, 0xE83F };
             const wchar_t* const names[] = { Text::BatteryEmpty(), Text::BatteryLow(), Text::BatteryMedium(), Text::BatteryFull() };
-            if (s.Battery >= 0 && s.Battery <= 3) status(levels[s.Battery], names[s.Battery], right);
+            if (s.Percent >= 0)
+            {
+                wchar_t text[48];
+                swprintf_s(text, Text::BatteryPercent(), s.Percent);
+                status(s.Percent >= 100 ? levels[3] : static_cast<wchar_t>(0xE850 + s.Percent / 10), text, right); // the icons' ten steps
+            }
+            else if (s.Battery >= 0 && s.Battery <= 3) status(levels[s.Battery], names[s.Battery], right);
         }
 
         void Foot(const State& s)
@@ -758,6 +783,7 @@ namespace KosCouch
     {
         auto& i = *impl_;
         D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, i.d2d.put());
+        if (i.d2d) i.d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, i.round.put());
         DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(i.dw.put()));
         CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(i.wic.put()));
         if (!i.dw) return;

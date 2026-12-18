@@ -96,4 +96,10 @@ public static class CouchLines
 
     /// <summary>-1 unknown or wired, else 0 (empty) to 3 (full).</summary>
     public static string Battery(int level) => $"battery\t{(level is >= 0 and <= 3 ? level : -1).ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>A controller that says its battery as a percentage: no level, then the percentage (0 to 100).</summary>
+    public static string BatteryPercent(int percent) => $"battery\t-1\t{Math.Clamp(percent, 0, 100).ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>Whose icons the app shows: the controller in use is a PlayStation one, or any other (Xbox's icons).</summary>
+    public static string Controller(bool playStation) => playStation ? "controller\tps" : "controller\txbox";
 }

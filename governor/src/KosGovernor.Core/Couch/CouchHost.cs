@@ -12,10 +12,10 @@ namespace KosGovernor.Core;
 /// The engine side of couch mode (governor/README.md, Couch mode). While it is on (<see cref="CouchSettings"/>, off by default),
 /// KosCouch.exe (beside the engine) runs hidden as the logged-in user without administrator rights, in a job that ends it with the
 /// engine, talking over two named pipes made like KOS Replay's (only that user may open them, checked to be that process). One thread
-/// of its own does everything here: it reads the controllers (XInput) for the logo button and, only while the app's window is in
-/// front, hands it the buttons; it sends the app what it shows (games, the game open now, sound, gamemode) and does what the app asks,
-/// a closed list checked again here (<see cref="CouchVerb"/>). Off: no process, no pipe, no controller read; the thread looks at the
-/// switch every two seconds.
+/// of its own does everything here: it reads the controllers (XInput's, and PlayStation ones by HID: <see cref="PadSet"/>) for the logo
+/// button and, only while the app's window is in front, hands it the buttons; it sends the app what it shows (games, the game open
+/// now, sound, gamemode) and does what the app asks, a closed list checked again here (<see cref="CouchVerb"/>). Off: no process,
+/// no pipe, no controller read; the thread looks at the switch every two seconds.
 /// </summary>
 internal sealed class CouchHost : IDisposable
 {
@@ -39,14 +39,13 @@ internal sealed class CouchHost : IDisposable
 
     readonly Engine _engine;
     readonly EnginePhoneHost _phone;
-    readonly IPadSource _pads = new XInputPads();
+    readonly XInputPads _xinput = new();
+    readonly PlayStationPads _playStation = new();
+    readonly PadSet _pads;
     readonly AutoResetEvent _wake = new(false);
     readonly ConcurrentQueue<(App App, string Line)> _lines = new();
     readonly Thread _thread;
     readonly List<DateTime> _starts = [];
-    readonly GuideButton?[] _guide = new GuideButton?[4];
-    readonly PadNavigator[] _nav = [new(), new(), new(), new()];
-    readonly bool[] _connected = new bool[4];
     readonly List<PadKey> _keys = [];
     readonly Dictionary<string, string> _sent = new(StringComparer.Ordinal);
     readonly HashSet<string> _outputs = new(StringComparer.Ordinal);
@@ -61,7 +60,6 @@ internal sealed class CouchHost : IDisposable
     App? _app;
     IntPtr _window;
     long _settingsAt, _rescanAt, _secondAt, _byButtonAt = -1, _killedAt = -1;
-    int _lastSlot = -1;
     bool _inCouch, _gameBarNoted, _refusedLogged, _noGuideLogged;
     // The game open now, as the last look found it; what closing acts on.
     RunningGame? _running;
@@ -81,6 +79,7 @@ internal sealed class CouchHost : IDisposable
     public CouchHost(Engine engine)
     {
         _engine = engine;
+        _pads = new PadSet(_playStation, _xinput);
         _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
         _thread = new Thread(Loop) { IsBackground = true, Name = "KOS Couch" };
     }
@@ -120,7 +119,7 @@ internal sealed class CouchHost : IDisposable
             if (read != _settings)
             {
                 if (_settings is null || read.HoldMs != _settings.HoldMs || read.Combo != _settings.Combo)
-                    for (var i = 0; i < 4; i++) _guide[i] = new GuideButton(read.HoldMs, read.Combo);
+                    _pads.Configure(read.HoldMs, read.Combo);
                 if (_settings is not null) Log.Info($"Couch mode: {(read.Enabled ? "on" : "off")} (hold {read.HoldMs} ms, combination {read.Combo}).");
                 _settings = read;
             }
@@ -129,6 +128,7 @@ internal sealed class CouchHost : IDisposable
         if (_settings is not { Enabled: true })
         {
             if (_app is not null) { StopApp(); Log.Info("Couch mode: turned off, KosCouch.exe closed."); }
+            _playStation.Close();
             _gaveUp = null;
             _starts.Clear();
             _state = () => Txt.Off;
@@ -148,6 +148,7 @@ internal sealed class CouchHost : IDisposable
         // The Game Bar opened by the same logo press sits over the couch and has the keyboard: the couch still takes the controller
         // then, so its notice about the Game Bar can be answered.
         var forward = inFront || shown && GameBarInFront(front);
+        _playStation.Shown = shown;
         var pads = PollPads(now, forward);
         if (now >= Interlocked.Read(ref _secondAt))
         {
@@ -277,7 +278,7 @@ internal sealed class CouchHost : IDisposable
         _close.Reset();
         _pace.Reset();
         (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
-        foreach (var nav in _nav) nav.Reset();
+        _pads.Release();
     }
 
     /// <summary>
@@ -336,31 +337,17 @@ internal sealed class CouchHost : IDisposable
     {
         var rescan = now >= _rescanAt;
         if (rescan) _rescanAt = now + SettingsMs;
-        var tap = false;
-        var any = false;
         _keys.Clear();
-        for (var slot = 0; slot < 4; slot++)
-        {
-            if (!_connected[slot] && !rescan) continue;
-            if (!_pads.Read(slot, out var state))
-            {
-                if (_connected[slot]) { _connected[slot] = false; _guide[slot]!.Reset(); _nav[slot].Reset(); }
-                continue;
-            }
-            (_connected[slot], any) = (true, true);
-            // A hold does nothing yet (CouchLogic.OnHold): only the tap is acted on.
-            if (_guide[slot]!.Update(now, state.Buttons) == GuideEvent.Tap) (tap, _lastSlot) = (true, slot);
-            if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app comes to the front is not a press
-            var before = _keys.Count;
-            _nav[slot].Update(now, state, _keys);
-            if (_keys.Count > before) _lastSlot = slot;
-        }
-        if (any && !_noGuideLogged && _pads is XInputPads { GuideReadable: false })
+        var was = _pads.InUse;
+        var tap = _pads.Poll(now, rescan, forward, _keys);
+        var any = _pads.Any;
+        if (any && !_noGuideLogged && XInputPads.Available && !_xinput.GuideReadable)
         {
             _noGuideLogged = true;
             Log.Warn("Couch mode: this Windows' XInput doesn't report the logo button; the button combination and the Start menu shortcut open it.");
             _state = () => Txt.CouchOnCombination;
         }
+        if (_pads.InUse != was) SendChanged(Controller()); // before its key: the icons are that controller's from this press on
         if (tap) Tap(now, byButton: true);
         else if (_keys.Count > 0) Send(string.Join('\n', _keys.Select(k => "pad\t" + k)));
         return any;
@@ -437,10 +424,13 @@ internal sealed class CouchHost : IDisposable
         lines.Add(CouchLines.Running(now, _running?.SinceUnix ?? 0));
         lines.Add(CouchLines.Gamemode(_engine.Gamemode));
         lines.Add(CouchLines.Profiles(config.ActiveProfile, config.Profiles.Select(p => p.Name).ToList()));
-        var slot = _lastSlot >= 0 && _connected[_lastSlot] ? _lastSlot : Array.IndexOf(_connected, true);
-        lines.Add(CouchLines.Battery(slot < 0 ? -1 : _pads.Battery(slot)));
+        lines.AddRange(Controller());
         return lines;
     }
+
+    /// <summary>The controller in use: whose icons the app shows, and its battery.</summary>
+    string[] Controller() =>
+        [CouchLines.Controller(_pads.PlayStation), _pads.Percent is >= 0 and var percent ? CouchLines.BatteryPercent(percent) : CouchLines.Battery(_pads.Battery)];
 
     void SendSound()
     {

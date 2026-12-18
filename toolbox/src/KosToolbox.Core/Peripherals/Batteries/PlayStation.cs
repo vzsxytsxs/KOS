@@ -147,7 +147,7 @@ public sealed class PlayStationDriver : PeripheralDriver
         : new PeripheralLighting(LightingEffect.Static, null);
 
     /// <summary>Over Bluetooth the controller only sends its full reports (and takes the full output report) after this feature report is read.</summary>
-    static void FullReports(IHidTransport t)
+    public static void FullReports(IHidTransport t)
     {
         try { t.GetFeature(0x05, 41); }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException or InvalidOperationException or ArgumentException)

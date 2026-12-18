@@ -77,7 +77,7 @@ public sealed class CouchAppTests
     static string Last(string script) => Run(script)[^1];
 
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
-        "profile", "out", "battery", "scroll", "filters", "list", "hints"];
+        "profile", "out", "battery", "percent", "pad", "scroll", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -502,6 +502,7 @@ public sealed class CouchAppTests
         const string nothing = "feed changed=0 show=0 hide=0 quit=0 do=None verb= toast=";
         var before = Run(Base + "\ndump")[^1];
         foreach (var line in new[] { "audio\t101\t0", "audio\t-1\t0", "audio\t50\t2", "audio\t50", "audio\t5 \t0", "battery\t9", "battery\t-2", "gamemode\t2", "gamemode\ton",
+            "battery\t-1\t101", "battery\t-1\t-1", "battery\t-1\t80\t1", "battery\t-1\tfull", "battery\t9\t50", "controller\tswitch", "controller", "controller\tps\txbox", "controller\tPS",
             "pad\tStart", "pad\tA\tB", "pad", "profiles\tx\tOne", "outputs\t0\ta", "outputs\t-1\ta\tOne", "note\tother", "note", "running\tsteam:5\tNeon Drift\tSteam",
             "running\tsteam:5\tNeon Drift\tSteam\tCompetitive\tsoon", "format\tC:", "", "running\tsteam:5\t" + new string('N', 4096) + "\tSteam\t\t5" })
         {
@@ -530,6 +531,96 @@ public sealed class CouchAppTests
         Assert.Equal("output\ty", Verb(Last(Library + "\nfeed outputs\t0\tx\tOne\ty\tTwo" + Open + Press("RB", "Down", "Down", "Right"))));
         Assert.Equal("1", At(Library + "\nfeed profiles\t7\tA\tB" + Open, "profile")); // an index past the end: the last
         Assert.Equal("@77", At(Base + "\nfeed running\t\tSomething else\t\t\t77", "running")); // a game the library doesn't have still counts as open
+    }
+
+    // ---- the controller in use: its icons and its battery ----
+
+    [Fact]
+    public void TheControllerInUse_AndItsBattery_AreTaken()
+    {
+        Assert.Equal("2 -1 xbox", At(Base, "battery percent pad")); // until the engine says otherwise: Xbox's icons
+        Assert.Equal("-1 80 ps", At(Base + "\nfeed controller\tps\nfeed battery\t-1\t80", "battery percent pad"));
+        Assert.Equal("-1 0 ps", At(Base + "\nfeed controller\tps\nfeed battery\t-1\t0", "battery percent pad"));
+        Assert.Equal("-1 100 ps", At(Base + "\nfeed controller\tps\nfeed battery\t-1\t100", "battery percent pad"));
+        // back to an Xbox controller: its level, and no percentage left over
+        Assert.Equal("3 -1 xbox", At(Base + "\nfeed controller\tps\nfeed battery\t-1\t80\nfeed controller\txbox\nfeed battery\t3", "battery percent pad"));
+        Assert.Equal("feed changed=1 show=0 hide=0 quit=0 do=None verb= toast=", Last(Base + "\nfeed controller\tps")); // drawn again at once
+        // the hints are the same buttons whichever controller: only how they are drawn changes
+        Assert.Equal(At(Base, "hints"), At(Base + "\nfeed controller\tps", "hints"));
+    }
+
+    /// <summary>The middles of the round button signs at the foot, left to right, in pixels: the row just above a shoulder sign's box
+    /// and any text has only the tops of the rings (gray, 0x8C; the covers behind the foot's shade stay darker than that).</summary>
+    static List<float> Rings(Picture picture, int width, float k)
+    {
+        var row = (int)MathF.Round((1080 - 44 - 16) * k);
+        var middles = new List<float>();
+        for (var x = 0; x < width; x++)
+        {
+            if (picture.Light(x, row) < 110) continue;
+            var from = x;
+            while (x + 1 < width && picture.Light(x + 1, row) >= 110) x++;
+            middles.Add((from + x + 1) / 2f);
+        }
+        return middles;
+    }
+
+    /// <summary>
+    /// With a PlayStation controller in use the foot's signs are its shapes: Cross (two diagonals), Circle, Square and Triangle
+    /// (hollow), where an Xbox controller has the letters A, B, X and Y. Looked at in the picture, around each sign's middle.
+    /// </summary>
+    [Fact]
+    public void TheFootsSigns_AreThePlayStationShapes_WhenThatControllerIsInUse()
+    {
+        const int width = 3840, height = 2160;
+        const float k = 2, mid = (1080 - 44) * k;
+        var xbox = Shot(Base, width, height).Picture;
+        var ps = Shot(Base + "\nfeed controller\tps", width, height).Picture;
+        var at = Rings(ps, width, k);
+        Assert.Equal(Rings(xbox, width, k), at); // the same signs at the same places
+        Assert.Equal(5, at.Count);               // A, B, X, Y and the logo button
+        Assert.True(Math.Abs(at[0] - (72 + 17) * k) <= 1, $"the first sign is at {at[0]}");
+
+        // Ink within a pixel and a half of a point (in the preview's units from the sign's middle), and none at all around it.
+        bool Ink(Picture p, int sign, float dx, float dy) => p.Count(at[sign] + dx * k - 1.5f, mid + dy * k - 1.5f, at[sign] + dx * k + 1.5f, mid + dy * k + 1.5f, (x, y) => p.Light(x, y) >= 110) > 0;
+        bool Empty(Picture p, int sign, float dx, float dy) => p.Count(at[sign] + dx * k - 2, mid + dy * k - 2, at[sign] + dx * k + 2, mid + dy * k + 2, (x, y) => p.Light(x, y) >= 60) == 0;
+        void Shape(int sign, string name, (float X, float Y)[] ink, (float X, float Y)[] empty)
+        {
+            foreach (var (x, y) in ink) Assert.True(Ink(ps, sign, x, y), $"{name}: nothing drawn at {x}, {y}");
+            foreach (var (x, y) in empty) Assert.True(Empty(ps, sign, x, y), $"{name}: something drawn at {x}, {y}");
+        }
+        Shape(0, "Cross", [(0, 0), (-4, -4), (4, 4), (-4, 4), (4, -4)], [(0, -7), (0, 7), (-7, 0), (7, 0)]);
+        Shape(1, "Circle", [(6, 0), (-6, 0), (0, 6), (0, -6)], [(0, 0), (6.5f, 6.5f), (-6.5f, -6.5f)]);
+        Shape(2, "Square", [(5.5f, 0), (-5.5f, 0), (0, 5.5f), (0, -5.5f), (6, 6), (-6, -6), (6, -6), (-6, 6)], [(0, 0)]); // its corners: where a circle has nothing
+        Shape(3, "Triangle", [(0, -6.5f), (6.5f, 4.5f), (-6.5f, 4.5f), (0, 4.5f)], [(0, 1), (6, -5), (-6, -5)]);
+        // The letters are not those shapes: B, X and Y have ink in their middle, where the hollow shapes have none.
+        for (var sign = 1; sign <= 3; sign++) Assert.True(Ink(xbox, sign, 0, 0), $"the Xbox sign {sign} has no letter in its middle");
+        // The logo button's sign changed too (an icon, or "PS").
+        Assert.NotEqual(Enumerable.Range(-8, 17).Select(dx => ps.Light((int)at[4] + dx * 2, (int)mid)), Enumerable.Range(-8, 17).Select(dx => xbox.Light((int)at[4] + dx * 2, (int)mid)));
+    }
+
+    /// <summary>The shoulder signs say L1 and R1, and the battery is a percentage, in the top bar too: the two pictures differ there.</summary>
+    [Fact]
+    public void TheTopBar_ShowsThePlayStationShouldersAndThePercentage()
+    {
+        const int width = 1920, height = 1080;
+        var (boxes, xbox) = Shot(Base, width, height);
+        var ps = Shot(Base + "\nfeed controller\tps", width, height).Picture;
+        var percent = Shot(Base + "\nfeed controller\tps\nfeed battery\t-1\t80", width, height).Picture;
+        int Different(Picture a, Picture b, float left, float right) => a.Count(left, 36, right, 100, (x, y) => Math.Abs(a.Light(x, y) - b.Light(x, y)) >= 60);
+        // the left shoulder's sign is before the first tab, the right one's after the last
+        float firstTab = boxes.Where(b => b.Part == Tab).Min(b => b.Left), lastTab = boxes.Where(b => b.Part == Tab).Max(b => b.Right);
+        Assert.True(Different(xbox, ps, 72, firstTab) >= 10, "the left shoulder's sign is the same with a PlayStation controller");
+        Assert.True(Different(xbox, ps, lastTab, lastTab + 100) >= 10, "the right shoulder's sign is the same with a PlayStation controller");
+        Assert.Equal(0, Different(xbox, ps, firstTab, lastTab));      // the tabs' names stay
+        Assert.Equal(0, Different(xbox, ps, 1000, width));            // the battery's text didn't change with the icons alone
+        Assert.True(Different(ps, percent, 1000, width) >= 20, "the battery's text is the same with a percentage");
+        Assert.Equal(0, Different(ps, percent, 72, 1000));
+        // The percentage is drawn (a controller that says no battery at all shows nothing there), and it is the controller's.
+        var silent = Shot(Base + "\nfeed controller\tps\nfeed battery\t-1", width, height).Picture;
+        var other = Shot(Base + "\nfeed controller\tps\nfeed battery\t-1\t35", width, height).Picture;
+        Assert.True(Different(silent, percent, 1000, width) >= 20, "no percentage is drawn");
+        Assert.True(Different(other, percent, 1000, width) >= 10, "80% and 35% are drawn the same");
     }
 
     // ---- favorites: KOS Start's game pins ----

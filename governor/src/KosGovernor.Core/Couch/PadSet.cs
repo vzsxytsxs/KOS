@@ -1,0 +1,97 @@
+namespace KosGovernor.Core;
+
+/// <summary>
+/// Every controller couch mode listens to, as one: the PlayStation ones (read by HID) in slots 0 to 3 and XInput's in 4 to 7. Each has
+/// its own logo button and navigation keys (<see cref="GuideButton"/>, <see cref="PadNavigator"/>); the one whose key was taken last
+/// is the controller in use, whose icons and battery the app shows.
+///
+/// A program that shows a PlayStation controller to games as an Xbox one (Steam does) makes one controller appear twice, here and in
+/// XInput, and every press would count twice. So a key another controller gave within <see cref="SameMs"/> is taken as the same press
+/// seen again: it is dropped, and doesn't make its controller the one in use. The PlayStation slots are read first, so of the two
+/// the real controller is the one that counts.
+/// shortcut: told by time alone, so two people pressing the same button on two controllers within SameMs count once, and a copy that
+/// lags longer counts twice; upgrade when there is a documented way to tell which device an XInput slot is.
+/// </summary>
+public sealed class PadSet(IPadSource playStation, IPadSource xinput)
+{
+    public const int PlayStationSlots = 4, Slots = 8, SameMs = 150;
+    /// <summary>The logo button's tap, deduplicated like a key: its place after <see cref="PadKey"/>'s.</summary>
+    static readonly int Logo = Enum.GetValues<PadKey>().Length;
+
+    readonly GuideButton?[] _guide = new GuideButton?[Slots];
+    readonly PadNavigator[] _nav = [.. Enumerable.Range(0, Slots).Select(_ => new PadNavigator())];
+    readonly bool[] _connected = new bool[Slots];
+    readonly List<PadKey> _one = [];
+    readonly long[] _keyAt = new long[Logo + 1];
+    readonly int[] _keyPad = [.. Enumerable.Repeat(-1, Logo + 1)];
+    int _last = -1;
+
+    /// <summary>The logo button's hold time and the fallback combination; no logo button is listened to before this.</summary>
+    public void Configure(int holdMs, CouchCombo combo)
+    {
+        for (var slot = 0; slot < Slots; slot++) _guide[slot] = new GuideButton(holdMs, combo);
+    }
+
+    /// <summary>One is connected, as the last <see cref="Poll"/> found.</summary>
+    public bool Any { get; private set; }
+
+    /// <summary>The controller in use: the one whose key was taken last while it stays connected, else the first connected (a
+    /// PlayStation one first); -1: none.</summary>
+    public int InUse => _last >= 0 && _connected[_last] ? _last : Array.IndexOf(_connected, true);
+
+    public bool PlayStation => InUse is >= 0 and < PlayStationSlots;
+
+    /// <summary>XInput's level of the controller in use (<see cref="IPadSource.Battery"/>).</summary>
+    public int Battery => InUse is >= 0 and var slot ? Source(slot).Battery(slot % PlayStationSlots) : -1;
+
+    /// <summary>The percentage of the controller in use, when it says one (<see cref="IPadSource.Percent"/>).</summary>
+    public int Percent => InUse is >= 0 and var slot ? Source(slot).Percent(slot % PlayStationSlots) : -1;
+
+    IPadSource Source(int slot) => slot < PlayStationSlots ? playStation : xinput;
+
+    /// <summary>
+    /// Reads the connected controllers, and every slot when <paramref name="rescan"/> (the slow look, every two seconds). Appends the
+    /// keys to hand the app, only while <paramref name="forward"/> (its window in front). True: the logo button was tapped.
+    /// </summary>
+    public bool Poll(long nowMs, bool rescan, bool forward, List<PadKey> keys)
+    {
+        if (rescan)
+        {
+            playStation.Scan();
+            xinput.Scan();
+        }
+        var tap = false;
+        Any = false;
+        for (var slot = 0; slot < Slots; slot++)
+        {
+            if (!_connected[slot] && !rescan) continue;
+            if (!Source(slot).Read(slot % PlayStationSlots, out var state))
+            {
+                if (_connected[slot]) { _connected[slot] = false; _guide[slot]?.Reset(); _nav[slot].Reset(); }
+                continue;
+            }
+            (_connected[slot], Any) = (true, true);
+            // A hold does nothing yet (CouchLogic.OnHold): only the tap is acted on.
+            if (_guide[slot]?.Update(nowMs, state.Buttons) == GuideEvent.Tap && Take(nowMs, slot, Logo)) tap = true;
+            if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app comes to the front is not a press
+            _one.Clear();
+            _nav[slot].Update(nowMs, state, _one);
+            foreach (var key in _one) if (Take(nowMs, slot, (int)key)) keys.Add(key);
+        }
+        return tap;
+    }
+
+    /// <summary>False: another controller gave this key within <see cref="SameMs"/> (the same press, seen twice).</summary>
+    bool Take(long nowMs, int slot, int key)
+    {
+        if (_keyPad[key] >= 0 && _keyPad[key] != slot && nowMs - _keyAt[key] <= SameMs) return false;
+        (_keyAt[key], _keyPad[key], _last) = (nowMs, slot, slot);
+        return true;
+    }
+
+    /// <summary>What is held now is no press for the app that comes next.</summary>
+    public void Release()
+    {
+        foreach (var nav in _nav) nav.Reset();
+    }
+}
