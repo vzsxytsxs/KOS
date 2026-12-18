@@ -5,7 +5,8 @@ public static partial class Txt
 {
     public static string BarTitle => L("Taskbar widget", "Widget da barra de tarefas");
     public static string BarStarting => L("Starting", "Iniciando");
-    public static string BarWaitingDesktop => L("Waiting for the desktop", "Esperando a área de trabalho");
+    public static string BarOffInGame => L("Closed while gamemode is on", "Fechada enquanto o Gamemode está ligado");
+    public static string BarWaitingDesktop =>L("Waiting for the desktop", "Esperando a área de trabalho");
     public static string BarExeMissing => L("KosBar.exe isn't beside the engine.", "O KosBar.exe não está ao lado do engine.");
     public static string BarKeptClosing => L("KosBar.exe kept closing; turn the widget off and on to try again.", "O KosBar.exe ficou fechando; desligue e ligue o widget para tentar de novo.");
 

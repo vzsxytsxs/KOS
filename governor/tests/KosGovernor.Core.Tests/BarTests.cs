@@ -836,6 +836,34 @@ public sealed class BarTests
         Assert.Equal(BarRestarts.Next.GiveUp, r.Start(t.AddMinutes(8)));
     }
 
+    /// <summary>Gamemode's "turn off the KOS Bar during the game": closed while gamemode is on with it, back after only if turned on.</summary>
+    [Fact]
+    public void KosBarIsClosedDuringAGameWhenGamemodeSaysSoAndComesBackOnlyIfTurnedOn()
+    {
+        Assert.Equal(BarHost.Want.Run, BarHost.Wanted(enabled: true, gameOff: false));
+        Assert.Equal(BarHost.Want.Game, BarHost.Wanted(enabled: true, gameOff: true));
+        Assert.Equal(BarHost.Want.Off, BarHost.Wanted(enabled: false, gameOff: true));  // turned off: off, whatever gamemode says
+        Assert.Equal(BarHost.Want.Off, BarHost.Wanted(enabled: false, gameOff: false));
+        Assert.False(new GamemodeSystemSettings().BarOff);                               // off by default
+        Assert.False(new GamemodeSystemSettings { BackgroundEfficiency = false, BarOff = true }.Any); // nothing on Windows to journal
+
+        // Kept in the profile: the engine reads it from the saved config.
+        var config = new GovernorConfig();
+        config.Active.System.BarOff = true;
+        var read = System.Text.Json.JsonSerializer.Deserialize(System.Text.Json.JsonSerializer.Serialize(config, GovernorJson.Default.GovernorConfig), GovernorJson.Default.GovernorConfig)!;
+        Assert.True(read.Active.System.BarOff);
+
+        // A game every few minutes closes it each time on purpose (BarHost forgets the starts then): it is never given up.
+        var r = new BarRestarts();
+        var t = new DateTime(2026, 12, 18, 20, 0, 0, DateTimeKind.Utc);
+        for (var game = 0; game < 10; game++, t = t.AddMinutes(1))
+        {
+            Assert.Equal(BarRestarts.Next.Now, r.Start(t));
+            r.Off();
+        }
+        Assert.Contains("_restarts.Off(); // closed on purpose", File.ReadAllText(Path.Combine(Path.GetDirectoryName(Dll)!, "..", "..", "governor", "src", "KosGovernor.Core", "Shell", "BarHost.cs")));
+    }
+
     [Fact]
     public void KosBarIsEndedAsHungOnlyAtTheSecondMissInARow()
     {

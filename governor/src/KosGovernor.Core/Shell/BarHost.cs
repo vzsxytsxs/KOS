@@ -21,6 +21,7 @@ internal sealed class BarHost : IDisposable
 
     readonly Func<(int GpuLoad, int GpuTemp, int CpuTemp)> _readings;
     readonly Action<bool> _sampling;
+    readonly Func<bool> _gameOff;
     readonly ManualResetEvent _stop = new(false);
     readonly BarRestarts _restarts = new();
     Thread? _thread;
@@ -32,7 +33,9 @@ internal sealed class BarHost : IDisposable
 
     /// <param name="readings">GPU load, GPU and CPU temperature (-1 unknown), read only while the widget shows them.</param>
     /// <param name="sampling">Opens (true) or closes the sensors behind <paramref name="readings"/>.</param>
-    public BarHost(Func<(int GpuLoad, int GpuTemp, int CpuTemp)> readings, Action<bool> sampling) => (_readings, _sampling) = (readings, sampling);
+    /// <param name="gameOff">True while gamemode is on with <see cref="GamemodeSystemSettings.BarOff"/>: the widget is closed until it is false again.</param>
+    public BarHost(Func<(int GpuLoad, int GpuTemp, int CpuTemp)> readings, Action<bool> sampling, Func<bool> gameOff) =>
+        (_readings, _sampling, _gameOff) = (readings, sampling, gameOff);
 
     /// <summary>Off, on, starting, or why it gave up, in the user's language (the status window's line).</summary>
     public string State => _state;
@@ -59,13 +62,14 @@ internal sealed class BarHost : IDisposable
     void Tick(Lazy<BarChannel> channel)
     {
         var (enabled, parts) = Settings();
-        if (!enabled)
+        var wanted = Wanted(enabled, _gameOff());
+        if (wanted != Want.Run)
         {
-            if (_process != IntPtr.Zero) { Close(); Log.Info("KOS Bar: turned off, its window closed."); }
-            _gaveUp = null;
-            _restarts.Off();
+            if (_process != IntPtr.Zero) { Close(); Log.Info(wanted == Want.Off ? "KOS Bar: turned off, its window closed." : "KOS Bar: closed while gamemode is on."); }
+            if (wanted == Want.Off) _gaveUp = null;
+            _restarts.Off(); // closed on purpose: a game a minute never counts towards giving up
             if (_sampled) { _sampling(false); _sampled = false; }
-            _state = Txt.Off;
+            _state = wanted == Want.Off ? Txt.Off : _gaveUp ?? Txt.BarOffInGame;
             return;
         }
         if (_gaveUp is not null) { _state = _gaveUp; return; }
@@ -160,6 +164,11 @@ internal sealed class BarHost : IDisposable
 
 
     internal static bool Enabled(object? value) => value is int i && i == 1;
+
+    internal enum Want { Run, Off, Game }
+
+    /// <summary>Whether KosBar runs: turned on and not closed for gamemode. Turned off wins (its state says Off).</summary>
+    internal static Want Wanted(bool enabled, bool gameOff) => !enabled ? Want.Off : gameOff ? Want.Game : Want.Run;
 
     /// <summary>The toolbox's own reading (it writes the value), so the two can't drift apart.</summary>
     internal static uint Parts(object? value) => (uint)KosToolbox.Core.Settings.BarPartSetting.Parts(value);
