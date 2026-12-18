@@ -23,8 +23,9 @@ if "%input%"=="1" (
 )
 
 :e
-%SystemRoot%\superUser64.exe /ws Reg.exe del "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TextInputHost.exe" /f
-%SystemRoot%\superUser64.exe /ws Reg.exe del "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe" /f
+:: Reg.exe's verb is "delete" ("del" is refused); a key that isn't there (never disabled) is skipped instead of printing an error.
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TextInputHost.exe" >nul 2>&1 && %SystemRoot%\superUser64.exe /ws Reg.exe delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TextInputHost.exe" /f
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe" >nul 2>&1 && %SystemRoot%\superUser64.exe /ws Reg.exe delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe" /f
 exit
 
 :d
