@@ -228,6 +228,22 @@ public sealed class ToolCatalogTests : IDisposable
         Assert.Contains("a folder with a space", Assert.Throws<InvalidDataException>(() => Installer.UnpackPath(spaced)).Message);
     }
 
+    [Theory]
+    [InlineData("tool-msiutil", "forums.guru3d.com", "Devices › Interrupts")]
+    [InlineData("tool-affinitychecker", "github.com", "Devices › Interrupts")]
+    [InlineData("tool-processaffinitychanger", "github.com", "KOS Governor")]
+    public void TheAffinityAndMsiTools_OnlyOpenTheirAuthorsPage_AndSayWhatTheToolboxAlreadyDoes(string id, string host, string toolbox)
+    {
+        var entry = ToolCatalog.Offers.Single(e => e.Id == id);
+        Assert.Null(entry.Url);                                   // nothing is downloaded: no stable link, no license, unsigned
+        Assert.Null(entry.Tool!.Exe);
+        Assert.Equal(KosToolbox.Core.Text.Txt.ToolLinkOnly(entry.Name), ToolCatalog.Unavailable(entry));
+        Assert.Throws<InvalidOperationException>(() => ToolCatalog.Validate(id)); // the elevated side refuses it
+        var page = new Uri(entry.Tool.Page);
+        Assert.Equal(("https", host), (page.Scheme, page.Host));
+        Assert.Contains(toolbox, entry.Note);
+    }
+
     [Fact]
     public void NotepadPlusPlus_IsAnOptionalPinnedDownload_NeverWinget()
     {
