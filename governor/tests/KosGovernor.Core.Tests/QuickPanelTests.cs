@@ -451,6 +451,29 @@ public sealed class QuickPanelTests
     }
 
     [Fact]
+    public void ClosingItGivesTheFocusBack_OnlyByTheController_WithTheFocus_ToTheSameProgramsWindow()
+    {
+        Assert.True(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 40, pidNow: 40));
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: false, hasFocus: true, openedOverPid: 40, pidNow: 40)); // by its key it never took the focus
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: false, openedOverPid: 40, pidNow: 40)); // the user went elsewhere: left there
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 40, pidNow: 52)); // the handle is another program's window now
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 40, pidNow: 0)); // the game's window is gone
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 0, pidNow: 0)); // it never knew whose window it was
+    }
+
+    /// <summary>The real window, made hidden as the engine makes it and never shown.</summary>
+    [Fact]
+    public void AskedToCloseByWindows_ItsWindowIsKept()
+    {
+        using var window = new QuickPanelWindow(_ => { }, () => { }, () => { });
+        SendMessage(window.Handle, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE, what Alt+F4 sends the window with the focus
+        Assert.True(IsWindow(window.Handle)); // left to Windows it is destroyed, and the panel is gone until the engine starts again
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+
+    [Fact]
     public void ThePictureByTheController_DiffersFromTheKeysOnlyInTheHintsAndTheEscKey()
     {
         const int w = 1920, h = 1080;

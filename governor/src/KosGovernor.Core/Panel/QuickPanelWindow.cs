@@ -38,6 +38,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     byte _alpha = 255;
     (int X, int Y, int W, int H) _screen; // the monitor, in pixels
     IntPtr _game;
+    int _gamePid; // whose window _game was when the panel opened
     bool _keyWarned, _byPad;
     /// <summary>The controller's hint as last drawn (null: the keys' hints): it is on the part drawn only whole.</summary>
     PadHint? _hint;
@@ -88,6 +89,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         _selected = QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home);
         IsOpen = true;
         _game = game;
+        GetWindowThreadProcessId(game, out _gamePid);
         _motion = animate ? Stopwatch.StartNew() : null;
         _alpha = animate ? (byte)0 : (byte)255;
         Render(all: true);
@@ -129,7 +131,8 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         KillTimer(_hwnd, TimerMotion);
         KillTimer(_hwnd, TimerRefresh);
         // Before it hides: the game gets the focus from this window, not whichever window Windows would pick next
-        if (_byPad && GetForegroundWindow() == _hwnd) CouchHost.ToFront(_game);
+        GetWindowThreadProcessId(_game, out var pid);
+        if (QuickPanelModel.GivesFocusBack(_byPad, GetForegroundWindow() == _hwnd, _gamePid, pid)) CouchHost.ToFront(_game);
         ShowWindow(_hwnd, 0); // SW_HIDE
         Free();
         _closed();
@@ -192,6 +195,9 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
                 return (IntPtr)1;
             case 0x0021: // WM_MOUSEACTIVATE: a click works without taking the focus from the game
                 return (IntPtr)3; // MA_NOACTIVATE
+            case 0x0010: // WM_CLOSE (Alt+F4 while it has the focus): it closes as Esc does; left to Windows the window would be destroyed, and the panel gone until the engine starts again
+                Close();
+                return IntPtr.Zero;
             case 0x0312 when (int)w >= KeyId && (int)w < KeyId + Keys.Length: // WM_HOTKEY: one of the panel's keys
                 Key((int)Keys[(int)w - KeyId].Vk, Keys[(int)w - KeyId].Mods == ModShift);
                 return IntPtr.Zero;
@@ -366,6 +372,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
     [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref Point point);

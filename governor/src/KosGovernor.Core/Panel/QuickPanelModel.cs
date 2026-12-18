@@ -454,6 +454,12 @@ public static class QuickPanelModel
     public static bool OpensAgain(bool byPad, bool openByPad) => byPad && !openByPad;
 
     /// <summary>
+    /// Closing, the panel the controller opened hands the focus back to the game's window only while it has the focus itself and that
+    /// window is still the program's it opened over: once a window is gone, its handle can be another program's window.
+    /// </summary>
+    public static bool GivesFocusBack(bool byPad, bool hasFocus, int openedOverPid, int pidNow) => byPad && hasFocus && openedOverPid != 0 && pidNow == openedOverPid;
+
+    /// <summary>
     /// Whether the panel may open over the window in front: SHQueryUserNotificationState says 3 (QUNS_RUNNING_D3D_FULL_SCREEN) only for a
     /// game in exclusive full screen, where any window of ours would take it out of full screen (or not show). Null: it may.
     /// </summary>

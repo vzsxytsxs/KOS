@@ -110,8 +110,8 @@ internal sealed class QuickPanelHost : IDisposable
     {
         try
         {
-            if (!CouchLogic.SteamNotice(CouchSettings.SteamNoticed, () => UserLaunch.ShellSession() is { } session && CouchLogic.SteamOverlay(Snapshot.Take(), session))) return;
-            CouchSettings.SteamNoticed = true;
+            if (!CouchLogic.SteamNotice(CouchSettings.SteamNoticed(), () => UserLaunch.ShellSession() is { } session && CouchLogic.SteamOverlay(Snapshot.Take(), session))) return;
+            CouchSettings.MarkSteamNoticed();
             Log.Info("Couch mode: Steam's overlay is on for a game; said, once, that Steam answers the logo button too.");
             _notice(KosToolbox.Core.Text.Txt.CouchSteamTitle, KosToolbox.Core.Text.Txt.CouchSteamText, false);
         }
@@ -119,7 +119,7 @@ internal sealed class QuickPanelHost : IDisposable
     }
 
     /// <summary>The sensors close with the panel, unless it is open again by then (the controller's hold over one opened by its key
-    /// closes and opens it in one go): turned off after that opening's reading began, they would stay off under an open panel.</summary>
+    /// closes and opens it in one go): turned off after that opening's reading began, they would be off under an open panel until its next one.</summary>
     void Closed() => ThreadPool.QueueUserWorkItem(_ =>
     {
         lock (_phone)

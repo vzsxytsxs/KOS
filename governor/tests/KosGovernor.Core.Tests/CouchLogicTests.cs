@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using Xunit;
 
 namespace KosGovernor.Core.Tests;
@@ -69,6 +70,24 @@ public sealed class CouchLogicTests
         Assert.False(CouchLogic.SteamNotice(saidBefore: false, () => false));
         // said once ever: after that the processes aren't even looked at
         Assert.False(CouchLogic.SteamNotice(saidBefore: true, () => throw new InvalidOperationException("looked for Steam's overlay again")));
+    }
+
+    /// <summary>In a key of its own, never couch mode's: the real mark stays as the user's PC has it.</summary>
+    [Fact]
+    public void TheSteamNoticesMark_IsReadBackOnceSet_AndOnlyAsTheNumberOne()
+    {
+        var path = @"Software\TheKOS-test-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Assert.False(CouchSettings.SteamNoticed(path)); // no key: not said yet
+            CouchSettings.MarkSteamNoticed(path);
+            Assert.True(CouchSettings.SteamNoticed(path));
+            using var key = Registry.CurrentUser.OpenSubKey(path, writable: true)!;
+            Assert.Equal(RegistryValueKind.DWord, key.GetValueKind("SteamNoticed"));
+            key.SetValue("SteamNoticed", "1"); // a text is not the mark
+            Assert.False(CouchSettings.SteamNoticed(path));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
     }
 
     [Theory]
