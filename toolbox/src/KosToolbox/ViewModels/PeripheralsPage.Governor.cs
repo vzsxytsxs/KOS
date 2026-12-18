@@ -97,18 +97,18 @@ public sealed partial class PeripheralRowViewModel
     public bool CanGmPolling => CanPolling && HasPolling;
     /// <summary>A light gamemode can turn off: live on a mouse or the dock; stored on a keyboard that stores everything.</summary>
     public bool CanGmLight => (Driver is { HasLiveBrightness: true } or KosToolbox.Core.Peripherals.Royuan.RoyuanDriver or AttackSharkDriver && HasLight) || IsLightBar;
-    /// <summary>Effects in gamemode: a Razer device's live effect, a stored-only keyboard's, or a DualShock 4's light bar color.</summary>
+    /// <summary>Effects in gamemode: a Razer device's live effect, a stored-only keyboard's, or a PlayStation pad's light bar color.</summary>
     public bool CanGmEffect => CanLighting && Driver is KosToolbox.Core.Peripherals.Razer.RazerDriver { IsDock: false } or KosToolbox.Core.Peripherals.Royuan.RoyuanDriver or AttackSharkDriver
-        or KosToolbox.Core.Peripherals.Batteries.PlayStationDriver { HasLightBar: true };
-    /// <summary>A DualShock 4 on its cable: gamemode sets its light bar and puts back the color last set here.</summary>
-    public bool IsLightBar => Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver { HasLightBar: true };
+        or KosToolbox.Core.Peripherals.Batteries.PlayStationDriver;
+    /// <summary>A DualShock 4 or DualSense: gamemode sets its light bar and puts back the color last set here.</summary>
+    public bool IsLightBar => Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver;
     /// <summary>The light bar's color as last set from this page (0 = off); null when not set since the toolbox started.</summary>
     public int? LightBarNow => IsLightBar && _state?.Lighting is { } l ? l.Effect == LightingEffect.Off ? 0 : l.Color : null;
     public bool CanGmRt => Writable.Contains(PeripheralSetting.Magnetic) && Driver is KosToolbox.Core.Peripherals.Royuan.RoyuanDriver;
     public bool CanGamemode => Driver is { BatteryOnly: false } && (CanGmDpi || CanGmPolling || CanGmLight || CanGmRt || CanGmShark || CanGmWinLock);
     /// <summary>What this card still sets in gamemode: the device's own extras. DPI, polling rate and lighting are set in Games › Every game.</summary>
     public bool HasGmExtras => CanGmRt || CanGmShark || CanGmWinLock || CanGmLightBar;
-    /// <summary>A DualShock 4's light bar: still set on this card (Every game sets the other lights).</summary>
+    /// <summary>A PlayStation pad's light bar: still set on this card (Every game sets the other lights).</summary>
     public bool CanGmLightBar => IsLightBar && CanGmLight;
     public ICommand ChangeInGamesCommand { get; } = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("peripherals"));
     /// <summary>A keyboard with a Windows key lock (the driver read one): gamemode can lock or unlock it.</summary>

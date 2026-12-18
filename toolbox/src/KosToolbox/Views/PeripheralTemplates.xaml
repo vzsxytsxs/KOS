@@ -818,7 +818,7 @@
                                Visibility="{Binding IsLightBar, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralGamemodeExperimental}" Foreground="{StaticResource WarningBrush}" Margin="0,-6,0,12"
                                Visibility="{Binding GmExperimental, Converter={StaticResource BoolToVis}}" />
-                    <!-- A DualShock 4's light bar: kept, off or one color (the other lights are set in Games › Every game). -->
+                    <!-- A PlayStation pad's light bar: kept, off or one color (the other lights are set in Games › Every game). -->
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding CanGmLightBar, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralGamemodeLight}" />
                         <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmLights}" Tag="{Binding GmLightCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeLight}" />
