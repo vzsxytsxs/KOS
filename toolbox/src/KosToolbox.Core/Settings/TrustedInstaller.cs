@@ -13,14 +13,14 @@ public sealed class TrustedInstallerException(string message, int exitCode) : Ex
 
 /// <summary>
 /// For what administrators may not change (protected keys, services, tasks, system files): the command runs as TrustedInstaller through superUser
-/// (%windir%\superUser64.exe, from the KOS image or KOS Setup), as the KOS scripts do. `/ws` waits for the command, shares the hidden console of
+/// (superUser64.exe in Windows' folder, from the KOS image or KOS Setup), as the KOS scripts do. `/ws` waits for the command, shares the hidden console of
 /// ProcessRunner (no window) and returns the command's exit code: 0 or <see cref="TrustedInstallerException"/>. What is read back afterwards only
 /// checks the result. The arguments are built from the catalog (path, name, type, value), never from free text.
 /// </summary>
 static class TrustedInstaller
 {
     /// <summary>Where the KOS image and KOS Setup put superUser (administrators-only Windows folder, as PowerRun was).</summary>
-    internal static string Exe { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "superUser64.exe"); // tests set it
+    internal static string Exe { get; set; } = Path.Combine(ProcessRunner.WindowsFolder, "superUser64.exe"); // tests set it
     public static bool Available => Elevation.IsAdmin && Problem is null;
     /// <summary>Null when superUser is there; otherwise what to do (an install older than superUser: KOS Setup puts it in place). Never another program in its place.</summary>
     public static string? Problem => File.Exists(Exe) ? null : Txt.SuperUserMissing(Exe);

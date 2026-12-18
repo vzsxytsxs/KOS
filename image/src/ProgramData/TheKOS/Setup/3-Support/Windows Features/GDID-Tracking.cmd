@@ -16,7 +16,7 @@ title GDID Tracking - Enable or Disable
 set "HOSTS_DIR=%SystemRoot%\System32\drivers\etc"
 set "ERRORS=0"
 
-if not exist "%windir%\superUser64.exe" (
+if not exist "%SystemRoot%\superUser64.exe" (
     echo [ERROR] superUser64.exe is not in the Windows folder.
     echo Run KOS Setup again: it installs it.
     goto :failure
@@ -73,7 +73,7 @@ goto :restart_notice
 
 :SetServiceStart
 :: superUser's own failures are negative exit codes, which "if errorlevel 1" misses.
-%windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
+%SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
 if not "%errorlevel%"=="0" (
     echo [ERROR] Could not update the %~1 service.
     set /a ERRORS+=1
@@ -81,7 +81,7 @@ if not "%errorlevel%"=="0" (
 exit /b 0
 
 :SetTrackingState
-%windir%\superUser64.exe /ws Reg.exe add "HKLM\SOFTWARE\TheKOS" /v "GDIDTRACKING" /t REG_SZ /d "%~1" /f >nul 2>&1
+%SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SOFTWARE\TheKOS" /v "GDIDTRACKING" /t REG_SZ /d "%~1" /f >nul 2>&1
 if not "%errorlevel%"=="0" (
     echo [ERROR] Could not update the GDIDTRACKING state.
     set /a ERRORS+=1

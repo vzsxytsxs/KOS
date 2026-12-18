@@ -1,6 +1,6 @@
 @echo off
 setlocal
-:: cmd skips the current folder when looking for programs, and so does superUser, which gets this environment.
+:: cmd skips the current folder when looking for programs, and so does Windows when superUser starts a bare name (its child gets this environment).
 set "NoDefaultCurrentDirectoryInExePath=1"
 set "wupCheck="
 for /f "tokens=2*" %%A in ('reg query "HKLM\SOFTWARE\TheKOS" /v forceDisableWup 2^>nul') do if /i "%%A"=="REG_SZ" set "wupCheck=%%B"
@@ -16,15 +16,15 @@ sc stop UsoSvc >NUL 2>&1
 sc stop WaaSMedicSvc >NUL 2>&1
 sc stop bits >NUL 2>&1
 sc stop dosvc >NUL 2>&1
-for %%S in (wuauserv bits dosvc UsoSvc WaaSMedicSvc) do %windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%S" /v Start /t REG_DWORD /d 4 /f >NUL 2>&1
+for %%S in (wuauserv bits dosvc UsoSvc WaaSMedicSvc) do %SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%S" /v Start /t REG_DWORD /d 4 /f >NUL 2>&1
 :: Update Health Service: only on builds that have it (an update installs it).
-reg query "HKLM\SYSTEM\CurrentControlSet\Services\uhssvc" >NUL 2>&1 && %windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\uhssvc" /v Start /t REG_DWORD /d 4 /f >NUL 2>&1
+reg query "HKLM\SYSTEM\CurrentControlSet\Services\uhssvc" >NUL 2>&1 && %SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\uhssvc" /v Start /t REG_DWORD /d 4 /f >NUL 2>&1
 exit /b 0
 
 :store
 sc stop wuauserv >NUL 2>&1
 sc stop WaaSMedicSvc >NUL 2>&1
-for %%S in (wuauserv WaaSMedicSvc) do %windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%S" /v Start /t REG_DWORD /d 4 /f >NUL 2>&1
-for %%S in (bits UsoSvc dosvc) do %windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%S" /v Start /t REG_DWORD /d 2 /f >NUL 2>&1
+for %%S in (wuauserv WaaSMedicSvc) do %SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%S" /v Start /t REG_DWORD /d 4 /f >NUL 2>&1
+for %%S in (bits UsoSvc dosvc) do %SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\%%S" /v Start /t REG_DWORD /d 2 /f >NUL 2>&1
 reg add "HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU" /v NoAutoUpdate /t REG_DWORD /d 1 /f >NUL 2>&1
 exit /b 0

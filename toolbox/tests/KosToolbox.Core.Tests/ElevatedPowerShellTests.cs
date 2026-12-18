@@ -19,7 +19,7 @@ public class ElevatedPowerShellTests
     const string CmdPin = @"set ""PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules""";
     // superUser's child (SYSTEM, with the caller's environment): System32's powershell by its full path (no search through superUser's or the
     // current folder) and its own pin, whatever the caller's environment holds.
-    const string SuperUserPin = @"%windir%\superUser64.exe /ws ""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules';";
+    const string SuperUserPin = @"%SystemRoot%\superUser64.exe /ws ""%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules';";
     const string Ps1Pin = @"$env:PSModulePath = ""$PSHOME\Modules""";
     // powershell as a command (not "...\PowerShell\ScriptBlockLogging" or "Microsoft-Hyper-V-Management-PowerShell").
     static readonly Regex Command = new(@"(?i)(?<=^|[\s('""&|\\])powershell(\.exe)?""?(?=\s|$)");
@@ -107,6 +107,34 @@ public class ElevatedPowerShellTests
         // What an app starts through ShellExecute or Process.Start (no ProcessRunner) inherits this. This class is the only one in the
         // test process that changes PSModulePath, and its tests run one at a time, each putting the value back.
         Assert.Equal(ProcessRunner.SystemModulePath, Environment.GetEnvironmentVariable("PSModulePath"));
+        // The same for the Windows folder: the KOS scripts a child runs call %SystemRoot%\superUser64.exe as TrustedInstaller.
+        Assert.Equal(Path.GetDirectoryName(Environment.SystemDirectory), ProcessRunner.WindowsFolder);
+        Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("windir"));
+        Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("SystemRoot"));
+        // Here both already hold Windows' folder: the pin is checked against what a user's HKCU\Environment would hand an elevated app.
+        try
+        {
+            Environment.SetEnvironmentVariable("windir", @"C:\planted");
+            Environment.SetEnvironmentVariable("SystemRoot", @"C:\planted");
+            ProcessRunner.PinOwnEnvironment();
+            Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("windir"));
+            Assert.Equal(ProcessRunner.WindowsFolder, Environment.GetEnvironmentVariable("SystemRoot"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("windir", ProcessRunner.WindowsFolder);
+            Environment.SetEnvironmentVariable("SystemRoot", ProcessRunner.WindowsFolder);
+        }
+    }
+
+    [Fact]
+    public async Task EveryChildGetsTheWindowsFolderFromWindows_WhateverTheCallerPasses()
+    {
+        // What a user's HKCU\Environment windir or SystemRoot would hand an elevated app: the child still gets Windows' own folder.
+        var r = await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c echo %windir%;%SystemRoot%",
+            environment: new Dictionary<string, string> { ["windir"] = @"C:\planted", ["SystemRoot"] = @"C:\planted" });
+        Assert.Equal(0, r.ExitCode);
+        Assert.Equal(ProcessRunner.WindowsFolder + ";" + ProcessRunner.WindowsFolder, r.Output.Trim());
     }
 
     [Fact]

@@ -343,9 +343,9 @@ function Add-Package([string]$name, [string]$source) { $Packages[$name.ToLowerIn
 
 # One command of a chain (what && and || separate).
 function Invoke-Command1([string]$text, [string]$source, [string]$ifKeyExists, $vars, [string]$file) {
-    # superUser runs the rest as TrustedInstaller (the scripts: %windir%\superUser64.exe /ws; prepareiso.cmd: %TI% = superUser /ws System32's cmd.exe).
-    $t = $text.Trim() -replace '(?i)^((%windir%\\)?superUser64(\.exe)?\s+/ws\s+|%TI%\s+/c\s+|start\s+/b\s+/wait\s+""\s+|call\s+(?=")|cmd(\.exe)?\s+/c\s+)', ''
-    $t = $t -replace '(?i)^((%windir%\\)?superUser64(\.exe)?\s+/ws\s+|cmd(\.exe)?\s+/c\s+)', ''
+    # superUser runs the rest as TrustedInstaller (the scripts: %SystemRoot%\superUser64.exe /ws; prepareiso.cmd: %TI% = superUser /ws System32's cmd.exe).
+    $t = $text.Trim() -replace '(?i)^((%SystemRoot%\\)?superUser64(\.exe)?\s+/ws\s+|%TI%\s+/c\s+|start\s+/b\s+/wait\s+""\s+|call\s+(?=")|cmd(\.exe)?\s+/c\s+)', ''
+    $t = $t -replace '(?i)^((%SystemRoot%\\)?superUser64(\.exe)?\s+/ws\s+|cmd(\.exe)?\s+/c\s+)', ''
     $tokens = Split-Args $t
     $kept = New-Object System.Collections.Generic.List[string]
     $drop = $false

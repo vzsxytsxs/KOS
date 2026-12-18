@@ -35,6 +35,13 @@ public static class ProcessRunner
     public static string SystemModulePath => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
 
     /// <summary>
+    /// Windows' folder as Windows reports it (the parent of GetSystemDirectory), never the windir or SystemRoot variable: a user can set those in
+    /// HKCU\Environment, and an elevated app's environment is built from it. Every child gets both pinned to this: the KOS scripts run
+    /// %SystemRoot%\superUser64.exe as TrustedInstaller.
+    /// </summary>
+    public static string WindowsFolder => Path.GetDirectoryName(Environment.SystemDirectory)!;
+
+    /// <summary>
     /// The same pin in this process's own environment, as soon as KosToolbox.Core loads (Toolbox, Firewall, Governor, Engine, Builder): what an
     /// app starts without ProcessRunner (an installer, an uninstaller or a tool through ShellExecute) inherits it, and so does any PowerShell
     /// those start. An elevation doesn't inherit anything: a RunAs start of KOS pins it itself (choco through cmd), but a program that asks
@@ -44,7 +51,12 @@ public static class ProcessRunner
 #pragma warning disable CA2255 // it must hold before any code of the apps starts a process
     [System.Runtime.CompilerServices.ModuleInitializer]
 #pragma warning restore CA2255
-    internal static void PinOwnEnvironment() => Environment.SetEnvironmentVariable("PSModulePath", SystemModulePath);
+    internal static void PinOwnEnvironment()
+    {
+        Environment.SetEnvironmentVariable("PSModulePath", SystemModulePath);
+        Environment.SetEnvironmentVariable("windir", WindowsFolder);
+        Environment.SetEnvironmentVariable("SystemRoot", WindowsFolder);
+    }
 
     /// <summary>
     /// Runs a process without a window, captures the output and closes standard input
@@ -74,6 +86,7 @@ public static class ProcessRunner
         if (environment is not null) foreach (var (k, v) in environment) psi.Environment[k] = v;
         // A powershell.exe child (or one a script starts) loads modules only from Windows' folders, never from the user's. Last: no caller overrides it.
         psi.Environment["PSModulePath"] = SystemModulePath;
+        psi.Environment["windir"] = psi.Environment["SystemRoot"] = WindowsFolder;
         using var p = new Process { StartInfo = psi };
         var output = new StringBuilder();
         void Received(string? line)

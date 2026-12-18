@@ -19,8 +19,8 @@ cls
 :: longer in the image: the toolbox installs it on demand.
 Reg.exe add "HKCU\Software\TheKOS\Start" /v "Enabled" /t REG_DWORD /d "1" /f >nul 2>&1
 set "KOS_SMEH=%windir%\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy"
-%windir%\superUser64.exe /ws taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
-%windir%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%KOS_SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
+%SystemRoot%\superUser64.exe /ws taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
+%SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%KOS_SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
 :: superUser waits for the rename: read back once.
 if not exist "!KOS_SMEH!\StartMenuExperienceHost.old" call "%KOS_LIB%" --lib :KOSLog "start-menu" "WARN" "1" "Windows' Start menu could not be renamed away" "409"
 

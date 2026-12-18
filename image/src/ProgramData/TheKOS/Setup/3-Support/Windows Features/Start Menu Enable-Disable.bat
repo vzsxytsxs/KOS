@@ -34,7 +34,7 @@ if "%input%"=="1" (
 :e
 if "%~1"=="" cls
 cd /d %SystemRoot%
-%windir%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.old" -NewName "StartMenuExperienceHost.exe"
+%SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.old" -NewName "StartMenuExperienceHost.exe"
 :: superUser waits for the rename: Open-Shell is only turned off once the Windows Start menu is back.
 if exist "%SMEH%\StartMenuExperienceHost.exe" goto e_openshell
 echo The Windows Start menu could not be restored, so Open-Shell was left on.
@@ -67,13 +67,13 @@ reg delete "%OSKEY%" /v AutoStart /f >nul 2>&1
 :: Started through Explorer, so it doesn't inherit this script's elevation.
 call :running || explorer.exe "%OPENSHELL%"
 :d_off
-if not exist "%windir%\superUser64.exe" (
+if not exist "%SystemRoot%\superUser64.exe" (
     echo superUser64.exe is not in the Windows folder, so the Windows Start menu can't be turned off. Run KOS Setup again: it installs it.
     if "%~1"=="" pause
     exit /b 1
 )
-%windir%\superUser64.exe /ws taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
-%windir%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
+%SystemRoot%\superUser64.exe /ws taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
+%SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
 :: superUser waits for the rename: read back once before reporting.
 if exist "%SMEH%\StartMenuExperienceHost.old" if not exist "%SMEH%\StartMenuExperienceHost.exe" goto d_done
 echo The Windows Start menu could not be turned off.

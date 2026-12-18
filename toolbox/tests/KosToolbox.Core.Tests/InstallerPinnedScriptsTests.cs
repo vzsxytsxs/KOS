@@ -37,8 +37,9 @@ public class InstallerPinnedScriptsTests
         return entries;
     }
 
-    /// <summary>Carried though the catalog doesn't pin them (Update-PinnedScripts.ps1): the scripts whose older versions called PowerRun, which KOS Setup deletes.</summary>
-    static readonly string[] Carried = [@"bin\3\windows-update-policy.cmd", @"Setup\3-Support\Windows Features\MS-Store Enable-Disable.cmd",
+    /// <summary>Carried though the catalog doesn't pin them (Update-PinnedScripts.ps1): the scripts whose older versions called PowerRun, which KOS Setup deletes,
+    /// and startup.vbs, which pins windir and SystemRoot before the logon scripts that run superUser.</summary>
+    static readonly string[] Carried = [@"bin\3\windows-update-policy.cmd", @"bin\3\startup.vbs", @"Setup\3-Support\Windows Features\MS-Store Enable-Disable.cmd",
         @"Setup\3-Support\Windows Features\Safe FiveM-Minecraft Services.cmd", @"Setup\3-Support\Windows Features\Taskmgr Enable-Disable.bat",
         @"Setup\3-Support\Windows Features\TextInputHost Enable-Disable.bat"];
 

@@ -68,6 +68,8 @@ Name: "{app}"
 ; superUser (InstallSuperUser): the manifest's file, which build-release.ps1 checks (restore-dependencies.ps1 -VerifyOnly) before compiling.
 [Files]
 Source: "..\image\src\Windows\superUser64.exe"; DestDir: "{tmp}"; Flags: dontcopy
+; Its license (Apache 2.0) goes with it, as in the image's ProgramData\TheKOS\licenses.
+Source: "..\image\src\ProgramData\TheKOS\licenses\superUser-LICENSE.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Run]
 Filename: "{commonpf64}\KOS\toolbox\KosToolbox.exe"; Description: "Open KOS Toolbox"; Flags: postinstall nowait skipifsilent runasoriginaluser; Components: toolbox
@@ -806,38 +808,88 @@ begin
 end;
 
 { superUser in the Windows folder (as in the KOS image, where PowerRun was): KOS Toolbox, the KOS scripts and RestoreWindowsStart run commands as TrustedInstaller
-  through it. This setup carries the pinned file (manifests\dependencies.json) and puts it there when it is missing or isn't that file, and records when it
-  added it (SuperUser = 1) so the uninstall removes only its own. Then an older install's PowerRun.exe goes, only when it is exactly the PowerRun 1.6.0.0 KOS put
-  there (any other file there isn't KOS's and stays). A failure is logged and changes nothing else: KOS Toolbox then says to run the setup again. }
+  through it, so it is always the pinned file (manifests\dependencies.json, SHA-256 checked before and after the copy). Another superUser64.exe there is replaced
+  (its SHA-256 is logged): deleted first, so the new file gets the Windows folder's own permissions. The setup records when there was none (SuperUser = 1): the
+  uninstall removes only that one. A failure is logged and takes back the file it wrote; KOS Toolbox then says to run the setup again. }
 procedure InstallSuperUser;
 var
-  Target, Tmp, Have, PowerRun: String;
+  Target, Tmp, Have: String;
+  Written: Boolean;
 begin
   Target := ExpandConstant('{win}\superUser64.exe');
+  Written := False;
   try
     if FileExists(Target) then Have := Uppercase(GetSHA256OfFile(Target)) else Have := '';
-    if Have <> SuperUserSha256 then begin
-      ExtractTemporaryFile('superUser64.exe');
-      Tmp := ExpandConstant('{tmp}\superUser64.exe');
-      if Uppercase(GetSHA256OfFile(Tmp)) <> SuperUserSha256 then RaiseException('KOS Setup''s own copy doesn''t match its SHA-256');
-      if not CopyFile(Tmp, Target, False) then RaiseException('it couldn''t be written');
-      if Uppercase(GetSHA256OfFile(Target)) <> SuperUserSha256 then RaiseException('it reads back with another SHA-256');
-      // /L: never a link's target.
-      if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Target + '" /setowner *S-1-5-32-544 /L') <> 0 then RaiseException('its owner couldn''t be set to the Administrators');
-      // Only a file this setup added is its own to remove; one it replaced was there before and stays (as superUser 6.2).
-      if Have = '' then begin
-        RegWriteDWordValue(HKLM64, InstallerKey, 'SuperUser', 1);
-        Log(Target + ' added (superUser 6.2).');
-      end else Log(Target + ' replaced (SHA-256 ' + Have + ') by superUser 6.2.');
-    end;
+    if Have = SuperUserSha256 then Exit;
+    ExtractTemporaryFile('superUser64.exe');
+    Tmp := ExpandConstant('{tmp}\superUser64.exe');
+    if Uppercase(GetSHA256OfFile(Tmp)) <> SuperUserSha256 then RaiseException('KOS Setup''s own copy doesn''t match its SHA-256');
+    if (Have <> '') and not DeleteFile(Target) then RaiseException('the superUser64.exe there (SHA-256 ' + Have + ') couldn''t be deleted');
+    // True: never over a file that appeared meanwhile.
+    if not CopyFile(Tmp, Target, True) then RaiseException('it couldn''t be written');
+    Written := True;
+    if Uppercase(GetSHA256OfFile(Target)) <> SuperUserSha256 then RaiseException('it reads back with another SHA-256');
+    // /L: never a link's target.
+    if Run(ExpandConstant('{sys}\icacls.exe'), '"' + Target + '" /setowner *S-1-5-32-544 /L') <> 0 then RaiseException('its owner couldn''t be set to the Administrators');
+    if Have = '' then begin
+      RegWriteDWordValue(HKLM64, InstallerKey, 'SuperUser', 1);
+      Log(Target + ' added (superUser 6.2).');
+    end else Log(Target + ' (SHA-256 ' + Have + ') replaced by superUser 6.2.');
   except
     Log(Target + ' couldn''t be installed: ' + GetExceptionMessage);
-    Exit; // PowerRun stays while superUser isn't there
+    if Written and not DeleteFile(Target) then Log(Target + ' couldn''t be deleted after that.');
   end;
+end;
+
+{ A KOS script under bin or Setup that still names PowerRun (one someone edited, which RefreshPinnedScripts leaves as it is): '' when none. }
+function ScriptNamingPowerRun(Dir: String): String;
+var
+  Find: TFindRec;
+  Path, Ext: String;
+  Text: AnsiString;
+begin
+  Result := '';
+  if not FindFirst(Dir + '\*', Find) then Exit;
+  try
+    repeat
+      Path := Dir + '\' + Find.Name;
+      if (Find.Name = '.') or (Find.Name = '..') then Continue;
+      if Find.Attributes and FILE_ATTRIBUTE_DIRECTORY <> 0 then begin
+        // A link is never followed.
+        if Find.Attributes and FILE_ATTRIBUTE_REPARSE_POINT = 0 then Result := ScriptNamingPowerRun(Path);
+      end else begin
+        Ext := Lowercase(ExtractFileExt(Find.Name));
+        if ((Ext = '.cmd') or (Ext = '.bat') or (Ext = '.ps1') or (Ext = '.vbs')) and LoadStringFromFile(Path, Text) and (Pos('powerrun', Lowercase(String(Text))) > 0) then
+          Result := Path;
+      end;
+    until (Result <> '') or not FindNext(Find);
+  finally
+    FindClose(Find);
+  end;
+end;
+
+{ An older install's PowerRun.exe goes once superUser is in place and the KOS scripts were refreshed (RefreshPinnedScripts, before this): only when it is exactly
+  the PowerRun 1.6.0.0 KOS put there (any other file there isn't KOS's and stays) and no KOS script under bin or Setup still names PowerRun (that one would then
+  look for it along PATH). Each case is logged. }
+procedure RemoveOldPowerRun;
+var
+  SuperUser, PowerRun, Have, Still: String;
+begin
   PowerRun := ExpandConstant('{win}\PowerRun.exe');
   if not FileExists(PowerRun) then Exit;
+  SuperUser := ExpandConstant('{win}\superUser64.exe');
+  if not FileExists(SuperUser) or (Uppercase(GetSHA256OfFile(SuperUser)) <> SuperUserSha256) then begin
+    Log(PowerRun + ' stays: superUser 6.2 isn''t in place.');
+    Exit;
+  end;
   Have := Uppercase(GetSHA256OfFile(PowerRun));
-  if Have <> PowerRun16Sha256 then Log(PowerRun + ' is left as it is: it isn''t the PowerRun 1.6.0.0 KOS put there (SHA-256 ' + Have + ').')
+  if Have <> PowerRun16Sha256 then begin
+    Log(PowerRun + ' is left as it is: it isn''t the PowerRun 1.6.0.0 KOS put there (SHA-256 ' + Have + ').');
+    Exit;
+  end;
+  Still := ScriptNamingPowerRun(ExpandConstant('{commonappdata}\TheKOS\bin'));
+  if Still = '' then Still := ScriptNamingPowerRun(ExpandConstant('{commonappdata}\TheKOS\Setup'));
+  if Still <> '' then Log(PowerRun + ' (PowerRun 1.6.0.0) stays: ' + Still + ' still runs it.')
   else if DeleteFile(PowerRun) then Log(PowerRun + ' (PowerRun 1.6.0.0, which superUser replaced) deleted.')
   else Log(PowerRun + ' (PowerRun 1.6.0.0) couldn''t be deleted.');
 end;
@@ -982,7 +1034,7 @@ begin
   // with them) or anything is turned off or removed: a failure then stops the setup with nothing changed.
   if ((IsInstalled('engine') and not WizardIsComponentSelected('engine')) or (WizardIsComponentSelected('engine') and not WizardIsTaskSelected('signin')))
     and not RestoreWindowsStart then
-    RaiseException('Windows'' Start menu couldn''t be turned back on, so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
+    RaiseException('Windows'' Start menu couldn''t be turned back on (the setup log says why), so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
   Changing := NeedRuntime;
   for I := 0 to PartCount - 1 do
     if Download[I] or (IsInstalled(Parts[I]) and not WizardIsComponentSelected(Parts[I])) then Changing := True;
@@ -1036,6 +1088,8 @@ begin
     Status('Updating the KOS scripts...');
     RefreshPinnedScripts;
   end;
+  // Only now: until the scripts that ran PowerRun are their superUser versions, it stays (an abort above leaves it).
+  RemoveOldPowerRun;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   if WizardIsComponentSelected('engine') and FileExists(Engine) then begin
     Status('Starting KOS Engine...');

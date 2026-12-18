@@ -38,7 +38,8 @@ public class ImageSuperUserTests
                     calls++;
                     if (m.Groups["opt"].Value != "/ws") problems.Add($"{name}:{i + 1}: superUser without /ws ({m.Groups["opt"].Value})");
                     var exe = m.Groups["exe"].Value;
-                    if (!exe.StartsWith("%windir%\\", StringComparison.OrdinalIgnoreCase) && !exe.StartsWith("\"%", StringComparison.Ordinal))
+                    // %SystemRoot%, never %windir%: a user can set windir in HKCU\Environment, and elevated processes get it.
+                    if (!exe.StartsWith("%SystemRoot%\\", StringComparison.Ordinal) && !exe.StartsWith("\"%", StringComparison.Ordinal))
                         problems.Add($"{name}:{i + 1}: superUser not by its full path ({exe})");
                 }
                 if (Regex.IsMatch(l, @"(?i)\bpowerrun\b")) problems.Add($"{name}:{i + 1}: PowerRun");
@@ -47,7 +48,10 @@ public class ImageSuperUserTests
         Assert.Empty(problems);
         // The variables the scripts call superUser through hold the Windows folder's or the manifest's copy.
         var utilman = File.ReadAllText(Path.Combine(Repo(), @"image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd"));
-        Assert.Contains(@"set ""SUPERUSER=%windir%\superUser64.exe""", utilman);
+        Assert.Contains(@"set ""SUPERUSER=%SystemRoot%\superUser64.exe""", utilman);
+        // Both copies run cmd.exe by its full path, never looked up.
+        Assert.Equal(new[] { @"""%CMD%"" /d /c copy", @"""%CMD%"" /d /c copy" }, Regex.Matches(utilman, @"""%SUPERUSER%"" /ws (\S+ /d /c copy)").Select(m => m.Groups[1].Value));
+        Assert.DoesNotMatch(new Regex(@"(?i)%windir%"), utilman);
         var prepare = File.ReadAllText(Path.Combine(Repo(), @"image\building\prepareiso.cmd"));
         Assert.Contains(@"set ""superUser=%~dp0..\src\Windows\superUser64.exe""", prepare);
         Assert.Contains(@"set TI=""%superUser%"" /ws ""%SystemRoot%\System32\cmd.exe""", prepare);
@@ -82,6 +86,23 @@ public class ImageSuperUserTests
         }
         Assert.True(checkedFiles >= 25, $"only {checkedFiles} scripts run superUser: the scan is broken");
         Assert.Empty(problems);
+    }
+
+    /// <summary>
+    /// startup.vbs starts the logon scripts elevated (cleanup.cmd, startuptweaks.cmd run %SystemRoot%\superUser64.exe): windir and SystemRoot come from
+    /// Windows itself (GetSpecialFolder(0)) before the first Run, never from what a user set in HKCU\Environment.
+    /// </summary>
+    [Fact]
+    public void StartupVbsPinsTheWindowsFolderBeforeStartingAnything()
+    {
+        var vbs = File.ReadAllText(Path.Combine(Repo(), @"image\src\ProgramData\TheKOS\bin\3\startup.vbs")).Replace("\r\n", "\n");
+        var firstRun = vbs.IndexOf("WshShell.Run ", StringComparison.Ordinal);
+        Assert.True(firstRun > 0);
+        foreach (var line in new[] { "win = CreateObject(\"Scripting.FileSystemObject\").GetSpecialFolder(0).Path\n", "Set env = WshShell.Environment(\"Process\")\n", "env(\"windir\") = win\n", "env(\"SystemRoot\") = win\n" })
+        {
+            var at = vbs.IndexOf(line, StringComparison.Ordinal);
+            Assert.True(at >= 0 && at < firstRun, line);
+        }
     }
 
     [Fact]

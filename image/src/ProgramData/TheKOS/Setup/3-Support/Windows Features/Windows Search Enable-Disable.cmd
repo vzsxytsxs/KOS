@@ -31,8 +31,8 @@ if /i "%input%"=="off" goto off
 exit /b 2
 
 :on
-%windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v Start /t REG_DWORD /d 2 /f >nul 2>&1
-%windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v DelayedAutoStart /t REG_DWORD /d 1 /f >nul 2>&1
+%SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v Start /t REG_DWORD /d 2 /f >nul 2>&1
+%SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v DelayedAutoStart /t REG_DWORD /d 1 /f >nul 2>&1
 reg add "HKLM\SOFTWARE\Microsoft\Windows Search" /v SetupCompletedSuccessfully /t REG_DWORD /d 1 /f >nul 2>&1
 call :app on
 reg query "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" /v SearchboxTaskbarMode 2>nul | findstr /r /c:"0x0$" >nul && reg add "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" /v SearchboxTaskbarMode /t REG_DWORD /d 1 /f >nul
@@ -41,13 +41,13 @@ goto done
 
 :noindex
 sc stop WSearch >nul 2>&1
-%windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v Start /t REG_DWORD /d 4 /f >nul 2>&1
+%SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v Start /t REG_DWORD /d 4 /f >nul 2>&1
 call :app on
 goto done
 
 :off
 sc stop WSearch >nul 2>&1
-%windir%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v Start /t REG_DWORD /d 4 /f >nul 2>&1
+%SystemRoot%\superUser64.exe /ws Reg.exe add "HKLM\SYSTEM\CurrentControlSet\Services\WSearch" /v Start /t REG_DWORD /d 4 /f >nul 2>&1
 reg add "HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Search" /v SearchboxTaskbarMode /t REG_DWORD /d 0 /f >nul
 call :app off
 goto done
