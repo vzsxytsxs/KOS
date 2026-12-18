@@ -40,8 +40,8 @@ public static partial class Txt
     public static string WhatsNewPeripheralsTitle => L("Peripherals", "Periféricos");
     public static string WhatsNewPeripheralsText => L("Mice, keyboards, headsets and controllers without the vendor's app.", "Mouses, teclados, headsets e controles sem o app do fabricante.");
     public static string WhatsNewPeripheralsItems => L(
-        "Razer mice and Mouse Dock: DPI stages, polling, lighting\nAttack Shark, Corsair, DualShock 4 and ASUS Aura lighting\nA value is written when you let go and read back from the device\nA gamemode profile per device and a battery icon in the tray",
-        "Mouses Razer e Mouse Dock: estágios de DPI, polling, iluminação\nAttack Shark, Corsair, DualShock 4 e iluminação ASUS Aura\nO valor é gravado quando você solta o controle e lido de volta do dispositivo\nUm perfil de gamemode por dispositivo e um ícone de bateria na bandeja");
+        "Razer mice and Mouse Dock: DPI stages, polling, lighting\nAttack Shark, Corsair, DualShock 4, DualSense and ASUS Aura lighting\nThe PlayStation controllers' light bar: a color and its brightness\nA value is written when you let go and read back from the device\nA gamemode profile per device and a battery icon in the tray",
+        "Mouses Razer e Mouse Dock: estágios de DPI, polling, iluminação\nAttack Shark, Corsair, DualShock 4, DualSense e iluminação ASUS Aura\nA barra de luz dos controles PlayStation: uma cor e o brilho dela\nO valor é gravado quando você solta o controle e lido de volta do dispositivo\nUm perfil de gamemode por dispositivo e um ícone de bateria na bandeja");
 
     public static string WhatsNewEqualizerTitle => L("Equalizer", "Equalizador");
     public static string WhatsNewEqualizerText => L("A system-wide equalizer per playback device, in Audio › Equalizer.", "Um equalizador para o sistema todo, por dispositivo de reprodução, em Áudio › Equalizador.");
