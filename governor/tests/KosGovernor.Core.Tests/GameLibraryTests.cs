@@ -74,6 +74,37 @@ public sealed class GameLibraryTests : IDisposable
     }
 
     [Fact]
+    public void The_users_own_cover_wins_over_the_launchers_and_its_removal_brings_the_launchers_back()
+    {
+        SteamFixture();
+        var covers = Path.Combine(_root, "Covers");
+        LibraryRoots WithCovers() => Roots(Steam) with { Covers = covers };
+        string Cover(string id) => GameLibrary.Scan(WithCovers(), null).Games.Single(g => g.Id == id).Cover!;
+        var launchers730 = Path.Combine(Steam, @"appcache\librarycache\730_library_600x900.jpg");
+        var launchers620 = Path.Combine(Steam, @"appcache\librarycache\620\abc123\library_600x900.jpg");
+        Assert.Equal(launchers730, Cover("steam:730"));                                  // no folder yet: the launcher's
+
+        var old = Write($@"Covers\{GameCovers.Key("steam:730")}.png", "png");             // Phase 17's name
+        Assert.Equal(old, Cover("steam:730"));
+        var newer = Write($@"Covers\{GameCovers.Key("steam:730")}-1.png", "png");          // two files (a replace cut short): the newest
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddMinutes(-5));
+        Assert.Equal(newer, Cover("steam:730"));
+        Assert.Equal(newer, GameCovers.Own(covers, "steam:730"));
+        Assert.Equal(launchers620, Cover("steam:620"));                                   // another game keeps its own
+
+        // refused: over the size cap, not a .png, a name that isn't a key and a stamp
+        File.WriteAllBytes(Path.Combine(covers, GameCovers.Key("steam:620") + ".png"), new byte[GameLibrary.MaxCoverBytes + 1]);
+        Write($@"Covers\{GameCovers.Key("steam:620")}-2.jpg", "jpg");
+        Write($@"Covers\{GameCovers.Key("steam:620")}x.png", "png");
+        Assert.Equal(launchers620, Cover("steam:620"));
+        Assert.Null(GameCovers.Own(covers, "steam:620"));
+
+        File.Delete(old); File.Delete(newer);                                             // "Use the default cover"
+        Assert.Equal(launchers730, Cover("steam:730"));
+        Assert.Equal(launchers730, GameLibrary.Scan(Roots(Steam), null).Games.Single(g => g.Id == "steam:730").Cover); // no folder: nothing read
+    }
+
+    [Fact]
     public void A_launcher_file_over_the_limit_is_not_read_even_one_that_grows_after_its_length_was_checked()
     {
         var at = Write(@"Other\at.json", new string('a', 10));
@@ -129,6 +160,50 @@ public sealed class GameLibraryTests : IDisposable
         host.Sync(Environment.TickCount64);
         Assert.True(changed.Wait(TimeSpan.FromSeconds(10)));
         Assert.Equal(1, saves);
+    }
+
+    sealed class CoverServer : HttpMessageHandler
+    {
+        public int Asked;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            Interlocked.Increment(ref Asked);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6]) });
+        }
+    }
+
+    [Fact]
+    public void Covers_are_downloaded_only_with_the_option_on_and_the_library_then_shows_them()
+    {
+        Write(@"Steam\steamapps\libraryfolders.vdf", $"\"libraryfolders\" {{ \"0\" {{ \"path\" \"{Steam.Replace("\\", "\\\\")}\" }} }}");
+        Write(@"Steam\steamapps\appmanifest_730.acf", Acf(730, "Counter-Strike 2", "cs2"));            // no cover in Steam's cache
+        var folder = Path.Combine(_root, "Downloaded");
+        var server = new CoverServer();
+        var config = new GovernorConfig();
+        GameLibraryFile? last = null;
+        using var host = new GameLibraryHost(() => config, () => Roots(Steam) with { Downloaded = folder }, f => { last = f; return true; },
+            new CoverDownload(folder, () => server, TimeSpan.Zero));
+        using var changed = new AutoResetEvent(false);
+        host.Changed += () => changed.Set();
+        void Scan() { host.Refresh(); host.Sync(Environment.TickCount64); Assert.True(changed.WaitOne(TimeSpan.FromSeconds(10))); }
+
+        Scan();
+        Thread.Sleep(300);
+        Assert.Equal(0, server.Asked);                                                                    // off by default: nothing asked
+        Assert.Null(last!.Games.Single().Cover);
+
+        config.AutoGamemode.DownloadCovers = true;
+        Scan();
+        var deadline = Environment.TickCount64 + 10_000;
+        while (last!.Games.Single().Cover is null && Environment.TickCount64 < deadline) { host.Sync(Environment.TickCount64); Thread.Sleep(50); } // the round, then the read again
+        Assert.Equal(1, server.Asked);
+        Assert.Equal(CoverDownload.Cached(folder, "steam:730"), last.Games.Single().Cover);
+
+        Thread.Sleep(300); changed.Reset();                                                              // the read that found it has signalled
+        config.AutoGamemode.DownloadCovers = false;                                                       // off again: the kept one isn't shown
+        Scan();
+        Assert.Null(last.Games.Single().Cover);
+        Assert.Equal(1, server.Asked);
     }
 
     [Fact]

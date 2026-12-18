@@ -85,7 +85,7 @@ public sealed class GameTile : ObservableObject
     /// <summary>The user's own image (Choose image), shown instead of the launcher's cover or the icon.</summary>
     public bool OwnImage { get; set; }
     /// <summary>A launcher's cover (or the user's image) fills the tile; a program's icon stays its own size in the middle.</summary>
-    public bool IsCover => OwnImage || Game.Cover is not null;
+    public bool IsCover => OwnImage || Game.Cover is { } c && !GameLibrary.InFolder(c, GameCovers.Folder); // a removed own image may still be the library's cover until the engine reads again
     public ImageSource? Cover => IsCover ? _image : null;
     public ImageSource? Icon => IsCover ? null : _image;
     public string Tooltip => $"{Game.Name} · {Game.Launcher}\n{Txt.GameLastPlayed(Game.LastPlayed)}";
@@ -147,6 +147,20 @@ public sealed class GamesPageViewModel : PageViewModel
         CloseCommand = new RelayCommand(() => { Detail = null; Selected = null; });
         _bar = UsePending(() => { Detail?.Save(); return Task.CompletedTask; }, () => { if (Detail is { } d) MainViewModel.Fire(d.LoadAsync()); });
         EveryGameCommand = new AsyncCommand(() => OpenAsync(null));
+        DownloadCoversCommand = new RelayCommand(ToggleDownloadCovers);
+    }
+
+    bool _downloadCovers;
+    /// <summary>Covers the launchers don't keep come from the Steam store (KOS Engine downloads them; off by default).</summary>
+    public bool DownloadCovers { get => _downloadCovers; private set => Set(ref _downloadCovers, value); }
+    public ICommand DownloadCoversCommand { get; }
+
+    void ToggleDownloadCovers()
+    {
+        var on = !_downloadCovers;
+        if (Mutate(c => c.AutoGamemode.DownloadCovers = on) is { } problem) { Raise(nameof(DownloadCovers)); Toasts.Show(problem, ToastKind.Error); return; } // the switch goes back
+        DownloadCovers = on;
+        Toasts.Show(on ? Txt.GamesDownloadCoversOn : Txt.GamesDownloadCoversOff, ToastKind.Success);
     }
 
     public ObservableCollection<GameTile> Tiles { get; } = new();
@@ -229,6 +243,7 @@ public sealed class GamesPageViewModel : PageViewModel
         var (library, config) = await Task.Run(() => (_host.Library(), Load()));
         GovernorConfig? Load() { try { return _host.LoadGovernor(); } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return null; } }
         var chosen = config?.AutoGamemode.Games ?? [];
+        DownloadCovers = config?.AutoGamemode.DownloadCovers ?? false;
         _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g))).ToList();
         Status = library is null ? Txt.GamesNoEngine : _all.Count == 0 ? Txt.GamesEmpty : null;
         Fill();
@@ -436,7 +451,7 @@ internal sealed class GamesHost : IGamesHost
     /// <summary>The launcher's cached cover (decoded small, off the UI thread), else the program's icon, else the launcher's .ico.</summary>
     public async Task<ImageSource?> Image(LibraryGame game)
     {
-        if (OwnImagePath(game.Id) is var own && File.Exists(own) && await Task.Run(() => Cover(own)) is { } mine) return mine;
+        if (GameCovers.Own(GameCovers.Folder, game.Id) is { } own && await Task.Run(() => Cover(own)) is { } mine) return mine;
         if (game.Cover is { } cover && File.Exists(cover) && await Task.Run(() => Cover(cover)) is { } image) return image;
         if (game.Exe is null && game.Icon is { } ico && ico.EndsWith(".ico", StringComparison.OrdinalIgnoreCase) && File.Exists(ico))
             return await Task.Run(() => LauncherIcon(ico));
@@ -606,7 +621,7 @@ internal sealed class GamesHost : IGamesHost
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
 
-    public bool HasOwnImage(LibraryGame game) => File.Exists(OwnImagePath(game.Id));
+    public bool HasOwnImage(LibraryGame game) => GameCovers.Own(GameCovers.Folder, game.Id) is not null;
 
     /// <summary>Whether this Toolbox runs as administrator (a test sets it).</summary>
     internal Func<bool> Elevated { get; init; } = () => Core.Execution.Elevation.IsAdmin;
@@ -615,18 +630,17 @@ internal sealed class GamesHost : IGamesHost
     {
         // The folder is the user's own: as administrator a link planted in it could send the write or the delete anywhere
         if (Elevated()) return Txt.GameImageNotAsAdmin;
-        var target = OwnImagePath(game.Id);
+        var folder = GameCovers.Folder;
         try
         {
-            if (path is null) { File.Delete(target); return null; }
-            return SaveOwnImage(path, target);
+            // a new name for a new image (what keeps pictures by path shows it), then the game's older files go
+            string? target = null;
+            if (path is not null && SaveOwnImage(path, target = GameCovers.NewPath(folder, game.Id)) is { } why) return why;
+            foreach (var old in GameCovers.Others(folder, game.Id, target)) File.Delete(old);
+            return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ex.Message; }
     }
-
-    /// <summary>Where a game's own image is kept: KOS's data folder, named by a hash of the library id (an id can hold any character).</summary>
-    internal static string OwnImagePath(string gameId) =>
-        Path.Combine(AppPaths.DataRoot, "Covers", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(gameId)))[..32].ToLowerInvariant() + ".png");
 
     internal const int OwnImageMaxBytes = 20 * 1024 * 1024, OwnImageMaxPixels = 25_000_000, OwnImageWidth = 600, OwnImageHeight = 900;
 

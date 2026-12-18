@@ -443,6 +443,17 @@
                     </ListBox.ItemsPanel>
                 </ListBox>
                 <TextBlock Style="{StaticResource Secondary}" Text="{Binding NotReadNote}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                <!-- opt-in: covers from the Steam store (what is sent where, in the note) -->
+                <Border Style="{StaticResource FieldRow}" BorderThickness="0" Margin="0,12,0,0">
+                    <DockPanel>
+                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource GpuSwitch}" IsChecked="{Binding DownloadCovers, Mode=OneWay}" Command="{Binding DownloadCoversCommand}"
+                                  VerticalAlignment="Center" AutomationProperties.Name="{x:Static t:Txt.GamesDownloadCovers}" AutomationProperties.HelpText="{x:Static t:Txt.GamesDownloadCoversNote}" />
+                        <StackPanel Margin="0,0,10,0">
+                            <TextBlock Text="{x:Static t:Txt.GamesDownloadCovers}" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GamesDownloadCoversNote}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
             </StackPanel>
         </Grid>
     </DataTemplate>
