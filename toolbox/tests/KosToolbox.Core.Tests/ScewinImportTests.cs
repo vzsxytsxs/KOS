@@ -38,8 +38,8 @@ public sealed class ScewinImportTests : IDisposable
         Scewin.SignerOf = _signer;
         Scewin.OwnerProblemOf = _owner;
         try { Directory.Delete(_dir, recursive: true); }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (IOException) { /* a temp folder left behind is harmless */ }
+        catch (UnauthorizedAccessException) { /* same */ }
     }
 
     static BiosJob Job(string mode, string? source) => new() { Mode = mode, RunId = Guid.NewGuid().ToString(), Source = source };

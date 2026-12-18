@@ -39,7 +39,7 @@ public sealed class WingetSearchTests : IDisposable
     public void Dispose()
     {
         Winget.Locate = _locate; Winget.SettingsFile = _settings; Winget.Run = _run;
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        try { Directory.Delete(_dir, true); } catch (IOException) { /* a temp folder left behind is harmless */ }
     }
 
     [Fact]

@@ -146,7 +146,7 @@ public sealed class BiosPageTests : IDisposable
         {
             KosToolbox.Core.Persistence.AppPaths.TheKosRoot = theKos;
             (Scewin.PrepareFolder, Scewin.SignerOf, Scewin.OwnerProblemOf) = (prepare, signer, owner);
-            try { Directory.Delete(dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { /* a temp folder left behind is harmless */ } catch (UnauthorizedAccessException) { /* same */ }
         }
     }
 }
