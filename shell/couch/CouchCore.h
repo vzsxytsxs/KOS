@@ -1,0 +1,111 @@
+#pragma once
+// KOS couch mode without a window: what is in focus and what each button does (the approved preview's script, ported), the hints at
+// the foot, the grid's numbers, the lines exchanged with the engine and the favorites (KOS Start's game pins). KosCouch.exe links it;
+// KosCouchCore.dll (build.cmd) exports CouchTest.cpp's functions over it for the xUnit tests.
+#include <string>
+#include <vector>
+
+namespace KosCouch
+{
+    enum class Screen { Games, Detail, Controls };
+    enum class Zone { Hero, Filters, Grid };
+    enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
+    enum class Notice { None, GameBar, Stuck };
+    /// The controls, in focus order (the tiles from Sleep on).
+    enum class Control { Volume, Mute, Output, Gamemode, Profile, Sleep, Restart, Shutdown, Lock, Desktop };
+    constexpr int ControlCount = 10;
+
+    /// A game as the engine lists it: last played (Unix seconds, 0 never) and the minutes played are already worked out there.
+    struct Game { std::wstring Id, Name, Launcher, Cover, Exe, Icon, Profile; long long LastPlayed = 0; int Minutes = 0; };
+    struct Output { std::wstring Id, Name; };
+    constexpr size_t MaxGames = 2000, MaxLine = 4096;
+    /// The filter that shows the favorites (a launcher's name shows that store, an empty one every game).
+    constexpr const wchar_t* FavoritesFilter = L"*";
+
+    struct State
+    {
+        Screen On = Screen::Games;
+        Zone In = Zone::Grid;
+        /// The focus inside each part: the grid's game, the filter, the hero's button, the page's button, the control, the notice's button.
+        int Gi = 0, Fi = 0, Hi = 0, Di = 0, Ci = 0, Ni = 0;
+        std::wstring Filter;
+        /// The id of the game whose page is open.
+        std::wstring Detail;
+        Notice Note = Notice::None;
+        /// The grid's columns on this screen (Columns).
+        int Cols = 8;
+        /// The engine's order: last played first. Incoming: a list still arriving.
+        std::vector<Game> Games, Incoming;
+        std::vector<std::wstring> Favorites;
+        /// A game is open behind couch mode. Its id is empty when the library doesn't have it.
+        bool Running = false;
+        Game Now;
+        long long Since = 0;
+        int Volume = 0;
+        bool Muted = false, Gamemode = false;
+        std::vector<std::wstring> Profiles;
+        int Profile = 0;
+        std::vector<Output> Outputs;
+        int Out = 0;
+        /// The controller's battery: -1 unknown (or on a cable), 0 empty to 3 full.
+        int Battery = -1;
+    };
+
+    enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove };
+    /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action. Value:
+    /// the volume, 1 or 0 (Mute, Gamemode), the profile's index.
+    struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
+
+    /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
+    std::vector<std::wstring> Filters(const State& state);
+    /// The games the grid shows (indexes into Games) under the filter.
+    std::vector<int> List(const State& state);
+    bool IsFavorite(const State& state, const std::wstring& id);
+    const Game* Find(const State& state, const std::wstring& id);
+    /// "Continue": the game played last; none when nothing was ever played.
+    const Game* Continue(const State& state);
+    /// The big block at the top is there: a game is running, or there is one to continue.
+    bool HeroOn(const State& state);
+    /// Puts every index back inside what exists now (a list that shrank, a game that closed, a filter whose store emptied).
+    void Clamp(State& state);
+    /// One button press: moves the focus, changes the screen or a value, and returns what must be done outside the model.
+    Action Press(State& state, Button button);
+
+    enum class Glyph { A, B, X, Y, Tabs, Logo, Gap };
+    struct Hint { Glyph What; const wchar_t* Text; };
+    /// The foot's hints for the focus now, left to right; Gap pushes what follows to the right edge.
+    std::vector<Hint> Hints(const State& state);
+
+    // The preview's measures, in its own units: a screen 1080 high (everything scales by the screen's height).
+    constexpr float Margin = 72, CoverWidth = 198, CoverHeight = 297, ColumnGap = 26, RowPitch = 371, MainTop = 132, HeroHeight = 380,
+        FilterHeight = 50, BlockGap = 30, FocusRow = 573;
+    /// How many covers fit a row on a screen of this size: 8 on 1920x1080, more on a wider screen, fewer on a narrower one.
+    int Columns(float width, float height);
+    /// The grid's top before any scroll.
+    float GridTop(const State& state);
+    /// How far the page is pushed up: with the focus on the grid's second row or below, that row sits at FocusRow (the row before it
+    /// stays whole above); 0 otherwise.
+    float ScrollY(const State& state);
+
+    /// What a line from the engine asks of the window (the state is already changed).
+    struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; };
+    /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
+    /// gamemode, profiles, audio, outputs, battery, note (a notice), done (a result, shown as a toast). An unknown or malformed line
+    /// changes nothing.
+    Step Feed(State& state, const std::wstring& line);
+    /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
+    std::wstring Verb(const Action& action);
+
+    /// The favorites in KOS Start's config (its game pins' library ids).
+    std::vector<std::wstring> FavoriteIds(const std::wstring& startConfig);
+    /// Pins or unpins the game in KOS Start's config: 1 pinned, 0 unpinned, -1 refused (KOS Start's pins are full, or the id can't be a pin).
+    int ToggleFavorite(std::wstring& startConfig, const std::wstring& id);
+
+    /// "Today, 14:02", "Yesterday, 23:10", "3 days ago", "1 week ago"...: by the days between the two dates on the local calendar
+    /// (offsetMinutes east of UTC).
+    std::wstring When(long long played, long long now, int offsetMinutes);
+    /// "38 min", "2 h 05 min", "41 h" (from ten hours on, the hours alone).
+    std::wstring Duration(int minutes);
+    /// A launcher's name as shown ("Added" in the user's language, the others as they are).
+    std::wstring Store(const std::wstring& launcher);
+}

@@ -1,0 +1,457 @@
+#include <windows.h>
+#include <algorithm>
+#include <cmath>
+#include <cwchar>
+#include "CouchCore.h"
+#include "Text.h"
+#include "../start/StartCore.h"
+
+namespace KosCouch
+{
+    namespace
+    {
+        /// The stores a filter is shown for, in the preview's order. A program the user added has no store: it is under "All" only.
+        const wchar_t* const Stores[] = { L"Steam", L"Epic", L"GOG", L"EA", L"Ubisoft", L"Riot" };
+
+        /// Library ids are compared as KOS Start compares its pins: ignoring case.
+        bool Same(const std::wstring& a, const std::wstring& b) { return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL; }
+        int Count(size_t n) { return static_cast<int>(n); }
+
+        std::vector<std::wstring> Split(const std::wstring& line)
+        {
+            std::vector<std::wstring> fields;
+            for (size_t at = 0;;)
+            {
+                const auto tab = line.find(L'\t', at);
+                fields.push_back(line.substr(at, tab == std::wstring::npos ? tab : tab - at));
+                if (tab == std::wstring::npos) return fields;
+                at = tab + 1;
+            }
+        }
+
+        /// A whole number within [low, high]; false for anything else (the value is left alone).
+        bool Number(const std::wstring& text, long long low, long long high, long long& value)
+        {
+            const size_t from = !text.empty() && text[0] == L'-' ? 1 : 0;
+            if (text.size() == from || text.size() > 18) return false;
+            long long v = 0;
+            for (size_t i = from; i < text.size(); i++)
+            {
+                if (text[i] < L'0' || text[i] > L'9') return false;
+                v = v * 10 + (text[i] - L'0');
+            }
+            if (from) v = -v;
+            if (v < low || v > high) return false;
+            value = v;
+            return true;
+        }
+
+        /// To the games tab: with a game open behind, on "Back to the game" (the preview's "playing now").
+        void ToGames(State& s)
+        {
+            s.On = Screen::Games;
+            if (s.Running) { s.In = Zone::Hero; s.Hi = 0; }
+        }
+
+        Action PressNotice(State& s, Button b)
+        {
+            Action a;
+            switch (b)
+            {
+            case Button::Left: s.Ni = 0; break;
+            case Button::Right: s.Ni = 1; break;
+            case Button::A:
+                if (s.Note == Notice::GameBar) a.What = s.Ni == 0 ? Act::GameBarClose : Act::GameBarRemove;
+                else if (s.Ni == 1) a.What = Act::ForceClose; // the other button keeps waiting
+                s.Note = Notice::None;
+                break;
+            case Button::B: case Button::Logo: s.Note = Notice::None; break;
+            default: break;
+            }
+            return a;
+        }
+
+        Action PressGames(State& s, Button b)
+        {
+            const auto list = List(s);
+            const int count = Count(list.size()), cols = s.Cols;
+            switch (b)
+            {
+            case Button::LB: case Button::RB: s.On = Screen::Controls; s.Ci = 0; return {};
+            case Button::X: s.In = Zone::Filters; return {};
+            case Button::Y: return s.In == Zone::Grid ? Action{ Act::Favorite, s.Games[list[s.Gi]].Id } : Action{};
+            case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
+            case Button::B: if (s.In == Zone::Grid) s.Gi = 0; return {};
+            default: break;
+            }
+            if (s.In == Zone::Grid) // never with an empty list (Clamp)
+            {
+                const int c = s.Gi % cols, r = s.Gi / cols;
+                if (b == Button::Left && c > 0) s.Gi--;
+                else if (b == Button::Right && s.Gi + 1 < count && c < cols - 1) s.Gi++;
+                else if (b == Button::Down && s.Gi + cols < count) s.Gi += cols;
+                else if (b == Button::Down && r < (count - 1) / cols) s.Gi = count - 1; // a short last row: its last game
+                else if (b == Button::Up && r > 0) s.Gi -= cols;
+                else if (b == Button::Up) s.In = Zone::Filters;
+                else if (b == Button::A) { s.Detail = s.Games[list[s.Gi]].Id; s.Di = 0; s.On = Screen::Detail; }
+            }
+            else if (s.In == Zone::Filters)
+            {
+                const auto filters = Filters(s);
+                if (b == Button::Left && s.Fi > 0) s.Fi--;
+                else if (b == Button::Right && s.Fi + 1 < Count(filters.size())) s.Fi++;
+                else if (b == Button::Down && count) s.In = Zone::Grid;
+                else if (b == Button::Up && HeroOn(s)) s.In = Zone::Hero;
+                else if (b == Button::A) { s.Filter = filters[s.Fi]; s.Gi = 0; }
+            }
+            else
+            {
+                if (b == Button::Left && s.Hi > 0) s.Hi--;
+                else if (b == Button::Right && s.Running && s.Hi < 1) s.Hi++;
+                else if (b == Button::Down) s.In = Zone::Filters;
+                else if (b == Button::A)
+                {
+                    if (s.Running) return { s.Hi == 0 ? Act::Back : Act::CloseGame };
+                    return { Act::Play, Continue(s)->Id }; // the hero without a running game is "Continue" (Clamp)
+                }
+            }
+            return {};
+        }
+
+        Action PressDetail(State& s, Button b)
+        {
+            switch (b)
+            {
+            case Button::Left: s.Di = 0; break;
+            case Button::Right: s.Di = 1; break;
+            case Button::A:
+                if (s.Di == 1) return { Act::Favorite, s.Detail };
+                return s.Running && Same(s.Now.Id, s.Detail) ? Action{ Act::Back } : Action{ Act::Play, s.Detail };
+            case Button::Y: return { Act::Favorite, s.Detail };
+            case Button::B: ToGames(s); break;
+            case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
+            default: break;
+            }
+            return {};
+        }
+
+        Action PressControls(State& s, Button b)
+        {
+            const auto at = static_cast<Control>(s.Ci);
+            const bool tile = at >= Control::Sleep;
+            switch (b)
+            {
+            case Button::Up: s.Ci = (std::max)(0, s.Ci - 1); break;
+            case Button::Down: s.Ci = (std::min)(ControlCount - 1, s.Ci + 1); break;
+            case Button::Left: case Button::Right:
+            {
+                const int d = b == Button::Left ? -1 : 1;
+                if (at == Control::Volume)
+                {
+                    s.Volume = std::clamp(s.Volume + d * 5, 0, 100);
+                    return { Act::Volume, {}, s.Volume };
+                }
+                if (at == Control::Output && !s.Outputs.empty())
+                {
+                    const int n = Count(s.Outputs.size());
+                    s.Out = (s.Out + d + n) % n;
+                    return { Act::Output, s.Outputs[s.Out].Id };
+                }
+                if (at == Control::Profile && !s.Profiles.empty())
+                {
+                    const int n = Count(s.Profiles.size());
+                    s.Profile = (s.Profile + d + n) % n;
+                    return { Act::Profile, {}, s.Profile };
+                }
+                if (tile) s.Ci = std::clamp(s.Ci + d, 0, ControlCount - 1);
+                break;
+            }
+            case Button::A:
+                if (at == Control::Mute) { s.Muted = !s.Muted; return { Act::Mute, {}, s.Muted ? 1 : 0 }; }
+                if (at == Control::Gamemode) { s.Gamemode = !s.Gamemode; return { Act::Gamemode, {}, s.Gamemode ? 1 : 0 }; }
+                if (at == Control::Desktop) return { Act::Exit };
+                if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
+                break;
+            case Button::B: case Button::LB: case Button::RB: ToGames(s); break;
+            case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
+            default: break;
+            }
+            return {};
+        }
+
+        bool ButtonOf(const std::wstring& name, Button& button)
+        {
+            static const wchar_t* const names[] = { L"Up", L"Down", L"Left", L"Right", L"A", L"B", L"X", L"Y", L"LB", L"RB", L"Logo" };
+            for (int i = 0; i < Count(std::size(names)); i++)
+                if (name == names[i]) { button = static_cast<Button>(i); return true; }
+            return false;
+        }
+    }
+
+    std::vector<std::wstring> Filters(const State& state)
+    {
+        std::vector<std::wstring> filters{ L"" };
+        for (const auto store : Stores)
+            if (std::any_of(state.Games.begin(), state.Games.end(), [&](const Game& g) { return g.Launcher == store; })) filters.push_back(store);
+        filters.push_back(FavoritesFilter);
+        return filters;
+    }
+
+    bool IsFavorite(const State& state, const std::wstring& id)
+    {
+        return std::any_of(state.Favorites.begin(), state.Favorites.end(), [&](const std::wstring& f) { return Same(f, id); });
+    }
+
+    std::vector<int> List(const State& state)
+    {
+        std::vector<int> list;
+        const bool favorites = state.Filter == FavoritesFilter;
+        for (int i = 0; i < Count(state.Games.size()); i++)
+        {
+            const auto& g = state.Games[i];
+            if (state.Filter.empty() || (favorites ? IsFavorite(state, g.Id) : g.Launcher == state.Filter)) list.push_back(i);
+        }
+        return list;
+    }
+
+    const Game* Find(const State& state, const std::wstring& id)
+    {
+        for (const auto& g : state.Games) if (Same(g.Id, id)) return &g;
+        return nullptr;
+    }
+
+    const Game* Continue(const State& state)
+    {
+        const Game* last = nullptr;
+        for (const auto& g : state.Games) if (g.LastPlayed > 0 && (!last || g.LastPlayed > last->LastPlayed)) last = &g;
+        return last;
+    }
+
+    bool HeroOn(const State& state) { return state.Running || Continue(state) != nullptr; }
+
+    void Clamp(State& s)
+    {
+        s.Cols = (std::max)(1, s.Cols);
+        const auto filters = Filters(s);
+        if (std::find(filters.begin(), filters.end(), s.Filter) == filters.end()) s.Filter.clear();
+        s.Fi = std::clamp(s.Fi, 0, Count(filters.size()) - 1);
+        const int count = Count(List(s).size());
+        s.Gi = std::clamp(s.Gi, 0, (std::max)(0, count - 1));
+        s.Hi = std::clamp(s.Hi, 0, s.Running ? 1 : 0);
+        if (s.In == Zone::Hero && !HeroOn(s)) s.In = Zone::Grid;
+        if (s.In == Zone::Grid && count == 0) s.In = Zone::Filters;
+        if (s.On == Screen::Detail && !Find(s, s.Detail)) s.On = Screen::Games;
+        s.Di = std::clamp(s.Di, 0, 1);
+        s.Ni = std::clamp(s.Ni, 0, 1);
+        s.Ci = std::clamp(s.Ci, 0, ControlCount - 1);
+        s.Volume = std::clamp(s.Volume, 0, 100);
+        s.Profile = std::clamp(s.Profile, 0, (std::max)(0, Count(s.Profiles.size()) - 1));
+        s.Out = std::clamp(s.Out, 0, (std::max)(0, Count(s.Outputs.size()) - 1));
+    }
+
+    Action Press(State& state, Button button)
+    {
+        Clamp(state);
+        const auto action = state.Note != Notice::None ? PressNotice(state, button)
+            : state.On == Screen::Detail ? PressDetail(state, button)
+            : state.On == Screen::Controls ? PressControls(state, button) : PressGames(state, button);
+        Clamp(state);
+        return action;
+    }
+
+    std::vector<Hint> Hints(const State& s)
+    {
+        const Hint gap{ Glyph::Gap, L"" }, back{ Glyph::B, Text::HintBack() }, tabs{ Glyph::Tabs, Text::HintTabs() },
+            logo{ Glyph::Logo, s.Running ? Text::HintTapBack() : Text::HintCloseCouch() };
+        if (s.On == Screen::Detail)
+        {
+            const bool now = s.Running && Same(s.Now.Id, s.Detail);
+            return { { Glyph::A, s.Di == 1 ? Text::HintFavorite() : now ? Text::BackToGame() : Text::Play() }, back, { Glyph::Y, Text::HintFavorite() }, gap, logo };
+        }
+        if (s.On == Screen::Controls)
+        {
+            const auto at = static_cast<Control>(s.Ci);
+            const auto what = at >= Control::Sleep ? Text::HintChoose() : at == Control::Mute || at == Control::Gamemode ? Text::HintOnOff() : Text::HintChange();
+            return { { Glyph::A, what }, back, gap, tabs, logo };
+        }
+        const auto a = s.In == Zone::Filters ? Text::HintFilter() : s.In == Zone::Grid ? Text::HintOpen()
+            : !s.Running ? Text::Play() : s.Hi == 1 ? Text::CloseGame() : Text::BackToGame();
+        return { { Glyph::A, a }, back, { Glyph::X, Text::HintFilters() }, { Glyph::Y, Text::HintFavorite() }, gap, tabs, logo };
+    }
+
+    int Columns(float width, float height)
+    {
+        if (width <= 0 || height <= 0) return 8;
+        const float units = width * 1080 / height;
+        return (std::max)(1, static_cast<int>(std::floor((units - 2 * Margin + ColumnGap) / (CoverWidth + ColumnGap))));
+    }
+
+    float GridTop(const State& state) { return MainTop + (HeroOn(state) ? HeroHeight + BlockGap : 0) + FilterHeight + BlockGap; }
+
+    float ScrollY(const State& state)
+    {
+        if (state.On != Screen::Games || state.In != Zone::Grid) return 0;
+        const int row = state.Gi / (std::max)(1, state.Cols);
+        return row >= 1 ? (std::max)(0.0f, GridTop(state) + row * RowPitch - FocusRow) : 0;
+    }
+
+    Step Feed(State& s, const std::wstring& line)
+    {
+        Step step;
+        if (line.size() > MaxLine) return step;
+        const auto f = Split(line);
+        const auto& what = f[0];
+        const size_t n = f.size();
+        long long v = 0;
+        if (what == L"show")
+        {
+            // With a game open behind: "playing now". After a game closed ("closed") the focus stays where it was; a new opening
+            // starts on the first cover.
+            s.Note = Notice::None;
+            s.On = Screen::Games;
+            if (s.Running) { s.In = Zone::Hero; s.Hi = 0; }
+            else if (n < 2 || f[1] != L"closed") { s.In = Zone::Grid; s.Gi = 0; }
+            step.Show = true;
+        }
+        else if (what == L"hide") { s.Note = Notice::None; step.Hide = true; }
+        else if (what == L"quit") step.Quit = true;
+        else if (what == L"pad" && n == 2)
+        {
+            Button button;
+            if (!ButtonOf(f[1], button)) return step;
+            step.Do = Press(s, button);
+        }
+        else if (what == L"games-begin") { s.Incoming.clear(); return step; }
+        else if (what == L"game" && n == 10)
+        {
+            Game g{ f[1], f[2], f[3], f[4], f[5], f[6], f[9] };
+            if (!g.Id.empty() && !g.Name.empty() && s.Incoming.size() < MaxGames && Number(f[7], 0, LLONG_MAX / 2, g.LastPlayed) && Number(f[8], 0, INT_MAX, v))
+            {
+                g.Minutes = static_cast<int>(v);
+                s.Incoming.push_back(std::move(g));
+            }
+            return step;
+        }
+        else if (what == L"games-end") { s.Games = std::move(s.Incoming); s.Incoming.clear(); }
+        else if (what == L"running" && n == 1)
+        {
+            if (s.Running && s.In == Zone::Hero) s.In = Zone::Grid; // the focus doesn't land on "Play" of the game that just closed
+            s.Running = false;
+            s.Now = {};
+            s.Since = 0;
+        }
+        else if (what == L"running" && n == 6 && Number(f[5], 0, LLONG_MAX / 2, v))
+        {
+            s.Running = true;
+            s.Now = {};
+            s.Now.Id = f[1]; s.Now.Name = f[2]; s.Now.Launcher = f[3]; s.Now.Profile = f[4];
+            s.Since = v;
+        }
+        else if (what == L"gamemode" && n == 2 && Number(f[1], 0, 1, v)) s.Gamemode = v == 1;
+        else if (what == L"profiles" && n >= 2 && Number(f[1], 0, 1000, v))
+        {
+            s.Profiles.assign(f.begin() + 2, f.end());
+            s.Profile = static_cast<int>(v);
+        }
+        else if (what == L"audio" && n == 3 && Number(f[1], 0, 100, v))
+        {
+            long long muted = 0;
+            if (!Number(f[2], 0, 1, muted)) return step;
+            s.Volume = static_cast<int>(v);
+            s.Muted = muted == 1;
+        }
+        else if (what == L"outputs" && n >= 2 && n % 2 == 0 && Number(f[1], 0, 1000, v))
+        {
+            s.Outputs.clear();
+            for (size_t i = 2; i + 1 < n; i += 2) s.Outputs.push_back({ f[i], f[i + 1] });
+            s.Out = static_cast<int>(v);
+        }
+        else if (what == L"battery" && n == 2 && Number(f[1], -1, 3, v)) s.Battery = static_cast<int>(v);
+        else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
+        {
+            s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;
+            s.Ni = s.Note == Notice::GameBar ? 1 : 0; // on the recommended button; never on "Force"
+        }
+        else if (what == L"done" && n == 2)
+        {
+            step.Toast = f[1] == L"closed" ? Text::GameClosed() : f[1] == L"force-refused" ? Text::ForceRefused() : f[1] == L"gamebar-closed" ? Text::GameBarClosed()
+                : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
+            if (!step.Toast) return step;
+        }
+        else return step;
+        Clamp(s);
+        step.Changed = true;
+        return step;
+    }
+
+    std::wstring Verb(const Action& a)
+    {
+        switch (a.What)
+        {
+        case Act::Play: return L"play\t" + a.Text;
+        case Act::Back: return L"back";
+        case Act::CloseGame: return L"close-game";
+        case Act::ForceClose: return L"force-close";
+        case Act::Volume: return L"volume\t" + std::to_wstring(a.Value);
+        case Act::Mute: return L"mute\t" + std::to_wstring(a.Value);
+        case Act::Output: return L"output\t" + a.Text;
+        case Act::Gamemode: return L"gamemode\t" + std::to_wstring(a.Value);
+        case Act::Profile: return L"profile\t" + std::to_wstring(a.Value);
+        case Act::Power: return L"power\t" + a.Text;
+        case Act::GameBarClose: return L"gamebar-close";
+        default: return {};
+        }
+    }
+
+    std::vector<std::wstring> FavoriteIds(const std::wstring& startConfig)
+    {
+        std::vector<std::wstring> ids;
+        const size_t prefix = wcslen(KosStart::GamePrefix);
+        for (const auto& pin : KosStart::ParseConfig(startConfig).Pins)
+            if (pin.rfind(KosStart::GamePrefix, 0) == 0) ids.push_back(pin.substr(prefix));
+        return ids;
+    }
+
+    int ToggleFavorite(std::wstring& startConfig, const std::wstring& id)
+    {
+        auto config = KosStart::ParseConfig(startConfig);
+        auto& pins = config.Pins;
+        const auto pin = KosStart::GamePrefix + id;
+        const auto it = std::find_if(pins.begin(), pins.end(), [&](const std::wstring& p) { return Same(p, pin); });
+        const bool pinned = it != pins.end();
+        if (pinned) pins.erase(it);
+        else if (pins.size() >= 24 || !KosStart::GamePinOk(pin)) return -1; // KOS Start's own limit and its own check of a game pin
+        else pins.push_back(pin);
+        startConfig = KosStart::WriteConfig(config);
+        return pinned ? 0 : 1;
+    }
+
+    std::wstring When(long long played, long long now, int offsetMinutes)
+    {
+        if (played <= 0) return Text::Never();
+        const long long local = played + offsetMinutes * 60LL, localNow = now + offsetMinutes * 60LL;
+        const long long days = localNow / 86400 - local / 86400; // both after 1970: plain division is the calendar day
+        const int minute = static_cast<int>(local % 86400 / 60);
+        wchar_t text[64]{};
+        if (days <= 0) swprintf_s(text, Text::Today(), minute / 60, minute % 60);
+        else if (days == 1) swprintf_s(text, Text::Yesterday(), minute / 60, minute % 60);
+        else if (days < 7) swprintf_s(text, Text::DaysAgo(), static_cast<int>(days));
+        else if (days < 14) wcscpy_s(text, Text::WeekAgo());
+        else if (days < 30) swprintf_s(text, Text::WeeksAgo(), static_cast<int>(days / 7));
+        else if (days < 60) wcscpy_s(text, Text::MonthAgo());
+        else if (days < 365) swprintf_s(text, Text::MonthsAgo(), static_cast<int>(days / 30));
+        else wcscpy_s(text, Text::LongAgo());
+        return text;
+    }
+
+    std::wstring Duration(int minutes)
+    {
+        wchar_t text[48]{};
+        if (minutes < 60) swprintf_s(text, Text::Minutes(), (std::max)(0, minutes));
+        else if (minutes >= 600 || minutes % 60 == 0) swprintf_s(text, Text::Hours(), minutes / 60);
+        else swprintf_s(text, Text::HoursMinutes(), minutes / 60, minutes % 60);
+        return text;
+    }
+
+    std::wstring Store(const std::wstring& launcher) { return launcher == L"Added" ? Text::StoreAdded() : launcher; }
+}
