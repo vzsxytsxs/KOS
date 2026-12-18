@@ -38,7 +38,7 @@ public class ImageSuperUserTests
                     calls++;
                     if (m.Groups["opt"].Value != "/ws") problems.Add($"{name}:{i + 1}: superUser without /ws ({m.Groups["opt"].Value})");
                     var exe = m.Groups["exe"].Value;
-                    // %SystemRoot%, never %windir%: a user can set windir in HKCU\Environment, and elevated processes get it.
+                    // %SystemRoot%, as everywhere else in the scripts. A user can set it (and windir) in HKCU\Environment: the launchers pin both.
                     if (!exe.StartsWith("%SystemRoot%\\", StringComparison.Ordinal) && !exe.StartsWith("\"%", StringComparison.Ordinal))
                         problems.Add($"{name}:{i + 1}: superUser not by its full path ({exe})");
                 }
