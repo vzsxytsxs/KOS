@@ -171,6 +171,9 @@ public static partial class Winget
     /// </summary>
     public static string? EnsureSettings(string path)
     {
+        // the elevated job writes here: the file, LocalState, App Installer's folder and Packages are in the user's profile, so none may be a link
+        for (var (p, i) = (path, 0); p is not null && i < 4; (p, i) = (Path.GetDirectoryName(p), i + 1))
+            if (AdminFolder.IsLink(p)) return Txt.FolderIsLink(p);
         try
         {
             var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path), documentOptions: Jsonc) as JsonObject ?? throw new JsonException("not an object") : new JsonObject();
@@ -190,6 +193,33 @@ public static partial class Winget
     }
 
     static JsonObject Section(JsonObject root, string name) => root[name] as JsonObject ?? (JsonObject)(root[name] = new JsonObject());
+
+    static readonly string[] InstallRoots = { "portablePackageUserRoot", "portablePackageMachineRoot", "defaultInstallRoot" };
+
+    /// <summary>An install folder set in winget's settings (a portable package's or the default one) refuses the install: KOS installs only where the package itself says.</summary>
+    public static string? InstallRootProblem(string path)
+    {
+        try
+        {
+            var behavior = JsonNode.Parse(File.ReadAllText(path), documentOptions: Jsonc)?["installBehavior"] as JsonObject;
+            return InstallRoots.FirstOrDefault(k => behavior?[k] is not null) is { } set ? Txt.WingetInstallRootSet(set) : null;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return Txt.WingetSettingsUnreadable(path, ex.Message);
+        }
+    }
+
+    /// <summary>"winget settings export" names the settings file winget reads; it must be the one KOS checked.</summary>
+    public static string? SettingsFileProblem(string export, string path)
+    {
+        try
+        {
+            var file = (string?)JsonNode.Parse(export[export.IndexOf('{')..], documentOptions: Jsonc)?["userSettingsFile"];
+            return file is not null && string.Equals(Path.GetFullPath(file), Path.GetFullPath(path), StringComparison.OrdinalIgnoreCase) ? null : Txt.WingetSettingsElsewhere(file ?? "?", path);
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException or NotSupportedException) { return Txt.WingetUnreadable; }
+    }
 
     /// <summary>
     /// "winget settings export": an administrator setting that skips the installer's hash or the malware scan, or a settings file it can't
@@ -221,9 +251,9 @@ public static partial class Winget
         CheckId(id);
         var (exe, problem) = Locate();
         if (exe is null) return Refuse(problem!);
-        if (EnsureSettings(SettingsFile()) is { } settings) return Refuse(settings);
+        if ((EnsureSettings(SettingsFile()) ?? InstallRootProblem(SettingsFile())) is { } settings) return Refuse(settings);
         var export = await Run(exe, "settings export", TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
-        if ((export.ExitCode != 0 ? Txt.WingetFailed(export.ExitCode) : AdminSettingsProblem(export.Output)) is { } admin) return Refuse(admin);
+        if ((export.ExitCode != 0 ? Txt.WingetFailed(export.ExitCode) : AdminSettingsProblem(export.Output) ?? SettingsFileProblem(export.Output, SettingsFile())) is { } admin) return Refuse(admin);
         var sources = await Run(exe, "source list --disable-interactivity", TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
         if (SourceProblem(sources.Output) is { } source) return Refuse(source);
         EnsureWindowsTemp();
@@ -237,8 +267,8 @@ public static partial class Winget
         static int Refuse(string why) { Log.Warn($"winget install refused: {why}"); return ElevatedJob.ExitRefused; }
     }
 
-    /// <summary>SYSTEM and Administrators full control, Users read; not inherited from C:\Windows.</summary>
-    internal const string WindowsTempSddl = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)";
+    /// <summary>Windows' own: SYSTEM and Administrators full control, a creator full control of what it made, Users may create and traverse but not list; not inherited.</summary>
+    internal const string WindowsTempSddl = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICIIO;FA;;;CO)(A;CI;0x100026;;;BU)";
     internal static string WindowsTemp = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "Temp");
 
     /// <summary>Older KOS cleanup scripts deleted %windir%\Temp itself; MSI and MSIX installs as SYSTEM fail without it.</summary>

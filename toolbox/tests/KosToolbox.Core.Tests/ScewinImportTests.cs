@@ -49,7 +49,8 @@ public sealed class ScewinImportTests : IDisposable
     {
         Scewin.Validate(Job(BiosJob.Import, @"C:\Board tools\SCEWIN_64.exe"));
         Scewin.Validate(Job(BiosJob.Import, @"C:\Board tools\scewin_64.EXE"));
-        foreach (var bad in new string?[] { null, "SCEWIN_64.exe", @"Board\SCEWIN_64.exe", @"C:\Board tools\evil.exe", @"C:\Board tools\SCEWIN_64.exe.lnk", @"\\?\C:\x\other.exe" })
+        foreach (var bad in new string?[] { null, "SCEWIN_64.exe", @"Board\SCEWIN_64.exe", @"C:\Board tools\evil.exe", @"C:\Board tools\SCEWIN_64.exe.lnk", @"\\?\C:\x\other.exe",
+                     @"\\?\C:\x\SCEWIN_64.exe", @"\\server\share\SCEWIN_64.exe", @"\\.\C:\x\SCEWIN_64.exe", @"C:\\server\SCEWIN_64.exe" })
             Assert.Throws<InvalidOperationException>(() => Scewin.Validate(Job(BiosJob.Import, bad)));
         Assert.Throws<InvalidOperationException>(() => Scewin.Validate(Job(BiosJob.Read, @"C:\Board tools\SCEWIN_64.exe"))); // a read never takes a file
         var withChanges = Job(BiosJob.Import, @"C:\Board tools\SCEWIN_64.exe");

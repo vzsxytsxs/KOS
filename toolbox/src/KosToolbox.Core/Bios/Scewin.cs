@@ -72,7 +72,8 @@ public static class Scewin
     // \z, not $: $ accepts a "\n" at the end.
     static readonly Regex KeyText = new(@"^[0-9A-F]{1,16}/[0-9A-F]{1,16}/[0-9A-F]{1,16}\z");
     static readonly Regex ValueText = new(@"^-?[0-9A-Fa-f]{1,20}\z");
-    static readonly Regex CrcText = new(@"^[0-9A-Fa-f]{1,8}\z");
+    static readonly Regex LocalPathText = new(@"^[A-Za-z]:\\[^\\]");
+    static readonly Regex CrcText =new(@"^[0-9A-Fa-f]{1,8}\z");
 
     public static string Folder => Path.Combine(AppPaths.TheKosRoot, "Toolbox", "Bios");
     public static string CurrentFile => Path.Combine(Folder, "nvram.txt");
@@ -109,8 +110,9 @@ public static class Scewin
                 break;
             case BiosJob.Import:
                 if (job.Crc is not null || job.Changes.Count > 0) throw new InvalidOperationException("An import takes no changes.");
-                if (job.Source is not { } source || !Path.IsPathFullyQualified(source) || !string.Equals(Path.GetFileName(source), Exe, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException($"An import takes a full path to {Exe}.");
+                // a drive letter only: not a network share or a \\?\ device path, which the elevated copy would read
+                if (job.Source is not { } source || !LocalPathText.IsMatch(source) || !string.Equals(Path.GetFileName(source), Exe, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"An import takes a full local path to {Exe}.");
                 break;
             case BiosJob.Apply:
                 if (job.Crc is null || !CrcText.IsMatch(job.Crc)) throw new InvalidOperationException("Invalid HIICrc32.");

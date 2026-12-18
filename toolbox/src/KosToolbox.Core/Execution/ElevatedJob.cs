@@ -219,7 +219,14 @@ public sealed class ElevatedJob
         if (Install is not null) { Partitions.WindowsInstall.Validate(Install); return; }
         if (ToolInstall is not null) { Tools.ToolCatalog.Validate(ToolInstall); return; }
         if (FirstBootApps is not null) { Setup.FirstBoot.Validate(FirstBootApps); return; }
-        if (WingetInstall is not null) { if (!Setup.Winget.Id().IsMatch(WingetInstall)) throw new ArgumentException($"Not a winget id: {WingetInstall}"); return; }
+        if (WingetInstall is not null)
+        {
+            if (!Setup.Winget.Id().IsMatch(WingetInstall)) throw new ArgumentException($"Not a winget id: {WingetInstall}");
+            // a program KOS pins installs only from its pinned file (the winget id on its card is for listing it)
+            if (Setup.SetupCatalog.All.Any(a => !a.InstallsThroughWinget && string.Equals(a.Winget, WingetInstall, StringComparison.OrdinalIgnoreCase)))
+                throw new ArgumentException($"{WingetInstall} is pinned by KOS: install it from its card.");
+            return;
+        }
 
         var tweak = FindTweak(TweakId!) ?? throw new InvalidOperationException($"Unknown setting: {TweakId}");
         if (Option is null || tweak.Options.All(o => o.Key != Option))

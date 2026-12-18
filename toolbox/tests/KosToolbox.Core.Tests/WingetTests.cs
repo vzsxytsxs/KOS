@@ -303,12 +303,15 @@ public sealed class WingetTests : IDisposable
         Assert.Equal(ElevatedJob.ExitOk, code);
     }
 
-    const string ExportOk = "{\"adminSettings\":{\"BypassCertificatePinningForMicrosoftStore\":false,\"InstallerHashOverride\":false,\"LocalArchiveMalwareScanOverride\":false},\"userSettingsFile\":\"x\"}";
+    /// <summary>What "winget settings export" answers with nothing that skips a check, naming the settings file KOS checks.</summary>
+    string ExportOk => "{\"adminSettings\":{\"BypassCertificatePinningForMicrosoftStore\":false,\"InstallerHashOverride\":false,\"LocalArchiveMalwareScanOverride\":false},\"userSettingsFile\":"
+        + System.Text.Json.JsonSerializer.Serialize(Winget.SettingsFile()) + "}";
     const string SourcesOk = "Name   Argument                               Explicit\n------------------------------------------------\nwinget https://cdn.winget.microsoft.com/cache false\n";
 
     /// <summary>The install job with a fake winget: what it answers to each command line; returns the code and the command lines it was given.</summary>
-    async Task<(int Code, List<string> Calls)> Install(string export = ExportOk, string sources = SourcesOk, int installCode = 0, int listCode = 0)
+    async Task<(int Code, List<string> Calls)> Install(string? export = null, string sources = SourcesOk, int installCode = 0, int listCode = 0)
     {
+        export ??= ExportOk;
         var calls = new List<string>();
         var keepTemp = Winget.WindowsTemp;
         Winget.WindowsTemp = Path.Combine(_dir, "WinTemp");
@@ -385,6 +388,66 @@ public sealed class WingetTests : IDisposable
     static (int, string?) Count((IReadOnlyList<WingetResult> Results, string? Problem) r) => (r.Results.Count, r.Problem);
 
     [Fact]
+    public void Settings_UnderALink_AreNeitherReadNorWritten()
+    {
+        // the file is in the user's profile and the elevated job writes it: a junction on the way could send that write anywhere
+        var elsewhere = Path.Combine(_dir, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        TestLinks.Junction(Path.Combine(_dir, "LocalState"), elsewhere);
+        var path = Winget.SettingsFile();
+        Assert.Equal(Txt.FolderIsLink(Path.GetDirectoryName(path)!), Winget.EnsureSettings(path));
+        Assert.Empty(Directory.GetFiles(elsewhere));
+        Directory.Delete(Path.Combine(_dir, "LocalState"));
+        // the file itself a link (a junction named settings.json stands in for a file symlink, which needs a privilege)
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        TestLinks.Junction(path, elsewhere);
+        Assert.Equal(Txt.FolderIsLink(path), Winget.EnsureSettings(path));
+        Directory.Delete(path);
+    }
+
+    [Theory]
+    [InlineData("portablePackageUserRoot")]
+    [InlineData("portablePackageMachineRoot")]
+    [InlineData("defaultInstallRoot")]
+    public async Task InstallJob_IsRefusedWhenWingetsSettingsSetAnInstallFolder(string setting)
+    {
+        var path = Winget.SettingsFile();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, $"{{ \"installBehavior\": {{ \"{setting}\": \"D:/x\" }} }}");
+        Assert.Equal(Txt.WingetInstallRootSet(setting), Winget.InstallRootProblem(path));
+        var (code, calls) = await Install();
+        Assert.Equal(ElevatedJob.ExitRefused, code);
+        Assert.Empty(calls);                                                     // refused before winget runs
+        File.WriteAllText(path, "{ \"installBehavior\": { \"preferences\": { \"scope\": \"machine\" } } }");
+        Assert.Null(Winget.InstallRootProblem(path));
+    }
+
+    [Fact]
+    public async Task InstallJob_IsRefusedWhenWingetReadsAnotherSettingsFile()
+    {
+        var other = ExportOk.Replace(System.Text.Json.JsonSerializer.Serialize(Winget.SettingsFile()), "\"C:/Users/Public/settings.json\"");
+        Assert.Equal(Txt.WingetSettingsElsewhere("C:/Users/Public/settings.json", Winget.SettingsFile()), Winget.SettingsFileProblem(other, Winget.SettingsFile()));
+        Assert.Null(Winget.SettingsFileProblem(ExportOk, Winget.SettingsFile()));
+        Assert.Null(Winget.SettingsFileProblem(ExportOk, Winget.SettingsFile().ToUpperInvariant()));
+        var (code, calls) = await Install(export: other);
+        Assert.Equal(ElevatedJob.ExitRefused, code);
+        Assert.DoesNotContain(calls, c => c.StartsWith("install", StringComparison.Ordinal));
+        (code, _) = await Install(export: "{\"adminSettings\":{}}");          // not named at all
+        Assert.Equal(ElevatedJob.ExitRefused, code);
+    }
+
+    [Fact]
+    public void ElevatedSide_RefusesTheWingetIdOfAProgramKosPins()
+    {
+        var pinned = SetupCatalog.All.Where(a => a.Winget is not null && !a.InstallsThroughWinget).Select(a => a.Winget!).ToList();
+        Assert.Contains("Notepad++.Notepad++", pinned);
+        foreach (var id in pinned.Append("mozilla.firefox"))
+            Assert.Throws<ArgumentException>(() => new ElevatedJob { WingetInstall = id }.Validate());
+        new ElevatedJob { WingetInstall = "Google.Chrome" }.Validate();         // a card that installs through winget
+        new ElevatedJob { WingetInstall = "voidtools.Everything" }.Validate();  // a More programs result
+    }
+
+    [Fact]
     public void WindowsTemp_IsRecreatedWithItsOwnAcl()
     {
         var keep = Winget.WindowsTemp;
@@ -394,7 +457,15 @@ public sealed class WingetTests : IDisposable
             Winget.EnsureWindowsTemp();
             var acl = new DirectoryInfo(Winget.WindowsTemp).GetAccessControl();
             Assert.True(acl.AreAccessRulesProtected); // not inherited
-            Assert.Null(Persistence.AdminFolder.WritableByOthers(acl));
+            static string[] Aces(string sddl) => System.Text.RegularExpressions.Regex.Matches(sddl, @"\([^)]*\)").Select(m => m.Value).Order().ToArray();
+            var sddl = acl.GetSecurityDescriptorSddlForm(System.Security.AccessControl.AccessControlSections.Access);
+            Assert.Equal(Aces(Winget.WindowsTempSddl), Aces(sddl));               // exactly these rules (Windows keeps them in its own order)
+            // like Windows' own: Users may add files (each its creator's) but not list or change the folder's other files
+            var users = acl.GetAccessRules(true, false, typeof(System.Security.Principal.SecurityIdentifier)).Cast<System.Security.AccessControl.FileSystemAccessRule>()
+                .Single(r => r.IdentityReference.Value == "S-1-5-32-545");
+            Assert.True(users.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.CreateFiles));
+            Assert.False(users.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.ListDirectory));
+            Assert.False(users.FileSystemRights.HasFlag(System.Security.AccessControl.FileSystemRights.Delete));
             Winget.EnsureWindowsTemp(); // there: nothing to do
         }
         finally
