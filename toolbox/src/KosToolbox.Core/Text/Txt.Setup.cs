@@ -53,16 +53,6 @@ public static partial class Txt
     public static string SetupUnsignedByDeveloper => L("Downloaded. The developer doesn't sign this installer, so it doesn't open by itself: click Run.", "Baixado. O desenvolvedor não assina este instalador, então ele não abre sozinho: clique em Executar.");
     public static string SetupInstalledKept(string error) => L($"Installed. The installer couldn't be deleted ({error}); Remove deletes it.", $"Instalado. Não foi possível excluir o instalador ({error}); Remover o exclui.");
     public static string SetupDeleteFailed(string list) => L($"Couldn't delete (probably still in use):\n{list}", $"Não foi possível excluir (provavelmente ainda em uso):\n{list}");
-    // ---------- Chocolatey ----------
-    public static string ChocoInstalling => L("Installing Chocolatey (first time only)…", "Instalando o Chocolatey (só na primeira vez)…");
-    public static string ChocoNotStarted => L("Chocolatey couldn't be started.", "Não foi possível iniciar o Chocolatey.");
-    public static string ChocoDoneNotDetected => L("Chocolatey finished, but the program isn't in Programs and Features yet.", "O Chocolatey terminou, mas o programa ainda não está em Programas e Recursos.");
-    public static string ChocoInstallingPackage(string id) => L($"Installing with Chocolatey ({id})…", $"Instalando com o Chocolatey ({id})…");
-    public static string ChocoFailed(int code) => L($"Chocolatey failed (exit code {code}). Details are in the log.", $"O Chocolatey falhou (código de saída {code}). Os detalhes estão no log.");
-    public static string ChocoUnsigned(string? signer) => signer is null
-        ? L("The Chocolatey installer isn't signed, so it wasn't run.", "O instalador do Chocolatey não é assinado, então não foi executado.")
-        : L($"The Chocolatey installer is signed by {signer}, not by Chocolatey, so it wasn't run.", $"O instalador do Chocolatey é assinado por {signer}, não pelo Chocolatey, então não foi executado.");
-    public static string ChocoNotInstalled(int? code) => L($"Chocolatey isn't installed after its installer closed (code {code?.ToString() ?? "none"}).", $"O Chocolatey não está instalado depois que o instalador dele fechou (código {code?.ToString() ?? "nenhum"}).");
     // ---------- the download manifest (manifests/downloads.json): what is not pinned is not offered ----------
     public static string DownloadNotPinned(string name) => L($"{name} isn't available: KOS has not pinned this download (the download manifest has no link, SHA-256 and publisher for it), so it can't be checked; a program whose installer has no signature to check can't be pinned at all. See docs/network.md.", $"{name} não está disponível: o KOS não fixou este download (o manifesto de downloads não tem link, SHA-256 e editor para ele), então ele não pode ser verificado; um programa cujo instalador não tem assinatura para verificar não pode ser fixado de jeito nenhum. Veja docs/network.md.");
     public static string DownloadNotHttps(string name) => L($"{name} isn't available: its link in the download manifest isn't https.", $"{name} não está disponível: o link dele no manifesto de downloads não é https.");
@@ -96,7 +86,6 @@ public static partial class Txt
     public static string PrefUpdates => L("Check for KOS updates", "Verificar atualizações do KOS");
     public static string PrefUpdatesDetail => L("Looks for a newer KOS release when the Toolbox opens, at most twice a day: only a small signed manifest is downloaded from github.com/vzsxytsxs/KOS. Nothing is installed without your click. Off until you turn it on.", "Procura uma versão mais nova do KOS quando o Toolbox abre, no máximo duas vezes por dia: só um pequeno manifesto assinado é baixado de github.com/vzsxytsxs/KOS. Nada é instalado sem o seu clique. Desligado até você ligar.");
     public static string UpdateCheckNow => L("Check now", "Verificar agora");
-    public static string ChocoCommunityPackages => L("Installs through Chocolatey, whose community packages KOS cannot verify (no pinned hash and publisher), so it isn't offered. See docs/network.md.", "Instala pelo Chocolatey, cujos pacotes da comunidade o KOS não consegue verificar (sem hash e editor fixados), então não é oferecido. Veja docs/network.md.");
     public static string SetupVersionsUnavailable => L("None of its versions can be downloaded: KOS has not pinned them yet. See docs/network.md.", "Nenhuma das versões dele pode ser baixada: o KOS ainda não as fixou. Veja docs/network.md.");
     public static string SetupProgress(long received, long? total, double speed, bool aria2) =>
         (total is > 0 ? L($"{Size(received)} of {Size(total.Value)}", $"{Size(received)} de {Size(total.Value)}") : Size(received)) + (speed > 0 ? $" · {Size((long)speed)}/s" : "") + (aria2 ? " · aria2" : "");

@@ -76,7 +76,7 @@ reg add "%POL%\Windows Defender\Real-Time Protection" /v DisableRealtimeMonitori
 reg add "%POL%\Windows\System" /v EnableSmartScreen /t REG_DWORD /d 0 /f >nul
 reg add "%POL%\Windows Defender\SmartScreen" /v ConfigureAppInstallControlEnabled /t REG_DWORD /d 0 /f >nul
 for %%S in (Sense WinDefend WdFilter WdBoot WdNisDrv WdNisSvc) do (
-    reg query "%svc%\%%S" >nul 2>&1 && PowerRun.exe /SW:0 Reg.exe add "%svc%\%%S" /v Start /t REG_DWORD /d 4 /f >nul 2>&1
+    reg query "%svc%\%%S" >nul 2>&1 && %SystemRoot%\superUser64.exe /ws Reg.exe add "%svc%\%%S" /v Start /t REG_DWORD /d 4 /f >nul 2>&1
 )
 sc stop WinDefend >nul 2>&1
 reg add "%TK%" /v DefenderOff /t REG_SZ /d 1 /f >nul
@@ -94,7 +94,7 @@ reg delete "%POL%\Windows\System" /v EnableSmartScreen /f >nul 2>&1
 reg delete "%POL%\Windows Defender\SmartScreen" /v ConfigureAppInstallControlEnabled /f >nul 2>&1
 :: Windows' own start values: WinDefend automatic, the two boot drivers at boot, the others on demand.
 for %%P in (WinDefend:2 Sense:3 WdFilter:0 WdBoot:0 WdNisDrv:3 WdNisSvc:3) do for /f "tokens=1,2 delims=:" %%S in ("%%P") do (
-    reg query "%svc%\%%S" >nul 2>&1 && PowerRun.exe /SW:0 Reg.exe add "%svc%\%%S" /v Start /t REG_DWORD /d %%T /f >nul 2>&1
+    reg query "%svc%\%%S" >nul 2>&1 && %SystemRoot%\superUser64.exe /ws Reg.exe add "%svc%\%%S" /v Start /t REG_DWORD /d %%T /f >nul 2>&1
 )
 sc start WinDefend >nul 2>&1
 reg add "%TK%" /v DefenderOff /t REG_SZ /d 0 /f >nul

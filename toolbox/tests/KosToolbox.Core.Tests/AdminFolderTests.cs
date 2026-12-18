@@ -71,7 +71,7 @@ public sealed class AdminFolderTests : IDisposable
 
         Assert.Contains(root, ex.Message);
         Assert.False(Directory.Exists(dir));
-        // JunkCleaner and the Chocolatey helper pass a drive or ProgramData as the root: Problem must not judge its owner.
+        // JunkCleaner passes a drive or ProgramData as the root: Problem must not judge its owner.
         Assert.Null(AdminFolder.Problem(root, dir));
     }
 

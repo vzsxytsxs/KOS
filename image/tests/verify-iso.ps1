@@ -84,6 +84,24 @@ Invoke-Check 'KOS version' {
     Test-Item 'KOS version' ($ver -eq '400') "HKLM\SOFTWARE\TheKOS currentver = $ver (expected 400)"
 }
 
+# superUser, the KOS scripts' and the Toolbox's way to TrustedInstaller: the pinned file, owned by administrators, and it really runs a command as
+# TrustedInstaller, waits for it and returns its exit code (whoami's groups read back; a command that ends with 7 gives 7). Runs nothing that changes anything.
+Invoke-Check 'superUser' {
+    $area = 'superUser'
+    $su = Join-Path $env:windir 'superUser64.exe'
+    if (-not (Test-Path -LiteralPath $su)) { Test-Item $area $false "$su is missing"; return }
+    $hash = (Get-FileHash -LiteralPath $su -Algorithm SHA256).Hash
+    Test-Item $area ($hash -eq 'D077F8B5448EF64CB1DE5777B38996B09B99A4F0FDE002503E8839B72BDC394F') "$su SHA-256 $hash (superUser 6.2, manifests\dependencies.json)"
+    $owner = (Get-Acl -LiteralPath $su).GetOwner([Security.Principal.SecurityIdentifier]).Value
+    Test-Item $area ($owner -in 'S-1-5-32-544', 'S-1-5-18', 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464') "owner $owner (Administrators, SYSTEM or TrustedInstaller)"
+    $groups = & $su /ws (Join-Path $env:windir 'System32\whoami.exe') /groups /fo csv /nh 2>&1 | Out-String
+    $code = $LASTEXITCODE
+    $ti = $groups -match 'S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464'
+    Test-Item $area ($code -eq 0 -and $ti) "whoami /groups through superUser /ws: exit $code, TrustedInstaller group $(if ($ti) { 'present' } else { 'MISSING' })"
+    & $su /ws (Join-Path $env:windir 'System32\cmd.exe') /d /c exit 7 | Out-Null
+    Test-Item $area ($LASTEXITCODE -eq 7) "a command's exit code comes back through superUser /ws: $LASTEXITCODE (expected 7)"
+}
+
 # The legacy updater (it ran a script fetched from a mutable branch), the old NVIDIA tool (it downloaded an executable without a hash) and the Defender
 # on/off script (KOS removes Defender; the script is only for the Toolbox on another Windows) are not in the image any more.
 Invoke-Check 'Legacy updater' {

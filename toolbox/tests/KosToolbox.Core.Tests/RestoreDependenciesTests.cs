@@ -177,7 +177,7 @@ public sealed class RestoreDependenciesTests : IDisposable
 
     static readonly byte[] ByHand = "the version the image needs"u8.ToArray(), Newer = "the vendor's newest release"u8.ToArray();
 
-    /// <summary>A manifest with one required entry that is placed by hand (as PowerRun is): no link, only the page and what to do.</summary>
+    /// <summary>A manifest with one required entry that is placed by hand (as PowerRun 1.6 was, until 2026-12-18): no link, only the page and what to do.</summary>
     void WriteByHand() => File.WriteAllText(Manifest, new JsonObject
     {
         ["schema"] = 2,
@@ -225,26 +225,72 @@ public sealed class RestoreDependenciesTests : IDisposable
         Assert.Equal(0, Run("-VerifyOnly", allowFile: false).Code);
     }
 
-    [Fact]
-    public void ThePowerRunOfTheImageIsVersion16_PlacedByHand_Required_AndPinnedByHash()
+    static JsonNode RepoEntry(string id)
     {
-        // PowerRun 1.7 and later refuse command lines (ISO 20261212 shipped 1.9: every TrustedInstaller step did nothing). The vendor offers only its
-        // newest release, so the manifest must never name a download for it again: the file is placed by hand and the hash decides.
         var repo = Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
-        var entry = JsonNode.Parse(File.ReadAllText(Path.Combine(repo, "manifests", "dependencies.json")))!["dependencies"]!.AsArray().Single(d => (string?)d!["id"] == "powerrun")!;
-        Assert.Equal("1.6.0.0", (string?)entry["version"]);
-        Assert.Equal("manual", (string?)entry["download"]!["archive"]);
-        Assert.Null(entry["download"]!["url"]);
-        Assert.NotEmpty((string?)entry["download"]!["manual"] ?? "");
+        return JsonNode.Parse(File.ReadAllText(Path.Combine(repo, "manifests", "dependencies.json")))!["dependencies"]!.AsArray().Single(d => (string?)d!["id"] == id)!;
+    }
+
+    [Fact]
+    public void TheSuperUserOfTheImageIsDownloadedFromItsPinnedRelease_Required_AndPinnedByHash()
+    {
+        // superUser replaced PowerRun (2026-12-18): a versioned GitHub release, so the restore downloads it and the hashes decide.
+        var entry = RepoEntry("superuser");
+        Assert.Equal("6.2", (string?)entry["version"]);
         Assert.Null(entry["optional"]);
+        var download = entry["download"]!;
+        Assert.Equal("https://github.com/mspaintmsi/superUser/releases/download/v6.2/superUser-6.2-Intel-msvcrt-bin.zip", (string?)download["url"]);
+        Assert.Equal(41480, (long)download["size"]!);
+        Assert.Equal("6229325128e081cfbfe96637223c0e44b03b5d00bc59705c22a8ccbf328a57a1", (string?)download["sha256"]); // = the release's SHA256SUMS
+        Assert.Equal("zip", (string?)download["archive"]);
+        Assert.Equal("src/Windows/superUser64.exe", (string?)Assert.Single(download["entries"]!.AsObject()).Value);
         var file = Assert.Single(entry["files"]!.AsArray())!;
-        Assert.Equal("src/Windows/PowerRun.exe", (string?)file["path"]);
-        Assert.Equal(783016, (long)file["size"]!);
-        Assert.Equal("4c82fbafef9bab484a2fbe23e4ec8aac06e8e296d6c9e496f4a589f97fd4ab71", (string?)file["sha256"]);
-        // Where the file was put back (a build PC; it is never in Git, so not on CI): it must be that one, or the next ISO ships a PowerRun that does nothing.
-        var placed = Path.Combine(ImageImportTests.ImageRoot(), "src", "Windows", "PowerRun.exe");
+        Assert.Equal("src/Windows/superUser64.exe", (string?)file["path"]);
+        Assert.Equal(15872, (long)file["size"]!);
+        Assert.Equal("d077f8b5448ef64cb1de5777b38996b09b99a4f0fde002503e8839b72bdc394f", (string?)file["sha256"]);
+        // PowerRun left the manifest: no entry may bring it back.
+        Assert.DoesNotContain(JsonNode.Parse(File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "..", "manifests", "dependencies.json")))!["dependencies"]!.AsArray(),
+            d => ((string?)d!["id"] ?? "").Contains("powerrun", StringComparison.OrdinalIgnoreCase));
+        // Where the file was put back (a build PC; it is never in Git, so not on CI): it must be that one.
+        var placed = Path.Combine(ImageImportTests.ImageRoot(), "src", "Windows", "superUser64.exe");
         if (File.Exists(placed))
             Assert.True(Sha(File.ReadAllBytes(placed)) == (string?)file["sha256"],
-                $"{placed} is not PowerRun 1.6.0.0: put the right file back with scripts\\restore-dependencies.ps1 -Source <folder> -Only powerrun (THIRD-PARTY.md).");
+                $"{placed} is not superUser 6.2: put it back with scripts\\restore-dependencies.ps1 -Download -Only superuser.");
+    }
+
+    [Fact]
+    public void TheRestoreChecksSuperUsersHashes_ATamperedReleaseOrExePlacesNothing()
+    {
+        // The repository's own superuser entry, with its link pointed at a local stand-in for the release.
+        var entry = RepoEntry("superuser").DeepClone();
+        var zipPath = Path.Combine(Vendor, "superUser.zip");
+        entry["download"]!["url"] = new Uri(zipPath).AbsoluteUri;
+        File.WriteAllText(Manifest, new JsonObject { ["schema"] = 2, ["dependencies"] = new JsonArray { entry } }.ToJsonString());
+        var target = Path.Combine(Image, "src", "Windows", "superUser64.exe");
+        byte[] Zip(byte[] exe)
+        {
+            using var ms = new MemoryStream();
+            using (var z = new ZipArchive(ms, ZipArchiveMode.Create, leaveOpen: true)) { using var s = z.CreateEntry("superUser64.exe").Open(); s.Write(exe); }
+            return ms.ToArray();
+        }
+
+        // A release zip that isn't the pinned one (size and SHA-256 differ): nothing is unpacked.
+        File.WriteAllBytes(zipPath, Zip("not superUser"u8.ToArray()));
+        var (code, output) = Run("-Download -Only superuser");
+        Assert.True(code == 1, output);
+        Assert.Contains("DOWNLOAD MISMATCH superuser", output);
+        Assert.False(File.Exists(target));
+
+        // A zip that matches the manifest's download pin but whose exe isn't the pinned one: the exe's own hash stops it.
+        var tampered = Zip("not superUser either"u8.ToArray());
+        File.WriteAllBytes(zipPath, tampered);
+        entry["download"]!["size"] = tampered.Length;
+        entry["download"]!["sha256"] = Sha(tampered);
+        File.WriteAllText(Manifest, new JsonObject { ["schema"] = 2, ["dependencies"] = new JsonArray { entry.DeepClone() } }.ToJsonString());
+        (code, output) = Run("-Download -Only superuser");
+        Assert.True(code == 1, output);
+        Assert.Contains("FILE HASH DIFFERS src/Windows/superUser64.exe", output);
+        Assert.False(File.Exists(target));
+        Assert.Equal(1, Run("-VerifyOnly", allowFile: false).Code);
     }
 }

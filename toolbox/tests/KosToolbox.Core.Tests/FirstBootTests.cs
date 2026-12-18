@@ -37,7 +37,7 @@ public class FirstBootTests
     [InlineData("")]
     [InlineData("firefox,brave")]           // two browsers
     [InlineData("vc14-x64,vc14-x64")]       // twice
-    [InlineData("chrome")]                     // a browser of the Install page that isn't pinned (Chocolatey)
+    [InlineData("chrome")]                     // a browser of the Install page that isn't pinned: it installs through winget, only on a click
     [InlineData("vcredist")]                   // the card, not a runtime
     [InlineData("spotify-stable")]             // a pinned-looking program that isn't the assistant's
     [InlineData("../x")]

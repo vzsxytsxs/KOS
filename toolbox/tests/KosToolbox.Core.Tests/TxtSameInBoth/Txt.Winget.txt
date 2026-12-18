@@ -1,0 +1,2 @@
+# Txt.Winget.cs: the same in English and Portuguese on purpose
+WingetDetailsLine      # publisher · version · license: only the values

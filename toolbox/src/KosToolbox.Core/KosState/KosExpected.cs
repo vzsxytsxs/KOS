@@ -261,7 +261,7 @@ static class KosReg
             b.DeleteSubKeyTree(m.Path, throwOnMissingSubKey: false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
-                                   && m.Hive == Hive.LocalMachine && TrustedInstaller.Available)
+                                   && m.Hive == Hive.LocalMachine && Execution.Elevation.IsAdmin)
         {
             TrustedInstaller.RegDeleteKey(m.Path);
         }
