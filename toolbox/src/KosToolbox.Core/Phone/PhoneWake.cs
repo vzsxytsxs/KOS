@@ -58,8 +58,9 @@ public static class PhoneWake
         return await NetAdapters.ApplyAsync(adapter, writes, restart: true, ct);
     }
 
-    /// <summary>"1" for Wake on Magic Packet and the shutdown switch (the first the driver lists), each only where it's off.</summary>
-    internal static List<NetPropertyWrite> Writes(IReadOnlyList<NetProperty> properties) =>
+    /// <summary>"1" for Wake on Magic Packet and the shutdown switch (the first the driver lists), each only where it's off; nothing
+    /// without Wake on Magic Packet (the page shows no Turn on there either).</summary>
+    internal static List<NetPropertyWrite> Writes(IReadOnlyList<NetProperty> properties) => Find(properties, Keyword) is null ? [] :
         new[] { Find(properties, Keyword), ShutdownKeywords.Select(k => Find(properties, k)).FirstOrDefault(p => p is not null) }
             .Where(p => p is not null && p.Effective == "0")
             .Select(p => new NetPropertyWrite { Keyword = p!.Keyword, Value = "1" }).ToList();

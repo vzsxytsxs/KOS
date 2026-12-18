@@ -59,6 +59,8 @@ public sealed class PhoneWakeTests
         Assert.Equal(["S5WakeOnLan=1"], PhoneWake.Writes([Wake("1"), S5("0")]).Select(w => $"{w.Keyword}={w.Value}"));
         Assert.Equal(["*WakeOnMagicPacket=1"], PhoneWake.Writes([Wake("0"), S5("0", unlisted: true)]).Select(w => $"{w.Keyword}={w.Value}"));
         Assert.Empty(PhoneWake.Writes([Wake(null), S5("1")]));
+        Assert.Empty(PhoneWake.Writes([S5("0")]));                                     // no Wake on Magic Packet: nothing written
+        Assert.Empty(PhoneWake.Writes([Wake("0", unlisted: true), S5("0")]));
     }
 
     [Fact]
