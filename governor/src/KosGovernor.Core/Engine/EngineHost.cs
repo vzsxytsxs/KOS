@@ -42,7 +42,7 @@ public static class EngineHost
         stop.Reset();
         toggle.Reset();
         var engine = new Engine();
-        using var library = new GameLibraryHost(() => engine.Config);
+        using var library = new GameLibraryHost(() => engine.Config, covers: new CoverDownload());
         engine.Library = library;
         var fans = new FanCurveHost();
         var gpu = new GamemodeGpuHost(fans);
