@@ -33,7 +33,8 @@ public sealed class TrustedInstallerSuperUserTests : IDisposable
     {
         TrustedInstaller.Exe = _exe0;
         TrustedInstaller.Runner = _runner0;
-        try { Directory.Delete(_dir, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        try { Directory.Delete(_dir, recursive: true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a test folder in %TEMP%: a leftover is harmless
     }
 
     void Answer(int exitCode, bool timedOut = false, string output = "", Action? effect = null) => TrustedInstaller.Runner = (file, args, timeout) =>
