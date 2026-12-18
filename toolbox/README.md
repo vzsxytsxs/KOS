@@ -309,6 +309,9 @@ Inside each Windows tab the settings are in groups, in the order of `Pages.Windo
 | GPU hang recovery (TDR) | Disabled / Enabled | C# | yes | Enabled | RunOnce.cmd (`TdrDelay` 8; Disabled = `TdrLevel` 0, no recovery) |
 | HAGS experimental features | Disabled / Enabled | C# | yes | — | Registry (`GraphicsDrivers\HwSchTreatExperimentalAsStable` absent / 1) |
 | Multi-Plane Overlay (MPO) | Disabled / Enabled | C# | yes | — | Setup\4-Tweaking\Bats\MultiPlane Overlay.bat (reimplemented: the script's Enable option has a missing quote and fails) |
+| Couch mode (KOS Couch) | Disabled / Enabled | KOS Engine | no | none (off until turned on) | `HKCU\Software\TheKOS\Couch` (`Enabled`); the engine starts `KosCouch.exe` hidden, reads the controllers and closes it within a couple of seconds |
+| Couch mode: holding the logo button | 0.3 s / 0.5 s / 0.75 s / 1 s | KOS Engine | no | none (never written: 0.5 s) | `HKCU\Software\TheKOS\Couch` (`HoldMs`, in milliseconds) |
+| Couch mode: button combination | View + Menu / Both sticks pressed / Off | KOS Engine | no | none (never written: View + Menu) | `HKCU\Software\TheKOS\Couch` (`Combo`: 0, 1, 2) |
 
 The three DirectX settings are `name=value` pairs of one text value (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences\DirectXUserGlobalSettings`, as Settings › Display › Graphics writes it): the toolbox replaces or appends only its pair and keeps the others.
 

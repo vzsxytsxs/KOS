@@ -25,6 +25,48 @@ public sealed class CouchInputTests
     [Fact]
     public void ReadingTheSettingsNeverThrows() => Assert.Contains(CouchSettings.Read().HoldMs, CouchSettings.HoldChoices);
 
+    /// <summary>
+    /// The toolbox's three entries (the catalog's kos-couch*) write what the engine reads: the same key, each option a value the engine
+    /// takes as that option, and the option the toolbox shows for a value never written is what the engine does then.
+    /// </summary>
+    [Fact]
+    public void TheToolboxsEntriesWriteWhatTheEngineReads()
+    {
+        static (KosToolbox.Core.Tweaks.Tweak Entry, IReadOnlyDictionary<string, KosToolbox.Core.Tweaks.Target> Targets) Of(string id, string value)
+        {
+            var entry = KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == id);
+            var spec = Assert.Single(entry.Specs);
+            Assert.Equal(@"reg:HKCU\" + CouchSettings.Path + @"\" + value, spec.Setting.Key);
+            Assert.Null(entry.KosDefault);  // "Apply KOS defaults" leaves couch mode as the user has it
+            Assert.False(entry.NeedsAdmin); // the user's own key: no elevated job
+            Assert.Equal(("windows", "Gaming", "Couch mode"), (entry.Page, entry.Tab, entry.Group));
+            Assert.Equal(entry.Options.Select(o => o.Key).Order(), spec.Targets.Keys.Order());
+            return (entry, spec.Targets);
+        }
+        static int Written(KosToolbox.Core.Tweaks.Target target) => int.Parse(target.Value!);
+        static string NeverWritten(IReadOnlyDictionary<string, KosToolbox.Core.Tweaks.Target> targets) => targets.Single(t => t.Value.AbsentAlsoMatches).Key;
+        var none = CouchSettings.From(null, null, null);
+
+        var (_, on) = Of("kos-couch", "Enabled");
+        Assert.True(CouchSettings.From(Written(on["on"]), null, null).Enabled);
+        Assert.False(CouchSettings.From(Written(on["off"]), null, null).Enabled);
+        Assert.Equal(none.Enabled ? "on" : "off", NeverWritten(on));
+
+        var (holdEntry, hold) = Of("kos-couch-hold", "HoldMs");
+        Assert.Equal(CouchSettings.HoldChoices.Select(h => h.ToString()), holdEntry.Options.Select(o => o.Key)); // every time the engine takes, in order
+        foreach (var (option, target) in hold) Assert.Equal(int.Parse(option), CouchSettings.From(1, Written(target), null).HoldMs);
+        Assert.Equal(none.HoldMs.ToString(), NeverWritten(hold));
+
+        var (_, combo) = Of("kos-couch-combo", "Combo");
+        var options = new Dictionary<string, CouchCombo> { ["view-menu"] = CouchCombo.ViewMenu, ["sticks"] = CouchCombo.Sticks, ["off"] = CouchCombo.Off };
+        Assert.Equal(options.Keys.Order(), combo.Keys.Order());
+        foreach (var (option, target) in combo) Assert.Equal(options[option], CouchSettings.From(1, null, Written(target)).Combo);
+        Assert.Equal(none.Combo, options[NeverWritten(combo)]);
+
+        // the switch first, then what it has to adjust
+        Assert.Equal(new[] { "kos-couch", "kos-couch-hold", "kos-couch-combo" }, KosToolbox.Core.Catalog.KosCatalog.Tweaks.Where(t => t.Id.StartsWith("kos-couch", StringComparison.Ordinal)).Select(t => t.Id));
+    }
+
     // ---- XInput ----
 
     [Fact]

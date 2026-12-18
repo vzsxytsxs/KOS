@@ -29,7 +29,7 @@ public sealed class WhatsNewTests
     public void EveryScreenshotIsAPngOfAUsefulSize_NotABlankFrame()
     {
         var files = Directory.GetFiles(AssetFolder(), "*.png").Concat(Directory.GetFiles(Path.Combine(AssetFolder(), "..", "FirstBoot"), "*.png")).ToList();
-        Assert.Equal(WhatsNew.Areas.Count + 3, files.Count); // ten areas, three Start layouts
+        Assert.Equal(WhatsNew.Areas.Count + 3, files.Count); // one per area, three Start layouts
         foreach (var f in files)
         {
             var b = File.ReadAllBytes(f);

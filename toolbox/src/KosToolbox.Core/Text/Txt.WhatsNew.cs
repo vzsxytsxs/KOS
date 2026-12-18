@@ -77,6 +77,11 @@ public static partial class Txt
     public static string WhatsNewVideoItems => L(
         "Space plays and pauses; the arrows jump 5 seconds, comma and period step one frame, F11 for full screen\nCut a part out or keep only a part: fast, with no quality loss, or exact on the frame\nRemove the sound of a video\nRemove all metadata (GPS, date, camera, software) without re-encoding\nSaving writes a copy beside the video; replacing the original is a second button",
         "Espaço reproduz e pausa; as setas pulam 5 segundos, vírgula e ponto andam um quadro, F11 para tela cheia\nCorte uma parte fora ou fique só com uma parte: rápido, sem perder qualidade, ou exato no quadro\nRemova o som de um vídeo\nRemova todos os metadados (GPS, data, câmera, programa) sem recodificar\nSalvar grava uma cópia ao lado do vídeo; substituir o original é um segundo botão");
+    public static string WhatsNewCouchTitle => L("Couch mode", "Modo sofá");
+    public static string WhatsNewCouchText => L("Your games on the whole screen, used with a controller. Off until you turn it on.", "Os seus jogos na tela toda, usados com o controle. Desligado até você ligar.");
+    public static string WhatsNewCouchItems => L(
+        "The controller's logo button opens it; View + Menu held for a second does too\nYour games with their covers, Continue, favorites and a filter per store\nWith a game open, a tap of the logo button goes to couch mode and back to the game\nControls: volume, sound output, gamemode, profile, sleep, restart and shut down\nTurn it on in Tweaks › Gaming › Couch mode",
+        "O botão do logo do controle abre; View + Menu segurados por um segundo também\nOs seus jogos com as capas, Continuar, favoritos e um filtro por loja\nCom um jogo aberto, um toque no botão do logo vai para o modo sofá e volta para o jogo\nControles: volume, saída de som, gamemode, perfil, suspender, reiniciar e desligar\nLigue em Ajustes › Jogos › Modo sofá");
 
     public static string WhatsNewSafetyTitle => L("Safety and updates", "Segurança e atualizações");
     public static string WhatsNewSafetyText => L("Changes you can undo, and KOS updates you choose.", "Mudanças que você pode desfazer, e atualizações do KOS que você escolhe.");
