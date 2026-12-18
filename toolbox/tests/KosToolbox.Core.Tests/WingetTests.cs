@@ -303,6 +303,77 @@ public sealed class WingetTests : IDisposable
         Assert.Equal(ElevatedJob.ExitOk, code);
     }
 
+    const string ExportOk = "{\"adminSettings\":{\"BypassCertificatePinningForMicrosoftStore\":false,\"InstallerHashOverride\":false,\"LocalArchiveMalwareScanOverride\":false},\"userSettingsFile\":\"x\"}";
+    const string SourcesOk = "Name   Argument                               Explicit\n------------------------------------------------\nwinget https://cdn.winget.microsoft.com/cache false\n";
+
+    /// <summary>The install job with a fake winget: what it answers to each command line; returns the code and the command lines it was given.</summary>
+    async Task<(int Code, List<string> Calls)> Install(string export = ExportOk, string sources = SourcesOk, int installCode = 0, int listCode = 0)
+    {
+        var calls = new List<string>();
+        var keepTemp = Winget.WindowsTemp;
+        Winget.WindowsTemp = Path.Combine(_dir, "WinTemp");
+        Winget.Locate = () => (@"C:\x\winget.exe", null);
+        Winget.Run = (_, args, _, _) =>
+        {
+            calls.Add(args);
+            var r = args.StartsWith("settings export", StringComparison.Ordinal) ? new ProcessResult(0, export, false)
+                : args.StartsWith("source list", StringComparison.Ordinal) ? new ProcessResult(0, sources, false)
+                : args.StartsWith("install", StringComparison.Ordinal) ? new ProcessResult(installCode, "", false)
+                : new ProcessResult(listCode, listCode == 0 ? "Name Id\n----\nFoo Foo.Bar 1.0\n" : "No installed package found", false);
+            return Task.FromResult(r);
+        };
+        try { return (await Winget.InstallAsync("Foo.Bar", default), calls); }
+        finally
+        {
+            if (Directory.Exists(Winget.WindowsTemp)) // made with its own ACL: open it again so the test folder can go
+            {
+                var open = new System.Security.AccessControl.DirectorySecurity();
+                open.SetSecurityDescriptorSddlForm("D:(A;OICI;FA;;;WD)");
+                new DirectoryInfo(Winget.WindowsTemp).SetAccessControl(open);
+            }
+            Winget.WindowsTemp = keepTemp;
+        }
+    }
+
+    [Fact]
+    public async Task InstallJob_InstallsOnlyAfterEveryCheck_AndCountsOnlyWhatWingetListsAfterwards()
+    {
+        var (code, calls) = await Install();
+        Assert.Equal(ElevatedJob.ExitOk, code);
+        Assert.Equal(new[] { "settings export", "source list --disable-interactivity", Winget.InstallArgs("Foo.Bar"), Winget.ListArgs("Foo.Bar") }, calls);
+        Assert.Contains("wininet", File.ReadAllText(Winget.SettingsFile()));   // winget's settings were set first
+        Assert.True(Directory.Exists(Path.Combine(_dir, "WinTemp")));            // a missing Windows\Temp is made before the install
+
+        (code, _) = await Install(listCode: Winget.NoPackage);                    // the installer said OK but winget doesn't list it
+        Assert.Equal(ElevatedJob.ExitFailed, code);
+        (code, _) = await Install(installCode: 1, listCode: Winget.NoPackage);
+        Assert.Equal(ElevatedJob.ExitFailed, code);
+    }
+
+    [Theory]
+    [InlineData("InstallerHashOverride")]
+    [InlineData("LocalArchiveMalwareScanOverride")]
+    public async Task InstallJob_IsRefusedWhenAnAdminSettingSkipsACheck_BeforeAnythingInstalls(string setting)
+    {
+        var (code, calls) = await Install(export: ExportOk.Replace($"\"{setting}\":false", $"\"{setting}\":true"));
+        Assert.Equal(ElevatedJob.ExitRefused, code);
+        Assert.DoesNotContain(calls, c => c.StartsWith("install", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task InstallJob_IsRefusedWhenTheWingetSourceIsntMicrosofts_OrWingetCantBeUsed()
+    {
+        var (code, calls) = await Install(sources: SourcesOk.Replace("cdn.winget.microsoft.com", "cdn.example.com"));
+        Assert.Equal(ElevatedJob.ExitRefused, code);
+        Assert.DoesNotContain(calls, c => c.StartsWith("install", StringComparison.Ordinal));
+        Winget.Locate = () => (null, Txt.WingetMissing);
+        Assert.Equal(ElevatedJob.ExitRefused, await Winget.InstallAsync("Foo.Bar", default));
+        File.WriteAllText(Winget.SettingsFile(), "{ broken");                    // settings that can't be set: refused too
+        (code, calls) = await Install();
+        Assert.Equal(ElevatedJob.ExitRefused, code);
+        Assert.Empty(calls);
+    }
+
     [Fact]
     public void ManifestLinks_PointAtWingetPkgs()
     {
