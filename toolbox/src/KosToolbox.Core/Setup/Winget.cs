@@ -178,7 +178,7 @@ public static partial class Winget
             using var held = SettingsHandle.Open(path, write: true, out var problem);
             if (held is null) return problem;
             var root = held.Text.Length == 0 ? new JsonObject() : JsonNode.Parse(held.Text, documentOptions: Jsonc) as JsonObject ?? throw new JsonException("not an object");
-            if (!SettingsOk(root))
+            if (!SettingsOk(root) || !StrictJson(held.Text)) // rewritten also when only winget's stricter reading would fail (a trailing comma)
             {
                 Section(root, "telemetry")["disable"] = true;
                 Section(root, "network")["downloader"] = "wininet";
@@ -227,7 +227,7 @@ public static partial class Winget
             if (status != 0)
             {
                 f.Dispose(); d.Dispose();
-                problem = status == ReparseEncountered ? Txt.FolderIsLink(file) : Txt.WingetSettingsUnreadable(path, new System.ComponentModel.Win32Exception((int)RtlNtStatusToDosError(status)).Message);
+                problem = status is ReparseEncountered or ReparseNotResolved ?Txt.FolderIsLink(file) : Txt.WingetSettingsUnreadable(path, new System.ComponentModel.Win32Exception((int)RtlNtStatusToDosError(status)).Message);
                 return null;
             }
             if (!string.Equals(FinalPath(f), file, StringComparison.OrdinalIgnoreCase) || !OneName(f)) { f.Dispose(); d.Dispose(); problem = Txt.FolderIsLink(file); return null; }
@@ -287,7 +287,7 @@ public static partial class Winget
 
         const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, Synchronize = 0x100000, ReadAttributes = 0x80, ShareRead = 1, ShareWrite = 2, OpenExisting = 3, BackupSemantics = 0x02000000;
         const uint FileOpen = 1, FileCreate = 2, NonDirectoryFile = 0x40, SynchronousIo = 0x20, CaseInsensitive = 0x40, DontReparse = 0x1000;
-        const int NameNotFound = unchecked((int)0xC0000034), ReparseEncountered = unchecked((int)0xC000050B);
+        const int NameNotFound = unchecked((int)0xC0000034), ReparseEncountered = unchecked((int)0xC000050B), ReparseNotResolved = unchecked((int)0xC0000280); // the second: the folder became a mount point after its check
 
         [DllImport("ntdll.dll")]
         static extern int NtCreateFile(out SafeFileHandle handle, uint access, ref ObjectAttributes attributes, out IoStatusBlock io, IntPtr allocationSize, uint fileAttributes, uint share, uint disposition, uint options, IntPtr ea, uint eaLength);
@@ -303,6 +303,14 @@ public static partial class Winget
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetFinalPathNameByHandleW")]
         static extern uint GetFinalPathNameByHandle(SafeFileHandle file, char[] path, uint length, uint flags);
+    }
+
+    static readonly JsonDocumentOptions Strict = new() { CommentHandling = JsonCommentHandling.Skip };
+
+    static bool StrictJson(string text)
+    {
+        try { JsonDocument.Parse(text, Strict).Dispose(); return true; }
+        catch (JsonException) { return false; }
     }
 
     static JsonObject Section(JsonObject root, string name) => root[name] as JsonObject ?? (JsonObject)(root[name] = new JsonObject());
@@ -328,7 +336,7 @@ public static partial class Winget
             held = SettingsHandle.Open(path, write: false, out problem);
             if (held is null) return null;
             // strict JSON (comments only, as winget reads it): a file winget couldn't parse would make it fall back to settings it keeps elsewhere
-            var root = JsonNode.Parse(held.Text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip }) as JsonObject;
+            var root = JsonNode.Parse(held.Text, documentOptions: Strict) as JsonObject;
             problem = SettingsOk(root) ? InstallRootProblem(held.Text) : Txt.WingetSettingsNotKept(path);
             if (problem is null) return held;
             held.Dispose();

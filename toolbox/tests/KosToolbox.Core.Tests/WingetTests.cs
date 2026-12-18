@@ -443,9 +443,11 @@ public sealed class WingetTests : IDisposable
         Directory.CreateDirectory(elsewhere);
         Exception? swap = null;
         Winget.SettingsHandle.AfterFolderCheck = dir => swap = Record.Exception(() => SetMountPoint(dir, elsewhere));
-        try { Winget.EnsureSettings(path); }
+        string? problem;
+        try { problem = Winget.EnsureSettings(path); }
         finally { Winget.SettingsHandle.AfterFolderCheck = null; }
         Assert.Null(swap);                                                         // the swap itself worked
+        Assert.Equal(Txt.FolderIsLink(path), problem);
         Assert.True(new DirectoryInfo(localState).Attributes.HasFlag(FileAttributes.ReparsePoint));
         Assert.False(File.Exists(Path.Combine(elsewhere, "settings.json")));       // nothing created through it
         Directory.Delete(localState);                                              // removes the mount point only
@@ -517,19 +519,30 @@ public sealed class WingetTests : IDisposable
         Assert.Null(Winget.InstallRootProblem(File.ReadAllText(path)));
     }
 
-    [Theory]
-    [InlineData("{ \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" }, }")]                        // a trailing comma
-    [InlineData("{ \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" }, \"network\": { } }")]     // a repeated key
-    public async Task InstallJob_IsRefusedWhenWingetMightNotParseItsSettings(string json)
+    [Fact]
+    public async Task InstallJob_IsRefusedWhenWingetMightNotParseItsSettings()
     {
         // winget falls back to other settings when it can't parse these: what KOS checked must be what winget reads
-        File.WriteAllText(Winget.SettingsFile(), json);
+        File.WriteAllText(Winget.SettingsFile(), "{ \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" }, \"network\": { } }"); // a repeated key
         var (code, calls) = await Install();
         Assert.Equal(ElevatedJob.ExitRefused, code);
         Assert.Empty(calls);
-        File.WriteAllText(Winget.SettingsFile(), "{\n  // winget's own template has comments\n  \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" } }");
+    }
+
+    [Fact]
+    public async Task Settings_WithATrailingComma_AreRewrittenAsStrictJson()
+    {
+        // right values but a trailing comma, which KOS reads and winget may not: rewritten as strict JSON, then installed
+        File.WriteAllText(Winget.SettingsFile(), "{ \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" }, }");
+        var (code, _) = await Install();
+        Assert.Equal(ElevatedJob.ExitOk, code);
+        System.Text.Json.JsonDocument.Parse(File.ReadAllText(Winget.SettingsFile())).Dispose(); // strict now
+        // comments (winget's own template has them) are kept: not rewritten
+        const string withComments = "{\n  // winget's own template has comments\n  \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" } }";
+        File.WriteAllText(Winget.SettingsFile(), withComments);
         (code, _) = await Install();
         Assert.Equal(ElevatedJob.ExitOk, code);
+        Assert.Equal(withComments, File.ReadAllText(Winget.SettingsFile()));
     }
 
     [Fact]
