@@ -111,7 +111,7 @@ class ProtocolV2Test {
     }
 
     @Test fun the_phone_sends_only_the_closed_list() {
-        fun same(json: String, m: JSONObject?) = assertTrue("$json vs $m", m != null && JSONObject(json).similar(m))
+        fun same(json: String, m: JSONObject?) = assertTrue("$json vs $m", m != null && JSONObject(json).sameJson(m))
         same("""{"t":"games","n":1}""", Requests.games(1))
         same("""{"t":"cover","n":2,"id":"steam:730"}""", Requests.cover(2, "steam:730"))
         same("""{"t":"play","n":3,"id":"steam:730"}""", Requests.play(3, "steam:730"))
@@ -130,7 +130,7 @@ class ProtocolV2Test {
     }
 
     @Test fun save_clip_shows_only_while_the_replay_records_and_its_refusals_say_why() {
-        assertTrue(JSONObject("""{"t":"clip","n":14}""").similar(Requests.clip(14)))
+        assertTrue(JSONObject("""{"t":"clip","n":14}""").sameJson(Requests.clip(14)))
         assertFalse(PcState().replay) // a PC that never says: no button
         val on = PcState().apply(JSONObject("""{"replay":true}"""))
         assertTrue(on.replay)

@@ -42,7 +42,7 @@ public static class EngineHost
         stop.Reset();
         toggle.Reset();
         var engine = new Engine();
-        using var library = new GameLibraryHost(() => engine.Config);
+        using var library = new GameLibraryHost(() => engine.Config, covers: new CoverDownload());
         engine.Library = library;
         var fans = new FanCurveHost();
         var gpu = new GamemodeGpuHost(fans);
@@ -97,7 +97,7 @@ public static class EngineHost
         batteries.Start();
         // The taskbar widget (KosBar.exe), off until the toolbox turns it on: readings from its own sensors, opened only while it shows them.
         var barReadings = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
-        using var bar = new BarHost(() => { var r = barReadings.Read(); return (r.Gpu, r.GpuTemp, r.CpuTemp); }, barReadings.Sampling);
+        using var bar = new BarHost(() => { var r = barReadings.Read(); return (r.Gpu, r.GpuTemp, r.CpuTemp); }, barReadings.Sampling, () => engine.Gamemode && engine.Sys.BarOff);
         barState = bar;
         bar.Start();
         // Couch mode (KosCouch.exe), off until the toolbox turns it on: its own thread reads the controllers and keeps the app, hidden, ready for the logo button.

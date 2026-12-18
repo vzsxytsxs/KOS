@@ -511,6 +511,7 @@ public sealed class GameSettingsPage : ObservableObject
         if (pick && (path = _host.PickImage()) is null) return;
         var game = _tile.Game;
         if (await Task.Run(() => _host.SetOwnImage(game, path)) is { } why) { Toasts.Show(Txt.GameImageNotSaved(why), ToastKind.Error); return; }
+        _host.WakeEngine(); // the engine names the image in games.json: KOS Start, the phone and couch mode show it too
         await _page.LoadImage(_tile);
         Raise(nameof(Cover)); Raise(nameof(Icon));
         CommandManager.InvalidateRequerySuggested();

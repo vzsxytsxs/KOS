@@ -61,6 +61,8 @@ public static partial class Txt
     public static string GmAwakeName => L("Keep the PC and the screen awake", "Manter o PC e a tela acordados");
     public static string GmAwakeShort => L("For controller play and long loading screens.", "Para jogar com controle e telas de carregamento longas.");
     public static string GmAwakeHelp => L("For controller play and long loading screens, where nothing resets the idle timer: the PC and the screen don't sleep while gamemode is on.", "Para jogar com controle e telas de carregamento longas, em que nada zera o tempo de inatividade: o PC e a tela não suspendem enquanto o Gamemode está ligado.");
+    public static string GmBarOffName => L("Turn off the KOS Bar during the game", "Desligar a KOS Bar durante o jogo");
+    public static string GmBarOffHelp => L("The KOS Bar on the taskbar closes while gamemode is on, its readings with it, and comes back as it was when gamemode ends (only if it is turned on in KOS Toolbox).", "A KOS Bar na barra de tarefas fecha enquanto o Gamemode está ligado, junto com as leituras dela, e volta como estava quando o Gamemode desliga (só se estiver ligada no KOS Toolbox).");
     public static string GmAudioName => L("Low-latency audio", "Áudio de baixa latência");
     public static string GmAudioShort => L("Smallest driver buffer instead of 10 ms.", "Menor buffer do driver em vez de 10 ms.");
     public static string GmAudioHelp => L("The default playback device runs at the driver's smallest buffer instead of 10 ms. Only if the driver supports it; can crackle under heavy CPU load.", "O dispositivo de reprodução padrão roda com o menor buffer do driver em vez de 10 ms. Só se o driver aceitar; pode estalar com a CPU muito carregada.");

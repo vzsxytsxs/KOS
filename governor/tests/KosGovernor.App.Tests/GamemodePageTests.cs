@@ -54,7 +54,7 @@ public sealed class GamemodePageTests
     [InlineData("GmCpuOn", "SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain")]
     [InlineData("GmMemoryOn", "SysCleanMemory, SysPurgeStandby")]
     [InlineData("GmWindowsOn", "SysStopUpdate, SysStopSearch, SysPowerPlan")]
-    [InlineData("GmDisplayOn", "SysDwmMmcss, SysTransparency, SysKeepAwake, SysAudio, SysWifi")]
+    [InlineData("GmDisplayOn", "SysDwmMmcss, SysTransparency, SysKeepAwake, SysBarOff, SysAudio, SysWifi")]
     public void A_group_counts_exactly_the_switches_it_holds_and_is_read_again_after_every_change(string count, string switches)
     {
         // The group in the window: from its line to the next group's.
@@ -90,7 +90,7 @@ public sealed class GamemodePageTests
     }
 
     [Fact]
-    public void What_it_changes_is_fourteen_one_line_rows_whose_click_opens_the_long_text()
+    public void What_it_changes_is_fifteen_one_line_rows_whose_click_opens_the_long_text()
     {
         var rows = Rows(Changes);
         Assert.Equal(new[]
@@ -98,7 +98,7 @@ public sealed class GamemodePageTests
             "SysCStates GmCStatesName GmCStatesHelp", "SysGameCores GvGameCores GvGameCoresHelp", "SysBackgroundEfficiency GmEfficiencyName GmEfficiencyHelp", "SysRestrain GmRestrainName GmRestrainHelp",
             "SysCleanMemory GmCleanName GmCleanHelp", "SysPurgeStandby GvPurgeName GvPurgeHelp",
             "SysStopUpdate GmUpdateName GmUpdateHelp", "SysStopSearch GmSearchName GmSearchHelp", "SysPowerPlan PowerPlan GvPlanHelp",
-            "SysDwmMmcss GmDwmName GmDwmHelp", "SysTransparency GmTransparencyName GmTransparencyHelp", "SysKeepAwake GmAwakeName GmAwakeHelp", "SysAudio GmAudioName GmAudioHelp", "SysWifi GmWifiName GmWifiHelp",
+            "SysDwmMmcss GmDwmName GmDwmHelp", "SysTransparency GmTransparencyName GmTransparencyHelp", "SysKeepAwake GmAwakeName GmAwakeHelp", "SysBarOff GmBarOffName GmBarOffHelp", "SysAudio GmAudioName GmAudioHelp", "SysWifi GmWifiName GmWifiHelp",
         }, rows.Select(r => $"{r.Bind} {r.Name} {r.Help}"));
 
         // The text is the row's Content, shown by the shared row only when it opens; none starts open.
