@@ -40,6 +40,12 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
         };
     }
 
+    /// <summary>
+    /// While the couch isn't open only two are taken: the app saying it started, and its Start menu shortcut asking to open. Anything
+    /// else (a game to play or close, the volume, the power) is for a couch the user has in front of them.
+    /// </summary>
+    public bool AllowedWhen(bool couchOpen) => couchOpen || Kind is CouchVerbKind.Ready or CouchVerbKind.Open;
+
     static bool Id(string? text) => text is { Length: > 0 and <= MaxId } && !text.Any(char.IsControl);
 
     /// <summary>Digits only (no sign, no spaces), at most four of them, from 0 to <paramref name="max"/>.</summary>

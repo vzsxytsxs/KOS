@@ -67,6 +67,18 @@ public sealed class CouchProtocolTests
         Assert.Null(CouchVerb.Parse("ready" + new string(' ', CouchVerb.MaxLine)));
     }
 
+    /// <summary>While the couch isn't open the engine takes only "ready" and "open": no game is started or closed, and the sound and the
+    /// power aren't touched, for an app the user doesn't have in front of them.</summary>
+    [Fact]
+    public void WhileTheCouchIsntOpen_OnlyReadyAndOpenAreTaken()
+    {
+        foreach (var kind in Enum.GetValues<CouchVerbKind>())
+        {
+            Assert.True(new CouchVerb(kind).AllowedWhen(couchOpen: true), kind.ToString());
+            Assert.True(new CouchVerb(kind).AllowedWhen(couchOpen: false) == (kind is CouchVerbKind.Ready or CouchVerbKind.Open), kind.ToString());
+        }
+    }
+
     // ---- the engine's lines ----
 
     static CouchGame Game(string id, string name, string profile = "") => new(id, name, "Steam", "", "", "", 0, 0, profile);

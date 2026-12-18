@@ -242,7 +242,7 @@ internal sealed class CouchHost : IDisposable
         app.Ended = true;
         app.Job.Dispose(); // KILL_ON_JOB_CLOSE
         try { app.Input.Dispose(); } catch (IOException) { } // the pipe broke already
-        try { app.Output.Dispose(); } catch (IOException) { }
+        try { app.Output.Dispose(); } catch (IOException) { } // the pipe broke already
     }
 
     void StopApp()
@@ -405,7 +405,7 @@ internal sealed class CouchHost : IDisposable
         var config = _engine.Config;
         DateTime history = default;
         try { history = File.GetLastWriteTimeUtc(GameHistory.FilePath); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // no date: the times are worked out again when it can be read
         if (ReferenceEquals(library, _libraryUsed) && ReferenceEquals(config, _configUsed) && history == _historyUsed) return _games;
         (_libraryUsed, _configUsed, _historyUsed) = (library, config, history);
         return _games = CouchGames.Build(library, GameHistory.Load(), config);
@@ -488,7 +488,7 @@ internal sealed class CouchHost : IDisposable
     // ---------- what the app asks ----------
     void Handle(string line, long now)
     {
-        if (CouchVerb.Parse(line) is not { } verb || verb.Kind is not (CouchVerbKind.Ready or CouchVerbKind.Open) && !_inCouch)
+        if (CouchVerb.Parse(line) is not { } verb || !verb.AllowedWhen(_inCouch))
         {
             // Not from the list, a value out of range, or asked while the couch isn't open: dropped (said once, never echoed).
             if (!_refusedLogged) { _refusedLogged = true; Log.Warn("Couch mode: a line from KosCouch.exe was refused and dropped."); }

@@ -2,7 +2,7 @@
 #include <atomic>
 // Every text couch mode shows, in English and Portuguese (Brazil), in one place: the app's texts live with the app's code.
 // Each one is a Pair { L"English", L"Portuguese" } (non-ASCII as \u escapes: the compiler doesn't read these files as UTF-8) with the
-// same printf specifiers in both; KosGovernor.Core.Tests' CouchTextTests reads this file and holds that. Call sites read Text::Name().
+// same printf specifiers in both; KosGovernor.Core.Tests' CouchProtocolTests reads this file and holds that. Call sites read Text::Name().
 namespace KosCouch::Text
 {
     /// HKCU\Software\TheKOS, value Language, is "pt-BR" (KOS's choice, as UiLanguage reads it; never Windows' language). Read each
