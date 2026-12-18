@@ -14,9 +14,10 @@ namespace KosGovernor.Core;
 /// engine, talking over two named pipes made like KOS Replay's (only that user may open them, checked to be that process). One thread
 /// of its own does everything here: it reads the controllers (XInput's, and PlayStation ones by HID: <see cref="PadSet"/>) for the logo
 /// button and, only while the app's window is in front, hands it the buttons; it sends the app what it shows (games, the game open
-/// now, sound, gamemode) and does what the app asks, a closed list checked again here (<see cref="CouchVerb"/>). A switch of where
-/// the picture is shown and its 15 s return are <see cref="CouchDisplay"/>'s; the seconds left are told to the app from here. Off:
-/// no process, no pipe, no controller read; the thread looks at the switch every two seconds.
+/// now, sound, gamemode) and does what the app asks, a closed list checked again here (<see cref="CouchVerb"/>). The logo button held
+/// over a game opens the engine's quick panel as the overlay (<see cref="QuickPanelHost.OpenByPad"/>), and while that is open the
+/// buttons are the panel's. A switch of where the picture is shown and its 15 s return are <see cref="CouchDisplay"/>'s; the seconds
+/// left are told to the app from here. Off: no process, no pipe, no controller read; the thread looks at the switch every two seconds.
 /// </summary>
 internal sealed class CouchHost : IDisposable
 {
@@ -41,6 +42,7 @@ internal sealed class CouchHost : IDisposable
     }
 
     readonly Engine _engine;
+    readonly QuickPanelHost _panel;
     readonly EnginePhoneHost _phone;
     readonly XInputPads _xinput = new();
     readonly PlayStationPads _playStation = new();
@@ -82,9 +84,10 @@ internal sealed class CouchHost : IDisposable
     DateTime _historyUsed;
     Dictionary<string, LibraryGame> _programs = new(StringComparer.OrdinalIgnoreCase);
 
-    public CouchHost(Engine engine)
+    /// <param name="panel">The quick panel: the overlay the logo button's hold opens over a game.</param>
+    public CouchHost(Engine engine, QuickPanelHost panel)
     {
-        _engine = engine;
+        (_engine, _panel) = (engine, panel);
         _pads = new PadSet(_playStation, _xinput);
         _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
         _thread = new Thread(Loop) { IsBackground = true, Name = "KOS Couch" };
@@ -161,13 +164,14 @@ internal sealed class CouchHost : IDisposable
         // then, so its notice about the Game Bar can be answered.
         var forward = inFront || shown && GameBarInFront(front);
         _playStation.Shown = shown;
-        var pads = PollPads(now, forward);
+        var overlay = _panel.PadOpen; // the quick panel, opened by the hold: the controller is its own until it closes
+        var pads = PollPads(now, forward, overlay);
         if (now >= Interlocked.Read(ref _secondAt))
         {
             Interlocked.Exchange(ref _secondAt, now + 1000);
             Second(now, shown, forward, front);
         }
-        var wait = pads ? forward ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
+        var wait = pads ? forward || overlay ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
         wait = Math.Min(wait, _pace.WaitMs(now) ?? wait); // a request that waits for its turn is done when it comes
         return _display.Pending ? Math.Min(wait, CountMs) : wait;
     }
@@ -347,14 +351,16 @@ internal sealed class CouchHost : IDisposable
     }
 
     // ---------- the controllers ----------
-    /// <summary>Reads the connected controllers (and, every two seconds, the empty slots); true when one is connected.</summary>
-    bool PollPads(long now, bool forward)
+    /// <summary>Reads the connected controllers (and, every two seconds, the empty slots); true when one is connected. The buttons go
+    /// to the quick panel while it is open as the overlay (<paramref name="overlay"/>), to the app while it is in front
+    /// (<paramref name="forward"/>), and nowhere otherwise.</summary>
+    bool PollPads(long now, bool forward, bool overlay)
     {
         var rescan = now >= _rescanAt;
         if (rescan) _rescanAt = now + SettingsMs;
         _keys.Clear();
         var was = _pads.InUse;
-        var tap = _pads.Poll(now, rescan, forward, _keys);
+        var logo = _pads.Poll(now, rescan, forward || overlay, _keys);
         var any = _pads.Any;
         if (any && !_noGuideLogged && XInputPads.Available && !_xinput.GuideReadable)
         {
@@ -363,9 +369,45 @@ internal sealed class CouchHost : IDisposable
             _state = () => Txt.CouchOnCombination;
         }
         if (_pads.InUse != was) SendChanged(Controller()); // before its key: the icons are that controller's from this press on
-        if (tap) Tap(now, byButton: true);
-        else if (_keys.Count > 0) Send(string.Join('\n', _keys.Select(k => "pad\t" + k)));
+        if (logo == GuideEvent.Tap) Tap(now, byButton: true);
+        else if (logo == GuideEvent.Hold) Hold();
+        else if (_keys.Count > 0)
+        {
+            if (overlay) _panel.Pad(_keys);
+            else Send(string.Join('\n', _keys.Select(k => "pad\t" + k)));
+        }
         return any;
+    }
+
+    /// <summary>The logo button held (<see cref="CouchLogic.OnHold"/>): over a game the quick panel opens as the overlay; held again, it closes.</summary>
+    void Hold()
+    {
+        var window = Window();
+        var shown = window != IntPtr.Zero && IsWindowVisible(window);
+        var front = GetForegroundWindow();
+        var inFront = shown && front == window;
+        var overlay = _panel.PadOpen; // a panel opened by its key is not the overlay: over a game, the hold opens it again as one
+        switch (CouchLogic.OnHold(new CouchScene(true, shown, inFront, !overlay && !inFront && GameInFront(front), overlay)))
+        {
+            case CouchAction.Overlay:
+                Log.Info("Couch mode: the logo button held over a game; the quick panel opens as the overlay.");
+                _panel.OpenByPad();
+                break;
+            case CouchAction.CloseOverlay:
+                _panel.Close();
+                break;
+            case CouchAction.Forward: // in couch mode itself: the app says a hold is for a game in front
+                Send("done\thold-needs-game");
+                break;
+        }
+    }
+
+    /// <summary>The window in front is a game's: the game couch mode found open (<see cref="Look"/>), or a program gamemode takes for a game.</summary>
+    bool GameInFront(IntPtr front)
+    {
+        if (front == IntPtr.Zero || GetWindowThreadProcessId(front, out var pid) == 0 || pid == 0) return false;
+        Look(front);
+        return _running?.Pids.Contains(pid) == true || ProcessControl.ImagePath(pid) is { } path && _engine.IsGame(Path.GetFileName(path));
     }
 
     /// <summary>The logo button's tap (or the Start menu shortcut): what it means depends on where the couch is.</summary>
@@ -374,8 +416,11 @@ internal sealed class CouchHost : IDisposable
         var window = Window();
         var shown = window != IntPtr.Zero && IsWindowVisible(window);
         var front = GetForegroundWindow();
-        switch (CouchLogic.OnTap(new CouchScene(true, shown, shown && front == window)))
+        switch (CouchLogic.OnTap(new CouchScene(true, shown, shown && front == window, Overlay: byButton && _panel.PadOpen)))
         {
+            case CouchAction.CloseOverlay: // the overlay is open over the game: the button closes it, as B does (a panel opened by its key is left alone)
+                _panel.Close();
+                break;
             case CouchAction.Open:
                 Open(now, front, byButton ? "tap" : "open");
                 _byButtonAt = byButton ? now : -1;
@@ -796,7 +841,7 @@ internal sealed class CouchHost : IDisposable
     /// Brings a window to the front from this process, which is not the one in front: Windows allows it while this thread's input is
     /// attached to the front window's thread. No key or click is made up for it.
     /// </summary>
-    static bool ToFront(IntPtr window)
+    internal static bool ToFront(IntPtr window)
     {
         if (window == IntPtr.Zero) return false;
         var front = GetForegroundWindow();

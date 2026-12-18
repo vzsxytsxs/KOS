@@ -135,6 +135,7 @@ namespace KosCouch::Text
     inline const Pair PlayFailed{ L"The game couldn't be started.", L"N\u00E3o foi poss\u00EDvel abrir o jogo." };
     inline const Pair CaptureFailed{ L"That one couldn't be opened.", L"N\u00E3o foi poss\u00EDvel abrir esse." };
     inline const Pair DisplayWentBack{ L"The picture went back to how it was.", L"A imagem voltou a como estava." };
+    inline const Pair HoldNeedsGame{ L"Holding the logo button opens the overlay only with a game in front.", L"Segurar o bot\u00E3o do logo s\u00F3 abre o overlay com um jogo na frente." };
     inline const Pair ActionFailed{ L"That didn't work.", L"Isso n\u00E3o funcionou." };
     inline const Pair PinsFull{ L"KOS Start's pins are full (24): unpin something first.", L"Os fixados do KOS Start est\u00E3o cheios (24): tire um antes." };
 }

@@ -416,6 +416,9 @@ public sealed class CouchAppTests
         Assert.Equal("The Game Bar was closed.", Toast(Last(Base + "\nfeed done\tgamebar-closed")));
         Assert.Equal("The game couldn't be started.", Toast(Last(Base + "\nfeed done\tplay-failed")));
         Assert.Equal("That didn't work.", Toast(Last(Base + "\nfeed done\tfailed")));
+        // the logo button held in couch mode itself (the engine opens the overlay only over a game)
+        Assert.Equal("Holding the logo button opens the overlay only with a game in front.", Toast(Last(Base + "\nfeed done\thold-needs-game")));
+        Assert.Equal("Segurar o botão do logo só abre o overlay com um jogo na frente.", Toast(Last(Base + "\npt\nfeed done\thold-needs-game")));
         Assert.Equal("O jogo foi fechado.", Toast(Last(Base + "\npt\nfeed done\tclosed")));
         Assert.Equal("feed changed=0 show=0 hide=0 quit=0 do=None verb= toast=", Last(Base + "\nfeed done\tformatted"));
     }

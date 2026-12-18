@@ -191,7 +191,7 @@ public sealed class CouchPadsTests
         return keys;
     }
 
-    static bool Tapped(PadSet set, long at) => set.Poll(at, false, true, []);
+    static bool Tapped(PadSet set, long at) => set.Poll(at, false, true, []) == GuideEvent.Tap;
 
     [Fact]
     public void TheIconsAndTheBattery_AreThoseOfTheControllerUsedLast()
@@ -348,6 +348,42 @@ public sealed class CouchPadsTests
         Assert.True(Tapped(set, 2100));  // the Xbox controller's own tap, later, counts
     }
 
+    /// <summary>The logo button held for its time (500 ms here) is a hold: heard behind any window, given once and never followed by a
+    /// tap. A controller seen twice gives it once, and the real one is the controller in use.</summary>
+    [Fact]
+    public void TheLogoButtonHeld_IsAHold_Once_AlsoFromAControllerSeenTwice()
+    {
+        var set = Both();
+        GuideEvent At(long ms) => set.Poll(ms, false, false, []);
+        _playStation.Hold(0, PadButtons.Guide);
+        Assert.Equal(GuideEvent.None, At(1000));
+        _xbox.Hold(0, PadButtons.Guide); // its copy, a poll later
+        Assert.Equal(GuideEvent.None, At(1016));
+        Assert.Equal(GuideEvent.None, At(1499));
+        Assert.Equal(GuideEvent.Hold, At(1500)); // the PS button's time is up
+        Assert.Equal(GuideEvent.None, At(1516)); // the copy's: the same hold (a second one would close the overlay the first opened)
+        Assert.Equal(GuideEvent.None, At(1600)); // still held: nothing more
+        _playStation.Hold(0, 0);
+        _xbox.Hold(0, 0);
+        Assert.Equal(GuideEvent.None, At(1700)); // released after a hold: no tap
+        Assert.True(set.PlayStation);
+
+        _xbox.Hold(0, PadButtons.Guide);
+        Assert.Equal(GuideEvent.None, At(3000));
+        Assert.Equal(GuideEvent.Hold, At(3500)); // the Xbox controller's own hold, later, counts
+        Assert.False(set.PlayStation);
+        // a tap and a hold are told apart: one controller's hold just after another's tap is not that tap seen again
+        _xbox.Hold(0, 0);
+        At(3600);
+        _xbox.Hold(0, PadButtons.Guide);
+        At(3650);
+        _playStation.Hold(0, PadButtons.Guide);
+        At(4000);
+        _playStation.Hold(0, 0);
+        Assert.Equal(GuideEvent.Tap, At(4100));
+        Assert.Equal(GuideEvent.Hold, At(4150));
+    }
+
     [Fact]
     public void BehindAnotherWindow_NoKeyIsHandedOver_ButTheLogoButtonIsHeard()
     {
@@ -356,7 +392,7 @@ public sealed class CouchPadsTests
         Assert.Empty(Keys(set, 1000, forward: false));
         _playStation.Hold(0, PadButtons.A);
         var keys = new List<PadKey>();
-        Assert.True(set.Poll(1100, false, false, keys)); // the tap
+        Assert.Equal(GuideEvent.Tap, set.Poll(1100, false, false, keys));
         Assert.Empty(keys);
         Assert.Empty(Keys(set, 1200)); // A was held when the app came to the front: not a press
         _playStation.Hold(0, 0);

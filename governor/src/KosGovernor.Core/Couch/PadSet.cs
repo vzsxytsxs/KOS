@@ -15,15 +15,15 @@ namespace KosGovernor.Core;
 public sealed class PadSet(IPadSource playStation, IPadSource xinput)
 {
     public const int PlayStationSlots = 4, Slots = 8, SameMs = 150;
-    /// <summary>The logo button's tap, deduplicated like a key: its place after <see cref="PadKey"/>'s.</summary>
-    static readonly int Logo = Enum.GetValues<PadKey>().Length;
+    /// <summary>The logo button's tap and its hold, each deduplicated like a key: their places after <see cref="PadKey"/>'s.</summary>
+    static readonly int Logo = Enum.GetValues<PadKey>().Length, Held = Logo + 1;
 
     readonly GuideButton?[] _guide = new GuideButton?[Slots];
     readonly PadNavigator[] _nav = [.. Enumerable.Range(0, Slots).Select(_ => new PadNavigator())];
     readonly bool[] _connected = new bool[Slots];
     readonly List<PadKey> _one = [];
-    readonly long[] _keyAt = new long[Logo + 1];
-    readonly int[] _keyPad = [.. Enumerable.Repeat(-1, Logo + 1)];
+    readonly long[] _keyAt = new long[Held + 1];
+    readonly int[] _keyPad = [.. Enumerable.Repeat(-1, Held + 1)];
     int _last = -1;
 
     /// <summary>The logo button's hold time and the fallback combination; no logo button is listened to before this.</summary>
@@ -51,16 +51,17 @@ public sealed class PadSet(IPadSource playStation, IPadSource xinput)
 
     /// <summary>
     /// Reads the connected controllers, and every slot when <paramref name="rescan"/> (the slow look, every two seconds). Appends the
-    /// keys to hand the app, only while <paramref name="forward"/> (its window in front). True: the logo button was tapped.
+    /// keys to hand on, only while <paramref name="forward"/> (the app's window in front, or the overlay open). Returns what the logo
+    /// button did: tapped, or held for its time.
     /// </summary>
-    public bool Poll(long nowMs, bool rescan, bool forward, List<PadKey> keys)
+    public GuideEvent Poll(long nowMs, bool rescan, bool forward, List<PadKey> keys)
     {
         if (rescan)
         {
             playStation.Scan();
             xinput.Scan();
         }
-        var tap = false;
+        var logo = GuideEvent.None;
         Any = false;
         for (var slot = 0; slot < Slots; slot++)
         {
@@ -71,14 +72,13 @@ public sealed class PadSet(IPadSource playStation, IPadSource xinput)
                 continue;
             }
             (_connected[slot], Any) = (true, true);
-            // A hold does nothing yet (CouchLogic.OnHold): only the tap is acted on.
-            if (_guide[slot]?.Update(nowMs, state.Buttons) == GuideEvent.Tap && Take(nowMs, slot, Logo)) tap = true;
-            if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app comes to the front is not a press
+            if (_guide[slot]?.Update(nowMs, state.Buttons) is { } did and not GuideEvent.None && Take(nowMs, slot, did == GuideEvent.Tap ? Logo : Held)) logo = did;
+            if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app or the overlay comes to the front is not a press
             _one.Clear();
             _nav[slot].Update(nowMs, state, _one);
             foreach (var key in _one) if (Take(nowMs, slot, (int)key)) keys.Add(key);
         }
-        return tap;
+        return logo;
     }
 
     /// <summary>False: another controller gave this key within <see cref="SameMs"/> (the same press, seen twice).</summary>

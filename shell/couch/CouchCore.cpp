@@ -597,7 +597,7 @@ namespace KosCouch
         {
             step.Toast = f[1] == L"closed" ? Text::GameClosed() : f[1] == L"force-refused" ? Text::ForceRefused() : f[1] == L"gamebar-closed" ? Text::GameBarClosed()
                 : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"capture-failed" ? Text::CaptureFailed() : f[1] == L"display-back" ? Text::DisplayWentBack()
-                : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
+                : f[1] == L"hold-needs-game" ? Text::HoldNeedsGame() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
             if (!step.Toast) return step;
         }
         else return step;
