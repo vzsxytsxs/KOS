@@ -68,6 +68,13 @@ public static partial class Txt
 
     // SCEWIN
     public static string ScewinMissing(string tools) => L($"SCEWIN wasn't found in {tools}. Copy SCEWIN_64.exe, amifldrv64.sys and amigendrv64.sys into a folder there (for example tools\\SCEWIN).", $"O SCEWIN não foi encontrado em {tools}. Copie SCEWIN_64.exe, amifldrv64.sys e amigendrv64.sys para uma pasta lá (por exemplo tools\\SCEWIN).");
+    public static string ScewinChoose => L("Choose the file", "Escolher o arquivo");
+    public static string ScewinChooseTitle => L("Choose SCEWIN_64.exe (its two drivers must be in the same folder)", "Escolha o SCEWIN_64.exe (os dois drivers dele precisam estar na mesma pasta)");
+    public static string ScewinWhere => L("AMI doesn't offer SCEWIN as a public download, so KOS can't download it for you. It usually comes in your motherboard maker's tools package. Choose its SCEWIN_64.exe: it is copied into tools\\SCEWIN with amifldrv64.sys and amigendrv64.sys from the same folder, and each file must be signed by AMI.",
+        "A AMI não oferece o SCEWIN como download público, então o KOS não pode baixá-lo para você. Ele costuma vir no pacote de ferramentas do fabricante da placa-mãe. Escolha o SCEWIN_64.exe dele: ele é copiado para tools\\SCEWIN com o amifldrv64.sys e o amigendrv64.sys da mesma pasta, e cada arquivo precisa ser assinado pela AMI.");
+    public static string ScewinCopying => L("Copying SCEWIN into the tools folder…", "Copiando o SCEWIN para a pasta tools…");
+    public static string ScewinCopied(string folder) => L($"SCEWIN is now in {folder}. You can read the BIOS.", $"O SCEWIN agora está em {folder}. Você já pode ler a BIOS.");
+    public static string ScewinAlreadyThere(string path) => L($"SCEWIN is already in the tools folder ({path}); it was left as it is.", $"O SCEWIN já está na pasta tools ({path}); ele foi deixado como está.");
     public static string ScewinFileMissing(string path) => L($"{path} is missing; SCEWIN needs its two drivers in the same folder.", $"{path} está faltando; o SCEWIN precisa dos dois drivers dele na mesma pasta.");
     public static string ScewinIsLink(string path) => L($"{path} is a link to another file, so SCEWIN wasn't run. Copy the real file there.", $"{path} é um link para outro arquivo, então o SCEWIN não foi executado. Copie o arquivo real para lá.");
     public static string ScewinNotSigned(string path) => L($"{path} isn't signed by AMI (American Megatrends), so it wasn't run.", $"{path} não é assinado pela AMI (American Megatrends), então não foi executado.");

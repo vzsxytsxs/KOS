@@ -670,11 +670,11 @@ public class CatalogTests
     [Theory]
     [InlineData(true, true, true, null)]
     [InlineData(false, true, true, nameof(Txt.KosStartMissing))]
-    [InlineData(true, false, true, nameof(Txt.KosStartNoPowerRun))]  // the Windows menu can't be renamed away
+    [InlineData(true, false, true, nameof(Txt.KosStartNoSuperUser))] // the Windows menu can't be renamed away
     [InlineData(true, true, false, nameof(Txt.KosStartNoSignIn))]    // nothing would start KOS Start after a restart: no menu at all
     [InlineData(false, false, false, nameof(Txt.KosStartMissing))]
-    public void KosStart_IsRefusedWhereItWouldLeaveNoMenu(bool exe, bool powerRun, bool signIn, string? problem)
-        => Assert.Equal(TxtByName.Get(problem), StartMenus.KosStartProblem(exe, powerRun, signIn));
+    public void KosStart_IsRefusedWhereItWouldLeaveNoMenu(bool exe, bool superUser, bool signIn, string? problem)
+        => Assert.Equal(TxtByName.Get(problem), StartMenus.KosStartProblem(exe, superUser, signIn));
 
     [Fact]
     public void IdsUniqueAndDefaultsValid()

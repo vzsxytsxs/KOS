@@ -87,18 +87,17 @@ public class DownloadManifestTests : IDisposable
     {
         var downloads = SetupCatalog.All.Where(a => a.Resolve is not null).Select(a => a.Id).ToList();
         Assert.All(downloads, id => Assert.NotNull(DownloadManifest.Find(id)));
-        var others = new[] { "chocolatey", "openasar", "vencord-installer-cli", "obs-theme-fluent-dark-grey" }.Concat(KosToolbox.Core.Tools.ToolCatalog.Offers.Select(e => e.Id)).ToArray();
+        var others = new[] { "openasar", "vencord-installer-cli", "obs-theme-fluent-dark-grey" }.Concat(KosToolbox.Core.Tools.ToolCatalog.Offers.Select(e => e.Id)).ToArray();
         Assert.All(others, id => Assert.NotNull(DownloadManifest.Find(id)));
         Assert.Empty(DownloadManifest.Entries.Select(e => e.Id).Except(downloads).Except(others)); // nothing listed that nothing uses
     }
 
     [Fact]
-    public void SetupProgramsAreUnavailableUnlessPinned_AndChocolateyOnesAlways()
+    public void SetupProgramsAreUnavailableUnlessPinned()
     {
         foreach (var a in SetupCatalog.All.Where(a => a.Variants.Length == 0))
         {
-            if (a.StoreUrl is not null) Assert.Null(a.UnavailableReason);
-            else if (a.Choco is not null) Assert.Equal(Txt.ChocoCommunityPackages, a.UnavailableReason);
+            if (a.StoreUrl is not null || a.InstallsThroughWinget) Assert.Null(a.UnavailableReason); // the Store and winget cards install on a click
             else Assert.Equal(DownloadManifest.Unavailable(a.Id), a.UnavailableReason);
         }
         Assert.Equal(Txt.SetupVersionsUnavailable, SetupCatalog.Find("spotify")!.UnavailableReason);
@@ -269,7 +268,7 @@ public class DownloadManifestTests : IDisposable
         var raw = CoreSources().Where(s => Regex.IsMatch(s.Text, @"Http\.(GetByteArrayAsync|GetStreamAsync)\(")).Select(s => s.Rel).ToList();
         Assert.Empty(raw);
         // the flows that run or install what they download use the pinned gate
-        foreach (var (file, needle) in new[] { ("toolbox/src/KosToolbox.Core/Setup/Chocolatey.cs", "DownloadPinnedAsync"), ("toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs", "GetPinnedBytesAsync"),
+        foreach (var (file, needle) in new[] { ("toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs", "GetPinnedBytesAsync"),
                                                ("toolbox/src/KosToolbox.Core/Debloat/DiscordDebloat.cs", "DownloadPinnedAsync"), ("toolbox/src/KosToolbox.Core/Debloat/ObsDebloat.cs", "GetPinnedBytesAsync"),
                                                ("toolbox/src/KosToolbox/ViewModels/SetupPage.cs", "DownloadPinnedAsync"), ("toolbox/src/KosToolbox/ViewModels/SetupPage.cs", "Downloader.PortablePlace"),
                                                ("toolbox/src/KosToolbox/ViewModels/SetupPage.cs", "Installer.CheckPin") })

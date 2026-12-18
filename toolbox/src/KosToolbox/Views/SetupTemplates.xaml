@@ -37,6 +37,12 @@
                             </Style>
                         </TextBlock.Style>
                     </TextBlock>
+                    <!-- A program that installs through winget: where it comes from, and its license before the click -->
+                    <TextBlock Style="{StaticResource Secondary}" FontSize="11" Text="{x:Static t:Txt.WingetNotChecked}" ToolTip="{x:Static t:Txt.WingetNotChecked}"
+                               TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Margin="0,2,0,0" Visibility="{Binding IsWinget, Converter={StaticResource BoolToVis}}" />
+                    <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" FontSize="11" Content="{Binding WingetLinkText}" ToolTip="{Binding WingetLink}"
+                            AutomationProperties.HelpText="{Binding Name}" Visibility="{Binding IsWinget, Converter={StaticResource BoolToVis}}"
+                            Command="{Binding DataContext.OpenLinkCommand, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}" CommandParameter="{Binding WingetLink}" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -333,6 +339,63 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- More programs: winget search in the winget repository (Microsoft) -->
+            <StackPanel Visibility="{Binding ShowWinget, Converter={StaticResource BoolToVis}}" w:Motion.Transition="{Binding ShowWinget}">
+                <StackPanel DataContext="{Binding Winget}">
+                    <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{x:Static t:Txt.WingetIntro}" />
+                            <DockPanel Margin="0,12,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.WingetSearch}" Command="{Binding SearchCommand}" IsDefault="True" Margin="6,0,0,0" MinWidth="80" />
+                                <TextBox Text="{Binding Query, UpdateSourceTrigger=PropertyChanged}" VerticalContentAlignment="Center" MaxLength="64"
+                                         AutomationProperties.Name="{x:Static t:Txt.WingetQueryName}" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8,0,0" Visibility="{Binding Status, Converter={StaticResource NotEmptyToVis}}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsError}" Value="True"><Setter Property="Foreground" Value="{StaticResource ErrorBrush}" /></DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <ProgressBar IsIndeterminate="True" Margin="0,8,0,0" Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Visibility="{Binding HasRows, Converter={StaticResource BoolToVis}}">
+                        <ItemsControl ItemsSource="{Binding Rows}" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,4,0,4">
+                                        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                            <Button Content="{x:Static t:Txt.WingetShowInList}" Visibility="{Binding HasInList, Converter={StaticResource BoolToVis}}"
+                                                    Command="{Binding DataContext.ShowInListCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                            <Button Content="{x:Static t:Txt.WingetDetails}" Visibility="{Binding CanLoad, Converter={StaticResource BoolToVis}}" AutomationProperties.HelpText="{Binding Name}"
+                                                    Command="{Binding DataContext.DetailsCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                            <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.SetupInstall}" Visibility="{Binding CanInstall, Converter={StaticResource BoolToVis}}"
+                                                    AutomationProperties.HelpText="{Binding Name}" MinWidth="80"
+                                                    Command="{Binding DataContext.InstallCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Line}" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding InListText}" Visibility="{Binding InListText, Converter={StaticResource NotEmptyToVis}}" />
+                                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding DetailsText}" TextTrimming="CharacterEllipsis" Visibility="{Binding DetailsText, Converter={StaticResource NotEmptyToVis}}" />
+                                            <StackPanel Orientation="Horizontal" Visibility="{Binding CanInstall, Converter={StaticResource BoolToVis}}">
+                                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.WingetNotChecked}" VerticalAlignment="Center" />
+                                                <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.WingetLicense}" ToolTip="{Binding LicenseUrl}" Margin="8,0,0,0" AutomationProperties.HelpText="{Binding Name}"
+                                                        Command="{Binding DataContext.LicenseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding LicenseUrl}" />
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Problem}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Visibility="{Binding Problem, Converter={StaticResource NotEmptyToVis}}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </Border>
                 </StackPanel>
             </StackPanel>

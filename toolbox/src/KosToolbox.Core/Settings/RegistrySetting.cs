@@ -68,9 +68,9 @@ public sealed class RegistrySetting : ISetting
     {
         try { WriteDirect(value); }
         catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
-                                   && Hive == Hive.LocalMachine && TrustedInstaller.Available)
+                                   && Hive == Hive.LocalMachine && Execution.Elevation.IsAdmin)
         {
-            // Protected keys (e.g. some services): KOS uses PowerRun to write as TrustedInstaller.
+            // Protected keys (e.g. some services): KOS writes as TrustedInstaller through superUser (without it, the error says to run KOS Setup).
             TrustedInstaller.RegWrite(this, value);
         }
     }

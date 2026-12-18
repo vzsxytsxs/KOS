@@ -20,8 +20,10 @@ public sealed class BiosChange
 /// <summary>Request to the elevated process: read the BIOS or write changes, revalidated against a fresh BIOS read.</summary>
 public sealed class BiosJob
 {
-    public const string Read = "read", Apply = "apply";
+    public const string Read = "read", Apply = "apply", Import = "import";
     public string Mode { get; set; } = "";
+    /// <summary>Import only: the SCEWIN_64.exe the user chose; it and its two drivers are copied into the tools folder and checked there.</summary>
+    public string? Source { get; set; }
     /// <summary>Identifies the result in <see cref="Scewin.ResultFile"/>.</summary>
     public string RunId { get; set; } = "";
     /// <summary>HIICrc32 of the script the changes were made on; a BIOS with another layout (updated) refuses.</summary>
@@ -70,7 +72,8 @@ public static class Scewin
     // \z, not $: $ accepts a "\n" at the end.
     static readonly Regex KeyText = new(@"^[0-9A-F]{1,16}/[0-9A-F]{1,16}/[0-9A-F]{1,16}\z");
     static readonly Regex ValueText = new(@"^-?[0-9A-Fa-f]{1,20}\z");
-    static readonly Regex CrcText = new(@"^[0-9A-Fa-f]{1,8}\z");
+    static readonly Regex LocalPathText = new(@"^[A-Za-z]:\\[^\\]");
+    static readonly Regex CrcText =new(@"^[0-9A-Fa-f]{1,8}\z");
 
     public static string Folder => Path.Combine(AppPaths.TheKosRoot, "Toolbox", "Bios");
     public static string CurrentFile => Path.Combine(Folder, "nvram.txt");
@@ -99,10 +102,17 @@ public static class Scewin
     internal static void Validate(BiosJob job)
     {
         if (!Guid.TryParse(job.RunId, out _)) throw new InvalidOperationException("Invalid BIOS run id.");
+        if (job.Mode != BiosJob.Import && job.Source is not null) throw new InvalidOperationException("Only an import takes a file.");
         switch (job.Mode)
         {
             case BiosJob.Read:
                 if (job.Crc is not null || job.Changes.Count > 0) throw new InvalidOperationException("Reading takes no changes.");
+                break;
+            case BiosJob.Import:
+                if (job.Crc is not null || job.Changes.Count > 0) throw new InvalidOperationException("An import takes no changes.");
+                // a drive letter only: not a network share or a \\?\ device path, which the elevated copy would read
+                if (job.Source is not { } source || !LocalPathText.IsMatch(source) || !string.Equals(Path.GetFileName(source), Exe, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException($"An import takes a full local path to {Exe}.");
                 break;
             case BiosJob.Apply:
                 if (job.Crc is null || !CrcText.IsMatch(job.Crc)) throw new InvalidOperationException("Invalid HIICrc32.");
@@ -121,18 +131,23 @@ public static class Scewin
     /// </summary>
     public static async Task<BiosResult> RunAsync(BiosJob job, CancellationToken ct = default)
     {
-        foreach (var dir in new[] { Path.GetDirectoryName(Folder)!, Folder, WorkFolder, BackupFolder }) GpuTuner.PrepareDirectory(dir);
+        foreach (var dir in new[] { Path.GetDirectoryName(Folder)!, Folder, WorkFolder, BackupFolder }) PrepareFolder(dir);
         var result = new BiosResult { RunId = job.RunId };
         try
         {
-            CopyTool();
-            if (job.Mode == BiosJob.Read)
+            if (job.Mode == BiosJob.Import) Import(job.Source!);
+            else if (job.Mode == BiosJob.Read)
             {
+                CopyTool();
                 var (path, script, _) = await ExportAsync("", ct).ConfigureAwait(false);
                 File.Move(path, CurrentFile, overwrite: true);
                 Log.Info($"BIOS read: {script.Questions.Count} settings (HIICrc32 {script.Crc})");
             }
-            else await ApplyAsync(job, result, ct).ConfigureAwait(false);
+            else
+            {
+                CopyTool();
+                await ApplyAsync(job, result, ct).ConfigureAwait(false);
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -158,9 +173,66 @@ public static class Scewin
             var path = Path.Combine(Path.GetDirectoryName(exe)!, f);
             if (!File.Exists(path)) return Txt.ScewinFileMissing(path);
             if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) return Txt.ScewinIsLink(path);
-            if (ToolDiscovery.OwnerProblem(path) is { } problem) return problem;
+            if (OwnerProblemOf(path) is { } problem) return problem;
         }
         return null;
+    }
+
+    /// <summary>Tests replace these three: the admin-only folders and the owner need administrator rights, and test files carry no AMI signature.</summary>
+    internal static Action<string> PrepareFolder { get; set; } = GpuTuner.PrepareDirectory;
+    internal static Func<string, string?> SignerOf { get; set; } = Installer.Signer;
+    internal static Func<string, string?> OwnerProblemOf { get; set; } = ToolDiscovery.OwnerProblem;
+
+    static bool SignedByAmi(string path) => SignerOf(path) is { } signer
+        && (signer.Contains("American Megatrends", StringComparison.OrdinalIgnoreCase) || signer.StartsWith("AMI ", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The folder a chosen SCEWIN is copied into (tools\SCEWIN).</summary>
+    public static string ImportFolder => Path.Combine(ToolDiscovery.Root, "SCEWIN");
+
+    /// <summary>
+    /// Elevated: copies the SCEWIN the user chose, with its two drivers from the same folder, into tools\SCEWIN. The copies go to a new admin-only
+    /// folder first and each must carry AMI's signature there (the copy, not the original the user can still change); then the folder is moved into
+    /// place and must pass the same check as any SCEWIN found in the tools folder (<see cref="SourceProblem"/>). Anything that fails leaves nothing behind.
+    /// Only when no SCEWIN is in the tools folder: one that is there is never replaced.
+    /// </summary>
+    internal static void Import(string source)
+    {
+        if (Find() is { } existing) throw new InvalidOperationException(Txt.ScewinAlreadyThere(existing));
+        var dir = Path.GetDirectoryName(Path.GetFullPath(source))!;
+        foreach (var f in Files)
+        {
+            var path = Path.Combine(dir, f);
+            if (!File.Exists(path)) throw new FileNotFoundException(Txt.ScewinFileMissing(path));
+            if (File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw new InvalidOperationException(Txt.ScewinIsLink(path));
+        }
+        var dest = ImportFolder;
+        if (Directory.Exists(dest) || File.Exists(dest)) throw new InvalidOperationException(Txt.ToolAlreadyThere("SCEWIN", dest));
+        PrepareFolder(ToolDiscovery.Root);
+        var stage = Path.Combine(ToolDiscovery.Root, $".SCEWIN.kos-new-{Guid.NewGuid():N}");
+        PrepareFolder(stage);
+        try
+        {
+            foreach (var f in Files)
+            {
+                var to = Path.Combine(stage, f);
+                File.Copy(Path.Combine(dir, f), to);
+                if (!SignedByAmi(to)) throw new InvalidOperationException(Txt.ScewinNotSigned(Path.Combine(dir, f)));
+            }
+            Directory.Move(stage, dest);
+        }
+        catch
+        {
+            DeleteQuietly(stage);
+            throw;
+        }
+        if (SourceProblem(Path.Combine(dest, Exe)) is { } problem) { DeleteQuietly(dest); throw new InvalidOperationException(problem); }
+        Log.Info($"[elevated] BIOS: SCEWIN copied from {dir} into {dest} (AMI signature and owner checked)");
+    }
+
+    static void DeleteQuietly(string dir)
+    {
+        try { if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"BIOS: couldn't delete {dir}: {ex.Message}"); }
     }
 
     /// <summary>
@@ -177,8 +249,7 @@ public static class Scewin
             var from = Path.Combine(dir, f);
             var to = Path.Combine(WorkFolder, f);
             File.Copy(from, to, overwrite: true);
-            if (Installer.Signer(to) is not { } signer || !(signer.Contains("American Megatrends", StringComparison.OrdinalIgnoreCase)
-                    || signer.StartsWith("AMI ", StringComparison.OrdinalIgnoreCase)))
+            if (!SignedByAmi(to))
             {
                 File.Delete(to);
                 throw new InvalidOperationException(Txt.ScewinNotSigned(from));

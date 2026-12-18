@@ -34,12 +34,9 @@ if "%input%"=="1" (
 :e
 if "%~1"=="" cls
 cd /d %SystemRoot%
-PowerRun.exe /SW:0 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.old" -NewName "StartMenuExperienceHost.exe"
-:: PowerRun returns before the rename is done: Open-Shell is only turned off once the Windows Start menu is back.
-for /l %%i in (1,1,20) do (
-    if exist "%SMEH%\StartMenuExperienceHost.exe" goto e_openshell
-    ping -n 2 127.0.0.1 >nul
-)
+%SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.old" -NewName "StartMenuExperienceHost.exe"
+:: superUser waits for the rename: Open-Shell is only turned off once the Windows Start menu is back.
+if exist "%SMEH%\StartMenuExperienceHost.exe" goto e_openshell
 echo The Windows Start menu could not be restored, so Open-Shell was left on.
 if "%~1"=="" pause
 exit /b 1
@@ -70,18 +67,15 @@ reg delete "%OSKEY%" /v AutoStart /f >nul 2>&1
 :: Started through Explorer, so it doesn't inherit this script's elevation.
 call :running || explorer.exe "%OPENSHELL%"
 :d_off
-if not exist "%SystemRoot%\PowerRun.exe" (
-    echo PowerRun.exe is not in the Windows folder, so the Windows Start menu can't be turned off.
+if not exist "%SystemRoot%\superUser64.exe" (
+    echo superUser64.exe is not in the Windows folder, so the Windows Start menu can't be turned off. Run KOS Setup again: it installs it.
     if "%~1"=="" pause
     exit /b 1
 )
-PowerRun.exe /SW:0 taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
-PowerRun.exe /SW:0 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
-:: PowerRun returns before the rename is done: wait for it before reporting.
-for /l %%i in (1,1,20) do (
-    if exist "%SMEH%\StartMenuExperienceHost.old" if not exist "%SMEH%\StartMenuExperienceHost.exe" goto d_done
-    ping -n 2 127.0.0.1 >nul
-)
+%SystemRoot%\superUser64.exe /ws taskkill.exe /im "StartMenuExperienceHost.exe" /t /f
+%SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
+:: superUser waits for the rename: read back once before reporting.
+if exist "%SMEH%\StartMenuExperienceHost.old" if not exist "%SMEH%\StartMenuExperienceHost.exe" goto d_done
 echo The Windows Start menu could not be turned off.
 if "%~1"=="" pause
 exit /b 1

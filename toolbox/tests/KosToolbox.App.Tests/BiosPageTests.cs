@@ -1,3 +1,4 @@
+using System.IO;
 using KosToolbox.Core.Bios;
 using KosToolbox.Core.Text;
 using KosToolbox.ViewModels;
@@ -101,5 +102,51 @@ public sealed class BiosPageTests : IDisposable
         bar.DiscardCommand.Execute(null);
         Assert.False(bar.IsVisible);
         Assert.Equal(new[] { 4, 2, 2, 0 }, page.Chips.Select(c => c.Count));
+    }
+
+    /// <summary>
+    /// Phase 21 item 6: "Choose the file" shows only once the tools folder was looked at and has no SCEWIN; a cancelled dialog does nothing; a
+    /// chosen, AMI-signed SCEWIN is copied into tools\SCEWIN and the page carries on (the button goes, Read BIOS can run). The signer and the owner
+    /// are seams (test files have no AMI signature); nothing runs SCEWIN.
+    /// </summary>
+    [Fact]
+    public async Task ChooseTheFileShowsOnlyWhenScewinIsMissing_AndThePageCarriesOnAfterTheCopy()
+    {
+        var theKos = KosToolbox.Core.Persistence.AppPaths.TheKosRoot;
+        var (prepare, signer, owner) = (Scewin.PrepareFolder, Scewin.SignerOf, Scewin.OwnerProblemOf);
+        var dir = Path.Combine(Path.GetTempPath(), "kos-bios-page-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            KosToolbox.Core.Persistence.AppPaths.TheKosRoot = Path.Combine(dir, "TheKOS");
+            Scewin.PrepareFolder = d => Directory.CreateDirectory(d);
+            Scewin.SignerOf = _ => "American Megatrends International, LLC";
+            Scewin.OwnerProblemOf = _ => null;
+            var page = new BiosPageViewModel();
+            Assert.False(page.ShowChooseScewin);                       // not looked at yet: no button flashing
+            await page.RefreshAsync();
+            Assert.True(page.ShowChooseScewin);
+            Assert.True(page.ChooseScewinCommand.CanExecute(null));
+            Assert.False(page.ReadCommand.CanExecute(null));
+
+            await page.ImportScewinAsync(null);                        // dialog cancelled
+            Assert.True(page.ShowChooseScewin);
+            Assert.Empty(_toasts);
+
+            if (!KosToolbox.Core.Execution.Elevation.IsAdmin) return;  // the copy runs as administrator (CI runs elevated; a standard user would get UAC)
+            var from = Path.Combine(dir, "Board tools");
+            Directory.CreateDirectory(from);
+            foreach (var f in new[] { "SCEWIN_64.exe", "amifldrv64.sys", "amigendrv64.sys" }) File.WriteAllText(Path.Combine(from, f), f);
+            await page.ImportScewinAsync(Path.Combine(from, "SCEWIN_64.exe"));
+            Assert.Equal((Txt.ScewinCopied(Scewin.ImportFolder), ToastKind.Success), _toasts.Single());
+            Assert.True(page.HasScewin);
+            Assert.False(page.ShowChooseScewin);
+            Assert.True(page.ReadCommand.CanExecute(null));            // the page carries on: Read BIOS is there now
+        }
+        finally
+        {
+            KosToolbox.Core.Persistence.AppPaths.TheKosRoot = theKos;
+            (Scewin.PrepareFolder, Scewin.SignerOf, Scewin.OwnerProblemOf) = (prepare, signer, owner);
+            try { Directory.Delete(dir, recursive: true); } catch (IOException) { /* a temp folder left behind is harmless */ } catch (UnauthorizedAccessException) { /* same */ }
+        }
     }
 }
