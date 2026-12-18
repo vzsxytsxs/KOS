@@ -38,6 +38,7 @@ Listed in [`manifests/downloads.json`](manifests/downloads.json) with a versione
 | `firefox` | Mozilla Firefox installer | 161.0.1 | Mozilla Corporation | Install page and first-boot assistant |
 | `brave` | Brave installer (standalone, silent) | 1.100.62 | Brave Software, Inc. | Install page and first-boot assistant |
 | `librewolf` | LibreWolf installer | 161.0.1-1 | OSSign (Scheibling Consulting AB) | Install page and first-boot assistant |
+| `notepadplusplus` | Notepad++ installer (x64, GPL-3.0-or-later) | 8.9.9.1 | NOTEPAD++ | Install page (optional, on a click) |
 | `vc2005-x64` | Visual C++ 2005 SP1 runtime (x64) installer | 8.0.61000 | Microsoft Corporation | Install page and first-boot assistant |
 | `vc2005-x86` | Visual C++ 2005 SP1 runtime (x86) installer | 8.0.61001 | Microsoft Corporation | Install page and first-boot assistant |
 | `vc2008-x64` | Visual C++ 2008 SP1 runtime (x64) installer | 9.0.30729.6161 | Microsoft Corporation | Install page and first-boot assistant |
