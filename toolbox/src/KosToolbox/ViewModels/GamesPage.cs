@@ -147,6 +147,20 @@ public sealed class GamesPageViewModel : PageViewModel
         CloseCommand = new RelayCommand(() => { Detail = null; Selected = null; });
         _bar = UsePending(() => { Detail?.Save(); return Task.CompletedTask; }, () => { if (Detail is { } d) MainViewModel.Fire(d.LoadAsync()); });
         EveryGameCommand = new AsyncCommand(() => OpenAsync(null));
+        DownloadCoversCommand = new RelayCommand(ToggleDownloadCovers);
+    }
+
+    bool _downloadCovers;
+    /// <summary>Covers the launchers don't keep come from the Steam store (KOS Engine downloads them; off by default).</summary>
+    public bool DownloadCovers { get => _downloadCovers; private set => Set(ref _downloadCovers, value); }
+    public ICommand DownloadCoversCommand { get; }
+
+    void ToggleDownloadCovers()
+    {
+        var on = !_downloadCovers;
+        if (Mutate(c => c.AutoGamemode.DownloadCovers = on) is { } problem) { Raise(nameof(DownloadCovers)); Toasts.Show(problem, ToastKind.Error); return; } // the switch goes back
+        DownloadCovers = on;
+        Toasts.Show(on ? Txt.GamesDownloadCoversOn : Txt.GamesDownloadCoversOff, ToastKind.Success);
     }
 
     public ObservableCollection<GameTile> Tiles { get; } = new();
@@ -229,6 +243,7 @@ public sealed class GamesPageViewModel : PageViewModel
         var (library, config) = await Task.Run(() => (_host.Library(), Load()));
         GovernorConfig? Load() { try { return _host.LoadGovernor(); } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return null; } }
         var chosen = config?.AutoGamemode.Games ?? [];
+        DownloadCovers = config?.AutoGamemode.DownloadCovers ?? false;
         _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g))).ToList();
         Status = library is null ? Txt.GamesNoEngine : _all.Count == 0 ? Txt.GamesEmpty : null;
         Fill();

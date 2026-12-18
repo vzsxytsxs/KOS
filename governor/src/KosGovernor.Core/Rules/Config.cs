@@ -136,6 +136,8 @@ public sealed class AutoGamemodeSettings
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<PerGameSettings>? PerGame { get; set; }
     /// <summary>Programs the user added to the game library (the toolbox's Games page); null (not written) when none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<AddedGame>? AddedGames { get; set; }
+    /// <summary>Covers the launchers don't keep are downloaded from the Steam store (<see cref="CoverDownload"/>); off by default.</summary>
+    public bool DownloadCovers { get; set; }
     /// <summary>Library games (by id) that never turn gamemode on by themselves; null (not written) when none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? LibraryOff { get; set; }
 

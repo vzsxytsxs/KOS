@@ -19,7 +19,8 @@ public sealed class LibraryGame
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Exe { get; set; }
     /// <summary>Every program name (without ".exe") seen running from the folder, first the main one.</summary>
     public List<string> Programs { get; set; } = new();
-    /// <summary>The cover the user chose (<see cref="GameCovers"/>), else one from the launcher's own local cache; null = show <see cref="Exe"/>'s icon.</summary>
+    /// <summary>The cover the user chose (<see cref="GameCovers"/>), else one from the launcher's own local cache, else one downloaded
+    /// (opt-in, <see cref="CoverDownload"/>); null = show <see cref="Exe"/>'s icon.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Cover { get; set; }
     /// <summary>An icon file the launcher keeps (.ico); used when there is no cover and no program yet.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Icon { get; set; }
@@ -51,8 +52,9 @@ public sealed class AddedGame
     public string Path { get; set; } = "";
 }
 
-/// <summary>Where the readers look; the tests point it at synthetic folders and a fake registry. <see cref="Covers"/>: the user's chosen covers (<see cref="GameCovers"/>).</summary>
-public sealed record LibraryRoots(string ProgramData, string? SteamPath, IRegistryView Registry, string? Covers = null)
+/// <summary>Where the readers look; the tests point it at synthetic folders and a fake registry. <see cref="Covers"/>: the user's chosen covers
+/// (<see cref="GameCovers"/>); <see cref="Downloaded"/>: the covers downloaded before, null while the option is off (<see cref="CoverDownload"/>).</summary>
+public sealed record LibraryRoots(string ProgramData, string? SteamPath, IRegistryView Registry, string? Covers = null, string? Downloaded = null)
 {
     public static LibraryRoots Local() => new(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), SteamLibrary.SteamPath(), LocalRegistry.Local, GameCovers.Folder);
 }
@@ -122,6 +124,7 @@ public static class GameLibrary
         Take("Added", () => Added(added));
         Remember(file, previous);
         GameCovers.Apply(file, roots.Covers);
+        CoverDownload.Apply(file, roots.Downloaded);
         return file;
     }
 

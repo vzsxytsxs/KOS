@@ -588,6 +588,33 @@ public sealed class GamesPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_cover_download_switch_is_off_by_default_saves_the_option_and_wakes_the_engine()
+    {
+        var (page, host) = await Open();
+        Assert.False(page.DownloadCovers);                                // off by default
+        host.Calls.Clear();
+        page.DownloadCoversCommand.Execute(null);
+        Assert.True(page.DownloadCovers);
+        Assert.True(host.Saved.AutoGamemode.DownloadCovers);
+        Assert.Equal(["save", "wake"], host.Calls);                       // the engine reads the library again, then asks the store
+        Assert.Contains((Txt.GamesDownloadCoversOn, ToastKind.Success), _toasts);
+
+        await page.RefreshAsync();
+        Assert.True(page.DownloadCovers);                                 // read back from the config
+
+        host.FailSave = true;                                             // not saved: the switch stays as saved, the reason shown
+        page.DownloadCoversCommand.Execute(null);
+        Assert.True(page.DownloadCovers);
+        Assert.Contains(("disk full", ToastKind.Error), _toasts);
+
+        host.FailSave = false;
+        page.DownloadCoversCommand.Execute(null);
+        Assert.False(page.DownloadCovers);
+        Assert.False(host.Saved.AutoGamemode.DownloadCovers);
+        Assert.Contains((Txt.GamesDownloadCoversOff, ToastKind.Success), _toasts);
+    }
+
+    [Fact]
     public void A_new_image_gets_a_new_file_the_old_ones_go_and_the_default_cover_removes_them_all()
     {
         var before = AppPaths.DataRoot;

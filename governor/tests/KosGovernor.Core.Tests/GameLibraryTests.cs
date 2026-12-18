@@ -162,6 +162,50 @@ public sealed class GameLibraryTests : IDisposable
         Assert.Equal(1, saves);
     }
 
+    sealed class CoverServer : HttpMessageHandler
+    {
+        public int Asked;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancel)
+        {
+            Interlocked.Increment(ref Asked);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent([0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6]) });
+        }
+    }
+
+    [Fact]
+    public void Covers_are_downloaded_only_with_the_option_on_and_the_library_then_shows_them()
+    {
+        Write(@"Steam\steamapps\libraryfolders.vdf", $"\"libraryfolders\" {{ \"0\" {{ \"path\" \"{Steam.Replace("\\", "\\\\")}\" }} }}");
+        Write(@"Steam\steamapps\appmanifest_730.acf", Acf(730, "Counter-Strike 2", "cs2"));            // no cover in Steam's cache
+        var folder = Path.Combine(_root, "Downloaded");
+        var server = new CoverServer();
+        var config = new GovernorConfig();
+        GameLibraryFile? last = null;
+        using var host = new GameLibraryHost(() => config, () => Roots(Steam) with { Downloaded = folder }, f => { last = f; return true; },
+            new CoverDownload(folder, () => server, TimeSpan.Zero));
+        using var changed = new AutoResetEvent(false);
+        host.Changed += () => changed.Set();
+        void Scan() { host.Refresh(); host.Sync(Environment.TickCount64); Assert.True(changed.WaitOne(TimeSpan.FromSeconds(10))); }
+
+        Scan();
+        Thread.Sleep(300);
+        Assert.Equal(0, server.Asked);                                                                    // off by default: nothing asked
+        Assert.Null(last!.Games.Single().Cover);
+
+        config.AutoGamemode.DownloadCovers = true;
+        Scan();
+        var deadline = Environment.TickCount64 + 10_000;
+        while (last!.Games.Single().Cover is null && Environment.TickCount64 < deadline) { host.Sync(Environment.TickCount64); Thread.Sleep(50); } // the round, then the read again
+        Assert.Equal(1, server.Asked);
+        Assert.Equal(CoverDownload.Cached(folder, "steam:730"), last.Games.Single().Cover);
+
+        Thread.Sleep(300); changed.Reset();                                                              // the read that found it has signalled
+        config.AutoGamemode.DownloadCovers = false;                                                       // off again: the kept one isn't shown
+        Scan();
+        Assert.Null(last.Games.Single().Cover);
+        Assert.Equal(1, server.Asked);
+    }
+
     [Fact]
     public void A_cover_outside_the_launchers_cache_too_big_or_not_an_image_is_left_out()
     {
