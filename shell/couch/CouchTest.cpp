@@ -20,7 +20,7 @@ namespace
     std::wstring Said(const Action& a)
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
-            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove" };
+            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture" };
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile) text += L" " + std::to_wstring(a.Value);
@@ -29,9 +29,11 @@ namespace
 
     std::wstring Dump(const State& s)
     {
-        static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
+        static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
             * const notes[] = { L"None", L"GameBar", L"Stuck" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" };
-        std::wstring filters, list, hints;
+        std::wstring filters, list, hints, captures;
+        // each capture as its file name, c or s, and a clip's length as shown
+        for (const auto& c : s.Captures) captures += (captures.empty() ? L"" : L",") + CaptureName(c) + (c.Clip ? L"|c|" : L"|s|") + ClipLength(c.Seconds);
         for (const auto& f : Filters(s)) filters += (filters.empty() ? L"" : L",") + (f.empty() ? std::wstring(L"all") : f);
         for (const int i : List(s)) list += (list.empty() ? L"" : L",") + s.Games[i].Id;
         for (const auto& h : Hints(s)) hints += (hints.empty() ? L"" : L",") + std::wstring(glyphs[static_cast<int>(h.What)]) + L":" + h.Text;
@@ -41,11 +43,12 @@ namespace
             + L" di=" + n(s.Di) + L" ci=" + n(s.Ci) + L" ni=" + n(s.Ni) + L" filter=" + (s.Filter.empty() ? L"all" : s.Filter) + L" detail=" + s.Detail
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
             + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
-            + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox")
+            + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox") + L" ki=" + n(s.Ki) + L" captures=" + captures
             + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
-    /// One command a line: "feed <a line from the engine>", "press <button>", "cols <n>", "favorites <id>,<id>", "pt", "en", "dump".
+    /// One command a line: "feed <a line from the engine>", "press <button>", "tab <n>" (a click on that tab), "cols <n>",
+    /// "capturecols <n>", "favorites <id>,<id>", "pt", "en", "dump".
     /// Each feed, press and dump adds a line to the answer.
     std::wstring Run(State& state, const std::wstring& script)
     {
@@ -70,7 +73,13 @@ namespace
                 const auto step = Feed(state, L"pad\t" + rest);
                 out += L"press do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L"\n";
             }
+            else if (command == L"tab")
+            {
+                const auto action = OpenTab(state, _wtoi(rest.c_str()));
+                out += L"press do=" + Said(action) + L" verb=" + Verb(action) + L"\n";
+            }
             else if (command == L"cols") state.Cols = _wtoi(rest.c_str());
+            else if (command == L"capturecols") state.CaptureCols = _wtoi(rest.c_str());
             else if (command == L"favorites")
             {
                 state.Favorites.clear();
@@ -101,13 +110,14 @@ extern "C"
 
     /// Tests and captures: the scene a script leaves on a screen of width x height (the columns are that screen's), drawn to a PNG.
     /// boxes receives a line per pressable part: "part index left top right bottom focus", in pixels (part: 0 tab, 1 hero button,
-    /// 2 filter, 3 cover, 4 page button, 5 control, 6 notice button). Returns its length, -1 when boxes is too small, -2 when the
+    /// 2 filter, 3 cover, 4 page button, 5 control, 6 notice button, 7 capture). Returns its length, -1 when boxes is too small, -2 when the
     /// drawing failed.
     __declspec(dllexport) int KosCouchRender(const wchar_t* script, int width, int height, const wchar_t* png, const wchar_t* clock, long long now, int offsetMinutes,
                                              const wchar_t* toast, wchar_t* boxes, int boxesLength)
     {
         State state;
         state.Cols = Columns(static_cast<float>(width), static_cast<float>(height));
+        state.CaptureCols = CaptureColumns(static_cast<float>(width), static_cast<float>(height));
         Run(state, script);
         Clamp(state);
         Scene scene;
@@ -137,6 +147,9 @@ extern "C"
 
     /// Tests: Columns.
     __declspec(dllexport) int KosCouchColumns(int width, int height) { return Columns(static_cast<float>(width), static_cast<float>(height)); }
+
+    /// Tests: CaptureColumns.
+    __declspec(dllexport) int KosCouchCaptureColumns(int width, int height) { return CaptureColumns(static_cast<float>(width), static_cast<float>(height)); }
 
     /// Tests: the favorites of KOS Start's config, one id a line; returns the length, -1 when out is too small.
     __declspec(dllexport) int KosCouchFavoriteIds(const wchar_t* startConfig, wchar_t* out, int outLength)

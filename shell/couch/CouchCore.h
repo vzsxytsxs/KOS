@@ -7,7 +7,7 @@
 
 namespace KosCouch
 {
-    enum class Screen { Games, Detail, Controls };
+    enum class Screen { Games, Detail, Controls, Captures };
     enum class Zone { Hero, Filters, Grid };
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
     enum class Notice { None, GameBar, Stuck };
@@ -20,7 +20,9 @@ namespace KosCouch
     /// A game as the engine lists it: last played (Unix seconds, 0 never) and the minutes played are already worked out there.
     struct Game { std::wstring Id, Name, Launcher, Cover, Exe, Icon, Profile; long long LastPlayed = 0; int Minutes = 0; };
     struct Output { std::wstring Id, Name; };
-    constexpr size_t MaxGames = 2000, MaxLine = 4096;
+    /// A clip of the replay or a screenshot as the engine lists it: its file, and a clip's length in seconds (-1 when it isn't known).
+    struct Capture { std::wstring Path; bool Clip = false; int Seconds = -1; };
+    constexpr size_t MaxGames = 2000, MaxCaptures = 200, MaxLine = 4096;
     /// The filter that shows the favorites (a launcher's name shows that store, an empty one every game).
     constexpr const wchar_t* FavoritesFilter = L"*";
 
@@ -28,8 +30,9 @@ namespace KosCouch
     {
         Screen On = Screen::Games;
         Zone In = Zone::Grid;
-        /// The focus inside each part: the grid's game, the filter, the hero's button, the page's button, the control, the notice's button.
-        int Gi = 0, Fi = 0, Hi = 0, Di = 0, Ci = 0, Ni = 0;
+        /// The focus inside each part: the grid's game, the filter, the hero's button, the page's button, the control, the notice's
+        /// button, the capture.
+        int Gi = 0, Fi = 0, Hi = 0, Di = 0, Ci = 0, Ni = 0, Ki = 0;
         std::wstring Filter;
         /// The id of the game whose page is open.
         std::wstring Detail;
@@ -39,6 +42,10 @@ namespace KosCouch
         /// The engine's order: last played first. Incoming: a list still arriving.
         std::vector<Game> Games, Incoming;
         std::vector<std::wstring> Favorites;
+        /// The clips and screenshots, the newest first (the engine's order), and how many fit a row on this screen (CaptureColumns).
+        /// Arriving: a list still coming in.
+        std::vector<Capture> Captures, Arriving;
+        int CaptureCols = 4;
         /// A game is open behind couch mode. Its id is empty when the library doesn't have it.
         bool Running = false;
         Game Now;
@@ -57,9 +64,11 @@ namespace KosCouch
         Pad Icons = Pad::Xbox;
     };
 
-    enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove };
-    /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action. Value:
-    /// the volume, 1 or 0 (Mute, Gamemode), the profile's index.
+    enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
+        Captures, OpenCapture };
+    /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
+    /// capture's file name (OpenCapture). Value: the volume, 1 or 0 (Mute, Gamemode), the profile's index. Captures asks the engine
+    /// for the list (the tab was opened).
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -76,6 +85,12 @@ namespace KosCouch
     void Clamp(State& state);
     /// One button press: moves the focus, changes the screen or a value, and returns what must be done outside the model.
     Action Press(State& state, Button button);
+    /// A tab chosen directly (a click on it), in the top bar's order: 0 games, 1 controls, 2 captures.
+    Action OpenTab(State& state, int tab);
+    /// A capture's file name: what the engine is asked to open (never a path).
+    std::wstring CaptureName(const Capture& capture);
+    /// A clip's length as shown: "0:30", "12:05", "1:02:03"; empty when it isn't known.
+    std::wstring ClipLength(int seconds);
 
     enum class Glyph { A, B, X, Y, Tabs, Logo, Gap };
     struct Hint { Glyph What; const wchar_t* Text; };
@@ -90,14 +105,19 @@ namespace KosCouch
     /// The grid's top before any scroll.
     float GridTop(const State& state);
     /// How far the page is pushed up: with the focus on the grid's second row or below, that row sits at FocusRow (the row before it
-    /// stays whole above); 0 otherwise.
+    /// stays whole above); 0 otherwise. The captures' grid the same way: the row in focus is the second one on the screen.
     float ScrollY(const State& state);
+    /// The captures' grid: its top (under the line that says what the tab holds), a capture's height and the gap between two.
+    constexpr float CaptureTop = MainTop + 28 + BlockGap, CaptureHeight = 236, CaptureGap = 26;
+    /// How many captures fit a row: 4 on 1920x1080 and on 1280x800, more on a wider screen (none narrower than 370).
+    int CaptureColumns(float width, float height);
 
     /// What a line from the engine asks of the window (the state is already changed).
     struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; };
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
-    /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons), note (a
-    /// notice), done (a result, shown as a toast). An unknown or malformed line changes nothing.
+    /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons),
+    /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, note (a notice), done (a result, shown as a
+    /// toast). An unknown or malformed line changes nothing.
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
     /// The window (KosCouch.cpp) sends four more, with no value: ready (its pipes are open), shown (it is on the screen: the engine

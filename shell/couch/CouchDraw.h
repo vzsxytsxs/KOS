@@ -2,6 +2,7 @@
 // Couch mode's drawing: a scene (the state at one moment) onto any Direct2D target, in the preview's own units (a screen 1080 high,
 // scaled by the real height). The window and a PNG are drawn by the same code: the PNG is what the tests measure and what is put
 // beside the preview.
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -13,7 +14,7 @@ struct ID2D1Factory;
 namespace KosCouch
 {
     /// What the mouse can press, as drawn: the part, its index and where it is, in pixels.
-    enum class Part { Tab, HeroButton, Filter, Cover, PageButton, Control, NoticeButton };
+    enum class Part { Tab, HeroButton, Filter, Cover, PageButton, Control, NoticeButton, Capture };
     struct Box { Part What; int Index; float Left, Top, Right, Bottom; bool Focus; };
 
     struct Scene
@@ -43,6 +44,9 @@ namespace KosCouch
         void Draw(ID2D1RenderTarget* target, const Scene& scene, std::vector<Box>* boxes = nullptr);
         /// Forgets the target and its pictures (a hidden window keeps none).
         void Drop();
+        /// From here on the captures' thumbnails are made on a thread of their own, and ready is called on it when one can be drawn
+        /// (the window draws again). Without this they are made as they are drawn: the tests' PNG has them all.
+        void Loaded(std::function<void()> ready);
         /// The scene as a PNG file of Width x Height; false when anything failed.
         bool Png(const Scene& scene, const std::wstring& path, std::vector<Box>* boxes = nullptr);
     private:

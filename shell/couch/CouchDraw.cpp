@@ -3,12 +3,16 @@
 #include <d2d1helper.h>
 #include <dwrite_1.h>
 #include <wincodec.h>
+#include <shobjidl_core.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cwctype>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <tuple>
 #include "CouchDraw.h"
 #include "Text.h"
@@ -36,18 +40,115 @@ namespace KosCouch
             return SUCCEEDED(dw->GetSystemFontCollection(fonts.put())) && SUCCEEDED(fonts->FindFamilyName(family, &index, &exists)) && exists;
         }
 
-        /// A picture couch mode may open, as KOS Start checks a cover: a full local path (never a network one), a picture's extension,
-        /// under the engine's 4 MB cap.
-        bool LocalPicture(const std::wstring& path)
+        /// A file couch mode may open for its picture: a full local path (never a network one), one of these extensions, under this size.
+        bool LocalFile(const std::wstring& path, std::initializer_list<const wchar_t*> extensions, unsigned long long under)
         {
             if (path.empty() || KosStart::LocalPath(path) != path || GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return false;
             const auto dot = path.find_last_of(L'.');
-            if (dot == std::wstring::npos) return false;
-            const auto ext = path.c_str() + dot;
-            if (_wcsicmp(ext, L".jpg") != 0 && _wcsicmp(ext, L".jpeg") != 0 && _wcsicmp(ext, L".png") != 0) return false;
+            if (dot == std::wstring::npos || std::none_of(extensions.begin(), extensions.end(), [&](const wchar_t* e) { return _wcsicmp(path.c_str() + dot, e) == 0; })) return false;
             WIN32_FILE_ATTRIBUTE_DATA a{};
             return GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < (4u << 20);
+                && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < under;
+        }
+        /// A picture couch mode may open, as KOS Start checks a cover: a picture's extension, under the engine's 4 MB cap.
+        bool LocalPicture(const std::wstring& path) { return LocalFile(path, { L".jpg", L".jpeg", L".png" }, 4ull << 20); }
+
+        /// The middle of a picture in the shape of w x h: what fills a box of that shape without being stretched. Null when it failed.
+        com_ptr<IWICBitmapSource> Middle(IWICImagingFactory* wic, IWICBitmapSource* source, UINT sw, UINT sh, int w, int h)
+        {
+            UINT cw = sw, ch = static_cast<UINT>(static_cast<unsigned long long>(sw) * h / w);
+            if (ch > sh) { ch = sh; cw = static_cast<UINT>(static_cast<unsigned long long>(sh) * w / h); }
+            cw = (std::max)(1u, cw); ch = (std::max)(1u, ch);
+            const WICRect middle{ static_cast<INT>((sw - cw) / 2), static_cast<INT>((sh - ch) / 2), static_cast<INT>(cw), static_cast<INT>(ch) };
+            com_ptr<IWICBitmapClipper> clipper;
+            com_ptr<IWICBitmapSource> cut;
+            if (SUCCEEDED(wic->CreateBitmapClipper(clipper.put())) && SUCCEEDED(clipper->Initialize(source, &middle))) cut = clipper;
+            return cut;
+        }
+
+        /// A capture's thumbnail, w x h pixels of premultiplied BGRA; empty when the file gives none. From the file alone, on any
+        /// thread (wic is that thread's): a screenshot's own middle (a full-screen PNG or BMP is far over a cover's 4 MB); a clip's from
+        /// the picture Windows keeps for the file (the one Explorer shows), so no video is opened here.
+        std::vector<BYTE> Thumbnail(IWICImagingFactory* wic, const std::wstring& path, bool clip, int w, int h)
+        {
+            std::vector<BYTE> pixels;
+            com_ptr<IWICBitmapSource> source;
+            if (!wic || w <= 0 || h <= 0 || w > 4096 || h > 4096) return pixels;
+            if (clip)
+            {
+                com_ptr<IShellItemImageFactory> item;
+                com_ptr<IWICBitmap> bitmap;
+                HBITMAP picture = nullptr;
+                const int side = (std::max)(w, h);
+                if (!LocalFile(path, { L".mp4" }, ~0ull) || FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())))
+                    || FAILED(item->GetImage({ side, side }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &picture))) return pixels;
+                const auto made = wic->CreateBitmapFromHBITMAP(picture, nullptr, WICBitmapIgnoreAlpha, bitmap.put());
+                DeleteObject(picture);
+                if (FAILED(made)) return pixels;
+                source = bitmap;
+            }
+            else
+            {
+                com_ptr<IWICBitmapDecoder> decoder;
+                com_ptr<IWICBitmapFrameDecode> frame;
+                if (!LocalFile(path, { L".png", L".bmp" }, 64ull << 20)
+                    || FAILED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.put()))
+                    || FAILED(decoder->GetFrame(0, frame.put()))) return pixels;
+                source = frame;
+            }
+            UINT sw = 0, sh = 0;
+            com_ptr<IWICBitmapScaler> scaler;
+            com_ptr<IWICFormatConverter> converter;
+            if (FAILED(source->GetSize(&sw, &sh)) || !sw || !sh || sw > 16384 || sh > 16384) return pixels;
+            const auto middle = Middle(wic, source.get(), sw, sh, w, h);
+            if (!middle || FAILED(wic->CreateBitmapScaler(scaler.put())) || FAILED(scaler->Initialize(middle.get(), w, h, WICBitmapInterpolationModeFant))
+                || FAILED(wic->CreateFormatConverter(converter.put()))
+                || FAILED(converter->Initialize(scaler.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return pixels;
+            pixels.resize(static_cast<size_t>(w) * h * 4);
+            if (FAILED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(pixels.size()), pixels.data()))) pixels.clear();
+            return pixels;
+        }
+
+        /// The thumbnails made away from the window's thread (a full-screen PNG takes a moment, and Windows may have to read a clip):
+        /// what the screen wants now, the one being made, and those made and not yet collected (empty: the file gave none).
+        struct Shelf
+        {
+            struct Want { std::wstring Key, Path; bool Clip; int W, H; };
+            std::mutex Lock;
+            std::condition_variable Wake;
+            std::vector<Want> Wanted;
+            std::wstring Doing;
+            std::map<std::wstring, std::vector<BYTE>> Made;
+            /// Called on the thumbnails' thread, with Lock held, when one is made.
+            std::function<void()> Ready;
+            bool Stop = false;
+        };
+
+        /// The thumbnails' thread. It holds the shelf itself: the painter lets go of it without waiting (Windows may be slow with a file).
+        void Work(std::shared_ptr<Shelf> shelf)
+        {
+            const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            {
+                com_ptr<IWICImagingFactory> wic;
+                CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.put()));
+                std::unique_lock held(shelf->Lock);
+                for (;;)
+                {
+                    shelf->Wake.wait(held, [&] { return shelf->Stop || !shelf->Wanted.empty(); });
+                    if (shelf->Stop) break;
+                    const auto want = shelf->Wanted.front();
+                    shelf->Wanted.erase(shelf->Wanted.begin());
+                    shelf->Doing = want.Key;
+                    held.unlock();
+                    auto pixels = Thumbnail(wic.get(), want.Path, want.Clip, want.W, want.H);
+                    held.lock();
+                    shelf->Doing.clear();
+                    if (shelf->Made.size() >= 32) shelf->Made.clear(); // nobody came for them (the tab was left): the next look asks again
+                    shelf->Made[want.Key] = std::move(pixels);
+                    if (shelf->Ready) shelf->Ready();
+                }
+            }
+            if (SUCCEEDED(com)) CoUninitialize();
         }
 
         /// A game's own color when it has no picture: from its id, always the same, dark enough for light text.
@@ -94,6 +195,12 @@ namespace KosCouch
         std::map<std::wstring, com_ptr<ID2D1Bitmap>> bitmaps;
         std::map<std::wstring, bool> portrait;
         std::map<std::wstring, std::wstring> wides;
+        /// The captures' thumbnails of this target (a null one: the file gave none) and the drawing each was last in.
+        struct Kept { com_ptr<ID2D1Bitmap> Bitmap; unsigned Frame = 0; };
+        std::map<std::wstring, Kept> thumbs;
+        unsigned drawing = 0;
+        /// Null: the thumbnails are made as they are drawn (the tests' PNG), not on their own thread.
+        std::shared_ptr<Shelf> shelf;
         const Scene* scene = nullptr;
         std::vector<Box>* boxes = nullptr;
         /// Pixels per unit, and the screen's width in units (1920 on a 16:9 screen).
@@ -231,16 +338,7 @@ namespace KosCouch
                 || FAILED(decoder->GetFrame(0, frame.put())) || FAILED(frame->GetSize(&sw, &sh)) || !sw || !sh || sw > 8192 || sh > 8192) return bitmap;
             portrait[path] = sh * 4ull >= sw * 5ull;
             source.copy_from(frame.get());
-            if (!soft)
-            {
-                UINT cw = sw, ch = static_cast<UINT>(static_cast<unsigned long long>(sw) * h / w);
-                if (ch > sh) { ch = sh; cw = static_cast<UINT>(static_cast<unsigned long long>(sh) * w / h); }
-                cw = (std::max)(1u, cw); ch = (std::max)(1u, ch);
-                const WICRect middle{ static_cast<INT>((sw - cw) / 2), static_cast<INT>((sh - ch) / 2), static_cast<INT>(cw), static_cast<INT>(ch) };
-                com_ptr<IWICBitmapClipper> clipper;
-                if (FAILED(wic->CreateBitmapClipper(clipper.put())) || FAILED(clipper->Initialize(source.get(), &middle))) return bitmap;
-                source.copy_from(clipper.get());
-            }
+            if (!soft && !(source = Middle(wic.get(), frame.get(), sw, sh, w, h))) return bitmap;
             // soft: down to 16 x 9 (what a wide blur leaves of a picture), then up smoothly so stretching it shows no squares
             const UINT sizes[2][2] = { { soft ? 16u : static_cast<UINT>(w), soft ? 9u : static_cast<UINT>(h) }, { 320, 180 } };
             for (int i = 0; i < (soft ? 2 : 1); i++)
@@ -259,6 +357,34 @@ namespace KosCouch
                 && SUCCEEDED(converter->Initialize(source.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
                 rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
             return bitmap;
+        }
+        /// A capture's thumbnail of w x h pixels; null while it is being made, and when the file gives none.
+        ID2D1Bitmap* Thumb(const Capture& c, int w, int h)
+        {
+            const auto key = c.Path + L"|" + std::to_wstring(w) + L"x" + std::to_wstring(h);
+            auto it = thumbs.find(key);
+            if (it == thumbs.end())
+            {
+                std::vector<BYTE> pixels;
+                if (!shelf) pixels = Thumbnail(wic.get(), c.Path, c.Clip, w, h);
+                else
+                {
+                    std::lock_guard held(shelf->Lock);
+                    const auto made = shelf->Made.find(key);
+                    if (made == shelf->Made.end())
+                    {
+                        if (shelf->Doing != key) shelf->Wanted.push_back({ key, c.Path, c.Clip, w, h });
+                        return nullptr;
+                    }
+                    pixels = std::move(made->second);
+                    shelf->Made.erase(made);
+                }
+                it = thumbs.emplace(key, Kept{}).first;
+                if (!pixels.empty())
+                    rt->CreateBitmap(D2D1::SizeU(w, h), pixels.data(), w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), it->second.Bitmap.put());
+            }
+            it->second.Frame = drawing;
+            return it->second.Bitmap.get();
         }
         /// A bitmap filling a box, rounded when asked.
         void Picture(ID2D1Bitmap* bitmap, const D2D1_RECT_F& r, float radius, float alpha = 1)
@@ -410,7 +536,7 @@ namespace KosCouch
             if (s.On == Screen::Games && s.In == Zone::Grid && !list.empty()) g = &s.Games[list[s.Gi]];
             if (!g) g = HeroGame(s);
             if (!g && !s.Games.empty()) g = &s.Games[0];
-            if (g) Wash(*g, { -0.1f * width, -200, 1.1f * width, 800 }, s.On == Screen::Controls ? 0.2f : 0.42f);
+            if (g) Wash(*g, { -0.1f * width, -200, 1.1f * width, 800 }, s.On == Screen::Games ? 0.42f : 0.2f);
             Down({ 0, 0, width, 1080 }, { { 0, C(Dark, 0) }, { 420.0f / 1080, C(Dark, 0.6f) }, { 820.0f / 1080, C(Dark, 1) }, { 1, C(Dark, 1) } });
         }
 
@@ -422,10 +548,10 @@ namespace KosCouch
             Put(brand, x, mid - brand.Height / 2, Light);
             x += brand.Width + 18 + 22;
             x += Shoulder(PlayStation() ? L"L1" : L"LB", x, mid) + 22;
-            const wchar_t* const tabs[] = { Text::TabGames(), Text::TabControls() };
-            for (int i = 0; i < 2; i++)
+            const wchar_t* const tabs[] = { Text::TabGames(), Text::TabControls(), Text::TabCaptures() };
+            for (int i = 0; i < 3; i++)
             {
-                const bool on = (s.On == Screen::Controls) == (i == 1);
+                const bool on = i == (s.On == Screen::Controls ? 1 : s.On == Screen::Captures ? 2 : 0);
                 const auto label = Lay(tabs[i], Face::Display, 26, SemiBold);
                 const D2D1_RECT_F r{ x, mid - 26.9f, x + label.Width + 32, mid + 26.9f };
                 Put(label, x + 16, mid - label.Height / 2, on ? Light : S3);
@@ -719,6 +845,45 @@ namespace KosCouch
             Tile(s, Control::Desktop, 0xE737, Text::Desktop(), { Margin + 19, y + 132, Margin + 19 + inner, y + 202 }, true);
         }
 
+        /// The clips and the screenshots, the newest first: each one's picture (its middle, in the tile's shape), what it is at the
+        /// bottom left and a clip's length at the bottom right. The tiles share the screen's width, CaptureCols a row.
+        void Captures(const State& s)
+        {
+            const int count = static_cast<int>(s.Captures.size()), cols = (std::max)(1, s.CaptureCols);
+            const float y = MainTop - scene->Scroll, tile = (width - 2 * Margin - (cols - 1) * CaptureGap) / cols;
+            drawing++;
+            if (shelf) { std::lock_guard held(shelf->Lock); shelf->Wanted.clear(); } // what the screen showed before isn't wanted now
+            // Nothing of the page is drawn behind the top bar; from the third row on, nor the cut row above the one before the focus.
+            const float clip = s.Ki / cols >= 2 ? 180.0f : 108.0f;
+            rt->PushAxisAlignedClip({ 0, clip, width, 1080 }, D2D1_ANTIALIAS_MODE_ALIASED);
+            Put(Lay(count ? Text::CapturesNote() : Text::NoCaptures(), Face::Text, 21, Normal), Margin, y, S3);
+            for (int k = 0; k < count; k++)
+            {
+                const float left = Margin + (k % cols) * (tile + CaptureGap), top = y + CaptureTop - MainTop + (k / cols) * (CaptureHeight + CaptureGap);
+                if (top + CaptureHeight <= clip || top >= 1080) continue;
+                const auto& c = s.Captures[k];
+                const D2D1_RECT_F r{ left, top, left + tile, top + CaptureHeight };
+                const bool focus = k == s.Ki;
+                if (focus) Ring(r, White, 0.188f, 10, 4);
+                Fill(r, Block, 1, 10);
+                if (const auto picture = Thumb(c, Px(tile), Px(CaptureHeight))) Picture(picture, r, 10);
+                if (focus) Border(r, Light, 1, 10, 2);
+                Icon(c.Clip ? 0xE714 : 0xEB9F, r.left + 14 + 11, r.bottom - 14 - 11 + 1, 22, Black, 0.6f); // a shade: the picture may be light
+                Icon(c.Clip ? 0xE714 : 0xEB9F, r.left + 14 + 11, r.bottom - 14 - 11, 22, Light);
+                if (const auto length = ClipLength(c.Seconds); c.Clip && !length.empty())
+                {
+                    const auto label = Lay(length, Face::Text, 18, Normal);
+                    const D2D1_RECT_F box{ r.right - 14 - label.Width - 18, r.bottom - 14 - label.Height - 6, r.right - 14, r.bottom - 14 };
+                    Fill(box, Black, 0.733f, 6);
+                    Put(label, box.left + 9, box.top + 3, Light);
+                }
+                Mark(Part::Capture, k, r, focus);
+            }
+            rt->PopAxisAlignedClip();
+            if (thumbs.size() > 48) std::erase_if(thumbs, [&](const auto& kept) { return kept.second.Frame != drawing; }); // those of rows scrolled away
+            if (shelf) shelf->Wake.notify_one();
+        }
+
         void Note(const State& s)
         {
             const bool bar = s.Note == Notice::GameBar;
@@ -769,7 +934,9 @@ namespace KosCouch
             else
             {
                 Backdrop(s);
-                if (s.On == Screen::Games) Games(s); else Controls(s);
+                if (s.On == Screen::Games) Games(s);
+                else if (s.On == Screen::Captures) Captures(s);
+                else Controls(s);
                 TopBar(s);
             }
             Foot(s);
@@ -792,7 +959,22 @@ namespace KosCouch
         if (HasFont(i.dw.get(), L"Segoe Fluent Icons")) i.families[2] = L"Segoe Fluent Icons";
     }
 
-    Painter::~Painter() = default;
+    Painter::~Painter()
+    {
+        if (!impl_->shelf) return;
+        std::lock_guard held(impl_->shelf->Lock);
+        impl_->shelf->Stop = true;
+        impl_->shelf->Ready = nullptr;
+        impl_->shelf->Wake.notify_one();
+    }
+
+    void Painter::Loaded(std::function<void()> ready)
+    {
+        if (impl_->shelf) return;
+        impl_->shelf = std::make_shared<Shelf>();
+        impl_->shelf->Ready = std::move(ready);
+        std::thread(Work, impl_->shelf).detach();
+    }
 
     ID2D1Factory* Painter::Factory() const { return impl_->d2d.get(); }
 
@@ -812,6 +994,7 @@ namespace KosCouch
     void Painter::Drop()
     {
         impl_->bitmaps.clear();
+        impl_->thumbs.clear();
         impl_->brush = nullptr;
         impl_->rt = nullptr;
     }

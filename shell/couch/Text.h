@@ -22,6 +22,7 @@ namespace KosCouch::Text
     // the top bar
     inline const Pair TabGames{ L"Games", L"Jogos" };
     inline const Pair TabControls{ L"Controls", L"Controles" };
+    inline const Pair TabCaptures{ L"Captures", L"Capturas" };
     inline const Pair BatteryEmpty{ L"Battery empty", L"Bateria vazia" };
     inline const Pair BatteryLow{ L"Battery low", L"Bateria baixa" };
     inline const Pair BatteryMedium{ L"Battery medium", L"Bateria m\u00E9dia" };
@@ -83,6 +84,10 @@ namespace KosCouch::Text
     inline const Pair Lock{ L"Lock", L"Bloquear" };
     inline const Pair Desktop{ L"Exit to the desktop", L"Sair para a \u00E1rea de trabalho" };
 
+    // captures
+    inline const Pair CapturesNote{ L"Clips from the replay and screenshots, the newest first.", L"Clipes do replay e capturas de tela, os mais novos primeiro." };
+    inline const Pair NoCaptures{ L"No clips or screenshots yet.", L"Nenhum clipe ou captura de tela ainda." };
+
     // the hints at the foot
     inline const Pair HintOpen{ L"Open", L"Abrir" };
     inline const Pair HintFilter{ L"Filter", L"Filtrar" };
@@ -117,6 +122,7 @@ namespace KosCouch::Text
     inline const Pair GameBarRemoved{ L"The Game Bar was uninstalled.", L"A Game Bar foi desinstalada." };
     inline const Pair GameBarRemoveFailed{ L"The Game Bar couldn't be uninstalled.", L"N\u00E3o foi poss\u00EDvel desinstalar a Game Bar." };
     inline const Pair PlayFailed{ L"The game couldn't be started.", L"N\u00E3o foi poss\u00EDvel abrir o jogo." };
+    inline const Pair CaptureFailed{ L"That one couldn't be opened.", L"N\u00E3o foi poss\u00EDvel abrir esse." };
     inline const Pair ActionFailed{ L"That didn't work.", L"Isso n\u00E3o funcionou." };
     inline const Pair PinsFull{ L"KOS Start's pins are full (24): unpin something first.", L"Os fixados do KOS Start est\u00E3o cheios (24): tire um antes." };
 }

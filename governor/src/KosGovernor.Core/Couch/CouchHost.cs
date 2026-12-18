@@ -71,6 +71,8 @@ internal sealed class CouchHost : IDisposable
     bool _frontIsGameBar;
     // The game list as last built, and what it was built from.
     List<CouchGame> _games = [];
+    /// <summary>The captures the app was last sent: what it may ask to open. Null: it never asked for the list.</summary>
+    List<CouchCapture>? _captures;
     IReadOnlyList<LibraryGame>? _libraryUsed;
     GovernorConfig? _configUsed;
     DateTime _historyUsed;
@@ -278,6 +280,7 @@ internal sealed class CouchHost : IDisposable
         _close.Reset();
         _pace.Reset();
         (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
+        _captures = null;
         _pads.Release();
     }
 
@@ -568,7 +571,46 @@ internal sealed class CouchHost : IDisposable
             case CouchVerbKind.GameBarClose:
                 Send(CloseGameBar() ? "done\tgamebar-closed" : "done\tfailed");
                 break;
+            case CouchVerbKind.Captures:
+                ListCaptures();
+                break;
+            case CouchVerbKind.CaptureOpen:
+                OpenCapture(verb.Text);
+                break;
         }
+    }
+
+    /// <summary>
+    /// The Captures tab's list, read when the app asks (its tab was opened, or its window came back to the front on it), with the
+    /// user's rights: the two folders are the user's to choose and can be anywhere.
+    /// </summary>
+    // shortcut: every listing opens each clip listed for its length (at most 200 short reads, on the couch's thread); keep the
+    // lengths by path, size and time if a slow disk makes the tab wait.
+    void ListCaptures()
+    {
+        var config = _engine.Config;
+        var clips = config.Replay.FolderPath; // as KOS Replay names it
+        try { _captures = UserLaunch.AsStandardUser(() => CouchCaptures.List(clips, config.Screenshots.Folder ?? ScreenshotOverlay.DefaultFolder)); }
+        catch (InvalidOperationException ex) { Log.Warn($"{Who}: the captures weren't listed: {ex.Message}"); _captures = []; } // no Explorer to take the user from
+        SendChanged([CouchCaptures.Lines(_captures)]);
+    }
+
+    /// <summary>Opens a capture of the list the app was sent, as the user: in KOS Video or KOS Photos when installed, else in the
+    /// program Windows opens that kind of file with. Couch mode plays nothing itself.</summary>
+    void OpenCapture(string name)
+    {
+        string? problem = null;
+        if (CouchCaptures.Named(_captures, name) is not { } capture) problem = "it isn't in the list the app was sent";
+        else
+            try
+            {
+                UserLaunch.Launch(CouchCaptures.Open(capture, EngineHost.VideoPath, EngineHost.PhotosPath, GameLaunch.Explorer));
+                Log.Info($"{Who}: {capture.Name} opened.");
+                return;
+            }
+            catch (InvalidOperationException ex) { problem = ex.Message; }
+        Log.Warn($"{Who}: a capture wasn't opened: {problem}");
+        Send("done\tcapture-failed");
     }
 
     /// <summary>A refusal becomes the app's notice; the sound is read again either way, so the app shows what is true.</summary>

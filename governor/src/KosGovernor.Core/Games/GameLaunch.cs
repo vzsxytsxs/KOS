@@ -19,7 +19,7 @@ public static partial class GameLaunch
     [GeneratedRegex(@"^riot:([a-z0-9_]{1,40})\.([a-z0-9_]{1,20})$")] private static partial Regex RiotId();
 
     /// <summary>Explorer opens a launcher's link (steam://...) as the user would by clicking it.</summary>
-    static string Explorer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
+    internal static string Explorer => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
     /// <summary>The command for <paramref name="game"/>; null with the reason when it can't be started.</summary>
     public static LaunchCommand? For(LibraryGame game, out string? problem)

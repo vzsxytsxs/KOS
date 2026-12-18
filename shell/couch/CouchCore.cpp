@@ -53,6 +53,23 @@ namespace KosCouch
             if (s.Running) { s.In = Zone::Hero; s.Hi = 0; }
         }
 
+        /// A tab opened, in the top bar's order. Captures asks the engine for the list: it is read when the tab is opened.
+        Action ToTab(State& s, int tab)
+        {
+            if (tab == 1) { s.On = Screen::Controls; s.Ci = 0; return {}; }
+            if (tab != 2) { ToGames(s); return {}; }
+            s.On = Screen::Captures;
+            s.Ki = 0;
+            return { Act::Captures };
+        }
+
+        /// LB and RB go round the tabs, as the preview's do.
+        Action Turn(State& s, Button b)
+        {
+            const int at = s.On == Screen::Controls ? 1 : s.On == Screen::Captures ? 2 : 0;
+            return ToTab(s, (at + (b == Button::RB ? 1 : 2)) % 3);
+        }
+
         Action PressNotice(State& s, Button b)
         {
             Action a;
@@ -77,7 +94,7 @@ namespace KosCouch
             const int count = Count(list.size()), cols = s.Cols;
             switch (b)
             {
-            case Button::LB: case Button::RB: s.On = Screen::Controls; s.Ci = 0; return {};
+            case Button::LB: case Button::RB: return Turn(s, b);
             case Button::X: s.In = Zone::Filters; return {};
             case Button::Y: return s.In == Zone::Grid ? Action{ Act::Favorite, s.Games[list[s.Gi]].Id } : Action{};
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
@@ -172,7 +189,27 @@ namespace KosCouch
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
-            case Button::B: case Button::LB: case Button::RB: ToGames(s); break;
+            case Button::B: ToGames(s); break;
+            case Button::LB: case Button::RB: return Turn(s, b);
+            case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
+            default: break;
+            }
+            return {};
+        }
+
+        /// The captures' grid, as the preview moves in it: left and right go through every capture in order, up and down by a row
+        /// (from the row before the last, down goes to the last capture when none is right below).
+        Action PressCaptures(State& s, Button b)
+        {
+            switch (b)
+            {
+            case Button::Left: s.Ki--; break; // Clamp keeps it inside
+            case Button::Right: s.Ki++; break;
+            case Button::Up: s.Ki -= s.CaptureCols; break;
+            case Button::Down: s.Ki += s.CaptureCols; break;
+            case Button::A: if (!s.Captures.empty()) return { Act::OpenCapture, CaptureName(s.Captures[s.Ki]) }; break;
+            case Button::B: ToGames(s); break;
+            case Button::LB: case Button::RB: return Turn(s, b);
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
             default: break;
             }
@@ -244,6 +281,8 @@ namespace KosCouch
         s.Di = std::clamp(s.Di, 0, 1);
         s.Ni = std::clamp(s.Ni, 0, 1);
         s.Ci = std::clamp(s.Ci, 0, ControlCount - 1);
+        s.CaptureCols = (std::max)(1, s.CaptureCols);
+        s.Ki = std::clamp(s.Ki, 0, (std::max)(0, Count(s.Captures.size()) - 1));
         s.Volume = std::clamp(s.Volume, 0, 100);
         s.Profile = std::clamp(s.Profile, 0, (std::max)(0, Count(s.Profiles.size()) - 1));
         s.Out = std::clamp(s.Out, 0, (std::max)(0, Count(s.Outputs.size()) - 1));
@@ -254,9 +293,33 @@ namespace KosCouch
         Clamp(state);
         const auto action = state.Note != Notice::None ? PressNotice(state, button)
             : state.On == Screen::Detail ? PressDetail(state, button)
-            : state.On == Screen::Controls ? PressControls(state, button) : PressGames(state, button);
+            : state.On == Screen::Controls ? PressControls(state, button)
+            : state.On == Screen::Captures ? PressCaptures(state, button) : PressGames(state, button);
         Clamp(state);
         return action;
+    }
+
+    Action OpenTab(State& state, int tab)
+    {
+        Clamp(state);
+        const auto action = state.Note != Notice::None ? Action{} : ToTab(state, tab); // an open notice takes every press
+        Clamp(state);
+        return action;
+    }
+
+    std::wstring CaptureName(const Capture& capture)
+    {
+        const auto slash = capture.Path.find_last_of(L"\\/");
+        return slash == std::wstring::npos ? capture.Path : capture.Path.substr(slash + 1);
+    }
+
+    std::wstring ClipLength(int seconds)
+    {
+        if (seconds < 0) return {};
+        wchar_t text[32]{};
+        if (seconds < 3600) swprintf_s(text, L"%d:%02d", seconds / 60, seconds % 60);
+        else swprintf_s(text, L"%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        return text;
     }
 
     std::vector<Hint> Hints(const State& s)
@@ -274,6 +337,7 @@ namespace KosCouch
             const auto what = at >= Control::Sleep ? Text::HintChoose() : at == Control::Mute || at == Control::Gamemode ? Text::HintOnOff() : Text::HintChange();
             return { { Glyph::A, what }, back, gap, tabs, logo };
         }
+        if (s.On == Screen::Captures) return { { Glyph::A, Text::HintOpen() }, back, gap, tabs, logo };
         const auto a = s.In == Zone::Filters ? Text::HintFilter() : s.In == Zone::Grid ? Text::HintOpen()
             : !s.Running ? Text::Play() : s.Hi == 1 ? Text::CloseGame() : Text::BackToGame();
         return { { Glyph::A, a }, back, { Glyph::X, Text::HintFilters() }, { Glyph::Y, Text::HintFavorite() }, gap, tabs, logo };
@@ -288,8 +352,16 @@ namespace KosCouch
 
     float GridTop(const State& state) { return MainTop + (HeroOn(state) ? HeroHeight + BlockGap : 0) + FilterHeight + BlockGap; }
 
+    int CaptureColumns(float width, float height)
+    {
+        if (width <= 0 || height <= 0) return 4;
+        const float units = width * 1080 / height;
+        return (std::max)(1, static_cast<int>(std::floor((units - 2 * Margin + CaptureGap) / (370 + CaptureGap))));
+    }
+
     float ScrollY(const State& state)
     {
+        if (state.On == Screen::Captures) return (std::max)(0, state.Ki / (std::max)(1, state.CaptureCols) - 1) * (CaptureHeight + CaptureGap);
         if (state.On != Screen::Games || state.In != Zone::Grid) return 0;
         const int row = state.Gi / (std::max)(1, state.Cols);
         return row >= 1 ? (std::max)(0.0f, GridTop(state) + row * RowPitch - FocusRow) : 0;
@@ -375,6 +447,14 @@ namespace KosCouch
             s.Percent = static_cast<int>(percent);
         }
         else if (what == L"controller" && n == 2 && (f[1] == L"ps" || f[1] == L"xbox")) s.Icons = f[1] == L"ps" ? Pad::PlayStation : Pad::Xbox;
+        else if (what == L"captures-begin") { s.Arriving.clear(); return step; }
+        else if (what == L"capture" && n == 4)
+        {
+            if ((f[1] == L"c" || f[1] == L"s") && !f[3].empty() && s.Arriving.size() < MaxCaptures && Number(f[2], -1, 359999, v))
+                s.Arriving.push_back({ f[3], f[1] == L"c", static_cast<int>(v) });
+            return step;
+        }
+        else if (what == L"captures-end") { s.Captures = std::move(s.Arriving); s.Arriving.clear(); }
         else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
         {
             s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;
@@ -383,7 +463,7 @@ namespace KosCouch
         else if (what == L"done" && n == 2)
         {
             step.Toast = f[1] == L"closed" ? Text::GameClosed() : f[1] == L"force-refused" ? Text::ForceRefused() : f[1] == L"gamebar-closed" ? Text::GameBarClosed()
-                : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
+                : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"capture-failed" ? Text::CaptureFailed() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
             if (!step.Toast) return step;
         }
         else return step;
@@ -407,6 +487,8 @@ namespace KosCouch
         case Act::Profile: return L"profile\t" + std::to_wstring(a.Value);
         case Act::Power: return L"power\t" + a.Text;
         case Act::GameBarClose: return L"gamebar-close";
+        case Act::Captures: return L"captures";
+        case Act::OpenCapture: return L"capture\t" + a.Text;
         default: return {};
         }
     }

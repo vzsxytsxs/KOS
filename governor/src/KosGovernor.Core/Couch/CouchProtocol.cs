@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace KosGovernor.Core;
 
-public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose }
+public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose, Captures, CaptureOpen }
 
 /// <summary>
 /// One line from the couch app (KosCouch.exe), checked: only this closed list, each value in its range. The app runs without
@@ -29,6 +29,8 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             "close-game" when arg is null => new(CouchVerbKind.CloseGame),
             "force-close" when arg is null => new(CouchVerbKind.ForceClose),
             "gamebar-close" when arg is null => new(CouchVerbKind.GameBarClose),
+            "captures" when arg is null => new(CouchVerbKind.Captures),
+            "capture" when Id(arg) => new(CouchVerbKind.CaptureOpen, arg!), // a file name of the list it was sent (CouchCaptures.Named)
             "play" when Id(arg) => new(CouchVerbKind.Play, arg!),
             "output" when Id(arg) => new(CouchVerbKind.Output, arg!),
             "power" when arg is not null && Array.IndexOf(PowerActions, arg) >= 0 => new(CouchVerbKind.Power, arg),

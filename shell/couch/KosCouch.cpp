@@ -32,7 +32,7 @@ using namespace KosCouch;
 
 namespace
 {
-    constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4;
+    constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4, WmPicture = WM_APP + 5;
     constexpr UINT_PTR TickTimer = 1, MoveTimer = 2;
     const wchar_t* const WindowClass = L"KosCouch";
     const wchar_t* const GameBarFamily = L"Microsoft.XboxGamingOverlay_8wekyb3d8bbwe";
@@ -263,6 +263,7 @@ namespace
         const auto& r = monitor.rcMonitor;
         SetWindowPos(g_window, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
         g_state.Cols = Columns(static_cast<float>(r.right - r.left), static_cast<float>(r.bottom - r.top));
+        g_state.CaptureCols = CaptureColumns(static_cast<float>(r.right - r.left), static_cast<float>(r.bottom - r.top));
         Clamp(g_state);
     }
 
@@ -327,6 +328,9 @@ namespace
 
     void Do(const Action& action)
     {
+        // The engine starts the viewer, and this window is the one in front: whichever program shows the capture may take the
+        // front from it (asked before the engine is, so the viewer never comes up behind the couch).
+        if (action.What == Act::OpenCapture) AllowSetForegroundWindow(ASFW_ANY);
         Send(Verb(action));
         switch (action.What)
         {
@@ -370,8 +374,10 @@ namespace
             {
             case Part::Tab:
                 if (box->Focus) return;
-                button = Button::RB;
-                break;
+                Do(OpenTab(g_state, box->Index));
+                Changed();
+                return;
+            case Part::Capture: g_state.Ki = box->Index; break;
             case Part::HeroButton: g_state.In = Zone::Hero; g_state.Hi = box->Index; break;
             case Part::Filter: g_state.In = Zone::Filters; g_state.Fi = box->Index; break;
             case Part::Cover: g_state.In = Zone::Grid; g_state.Gi = box->Index; break;
@@ -412,6 +418,9 @@ namespace
         {
         case WM_PAINT: Paint(); ValidateRect(window, nullptr); return 0;
         case WM_ERASEBKGND: return 1;
+        case WM_ACTIVATE: // back in front on the Captures tab (from the viewer, or from the game): what was saved meanwhile is listed
+            if (LOWORD(wParam) != WA_INACTIVE && g_state.On == Screen::Captures) Send(L"captures");
+            break;
         case WM_KEYDOWN: if (Key(wParam)) return 0; break;
         case WM_LBUTTONUP: Click(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)); return 0;
         case WM_RBUTTONUP: Pressed(Button::B); return 0;
@@ -452,6 +461,7 @@ namespace
                 }
                 Line(line);
             }
+        case WmPicture: InvalidateRect(window, nullptr, FALSE); return 0; // a thumbnail is ready (anyone may post this: it only draws)
         case WmGameBar: Toast(wParam ? Text::GameBarRemoved() : Text::GameBarRemoveFailed()); return 0;
         case WmOpen:
             if (Shown()) SetForegroundWindow(window); // behind another window: the shortcut's start gave this process the right
@@ -536,6 +546,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     RegisterClassExW(&wc);
     g_window = CreateWindowExW(0, WindowClass, Text::AppName.En, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     if (!g_window) return 3;
+    g_painter->Loaded([] { PostMessageW(g_window, WmPicture, 0, 0); }); // from the thumbnails' thread: it only says "draw again"
     ShowWindow(g_window, SW_HIDE); // a process's first ShowWindow can take its starter's show command (the engine starts this hidden): spent here
     // Everything slow happens now, hidden: the screen's size, Direct2D's device and a first frame. Showing it later is one frame.
     Refresh();
@@ -548,5 +559,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    g_target = nullptr;
+    g_painter.reset(); // its thumbnails' thread ends here, not while the process is being torn down
     return 0;
 }
