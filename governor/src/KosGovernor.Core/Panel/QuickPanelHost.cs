@@ -95,7 +95,27 @@ internal sealed class QuickPanelHost : IDisposable
         _last = Quick(_last);
         _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since, byPad);
         Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the {(byPad ? "controller" : "key")}{(label.Length > 0 ? $", over {label}" : "")}.");
+        if (byPad) ThreadPool.QueueUserWorkItem(_ => SteamNotice());
         Refresh();
+    }
+
+    /// <summary>
+    /// Steam answers the logo button too, by its own setting: in a game it started, its overlay can open on the same press. Said once
+    /// ever (<see cref="CouchSettings.SteamNoticed"/>), the first time the controller opens the panel while Steam's overlay program
+    /// runs in the user's session (whichever game it is on for: its command line isn't read). Nothing of Steam's is read or changed.
+    /// The notice shows at once: the panel only opens where Windows reports no game in exclusive full screen
+    /// (<see cref="QuickPanelModel.Blocked"/>), the one state in which a notice is held back (<see cref="NoticePopup.Skip"/>).
+    /// </summary>
+    void SteamNotice()
+    {
+        try
+        {
+            if (!CouchLogic.SteamNotice(CouchSettings.SteamNoticed, () => UserLaunch.ShellSession() is { } session && CouchLogic.SteamOverlay(Snapshot.Take(), session))) return;
+            CouchSettings.SteamNoticed = true;
+            Log.Info("Couch mode: Steam's overlay is on for a game; said, once, that Steam answers the logo button too.");
+            _notice(KosToolbox.Core.Text.Txt.CouchSteamTitle, KosToolbox.Core.Text.Txt.CouchSteamText, false);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the look for Steam's overlay failed ({ex.Message})."); }
     }
 
     void Closed() => ThreadPool.QueueUserWorkItem(_ => { lock (_phone) { _phone.Sampling(false); _sampling = false; } }); // sensors close with the panel

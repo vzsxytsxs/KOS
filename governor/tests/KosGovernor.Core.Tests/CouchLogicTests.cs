@@ -50,6 +50,27 @@ public sealed class CouchLogicTests
         Assert.Equal(CouchAction.None, CouchLogic.OnTap(new CouchScene(false, shown, inFront, Overlay: true)));
     }
 
+    [Fact]
+    public void SteamsOverlayIsOn_WhenItsProgramRunsInTheUsersSession()
+    {
+        static ProcessEntry P(string name, int session) => new(1, 0, name, 0, 8, 0, session, 0, Array.Empty<ThreadEntry>());
+        Assert.True(CouchLogic.SteamOverlay([P("game.exe", 1), P("gameoverlayui.exe", 1)], 1));
+        Assert.True(CouchLogic.SteamOverlay([P("GameOverlayUI64.exe", 2)], 2)); // the one of 64-bit games, in any case
+        Assert.False(CouchLogic.SteamOverlay([P("gameoverlayui.exe", 2), P("gameoverlayui64.exe", 0)], 1)); // another user's
+        Assert.False(CouchLogic.SteamOverlay([P("steam.exe", 1), P("steamwebhelper.exe", 1), P("game.exe", 1)], 1)); // Steam open is not its overlay on a game
+        Assert.False(CouchLogic.SteamOverlay([P("gameoverlayui.exe.bak", 1), P("mygameoverlayui.exe", 1), P("gameoverlayui", 1)], 1));
+        Assert.False(CouchLogic.SteamOverlay([], 1));
+    }
+
+    [Fact]
+    public void TheSteamNoticeShowsOnce_AndOnlyWithSteamsOverlayOn()
+    {
+        Assert.True(CouchLogic.SteamNotice(saidBefore: false, () => true));
+        Assert.False(CouchLogic.SteamNotice(saidBefore: false, () => false));
+        // said once ever: after that the processes aren't even looked at
+        Assert.False(CouchLogic.SteamNotice(saidBefore: true, () => throw new InvalidOperationException("looked for Steam's overlay again")));
+    }
+
     [Theory]
     [InlineData(true, true, false, true)]
     [InlineData(true, true, true, false)]

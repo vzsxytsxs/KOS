@@ -30,6 +30,18 @@ public static class CouchLogic
         : s.GameInFront ? CouchAction.Overlay
         : CouchAction.None;
 
+    /// <summary>The program Steam runs beside a game it started while its own overlay is on for that game (32- and 64-bit games).</summary>
+    static readonly string[] SteamOverlayPrograms = ["gameoverlayui.exe", "gameoverlayui64.exe"];
+
+    /// <summary>Steam's overlay is on for a game of this session: all that shows from outside the game is that its program runs there
+    /// (the overlay itself is drawn inside the game, where KOS never looks).</summary>
+    public static bool SteamOverlay(IEnumerable<ProcessEntry> processes, int session) =>
+        processes.Any(p => p.SessionId == session && SteamOverlayPrograms.Contains(p.Name, StringComparer.OrdinalIgnoreCase));
+
+    /// <summary>Steam answers the logo button too: said once ever, the first time the overlay opens while Steam's is on for a game.
+    /// Once said, the look for Steam's overlay isn't made again.</summary>
+    public static bool SteamNotice(bool saidBefore, Func<bool> steamOverlay) => !saidBefore && steamOverlay();
+
     /// <summary>Windows' Game Bar answers the same button: the notice about it shows once per opening by the button, when the Game Bar
     /// is showing right after.</summary>
     public static bool GameBarNotice(bool openedByButton, bool gameBarShowing, bool shownThisOpening) =>

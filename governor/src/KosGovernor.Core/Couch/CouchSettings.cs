@@ -34,4 +34,34 @@ public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
             return From(null, null, null);
         }
     }
+
+    /// <summary>
+    /// The engine's own mark in that key (<c>SteamNoticed</c> = 1; the toolbox never writes it): the notice that Steam answers the logo
+    /// button too was shown. It only keeps that notice from showing twice, so a value it can't read or write just lets it show again.
+    /// </summary>
+    public static bool SteamNoticed
+    {
+        get
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.OpenSubKey(Path);
+                return key?.GetValue("SteamNoticed") is 1;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+        }
+        set
+        {
+            try
+            {
+                using var key = Registry.CurrentUser.CreateSubKey(Path);
+                if (value) key.SetValue("SteamNoticed", 1, RegistryValueKind.DWord);
+                else key.DeleteValue("SteamNoticed", throwOnMissingValue: false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+            {
+                Log.Warn($"Couch mode: the Steam notice's mark wasn't saved ({ex.Message}).");
+            }
+        }
+    }
 }
