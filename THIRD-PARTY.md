@@ -81,6 +81,7 @@ Link only (Tools › Get tools opens the official page; the Toolbox downloads no
 | `toolbox/src/KosToolbox/Assets/Setup/firefox.png` | Mozilla Firefox logo, unmodified, resized; shown next to its name where the user chooses to install it (Install page, first-boot assistant) | Mozilla's trademark policy allows its logos to truthfully refer to Firefox, unmodified and without implying endorsement (https://www.mozilla.org/en-US/foundation/trademarks/policy/; logos at https://brand.mozilla.com). Firefox and the Firefox logo are trademarks of the Mozilla Foundation in the U.S. and other countries; KOS is not affiliated with or endorsed by Mozilla. |
 | `toolbox/src/KosToolbox/Assets/Setup/brave.png` | Brave logo, unmodified, resized; same use | Brave publishes its logos for download (https://brave.com/brave-branding-assets/) and states no rules for this use; shown only to name the browser being installed. Brave is a trademark of Brave Software, Inc.; KOS is not affiliated with it. |
 | `toolbox/src/KosToolbox/Assets/Setup/librewolf.png` | LibreWolf logo, unmodified, resized; same use | LibreWolf's site (https://librewolf.net, its content under the AGPL-3.0 per https://librewolf.net/license-disclaimers/) carries the icon (https://librewolf.net/icon.svg); shown only to name the browser being installed. KOS is not affiliated with LibreWolf. |
+| `toolbox/src/KosToolbox/Assets/Setup/notepadplusplus.png` | Notepad++'s chameleon, resized to 128 px; same use | From the Notepad++ repository at v8.9.9.1 (`PowerEditor/misc/chameleon/chameleon-pencil-200.png`, GPL-3.0); shown only to name the editor being installed. KOS is not affiliated with Notepad++. |
 
 The other icons in `Assets/Setup` name the program next to them on the Install, Debloat and Tools pages in the same way.
 
@@ -106,7 +107,7 @@ The other icons in `Assets/Setup` name the program next to them on the Install, 
 | NVCleanstall, Snappy Driver Installer Origin, Dism++, Cleanmgr+ shortcuts in Setup | Leaves | Their programs left the image; the Tools page links them. |
 | ExplorerPatcher setup | Leaves | GPL-2.0 binary; the optional Setup script opens its official releases page when it isn't installed. |
 | VLC | Leaves | Maintainer decision. |
-| Notepad++ (installer, Default profile config, associations, Install page entry) | Leaves | Maintainer decision; Windows Notepad (classic) is the default for .txt and the other text types. |
+| Notepad++ (installer, Default profile config, associations) | Leaves the image; optional on the Install page | Maintainer decision; Windows Notepad (classic) is the default for .txt and the other text types. The Install page offers it as a pinned download (official GitHub release v8.9.9.1, SHA-256 and the signer NOTEPAD++ checked, GPL-3.0-or-later), installed only on a click and never made the default editor. |
 | Community power plans | Leaves | No author or license. |
 | Open-Shell skin Fluent-Metro | Leaves | Its repository has no license; Open-Shell's own Metro skin is used. |
 | hidusbf | Leaves | Its repository has no license. |

@@ -227,4 +227,19 @@ public sealed class ToolCatalogTests : IDisposable
         var spaced = Path.Combine(_dir, "a b");
         Assert.Contains("a folder with a space", Assert.Throws<InvalidDataException>(() => Installer.UnpackPath(spaced)).Message);
     }
+
+    [Fact]
+    public void NotepadPlusPlus_IsAnOptionalPinnedDownload_NeverWinget()
+    {
+        var entry = DownloadManifest.Find("notepadplusplus")!;
+        Assert.Null(entry.Problem);
+        Assert.Equal(("8.9.9.1", "NOTEPAD++", "CE3267F5C4E7E42F847E00F4B20234DA6150647203033CDDE34A69593EFC3152"), (entry.Version, entry.Publisher, entry.Sha256));
+        Assert.StartsWith("https://github.com/notepad-plus-plus/notepad-plus-plus/releases/download/v8.9.9.1/", entry.Url);
+        var app = SetupCatalog.Find("notepadplusplus")!;
+        Assert.Null(app.UnavailableReason);
+        Assert.False(app.InstallsThroughWinget);               // the pin, not winget; its id only matches More programs' results
+        Assert.Equal("Notepad++.Notepad++", app.Winget);
+        Assert.Matches(app.Detect[0], "Notepad++ (64-bit x64)");
+        Assert.DoesNotContain("notepadplusplus", FirstBoot.Browsers.Concat(FirstBoot.Runtimes)); // never installed by itself
+    }
 }

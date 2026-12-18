@@ -7738,6 +7738,7 @@ SetupDescLibreoffice = "Free office suite (documents, spreadsheets, presentation
 SetupDescLibrewolf = "Firefox fork focused on privacy, with uBlock Origin."
 SetupDescLogitechOmm = "Saves settings to Logitech mice without G HUB running. Portable: the download is the program."
 SetupDescNgenuity = "HyperX devices. Only distributed through the Microsoft Store."
+SetupDescNotepadpp = "Text and code editor. Optional: Windows Notepad stays the default editor."
 SetupDescNtlite = "Windows image customization."
 SetupDescPawnio = "Signed driver for reading hardware sensors without a vulnerable driver. With it, KOS Governor's gamemode session reports also record the CPU temperature, package power and thermal throttling."
 SetupDescRare = "Open-source Epic Games Store client (uses Legendary), an alternative to the Epic launcher."

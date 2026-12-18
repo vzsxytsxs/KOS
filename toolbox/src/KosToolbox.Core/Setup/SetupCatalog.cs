@@ -189,6 +189,7 @@ public static class SetupCatalog
         new SetupApp("capframex", "CapFrameX", Tools, Txt.SetupDescCapframex) { Winget = "CXWorld.CapFrameX", FileName = "CapFrameX_installer.zip", ZipEntry = @"^CapFrameXBootstrapper\.exe$", Detect = new[] { "^CapFrameX" } }.Pinned(),
         new SetupApp("frameview", "NVIDIA FrameView", Tools, Txt.SetupDescFrameview) { Winget = "Nvidia.FrameView", FileName = "FrameViewSetup.exe", Detect = new[] { "^(NVIDIA )?FrameView" } }.Pinned(),
         new SetupApp("specialk", "Special K", Tools, Txt.SetupDescSpecialk) { Winget = "SpecialK.SpecialK", FileName = "SpecialK.exe", Detect = new[] { "^Special K" } }.Pinned(),
+        new SetupApp("notepadplusplus", "Notepad++", Tools, Txt.SetupDescNotepadpp) { Winget = "Notepad++.Notepad++", FileName = "npp-installer.exe", Detect = new[] { @"^Notepad\+\+" } }.Pinned(),
         new("libreoffice", "LibreOffice", Tools, Txt.SetupDescLibreoffice) { Winget = "TheDocumentFoundation.LibreOffice", LicenseUrl = "https://www.libreoffice.org/licenses/", Detect = new[] { "^LibreOffice" } },
         new("vscode", "Visual Studio Code", Tools, Txt.SetupDescVscode) { Winget = "Microsoft.VisualStudioCode", LicenseUrl = "https://code.visualstudio.com/license", Detect = new[] { "^Microsoft Visual Studio Code" } },
         new("github-desktop", "GitHub Desktop", Tools, Txt.SetupDescGithubDesktop) { Winget = "GitHub.GitHubDesktop", LicenseUrl = "https://github.com/desktop/desktop/blob/HEAD/LICENSE", Detect = new[] { "^GitHub Desktop" } },

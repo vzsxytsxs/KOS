@@ -1226,6 +1226,7 @@ public static partial class Txt
     public static string SetupDescAfterburner => L("GPU overclocking and the RivaTuner on-screen display.", "Overclock de GPU e o overlay na tela do RivaTuner.");
     public static string SetupDescCapframex => L("Frame-time capture and analysis with an overlay, reports and comparisons. Latency › Frames does a quick check without it.", "Captura e análise de tempo de quadro com overlay, relatórios e comparações. Latência › Quadros faz uma verificação rápida sem ele.");
     public static string SetupDescFrameview => L("NVIDIA's frame-time and power capture with an overlay; works with any GPU.", "Captura de tempo de quadro e de energia da NVIDIA com overlay; funciona com qualquer GPU.");
+    public static string SetupDescNotepadpp => L("Text and code editor. Optional: Windows Notepad stays the default editor.", "Editor de texto e de código. Opcional: o Bloco de Notas do Windows continua o editor padrão.");
     public static string SetupDescSpecialk => L("Game modding and frame pacing toolkit.", "Kit de modificação de jogos e de ritmo de quadros.");
     public static string SetupDescLibreoffice => L("Free office suite (documents, spreadsheets, presentations).", "Pacote de escritório gratuito (documentos, planilhas, apresentações).");
     public static string SetupDescVscode => L("Microsoft's code editor.", "O editor de código da Microsoft.");
