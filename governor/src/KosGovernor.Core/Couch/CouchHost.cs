@@ -399,15 +399,17 @@ internal sealed class CouchHost : IDisposable
     }
 
     // ---------- what the app shows ----------
+    /// <summary><see cref="CouchRunning.Find"/> over the processes running now, each with its program file as the engine reads it.</summary>
+    internal static RunningGame? RunningNow(int session, IReadOnlyDictionary<string, LibraryGame> programs, string? prefer, IReadOnlyList<LibraryGame> games) =>
+        CouchRunning.Find(Snapshot.Take(), session, programs, prefer, games, ProcessControl.ImagePath);
+
     /// <summary>Looks at the processes: the game open now, and whether it was in exclusive full screen when last seen in front.</summary>
     void Look(IntPtr front)
     {
         var library = _engine.Library?.Games ?? [];
         if (!ReferenceEquals(library, _libraryUsed)) _programs = Engine.LibraryPrograms(library, null);
         Games(library);
-        _running = UserLaunch.ShellSession() is { } session
-            ? CouchRunning.Find(Snapshot.Take(), session, _programs, _watch.Id ?? _engine.GamemodeLibraryId, library, ProcessControl.ImagePath)
-            : null;
+        _running = UserLaunch.ShellSession() is { } session ? RunningNow(session, _programs, _watch.Id ?? _engine.GamemodeLibraryId, library) : null;
         if (_running is null || _running.Pids[0] != _exclusivePid) (_exclusive, _exclusivePid) = (false, _running?.Pids[0] ?? 0);
         if (_running is not null && front != IntPtr.Zero && GetWindowThreadProcessId(front, out var pid) != 0 && _running.Pids.Contains(pid))
             _exclusive = NotificationState() == 3; // QUNS_RUNNING_D3D_FULL_SCREEN

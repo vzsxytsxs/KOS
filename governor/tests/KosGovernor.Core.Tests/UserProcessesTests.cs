@@ -113,4 +113,23 @@ public sealed class UserProcessesTests
             return new WindowsPrincipal(who).IsInRole(WindowsBuiltInRole.Administrator);
         }));
     }
+
+    /// <summary>The engine's look at the processes running now tells two games with a program of the same name apart by the program
+    /// file it reads itself: this test's own process, whose name the map gives to another game, is the game's whose folder it runs from.</summary>
+    [Fact]
+    public void TheGameRunningNow_IsTheOneWhoseFolderItsProcessRunsFrom()
+    {
+        using var me = Process.GetCurrentProcess();
+        var file = ProcessControl.ImagePath(me.Id)!;
+        var name = GameList.Key(Path.GetFileName(file));
+        var byName = new LibraryGame { Id = "epic:other", Name = "Other", Launcher = "Epic", Folder = @"Q:\Games\Other", Programs = [name] };
+        var here = new LibraryGame { Id = "steam:here", Name = "Here", Launcher = "Steam", Folder = Path.GetDirectoryName(file)! };
+        LibraryGame[] games = [byName, here];
+        var programs = Engine.LibraryPrograms(games, null);
+        Assert.Same(byName, programs[name]); // the name alone says the other game
+
+        var found = CouchHost.RunningNow(me.SessionId, programs, here.Id, games);
+        Assert.Equal(here.Id, found?.Game.Id);
+        Assert.Contains(me.Id, found!.Pids);
+    }
 }
