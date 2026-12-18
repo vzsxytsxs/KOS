@@ -6,6 +6,7 @@
 # Usage (administrator): dotnet-runtime.ps1 -Install    exit 0 = the runtime is there, 1 = it isn't
 #                        dotnet-runtime.ps1             exit 0 = there, 1 = missing (only reads)
 param([switch]$Install)
+$env:PSModulePath = "$PSHOME\Modules" # elevated through RunAs, a verb or a task (no KOS environment): modules only from Windows' folders, never the user's
 
 $Url = 'https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/8.0.34/windowsdesktop-runtime-8.0.34-win-x64.exe'
 $Sha256 = '37AA8A02ACC1973DDD7E3DE993A02007CCEF26B48FA35B09D087FA8AB4602795'

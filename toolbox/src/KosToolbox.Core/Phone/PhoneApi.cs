@@ -27,6 +27,8 @@ public sealed class PhoneDevice
     /// <summary>Wrong terminal PINs in a row, and until when the phone is locked out of the terminal (<see cref="PhoneTerminal"/>).</summary>
     public int PinFailures { get; set; }
     public DateTime PinLockedUntilUtc { get; set; }
+    /// <summary>Paired through the web page (an iPhone): its token works only there, never on the app's port, and never opens the terminal.</summary>
+    public bool Web { get; set; }
 }
 
 /// <summary>KOS Engine's phone API, in %ProgramData%\TheKOS\Phone\phone.json (only administrators write that folder; the file itself is SYSTEM and Administrators only, as is the certificate): the toolbox and the engine both write it.</summary>
@@ -51,6 +53,21 @@ public sealed class PhoneApiState
     public bool ShotEnabled { get; set; }
     /// <summary>Save clip from the phone (the instant replay's last seconds written to the PC; older clips may go over the folder's limit): its own switch, off by default.</summary>
     public bool ClipEnabled { get; set; }
+
+    // ---------- the web page (an iPhone; PhoneWeb) ----------
+    /// <summary>The web page's own switch, apart from <see cref="Enabled"/> (the app's); Beta, off by default.</summary>
+    public bool WebEnabled { get; set; }
+    public int WebPort { get; set; } = PhoneWeb.DefaultPort;
+    public int ProfilePort { get; set; } = PhoneWeb.DefaultProfilePort;
+    /// <summary>The web page's pairing code (typed on the iPhone): its own slot, so a code for one side never pairs the other.</summary>
+    public string? WebPairCodeHash { get; set; }
+    public DateTime WebPairCodeExpiresUtc { get; set; }
+    public int WebPairCodeFailures { get; set; }
+    /// <summary>The profile's random file name while the toolbox's iPhone screen offers it; null = the profile port is closed.</summary>
+    public string? ProfilePath { get; set; }
+    public DateTime ProfileUntilUtc { get; set; }
+    /// <summary>Who downloaded the profile in this window (address, written by the engine): the toolbox shows them.</summary>
+    public List<string> ProfileDownloads { get; set; } = new();
 }
 
 public enum PairResult { Paired, NoCode, Expired, Wrong, Full }
@@ -143,7 +160,7 @@ public static class PhoneApi
     public static string NewSecret(int bytes) =>
         Convert.ToBase64String(RandomNumberGenerator.GetBytes(bytes)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    static bool SameHash(string secret, string? hash) =>
+    internal static bool SameHash(string secret, string? hash) =>
         hash is { Length: 64 } && CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Hash(secret)), Encoding.ASCII.GetBytes(hash));
 
     /// <summary>Opens a pairing: a new one-time code (128 bits) valid for <see cref="PairCodeLifetime"/>; the old one stops working.</summary>
@@ -160,28 +177,35 @@ public static class PhoneApi
     /// A phone answers the pairing code. Right: a new device with its own token (returned once, only its hash is kept) and the code is
     /// used up. Wrong: counted, and the code is dropped after <see cref="MaxPairFailures"/> (a new QR code is needed).
     /// </summary>
-    public static PairResult TryPair(PhoneApiState state, string? code, string? name, DateTime now, out PhoneDevice? device, out string? token)
+    /// <param name="web">Through the web page: only the web page's code (<see cref="PhoneWeb.StartPairing"/>) is checked, and the device is a web one.</param>
+    public static PairResult TryPair(PhoneApiState state, string? code, string? name, DateTime now, out PhoneDevice? device, out string? token, bool web = false)
     {
         (device, token) = (null, null);
-        if (state.PairCodeHash is null) return PairResult.NoCode;
-        if (now > state.PairCodeExpiresUtc) { EndPairing(state); return PairResult.Expired; }
-        if (code is not { Length: > 0 and <= 64 } || !SameHash(code, state.PairCodeHash))
+        // each side has its own slot: an app code never pairs on the web port, a web code never on the app's
+        var (hash, expires) = web ? (state.WebPairCodeHash, state.WebPairCodeExpiresUtc) : (state.PairCodeHash, state.PairCodeExpiresUtc);
+        if (hash is null) return PairResult.NoCode;
+        if (now > expires) { End(); return PairResult.Expired; }
+        if (web) code = PhoneWeb.NormalizeCode(code);
+        if (code is not { Length: > 0 and <= 64 } || !SameHash(code, hash))
         {
-            if (++state.PairCodeFailures >= MaxPairFailures) EndPairing(state);
+            if ((web ? ++state.WebPairCodeFailures : ++state.PairCodeFailures) >= MaxPairFailures) End();
             return PairResult.Wrong;
         }
-        EndPairing(state);
+        End();
         if (state.Devices.Count >= MaxDevices) return PairResult.Full;
         token = NewSecret(32);
-        device = new PhoneDevice { Id = NewSecret(9), Name = CleanName(name), TokenHash = Hash(token), PairedUtc = now, LastSeenUtc = now, ExpiresUtc = now + TokenLifetime };
+        device = new PhoneDevice { Id = NewSecret(9), Name = CleanName(name), TokenHash = Hash(token), PairedUtc = now, LastSeenUtc = now, ExpiresUtc = now + TokenLifetime, Web = web };
         state.Devices.Add(device);
         return PairResult.Paired;
+
+        void End() { if (web) PhoneWeb.EndPairing(state); else EndPairing(state); }
     }
 
     /// <summary>A paired phone connects: its token must match and not be expired; then its expiry moves ahead.</summary>
-    public static AuthResult Authenticate(PhoneApiState state, string? id, string? token, DateTime now, out PhoneDevice? device)
+    /// <param name="web">Through the web page: only web devices sign in there, and they sign in nowhere else.</param>
+    public static AuthResult Authenticate(PhoneApiState state, string? id, string? token, DateTime now, out PhoneDevice? device, bool web = false)
     {
-        device = state.Devices.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.Ordinal));
+        device = state.Devices.FirstOrDefault(d => string.Equals(d.Id, id, StringComparison.Ordinal) && d.Web == web);
         if (device is null) return AuthResult.Unknown;
         if (token is not { Length: > 0 and <= 128 } || !SameHash(token, device.TokenHash)) { device = null; return AuthResult.Wrong; }
         if (now > device.ExpiresUtc) return AuthResult.Expired;
@@ -273,7 +297,7 @@ public static class PhoneApi
         return Fingerprint();
     }
 
-    static FileSecurity PrivateFileSecurity()
+    internal static FileSecurity PrivateFileSecurity()
     {
         var security = new FileSecurity();
         var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);

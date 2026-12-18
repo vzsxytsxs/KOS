@@ -78,7 +78,7 @@ public class EqualizerPackagingTests
     [Fact]
     public void KosEngineTrayAndKosStartOpenKosToolboxInsteadOfTheOldApp()
     {
-        var host = Read("governor", "src", "KosGovernor.Core", "EngineHost.cs");
+        var host = Read("governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs");
         Assert.Contains(@"case CmdEqualizer: Open(EngineHost.ToolboxPath, ""--equalizer"");", host);
         Assert.DoesNotContain("KosEqualizer.exe", host);
         Assert.DoesNotContain("KosEqualizer", Read("shell", "start", "KosStart.cpp"));

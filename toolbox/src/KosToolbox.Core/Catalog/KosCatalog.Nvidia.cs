@@ -172,7 +172,7 @@ public static partial class KosCatalog
             Run = ClearNvidiaShaderCacheAsync, Source = NvTool + " (Clear Shader Cache)",
         };
 
-        var debloat = new ScriptRef(@"Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd", "CECBCE195C6E195C6331F591ED96C80AEEFBBFE766CDCCEF2D5CFE1824CF9706") { Timeout = TimeSpan.FromMinutes(10) };
+        var debloat = new ScriptRef(@"Setup\2-Install-Drivers\Nvidia\nvidia-debloat.cmd", "56D94FB6BBE44C1C7AB99349529808C73A005FA0C8AA26352A35294B74D839DC") { Timeout = TimeSpan.FromMinutes(10) };
         yield return new()
         {
             Id = "nv-debloat", Name = Txt.NvDebloatName, Page = Pages.Gpu, Group = Maintenance, ButtonText = Txt.NvDebloatButton, RequiresReboot = true,

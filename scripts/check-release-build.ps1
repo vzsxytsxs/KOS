@@ -14,7 +14,10 @@ $expected = @(
     @{ File = 'governor\publish\win-x64\KosGovernor.exe'; Versioned = $true },
     @{ File = 'toolbox\publish\win-x64\KosToolbox.exe'; Versioned = $true },
     @{ File = 'firewall\publish\win-x64\KosFirewall.exe'; Versioned = $true },
-    @{ File = 'toolbox\publish\win-x64\KosEqApo.dll'; Versioned = $false } # the equalizer's audio effect (KOS Equalizer was its own app before Phase 17)
+    @{ File = 'toolbox\publish\win-x64\KosEqApo.dll'; Versioned = $false }, # the equalizer's audio effect (KOS Equalizer was its own app before Phase 17)
+    @{ File = 'toolbox\publish\win-x64\KosEqApo-RNNoise-COPYING.txt'; Versioned = $false }, # RNNoise's BSD notice, compiled into the DLL (KOS Mic)
+    @{ File = 'photos\publish\win-x64\KosPhotos.exe'; Versioned = $false }, # KOS Photos (C++): a part of its own, put there by shell\build.cmd
+    @{ File = 'video\publish\win-x64\KosVideo.exe'; Versioned = $false } # KOS Video (C++), the same
 )
 $problems = 0
 foreach ($e in $expected) {

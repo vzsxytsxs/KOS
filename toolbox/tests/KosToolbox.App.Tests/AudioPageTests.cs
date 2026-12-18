@@ -914,6 +914,69 @@ public sealed class AudioPageTests : IDisposable
     });
 
     [Fact]
+    public void KosMicsSwitchesAndSlidersGoToTheMicrophonesSettingsFile_TheMeterAsksTheEffectOnlyWhileTheGateShows()
+    {
+        var (list, journal, status, load, admin) = (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin);
+        const string mic = "{0.0.1.00000000}.{cccc0000-0000-0000-0000-000000000001}";
+        var meter = Path.Combine(EqSettingsFile.AudioDirectory, "meter.on");
+        try
+        {
+            var devices = new FakeAudio().Devices;
+            devices.Add(new(mic, "USB Mic", AudioFlow.Recording, false, true, 0.8f, false, F16, true, false, false));
+            var config = new EqConfig();
+            EqualizerPageViewModel.IsAdmin = () => true;
+            EqualizerPageViewModel.ListDevices = () => devices.ToList();
+            EqualizerPageViewModel.JournalEndpoints = () => [];
+            EqualizerPageViewModel.ReadStatus = _ => new EqStatus(EqDeviceState.On, null, false);
+            EqualizerPageViewModel.LoadConfig = () => EqualizerPageViewModel.Copy(config);
+            EqSettingsFile.Write(mic, null); // KOS Equalizer is on for it: the file exists, flat
+            File.Delete(meter);
+            OnStaAsync(async () =>
+            {
+                var page = new EqualizerPageViewModel();
+                await page.RefreshAsync();
+                page.SelectedDevice = page.Devices.Single(d => d.Id == mic);
+                var d = page.Selected!;
+                Assert.True(d.IsRecording);
+                Assert.Equal(Txt.Off, d.DenoiseSummary);
+                Assert.False(d.ShowGateMeter);
+
+                d.DenoiseOn = true;                                                      // a switch: saved and played now
+                await page.SettleAsync();
+                Assert.Equal(EqSettingsFile.FlatText + "denoise 90\r\n", EqSettingsFile.Read(mic));
+                d.DenoiseStrength = 70.4;                                                 // a slider: whole percent, after the pause
+                d.GateOn = true;
+                Assert.True(d.ShowGateMeter);
+                d.GateThreshold = -40.3;
+                d.GateHold = 333;
+                await page.SettleAsync();
+                Assert.Equal(EqSettingsFile.FlatText + "denoise 70\r\ngate -40 5 330 150\r\n", EqSettingsFile.Read(mic));
+                Assert.Equal($"{Txt.On} · 70 %", d.DenoiseSummary);
+                Assert.Equal($"{Txt.On} · {Txt.EqDb(-40)}", d.GateSummary);
+
+                await WaitUntil(() => File.Exists(meter));                                // the gate shows: the effect is asked for the level
+                File.Delete(meter);
+                d.GateOn = false;                                                         // hidden again: never asked
+                await page.SettleAsync();
+                Assert.False(d.ShowGateMeter);
+                await Task.Delay(300);
+                Assert.False(File.Exists(meter));
+                Assert.Equal(EqSettingsFile.FlatText + "denoise 70\r\n", EqSettingsFile.Read(mic));
+
+                var speakers = page.Devices[0];                                           // a playback device: no KOS Mic
+                Assert.False(speakers.IsRecording);
+            });
+        }
+        finally
+        {
+            (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin) = (list, journal, status, load, admin);
+            File.Delete(EqConfig.FilePath);
+            File.Delete(EqSettingsFile.PathFor(mic));
+            File.Delete(meter);
+        }
+    }
+
+    [Fact]
     public void TheEqualizersListOnScreenShowsTheChosenDeviceAfterEachRead_AlsoWhenItIsGone_ItsItemsSayTheirName_TheLevelersHeaderSaysHowItStands()
     {
         var (list, journal, status, load, admin) = (EqualizerPageViewModel.ListDevices, EqualizerPageViewModel.JournalEndpoints, EqualizerPageViewModel.ReadStatus, EqualizerPageViewModel.LoadConfig, EqualizerPageViewModel.IsAdmin);

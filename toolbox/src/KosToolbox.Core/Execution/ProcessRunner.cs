@@ -27,6 +27,26 @@ public static class ProcessRunner
     [DllImport("kernel32.dll")] static extern uint GetOEMCP();
 
     /// <summary>
+    /// The PSModulePath every child gets: Windows PowerShell's own module folder alone. Started with exactly this, PowerShell 5.1 adds
+    /// Program Files' module folder (administrators only) and nothing else. Any other value, the machine default included, makes it put the
+    /// user's Documents\WindowsPowerShell\Modules (or an HKCU PSModulePath) first: folders a standard user can write, whose modules an
+    /// elevated powershell.exe would then load through command auto-discovery.
+    /// </summary>
+    public static string SystemModulePath => Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\Modules");
+
+    /// <summary>
+    /// The same pin in this process's own environment, as soon as KosToolbox.Core loads (Toolbox, Firewall, Governor, Engine, Builder): what an
+    /// app starts without ProcessRunner (an installer, an uninstaller or a tool through ShellExecute) inherits it, and so does any PowerShell
+    /// those start. An elevation doesn't inherit anything: a RunAs start of KOS pins it itself (choco through cmd), but a program that asks
+    /// for administrator rights itself (a third-party installer started from a toolbox that isn't administrator) gets Windows' fresh
+    /// environment, and any PowerShell inside it is as safe as that program makes it.
+    /// </summary>
+#pragma warning disable CA2255 // it must hold before any code of the apps starts a process
+    [System.Runtime.CompilerServices.ModuleInitializer]
+#pragma warning restore CA2255
+    internal static void PinOwnEnvironment() => Environment.SetEnvironmentVariable("PSModulePath", SystemModulePath);
+
+    /// <summary>
     /// Runs a process without a window, captures the output and closes standard input
     /// (with optional <paramref name="stdin"/>) so script menus and "pause" do not hang. <paramref name="onLine"/> gets each line
     /// as it comes (a line a tool rewrites in place with \r counts as a line), from the reading threads. The output (standard output and
@@ -52,6 +72,8 @@ public static class ProcessRunner
         // cmd does not look for commands in the current folder: a "reg.bat" left next to a script is not run in place of reg.exe.
         psi.Environment["NoDefaultCurrentDirectoryInExePath"] = "1";
         if (environment is not null) foreach (var (k, v) in environment) psi.Environment[k] = v;
+        // A powershell.exe child (or one a script starts) loads modules only from Windows' folders, never from the user's. Last: no caller overrides it.
+        psi.Environment["PSModulePath"] = SystemModulePath;
         using var p = new Process { StartInfo = psi };
         var output = new StringBuilder();
         void Received(string? line)

@@ -29,7 +29,7 @@ reg delete "HKLM\Software\Microsoft\Windows\CurrentVersion\Run" /v "SecurityHeal
 reg add "HKLM\Software\Microsoft\Windows\CurrentVersion\WTDS\Components" /v "ServiceEnabled" /t REG_DWORD /d "0" /f >NUL 2>&1
 
 :: Password Expiration on Local Accounts
-powershell "Get-LocalUser | Set-LocalUser -PasswordNeverExpires $true" >NUL 2>&1
+powershell -NoProfile "Get-LocalUser | Set-LocalUser -PasswordNeverExpires $true" >NUL 2>&1
 
 :: UserAssist Hashes (TrackProgs)
 reg add "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\Advanced" /v "Start_TrackDocs" /t REG_DWORD /d "0" /f >NUL 2>&1
@@ -41,12 +41,12 @@ for /f "tokens=*" %%k in ('reg query "HKEY_CURRENT_USER\Software\Microsoft\Windo
 	reg delete "%%k" /f >NUL 2>&1
 )
 
-powershell "Get-AppxPackage -AllUsers -PackageTypeFilter Bundle -Name "*Windows.DevHome*" | Remove-AppxPackage -AllUsers"
-powershell "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*OutlookForWindows*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
-powershell "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.Edge.GameAssist*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
-powershell "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.Services.Store.Engagement*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
-powershell "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.Advertising.Xaml*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
-powershell "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.AutoSuperResolution*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
+powershell -NoProfile "Get-AppxPackage -AllUsers -PackageTypeFilter Bundle -Name "*Windows.DevHome*" | Remove-AppxPackage -AllUsers"
+powershell -NoProfile "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*OutlookForWindows*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
+powershell -NoProfile "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.Edge.GameAssist*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
+powershell -NoProfile "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.Services.Store.Engagement*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
+powershell -NoProfile "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.Advertising.Xaml*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
+powershell -NoProfile "Get-AppxPackage -AllUsers | Where-Object {$_.Name -Like '*Microsoft.AutoSuperResolution*'} | Remove-AppxPackage -AllUsers -ErrorAction Continue"
 
 :: re-enable taskmgr
 reg delete "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe" /f 

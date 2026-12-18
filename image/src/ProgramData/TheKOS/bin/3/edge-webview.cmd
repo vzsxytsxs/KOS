@@ -1,4 +1,6 @@
 @echo off
+:: PowerShell started from here loads modules only from Windows' folders, never from the user's (an elevated one would run them).
+set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
 :: Edge Update is shared with WebView2. Keep its binaries and registrations,
 :: but disable its scheduled/background activity and remove only the browser.
 :: Task Scheduler appends GUIDs to these task names on some installations.

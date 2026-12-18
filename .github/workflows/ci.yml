@@ -19,7 +19,7 @@ jobs:
         with:
           persist-credentials: false # test code in this job must not find the token in .git/config
 
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.x
 
@@ -49,6 +49,9 @@ jobs:
       - name: Build vmallow (Release)
         run: dotnet build scripts/vm/vmallow -c Release --nologo -v q -p:WarningsAsErrors=NU1903
 
+      - name: Build phone-web-l4 (Release)
+        run: dotnet build scripts/phone-web-l4 -c Release --nologo -v q -p:WarningsAsErrors=NU1903
+
       # The regular build does not run the AOT compiler: compile the engine once so a bad pin or a missing linker shows up here.
       - name: Engine Native AOT compile check
         run: dotnet publish governor/src/KosGovernor.Engine -c Release -r win-x64 -o engine-aot --nologo -v q -p:WarningsAsErrors=NU1903
@@ -56,6 +59,12 @@ jobs:
       - name: Build KOS Shell (C++)
         shell: cmd
         run: shell\build.cmd
+
+      # KOS Mic's tests load toolbox\apo\bin\KosMicCore.dll; the same build fetches RNNoise's pinned release (SHA-256 checked) and
+      # compiles KosEqApo.dll, so a change to the effect is compiled on every push.
+      - name: Build the Equalizer APO (C++)
+        shell: cmd
+        run: toolbox\apo\build.cmd
 
       # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
       # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).

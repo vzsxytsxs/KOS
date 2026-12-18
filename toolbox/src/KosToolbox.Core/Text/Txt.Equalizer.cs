@@ -87,6 +87,23 @@ public static partial class Txt
     public static string EqLevelerLoud => L("Louder (-16 dB)", "Mais alto (-16 dB)");
     public static string EqLevelerHint => L("Evens out quiet and loud sound after the equalizer: raises quiet parts by up to 12 dB, lowers loud ones, and never lets a peak past -1 dB. Silence and background hiss aren't raised. Applies whatever profile plays; off when KOS Equalizer is switched off.", "Iguala sons baixos e altos depois do equalizador: aumenta as partes baixas em até 12 dB, abaixa as altas e nunca deixa um pico passar de -1 dB. Silêncio e chiado de fundo não são aumentados. Vale para qualquer perfil que esteja tocando; desliga quando o KOS Equalizer é desligado.");
     public static string EqLevelerSet(bool on, string target) => on ? L($"Volume leveler on: {target}.", $"Nivelador de volume ligado: {target}.") : L("Volume leveler off.", "Nivelador de volume desligado.");
+    // ---------- KOS Mic (recording devices) ----------
+    public static string MicDenoiseTitle => L("Noise suppression", "Supressão de ruído");
+    public static string MicDenoiseToggle => L("Remove background noise", "Remover o ruído de fundo");
+    public static string MicDenoiseStrength => L("Strength", "Intensidade");
+    public static string MicDenoiseHint => L("KOS Mic removes fans, keyboards and hum from this microphone, for every program that records from it (calls and games included). It adds about 20 ms of delay. Lower strength keeps some of the original sound. Off when KOS Equalizer is switched off.", "O KOS Mic tira ventoinhas, teclado e zumbido deste microfone, para todo programa que grava dele (chamadas e jogos também). Acrescenta cerca de 20 ms de atraso. Uma intensidade menor mantém parte do som original. Desliga quando o KOS Equalizer é desligado.");
+    public static string MicDenoiseSet(bool on) => on ? L("Noise suppression on.", "Supressão de ruído ligada.") : L("Noise suppression off.", "Supressão de ruído desligada.");
+    public static string MicGateTitle => L("Noise gate", "Noise gate");
+    public static string MicGateToggle => L("Silence the microphone below a level", "Silenciar o microfone abaixo de um nível");
+    public static string MicGateHint => L("Mutes the microphone while the sound stays below the threshold and opens it when you speak: attack is how fast it opens, hold how long it stays open after you stop, release how fast it closes. Runs after noise suppression. Off when KOS Equalizer is switched off.", "Deixa o microfone mudo enquanto o som fica abaixo do limiar e abre quando você fala: ataque é a rapidez com que abre, retenção quanto tempo fica aberto depois que você para, liberação a rapidez com que fecha. Roda depois da supressão de ruído. Desliga quando o KOS Equalizer é desligado.");
+    public static string MicGateThreshold => L("Threshold", "Limiar");
+    public static string MicGateAttack => L("Attack", "Ataque");
+    public static string MicGateHold => L("Hold", "Retenção");
+    public static string MicGateRelease => L("Release", "Liberação");
+    public static string MicGateMeter => L("Level now", "Nível agora");
+    public static string MicGateSet(bool on) => on ? L("Noise gate on.", "Noise gate ligado.") : L("Noise gate off.", "Noise gate desligado.");
+    public static string MicGateLevel(string level, bool open) => open ? L($"{level}: open", $"{level}: aberto") : L($"{level}: closed", $"{level}: fechado");
+    public static string MicGateNoLevel => L("No level from the microphone yet: a program has to be recording from it.", "Nenhum nível do microfone ainda: algum programa precisa estar gravando dele.");
     public static string EqCopyName(string name) => L($"{name} copy", $"Cópia de {name}");
     public static string EqConfigFailed(string error) => L($"The profiles couldn't be read, so nothing is saved over them: {error}", $"Não foi possível ler os perfis, então nada é salvo por cima deles: {error}");
     public static string EqActiveSet(string? profile) => L($"Active profile: {profile ?? "flat"}.", $"Perfil ativo: {profile ?? "plano"}.");

@@ -25,6 +25,23 @@ public sealed class EqDevice
     /// <summary>The leveler's target as the settings file takes it; null = off.</summary>
     public double? LevelerOn() => Leveler ? Math.Clamp(LevelerTarget, EqSettingsFile.LevelerMin, EqSettingsFile.LevelerMax) : null;
 
+    /// <summary>KOS Mic's noise suppression on a recording device, whatever profile plays; off by default. Strength: 1 to 100 %.</summary>
+    public bool Denoise { get; set; }
+    public double DenoiseStrength { get; set; } = 90;
+    /// <summary>KOS Mic's noise gate on a recording device; off by default. Threshold dB, attack, hold and release ms.</summary>
+    public bool Gate { get; set; }
+    public double GateThreshold { get; set; } = -50;
+    public double GateAttack { get; set; } = 5;
+    public double GateHold { get; set; } = 200;
+    public double GateRelease { get; set; } = 150;
+
+    /// <summary>
+    /// KOS Mic's lines for the settings file, clamped to what the DLL takes; "" on a playback device (its id starts "{0.0.0.", a
+    /// recording one's "{0.0.1.") or with both off.
+    /// </summary>
+    public string MicOn() => !EndpointId.StartsWith("{0.0.1.", StringComparison.Ordinal) ? "" : EqSettingsFile.MicText(Denoise ? DenoiseStrength : null,
+        Gate ? (GateThreshold, GateAttack, GateHold, GateRelease) : null);
+
     public EqProfile? Find(string? name) => name is null ? null : Profiles.FirstOrDefault(p => p.Name == name);
 
     /// <summary>
@@ -86,7 +103,7 @@ public sealed class EqConfig
         var gamemode = GamemodeOn;
         Switch(gamemode, gamemode ? GamemodeGame : null);
         return Load().Devices.Where(d => EqSettingsFile.Read(d.EndpointId) is { } now
-                && now != (bypass ? EqSettingsFile.FlatText : EqSettingsFile.Text(d.Playing(gamemode, gamemode ? GamemodeGame : null), d.LevelerOn())))
+                && now != (bypass ? EqSettingsFile.FlatText : EqSettingsFile.Text(d.Playing(gamemode, gamemode ? GamemodeGame : null), d.LevelerOn(), d.MicOn())))
             .Select(d => d.Name).ToList();
     });
 
@@ -155,7 +172,8 @@ public sealed class EqConfig
         if (EqSettingsFile.Read(device.EndpointId) is not null)
         {
             var bypassed = Bypassed;
-            EqSettingsFile.Write(device.EndpointId, bypassed ? null : device.Playing(GamemodeOn, GamemodeGame), bypassed ? null : device.LevelerOn());
+            EqSettingsFile.Write(device.EndpointId, bypassed ? null : device.Playing(GamemodeOn, GamemodeGame), bypassed ? null : device.LevelerOn(),
+                bypassed ? "" : device.MicOn());
         }
         return 0;
     });
@@ -186,10 +204,11 @@ public sealed class EqConfig
             if (EqSettingsFile.Read(d.EndpointId) is not { } now) continue; // not on for this device
             var profile = bypassed ? null : d.Playing(gamemode, game);
             var leveler = bypassed ? null : d.LevelerOn();
-            if (now == EqSettingsFile.Text(profile, leveler)) continue;
+            var mic = bypassed ? "" : d.MicOn();
+            if (now == EqSettingsFile.Text(profile, leveler, mic)) continue;
             try
             {
-                EqSettingsFile.Write(d.EndpointId, profile, leveler);
+                EqSettingsFile.Write(d.EndpointId, profile, leveler, mic);
                 written++;
             }
             catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -197,7 +216,7 @@ public sealed class EqConfig
                 Log.Warn($"Equalizer: {d.Name} couldn't switch to {profile?.Name ?? "flat"}: {ex.Message}");
                 // A profile that can't be played (saved past +24 dB, say): flat rather than the other profile staying on.
                 if (profile is not null)
-                    try { EqSettingsFile.Write(d.EndpointId, null, leveler); written++; Log.Warn($"Equalizer: {d.Name} plays flat instead."); }
+                    try { EqSettingsFile.Write(d.EndpointId, null, leveler, mic); written++; Log.Warn($"Equalizer: {d.Name} plays flat instead."); }
                     catch (Exception flat) when (flat is IOException or UnauthorizedAccessException or InvalidOperationException) { Log.Warn($"Equalizer: {d.Name} couldn't go flat either: {flat.Message}"); }
             }
         }

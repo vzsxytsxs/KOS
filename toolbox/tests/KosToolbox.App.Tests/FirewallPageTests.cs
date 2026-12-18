@@ -176,7 +176,7 @@ public sealed class FirewallPageTests
     // ---------- the views, read as source ----------
 
     static string View() => AppsBaselineTests.Read("toolbox/src/KosFirewall/FirewallTemplates.xaml");
-    static string Shell() => AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/AppWindow.xaml");
+    static string Shell() => AppsBaselineTests.Read("toolbox/src/KosToolbox.Wpf/AppWindow.xaml");
 
     [Theory]
     [InlineData("x:Static t:Txt.FwAppsHint")]
@@ -274,6 +274,6 @@ public sealed class FirewallPageTests
         Assert.Contains(@"Content=""{Binding Current.PendingBar}""", shell);
         Assert.Contains(@"<KeyBinding Key=""F5"" Command=""{Binding RefreshCommand}"" />", shell);
         // Esc closes the open page's drawer.
-        Assert.Matches(@"e\.Key == Key\.Escape[\s\S]{0,200}vm\.Current\.Drawer = null", AppsBaselineTests.Read("toolbox/src/KosToolbox/Views/AppWindow.xaml.cs"));
+        Assert.Matches(@"e\.Key == Key\.Escape[\s\S]{0,200}vm\.Current\.Drawer = null", AppsBaselineTests.Read("toolbox/src/KosToolbox.Wpf/AppWindow.xaml.cs"));
     }
 }

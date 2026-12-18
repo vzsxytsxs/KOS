@@ -113,20 +113,11 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             ? Write(Txt.PeripheralEffect, d => d.SetLighting(e, Hex(_colorText) ?? _state?.Lighting?.Color ?? 0x00FF00)) : Task.CompletedTask);
         // A color on an effect without one (off, spectrum) switches to static
         // A wrong number in the picker is said, and the picker goes back to the device's color (typing "999" passed through 9 and 99 first)
-        ApplyColorCommand = new AsyncCommand(() => _picker?.Invalid == true
-            ? Write(Txt.PeripheralColor, () =>
-            {
-                ColorText = _state?.Lighting?.Color is { } had ? Hsv.Hex(had) : null;
-                _picker.TakeInvalid();
-                throw new FormatException(Txt.PeripheralColorNumberInvalid);
-            })
-            : Release("color", Txt.PeripheralColor, () => Hex(_colorText) is { } c
+        ApplyColorCommand = new AsyncCommand(() => Release("color", Txt.PeripheralColor, () => Hex(_colorText) is { } c
             ? d => d.SetLighting(_state?.Lighting?.Effect == LightingEffect.Breathing ? LightingEffect.Breathing : LightingEffect.Static, c)
             : null, Txt.PeripheralColorInvalid));
         GmLightCommand = new RelayCommand(p => { if (p is string k) { _gmLight = k; Raise(nameof(GmLights)); Raise(nameof(GmHasColor)); } });
-        GmSwatchCommand = new RelayCommand(p => { if (p is string hex) GmColorText = hex; });
         GmRtCommand = new RelayCommand(p => { if (p is string k) { _gmRt = k; Raise(nameof(GmRts)); Raise(nameof(GmRtOn)); } });
-        SwatchCommand = new RelayCommand(p => { if (p is string hex) { ColorText = hex; ApplyColorCommand.Execute(null); } }); // a click is a release
         DockBatteryOnCommand = new AsyncCommand(() => SaveDockBattery(true));
         DockBatteryOffCommand = new AsyncCommand(() => SaveDockBattery(false));
         _gamemode = Gamemode();
@@ -224,10 +215,6 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         Txt.LightingEffectName(l.Effect) + (l.Effect is LightingEffect.Static or LightingEffect.Breathing && l.Color is { } c ? $" · #{c:X6}" : "");
     static Color Rgb(int c) => Color.FromRgb((byte)(c >> 16), (byte)(c >> 8), (byte)c);
     static Brush Frozen(Brush b) { b.Freeze(); return b; }
-    /// <summary>Color presets: a click fills the color box and writes it.</summary>
-    public static IReadOnlyList<string> Swatches { get; } = new[] { "#FF0000", "#FF6A00", "#FFD000", "#00FF40", "#00E5FF", "#0050FF", "#9000FF", "#FFFFFF" };
-    public ICommand SwatchCommand { get; }
-
     public HidDevice Device { get; }
     public PeripheralDriver? Driver { get; }
     public string Name { get; private set; }

@@ -20,7 +20,7 @@
       {"type": "custom", "class": "XhciImodSetting", "args": [], "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
     ],
     "scripts": {
-      "on": {"path": "bin\\3\\XHCI-IMOD-Interval.ps1", "sha256": "5A00DFA8604EDA6781FFC79D8C7975B5C52DC4C9560D916A3F8791ABB1C8388E", "args": "-Mode Enable"}
+      "on": {"path": "bin\\3\\XHCI-IMOD-Interval.ps1", "sha256": "ED0CD4C257BCADEC64308787B2BD59FBC096EBF946A50B996125F987A05F5BF7", "args": "-Mode Enable"}
     },
     "requiresReboot": true,
     "restorable": false,
@@ -83,8 +83,8 @@
       {"type": "custom", "class": "CfgSetting", "args": [], "targets": {"on": "on", "off": "off"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\CFG Enable-Disable.cmd", "sha256": "39F5326389E05CED10C29696244648F1241BC7C6E024ADAB109D95DBB8F00A12", "args": "on"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\CFG Enable-Disable.cmd", "sha256": "39F5326389E05CED10C29696244648F1241BC7C6E024ADAB109D95DBB8F00A12", "args": "off"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\CFG Enable-Disable.cmd", "sha256": "A5AA7D2F1CED4EC3ADAF417CBA17093C36D1BFAD1DF291C7D93FE00FC3D03DBE", "args": "on"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\CFG Enable-Disable.cmd", "sha256": "A5AA7D2F1CED4EC3ADAF417CBA17093C36D1BFAD1DF291C7D93FE00FC3D03DBE", "args": "off"}
     },
     "requiresReboot": true,
     "securityNote": "Without CFG, memory corruption attacks can redirect program execution. Some games and anti-cheats may also stop working.",
@@ -270,8 +270,8 @@
       {"type": "custom", "class": "UtilmanSetting", "args": [], "targets": {"on": "on", "off": "off"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "2D3461ACC52C68D24797EFD8D342BAA84F251028D92EFB972ADE29D886EB91B5", "args": "on", "timeoutSeconds": 900},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "2D3461ACC52C68D24797EFD8D342BAA84F251028D92EFB972ADE29D886EB91B5", "args": "off", "timeoutSeconds": 900}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011", "args": "on", "timeoutSeconds": 900},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Utilman Enable-Disable.cmd", "sha256": "28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011", "args": "off", "timeoutSeconds": 900}
     },
     "securityNote": "This allows anyone with physical access to open a SYSTEM command prompt at the sign-in screen, without knowing a password.",
     "lessSecureOption": "on",

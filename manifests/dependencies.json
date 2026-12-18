@@ -12,6 +12,22 @@
       "note": "A binary power-plan export that is KOS's own work: tracked on purpose, so it is listed here and not in dependencies. Provenance confirmed by the maintainer on 2026-11-25."
     }
   ],
+  "compiledIn": [
+    {
+      "id": "rnnoise",
+      "name": "RNNoise (noise suppression, with its trained model)",
+      "version": "0.2",
+      "vendor": "Xiph.Org Foundation (Jean-Marc Valin and contributors)",
+      "license": "BSD-3-Clause",
+      "licenseUrl": "https://github.com/xiph/rnnoise/blob/v0.2/COPYING",
+      "redistribution": "allowed",
+      "redistributionTerms": "\"Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.\"",
+      "checked": "2026-12-16",
+      "download": { "archive": "file", "url": "https://github.com/xiph/rnnoise/releases/download/v0.2/rnnoise-0.2.tar.gz", "size": 2294308, "sha256": "90fce4b00b9ff24c08dbfe31b82ffd43bae383d85c5535676d28b0a2b11c0d37" },
+      "pinnedIn": "toolbox/apo/build.cmd",
+      "why": "Not in the image as a file: its source release is compiled into KOS Toolbox's KosEqApo.dll (KOS Mic) by toolbox/apo/build.cmd, which fetches it (fetch-rnnoise.ps1) and checks this SHA-256 on every build. Its COPYING ships beside the DLL (KosEqApo-RNNoise-COPYING.txt). scripts/check-repo.ps1 checks that build.cmd pins this URL and SHA-256."
+    }
+  ],
   "onDemand": [
     {
       "id": "rw-everything",

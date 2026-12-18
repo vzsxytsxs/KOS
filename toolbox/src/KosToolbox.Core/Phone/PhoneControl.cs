@@ -32,7 +32,7 @@ public static class PhoneControl
 
     public static void TurnOff()
     {
-        Off(() => PhoneApi.Change(s => { s.Enabled = false; PhoneApi.EndPairing(s); return 0; }), PhoneFirewall.Remove, GovernorFanCurve.WakeEngine);
+        Off(() => PhoneApi.Change(s => { s.Enabled = false; PhoneApi.EndPairing(s); return 0; }), () => PhoneFirewall.Remove(), GovernorFanCurve.WakeEngine);
         Log.Info("Phone API turned off.");
     }
 
@@ -149,7 +149,7 @@ public static class PhoneControl
         : null;
 
     /// <summary>This PC's local networks, without those Windows calls Public; unreadable categories count as Public (the rule stays closed).</summary>
-    static List<(IPAddress Network, int Prefix, IPAddress Address)> Subnets()
+    internal static List<(IPAddress Network, int Prefix, IPAddress Address)> Subnets()
     {
         var notPublic = NotPublicInterfaces();
         return PhoneApi.LocalSubnets(index => notPublic is null || !notPublic.Contains(index));

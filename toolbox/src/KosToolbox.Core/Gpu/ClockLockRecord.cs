@@ -38,6 +38,6 @@ internal static class ClockLockRecord
     {
         GpuTuner.PrepareDirectory(GpuTuner.SignInDirectory);
         if (mhz == 0 && minMhz == 0) File.Delete(FilePath);
-        else File.WriteAllText(FilePath, JsonSerializer.Serialize(new Entry(busId, mhz, BootUtc, minMhz), Persistence.KosJson.Default.Entry));
+        else Persistence.AdminFolder.ReplaceFile(FilePath, JsonSerializer.Serialize(new Entry(busId, mhz, BootUtc, minMhz), Persistence.KosJson.Default.Entry));
     }
 }

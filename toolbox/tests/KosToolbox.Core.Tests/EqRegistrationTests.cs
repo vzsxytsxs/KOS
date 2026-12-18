@@ -193,6 +193,53 @@ public class EqRegistrationTests
     }
 
     [Fact]
+    public void OnlyABluetoothPlaybackEndpointTakesTheStreamSlot_AMicrophoneAlwaysTheEndpointSlot()
+    {
+        const string bt = @"{2}.\\?\BTHENUM#{0000110B-0000-1000-8000-00805F9B34FB}_VID&0001000F_PID&1200";
+        Assert.Equal(5, EqRegistration.EffectSlot("Render", bt));
+        Assert.Equal(7, EqRegistration.EffectSlot("Capture", bt.Replace("110B", "111E"))); // a headset's microphone: raw streams skip a stream effect
+        Assert.Equal(7, EqRegistration.EffectSlot("Render", @"{1}.HDAUDIO\FUNC_01&VEN_10EC"));
+        Assert.Equal(7, EqRegistration.EffectSlot("Capture", null));
+        Assert.Equal(7, EqRegistration.EffectSlot("not an endpoint id")); // read failures: the endpoint slot
+    }
+
+    [Fact]
+    public void AMicrophoneGetsTheEndpointEffectAndTurningItOffLeavesItAsFound()
+    {
+        // A USB microphone's FxProperties as found on this PC: no values at all. KOS Mic is the same effect in the endpoint slot.
+        var found = Fx();
+        var plan = EqRegistration.Plan(found, null, EqRegistration.EffectSlot("Capture", @"{1}.USB\VID_1234&PID_5678&MI_00"));
+        Assert.Null(plan.Refused);
+        Assert.Equal([EqRegistration.FxKey(7), EqRegistration.ModesKey(7)], plan.Changes.Select(c => c.Name));
+        var now = Fx((7, FxValue.String(EqRegistration.ClsidText)));
+        now[EqRegistration.ModesKey(7)] = FxValue.Multi([EqRegistration.ModeDefault]);
+        var changed = new List<string>();
+        var undo = EqRegistration.Undo(plan.Changes, now, changed);
+        Assert.Empty(changed);
+        Assert.All(undo, c => Assert.Null(c.After)); // both values go: the key is as it was found
+        Assert.Equal(2, undo.Count);
+        // A microphone whose driver has its own endpoint effect is refused, as on a playback device.
+        Assert.NotNull(EqRegistration.Plan(Fx((7, FxValue.String(DriverGfx))), null, 7).Refused);
+    }
+
+    [Fact]
+    public void TheUninstallerTurnsOffEveryJournaledDevice_MicrophonesIncluded_PastAFailure()
+    {
+        // --equalizer-uninstall (Program.cs) calls DeactivateAll, which takes the journal's records as they are.
+        const string speakers = "{0.0.0.00000000}.{aaaaaaaa-0000-0000-0000-000000000001}", mic = "{0.0.1.00000000}.{bbbbbbbb-0000-0000-0000-000000000002}",
+            headset = "{0.0.1.00000000}.{cccccccc-0000-0000-0000-000000000003}";
+        var records = new[] { speakers, mic, headset }.Select((id, i) => new EqEndpointRecord { EndpointId = id, Name = $"device {i}" }).ToList();
+        var off = new List<string>();
+        var failures = EqRegistration.DeactivateAll(records, id =>
+        {
+            off.Add(id);
+            return id == mic ? throw new InvalidOperationException("the key is gone") : new List<string>();
+        });
+        Assert.Equal([speakers, mic, headset], off);           // the microphones too, and the one after a failure
+        Assert.Equal(["device 1: the key is gone"], failures); // the uninstaller then returns 1 and KOS Toolbox stays
+    }
+
+    [Fact]
     public void FxValuesCompareByKindAndText()
     {
         Assert.True(FxValue.Same(FxValue.String(Other.ToLowerInvariant()), FxValue.String(Other)));
