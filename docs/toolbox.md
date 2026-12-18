@@ -108,7 +108,7 @@ download **`KOS-Setup.exe`** from the repository's releases page and run it (it 
 - Administrator account for system changes (the governor always runs elevated).
 - An NVIDIA GPU for the GPU page's live status, overclocking, fan curve and NVIDIA tweaks. An AMD Radeon gets a smaller, registry-based
   section (*GPU › AMD Radeon*, below): there is no AMD live status, overclocking or fan control.
-- For the BIOS page: an AMI Aptio BIOS and `SCEWIN_64.exe`, `amifldrv64.sys` and `amigendrv64.sys` in `%ProgramData%\TheKOS\tools\SCEWIN`. Some boards don't expose their settings to Windows, and SCEWIN then exports only a few.
+- For the BIOS page: an AMI Aptio BIOS and `SCEWIN_64.exe`, `amifldrv64.sys` and `amigendrv64.sys` in `%ProgramData%\TheKOS\tools\SCEWIN`. AMI has no public download of SCEWIN (it usually comes in the motherboard maker's tools package), so KOS doesn't download it: when it is missing, the page's **Choose the file** button takes the `SCEWIN_64.exe` you have and copies it, with the two drivers from the same folder, into `tools\SCEWIN` as administrator; each copy must be signed by AMI and pass the owner check, or nothing is kept. Some boards don't expose their settings to Windows, and SCEWIN then exports only a few.
 - Some toolbox features use the KOS files in `%ProgramData%\TheKOS` (scripts and the `tools` folder). Without them, those items are shown as unavailable.
 
 ## Building
