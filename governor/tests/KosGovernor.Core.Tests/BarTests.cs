@@ -45,6 +45,7 @@ public sealed class BarTests
     [DllImport(D)] static extern void KosBarTasksRun(int[] bar, int[] start, int[] buttons, int centred, int[] output);
     [DllImport(D)] static extern uint KosBarClassicTurn(int x, int width, int lo, int hi, int left, int held);
     [DllImport(D)] static extern uint KosBarDropKeeps(int[] before, int[] now, int count, int held, int classic);
+    [DllImport(D)] static extern int KosBarDragStep(int wanted, int last, int width, int lo, int hi, int[] others, int count, int speed, int fast, int[] output);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPlayerWindow(string? app, string? windowId, string? processId, string? image);
     [DllImport(D)] static extern uint KosBarLayout(long value, int allLeft);
     [DllImport(D)] static extern uint KosBarMovePart(uint packed, uint part, int left, uint before);
@@ -578,6 +579,122 @@ public sealed class BarTests
         // a classic taskbar: every part shown, or two never dragged would still both be "at the end" and trade places
         Assert.Equal(0b111u, Keeps(2, true, ClassicBefore, [696, 900, 798]));
         Assert.Equal(0b101u, Keeps(2, true, [696, NoRoom, 900], [696, NoRoom, 798]));
+    }
+
+    // ---- a dragged part meets another (the user's video, 2026-12-18: CPU jumped across a neighbour on touching it and pushed the rest apart) ----
+
+    const int Slow = 100, Fast = 2000, FastAt = 800; // pixels a second; FastAt as KosBar gives it at 100 %
+
+    /// <summary>others: left, right, keep, part (1) or blocked (0). Returns x, the part that traded places (-1 none), its new left edge.</summary>
+    static int[] Step(int wanted, int last, int width, int speed, params int[][] others)
+    {
+        var output = new int[3];
+        Assert.Equal(1, KosBarDragStep(wanted, last, width, 6, 1676, others.SelectMany(o => o).ToArray(), others.Length, speed, FastAt, output));
+        return output;
+    }
+
+    // The default row against the notification area (1676): A (100) | B (70) | C (102), 2 px between them.
+    static readonly int[] RowB = [1502, 1572, 2, 1], RowC = [1574, 1676, 2, 1];
+
+    [Fact]
+    public void MeetingAPartSlowlyTheDraggedOneStopsAgainstItOnItsOwnSide()
+    {
+        Assert.Equal(new[] { 1100, -1, 0 }, Step(1100, 1000, 100, Slow, RowB, RowC));   // nothing in the way: under the mouse
+        Assert.Equal(new[] { 1400, -1, 0 }, Step(1450, 1200, 100, Slow, RowB, RowC));   // touching B: against it, B stays
+        Assert.Equal(new[] { 1400, -1, 0 }, Step(1560, 1400, 100, Slow, RowB, RowC));   // pushed on slowly: still against it, nobody moves
+        Assert.Equal(new[] { 1400, -1, 0 }, Step(1450, 1400, 100, Fast - 1201, RowB, RowC)); // just under the speed: still slow
+        // leftwards the same: C held against B from the right
+        Assert.Equal(new[] { 1574, -1, 0 }, Step(1520, 1600, 70, Slow, [1400, 1500, 2, 1], RowB));
+    }
+
+    [Fact]
+    public void PassingAPartFastTheDraggedOneGoesToItsOtherSide()
+    {
+        int[] b = [1300, 1370, 2, 1];
+        Assert.Equal(new[] { 1372, -1, 0 }, Step(1290, 1000, 100, Fast, b, RowC));      // over B fast: right past it, B stays
+        Assert.Equal(new[] { 1372, -1, 0 }, Step(1290, 1000, 100, -Fast, b, RowC));     // the speed's sign doesn't count
+        Assert.Equal(new[] { 1198, -1, 0 }, Step(1290, 1000, 100, Slow, b, RowC));      // the same move slowly: against it
+        Assert.Equal(new[] { 1380, -1, 0 }, Step(1380, 1198, 100, Slow, b, RowC));      // slowly, once the mouse took it wholly past B
+        Assert.Equal(new[] { 1198, -1, 0 }, Step(1371, 1198, 100, Slow, b, RowC));      // one pixel short of that: still against it
+    }
+
+    [Fact]
+    public void WithNoRoomPastItThePassedPartTradesPlacesAndNothingElseMoves()
+    {
+        // A flicked over B in the packed row: B slides into A's place, A ends where B ended, C never moves
+        Assert.Equal(new[] { 1472, 0, 1400 }, Step(1450, 1400, 100, Fast, RowB, RowC));
+        // C flicked left over B: B takes C's place at the notification area, C ends where B began, A never moves
+        Assert.Equal(new[] { 1502, 1, 1606 }, Step(1500, 1574, 102, Fast, [1400, 1500, 2, 1], RowB));
+        // the apps' buttons (blocked) are never traded: with no room past them the part stops against them
+        Assert.Equal(new[] { 556, -1, 0 }, Step(700, 500, 200, Fast, [762, 1159, 6, 0], [1167, 1300, 2, 1]));
+        Assert.Equal(new[] { 1165, -1, 0 }, Step(700, 500, 200, Fast, [762, 1159, 6, 0]));                 // with room: past them
+        // a count that is no count
+        Assert.Equal(0, KosBarDragStep(0, 0, 10, 0, 100, [], -1, 0, FastAt, new int[3]));
+        Assert.Equal(0, KosBarDragStep(0, 0, 10, 0, 100, new int[260], 65, 0, FastAt, new int[3]));
+    }
+
+    /// <summary>Against random rows: the dragged part is never over anything nor outside the run, only a part it passed moves (to a free
+    /// place), and a slow move that doesn't take it wholly past a neighbour never changes its side of anything.</summary>
+    [Fact]
+    public void ADraggedPartNeverCoversAnythingAndOnlyThePartItPassesMovesInAThousandRows()
+    {
+        var random = new Random(26);
+        for (var round = 0; round < 1000; round++)
+        {
+            int lo = 6, hi = 1676, width = random.Next(30, 160);
+            var others = new List<int[]>();
+            for (var x = lo + random.Next(0, 200); others.Count < 6; x += random.Next(0, 120))
+            {
+                var w = random.Next(20, 200);
+                var part = random.Next(4) > 0;
+                var keep = part ? 2 : 6;
+                if (others.Count > 0) x = Math.Max(x, others[^1][1] + Math.Max(keep, others[^1][2]));
+                if (x + w > hi) break;
+                others.Add([x, x + w, keep, part ? 1 : 0]);
+                x += w;
+            }
+            bool Free(int x, int w, int skip, IList<int[]> all) => x >= lo && x + w <= hi && all.Where((_, j) => j != skip).All(o => x >= o[1] + o[2] || x + w <= o[0] - o[2]);
+            var room = Enumerable.Range(lo, hi - lo).Where(x => Free(x, width, -1, others)).ToList();
+            if (room.Count == 0) continue;
+            var last = room[random.Next(room.Count)];
+            var wanted = random.Next(lo - 50, hi + 50);
+            var speed = random.Next(2) == 0 ? Slow : Fast;
+            var step = Step(wanted, last, width, speed, others.ToArray());
+            var what = $"round {round}: last {last}, wanted {wanted}, speed {speed}, width {width}, others {string.Join(" ", others.Select(o => $"[{string.Join(",", o)}]"))}";
+            var after = others.Select(o => o.ToArray()).ToList();
+            if (step[1] >= 0)
+            {
+                Assert.True(others[step[1]][3] == 1, what);                                   // only a part trades places
+                var w = others[step[1]][1] - others[step[1]][0];
+                Assert.True(Free(step[2], w, step[1], others), what);                         // to a free place
+                after[step[1]] = [step[2], step[2] + w, others[step[1]][2], 1];
+            }
+            Assert.True(Free(step[0], width, -1, after), what);
+            var clamped = Math.Clamp(wanted, lo, hi - width);
+            if (speed == Slow)
+                for (var j = 0; j < others.Count; j++)
+                {
+                    var wasLeft = others[j][0] + others[j][1] < 2 * last + width;
+                    var passed = wasLeft ? clamped + width <= others[j][0] - others[j][2] : clamped >= others[j][1] + others[j][2];
+                    if (!passed) Assert.True(wasLeft == after[j][0] + after[j][1] < 2 * step[0] + width, what);
+                }
+        }
+    }
+
+    /// <summary>The drop keeps every shown part's place as its spot: the look after it gives what the last frame of the drag showed.</summary>
+    [Fact]
+    public void AfterATradeTheDropStaysAsItWasShown()
+    {
+        // A traded places with B in the packed row: B 1400..1470, A 1472..1572, C 1574..1676
+        int[] now = [1472, 1400, 1574], widths = [100, 70, 102];
+        Assert.Equal(0b111u, KosBarDropKeeps([1400, 1502, 1574], now, 3, 0, 1));
+        var spots = Enumerable.Range(0, 3).Select(i => KosBarSpotAt(now[i], 6, 1676, widths[i], 96)).ToArray();
+        var order = new int[3];
+        KosBarPlaceOrder(spots, 3, -1, order);
+        var placed = Arranged(6, 1676, Buttons, 6, 2, order.Select(i => (KosBarSpotX(spots[i], 6, 1676, widths[i], 96), widths[i], (spots[i] & OnTheLeft) != 0)).ToArray());
+        var next = new int[3];
+        for (var k = 0; k < 3; k++) next[order[k]] = placed[k];
+        Assert.Equal(now, next);
     }
 
     [Fact]

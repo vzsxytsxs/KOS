@@ -294,6 +294,46 @@ namespace KosBar
         return { from, from == Side::Left ? middle - lo : hi - middle };
     }
 
+    Step DragStep(int wanted, int last, int width, int lo, int hi, const std::vector<Obstacle>& others, int speed, int fast)
+    {
+        wanted = std::clamp(wanted, lo, std::max(lo, hi - width));
+        if (wanted == last) return { last };
+        if (wanted < last)
+        {
+            // Leftwards is the same step in a mirror.
+            std::vector<Obstacle> mirror;
+            for (const auto& o : others) mirror.push_back({ -o.Right, -o.Left, o.Keep, o.Part });
+            auto step = DragStep(-(wanted + width), -(last + width), width, -hi, -lo, mirror, speed, fast);
+            step.X = -(step.X + width);
+            if (step.Moved >= 0) step.MovedX = -(step.MovedX + others[step.Moved].Right - others[step.Moved].Left);
+            return step;
+        }
+        const auto free = [&](int x, int w, int skip) {
+            for (int j = 0; j < static_cast<int>(others.size()); j++)
+                if (j != skip && x < others[j].Right + others[j].Keep && x + w > others[j].Left - others[j].Keep) return false;
+            return true;
+        };
+        const bool quick = std::abs(speed) >= fast;
+        int pos = last;
+        for (size_t round = 0; round <= others.size(); round++)
+        {
+            // The nearest thing ahead (its middle right of the held part's).
+            int n = -1;
+            for (int j = 0; j < static_cast<int>(others.size()); j++)
+                if (others[j].Left + others[j].Right > 2 * pos + width && (n < 0 || others[j].Left < others[n].Left)) n = j;
+            if (n < 0 || wanted + width <= others[n].Left - others[n].Keep) return { std::max(wanted, pos) };
+            const auto& p = others[n];
+            const int dock = p.Left - p.Keep - width, after = p.Right + p.Keep;
+            if (!quick && wanted < after) return { dock };
+            if (after + width <= hi && free(after, width, -1)) { pos = after; continue; } // past it, and on towards the mouse
+            // No room past it: a part trades places (it takes the held part's place against it, the held part ends where it ended).
+            const int x = p.Right - width, movedX = p.Left - p.Keep - width;
+            if (p.Part && movedX >= lo && free(movedX, p.Right - p.Left, n) && free(x, width, n)) return { x, n, movedX };
+            return { dock };
+        }
+        return { pos };
+    }
+
     std::vector<bool> DropKeeps(const std::vector<int>& before, const std::vector<int>& now, int held, bool classic)
     {
         std::vector<bool> keeps(now.size(), false);
@@ -494,6 +534,17 @@ extern "C" __declspec(dllexport) void KosBarPackEnd(int end, int left, const int
 extern "C" __declspec(dllexport) unsigned KosBarClassicTurn(int x, int width, int lo, int hi, int left, int held)
 {
     return KosBar::PackSpot(KosBar::ClassicTurn(x, width, lo, hi, left ? KosBar::Side::Left : KosBar::Side::Right, held != 0));
+}
+
+/// others: count rows of left, right, keep, part (0/1). out: x, moved, movedX. False for a count that is no count.
+extern "C" __declspec(dllexport) int KosBarDragStep(int wanted, int last, int width, int lo, int hi, const int* others, int count, int speed, int fast, int* out)
+{
+    if (count < 0 || count > 64) return 0;
+    std::vector<KosBar::Obstacle> all;
+    for (int i = 0; i < count; i++) all.push_back({ others[i * 4], others[i * 4 + 1], others[i * 4 + 2], others[i * 4 + 3] != 0 });
+    const auto step = KosBar::DragStep(wanted, last, width, lo, hi, all, speed, fast);
+    out[0] = step.X; out[1] = step.Moved; out[2] = step.MovedX;
+    return 1;
 }
 
 /// Returns one bit per part (bit i = part i's place is kept).
