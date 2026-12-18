@@ -222,4 +222,141 @@ public sealed class CouchLogicTests
 
         static GameClose.Step Reset(GameClose c) { c.Reset(); return GameClose.Step.None; }
     }
+
+    /// <summary>What "Close the game" may touch: a program from that game's own folder, or its own program file. A game's name on a
+    /// program somewhere else is not enough.</summary>
+    [Fact]
+    public void ClosingTakesOnlyAProgramFromTheGamesOwnFolder_OrItsOwnProgramFile()
+    {
+        var kart = new LibraryGame { Id = "added:kart", Name = "Pixel Kart", Folder = @"D:\Games\Pixel Kart", Exe = @"D:\Games\Pixel Kart\kart.exe" };
+        var mod = new LibraryGame { Id = "added:mod", Name = "Kart Mod", Folder = @"D:\Games\Pixel Kart\Mod" };
+        var loose = new LibraryGame { Id = "added:loose", Name = "Loose", Exe = @"D:\Tools\loose.exe" }; // no folder of its own
+        LibraryGame[] games = [kart, mod, loose];
+        Assert.True(CouchRunning.IsOf(games, kart, @"D:\Games\Pixel Kart\bin\kart-game.exe"));
+        Assert.True(CouchRunning.IsOf(games, kart, @"d:\games\pixel kart\KART.EXE"));
+        Assert.False(CouchRunning.IsOf(games, kart, @"D:\Games\Pixel Kart\Mod\mod.exe"));   // the deepest folder's game has it
+        Assert.True(CouchRunning.IsOf(games, mod, @"D:\Games\Pixel Kart\Mod\mod.exe"));
+        Assert.False(CouchRunning.IsOf(games, kart, @"D:\Elsewhere\kart.exe"));             // the same name, somewhere else
+        Assert.False(CouchRunning.IsOf(games, kart, @"D:\Games\Pixel Kart 2\kart.exe"));
+        Assert.True(CouchRunning.IsOf(games, loose, @"D:\Tools\loose.exe"));
+        Assert.False(CouchRunning.IsOf(games, loose, @"D:\Tools\other.exe"));
+        Assert.False(CouchRunning.IsOf(games, mod, @"D:\Tools\loose.exe"));                 // a game without a program file has none
+    }
+
+    // ---- CouchPace ----
+
+    static CouchVerb Profile(int index) => new(CouchVerbKind.Profile, "", index);
+    static CouchVerb Gamemode(int on) => new(CouchVerbKind.Gamemode, "", on);
+
+    [Theory]
+    [InlineData(CouchVerbKind.Ready, 0)]
+    [InlineData(CouchVerbKind.Left, 0)]
+    [InlineData(CouchVerbKind.Shown, CouchPace.LightMs)]
+    [InlineData(CouchVerbKind.Volume, CouchPace.LightMs)]
+    [InlineData(CouchVerbKind.Mute, CouchPace.LightMs)]
+    [InlineData(CouchVerbKind.Output, CouchPace.LightMs)]
+    [InlineData(CouchVerbKind.Open, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.Play, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.Back, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.CloseGame, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.ForceClose, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.Gamemode, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.Profile, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.Power, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.GameBarClose, CouchPace.HeavyMs)]
+    public void HowOftenEachKindIsDone(CouchVerbKind kind, int everyMs)
+    {
+        Assert.Equal((50, 500), (CouchPace.LightMs, CouchPace.HeavyMs));
+        Assert.Equal(everyMs, CouchPace.IntervalMs(kind));
+        var pace = new CouchPace();
+        Assert.True(pace.Take(new CouchVerb(kind), 1000));
+        Assert.Equal(everyMs == 0, pace.Take(new CouchVerb(kind), 1000));           // the app's own state is never held back
+        if (everyMs == 0) return;
+        Assert.False(pace.Take(new CouchVerb(kind), 1000 + everyMs - 1));
+        Assert.True(pace.Take(new CouchVerb(kind), 1000 + everyMs));                // and the ones that waited are passed over
+        Assert.Empty(pace.Due(long.MaxValue / 2));
+    }
+
+    [Fact]
+    public void TheFirstOfEachKindIsDoneAtOnce_KindsDontHoldEachOtherBack()
+    {
+        var pace = new CouchPace();
+        foreach (var kind in Enum.GetValues<CouchVerbKind>()) Assert.True(pace.Take(new CouchVerb(kind), 0), kind.ToString());
+        Assert.Null(pace.WaitMs(0));
+        Assert.Empty(pace.Due(10_000));
+    }
+
+    /// <summary>A direction held on the profile sends one every <see cref="PadNavigator.RepeatMs"/>: the engine changes it once every
+    /// half second and ends on the last one sent, however many came.</summary>
+    [Fact]
+    public void AHeldDirection_IsDoneEveryHalfSecond_AndEndsOnItsLastValue()
+    {
+        var pace = new CouchPace();
+        var done = new List<int>();
+        long now = 0;
+        for (var i = 1; i <= 20; i++, now += PadNavigator.RepeatMs)
+        {
+            done.AddRange(pace.Due(now).Select(v => v.Value));
+            if (pace.Take(Profile(i), now)) done.Add(i);
+        }
+        now -= PadNavigator.RepeatMs; // 2090: the last one was sent then, 60 ms before its turn
+        Assert.Equal(new[] { 1, 5, 10, 15 }, done);
+        Assert.Equal(60, pace.WaitMs(now));
+        Assert.Empty(pace.Due(now + 59));
+        Assert.Equal(new[] { Profile(20) }, pace.Due(now + 60));
+        Assert.Null(pace.WaitMs(now + 60));
+        Assert.Empty(pace.Due(now + 10_000));                                       // done once
+    }
+
+    [Fact]
+    public void TheVolumeFollowsAHeldDirection_StepByStep()
+    {
+        var pace = new CouchPace();
+        for (var i = 0; i < 30; i++) Assert.True(pace.Take(new CouchVerb(CouchVerbKind.Volume, "", i), i * PadNavigator.RepeatMs));
+        Assert.False(pace.Take(new CouchVerb(CouchVerbKind.Volume, "", 99), 29 * PadNavigator.RepeatMs + 10)); // faster than any hand
+        Assert.Equal(40, pace.WaitMs(29 * PadNavigator.RepeatMs + 10));
+    }
+
+    [Fact]
+    public void WhatWaits_IsDoneInTheOrderOfTheList_EachKindAtItsOwnTime()
+    {
+        var pace = new CouchPace();
+        Assert.True(pace.Take(Profile(1), 0));
+        Assert.True(pace.Take(Gamemode(1), 100));
+        Assert.False(pace.Take(Profile(2), 200));
+        Assert.False(pace.Take(Gamemode(0), 300));
+        Assert.False(pace.Take(Profile(3), 400));                                   // takes the place of the 2 that waited
+        Assert.Equal(100, pace.WaitMs(400));                                        // the profile's turn, at 500
+        Assert.Equal(new[] { Profile(3) }, pace.Due(599));
+        Assert.Equal(new[] { Gamemode(0) }, pace.Due(600));
+        Assert.False(pace.Take(Profile(4), 1098));                                  // the 3 was done at 599
+        Assert.False(pace.Take(Gamemode(1), 1099));
+        Assert.Equal(new[] { Gamemode(1), Profile(4) }, pace.Due(1100));
+    }
+
+    /// <summary>Leaving the couch does what was last chosen before it closes, once; that counts as done for what comes after.</summary>
+    [Fact]
+    public void LeavingTheCouch_DoesWhatWaits()
+    {
+        var pace = new CouchPace();
+        pace.Take(Gamemode(1), 0);
+        Assert.False(pace.Take(Gamemode(0), 100));
+        Assert.Empty(pace.Due(150));
+        Assert.Equal(new[] { Gamemode(0) }, pace.Due(150, all: true));
+        Assert.Empty(pace.Due(150, all: true));
+        Assert.False(pace.Take(Gamemode(1), 649));                                  // half a second from when it was done, at 150
+        Assert.Equal(new[] { Gamemode(1) }, pace.Due(650));
+    }
+
+    [Fact]
+    public void AnAppThatIsGone_LeavesNothingWaiting()
+    {
+        var pace = new CouchPace();
+        pace.Take(Profile(1), 0);
+        pace.Take(Profile(2), 10);
+        pace.Reset();
+        Assert.Null(pace.WaitMs(20));
+        Assert.Empty(pace.Due(10_000, all: true));
+        Assert.True(pace.Take(Profile(3), 20));
+    }
 }

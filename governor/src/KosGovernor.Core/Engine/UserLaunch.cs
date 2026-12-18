@@ -79,6 +79,18 @@ public static class UserLaunch
         return System.Security.Principal.WindowsIdentity.RunImpersonated(token, work);
     }
 
+    /// <summary>
+    /// Runs <paramref name="work"/> as the signed-in user without administrator rights, whatever UAC is: the token
+    /// <see cref="StartUnelevated"/> starts programs with (with UAC off, Explorer's own is a full administrator's). For work asked
+    /// for by a program started that way: it is done with that program's rights and no more.
+    /// </summary>
+    internal static T AsStandardUser<T>(Func<T> work)
+    {
+        using var shell = ShellToken(impersonation: true);
+        using var token = Unelevated(shell);
+        return System.Security.Principal.WindowsIdentity.RunImpersonated(token, work);
+    }
+
     [DllImport("advapi32.dll", SetLastError = true)]
     static extern bool CreateRestrictedToken(SafeAccessTokenHandle existing, uint flags, int disableCount, SidAndAttributes[] disable,
         int deleteCount, IntPtr delete, int restrictCount, IntPtr restrict, out SafeAccessTokenHandle restricted);

@@ -41,8 +41,9 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
     }
 
     /// <summary>
-    /// While the couch isn't open only two are taken: the app saying it started, and its Start menu shortcut asking to open. Anything
-    /// else (a game to play or close, the volume, the power) is for a couch the user has in front of them.
+    /// While the couch isn't open only two are acted on: the app saying it started, and its Start menu shortcut asking to open. Anything
+    /// else (a game to play or close, the volume, the power) is for a couch the user has in front of them. This keeps a stray line
+    /// from doing something behind a game; it keeps no program out, since any program of the signed-in user can ask to open first.
     /// </summary>
     public bool AllowedWhen(bool couchOpen) => couchOpen || Kind is CouchVerbKind.Ready or CouchVerbKind.Open;
 

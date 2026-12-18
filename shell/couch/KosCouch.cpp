@@ -18,7 +18,9 @@
 #include <winrt/Windows.Management.Deployment.h>
 #include <algorithm>
 #include <ctime>
+#include <deque>
 #include <memory>
+#include <mutex>
 #include <string>
 #include <thread>
 #include "CouchCore.h"
@@ -37,6 +39,10 @@ namespace
 
     HWND g_window;
     HANDLE g_in = INVALID_HANDLE_VALUE, g_out = INVALID_HANDLE_VALUE;
+    // The engine's lines, from the reader's thread to the window's. WmLine only says "look": any program can post a message to this
+    // window, so no message carries a pointer or a line.
+    std::mutex g_linesLock;
+    std::deque<std::wstring> g_lines;
     State g_state;
     std::unique_ptr<Painter> g_painter;
     winrt::com_ptr<ID2D1HwndRenderTarget> g_target;
@@ -147,10 +153,14 @@ namespace
             for (size_t end; (end = pending.find('\n')) != std::string::npos;)
             {
                 const int n = MultiByteToWideChar(CP_UTF8, 0, pending.data(), static_cast<int>(end), nullptr, 0);
-                auto line = std::make_unique<std::wstring>(n, L'\0');
-                MultiByteToWideChar(CP_UTF8, 0, pending.data(), static_cast<int>(end), line->data(), n);
+                std::wstring line(n, L'\0');
+                MultiByteToWideChar(CP_UTF8, 0, pending.data(), static_cast<int>(end), line.data(), n);
                 pending.erase(0, end + 1);
-                if (PostMessageW(g_window, WmLine, 0, reinterpret_cast<LPARAM>(line.get()))) line.release();
+                {
+                    const std::lock_guard lock(g_linesLock);
+                    g_lines.push_back(std::move(line));
+                }
+                PostMessageW(g_window, WmLine, 0, 0);
             }
             if (pending.size() > 4 * MaxLine) pending.clear(); // a line that never ends is dropped (Feed takes none that long)
         }
@@ -431,11 +441,17 @@ namespace
             if (Shown()) { Refresh(); Changed(); }
             return 0;
         case WmLine:
-        {
-            const std::unique_ptr<std::wstring> line(reinterpret_cast<std::wstring*>(lParam));
-            Line(*line);
-            return 0;
-        }
+            for (;;) // every line that waits: a message posted by another program finds none, or hurries one along
+            {
+                std::wstring line;
+                {
+                    const std::lock_guard lock(g_linesLock);
+                    if (g_lines.empty()) return 0;
+                    line = std::move(g_lines.front());
+                    g_lines.pop_front();
+                }
+                Line(line);
+            }
         case WmGameBar: Toast(wParam ? Text::GameBarRemoved() : Text::GameBarRemoveFailed()); return 0;
         case WmOpen:
             if (Shown()) SetForegroundWindow(window); // behind another window: the shortcut's start gave this process the right
@@ -484,13 +500,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     if (in.empty() || out.empty())
     {
         // The shortcut: the one couch mode window is the instance the engine started. This asks it to open (it asks the engine) and
-        // lends it this process's right to come to the front. Couch mode off: no such window, nothing happens.
-        const HWND resident = FindWindowW(WindowClass, nullptr);
-        if (!resident) return 1;
-        DWORD pid = 0;
-        GetWindowThreadProcessId(resident, &pid);
-        AllowSetForegroundWindow(pid);
-        return PostMessageW(resident, WmOpen, 0, 0) ? 0 : 1;
+        // lends it this process's right to come to the front. Couch mode off: no such window, nothing happens. Every window of the
+        // class whose process runs this same program file is asked, and no other: a window another program made under that name
+        // neither hides the engine's instance nor is lent the right to come to the front.
+        wchar_t self[MAX_PATH]{};
+        if (!GetModuleFileNameW(nullptr, self, MAX_PATH)) return 1;
+        bool asked = false;
+        for (HWND found = nullptr; (found = FindWindowExW(nullptr, found, WindowClass, nullptr)) != nullptr;)
+        {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(found, &pid);
+            const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+            if (!process) continue;
+            wchar_t path[MAX_PATH]{};
+            DWORD length = MAX_PATH;
+            const bool same = QueryFullProcessImageNameW(process, 0, path, &length) && _wcsicmp(path, self) == 0;
+            CloseHandle(process);
+            if (!same) continue;
+            AllowSetForegroundWindow(pid);
+            asked |= PostMessageW(found, WmOpen, 0, 0) != 0;
+        }
+        return asked ? 0 : 1;
     }
     g_in = OpenPipe(in, GENERIC_READ);
     g_out = OpenPipe(out, GENERIC_WRITE);

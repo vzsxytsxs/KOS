@@ -27,6 +27,13 @@ public static class CouchRunning
         var pick = prefer is not null && found.TryGetValue(prefer, out var wanted) ? wanted : found.Values.MaxBy(g => g.Last);
         return new(pick.Game, pick.Pids, Math.Max(0, (pick.First - UnixEpochFileTime) / TimeSpan.TicksPerSecond));
     }
+
+    /// <summary>
+    /// Whether the program file at <paramref name="path"/> is <paramref name="game"/>'s, for closing it: it runs from that game's own
+    /// folder (the deepest game folder that holds it), or it is that game's program file. A name alone (<see cref="Find"/>) is not enough.
+    /// </summary>
+    public static bool IsOf(IReadOnlyList<LibraryGame> games, LibraryGame game, string path) =>
+        GameLibrary.Owner(games, path)?.Id == game.Id || string.Equals(path, game.Exe, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>

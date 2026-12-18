@@ -91,6 +91,20 @@ public sealed class CouchInputTests
     [InlineData(2, 4, -1)]     // not a level
     public void BatteryLevels(int type, int level, int expected) => Assert.Equal(expected, XInputPads.BatteryLevel((byte)type, (byte)level));
 
+    /// <summary>The engine has administrator rights: Windows' XInput is loaded from System32 and looked for nowhere else.</summary>
+    [Fact]
+    public void XInputIsLoadedFromSystem32Only()
+    {
+        var imports = typeof(XInputPads).GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)
+            .Where(m => m.Attributes.HasFlag(System.Reflection.MethodAttributes.PinvokeImpl)).ToList();
+        Assert.Equal(["GetBattery", "GetState", "GetStateWithGuide"], imports.Select(m => m.Name).Order());
+        foreach (var import in imports)
+        {
+            var paths = (System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute?)Attribute.GetCustomAttribute(import, typeof(System.Runtime.InteropServices.DefaultDllImportSearchPathsAttribute));
+            Assert.True(paths?.Paths == System.Runtime.InteropServices.DllImportSearchPath.System32, import.Name);
+        }
+    }
+
     [Fact]
     public void ReadingAMissingSlotIsFalseWithoutThrowing()
     {

@@ -25,6 +25,8 @@ internal sealed class CouchHost : IDisposable
     const int SettingsMs = 2000, FrontMs = 16, HiddenMs = 33, BusyMs = 250;
     /// <summary>How long after the logo button opened the couch Windows' Game Bar, opened by the same press, is looked for.</summary>
     const int GameBarMs = 4000, KillMs = 5000;
+    /// <summary>Lines of the app that may wait for the couch thread; the app sends one for a button pressed, so more than this is no hand's doing.</summary>
+    internal const int MaxWaiting = 64;
     static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(2);
 
     sealed class App
@@ -50,6 +52,7 @@ internal sealed class CouchHost : IDisposable
     readonly HashSet<string> _outputs = new(StringComparer.Ordinal);
     readonly GameWatch _watch = new();
     readonly GameClose _close = new();
+    readonly CouchPace _pace = new();
     volatile bool _stop;
     volatile Func<string> _state = () => Txt.Off; // read when shown: it follows the language
     CouchSettings? _settings;
@@ -135,6 +138,7 @@ internal sealed class CouchHost : IDisposable
 
         while (_lines.TryDequeue(out var item))
             if (item.App == _app) Handle(item.Line, now);
+        foreach (var verb in _pace.Due(now)) Do(verb, now);
         if (_app is not { Ended: false, Ready: true }) return BusyMs;
 
         var window = Window();
@@ -150,7 +154,8 @@ internal sealed class CouchHost : IDisposable
             Interlocked.Exchange(ref _secondAt, now + 1000);
             Second(now, shown, forward, front);
         }
-        return pads ? forward ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
+        var wait = pads ? forward ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
+        return Math.Min(wait, _pace.WaitMs(now) ?? wait); // a request that waits for its turn is done when it comes
     }
 
     // ---------- the app's process ----------
@@ -223,14 +228,21 @@ internal sealed class CouchHost : IDisposable
         }
     }
 
-    /// <summary>The app's lines, queued for the couch thread; a line past the limit, or the pipe's end, ends that app.</summary>
+    /// <summary>The app's lines, queued for the couch thread; a line past the limit, more lines waiting than <see cref="MaxWaiting"/>, or
+    /// the pipe's end, ends that app (a line dropped instead could be the one that says the couch was left).</summary>
     void Read(App app)
     {
         try
         {
-            if (!ReplayHost.ReadLines(app.Output, line => { _lines.Enqueue((app, line)); _wake.Set(); }))
+            if (!ReplayHost.ReadLines(app.Output, line =>
+                {
+                    if (_lines.Count >= MaxWaiting) throw new InvalidDataException();
+                    _lines.Enqueue((app, line));
+                    _wake.Set();
+                }))
                 Log.Warn($"Couch mode: a line from KosCouch.exe ran past {ReplayHost.MaxLine} bytes; ended.");
         }
+        catch (InvalidDataException) { Log.Warn($"Couch mode: KosCouch.exe sent lines faster than they are taken ({MaxWaiting} waiting); ended."); }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException) { } // the pipe closed
         app.Ended = true;
         _wake.Set();
@@ -263,6 +275,7 @@ internal sealed class CouchHost : IDisposable
         _inCouch = false;
         _watch.Forget();
         _close.Reset();
+        _pace.Reset();
         (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
         foreach (var nav in _nav) nav.Reset();
     }
@@ -486,14 +499,28 @@ internal sealed class CouchHost : IDisposable
     }
 
     // ---------- what the app asks ----------
+    /// <summary>
+    /// A line of the app. It runs as the signed-in user, so every line counts as sent by any program of that user (keys posted to its
+    /// window, its memory): the list holds only what such a program could do by itself or through the quick panel, each kind is done
+    /// at most once per its interval (<see cref="CouchPace"/>), and a game is closed with that user's rights (<see cref="UserProcesses"/>).
+    /// </summary>
     void Handle(string line, long now)
     {
-        if (CouchVerb.Parse(line) is not { } verb || !verb.AllowedWhen(_inCouch))
-        {
-            // Not from the list, a value out of range, or asked while the couch isn't open: dropped (said once, never echoed).
-            if (!_refusedLogged) { _refusedLogged = true; Log.Warn("Couch mode: a line from KosCouch.exe was refused and dropped."); }
-            return;
-        }
+        if (CouchVerb.Parse(line) is not { } verb) Refused(); // not from the list, or a value out of range
+        else if (_pace.Take(verb, now)) Do(verb, now);
+    }
+
+    /// <summary>Dropped: said once, never echoed.</summary>
+    void Refused()
+    {
+        if (_refusedLogged) return;
+        _refusedLogged = true;
+        Log.Warn("Couch mode: a line from KosCouch.exe was refused and dropped.");
+    }
+
+    void Do(CouchVerb verb, long now)
+    {
+        if (!verb.AllowedWhen(_inCouch)) { Refused(); return; } // asked while the couch isn't open, or it was left while this waited
         switch (verb.Kind)
         {
             case CouchVerbKind.Ready:
@@ -507,6 +534,7 @@ internal sealed class CouchHost : IDisposable
                 SendSound();
                 break;
             case CouchVerbKind.Left:
+                foreach (var waiting in _pace.Due(now, all: true)) Do(waiting, now); // what was last chosen (a profile, the volume) is done before it closes
                 _inCouch = false;
                 _watch.Forget();
                 Log.Info("Couch mode: closed by the user.");
@@ -589,13 +617,13 @@ internal sealed class CouchHost : IDisposable
 
     /// <summary>
     /// The running game's processes that closing may touch: in the user's session (<see cref="CouchRunning.Find"/>) and running from
-    /// that game's own folder, or its own program file. A process that only has a game's name is left alone.
+    /// that game's own folder, or its own program file (<see cref="CouchRunning.IsOf"/>: a process that only has a game's name is left
+    /// alone), and only those the signed-in user could end themselves (<see cref="UserProcesses"/>). The caller closes the handles.
     /// </summary>
-    List<int> Closable(RunningGame running)
+    List<(int Pid, SafeProcessHandle Process)> Closable(RunningGame running)
     {
         var games = _engine.Library?.Games ?? [];
-        return running.Pids.Where(pid => ProcessControl.ImagePath(pid) is { } path
-            && (GameLibrary.Owner(games, path)?.Id == running.Game.Id || string.Equals(path, running.Game.Exe, StringComparison.OrdinalIgnoreCase))).ToList();
+        return UserProcesses.Open(running.Pids, path => CouchRunning.IsOf(games, running.Game, path));
     }
 
     void CloseGame(long now)
@@ -604,7 +632,9 @@ internal sealed class CouchHost : IDisposable
         if (_close.Request(now, _running is not null) != GameClose.Step.Ask) return;
         var running = _running!;
         _closing = running.Game.Id;
-        var asked = PhoneDeckHost.CloseWindows(Closable(running));
+        var open = Closable(running);
+        var asked = PhoneDeckHost.CloseWindows(open.Select(o => o.Pid).ToList()); // while the handles are held no number is another process's
+        foreach (var (_, process) in open) process.Dispose();
         Log.Info($"{Who}: asked {running.Game.Name} to close ({asked} window(s)).");
         Interlocked.Exchange(ref _secondAt, now + 1000);
     }
@@ -620,10 +650,7 @@ internal sealed class CouchHost : IDisposable
                 Send("done\tforce-refused");
                 break;
             case GameClose.Step.Kill:
-                var ended = 0;
-                foreach (var pid in Closable(_running!))
-                    try { using var p = Process.GetProcessById(pid); p.Kill(); ended++; }
-                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // already ended, or not ours to end
+                var ended = UserProcesses.End(Closable(_running!));
                 Log.Info($"{Who}: ended {_running!.Game.Name} ({ended} process(es)), asked for after it didn't close.");
                 _killedAt = now;
                 Interlocked.Exchange(ref _secondAt, now + 500);
@@ -642,18 +669,22 @@ internal sealed class CouchHost : IDisposable
         return _frontIsGameBar = front != IntPtr.Zero && GetWindowThreadProcessId(front, out var pid) != 0 && IsGameBar(pid);
     }
 
-    static bool IsGameBar(int pid) => ProcessControl.ImagePath(pid) is { } path
-        && Path.GetFileName(path).Equals("GameBar.exe", StringComparison.OrdinalIgnoreCase) && path.Contains(@"\Microsoft.XboxGamingOverlay_", StringComparison.OrdinalIgnoreCase);
+    static bool IsGameBar(int pid) => ProcessControl.ImagePath(pid) is { } path && IsGameBar(path);
 
-    /// <summary>"Close now": ends the Game Bar's process in the user's session (it starts again by itself when called). False: none was there.</summary>
+    static bool IsGameBar(string path) =>
+        Path.GetFileName(path).Equals("GameBar.exe", StringComparison.OrdinalIgnoreCase) && path.Contains(@"\Microsoft.XboxGamingOverlay_", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>"Close now": ends the Game Bar's process in the user's session, with that user's rights like a game's (it starts again by
+    /// itself when called). False: none was there.</summary>
     static bool CloseGameBar()
     {
         if (UserLaunch.ShellSession() is not { } session) return false;
-        var ended = 0;
+        var pids = new List<int>();
         foreach (var p in Process.GetProcessesByName("GameBar"))
             using (p)
-                try { if (p.SessionId == session && IsGameBar(p.Id)) { p.Kill(); ended++; } }
-                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // it ended meanwhile
+                try { if (p.SessionId == session) pids.Add(p.Id); }
+                catch (InvalidOperationException) { } // it ended meanwhile
+        var ended = UserProcesses.End(UserProcesses.Open(pids, IsGameBar));
         Log.Info($"{Who}: Windows' Game Bar closed ({ended} process(es)).");
         return ended > 0;
     }
@@ -664,8 +695,10 @@ internal sealed class CouchHost : IDisposable
     {
         if (_app is not { } app) return IntPtr.Zero;
         if (_window != IntPtr.Zero && IsWindow(_window)) return _window;
-        var found = FindWindowW(WindowClass, null);
-        return _window = found != IntPtr.Zero && GetWindowThreadProcessId(found, out var pid) != 0 && pid == app.Pid ? found : IntPtr.Zero;
+        // Every window of the class is looked at: another program's window of that name, made first, doesn't hide the app's.
+        for (var found = IntPtr.Zero; (found = FindWindowExW(IntPtr.Zero, found, WindowClass, null)) != IntPtr.Zero;)
+            if (GetWindowThreadProcessId(found, out var pid) != 0 && pid == app.Pid) return _window = found;
+        return _window = IntPtr.Zero;
     }
 
     /// <summary>The largest visible top-level window of those processes (a game's main window, minimized or not).</summary>
@@ -697,7 +730,7 @@ internal sealed class CouchHost : IDisposable
         var attached = theirs != 0 && theirs != mine && !IsHungAppWindow(front) && AttachThreadInput(mine, theirs, true);
         try
         {
-            if (IsIconic(window)) ShowWindow(window, 9); // SW_RESTORE
+            if (IsIconic(window)) ShowWindowAsync(window, 9); // SW_RESTORE, posted: a game that stopped answering can't hold this thread
             BringWindowToTop(window);
             return SetForegroundWindow(window);
         }
@@ -724,12 +757,12 @@ internal sealed class CouchHost : IDisposable
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect rect);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string? className, string? title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? className, string? title);
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
     [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
-    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr h, int cmd);
     [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint attach, uint to, bool on);

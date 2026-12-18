@@ -42,9 +42,11 @@ internal sealed class XInputPads : IPadSource
     [StructLayout(LayoutKind.Sequential)]
     struct BatteryInfo { public byte Type, Level; }
 
-    [DllImport("xinput1_4.dll", EntryPoint = "#100")] static extern uint GetStateWithGuide(uint user, out State state);
-    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState")] static extern uint GetState(uint user, out State state);
-    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetBatteryInformation")] static extern uint GetBattery(uint user, byte devType, out BatteryInfo info);
+    // Windows' own xinput1_4.dll, from System32 only: the engine has administrator rights, and no other folder is looked in for it.
+    [DllImport("xinput1_4.dll", EntryPoint = "#100"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern uint GetStateWithGuide(uint user, out State state);
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetState"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)] static extern uint GetState(uint user, out State state);
+    [DllImport("xinput1_4.dll", EntryPoint = "XInputGetBatteryInformation"), DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    static extern uint GetBattery(uint user, byte devType, out BatteryInfo info);
 
     static volatile bool _noDll, _noGuide;
 
