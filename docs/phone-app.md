@@ -30,7 +30,7 @@
 
 ## Build
 
-Gradle 8.11.1 (not in the repository: no wrapper jar), JDK 17, Android SDK platform 35 and build-tools 35.0.0:
+Gradle 8.14.3 (not in the repository: no wrapper jar), JDK 17, Android SDK platform 35 and build-tools 35.0.0:
 
 ```
 cd phone
@@ -45,8 +45,10 @@ The screenshots come from Paparazzi (Android's layout renderer on the JVM: no em
 
 Every download is pinned by SHA-256 in `gradle/verification-metadata.xml`, so a version bump (by hand or from a Dependabot pull request) fails the build until the new hashes are there. Dependabot does not write that file. To add them:
 
-1. With Gradle 8.11.1 (the version CI uses; another one can resolve other artifacts), run `gradle --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleRelease` on the branch with the bump. Gradle records whatever the repository serves at that moment (signatures are not checked), so:
+1. With Gradle 8.14.3 (the version CI uses; another one can resolve other artifacts), run `gradle --write-verification-metadata sha256 :app:testDebugUnitTest :app:assembleRelease` on the branch with the bump. Gradle records whatever the repository serves at that moment (signatures are not checked), so:
 2. Review the diff of `verification-metadata.xml`: only the bumped coordinates (and what they newly pull in) may be added or changed; anything else is a reason to stop.
 3. Check at least the bumped artifact's hash against a second source, not the repository Gradle downloaded it from (for example the project's own release page or signed release, or a download through another mirror).
+
+Ceilings found in 2026-12 by building (compileSdk 35): Paparazzi 1.3.5 renders with an older layoutlib, so a Compose newer than BOM 2025.03.01 (it calls an Android 15 text API) fails the screenshot tests, and the only Paparazzi for newer SDKs is a 2.0 alpha that needs JDK 21. CameraX 1.6+ needs compileSdk 36; Compose BOM 2026.08+ and CameraX 1.7 need 37 (Android Gradle plugin 9). The R8 in Android Gradle plugin 8.13 reads Kotlin metadata up to 2.2, so the Kotlin compiler stays at 2.2.x until the plugin moves (2.3+ builds, with R8 warnings on the release APK).
 
 The release build is minified (R8) and signed with the build machine's **debug key**: a test build to install on your own phone, not one to publish. CI builds the same APK on Linux and keeps it as the `kos-phone-apk` artifact. Android 8.0 (API 26) or newer.

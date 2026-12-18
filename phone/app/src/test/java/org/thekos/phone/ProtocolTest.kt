@@ -96,7 +96,7 @@ class ProtocolTest {
         assertEquals(listOf("cleanMemory"), s.held)
         val later = s.apply(JSONObject("""{"cpu":5}"""))
         assertEquals(s.director, later.director) // kept when a line doesn't hold it
-        assertTrue(JSONObject("""{"t":"option","n":3,"key":"heavyThreads","value":2}""").similar(Requests.option(3, "heavyThreads", 2)))
+        assertTrue(JSONObject("""{"t":"option","n":3,"key":"heavyThreads","value":2}""").sameJson(Requests.option(3, "heavyThreads", 2)))
     }
 
     @Test fun peripherals_are_read_with_their_settings_and_bad_ids_left_out() {
@@ -108,16 +108,16 @@ class ProtocolTest {
         assertEquals(listOf("dpi", "polling", "lighting"), mouse.settings)
         assertNull(mouse.profile)
         assertTrue(list[1].asleep)
-        assertTrue(JSONObject("""{"t":"device","n":4,"id":"ABC123ABC123","key":"lighting","value":1,"color":255}""").similar(Requests.device(4, "ABC123ABC123", "lighting", 1, 255)))
+        assertTrue(JSONObject("""{"t":"device","n":4,"id":"ABC123ABC123","key":"lighting","value":1,"color":255}""").sameJson(Requests.device(4, "ABC123ABC123", "lighting", 1, 255)))
         assertFalse(Requests.device(5, "ABC123ABC123", "dpi", 1600).has("color"))
     }
 
     @Test fun a_terminal_line_is_sent_only_within_the_pc_s_limits() {
-        assertTrue(JSONObject("""{"t":"term-in","n":7,"text":"dir C:\\"}""").similar(Requests.termIn(7, "dir C:\\")))
+        assertTrue(JSONObject("""{"t":"term-in","n":7,"text":"dir C:\\"}""").sameJson(Requests.termIn(7, "dir C:\\")))
         assertNotNull(Requests.termIn(8, "a".repeat(900)))
         assertNull(Requests.termIn(9, "a".repeat(901)))
         assertNull(Requests.termIn(10, "\"".repeat(500))) // 500 characters, but over 1024 bytes once escaped
-        assertTrue(JSONObject("""{"t":"term-open","n":1,"pin":"482916"}""").similar(Requests.termOpen(1, "482916")))
+        assertTrue(JSONObject("""{"t":"term-open","n":1,"pin":"482916"}""").sameJson(Requests.termOpen(1, "482916")))
     }
 
     @Test fun the_terminal_screen_keeps_the_newest_output() {

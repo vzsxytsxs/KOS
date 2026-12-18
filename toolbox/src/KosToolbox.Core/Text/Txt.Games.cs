@@ -15,6 +15,12 @@ public static partial class Txt
     public static string GamesEmpty => L("No games found. KOS reads Steam, Epic, GOG, EA app, Ubisoft Connect and Riot from their own files; add any other game with Add a game.", "Nenhum jogo encontrado. O KOS lê Steam, Epic, GOG, EA app, Ubisoft Connect e Riot pelos arquivos deles; adicione qualquer outro jogo com Adicionar um jogo.");
     public static string GamesNoEngine => L("KOS Engine hasn't listed the games yet: it reads the launchers when it starts. Is it running?", "O KOS Engine ainda não listou os jogos: ele lê os launchers quando inicia. Ele está rodando?");
     public static string GamesNotRead => L("Battle.net and Xbox app games aren't read (their lists aren't in a format KOS can check): add them with Add a game.", "Jogos do Battle.net e do app Xbox não são lidos (as listas deles não estão num formato que o KOS consiga conferir): adicione-os com Adicionar um jogo.");
+    public static string GamesDownloadCovers => L("Download missing covers from the Steam store", "Baixar da loja Steam as capas que faltam");
+    public static string GamesDownloadCoversNote => L(
+        "Off by default. Only for games whose launcher keeps no cover and that have no image of your own: KOS Engine sends a Steam game's number, or any other game's name, to store.steampowered.com and shared.cloudflare.steamstatic.com (they also see this PC's IP address). Nothing else is sent; the covers are kept in KOS's folder.",
+        "Desligado por padrão. Só para jogos cujo launcher não guarda capa e sem imagem sua: o KOS Engine envia o número de um jogo da Steam, ou o nome de qualquer outro jogo, para store.steampowered.com e shared.cloudflare.steamstatic.com (eles também veem o IP deste PC). Nada mais é enviado; as capas ficam na pasta do KOS.");
+    public static string GamesDownloadCoversOn => L("Missing covers will be downloaded from the Steam store.", "As capas que faltam serão baixadas da loja Steam.");
+    public static string GamesDownloadCoversOff => L("Covers are no longer downloaded; the launchers' covers and the programs' icons are shown.", "As capas não são mais baixadas; aparecem as capas dos launchers e os ícones dos programas.");
 
     // the panel
     public static string GamePlay => L("Play", "Jogar");

@@ -30,7 +30,7 @@ public static partial class Txt
     // a game's own image (Overview)
     public static string GameChooseImage => L("Choose image…", "Escolher imagem…");
     public static string GameChooseImageTip => L("A PNG, JPEG, BMP or GIF from this PC, up to 20 MB; KOS keeps a reduced copy in its data folder", "Um PNG, JPEG, BMP ou GIF deste PC, até 20 MB; o KOS guarda uma cópia reduzida na pasta de dados dele");
-    public static string GameRemoveImage => L("Remove image", "Remover imagem");
+    public static string GameRemoveImage => L("Use the default cover", "Usar a capa padrão");
     public static string GameImageFilter => L("Images (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif", "Imagens (*.png;*.jpg;*.jpeg;*.bmp;*.gif)|*.png;*.jpg;*.jpeg;*.bmp;*.gif");
     public static string GameImageTooBig(int mb) => L($"the file is over {mb} MB.", $"o arquivo tem mais de {mb} MB.");
     public static string GameImageTooManyPixels(int millions) => L($"the image has over {millions} million pixels.", $"a imagem tem mais de {millions} milhões de pixels.");
