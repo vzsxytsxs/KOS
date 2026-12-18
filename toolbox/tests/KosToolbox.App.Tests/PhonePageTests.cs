@@ -61,7 +61,7 @@ public sealed partial class PhonePageTests : IDisposable
         public Task<bool> TurnWakeOnAsync(string instanceId)
         {
             Calls.Add("wake " + instanceId);
-            Adapters = Adapters.Select(a => a.InstanceId == instanceId ? a with { On = true, OffByKos = false } : a).ToList();
+            Adapters = Adapters.Select(a => a.InstanceId == instanceId ? a with { On = true, OffByKos = false, Shutdown = a.Shutdown is null ? null : true, ShutdownOffByKos = false } : a).ToList();
             return Task.FromResult(WakeReboot);
         }
     }
@@ -442,6 +442,22 @@ public sealed partial class PhonePageTests : IDisposable
         await WaitUntil(() => page.Wake[0].Line == Txt.PhoneWakeLine(true, false));
         Assert.Equal(["wake nic-1"], svc.Calls);
         Assert.Contains((Txt.PhoneWakeTurnedOn("Ethernet"), ToastKind.Success), Toasted());
+        Assert.False(page.Wake[0].CanTurnOn);
+    }
+
+    [Fact]
+    public async Task Wake_from_shut_down_off_is_shown_and_turned_on_even_with_the_magic_packet_on()
+    {
+        var svc = new FakeService { Adapters = [new("nic-1", "Ethernet", true, false, false, true), new("nic-2", "Intel", true, false)] };
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.Equal(Txt.PhoneWakeLine(true, false), page.Wake[0].Line);
+        Assert.Equal(Txt.PhoneWakeShutdownLine(false, true), page.Wake[0].ShutdownLine);
+        Assert.Equal([true, false], page.Wake.Select(w => w.HasShutdownLine)); // a driver without the switch says nothing about it
+        Assert.Equal([true, false], page.Wake.Select(w => w.CanTurnOn));
+        page.Wake[0].TurnOnCommand.Execute(null);
+        await WaitUntil(() => page.Wake[0].ShutdownLine == Txt.PhoneWakeShutdownLine(true, false));
+        Assert.Equal(["wake nic-1"], svc.Calls);
         Assert.False(page.Wake[0].CanTurnOn);
     }
 
