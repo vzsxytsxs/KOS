@@ -1,0 +1,23 @@
+<Window x:Class="KosToolbox.Views.SetupCardWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
+        Title="{x:Static t:Txt.CardShare}" SizeToContent="WidthAndHeight" ResizeMode="NoResize" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner" UseLayoutRounding="True"
+        Background="{StaticResource BgBrush}" Foreground="{StaticResource TextBrush}"
+        FontFamily="{StaticResource UiFont}" FontSize="13">
+    <!-- The picture as it will be pasted or saved (the same bitmap), then Copy, Save and Close. -->
+    <StackPanel x:Name="Root" Margin="24,20,24,20">
+        <TextBlock Style="{StaticResource CardTitle}" FontSize="16" Text="{x:Static t:Txt.CardShare}" />
+        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.CardPreviewNote}" TextWrapping="Wrap" MaxWidth="720" HorizontalAlignment="Left" Margin="0,6,0,14" />
+        <Border BorderBrush="{StaticResource BorderStrongBrush}" BorderThickness="1" CornerRadius="{StaticResource ControlRadius}" HorizontalAlignment="Left">
+            <Image Source="{Binding Image}" Width="720" Height="378" RenderOptions.BitmapScalingMode="HighQuality"
+                   AutomationProperties.Name="{Binding Description}" />
+        </Border>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+            <Button x:Name="Copy" Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.CardCopy}" Command="{Binding CopyCommand}" MinWidth="96" IsDefault="True" />
+            <Button Content="{x:Static t:Txt.CardSave}" Command="{Binding SaveCommand}" MinWidth="96" Margin="8,0,0,0" />
+            <Button Content="{x:Static t:Txt.Close}" MinWidth="96" Margin="8,0,0,0" IsCancel="True" />
+        </StackPanel>
+    </StackPanel>
+</Window>
