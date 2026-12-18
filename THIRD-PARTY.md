@@ -137,7 +137,7 @@ The Android app in `phone/` is built by Gradle (CI, or `docs/phone-app.md`), whi
 | CameraX (camera2, lifecycle, view) | 1.5.3 | Apache-2.0 | https://developer.android.com/jetpack/androidx/releases/camera | Same (Apache-2.0 section 4) | 2026-12-18 |
 | ZXing core | 3.5.4 | Apache-2.0 | https://github.com/zxing/zxing | Same (Apache-2.0 section 4) | 2026-12-15 |
 | Kotlin standard library | 2.2.21 | Apache-2.0 | https://kotlinlang.org | Same (Apache-2.0 section 4) | 2026-12-18 |
-| Brought along by those (Gradle's `releaseRuntimeClasspath`): the other AndroidX libraries they use, kotlinx.coroutines 1.8.1, JetBrains annotations 23.0.0, Guava ListenableFuture 1.0, AutoValue annotations 1.6.3 | as listed | Apache-2.0 | https://developer.android.com/jetpack/androidx · https://github.com/Kotlin/kotlinx.coroutines · https://github.com/JetBrains/java-annotations · https://github.com/google/guava · https://github.com/google/auto | Same (Apache-2.0 section 4) | 2026-12-18 |
+| Brought along by those (Gradle's `releaseRuntimeClasspath`): the other AndroidX libraries they use, kotlinx.coroutines 1.8.1, JetBrains annotations 23.0.0, JSpecify annotations 1.0.0, Guava ListenableFuture 1.0, AutoValue annotations 1.6.3 | as listed | Apache-2.0 | https://developer.android.com/jetpack/androidx · https://github.com/Kotlin/kotlinx.coroutines · https://github.com/JetBrains/java-annotations · https://jspecify.dev · https://github.com/google/guava · https://github.com/google/auto | Same (Apache-2.0 section 4) | 2026-12-18 |
 
 Only used to build or test, not in the APK: the Android Gradle plugin 8.13.0, the Kotlin compiler 2.2.21, Gradle 8.14.3 (Apache-2.0), JUnit 4.13.2 (EPL-1.0) and org.json 20260814 (public domain) for the JVM tests.
 

@@ -7,7 +7,7 @@ KOS Phone uses these libraries, each under the Apache License, Version 2.0 (text
 
 And what those bring along (also Apache License 2.0): the other AndroidX libraries they use (annotation, appcompat, arch core,
 autofill, collection, concurrent, core, emoji2, exifinterface, fragment, graphics, lifecycle, profileinstaller, savedstate, startup,
-tracing and others), kotlinx.coroutines 1.8.1 (JetBrains), JetBrains annotations 23.0.0,
+tracing and others), kotlinx.coroutines 1.8.1 (JetBrains), JetBrains annotations 23.0.0, JSpecify annotations 1.0.0,
 Guava ListenableFuture 1.0 (Google) and AutoValue annotations 1.6.3 (Google).
 
 KOS Phone itself is under the MIT license of the KOS repository.
