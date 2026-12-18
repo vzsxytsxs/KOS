@@ -14,14 +14,15 @@ for %%a in (
     del "%windir%\%%a" >nul 2>&1
 )
 for %%a in (
-    %windir%\Logs\
-    %windir%\temp\
-    %temp%\
+    "%windir%\Logs"
+    "%windir%\temp"
+    "%temp%"
 ) do (
     rem only what is inside: Windows and programs expect the folders themselves, and an MSI running as SYSTEM fails without the Windows Temp folder
-    if exist "%%a" (
-        del /f /s /q "%%a*" >nul 2>&1
-        for /d %%d in ("%%a*") do rd /s /q "%%d" >nul 2>&1
+    rem quoted, so a space can't split a path in two; an empty one, TEMP not set, is skipped, never the drive's root
+    if not "%%~a"=="" if exist "%%~a\" (
+        del /f /s /q "%%~a\*" >nul 2>&1
+        for /d %%d in ("%%~a\*") do rd /s /q "%%d" >nul 2>&1
     )
 )
 
