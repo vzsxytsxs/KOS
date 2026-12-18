@@ -1,0 +1,738 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text;
+using KosToolbox.Core.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace KosGovernor.Core;
+
+/// <summary>
+/// The engine side of couch mode (governor/README.md, Couch mode). While it is on (<see cref="CouchSettings"/>, off by default),
+/// KosCouch.exe (beside the engine) runs hidden as the logged-in user without administrator rights, in a job that ends it with the
+/// engine, talking over two named pipes made like KOS Replay's (only that user may open them, checked to be that process). One thread
+/// of its own does everything here: it reads the controllers (XInput) for the logo button and, only while the app's window is in
+/// front, hands it the buttons; it sends the app what it shows (games, the game open now, sound, gamemode) and does what the app asks,
+/// a closed list checked again here (<see cref="CouchVerb"/>). Off: no process, no pipe, no controller read; the thread looks at the
+/// switch every two seconds.
+/// </summary>
+internal sealed class CouchHost : IDisposable
+{
+    internal static string ExePath => Path.Combine(AppContext.BaseDirectory, "KosCouch.exe");
+    const string WindowClass = "KosCouch", ShortcutName = "KOS Couch.lnk", Who = "Couch mode";
+    /// <summary>Between two looks at the switch and at the controller slots that were empty (reading an empty slot is the slow one).</summary>
+    const int SettingsMs = 2000, FrontMs = 16, HiddenMs = 33, BusyMs = 250;
+    /// <summary>How long after the logo button opened the couch Windows' Game Bar, opened by the same press, is looked for.</summary>
+    const int GameBarMs = 4000, KillMs = 5000;
+    static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(2);
+
+    sealed class App
+    {
+        public required SafeFileHandle Job;
+        public required NamedPipeServerStream Input, Output;
+        public required int Pid;
+        public volatile bool Ready, Ended;
+    }
+
+    readonly Engine _engine;
+    readonly EnginePhoneHost _phone;
+    readonly IPadSource _pads = new XInputPads();
+    readonly AutoResetEvent _wake = new(false);
+    readonly ConcurrentQueue<(App App, string Line)> _lines = new();
+    readonly Thread _thread;
+    readonly List<DateTime> _starts = [];
+    readonly GuideButton?[] _guide = new GuideButton?[4];
+    readonly PadNavigator[] _nav = [new(), new(), new(), new()];
+    readonly bool[] _connected = new bool[4];
+    readonly List<PadKey> _keys = [];
+    readonly Dictionary<string, string> _sent = new(StringComparer.Ordinal);
+    readonly HashSet<string> _outputs = new(StringComparer.Ordinal);
+    readonly GameWatch _watch = new();
+    readonly GameClose _close = new();
+    volatile bool _stop;
+    volatile Func<string> _state = () => Txt.Off; // read when shown: it follows the language
+    CouchSettings? _settings;
+    bool? _shortcut;
+    string? _gaveUp;
+    App? _app;
+    IntPtr _window;
+    long _settingsAt, _rescanAt, _secondAt, _byButtonAt = -1, _killedAt = -1;
+    int _lastSlot = -1;
+    bool _inCouch, _gameBarNoted, _refusedLogged, _noGuideLogged;
+    // The game open now, as the last look found it; what closing acts on.
+    RunningGame? _running;
+    string? _closing;
+    /// <summary>The running game was in exclusive full screen when it was last seen in front (never seen in front: it never was).</summary>
+    bool _exclusive;
+    int _exclusivePid;
+    IntPtr _frontChecked;
+    bool _frontIsGameBar;
+    // The game list as last built, and what it was built from.
+    List<CouchGame> _games = [];
+    IReadOnlyList<LibraryGame>? _libraryUsed;
+    GovernorConfig? _configUsed;
+    DateTime _historyUsed;
+    Dictionary<string, LibraryGame> _programs = new(StringComparer.OrdinalIgnoreCase);
+
+    public CouchHost(Engine engine)
+    {
+        _engine = engine;
+        _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
+        _thread = new Thread(Loop) { IsBackground = true, Name = "KOS Couch" };
+    }
+
+    /// <summary>The status window's line.</summary>
+    public string State => _state();
+
+    public void Start() => _thread.Start();
+
+    /// <summary>Something the app shows may have changed (gamemode, the configuration): looked at now rather than at the next second.</summary>
+    public void Poke()
+    {
+        Interlocked.Exchange(ref _secondAt, 0);
+        _wake.Set();
+    }
+
+    void Loop()
+    {
+        while (!_stop)
+        {
+            var wait = SettingsMs;
+            try { wait = Step(Environment.TickCount64); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: a step failed", ex); }
+            _wake.WaitOne(wait);
+        }
+        try { StopApp(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: stopping KosCouch.exe failed", ex); }
+    }
+
+    /// <summary>One round; returns how long to wait for the next (a line from the app or <see cref="Poke"/> cuts the wait short).</summary>
+    int Step(long now)
+    {
+        if (now >= _settingsAt)
+        {
+            _settingsAt = now + SettingsMs;
+            var read = CouchSettings.Read();
+            if (read != _settings)
+            {
+                if (_settings is null || read.HoldMs != _settings.HoldMs || read.Combo != _settings.Combo)
+                    for (var i = 0; i < 4; i++) _guide[i] = new GuideButton(read.HoldMs, read.Combo);
+                if (_settings is not null) Log.Info($"Couch mode: {(read.Enabled ? "on" : "off")} (hold {read.HoldMs} ms, combination {read.Combo}).");
+                _settings = read;
+            }
+            SyncShortcut(read.Enabled);
+        }
+        if (_settings is not { Enabled: true })
+        {
+            if (_app is not null) { StopApp(); Log.Info("Couch mode: turned off, KosCouch.exe closed."); }
+            _gaveUp = null;
+            _starts.Clear();
+            _state = () => Txt.Off;
+            return SettingsMs;
+        }
+        if (!EnsureApp()) return SettingsMs;
+
+        while (_lines.TryDequeue(out var item))
+            if (item.App == _app) Handle(item.Line, now);
+        if (_app is not { Ended: false, Ready: true }) return BusyMs;
+
+        var window = Window();
+        var shown = window != IntPtr.Zero && IsWindowVisible(window);
+        var front = GetForegroundWindow();
+        var inFront = shown && front == window;
+        // The Game Bar opened by the same logo press sits over the couch and has the keyboard: the couch still takes the controller
+        // then, so its notice about the Game Bar can be answered.
+        var forward = inFront || shown && GameBarInFront(front);
+        var pads = PollPads(now, forward);
+        if (now >= Interlocked.Read(ref _secondAt))
+        {
+            Interlocked.Exchange(ref _secondAt, now + 1000);
+            Second(now, shown, forward, front);
+        }
+        return pads ? forward ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
+    }
+
+    // ---------- the app's process ----------
+    bool EnsureApp()
+    {
+        if (_app is { Ended: true } gone)
+        {
+            Log.Warn("Couch mode: KosCouch.exe ended.");
+            Abandon(gone);
+            Forget();
+        }
+        if (_app is not null) return true;
+        if (_gaveUp is { } why) { _state = () => why; return false; }
+        var exe = ExePath;
+        if (!File.Exists(exe)) return GiveUp(Txt.CouchExeMissing);
+        // The engine is elevated: only a file SYSTEM or Administrators own (KOS\engine in Program Files).
+        if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is { } owner) return GiveUp(owner);
+        if (UserLaunch.ShellSession() is null) { _state = () => Txt.CouchWaitingDesktop; return false; } // no Explorer yet: no user to run it as
+        if (!StartHost.MayStart(_starts, DateTime.UtcNow)) return GiveUp(Txt.CouchKeptClosing);
+        _starts.Add(DateTime.UtcNow);
+        _state = () => Txt.CouchStarting;
+        try
+        {
+            _app = StartApp(exe);
+            _state = !XInputPads.Available ? () => Txt.CouchNoControllers : () => Txt.On;
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log.Error("Couch mode: KosCouch.exe couldn't start", ex);
+            var error = ex.Message;
+            _state = () => Txt.CouchCouldntStart(error);
+            return false;
+        }
+    }
+
+    bool GiveUp(string why)
+    {
+        _gaveUp = why;
+        _state = () => why;
+        Log.Warn($"Couch mode: {why}");
+        return false;
+    }
+
+    App StartApp(string exe)
+    {
+        var name = "KOS-couch-" + Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+        var input = PhoneTerminalProcess.Pipe(name + "-in", PipeDirection.Out, user);
+        var output = PhoneTerminalProcess.Pipe(name + "-out", PipeDirection.In, user);
+        try
+        {
+            var (job, pid) = PhoneTerminalProcess.StartInJob(exe, $"\"{exe}\" --pipe-in {name}-in --pipe-out {name}-out", Path.GetDirectoryName(exe)!, "KOS Couch");
+            try
+            {
+                PhoneTerminalProcess.Accept(input, pid);
+                PhoneTerminalProcess.Accept(output, pid);
+            }
+            catch { job.Dispose(); throw; }
+            var app = new App { Job = job, Input = input, Output = output, Pid = pid };
+            new Thread(() => Read(app)) { IsBackground = true, Name = "KOS Couch lines" }.Start();
+            Log.Info($"Couch mode: KosCouch.exe started hidden (pid {pid}).");
+            return app;
+        }
+        catch
+        {
+            input.Dispose();
+            output.Dispose();
+            throw;
+        }
+    }
+
+    /// <summary>The app's lines, queued for the couch thread; a line past the limit, or the pipe's end, ends that app.</summary>
+    void Read(App app)
+    {
+        try
+        {
+            if (!ReplayHost.ReadLines(app.Output, line => { _lines.Enqueue((app, line)); _wake.Set(); }))
+                Log.Warn($"Couch mode: a line from KosCouch.exe ran past {ReplayHost.MaxLine} bytes; ended.");
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException) { } // the pipe closed
+        app.Ended = true;
+        _wake.Set();
+    }
+
+    /// <summary>Ends an app: its job closed (which ends the process) and the engine's ends of both pipes closed.</summary>
+    static void Abandon(App app)
+    {
+        app.Ended = true;
+        app.Job.Dispose(); // KILL_ON_JOB_CLOSE
+        try { app.Input.Dispose(); } catch (IOException) { } // the pipe broke already
+        try { app.Output.Dispose(); } catch (IOException) { }
+    }
+
+    void StopApp()
+    {
+        if (_app is not { } app) return;
+        if (!app.Ended) Send("quit");
+        Abandon(app);
+        Forget();
+    }
+
+    /// <summary>Nothing of the app that is gone carries over to the next one.</summary>
+    void Forget()
+    {
+        _app = null;
+        _window = IntPtr.Zero;
+        _sent.Clear();
+        _outputs.Clear();
+        _inCouch = false;
+        _watch.Forget();
+        _close.Reset();
+        (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
+        foreach (var nav in _nav) nav.Reset();
+    }
+
+    /// <summary>
+    /// Writes lines to the app (one write, however many lines). An app that doesn't take them within <see cref="SendTimeout"/> stopped
+    /// reading: it is ended rather than waited on, and started again at the next round.
+    /// </summary>
+    bool Send(string lines)
+    {
+        if (_app is not { Ended: false } app) return false;
+        var bytes = Encoding.UTF8.GetBytes(lines + "\n");
+        try
+        {
+            var write = app.Input.WriteAsync(bytes).AsTask(); // overlapped: no thread waits in the pipe
+            if (write.Wait(SendTimeout)) return true;
+            _ = write.ContinueWith(t => t.Exception, TaskContinuationOptions.OnlyOnFaulted); // it fails once the pipe closes: observed here
+            Log.Warn($"Couch mode: KosCouch.exe didn't take a line within {SendTimeout.TotalSeconds:0} s; ended.");
+        }
+        catch (Exception ex) when (ex is AggregateException or IOException or ObjectDisposedException or InvalidOperationException) { } // the pipe closed
+        Abandon(app);
+        return false;
+    }
+
+    /// <summary>Only the lines that changed since they were last sent (the app keeps what it was told while hidden).</summary>
+    void SendChanged(IEnumerable<string> lines, string? then = null)
+    {
+        var send = new List<string>();
+        foreach (var line in lines)
+        {
+            var end = line.AsSpan().IndexOfAny('\t', '\n'); // the game list is one block of lines: its kind is its first line
+            var kind = end < 0 ? line : line[..end];
+            if (_sent.TryGetValue(kind, out var last) && last == line) continue;
+            _sent[kind] = line;
+            send.Add(line);
+        }
+        if (then is not null) send.Add(then);
+        if (send.Count > 0) Send(string.Join('\n', send));
+    }
+
+    /// <summary>The Start menu shortcut follows the switch. KosCouch.exe makes and removes it, as the user: the engine may run as another account.</summary>
+    void SyncShortcut(bool enabled)
+    {
+        if (_shortcut == enabled) return;
+        var was = _shortcut;
+        _shortcut = enabled;
+        var exe = ExePath;
+        if (!File.Exists(exe) || KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) is not null) return;
+        var there = File.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), ShortcutName));
+        if (enabled ? there : was != true && !there) return;
+        try { UserLaunch.StartUnelevated(exe, enabled ? "--register" : "--unregister"); }
+        catch (InvalidOperationException ex) { Log.Warn($"Couch mode: its Start menu shortcut wasn't {(enabled ? "made" : "removed")}: {ex.Message}"); _shortcut = was; } // no Explorer yet: tried again
+    }
+
+    // ---------- the controllers ----------
+    /// <summary>Reads the connected controllers (and, every two seconds, the empty slots); true when one is connected.</summary>
+    bool PollPads(long now, bool forward)
+    {
+        var rescan = now >= _rescanAt;
+        if (rescan) _rescanAt = now + SettingsMs;
+        var tap = false;
+        var any = false;
+        _keys.Clear();
+        for (var slot = 0; slot < 4; slot++)
+        {
+            if (!_connected[slot] && !rescan) continue;
+            if (!_pads.Read(slot, out var state))
+            {
+                if (_connected[slot]) { _connected[slot] = false; _guide[slot]!.Reset(); _nav[slot].Reset(); }
+                continue;
+            }
+            (_connected[slot], any) = (true, true);
+            // A hold does nothing yet (CouchLogic.OnHold): only the tap is acted on.
+            if (_guide[slot]!.Update(now, state.Buttons) == GuideEvent.Tap) (tap, _lastSlot) = (true, slot);
+            if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app comes to the front is not a press
+            var before = _keys.Count;
+            _nav[slot].Update(now, state, _keys);
+            if (_keys.Count > before) _lastSlot = slot;
+        }
+        if (any && !_noGuideLogged && _pads is XInputPads { GuideReadable: false })
+        {
+            _noGuideLogged = true;
+            Log.Warn("Couch mode: this Windows' XInput doesn't report the logo button; the button combination and the Start menu shortcut open it.");
+            _state = () => Txt.CouchOnCombination;
+        }
+        if (tap) Tap(now, byButton: true);
+        else if (_keys.Count > 0) Send(string.Join('\n', _keys.Select(k => "pad\t" + k)));
+        return any;
+    }
+
+    /// <summary>The logo button's tap (or the Start menu shortcut): what it means depends on where the couch is.</summary>
+    void Tap(long now, bool byButton)
+    {
+        var window = Window();
+        var shown = window != IntPtr.Zero && IsWindowVisible(window);
+        var front = GetForegroundWindow();
+        switch (CouchLogic.OnTap(new CouchScene(true, shown, shown && front == window)))
+        {
+            case CouchAction.Open:
+                Open(now, front, byButton ? "tap" : "open");
+                _byButtonAt = byButton ? now : -1;
+                break;
+            case CouchAction.Front: // open behind another window (the game): told what changed meanwhile, then to the front
+                Look(front);
+                SendChanged(Facts());
+                ToFront(window);
+                break;
+            case CouchAction.Forward when byButton: // the app decides: back to the game, or leave
+                Send("pad\tLogo");
+                break;
+        }
+    }
+
+    /// <summary>Tells the app everything it shows but the sound (read after: it can take a moment) and to show itself.</summary>
+    void Open(long now, IntPtr front, string reason)
+    {
+        Look(front);
+        SendChanged(Facts(), "show\t" + reason);
+        (_inCouch, _gameBarNoted) = (true, false);
+        Interlocked.Exchange(ref _secondAt, now + 1000);
+    }
+
+    // ---------- what the app shows ----------
+    /// <summary>Looks at the processes: the game open now, and whether it was in exclusive full screen when last seen in front.</summary>
+    void Look(IntPtr front)
+    {
+        var library = _engine.Library?.Games ?? [];
+        if (!ReferenceEquals(library, _libraryUsed)) _programs = Engine.LibraryPrograms(library, null);
+        Games(library);
+        _running = UserLaunch.ShellSession() is { } session
+            ? CouchRunning.Find(Snapshot.Take(), session, _programs, _watch.Id ?? _engine.GamemodeLibraryId) : null;
+        if (_running is null || _running.Pids[0] != _exclusivePid) (_exclusive, _exclusivePid) = (false, _running?.Pids[0] ?? 0);
+        if (_running is not null && front != IntPtr.Zero && GetWindowThreadProcessId(front, out var pid) != 0 && _running.Pids.Contains(pid))
+            _exclusive = NotificationState() == 3; // QUNS_RUNNING_D3D_FULL_SCREEN
+    }
+
+    /// <summary>The game list, built again only when the library, the configuration or the history file changed.</summary>
+    List<CouchGame> Games(IReadOnlyList<LibraryGame> library)
+    {
+        var config = _engine.Config;
+        DateTime history = default;
+        try { history = File.GetLastWriteTimeUtc(GameHistory.FilePath); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        if (ReferenceEquals(library, _libraryUsed) && ReferenceEquals(config, _configUsed) && history == _historyUsed) return _games;
+        (_libraryUsed, _configUsed, _historyUsed) = (library, config, history);
+        return _games = CouchGames.Build(library, GameHistory.Load(), config);
+    }
+
+    /// <summary>Every line but the sound's, from what <see cref="Look"/> found.</summary>
+    List<string> Facts()
+    {
+        var config = _engine.Config;
+        // The whole list is one block for SendChanged: sent again only when a game in it changed.
+        var lines = new List<string> { string.Join('\n', ["games-begin", .. _games.Select(CouchGames.Line), "games-end"]) };
+        var now = _running is { } r ? _games.FirstOrDefault(g => g.Id == r.Game.Id) ?? new CouchGame(r.Game.Id, r.Game.Name, r.Game.Launcher, "", "", "", 0, 0, "") : null;
+        lines.Add(CouchLines.Running(now, _running?.SinceUnix ?? 0));
+        lines.Add(CouchLines.Gamemode(_engine.Gamemode));
+        lines.Add(CouchLines.Profiles(config.ActiveProfile, config.Profiles.Select(p => p.Name).ToList()));
+        var slot = _lastSlot >= 0 && _connected[_lastSlot] ? _lastSlot : Array.IndexOf(_connected, true);
+        lines.Add(CouchLines.Battery(slot < 0 ? -1 : _pads.Battery(slot)));
+        return lines;
+    }
+
+    void SendSound()
+    {
+        if (_phone.Audio() is not { } a) return;
+        var outputs = (a.Outputs ?? []).Select(o => (o.Id, o.Name, o.Default)).ToList();
+        _outputs.Clear();
+        foreach (var o in outputs) _outputs.Add(o.Id);
+        SendChanged([CouchLines.Audio(a.Volume ?? 0, a.Muted == true), CouchLines.Outputs(outputs)]);
+    }
+
+    /// <summary>
+    /// Once a second while the couch is in front, a game it stepped aside for runs, or a game is being closed. Behind another window
+    /// (a game) it costs nothing: what it shows is read again when it comes back to the front.
+    /// </summary>
+    void Second(long now, bool shown, bool inFront, IntPtr front)
+    {
+        if (!inFront && _watch.Id is null && _closing is null) return;
+        Look(front);
+        if (_watch.Id is { } watched && _watch.Tick(now, _running?.Game.Id == watched) && _inCouch && !shown)
+        {
+            Log.Info("Couch mode: the game closed; the couch is back.");
+            SendChanged(Facts(), "show\tclosed"); // the focus stays where it was
+            return;
+        }
+        if (_closing is not null)
+        {
+            var alive = _running?.Game.Id == _closing;
+            switch (_close.Tick(now, alive))
+            {
+                case GameClose.Step.Closed:
+                    (_closing, _killedAt) = (null, -1);
+                    SendChanged(Facts(), "done\tclosed");
+                    break;
+                case GameClose.Step.TimedOut:
+                    Log.Info("Couch mode: the game didn't close within 10 s; the app offers to force it.");
+                    Send("note\tstuck");
+                    break;
+                default:
+                    if (_killedAt >= 0 && now - _killedAt >= KillMs)
+                    {
+                        Log.Warn("Couch mode: the game is still there after it was ended.");
+                        _close.Reset();
+                        (_closing, _killedAt) = (null, -1);
+                        Send("done\tfailed");
+                    }
+                    break;
+            }
+        }
+        if (!inFront) return;
+        SendChanged(Facts());
+        SendSound();
+        if (_byButtonAt >= 0 && now - _byButtonAt > GameBarMs) _byButtonAt = -1;
+        if (CouchLogic.GameBarNotice(_byButtonAt >= 0, GameBarInFront(front), _gameBarNoted))
+        {
+            _gameBarNoted = true;
+            Log.Info("Couch mode: Windows' Game Bar opened with the same logo press; the app says so.");
+            Send("note\tgamebar");
+        }
+    }
+
+    // ---------- what the app asks ----------
+    void Handle(string line, long now)
+    {
+        if (CouchVerb.Parse(line) is not { } verb || verb.Kind is not (CouchVerbKind.Ready or CouchVerbKind.Open) && !_inCouch)
+        {
+            // Not from the list, a value out of range, or asked while the couch isn't open: dropped (said once, never echoed).
+            if (!_refusedLogged) { _refusedLogged = true; Log.Warn("Couch mode: a line from KosCouch.exe was refused and dropped."); }
+            return;
+        }
+        switch (verb.Kind)
+        {
+            case CouchVerbKind.Ready:
+                _app!.Ready = true;
+                break;
+            case CouchVerbKind.Open:
+                if (_app!.Ready) Tap(now, byButton: false);
+                break;
+            case CouchVerbKind.Shown:
+                ToFront(Window());
+                SendSound();
+                break;
+            case CouchVerbKind.Left:
+                _inCouch = false;
+                _watch.Forget();
+                Log.Info("Couch mode: closed by the user.");
+                break;
+            case CouchVerbKind.Play:
+                Play(verb.Text, now);
+                break;
+            case CouchVerbKind.Back:
+                Back(now);
+                break;
+            case CouchVerbKind.CloseGame:
+                CloseGame(now);
+                break;
+            case CouchVerbKind.ForceClose:
+                ForceClose(now);
+                break;
+            case CouchVerbKind.Volume:
+                Done(_phone.SetVolume(null, verb.Value), sound: true);
+                break;
+            case CouchVerbKind.Mute:
+                Done(_phone.SetMute(null, verb.Value == 1), sound: true);
+                break;
+            case CouchVerbKind.Output:
+                Done(_outputs.Contains(verb.Text) ? _phone.SetOutput(verb.Text) : "audio-unknown", sound: true); // only an output it was told about
+                break;
+            case CouchVerbKind.Gamemode:
+                Log.Info($"Couch mode: gamemode {(verb.Value == 1 ? "on" : "off")}.");
+                _phone.SetGamemode(verb.Value == 1);
+                break;
+            case CouchVerbKind.Profile:
+                Log.Info($"Couch mode: profile {verb.Value}.");
+                Done(_phone.SetProfile(verb.Value), sound: false);
+                Interlocked.Exchange(ref _secondAt, 0);
+                break;
+            case CouchVerbKind.Power:
+                Done(_phone.Power(verb.Text, "KOS Couch", Who), sound: false);
+                break;
+            case CouchVerbKind.GameBarClose:
+                Send(CloseGameBar() ? "done\tgamebar-closed" : "done\tfailed");
+                break;
+        }
+    }
+
+    /// <summary>A refusal becomes the app's notice; the sound is read again either way, so the app shows what is true.</summary>
+    void Done(string? error, bool sound)
+    {
+        if (error is not null) Send("done\tfailed");
+        if (sound) SendSound();
+    }
+
+    /// <summary>Starts a library game as the toolbox's Play does. The app hid itself as it asked: a game that can't start brings it back.</summary>
+    void Play(string id, long now)
+    {
+        string? problem = null;
+        if ((_engine.Library?.Games ?? []).FirstOrDefault(g => g.Id == id) is not { } game) problem = "it isn't in the library";
+        else if (GameLaunch.For(game, out var why) is not { } command) problem = why ?? "it can't be started";
+        else
+            try
+            {
+                UserLaunch.Launch(command);
+                Log.Info($"{Who}: {game.Name} started through {game.Launcher}.");
+                _watch.Watch(game.Id, now, running: false);
+                Interlocked.Exchange(ref _secondAt, 0);
+                return;
+            }
+            catch (InvalidOperationException ex) { problem = ex.Message; }
+        Log.Warn($"{Who}: a game wasn't started: {problem}");
+        Send("show\tclosed\ndone\tplay-failed");
+    }
+
+    /// <summary>Back to the game open behind: its window to the front first, then the couch hides (no desktop in between).</summary>
+    void Back(long now)
+    {
+        Look(IntPtr.Zero);
+        if (_running is not { } running) { SendChanged(Facts()); return; } // it closed meanwhile: the app shows there is none
+        ToFront(GameWindow(running.Pids));
+        Send("hide");
+        _watch.Watch(running.Game.Id, now, running: true);
+    }
+
+    /// <summary>
+    /// The running game's processes that closing may touch: in the user's session (<see cref="CouchRunning.Find"/>) and running from
+    /// that game's own folder, or its own program file. A process that only has a game's name is left alone.
+    /// </summary>
+    List<int> Closable(RunningGame running)
+    {
+        var games = _engine.Library?.Games ?? [];
+        return running.Pids.Where(pid => ProcessControl.ImagePath(pid) is { } path
+            && (GameLibrary.Owner(games, path)?.Id == running.Game.Id || string.Equals(path, running.Game.Exe, StringComparison.OrdinalIgnoreCase))).ToList();
+    }
+
+    void CloseGame(long now)
+    {
+        Look(IntPtr.Zero);
+        if (_close.Request(now, _running is not null) != GameClose.Step.Ask) return;
+        var running = _running!;
+        _closing = running.Game.Id;
+        var asked = PhoneDeckHost.CloseWindows(Closable(running));
+        Log.Info($"{Who}: asked {running.Game.Name} to close ({asked} window(s)).");
+        Interlocked.Exchange(ref _secondAt, now + 1000);
+    }
+
+    void ForceClose(long now)
+    {
+        Look(IntPtr.Zero);
+        var alive = _running is not null && _running.Game.Id == _closing;
+        switch (_close.Force(now, alive, _exclusive || NotificationState() == 3))
+        {
+            case GameClose.Step.RefusedFullScreen:
+                Log.Info($"{Who}: {_running!.Game.Name} not ended: it is in exclusive full screen.");
+                Send("done\tforce-refused");
+                break;
+            case GameClose.Step.Kill:
+                var ended = 0;
+                foreach (var pid in Closable(_running!))
+                    try { using var p = Process.GetProcessById(pid); p.Kill(); ended++; }
+                    catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // already ended, or not ours to end
+                Log.Info($"{Who}: ended {_running!.Game.Name} ({ended} process(es)), asked for after it didn't close.");
+                _killedAt = now;
+                Interlocked.Exchange(ref _secondAt, now + 500);
+                break;
+            default:
+                Send("done\tfailed"); // no offer was on, or the game is gone
+                break;
+        }
+    }
+
+    /// <summary>Windows' Game Bar, when it is the window in front (it answers the same logo button).</summary>
+    bool GameBarInFront(IntPtr front)
+    {
+        if (front == _frontChecked) return _frontIsGameBar;
+        _frontChecked = front;
+        return _frontIsGameBar = front != IntPtr.Zero && GetWindowThreadProcessId(front, out var pid) != 0 && IsGameBar(pid);
+    }
+
+    static bool IsGameBar(int pid) => ProcessControl.ImagePath(pid) is { } path
+        && Path.GetFileName(path).Equals("GameBar.exe", StringComparison.OrdinalIgnoreCase) && path.Contains(@"\Microsoft.XboxGamingOverlay_", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>"Close now": ends the Game Bar's process in the user's session (it starts again by itself when called). False: none was there.</summary>
+    static bool CloseGameBar()
+    {
+        if (UserLaunch.ShellSession() is not { } session) return false;
+        var ended = 0;
+        foreach (var p in Process.GetProcessesByName("GameBar"))
+            using (p)
+                try { if (p.SessionId == session && IsGameBar(p.Id)) { p.Kill(); ended++; } }
+                catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { } // it ended meanwhile
+        Log.Info($"{Who}: Windows' Game Bar closed ({ended} process(es)).");
+        return ended > 0;
+    }
+
+    // ---------- windows ----------
+    /// <summary>The app's window: the one of its class that belongs to the process the engine started.</summary>
+    IntPtr Window()
+    {
+        if (_app is not { } app) return IntPtr.Zero;
+        if (_window != IntPtr.Zero && IsWindow(_window)) return _window;
+        var found = FindWindowW(WindowClass, null);
+        return _window = found != IntPtr.Zero && GetWindowThreadProcessId(found, out var pid) != 0 && pid == app.Pid ? found : IntPtr.Zero;
+    }
+
+    /// <summary>The largest visible top-level window of those processes (a game's main window, minimized or not).</summary>
+    static IntPtr GameWindow(List<int> pids)
+    {
+        var best = IntPtr.Zero;
+        long area = -1;
+        EnumWindows((h, _) =>
+        {
+            if (!IsWindowVisible(h) || GetWindow(h, 4) != IntPtr.Zero || GetWindowThreadProcessId(h, out var pid) == 0 || !pids.Contains(pid)) return true; // GW_OWNER
+            var size = GetWindowRect(h, out var r) ? (long)(r.Right - r.Left) * (r.Bottom - r.Top) : 0;
+            if (size > area) (best, area) = (h, size);
+            return true;
+        }, IntPtr.Zero);
+        return best;
+    }
+
+    /// <summary>
+    /// Brings a window to the front from this process, which is not the one in front: Windows allows it while this thread's input is
+    /// attached to the front window's thread. No key or click is made up for it.
+    /// </summary>
+    static bool ToFront(IntPtr window)
+    {
+        if (window == IntPtr.Zero) return false;
+        var front = GetForegroundWindow();
+        if (front == window) return true;
+        uint mine = GetCurrentThreadId(), theirs = front == IntPtr.Zero ? 0 : GetWindowThreadProcessId(front, out _);
+        // A window that stopped answering is never attached to: this thread would wait with it.
+        var attached = theirs != 0 && theirs != mine && !IsHungAppWindow(front) && AttachThreadInput(mine, theirs, true);
+        try
+        {
+            if (IsIconic(window)) ShowWindow(window, 9); // SW_RESTORE
+            BringWindowToTop(window);
+            return SetForegroundWindow(window);
+        }
+        finally { if (attached) AttachThreadInput(mine, theirs, false); }
+    }
+
+    static int NotificationState()
+    {
+        try { return SHQueryUserNotificationState(out var state) == 0 ? state : 0; }
+        catch (Exception ex) when (ex is EntryPointNotFoundException or DllNotFoundException) { return 0; }
+    }
+
+    public void Dispose()
+    {
+        _stop = true;
+        _wake.Set();
+        if (_thread.IsAlive) _thread.Join(5000);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct Rect { public int Left, Top, Right, Bottom; }
+    delegate bool EnumProc(IntPtr h, IntPtr l);
+    [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr l);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out Rect rect);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string? className, string? title);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsHungAppWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint attach, uint to, bool on);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+}

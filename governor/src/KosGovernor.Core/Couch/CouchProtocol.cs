@@ -1,0 +1,92 @@
+using System.Globalization;
+
+namespace KosGovernor.Core;
+
+public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose }
+
+/// <summary>
+/// One line from the couch app (KosCouch.exe), checked: only this closed list, each value in its range. The app runs without
+/// administrator rights and the engine with them, so nothing it sends is taken as it comes; a line that doesn't fit is dropped whole.
+/// </summary>
+public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", int Value = 0)
+{
+    public const int MaxLine = 512, MaxId = 300;
+    public static readonly string[] PowerActions = ["sleep", "restart", "shutdown", "lock"];
+
+    public static CouchVerb? Parse(string line)
+    {
+        if (line.Length is 0 or > MaxLine) return null;
+        var parts = line.Split('\t');
+        if (parts.Length > 2) return null;
+        var arg = parts.Length == 2 ? parts[1] : null;
+        return parts[0] switch
+        {
+            "ready" when arg is null => new(CouchVerbKind.Ready),
+            "shown" when arg is null => new(CouchVerbKind.Shown),
+            "left" when arg is null => new(CouchVerbKind.Left),
+            "open" when arg is null => new(CouchVerbKind.Open),
+            "back" when arg is null => new(CouchVerbKind.Back),
+            "close-game" when arg is null => new(CouchVerbKind.CloseGame),
+            "force-close" when arg is null => new(CouchVerbKind.ForceClose),
+            "gamebar-close" when arg is null => new(CouchVerbKind.GameBarClose),
+            "play" when Id(arg) => new(CouchVerbKind.Play, arg!),
+            "output" when Id(arg) => new(CouchVerbKind.Output, arg!),
+            "power" when arg is not null && Array.IndexOf(PowerActions, arg) >= 0 => new(CouchVerbKind.Power, arg),
+            "volume" when Number(arg, 100, out var v) => new(CouchVerbKind.Volume, "", v),
+            "mute" when Number(arg, 1, out var v) => new(CouchVerbKind.Mute, "", v),
+            "gamemode" when Number(arg, 1, out var v) => new(CouchVerbKind.Gamemode, "", v),
+            "profile" when Number(arg, 999, out var v) => new(CouchVerbKind.Profile, "", v),
+            _ => null,
+        };
+    }
+
+    static bool Id(string? text) => text is { Length: > 0 and <= MaxId } && !text.Any(char.IsControl);
+
+    /// <summary>Digits only (no sign, no spaces), at most four of them, from 0 to <paramref name="max"/>.</summary>
+    static bool Number(string? text, int max, out int value)
+    {
+        value = 0;
+        return text is { Length: > 0 and <= 4 } && int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value <= max;
+    }
+}
+
+/// <summary>The lines the engine sends the couch app besides the games (<see cref="CouchGames.Line"/>): one fact a line, tab-separated,
+/// every text through <see cref="CouchGames.Field"/>.</summary>
+public static class CouchLines
+{
+    public const int MaxProfiles = 32, MaxOutputs = 16;
+
+    /// <summary>The game open now and since when (unix seconds); null: none.</summary>
+    public static string Running(CouchGame? game, long sinceUnix) => game is null ? "running" : string.Join('\t',
+        "running", CouchGames.Field(game.Id, CouchVerb.MaxId), CouchGames.Field(game.Name, 260), CouchGames.Field(game.Launcher, 40), CouchGames.Field(game.Profile, 80),
+        Math.Max(0, sinceUnix).ToString(CultureInfo.InvariantCulture));
+
+    public static string Gamemode(bool on) => on ? "gamemode\t1" : "gamemode\t0";
+
+    public static string Profiles(int active, IReadOnlyList<string> names)
+    {
+        var shown = names.Take(MaxProfiles).Select(n => CouchGames.Field(n, 80)).ToList();
+        return string.Join('\t', ["profiles", Math.Clamp(active, 0, Math.Max(0, shown.Count - 1)).ToString(CultureInfo.InvariantCulture), .. shown]);
+    }
+
+    public static string Audio(int volume, bool muted) => $"audio\t{Math.Clamp(volume, 0, 100).ToString(CultureInfo.InvariantCulture)}\t{(muted ? 1 : 0)}";
+
+    /// <summary>The sound outputs (id, name) and which is the default one. An output without an id or a name is left out: the app pairs them.</summary>
+    public static string Outputs(IReadOnlyList<(string Id, string Name, bool Default)> outputs)
+    {
+        var fields = new List<string>();
+        var active = 0;
+        foreach (var o in outputs)
+        {
+            string id = CouchGames.Field(o.Id, 80), name = CouchGames.Field(o.Name, 120);
+            if (id.Length == 0 || name.Length == 0 || fields.Count / 2 == MaxOutputs) continue;
+            if (o.Default) active = fields.Count / 2;
+            fields.Add(id);
+            fields.Add(name);
+        }
+        return string.Join('\t', ["outputs", active.ToString(CultureInfo.InvariantCulture), .. fields]);
+    }
+
+    /// <summary>-1 unknown or wired, else 0 (empty) to 3 (full).</summary>
+    public static string Battery(int level) => $"battery\t{(level is >= 0 and <= 3 ? level : -1).ToString(CultureInfo.InvariantCulture)}";
+}

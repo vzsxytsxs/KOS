@@ -70,7 +70,7 @@ internal static class PhoneDeckHost
     }
 
     /// <summary>Posts WM_CLOSE to the visible top-level windows (not owned by another) of <paramref name="pids"/>; how many.</summary>
-    static int CloseWindows(List<int> pids)
+    internal static int CloseWindows(List<int> pids)
     {
         var count = 0;
         EnumWindows((h, _) =>
