@@ -938,6 +938,7 @@ public static partial class Txt
     public static string PeriAsleep => L("The device didn't answer: it may be asleep, off or out of range.", "O dispositivo não respondeu: pode estar dormindo, desligado ou fora de alcance.");
     public static string PeriUnsupported => L("This device doesn't offer that setting.", "Este dispositivo não oferece esse ajuste.");
     public static string PeriLightBar => L("The light bar takes one color, or off.", "A barra de luz aceita uma cor, ou desligada.");
+    public static string PeriLightBarColorFirst => L("Choose the light bar's color first: the controller can't report it, and the brightness scales that color.", "Escolha a cor da barra de luz antes: o controle não a informa, e o brilho é aplicado a essa cor.");
     public static string PeriOneDpi => L("This mouse has one DPI for both axes.", "Este mouse tem um único DPI para os dois eixos.");
     public static string PeriDpiRangeAttackShark => L("DPI goes from 50 to 22000 (steps of 50 up to 10000, 100 up to 20000, then 200).", "O DPI vai de 50 a 22000 (passos de 50 até 10000, 100 até 20000, depois 200).");
     public static string PeriDpiRange(string min, string max) => L($"DPI goes from {min} to {max}.", $"O DPI vai de {min} a {max}.");

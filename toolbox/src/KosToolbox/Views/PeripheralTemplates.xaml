@@ -824,6 +824,12 @@
                         <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding GmLights}" Tag="{Binding GmLightCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralGamemodeLight}" />
                         <StackPanel Margin="0,8,0,0" Visibility="{Binding GmHasColor, Converter={StaticResource BoolToVis}}">
                             <ContentControl Content="{Binding GmPicker}" Focusable="False" />
+                            <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralBrightness}" Margin="0,10,0,4" />
+                            <Grid>
+                                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="10" /><ColumnDefinition Width="76" /></Grid.ColumnDefinitions>
+                                <Slider Style="{StaticResource GpuSlider}" Minimum="0" Maximum="100" Value="{Binding GmBrightnessSlider, Mode=TwoWay}" AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
+                                <TextBox Grid.Column="2" Text="{Binding GmBrightnessText, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.PeripheralBrightness}" />
+                            </Grid>
                         </StackPanel>
                     </StackPanel>
                     <!-- Magnetic keyboards: rapid trigger on (one step for press and release) or off on every key; each key's actuation kept. -->

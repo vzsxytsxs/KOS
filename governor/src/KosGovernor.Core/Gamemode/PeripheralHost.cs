@@ -174,7 +174,7 @@ internal sealed class GamemodePeripheralHost(
             AngleSnap = b.MouseDpiReport is null ? null : e.AngleSnap, Ripple = b.MouseDpiReport is null ? null : e.Ripple,
             DebounceMs = b.MouseLightReport is null ? null : e.DebounceMs,
             RapidTrigger = b.KeyboardSwitches is null ? null : e.RapidTrigger, RapidTriggerMm = e.RapidTriggerMm,
-            LightBar = b.LightBar is null ? null : e.LightBar,
+            LightBar = b.LightBar is null ? null : e.LightBar, LightBarBrightness = b.LightBar is null ? null : e.LightBarBrightness,
             WinLock = b.WinLock is null ? null : e.WinLock,
     };
 
@@ -371,7 +371,7 @@ internal sealed class GamemodePeripheralHost(
             else if (d is PlayStationDriver ps)
             {
                 // Sent every time: the controller can't report its light bar, so there's nothing to compare it with
-                if (e.LightBar is { } bar) ps.SetLighting(bar == 0 ? LightingEffect.Off : LightingEffect.Static, bar);
+                if (e.LightBar is { } bar) ps.SetLightBar(bar, e.LightBarBrightness ?? 100);
             }
             else
             {

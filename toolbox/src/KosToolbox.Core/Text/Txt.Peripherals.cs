@@ -119,7 +119,7 @@ public static partial class Txt
             g.Effect is { } fx ? LightingEffectName(fx).ToLowerInvariant() + (g.Color is { } c ? $" #{c:X6}" : "") : null,
             g.DockBattery switch { true => L("battery on the ring", "bateria no anel"), false => L("no battery on the ring", "sem bateria no anel"), _ => null },
             g.RapidTrigger switch { true => $"rapid trigger {g.RapidTriggerMm ?? 0.1:0.##} mm", false => L("rapid trigger off", "rapid trigger desligado"), _ => null },
-            g.LightBar switch { 0 => L("light bar off", "barra de luz desligada"), { } bar => L($"light bar #{bar:X6}", $"barra de luz #{bar:X6}"), _ => null },
+            g.LightBar switch { 0 => L("light bar off", "barra de luz desligada"), { } bar => L($"light bar #{bar:X6}", $"barra de luz #{bar:X6}") + (g.LightBarBrightness is { } lb and not 100 ? $" {lb} %" : ""), _ => null },
             g.AngleSnap switch { true => L("angle snap on", "correção de ângulo ligada"), false => L("angle snap off", "correção de ângulo desligada"), _ => null },
             g.Ripple switch { true => L("ripple control on", "controle de ripple ligado"), false => L("ripple control off", "controle de ripple desligado"), _ => null },
             g.DebounceMs is { } db ? L($"key response {db} ms", $"resposta da tecla {db} ms") : null,

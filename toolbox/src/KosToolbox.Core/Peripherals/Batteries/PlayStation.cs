@@ -107,6 +107,13 @@ public static class PlayStationCodec
         return p;
     }
 
+    /// <summary>The light bar has no brightness of its own: each channel of the color scaled to <paramref name="percent"/>, rounded to the nearest (0 = off, 100 = the color).</summary>
+    public static int Scale(int rgb, int percent)
+    {
+        int Channel(int shift) => (((rgb >> shift) & 0xFF) * Math.Clamp(percent, 0, 100) + 50) / 100;
+        return Channel(16) << 16 | Channel(8) << 8 | Channel(0);
+    }
+
     /// <summary>CRC-32 (the zlib one) of the two seed bytes followed by <paramref name="data"/>.</summary>
     internal static uint Crc32(byte first, byte second, ReadOnlySpan<byte> data)
     {
@@ -133,8 +140,8 @@ public static class PlayStationCodec
 /// </summary>
 public sealed class PlayStationDriver : PeripheralDriver
 {
-    // The light bar can't be read back: the last color sent by this process, per device (none = never sent).
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Sent = new();
+    // The light bar can't be read back: the last color (unscaled) and brightness sent by this process, per device (none = never sent).
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Rgb, int Percent)> Sent = new();
     static int _sequence; // the DualSense's Bluetooth report counter
     readonly HidCollection _gamepad;
 
@@ -151,12 +158,12 @@ public sealed class PlayStationDriver : PeripheralDriver
     // CRC over Bluetooth); the rate is counted on the cable only.
     public override PeripheralKind Kind => PeripheralKind.Controller;
     public override PeripheralConnection? Connection => Device.Bluetooth ? PeripheralConnection.Bluetooth : PeripheralConnection.Wired;
-    public override IReadOnlySet<PeripheralSetting> Writable => new HashSet<PeripheralSetting> { PeripheralSetting.Lighting };
+    public override IReadOnlySet<PeripheralSetting> Writable => new HashSet<PeripheralSetting> { PeripheralSetting.Lighting, PeripheralSetting.Brightness };
     public override IReadOnlyList<LightingEffect> Effects => new[] { LightingEffect.Off, LightingEffect.Static };
 
     public override PeripheralState Read()
     {
-        if (Device.Bluetooth) return new() { Name = Model, Battery = ReadBattery(), Lighting = LightingNow() };
+        if (Device.Bluetooth) return new() { Name = Model, Battery = ReadBattery(), Lighting = LightingNow(), Brightness = Percent() };
         var (battery, hz) = With(_gamepad, true, t =>
         {
             t.FlushQueue();
@@ -171,13 +178,15 @@ public sealed class PlayStationDriver : PeripheralDriver
         {
             Name = Model, Battery = battery,
             Polling = hz is { } h ? new PeripheralPolling(h, new[] { h }) : null,
-            Lighting = LightingNow(),
+            Lighting = LightingNow(), Brightness = Percent(),
         };
     }
 
-    PeripheralLighting LightingNow() => Sent.TryGetValue(Device.Key, out var c)
-        ? new PeripheralLighting(c == 0 ? LightingEffect.Off : LightingEffect.Static, c == 0 ? null : c)
+    PeripheralLighting LightingNow() => Sent.TryGetValue(Device.Key, out var s)
+        ? new PeripheralLighting(s.Rgb == 0 ? LightingEffect.Off : LightingEffect.Static, s.Rgb == 0 ? null : s.Rgb)
         : new PeripheralLighting(LightingEffect.Static, null);
+
+    int Percent() => Sent.TryGetValue(Device.Key, out var s) ? s.Percent : 100;
 
     /// <summary>Over Bluetooth the controller only sends its full reports (and takes the full output report) after this feature report is read.</summary>
     static void FullReports(IHidTransport t)
@@ -190,23 +199,38 @@ public sealed class PlayStationDriver : PeripheralDriver
     public override PeripheralState SetLighting(LightingEffect effect, int color)
     {
         Require(effect is LightingEffect.Off or LightingEffect.Static, Txt.PeriLightBar);
-        var rgb = effect == LightingEffect.Off ? 0 : color & 0xFFFFFF;
+        return SetLightBar(effect == LightingEffect.Off ? 0 : color, Percent());
+    }
+
+    /// <summary>The light bar's color stays as chosen; only what is sent is scaled, so 100 % gives the color back.</summary>
+    public override PeripheralState SetBrightness(int percent)
+    {
+        Require(percent is >= 0 and <= 100, Txt.PeriBrightnessRange);
+        Require(Sent.TryGetValue(Device.Key, out var now), Txt.PeriLightBarColorFirst); // nothing to scale before a color is chosen here
+        return SetLightBar(now.Rgb, percent);
+    }
+
+    /// <summary>The light bar at <paramref name="rgb"/> (0 = off) scaled to <paramref name="percent"/>: what KOS Engine's gamemode sends.</summary>
+    public PeripheralState SetLightBar(int rgb, int percent)
+    {
+        rgb &= 0xFFFFFF;
+        var sent = PlayStationCodec.Scale(rgb, percent);
         With(_gamepad, true, t =>
         {
             if (Device.Bluetooth) FullReports(t);
             if (PlayStationCodec.IsDualShock4(Device.ProductId))
             {
-                if (Device.Bluetooth) t.Write(0x11, PlayStationCodec.Ds4LightBarBluetooth(rgb));
-                else t.Write(0x05, PlayStationCodec.Ds4LightBar(rgb));
+                if (Device.Bluetooth) t.Write(0x11, PlayStationCodec.Ds4LightBarBluetooth(sent));
+                else t.Write(0x05, PlayStationCodec.Ds4LightBar(sent));
                 return 0;
             }
             // The DualSense keeps its own colour until the light bar is set up (each time: a reconnected controller has its own again)
             foreach (var setup in new[] { true, false })
-                if (Device.Bluetooth) t.Write(0x31, PlayStationCodec.DsLightBarBluetooth(rgb, Interlocked.Increment(ref _sequence), setup));
-                else t.Write(0x02, PlayStationCodec.DsLightBar(rgb, setup));
+                if (Device.Bluetooth) t.Write(0x31, PlayStationCodec.DsLightBarBluetooth(sent, Interlocked.Increment(ref _sequence), setup));
+                else t.Write(0x02, PlayStationCodec.DsLightBar(sent, setup));
             return 0;
         });
-        Sent[Device.Key] = rgb;
+        Sent[Device.Key] = (rgb, Math.Clamp(percent, 0, 100));
         return Read();
     }
 

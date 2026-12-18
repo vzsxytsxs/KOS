@@ -554,7 +554,7 @@ public class PeripheralDriversTests
                     t.Push(report);
                     return t;
                 };
-                var pad = PlayStationDriver.Claim(new HidDevice("pad", new[] { col }))!;
+                var pad = PlayStationDriver.Claim(new HidDevice(col.Path, new[] { col }))!;
                 Assert.False(pad.BatteryOnly);
                 Assert.Contains(PeripheralSetting.Lighting, pad.Writable);
                 Assert.Equal(pid == 0x09CC, pad.Tested); // the DualSense isn't checked on hardware
@@ -574,6 +574,52 @@ public class PeripheralDriversTests
         finally { PeripheralDriver.Opener = old; }
     }
 
+    [Theory]
+    [InlineData(0x12AB34, 100, 0x12AB34)] // 100 % gives the color back
+    [InlineData(0x12AB34, 0, 0x000000)]   // 0 % is off
+    [InlineData(0xFFFFFF, 50, 0x808080)]  // 127.5 rounds up
+    [InlineData(0x0080FF, 50, 0x004080)]
+    [InlineData(0x010101, 49, 0x000000)]  // 0.49 rounds down, 0.5 up
+    [InlineData(0x010101, 50, 0x010101)]
+    [InlineData(0xFF0000, 33, 0x540000)]  // 84.15
+    [InlineData(0x12AB34, 150, 0x12AB34)] // held to 0..100
+    [InlineData(0x12AB34, -5, 0x000000)]
+    public void TheLightBarBrightnessScalesTheColorSent(int rgb, int percent, int sent) =>
+        Assert.Equal(sent, PlayStationCodec.Scale(rgb, percent));
+
+    [Fact]
+    public void ThePadsBrightnessKeepsTheColorApart()
+    {
+        var old = PeripheralDriver.Opener;
+        var sent = new List<byte[]>();
+        try
+        {
+            var col = new HidCollection("pad-brightness", 0x054C, 0x0CE6, 0x0100, 0x01, 0x05, 64, 48, 64, "Wireless Controller", null, false);
+            PeripheralDriver.Opener = (c, _) => new ScriptedHid(c, r => { sent.Add(r); return []; });
+            var pad = PlayStationDriver.Claim(new HidDevice("pad-brightness", new[] { col }))!; // its own key: the sent color is per device, for the process
+            Assert.Contains(PeripheralSetting.Brightness, pad.Writable);
+            Assert.Equal(100, pad.Read().Brightness);
+            // No color chosen since the start: nothing to scale, nothing sent
+            Assert.Throws<ArgumentOutOfRangeException>(() => pad.SetBrightness(40));
+            Assert.Empty(sent);
+            int Rgb() => sent[^1][45] << 16 | sent[^1][46] << 8 | sent[^1][47]; // the colour report's R G B (DualSense USB, after the id)
+            pad.SetLighting(LightingEffect.Static, 0x0080FF);
+            Assert.Equal(0x0080FF, Rgb());
+            var state = pad.SetBrightness(50);
+            Assert.Equal(0x004080, Rgb());
+            Assert.Equal((0x0080FF, 50), (state.Lighting?.Color, state.Brightness)); // the color stays as chosen
+            pad.SetLighting(LightingEffect.Static, 0xFF0000);                          // a new color keeps the brightness
+            Assert.Equal(0x800000, Rgb());
+            state = pad.SetBrightness(0);
+            Assert.Equal(0x000000, Rgb());
+            Assert.Equal(LightingEffect.Static, state.Lighting?.Effect); // 0 % is dark, not Off: the color is kept for later
+            state = pad.SetBrightness(100);
+            Assert.Equal(0xFF0000, Rgb());
+            Assert.Throws<ArgumentOutOfRangeException>(() => pad.SetBrightness(101));
+        }
+        finally { PeripheralDriver.Opener = old; }
+    }
+
     [Fact]
     public void Ds4LightBarAndRate()
     {
@@ -586,6 +632,8 @@ public class PeripheralDriversTests
         Assert.Equal(125, PlayStationCodec.Rate(60, 0.5));
         Assert.Equal("light bar off", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0 }, false));
         Assert.Equal("light bar #00FF00", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0x00FF00 }, false));
+        Assert.Equal("light bar #00FF00", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0x00FF00, LightBarBrightness = 100 }, false));
+        Assert.Equal("light bar #00FF00 40 %", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0x00FF00, LightBarBrightness = 40 }, false));
     }
 
     [Fact]
