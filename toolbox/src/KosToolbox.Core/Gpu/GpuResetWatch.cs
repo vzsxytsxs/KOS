@@ -64,6 +64,44 @@ internal static class DisplayAdapters
         }
         finally { Marshal.FreeHGlobal(e.Adapters); }
     }
+
+    [StructLayout(LayoutKind.Sequential)] struct QueryInfo { public uint Handle; public int Type; public IntPtr Data; public uint Size; }
+    [DllImport("gdi32.dll")] static extern int D3DKMTQueryAdapterInfo(ref QueryInfo q);
+    const int AdapterRegistryInfo = 8, AdapterType = 15, RegistryInfoBytes = 4 * 260 * 2;
+
+    /// <summary>
+    /// The graphics cards present now, by their driver's name: integrated, discrete and render-only alike (the Display class keys in the
+    /// registry keep cards that were removed). Windows' software renderer and indirect (virtual) displays are left out.
+    /// </summary>
+    public static List<string> Names()
+    {
+        var names = new List<string>();
+        var e = new EnumAdapters2();
+        if (D3DKMTEnumAdapters2(ref e) != 0 || e.Count == 0) return names;
+        var size = Marshal.SizeOf<AdapterInfo>();
+        e.Adapters = Marshal.AllocHGlobal(size * (int)e.Count);
+        var buffer = Marshal.AllocHGlobal(RegistryInfoBytes);
+        try
+        {
+            if (D3DKMTEnumAdapters2(ref e) != 0) return names;
+            for (var i = 0; i < e.Count; i++)
+            {
+                var a = Marshal.PtrToStructure<AdapterInfo>(e.Adapters + i * size);
+                var type = new QueryInfo { Handle = a.Handle, Type = AdapterType, Data = buffer, Size = 4 };
+                var name = new QueryInfo { Handle = a.Handle, Type = AdapterRegistryInfo, Data = buffer, Size = RegistryInfoBytes };
+                if (D3DKMTQueryAdapterInfo(ref type) == 0 && Listed(Marshal.ReadInt32(buffer))
+                    && D3DKMTQueryAdapterInfo(ref name) == 0 && Marshal.PtrToStringUni(buffer)?.Trim() is { Length: > 0 } n)
+                    names.Add(n);
+                var close = new CloseAdapter { Handle = a.Handle };
+                D3DKMTCloseAdapter(ref close);
+            }
+            return names;
+        }
+        finally { Marshal.FreeHGlobal(buffer); Marshal.FreeHGlobal(e.Adapters); }
+    }
+
+    /// <summary>D3DKMT_ADAPTERTYPE: bit 2 is the software device (the Basic Render Driver), bit 6 an indirect display device.</summary>
+    internal static bool Listed(int adapterType) => (adapterType & 0x44) == 0;
 }
 
 /// <summary>Event 4101 of the "Display" provider in the System log, read only from the last record seen.</summary>

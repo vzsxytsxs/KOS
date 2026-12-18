@@ -45,6 +45,9 @@ public sealed record KosReport(IReadOnlyList<KosItem> Items, int Compared, int U
 {
     /// <summary>Nothing differs except what the toolbox changed on purpose.</summary>
     public bool Clean => Items.All(i => i.Section == KosSection.Toolbox);
+    /// <summary>Items checked that read as the KOS left them (the setup card's count): those compared minus those that differ. A value of the
+    /// KOS keys that changed since the last good state ("s:") isn't one of the compared items, so it isn't taken off.</summary>
+    public int InPlace => Math.Max(0, Compared - Items.Count(i => !i.Id.StartsWith("s:", StringComparison.Ordinal)));
 }
 
 /// <summary>
