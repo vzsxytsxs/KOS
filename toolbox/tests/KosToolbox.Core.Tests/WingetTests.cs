@@ -418,11 +418,63 @@ public sealed class WingetTests : IDisposable
             Assert.Equal("{}", File.ReadAllText(target));                          // the link's target was not written
             File.Delete(path);
         }
+        // a hard link in its place: one file under two names, so a write would land in the other one too
+        var other = Path.Combine(elsewhere, "other.json");
+        File.WriteAllText(other, "{}");
+        using (var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /H \"{path}\" \"{other}\"") { CreateNoWindow = true, UseShellExecute = false })!) p.WaitForExit();
+        Assert.True(File.Exists(path));
+        Assert.Equal(Txt.FolderIsLink(path), Winget.EnsureSettings(path));
+        Assert.Equal("{}", File.ReadAllText(other));
+        File.Delete(path);
         // LocalState missing: not made by KOS (App Installer makes it), so nothing is created on the way to it
         Directory.Delete(Path.GetDirectoryName(path)!);
         Assert.NotNull(Winget.EnsureSettings(path));
         Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
     }
+
+    [Fact]
+    public void Settings_FolderTurnedIntoAMountPointAfterItsCheck_NothingIsCreatedOnTheOtherSide()
+    {
+        // the review's race: after LocalState is checked, the user empties it and makes it a mount point to another folder; the file is then
+        // opened relative to the checked folder's handle, never by path again, so nothing is made (or written) behind the mount point
+        var path = Winget.SettingsFile();
+        var localState = Path.GetDirectoryName(path)!;
+        var elsewhere = Path.Combine(_dir, "elsewhere");
+        Directory.CreateDirectory(elsewhere);
+        Exception? swap = null;
+        Winget.SettingsHandle.AfterFolderCheck = dir => swap = Record.Exception(() => SetMountPoint(dir, elsewhere));
+        try { Winget.EnsureSettings(path); }
+        finally { Winget.SettingsHandle.AfterFolderCheck = null; }
+        Assert.Null(swap);                                                         // the swap itself worked
+        Assert.True(new DirectoryInfo(localState).Attributes.HasFlag(FileAttributes.ReparsePoint));
+        Assert.False(File.Exists(Path.Combine(elsewhere, "settings.json")));       // nothing created through it
+        Directory.Delete(localState);                                              // removes the mount point only
+    }
+
+    /// <summary>Makes the existing empty folder <paramref name="dir"/> a mount point to <paramref name="target"/> (what a standard user can do to a folder they own).</summary>
+    static void SetMountPoint(string dir, string target)
+    {
+        var substitute = System.Text.Encoding.Unicode.GetBytes(@"\??\" + Path.GetFullPath(target) + @"\");
+        var data = new byte[8 + substitute.Length + 2 + 2];                       // offsets/lengths, substitute name + NUL, empty print name + NUL
+        BitConverter.GetBytes((ushort)0).CopyTo(data, 0);
+        BitConverter.GetBytes((ushort)substitute.Length).CopyTo(data, 2);
+        BitConverter.GetBytes((ushort)(substitute.Length + 2)).CopyTo(data, 4);
+        BitConverter.GetBytes((ushort)0).CopyTo(data, 6);
+        substitute.CopyTo(data, 8);
+        var buffer = new byte[8 + data.Length];
+        BitConverter.GetBytes(0xA0000003u).CopyTo(buffer, 0);                     // IO_REPARSE_TAG_MOUNT_POINT
+        BitConverter.GetBytes((ushort)data.Length).CopyTo(buffer, 4);
+        data.CopyTo(buffer, 8);
+        using var h = CreateFileW(dir, 0x40000000, 7, IntPtr.Zero, 3, 0x02000000 | 0x00200000, IntPtr.Zero);
+        if (h.IsInvalid) throw new System.ComponentModel.Win32Exception();
+        if (!DeviceIoControl(h, 0x000900A4, buffer, buffer.Length, IntPtr.Zero, 0, out _, IntPtr.Zero)) throw new System.ComponentModel.Win32Exception(); // FSCTL_SET_REPARSE_POINT
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool DeviceIoControl(Microsoft.Win32.SafeHandles.SafeFileHandle device, uint code, byte[] input, int inputSize, IntPtr output, int outputSize, out int returned, IntPtr overlapped);
 
     [Fact]
     public async Task InstallJob_HoldsTheSettings_SoNothingChangesThemOrMovesTheirFolderUntilWingetIsDone()
@@ -463,6 +515,21 @@ public sealed class WingetTests : IDisposable
         Assert.Empty(calls);                                                     // refused before winget runs
         File.WriteAllText(path, "{ \"installBehavior\": { \"preferences\": { \"scope\": \"machine\" } } }");
         Assert.Null(Winget.InstallRootProblem(File.ReadAllText(path)));
+    }
+
+    [Theory]
+    [InlineData("{ \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" }, }")]                        // a trailing comma
+    [InlineData("{ \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" }, \"network\": { } }")]     // a repeated key
+    public async Task InstallJob_IsRefusedWhenWingetMightNotParseItsSettings(string json)
+    {
+        // winget falls back to other settings when it can't parse these: what KOS checked must be what winget reads
+        File.WriteAllText(Winget.SettingsFile(), json);
+        var (code, calls) = await Install();
+        Assert.Equal(ElevatedJob.ExitRefused, code);
+        Assert.Empty(calls);
+        File.WriteAllText(Winget.SettingsFile(), "{\n  // winget's own template has comments\n  \"telemetry\": { \"disable\": true }, \"network\": { \"downloader\": \"wininet\" } }");
+        (code, _) = await Install();
+        Assert.Equal(ElevatedJob.ExitOk, code);
     }
 
     [Fact]

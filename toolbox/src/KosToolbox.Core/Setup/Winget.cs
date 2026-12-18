@@ -186,7 +186,7 @@ public static partial class Winget
             }
             return SettingsOk(JsonNode.Parse(held.Reread(), documentOptions: Jsonc)) ? null : Txt.WingetSettingsNotKept(path);
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException) // a repeated key throws ArgumentException
         {
             return Txt.WingetSettingsUnreadable(path, ex.Message);
         }
@@ -196,14 +196,19 @@ public static partial class Winget
     /// winget's settings file, opened by handle in a way that a standard user (who owns LocalState and every folder above it) can't redirect,
     /// since an elevated Toolbox reads and writes it with administrator rights. LocalState is opened first without delete sharing and its real
     /// path must be the expected one, so no junction is on the way and no folder from LocalState up can be renamed or replaced while this is
-    /// open. The file is then opened inside it (a new one only as "create new", which fails on a link left in its place) and its real path
-    /// checked too. Everything is read and written through that handle; held with read sharing only, nobody can change the file until disposed.
+    /// open. The file is then opened relative to that folder handle, never by path again and never through a reparse point (so a mount point
+    /// set on LocalState after the check leads nowhere; a new file is made only there), must have one name only (no hard link to another
+    /// file) and its real path is checked too. Everything is read and written through that handle; held with read sharing only, nobody can
+    /// change the file until disposed.
     /// </summary>
     internal sealed class SettingsHandle : IDisposable
     {
         readonly SafeFileHandle _dir;
         readonly FileStream _file;
         public string Text { get; private set; }
+
+        /// <summary>Tests: runs between the folder's check and the file's open, where a swap would land.</summary>
+        internal static Action<string>? AfterFolderCheck;
 
         SettingsHandle(SafeFileHandle dir, FileStream file) { _dir = dir; _file = file; Text = Reread(); }
 
@@ -215,11 +220,17 @@ public static partial class Winget
             var d = CreateFile(@"\\?\" + dir, ReadAttributes, ShareRead | ShareWrite, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
             if (d.IsInvalid) { d.Dispose(); problem = Txt.WingetSettingsUnreadable(path, new System.ComponentModel.Win32Exception().Message); return null; }
             if (!string.Equals(FinalPath(d), dir, StringComparison.OrdinalIgnoreCase)) { d.Dispose(); problem = Txt.FolderIsLink(dir); return null; }
-            var access = write ? GenericRead | GenericWrite : GenericRead;
-            var f = CreateFile(@"\\?\" + file, access, ShareRead, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
-            if (f.IsInvalid && write && Marshal.GetLastWin32Error() == 2) { f.Dispose(); f = CreateFile(@"\\?\" + file, access, ShareRead, IntPtr.Zero, CreateNew, 0, IntPtr.Zero); }
-            if (f.IsInvalid) { var error = new System.ComponentModel.Win32Exception().Message; f.Dispose(); d.Dispose(); problem = Txt.WingetSettingsUnreadable(path, error); return null; }
-            if (!string.Equals(FinalPath(f), file, StringComparison.OrdinalIgnoreCase)) { f.Dispose(); d.Dispose(); problem = Txt.FolderIsLink(file); return null; }
+            AfterFolderCheck?.Invoke(dir);
+            var access = (write ? GenericRead | GenericWrite : GenericRead) | Synchronize;
+            var status = OpenIn(d, Path.GetFileName(file), access, FileOpen, out var f);
+            if (status == NameNotFound && write) { f.Dispose(); status = OpenIn(d, Path.GetFileName(file), access, FileCreate, out f); }
+            if (status != 0)
+            {
+                f.Dispose(); d.Dispose();
+                problem = status == ReparseEncountered ? Txt.FolderIsLink(file) : Txt.WingetSettingsUnreadable(path, new System.ComponentModel.Win32Exception((int)RtlNtStatusToDosError(status)).Message);
+                return null;
+            }
+            if (!string.Equals(FinalPath(f), file, StringComparison.OrdinalIgnoreCase) || !OneName(f)) { f.Dispose(); d.Dispose(); problem = Txt.FolderIsLink(file); return null; }
             problem = null;
             return new SettingsHandle(d, new FileStream(f, write ? FileAccess.ReadWrite : FileAccess.Read));
         }
@@ -252,7 +263,40 @@ public static partial class Winget
             return text.StartsWith(@"\\?\", StringComparison.Ordinal) && !text.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? text[4..] : null;
         }
 
-        const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, ReadAttributes = 0x80, ShareRead = 1, ShareWrite = 2, CreateNew = 1, OpenExisting = 3, BackupSemantics = 0x02000000;
+        /// <summary>NtCreateFile of <paramref name="name"/> inside the folder handle, case-insensitive and refusing any reparse point (OBJ_DONT_REPARSE).</summary>
+        static int OpenIn(SafeFileHandle dir, string name, uint access, uint disposition, out SafeFileHandle file)
+        {
+            var text = Marshal.StringToHGlobalUni(name);
+            var unicode = Marshal.AllocHGlobal(Marshal.SizeOf<UnicodeString>());
+            try
+            {
+                Marshal.StructureToPtr(new UnicodeString { Length = (ushort)(name.Length * 2), MaximumLength = (ushort)(name.Length * 2), Buffer = text }, unicode, false);
+                var attributes = new ObjectAttributes { Length = Marshal.SizeOf<ObjectAttributes>(), RootDirectory = dir.DangerousGetHandle(), ObjectName = unicode, Attributes = CaseInsensitive | DontReparse };
+                return NtCreateFile(out file, access, ref attributes, out _, IntPtr.Zero, 0x80, ShareRead, disposition, NonDirectoryFile | SynchronousIo, IntPtr.Zero, 0);
+            }
+            finally { Marshal.FreeHGlobal(unicode); Marshal.FreeHGlobal(text); }
+        }
+
+        static bool OneName(SafeFileHandle f) =>
+            GetFileInformationByHandleEx(f, 1, out var info, (uint)Marshal.SizeOf<StandardInfo>()) && info.NumberOfLinks == 1 && info.Directory == 0;
+
+        [StructLayout(LayoutKind.Sequential)] struct UnicodeString { public ushort Length, MaximumLength; public IntPtr Buffer; }
+        [StructLayout(LayoutKind.Sequential)] struct ObjectAttributes { public int Length; public IntPtr RootDirectory, ObjectName; public uint Attributes; public IntPtr SecurityDescriptor, SecurityQualityOfService; }
+        [StructLayout(LayoutKind.Sequential)] struct IoStatusBlock { public IntPtr Status, Information; }
+        [StructLayout(LayoutKind.Sequential)] struct StandardInfo { public long AllocationSize, EndOfFile; public uint NumberOfLinks; public byte DeletePending, Directory; }
+
+        const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, Synchronize = 0x100000, ReadAttributes = 0x80, ShareRead = 1, ShareWrite = 2, OpenExisting = 3, BackupSemantics = 0x02000000;
+        const uint FileOpen = 1, FileCreate = 2, NonDirectoryFile = 0x40, SynchronousIo = 0x20, CaseInsensitive = 0x40, DontReparse = 0x1000;
+        const int NameNotFound = unchecked((int)0xC0000034), ReparseEncountered = unchecked((int)0xC000050B);
+
+        [DllImport("ntdll.dll")]
+        static extern int NtCreateFile(out SafeFileHandle handle, uint access, ref ObjectAttributes attributes, out IoStatusBlock io, IntPtr allocationSize, uint fileAttributes, uint share, uint disposition, uint options, IntPtr ea, uint eaLength);
+
+        [DllImport("ntdll.dll")]
+        static extern uint RtlNtStatusToDosError(int status);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool GetFileInformationByHandleEx(SafeFileHandle file, int infoClass, out StandardInfo info, uint size);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
         static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
@@ -278,17 +322,21 @@ public static partial class Winget
     /// </summary>
     static SettingsHandle? HoldSettings(string path, out string? problem)
     {
+        SettingsHandle? held = null;
         try
         {
-            var held = SettingsHandle.Open(path, write: false, out problem);
+            held = SettingsHandle.Open(path, write: false, out problem);
             if (held is null) return null;
-            problem = SettingsOk(JsonNode.Parse(held.Text, documentOptions: Jsonc)) ? InstallRootProblem(held.Text) : Txt.WingetSettingsNotKept(path);
+            // strict JSON (comments only, as winget reads it): a file winget couldn't parse would make it fall back to settings it keeps elsewhere
+            var root = JsonNode.Parse(held.Text, documentOptions: new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip }) as JsonObject;
+            problem = SettingsOk(root) ? InstallRootProblem(held.Text) : Txt.WingetSettingsNotKept(path);
             if (problem is null) return held;
             held.Dispose();
             return null;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {
+            held?.Dispose();
             problem = Txt.WingetSettingsUnreadable(path, ex.Message);
             return null;
         }
