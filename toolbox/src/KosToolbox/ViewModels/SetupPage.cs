@@ -34,11 +34,16 @@ public sealed class SetupAppViewModel : ObservableObject
     public bool HasVariants => Variants.Count > 0;
     public string Name => App.Name;
     public string Description => App.Description;
-    /// <summary>Why this program can't be downloaded (not pinned in the download manifest, or a Chocolatey community package), or null.</summary>
+    /// <summary>Why this program can't be downloaded (not pinned in the download manifest), or null.</summary>
     public string? Unavailable => App.UnavailableReason;
     public bool CanSelect => App.StoreUrl is null && Unavailable is null;
     public string SearchText => $"{Name} {Description} {App.Category} {string.Join(' ', Variants.Select(v => v.Name))}";
-    public string Icon => $"pack://application:,,,/KosToolbox;component/Assets/Setup/{App.Icon ?? App.Id}.png";
+    /// <summary>A result of More programs has no picture of its own.</summary>
+    public string? Icon => App.Id.StartsWith(SetupPageViewModel.WingetRowPrefix, StringComparison.Ordinal) ? null : $"pack://application:,,,/KosToolbox;component/Assets/Setup/{App.Icon ?? App.Id}.png";
+    /// <summary>Installs through winget: the card says so and links the license (or the package's manifests when it names none).</summary>
+    public bool IsWinget => App.InstallsThroughWinget;
+    public string? WingetLink => IsWinget ? App.LicenseUrl ?? Winget.ManifestUrl(App.Winget!) : null;
+    public string WingetLinkText => App.LicenseUrl is not null ? Txt.WingetLicense : Txt.WingetPackagePage;
 
     public InstalledProgram? Installed
     {
@@ -152,7 +157,7 @@ public sealed class DownloadViewModel(SetupAppViewModel app) : ObservableObject
     public string RunText => App.App.Portable ? Txt.Open : Txt.SetupRun;
 
     /// <summary>
-    /// The bar runs (indeterminate) while a step has no percentage: waiting, the signature check, Chocolatey, an installer that is open.
+    /// The bar runs (indeterminate) while a step has no percentage: waiting, the signature check, an installer that is open.
     /// It fills only while bytes are coming in. Those steps show how long they have been running, so it is visibly alive.
     /// </summary>
     public bool Indeterminate => _busy && !_determinate;
@@ -231,7 +236,9 @@ public sealed class DownloadViewModel(SetupAppViewModel app) : ObservableObject
 /// </summary>
 public sealed class SetupPageViewModel : PageViewModel
 {
-    const string AppsTab = "apps", UpdatesTab = "updates", StoreTab = "store", DownloadsTab = "downloads";
+    const string AppsTab = "apps", UpdatesTab = "updates", StoreTab = "store", WingetTab = "winget", DownloadsTab = "downloads";
+    /// <summary>The id of a More programs result in the Downloads tab (not a catalog id).</summary>
+    internal const string WingetRowPrefix = "winget:";
     static readonly SemaphoreSlim DownloadSlots = new(3), InstallerSlot = new(1);
     readonly List<SetupAppViewModel> _all;
     IReadOnlyList<SetupCategoryViewModel> _categories = Array.Empty<SetupCategoryViewModel>();
@@ -242,7 +249,7 @@ public sealed class SetupPageViewModel : PageViewModel
     public SetupPageViewModel() : base("install", Txt.PageInstall, "", Txt.PageInstallSubtitle)
     {
         _all = SetupCatalog.Apps.Select(a => new SetupAppViewModel(a, this)).ToList();
-        Tabs = [new(AppsTab, Txt.TabSetupApps), new(UpdatesTab, Txt.TabSetupUpdates), new(StoreTab, Txt.TabSetupStore), new(DownloadsTab, Txt.TabSetupDownloads)];
+        Tabs = [new(AppsTab, Txt.TabSetupApps), new(UpdatesTab, Txt.TabSetupUpdates), new(StoreTab, Txt.TabSetupStore), new(WingetTab, Txt.TabSetupWinget), new(DownloadsTab, Txt.TabSetupDownloads)];
         _tab = Tabs[0];
         Updates = new SetupUpdatesViewModel(app => _all.SelectMany(a => a.Variants.Prepend(a)).FirstOrDefault(a => a.App == app), Start);
         Updates.PropertyChanged += (_, e) =>
@@ -262,6 +269,8 @@ public sealed class SetupPageViewModel : PageViewModel
         RemoveCommand = new RelayCommand(p => Remove(new[] { (DownloadViewModel)p! }), p => p is DownloadViewModel { IsBusy: false });
         ClearFinishedCommand = new RelayCommand(() => Remove(Downloads.Where(d => !d.IsBusy).ToList()), () => Downloads.Any(d => !d.IsBusy));
         OpenFolderCommand = new RelayCommand(OpenFolder);
+        OpenLinkCommand = new RelayCommand(p => WingetSearchViewModel.OpenPage((string)p!), p => p is string);
+        Winget = new WingetSearchViewModel(app => { SelectTab(AppsTab); SearchText = app.Name; }, StartWinget);
         _appsBar = new PendingBar(Txt.SetupAppsSelected, Txt.SetupClearSelection, Txt.SetupInstallSelected,
             () => { if (InstallSelectedCommand.CanExecute(null)) InstallSelectedCommand.Execute(null); return Task.CompletedTask; },
             () => ClearSelectionCommand.Execute(null)) { Note = Txt.SetupSignatureNote };
@@ -278,11 +287,13 @@ public sealed class SetupPageViewModel : PageViewModel
     public bool ShowApps => _tab.Key == AppsTab;
     public bool ShowUpdates => _tab.Key == UpdatesTab;
     public bool ShowStore => _tab.Key == StoreTab;
+    public bool ShowWinget => _tab.Key == WingetTab;
     public bool ShowDownloads => _tab.Key == DownloadsTab;
     /// <summary>What waits on a tab: the checked apps, the checked updates. The Store tab and the downloads act at once: no bar.</summary>
     internal PendingBar? BarFor(string key) => key == AppsTab ? _appsBar : key == UpdatesTab ? _updatesBar : null;
     public SetupUpdatesViewModel Updates { get; }
     public StoreInstallViewModel Store { get; } = new();
+    public WingetSearchViewModel Winget { get; }
     public IReadOnlyList<SetupCategoryViewModel> Categories { get => _categories; private set => Set(ref _categories, value); }
     public ObservableCollection<DownloadViewModel> Downloads { get; } = new();
     public bool HasDownloads => Downloads.Count > 0;
@@ -300,6 +311,7 @@ public sealed class SetupPageViewModel : PageViewModel
     public ICommand RemoveCommand { get; }
     public ICommand ClearFinishedCommand { get; }
     public ICommand OpenFolderCommand { get; }
+    public ICommand OpenLinkCommand { get; }
     public ICommand ClearSearchCommand { get; }
 
     public string SearchText
@@ -355,6 +367,7 @@ public sealed class SetupPageViewModel : PageViewModel
         Raise(nameof(ShowApps));
         Raise(nameof(ShowUpdates));
         Raise(nameof(ShowStore));
+        Raise(nameof(ShowWinget));
         Raise(nameof(ShowDownloads));
         PendingBar = BarFor(key);
         if (key == UpdatesTab) MainViewModel.Fire(Updates.EnsureCheckedAsync());
@@ -365,7 +378,7 @@ public sealed class SetupPageViewModel : PageViewModel
     void RaiseActive()
     {
         Raise(nameof(ActiveText));
-        Tabs[3].Count = Downloads.Count(d => d.IsBusy);
+        Tabs.First(t => t.Key == DownloadsTab).Count = Downloads.Count(d => d.IsBusy);
     }
 
     /// <summary>A program was checked: re-checks whether it is already installed (the card shows the version).</summary>
@@ -404,7 +417,7 @@ public sealed class SetupPageViewModel : PageViewModel
     void Start(List<SetupAppViewModel> apps)
     {
         if (apps.FirstOrDefault(a => a.Unavailable is not null) is { } blocked) Toasts.Show($"{blocked.Name}: {blocked.Unavailable}", ToastKind.Warning); // Updates and the selection can reach one
-        apps.RemoveAll(a => a.App.StoreUrl is not null || a.Unavailable is not null || Downloads.Any(d => d.App == a && d.IsBusy));
+        apps.RemoveAll(a => a.App.StoreUrl is not null || a.Unavailable is not null || Downloads.Any(d => d.App.App.Id == a.App.Id && d.IsBusy));
         if (apps.Count == 0) return;
         foreach (var a in apps)
         {
@@ -423,7 +436,7 @@ public sealed class SetupPageViewModel : PageViewModel
         var app = d.App.App;
         var ct = d.Cts.Token;
         if (app.UnavailableReason is { } why) { d.Finish(why, error: true); return; } // defense in depth: Start already leaves these out
-        if (app.Choco is { } package) { await ChocoAsync(d, package); return; }
+        if (app.InstallsThroughWinget) { await WingetAsync(d); return; }
         try
         {
             await DownloadSlots.WaitAsync(ct);
@@ -463,11 +476,16 @@ public sealed class SetupPageViewModel : PageViewModel
         }
     }
 
+    /// <summary>A More programs result, installed like a card: through the Downloads tab, one installer at a time.</summary>
+    void StartWinget(WingetRowViewModel row) =>
+        Start([new SetupAppViewModel(new SetupApp(WingetRowPrefix + row.Result.Id, row.Name, Txt.TabSetupWinget, row.Result.Id)
+            { Winget = row.Result.Id, LicenseUrl = row.Details?.LicenseUrl }, this)]);
+
     /// <summary>
-    /// Programs with a Chocolatey package: Chocolatey itself first (its signed MSI, the first time), then "choco upgrade",
-    /// one at a time like the installers; the result is checked in Programs and Features.
+    /// A program from the winget repository, after the user's click: the elevated job checks winget, its settings and source, installs it and
+    /// reads it back with "winget list" (one at a time, like the installers). A card checks Programs and Features too.
     /// </summary>
-    async Task ChocoAsync(DownloadViewModel d, string package)
+    async Task WingetAsync(DownloadViewModel d)
     {
         var app = d.App.App;
         d.Step(Txt.SetupWaitingInstaller);
@@ -475,22 +493,18 @@ public sealed class SetupPageViewModel : PageViewModel
         catch (OperationCanceledException) { d.Finish(Txt.SetupCancelled); return; }
         try
         {
-            if (Chocolatey.Exe is null) d.Step(Txt.ChocoInstalling);
-            var progress = new Progress<DownloadProgress>(d.Report);
-            var exe = await Task.Run(() => Chocolatey.EnsureAsync(progress, d.Cts.Token));
-            d.IsInstalling = true; // a running choco is not cancelled by the toolbox
-            d.Step(Txt.ChocoInstallingPackage(package));
-            var code = await Chocolatey.InstallAsync(exe, package, CancellationToken.None);
+            if (await Task.Run(Core.Setup.Winget.Find) is { Problem: { } problem }) { d.Finish(problem, error: true); return; }
+            d.IsInstalling = true; // a running winget is not cancelled by the toolbox
+            d.Step(Txt.WingetInstalling(app.Winget!));
+            await new ElevatedJob { WingetInstall = app.Winget }.RunElevatedAsync(); // throws with the reason when it refused or failed
+            if (app.Detect.Length == 0) { d.Finish(Txt.SetupInstalledDone); return; }
             d.App.Installed = SetupCatalog.Installed(app, await Task.Run(InstalledPrograms.List));
-            if (d.App.IsInstalled) d.Finish(Txt.SetupInstalledDone);
-            else if (Chocolatey.Succeeded(code)) d.Finish(Txt.ChocoDoneNotDetected);
-            else d.Finish(Txt.ChocoFailed(code), error: true);
+            d.Finish(d.App.IsInstalled ? Txt.SetupInstalledDone : Txt.WingetNotDetected);
         }
-        catch (OperationCanceledException) when (d.Cts.IsCancellationRequested) { d.Finish(Txt.SetupCancelled); }
-        catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) { d.Finish(Txt.SetupInstallerCancelled, error: true); }
+        catch (ElevationCancelledException) { d.Finish(Txt.SetupInstallerCancelled, error: true); }
         catch (Exception ex)
         {
-            Log.Error($"Setup: {app.Name} through Chocolatey failed", ex);
+            Log.Error($"Setup: {app.Name} through winget failed", ex);
             d.Finish(Txt.SetupFailed(Message(ex)), error: true);
         }
         finally { InstallerSlot.Release(); }

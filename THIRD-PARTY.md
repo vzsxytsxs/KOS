@@ -38,6 +38,7 @@ Listed in [`manifests/downloads.json`](manifests/downloads.json) with a versione
 | `firefox` | Mozilla Firefox installer | 161.0.1 | Mozilla Corporation | Install page and first-boot assistant |
 | `brave` | Brave installer (standalone, silent) | 1.100.62 | Brave Software, Inc. | Install page and first-boot assistant |
 | `librewolf` | LibreWolf installer | 161.0.1-1 | OSSign (Scheibling Consulting AB) | Install page and first-boot assistant |
+| `notepadplusplus` | Notepad++ installer (x64, GPL-3.0-or-later) | 8.9.9.1 | NOTEPAD++ | Install page (optional, on a click) |
 | `vc2005-x64` | Visual C++ 2005 SP1 runtime (x64) installer | 8.0.61000 | Microsoft Corporation | Install page and first-boot assistant |
 | `vc2005-x86` | Visual C++ 2005 SP1 runtime (x86) installer | 8.0.61001 | Microsoft Corporation | Install page and first-boot assistant |
 | `vc2008-x64` | Visual C++ 2008 SP1 runtime (x64) installer | 9.0.30729.6161 | Microsoft Corporation | Install page and first-boot assistant |
@@ -81,6 +82,7 @@ Link only (Tools › Get tools opens the official page; the Toolbox downloads no
 | `toolbox/src/KosToolbox/Assets/Setup/firefox.png` | Mozilla Firefox logo, unmodified, resized; shown next to its name where the user chooses to install it (Install page, first-boot assistant) | Mozilla's trademark policy allows its logos to truthfully refer to Firefox, unmodified and without implying endorsement (https://www.mozilla.org/en-US/foundation/trademarks/policy/; logos at https://brand.mozilla.com). Firefox and the Firefox logo are trademarks of the Mozilla Foundation in the U.S. and other countries; KOS is not affiliated with or endorsed by Mozilla. |
 | `toolbox/src/KosToolbox/Assets/Setup/brave.png` | Brave logo, unmodified, resized; same use | Brave publishes its logos for download (https://brave.com/brave-branding-assets/) and states no rules for this use; shown only to name the browser being installed. Brave is a trademark of Brave Software, Inc.; KOS is not affiliated with it. |
 | `toolbox/src/KosToolbox/Assets/Setup/librewolf.png` | LibreWolf logo, unmodified, resized; same use | LibreWolf's site (https://librewolf.net, its content under the AGPL-3.0 per https://librewolf.net/license-disclaimers/) carries the icon (https://librewolf.net/icon.svg); shown only to name the browser being installed. KOS is not affiliated with LibreWolf. |
+| `toolbox/src/KosToolbox/Assets/Setup/notepadplusplus.png` | Notepad++'s chameleon, resized to 128 px; same use | From the Notepad++ repository at v8.9.9.1 (`PowerEditor/misc/chameleon/chameleon-pencil-200.png`, GPL-3.0); shown only to name the editor being installed. KOS is not affiliated with Notepad++. |
 
 The other icons in `Assets/Setup` name the program next to them on the Install, Debloat and Tools pages in the same way.
 
@@ -101,17 +103,17 @@ The other icons in `Assets/Setup` name the program next to them on the Install, 
 | hosts lists | Stays in the image, out of Git | The list's header allows non-commercial copies with attribution (the header the old copy had lost is back). A public MIT repository can't promise non-commercial use, so by owner decision the files stay out of Git: the builder places them with -Source. |
 | Visual C++ runtimes (all-in-one repack) | Becomes a download | Microsoft limits redistribution of the runtime package to licensed Visual Studio users: uncertain for an image. The first-boot assistant and Install › Game runtimes run Microsoft's own installers. |
 | DirectX June 2010 runtime | Becomes a download | Its terms allow it only together with "your application": uncertain. Same path as the runtimes. |
-| Brave and Chrome installers | Leave; browsers become a download | Browsers are chosen in the first-boot assistant and on the Install page: Firefox, Brave and LibreWolf are pinned. Chrome stays unavailable (only its Chocolatey package was offered, which KOS can't verify). |
+| Brave and Chrome installers | Leave; browsers become a download | Browsers are chosen in the first-boot assistant and on the Install page: Firefox, Brave and LibreWolf are pinned. Chrome is not pinned: it installs from the winget repository (Microsoft), only on a click. |
 | Tools folder (CPU-Z, DDU, HWiNFO, GPU-Z, LatencyMon, Sysinternals, Everything, System Informer, WizTree, TestMem5, y-cruncher, CRU, Explorer++, NirSoft tools, Mem Reduct, simplewall, HiBit, Geek, Dism++, SDIO, WinNTSetup, TCP Optimizer, Process Lasso, Cleanmgr+, Special K and others) and their Start menu shortcuts | Becomes a download or a link | No license text found for them allows shipping them in an image, or (DDU) the license would but the official download can't be fetched and checked automatically; the table below lists the ones the Toolbox calls. Tools › Get tools downloads the pinned ones (Everything, System Informer) and opens the official page of the others. |
 | NVCleanstall, Snappy Driver Installer Origin, Dism++, Cleanmgr+ shortcuts in Setup | Leaves | Their programs left the image; the Tools page links them. |
 | ExplorerPatcher setup | Leaves | GPL-2.0 binary; the optional Setup script opens its official releases page when it isn't installed. |
 | VLC | Leaves | Maintainer decision. |
-| Notepad++ (installer, Default profile config, associations, Install page entry) | Leaves | Maintainer decision; Windows Notepad (classic) is the default for .txt and the other text types. |
+| Notepad++ (installer, Default profile config, associations) | Leaves the image; optional on the Install page | Maintainer decision; Windows Notepad (classic) is the default for .txt and the other text types. The Install page offers it as a pinned download (official GitHub release v8.9.9.1, SHA-256 and the signer NOTEPAD++ checked, GPL-3.0-or-later), installed only on a click and never made the default editor. |
 | Community power plans | Leaves | No author or license. |
 | Open-Shell skin Fluent-Metro | Leaves | Its repository has no license; Open-Shell's own Metro skin is used. |
 | hidusbf | Leaves | Its repository has no license. |
 | nvidiaProfileInspector_UNLOCKED, Affinity_Checker, ProcessAffinityChanger, mVolt+, MSI_util_v3, PCIutil, qres, NVPMManager, PowerSettingsExplorer, NVCP | Leaves | Unknown author, no official page or no license; KOS doesn't need them. |
-| SCEWIN | Leaves | No public official download; the BIOS page asks the user to place it. |
+| SCEWIN | Leaves | No public official download; the BIOS page copies the one the user chooses (AMI-signed) into the tools folder. |
 
 superUser's executables are not Authenticode-signed upstream: the pin is the release zip's size and SHA-256 (the same value as the release's own `SHA256SUMS` and GitHub's asset digest) and the SHA-256 of `superUser64.exe` inside it.
 

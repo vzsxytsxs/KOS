@@ -18,7 +18,7 @@ public static class AppUpdates
     {
         var updates = new List<AppUpdate>();
         var problems = new List<string>();
-        var checks = SetupCatalog.All.Where(a => a.Latest is not null && a.Choco is null)
+        var checks = SetupCatalog.All.Where(a => a.Latest is not null && a.Winget is null)
             .Select(a => (App: a, Installed: SetupCatalog.Installed(a, programs)?.Version))
             .Where(x => !string.IsNullOrWhiteSpace(x.Installed))
             .Select(async x =>
@@ -35,7 +35,6 @@ public static class AppUpdates
             if (error is not null) problems.Add(error);
             else if (SetupCatalog.IsNewer(latest, installed!)) updates.Add(new AppUpdate(app, installed!, System.Text.RegularExpressions.Regex.Replace(latest, @"^\D+", ""), "Download"));
         }
-        // (No "choco outdated": the programs that install through Chocolatey are unavailable, so listing their updates would offer what Install refuses.)
         Log.Info($"Setup updates: {updates.Count} found{(problems.Count > 0 ? $"; not checked: {string.Join("; ", problems)}" : "")}.");
         return (updates.OrderBy(u => u.App.Name, StringComparer.CurrentCultureIgnoreCase).ToList(), problems);
     }
