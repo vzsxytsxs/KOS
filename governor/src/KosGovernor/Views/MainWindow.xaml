@@ -666,6 +666,14 @@
                                                         </DockPanel>
                                                     </Expander.Header>
                                                 </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmBarOffHelp}" AutomationProperties.Name="{x:Static t:Txt.GmBarOffName}" AutomationProperties.HelpText="{x:Static t:Txt.GmBarOffHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysBarOff}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmBarOffName}" AutomationProperties.HelpText="{x:Static t:Txt.GmBarOffHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmBarOffName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
                                                 <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmAudioHelp}" AutomationProperties.Name="{x:Static t:Txt.GmAudioName}" AutomationProperties.HelpText="{x:Static t:Txt.GmAudioHelp}">
                                                     <Expander.Header>
                                                         <DockPanel>

@@ -197,6 +197,21 @@ namespace KosBar
     /// (the apps' buttons may have it pushed aside, and it goes back when they leave). On a classic taskbar every part shown: side
     /// by side, a part's place is its turn among the others. Nothing when the held part has no room where it was let go.
     std::vector<bool> DropKeeps(const std::vector<int>& before, const std::vector<int>& now, int held, bool classic);
+    /// While a part is dragged the others stay where they are: what the held part meets on its way. Part: another part (it may
+    /// trade places with the held one); otherwise something blocked (the apps' buttons, another program's window), which never
+    /// moves. Keep: the room kept from it (`between` from a part, `gap` from something blocked).
+    struct Obstacle { int Left, Right, Keep; bool Part; };
+    /// Where the held part goes, and the one part that traded places with it (Moved, an index into the obstacles; -1 = none) and
+    /// that part's new left edge.
+    struct Step { int X; int Moved = -1; int MovedX = 0; };
+    /// The pointer's speed, in DIPs a second, from which a part that meets another passes it.
+    constexpr int FastDips = 800;
+    /// One move of a dragged part from last (its left edge now) towards wanted (under the mouse), inside lo..hi. Nothing ever
+    /// covers another thing: meeting one slowly, the part stops against it on the side it came from; passing it fast (speed at
+    /// fast or more, pixels a second either way), or once the mouse has taken it wholly past it, the part goes to its other side.
+    /// When there is no room there (the next thing is right against it), a part it passes slides into the place the held part
+    /// leaves and the held part takes that one's: the two trade places. Nothing else moves; something blocked is never traded.
+    Step DragStep(int wanted, int last, int width, int lo, int hi, const std::vector<Obstacle>& others, int speed, int fast);
     /// The Start button and the apps' buttons on Windows 11's taskbar, from its windows. With centred icons the run is centred on the
     /// taskbar, and the window Windows keeps for the apps' buttons was seen two buttons short on a real PC: the run reaches from the
     /// Start button to its mirror image (or to that window's right edge, when it is further). A Start button at the taskbar's edge is
