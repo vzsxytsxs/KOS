@@ -250,7 +250,9 @@ internal sealed class GamemodePeripheralHost(
         var b = new GamemodePeripheralEntry { VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
             Dpi = e.Dpi is null ? null : s.Dpi?.X, PollingHz = e.PollingHz is null ? null : s.Polling?.Hz,
             WinLock = e.WinLock is null ? null : d.WinLock, WinLockKeys = e.WinLock is null ? null : d.WinLockKeySelection }; // known after the read, on a keyboard that has one
-        // The light bar can't be read: what goes back is the color the toolbox last set (saved with the profile)
+        // The light bar can't be read: what goes back is the color the toolbox last set (saved with the profile), as it showed.
+        // shortcut: it goes back at 100 % of that dimmed color, so the engine's own record (its phone view) shows the dimmed color at 100 %
+        // instead of the page's color and brightness; the light itself is right. Upgrade: save both apart in the profile if that view matters.
         if (d is PlayStationDriver)
         {
             b.LightBar = e.LightBar is null ? null : e.LightBarAfter;

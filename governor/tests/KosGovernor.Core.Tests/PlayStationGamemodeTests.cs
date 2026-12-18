@@ -6,8 +6,8 @@ using Xunit;
 namespace KosGovernor.Core.Tests;
 
 /// <summary>
-/// Gamemode's light bar on a DualShock 4 over Bluetooth (report 11), simulated: gamemode on sends the chosen color at the chosen
-/// brightness, gamemode off puts back the color the page had, as it showed.
+/// Gamemode's light bar on a DualShock 4 over Bluetooth (report 11) and a DualSense on its cable (report 02), simulated: gamemode on sends
+/// the chosen color at the chosen brightness, gamemode off puts back the color the page had, as it showed.
 /// </summary>
 [Collection("PeripheralDriver statics")]
 public sealed class PlayStationGamemodeTests
@@ -19,26 +19,41 @@ public sealed class PlayStationGamemodeTests
         public void SetFeature(byte id, ReadOnlySpan<byte> p, int length) => throw new InvalidOperationException();
         public byte[] GetFeature(byte id) => new byte[41];
         public byte[] GetFeature(byte id, int length) => new byte[length];
-        // Report 11 after its id: R G B at [7..9], so at [8..10] with the id
-        public void Write(byte id, ReadOnlySpan<byte> p, int t = 500) { Assert.Equal(0x11, id); colors.Add(p[7] << 16 | p[8] << 8 | p[9]); }
-        public byte[]? Read(int t = 500) { var r = new byte[78]; (r[0], r[32]) = (0x11, 0x07); return r; } // the full report, battery in it
+        // DualShock 4 report 11 (after its id): R G B at [7..9]. DualSense report 02: R G B at [44..46] of the colour report (light bar
+        // flag 0x04 at [1]); the setup report before it carries no colour.
+        public void Write(byte id, ReadOnlySpan<byte> p, int t = 500)
+        {
+            if (id == 0x11) colors.Add(p[7] << 16 | p[8] << 8 | p[9]);
+            else if (id == 0x02) { if (p[1] == 0x04) colors.Add(p[44] << 16 | p[45] << 8 | p[46]); }
+            else Assert.Fail($"report {id:X2}");
+        }
+        public byte[]? Read(int t = 500)
+        {
+            var r = new byte[c.InputLength];
+            if (c.Bluetooth) (r[0], r[32]) = (0x11, 0x07); // the DualShock 4's full report, battery in it
+            else (r[0], r[53]) = (0x01, 0x14);             // the DualSense's on its cable
+            return r;
+        }
         public byte[] GetInputReport(byte id) => throw new NotSupportedException();
         public void FlushQueue() { }
     }
 
     GamemodePeripheralState? _state;
 
-    [Fact]
-    public void Gamemode_sends_the_light_bar_at_its_brightness_and_puts_back_what_showed()
+    [Theory]
+    [InlineData((ushort)0x09CC, true)]  // DualShock 4 over Bluetooth
+    [InlineData((ushort)0x0CE6, false)] // DualSense on its cable
+    public void Gamemode_sends_the_light_bar_at_its_brightness_and_puts_back_what_showed(ushort pid, bool bluetooth)
     {
         var colors = new List<int>();
         var old = PeripheralDriver.Opener;
         PeripheralDriver.Opener = (c, _) => new Pad(c, colors);
         try
         {
-            var col = new HidCollection("ds4-bt-gamemode", 0x054C, 0x09CC, 0x0100, 0x01, 0x05, 78, 78, 41, "Wireless Controller", null, true);
-            var d = PlayStationDriver.Claim(new HidDevice("ds4", [col]))!;
-            var entry = new GamemodePeripheralEntry { VendorId = 0x054C, ProductId = 0x09CC, Name = "DualShock 4",
+            var col = new HidCollection($"pad-gamemode-{pid:x4}", 0x054C, pid, 0x0100, 0x01, 0x05, bluetooth ? 78 : 64, bluetooth ? 78 : 48, 41,
+                "Wireless Controller", null, bluetooth);
+            var d = PlayStationDriver.Claim(new HidDevice(col.Path, [col]))!;
+            var entry = new GamemodePeripheralEntry { VendorId = 0x054C, ProductId = pid, Name = d.Model,
                 LightBar = 0x0080FF, LightBarBrightness = 50, LightBarAfter = 0x112233 };
             var host = new GamemodePeripheralHost(drivers: () => [d], load: () => new GamemodePeripheral { Devices = [entry] },
                 loadState: () => _state, saveState: s => _state = s, saveConfig: _ => { });
@@ -47,7 +62,9 @@ public sealed class PlayStationGamemodeTests
             Assert.Equal(50, d.Read().Brightness); // the color stays as chosen, the brightness apart
             Assert.Equal(0x0080FF, d.Read().Lighting?.Color);
             host.Switch(false);
-            Assert.Equal(0x112233, colors[^1]); // as it showed on the page: at 100 %
+            Assert.Equal(0x112233, colors[^1]); // as it showed on the page, sent at 100 %
+            // The engine's own record (its phone view) is that color at 100 %: see the shortcut note in PeripheralHost.Before
+            Assert.Equal((0x112233, 100), (d.Read().Lighting?.Color, d.Read().Brightness));
             Assert.Null(_state);
         }
         finally { PeripheralDriver.Opener = old; }
