@@ -24,6 +24,7 @@ public sealed class WingetTests : IDisposable
     {
         Directory.CreateDirectory(_dir);
         Winget.SettingsFile = () => Path.Combine(_dir, "LocalState", "settings.json"); // never the real one
+        Directory.CreateDirectory(Path.Combine(_dir, "LocalState"));                    // App Installer makes LocalState when it is registered
     }
 
     public void Dispose()
@@ -309,7 +310,7 @@ public sealed class WingetTests : IDisposable
     const string SourcesOk = "Name   Argument                               Explicit\n------------------------------------------------\nwinget https://cdn.winget.microsoft.com/cache false\n";
 
     /// <summary>The install job with a fake winget: what it answers to each command line; returns the code and the command lines it was given.</summary>
-    async Task<(int Code, List<string> Calls)> Install(string? export = null, string sources = SourcesOk, int installCode = 0, int listCode = 0)
+    async Task<(int Code, List<string> Calls)> Install(string? export = null, string sources = SourcesOk, int installCode = 0, int listCode = 0, Action? duringInstall = null)
     {
         export ??= ExportOk;
         var calls = new List<string>();
@@ -319,6 +320,7 @@ public sealed class WingetTests : IDisposable
         Winget.Run = (_, args, _, _) =>
         {
             calls.Add(args);
+            if (args.StartsWith("install", StringComparison.Ordinal)) duringInstall?.Invoke();
             var r = args.StartsWith("settings export", StringComparison.Ordinal) ? new ProcessResult(0, export, false)
                 : args.StartsWith("source list", StringComparison.Ordinal) ? new ProcessResult(0, sources, false)
                 : args.StartsWith("install", StringComparison.Ordinal) ? new ProcessResult(installCode, "", false)
@@ -393,6 +395,7 @@ public sealed class WingetTests : IDisposable
         // the file is in the user's profile and the elevated job writes it: a junction on the way could send that write anywhere
         var elsewhere = Path.Combine(_dir, "elsewhere");
         Directory.CreateDirectory(elsewhere);
+        Directory.Delete(Path.Combine(_dir, "LocalState"));
         TestLinks.Junction(Path.Combine(_dir, "LocalState"), elsewhere);
         var path = Winget.SettingsFile();
         Assert.Equal(Txt.FolderIsLink(Path.GetDirectoryName(path)!), Winget.EnsureSettings(path));
@@ -401,8 +404,48 @@ public sealed class WingetTests : IDisposable
         // the file itself a link (a junction named settings.json stands in for a file symlink, which needs a privilege)
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         TestLinks.Junction(path, elsewhere);
-        Assert.Equal(Txt.FolderIsLink(path), Winget.EnsureSettings(path));
+        Assert.NotNull(Winget.EnsureSettings(path));
+        Assert.Empty(Directory.GetFiles(elsewhere));
         Directory.Delete(path);
+        // a file symlink in its place (creating one needs a privilege or Developer Mode: skipped without it)
+        var target = Path.Combine(elsewhere, "target.json");
+        File.WriteAllText(target, "{}");
+        try { File.CreateSymbolicLink(path, target); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { target = null; }
+        if (target is not null)
+        {
+            Assert.Equal(Txt.FolderIsLink(path), Winget.EnsureSettings(path));
+            Assert.Equal("{}", File.ReadAllText(target));                          // the link's target was not written
+            File.Delete(path);
+        }
+        // LocalState missing: not made by KOS (App Installer makes it), so nothing is created on the way to it
+        Directory.Delete(Path.GetDirectoryName(path)!);
+        Assert.NotNull(Winget.EnsureSettings(path));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(path)));
+    }
+
+    [Fact]
+    public async Task InstallJob_HoldsTheSettings_SoNothingChangesThemOrMovesTheirFolderUntilWingetIsDone()
+    {
+        // the checked settings are what winget reads: while it installs, the file can't be written and no folder above it renamed
+        var path = Winget.SettingsFile();
+        var app = Path.GetDirectoryName(Path.GetDirectoryName(path)!)!;
+        Exception? write = null, moveFolder = null, moveFamily = null;
+        string? readByWinget = null;
+        var (code, _) = await Install(duringInstall: () =>
+        {
+            readByWinget = File.ReadAllText(path);                               // winget itself can still read them
+            write = Record.Exception(() => File.WriteAllText(path, "{ \"installBehavior\": { \"defaultInstallRoot\": \"C:/Users/Public\" } }"));
+            moveFolder = Record.Exception(() => Directory.Move(Path.GetDirectoryName(path)!, path + ".moved"));
+            moveFamily = Record.Exception(() => Directory.Move(app, app + ".moved"));
+        });
+        Assert.Equal(ElevatedJob.ExitOk, code);
+        Assert.Contains("wininet", readByWinget);
+        Assert.IsAssignableFrom<IOException>(write);
+        Assert.NotNull(moveFolder);
+        Assert.NotNull(moveFamily);
+        Assert.DoesNotContain("defaultInstallRoot", File.ReadAllText(path));
+        File.WriteAllText(path, File.ReadAllText(path));                         // released afterwards
     }
 
     [Theory]
@@ -414,12 +457,12 @@ public sealed class WingetTests : IDisposable
         var path = Winget.SettingsFile();
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         File.WriteAllText(path, $"{{ \"installBehavior\": {{ \"{setting}\": \"D:/x\" }} }}");
-        Assert.Equal(Txt.WingetInstallRootSet(setting), Winget.InstallRootProblem(path));
+        Assert.Equal(Txt.WingetInstallRootSet(setting), Winget.InstallRootProblem(File.ReadAllText(path)));
         var (code, calls) = await Install();
         Assert.Equal(ElevatedJob.ExitRefused, code);
         Assert.Empty(calls);                                                     // refused before winget runs
         File.WriteAllText(path, "{ \"installBehavior\": { \"preferences\": { \"scope\": \"machine\" } } }");
-        Assert.Null(Winget.InstallRootProblem(path));
+        Assert.Null(Winget.InstallRootProblem(File.ReadAllText(path)));
     }
 
     [Fact]

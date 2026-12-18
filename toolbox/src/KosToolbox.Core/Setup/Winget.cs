@@ -1,4 +1,6 @@
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
+using Microsoft.Win32.SafeHandles;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -171,20 +173,18 @@ public static partial class Winget
     /// </summary>
     public static string? EnsureSettings(string path)
     {
-        // the elevated job writes here: the file, LocalState, App Installer's folder and Packages are in the user's profile, so none may be a link
-        for (var (p, i) = (path, 0); p is not null && i < 4; (p, i) = (Path.GetDirectoryName(p), i + 1))
-            if (AdminFolder.IsLink(p)) return Txt.FolderIsLink(p);
         try
         {
-            var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path), documentOptions: Jsonc) as JsonObject ?? throw new JsonException("not an object") : new JsonObject();
+            using var held = SettingsHandle.Open(path, write: true, out var problem);
+            if (held is null) return problem;
+            var root = held.Text.Length == 0 ? new JsonObject() : JsonNode.Parse(held.Text, documentOptions: Jsonc) as JsonObject ?? throw new JsonException("not an object");
             if (!SettingsOk(root))
             {
                 Section(root, "telemetry")["disable"] = true;
                 Section(root, "network")["downloader"] = "wininet";
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-                File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), Utf8);
+                held.Replace(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             }
-            return SettingsOk(JsonNode.Parse(File.ReadAllText(path), documentOptions: Jsonc)) ? null : Txt.WingetSettingsNotKept(path);
+            return SettingsOk(JsonNode.Parse(held.Reread(), documentOptions: Jsonc)) ? null : Txt.WingetSettingsNotKept(path);
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -192,21 +192,105 @@ public static partial class Winget
         }
     }
 
+    /// <summary>
+    /// winget's settings file, opened by handle in a way that a standard user (who owns LocalState and every folder above it) can't redirect,
+    /// since an elevated Toolbox reads and writes it with administrator rights. LocalState is opened first without delete sharing and its real
+    /// path must be the expected one, so no junction is on the way and no folder from LocalState up can be renamed or replaced while this is
+    /// open. The file is then opened inside it (a new one only as "create new", which fails on a link left in its place) and its real path
+    /// checked too. Everything is read and written through that handle; held with read sharing only, nobody can change the file until disposed.
+    /// </summary>
+    internal sealed class SettingsHandle : IDisposable
+    {
+        readonly SafeFileHandle _dir;
+        readonly FileStream _file;
+        public string Text { get; private set; }
+
+        SettingsHandle(SafeFileHandle dir, FileStream file) { _dir = dir; _file = file; Text = Reread(); }
+
+        /// <summary>Null (and why) when LocalState or the file is a link or not there to open; IO errors throw.</summary>
+        public static SettingsHandle? Open(string path, bool write, out string? problem)
+        {
+            var file = Path.GetFullPath(path);
+            var dir = Path.GetDirectoryName(file)!;
+            var d = CreateFile(@"\\?\" + dir, ReadAttributes, ShareRead | ShareWrite, IntPtr.Zero, OpenExisting, BackupSemantics, IntPtr.Zero);
+            if (d.IsInvalid) { d.Dispose(); problem = Txt.WingetSettingsUnreadable(path, new System.ComponentModel.Win32Exception().Message); return null; }
+            if (!string.Equals(FinalPath(d), dir, StringComparison.OrdinalIgnoreCase)) { d.Dispose(); problem = Txt.FolderIsLink(dir); return null; }
+            var access = write ? GenericRead | GenericWrite : GenericRead;
+            var f = CreateFile(@"\\?\" + file, access, ShareRead, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero);
+            if (f.IsInvalid && write && Marshal.GetLastWin32Error() == 2) { f.Dispose(); f = CreateFile(@"\\?\" + file, access, ShareRead, IntPtr.Zero, CreateNew, 0, IntPtr.Zero); }
+            if (f.IsInvalid) { var error = new System.ComponentModel.Win32Exception().Message; f.Dispose(); d.Dispose(); problem = Txt.WingetSettingsUnreadable(path, error); return null; }
+            if (!string.Equals(FinalPath(f), file, StringComparison.OrdinalIgnoreCase)) { f.Dispose(); d.Dispose(); problem = Txt.FolderIsLink(file); return null; }
+            problem = null;
+            return new SettingsHandle(d, new FileStream(f, write ? FileAccess.ReadWrite : FileAccess.Read));
+        }
+
+        public string Reread()
+        {
+            _file.Position = 0;
+            var bytes = new byte[_file.Length];
+            _file.ReadExactly(bytes);
+            return Text = new UTF8Encoding(false).GetString(bytes).TrimStart('\uFEFF');
+        }
+
+        public void Replace(string text)
+        {
+            var bytes = Utf8.GetBytes(text);
+            _file.Position = 0;
+            _file.Write(bytes);
+            _file.SetLength(bytes.Length);
+            _file.Flush(true);
+        }
+
+        public void Dispose() { _file.Dispose(); _dir.Dispose(); }
+
+        static string? FinalPath(SafeFileHandle h)
+        {
+            var buffer = new char[1024];
+            var length = GetFinalPathNameByHandle(h, buffer, (uint)buffer.Length, 0);
+            if (length == 0 || length > buffer.Length) return null;
+            var text = new string(buffer, 0, (int)length);
+            return text.StartsWith(@"\\?\", StringComparison.Ordinal) && !text.StartsWith(@"\\?\UNC\", StringComparison.Ordinal) ? text[4..] : null;
+        }
+
+        const uint GenericRead = 0x80000000, GenericWrite = 0x40000000, ReadAttributes = 0x80, ShareRead = 1, ShareWrite = 2, CreateNew = 1, OpenExisting = 3, BackupSemantics = 0x02000000;
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+        static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "GetFinalPathNameByHandleW")]
+        static extern uint GetFinalPathNameByHandle(SafeFileHandle file, char[] path, uint length, uint flags);
+    }
+
     static JsonObject Section(JsonObject root, string name) => root[name] as JsonObject ?? (JsonObject)(root[name] = new JsonObject());
 
     static readonly string[] InstallRoots = { "portablePackageUserRoot", "portablePackageMachineRoot", "defaultInstallRoot" };
 
     /// <summary>An install folder set in winget's settings (a portable package's or the default one) refuses the install: KOS installs only where the package itself says.</summary>
-    public static string? InstallRootProblem(string path)
+    public static string? InstallRootProblem(string json)
+    {
+        var behavior = JsonNode.Parse(json, documentOptions: Jsonc)?["installBehavior"] as JsonObject;
+        return InstallRoots.FirstOrDefault(k => behavior?[k] is not null) is { } set ? Txt.WingetInstallRootSet(set) : null;
+    }
+
+    /// <summary>
+    /// The settings winget will read during the install, checked once and then held: opened read only with read sharing, so nobody can change
+    /// them (or move LocalState) between this check and the end of the install. Null with why when they are not as KOS needs.
+    /// </summary>
+    static SettingsHandle? HoldSettings(string path, out string? problem)
     {
         try
         {
-            var behavior = JsonNode.Parse(File.ReadAllText(path), documentOptions: Jsonc)?["installBehavior"] as JsonObject;
-            return InstallRoots.FirstOrDefault(k => behavior?[k] is not null) is { } set ? Txt.WingetInstallRootSet(set) : null;
+            var held = SettingsHandle.Open(path, write: false, out problem);
+            if (held is null) return null;
+            problem = SettingsOk(JsonNode.Parse(held.Text, documentOptions: Jsonc)) ? InstallRootProblem(held.Text) : Txt.WingetSettingsNotKept(path);
+            if (problem is null) return held;
+            held.Dispose();
+            return null;
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            return Txt.WingetSettingsUnreadable(path, ex.Message);
+            problem = Txt.WingetSettingsUnreadable(path, ex.Message);
+            return null;
         }
     }
 
@@ -251,7 +335,9 @@ public static partial class Winget
         CheckId(id);
         var (exe, problem) = Locate();
         if (exe is null) return Refuse(problem!);
-        if ((EnsureSettings(SettingsFile()) ?? InstallRootProblem(SettingsFile())) is { } settings) return Refuse(settings);
+        if (EnsureSettings(SettingsFile()) is { } settings) return Refuse(settings);
+        using var held = HoldSettings(SettingsFile(), out var heldProblem); // kept until winget has exited
+        if (held is null) return Refuse(heldProblem!);
         var export = await Run(exe, "settings export", TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
         if ((export.ExitCode != 0 ? Txt.WingetFailed(export.ExitCode) : AdminSettingsProblem(export.Output) ?? SettingsFileProblem(export.Output, SettingsFile())) is { } admin) return Refuse(admin);
         var sources = await Run(exe, "source list --disable-interactivity", TimeSpan.FromMinutes(1), ct).ConfigureAwait(false);
