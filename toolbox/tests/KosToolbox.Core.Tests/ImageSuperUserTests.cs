@@ -89,6 +89,22 @@ public class ImageSuperUserTests
     }
 
     /// <summary>
+    /// Nothing in the image leads to PowerRun any more: no shortcut to it (the Start menu's Tools and Setup\3-Support\Services had one), and the build
+    /// leaves out a PowerRun.exe a checkout still has from an older restore-dependencies run (git-ignored, so robocopy would copy it).
+    /// </summary>
+    [Fact]
+    public void NoShortcutOrCopyOfPowerRunShipsInTheImage()
+    {
+        var links = Directory.EnumerateFiles(Path.Combine(Repo(), "image", "src"), "*.lnk", SearchOption.AllDirectories).ToList();
+        Assert.True(links.Count >= 5, $"only {links.Count} shortcuts found: the scan is broken");
+        bool Names(byte[] b, System.Text.Encoding e) => e.GetString(b).Contains("powerrun", StringComparison.OrdinalIgnoreCase);
+        Assert.Empty(links.Where(f => { var b = File.ReadAllBytes(f); return Names(b, System.Text.Encoding.Latin1) || Names(b, System.Text.Encoding.Unicode) || Names(b[1..], System.Text.Encoding.Unicode); })
+            .Select(f => Path.GetRelativePath(Repo(), f)));
+        var copy = File.ReadAllText(Path.Combine(Repo(), @"image\building\steps\install\10-copy-src.ps1"));
+        Assert.Matches(new Regex(@"(?m)^robocopy \$src \$Mount [^\r\n]*/XF ""Defender Enable-Disable\.cmd"" PowerRun\.exe\s*$"), copy);
+    }
+
+    /// <summary>
     /// startup.vbs starts the logon scripts elevated (cleanup.cmd, startuptweaks.cmd run %SystemRoot%\superUser64.exe): windir and SystemRoot come from
     /// Windows itself (GetSpecialFolder(0)) before the first Run, never from what a user set in HKCU\Environment.
     /// </summary>

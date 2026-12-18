@@ -73,7 +73,7 @@ public class InstallerSuperUserTests
         var delete = At(body, "else if DeleteFile(PowerRun) then");
         var checks = new[]
         {
-            "PowerRun := ExpandConstant('{win}\\PowerRun.exe');\n  if not FileExists(PowerRun) then Exit;",
+            "PowerRun := ExpandConstant('{win}\\PowerRun.exe');\n  if not FileExists(PowerRun) then begin\n    RemovePowerRunShortcuts;\n    Exit;",
             "if not FileExists(SuperUser) or (Uppercase(GetSHA256OfFile(SuperUser)) <> SuperUserSha256) then begin\n    Log(PowerRun + ' stays: superUser 6.2 isn''t in place.');\n    Exit;",
             "Have := Uppercase(GetSHA256OfFile(PowerRun));\n  if Have <> PowerRun16Sha256 then begin\n    Log(",
             "Still := ScriptNamingPowerRun(ExpandConstant('{commonappdata}\\TheKOS\\bin'));\n  if Still = '' then Still := ScriptNamingPowerRun(ExpandConstant('{commonappdata}\\TheKOS\\Setup'));",
@@ -82,6 +82,13 @@ public class InstallerSuperUserTests
         Assert.Equal(checks.Order(), checks);
         Assert.True(checks[^1] < delete);
         Assert.Single(Regex.Matches(body, @"DeleteFile\("));
+        // Its two shortcuts from older images go only once PowerRun.exe is gone (absent, or just deleted), never while it stays.
+        Assert.Contains("else if DeleteFile(PowerRun) then begin\n    Log(PowerRun + ' (PowerRun 1.6.0.0, which superUser replaced) deleted.');\n    RemovePowerRunShortcuts;\n  end else", body);
+        Assert.Equal(2, Regex.Matches(body, @"RemovePowerRunShortcuts;").Count);
+        var shortcuts = IssPowershell.Procedure("RemovePowerRunShortcuts");
+        Assert.Equal(new[] { @"{commonprograms}\Tools\PowerRun.exe.lnk", @"{commonappdata}\TheKOS\Setup\3-Support\Services\PowerRun.exe.lnk" },
+            Regex.Matches(shortcuts, @"RemovePowerRunShortcut\(ExpandConstant\('([^']+)'\)\);").Select(m => m.Groups[1].Value));
+        Assert.Contains("if FileExists(Lnk) then\n    if DeleteFile(Lnk) then", IssPowershell.Procedure("RemovePowerRunShortcut"));
 
         // The scan: .cmd/.bat/.ps1/.vbs that name it, never through a link.
         var scan = IssPowershell.Procedure("ScriptNamingPowerRun");

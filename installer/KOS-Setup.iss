@@ -868,6 +868,19 @@ begin
   end;
 end;
 
+{ The older images' two shortcuts to PowerRun (Start menu Tools, Setup\3-Support\Services), dead once PowerRun.exe is gone. }
+procedure RemovePowerRunShortcut(Lnk: String);
+begin
+  if FileExists(Lnk) then
+    if DeleteFile(Lnk) then Log(Lnk + ' deleted (PowerRun.exe is gone).') else Log(Lnk + ' couldn''t be deleted.');
+end;
+
+procedure RemovePowerRunShortcuts;
+begin
+  RemovePowerRunShortcut(ExpandConstant('{commonprograms}\Tools\PowerRun.exe.lnk'));
+  RemovePowerRunShortcut(ExpandConstant('{commonappdata}\TheKOS\Setup\3-Support\Services\PowerRun.exe.lnk'));
+end;
+
 { An older install's PowerRun.exe goes once superUser is in place and the KOS scripts were refreshed (RefreshPinnedScripts, before this): only when it is exactly
   the PowerRun 1.6.0.0 KOS put there (any other file there isn't KOS's and stays) and no KOS script under bin or Setup still names PowerRun (that one would then
   look for it along PATH). Each case is logged. }
@@ -876,7 +889,10 @@ var
   SuperUser, PowerRun, Have, Still: String;
 begin
   PowerRun := ExpandConstant('{win}\PowerRun.exe');
-  if not FileExists(PowerRun) then Exit;
+  if not FileExists(PowerRun) then begin
+    RemovePowerRunShortcuts;
+    Exit;
+  end;
   SuperUser := ExpandConstant('{win}\superUser64.exe');
   if not FileExists(SuperUser) or (Uppercase(GetSHA256OfFile(SuperUser)) <> SuperUserSha256) then begin
     Log(PowerRun + ' stays: superUser 6.2 isn''t in place.');
@@ -890,8 +906,10 @@ begin
   Still := ScriptNamingPowerRun(ExpandConstant('{commonappdata}\TheKOS\bin'));
   if Still = '' then Still := ScriptNamingPowerRun(ExpandConstant('{commonappdata}\TheKOS\Setup'));
   if Still <> '' then Log(PowerRun + ' (PowerRun 1.6.0.0) stays: ' + Still + ' still runs it.')
-  else if DeleteFile(PowerRun) then Log(PowerRun + ' (PowerRun 1.6.0.0, which superUser replaced) deleted.')
-  else Log(PowerRun + ' (PowerRun 1.6.0.0) couldn''t be deleted.');
+  else if DeleteFile(PowerRun) then begin
+    Log(PowerRun + ' (PowerRun 1.6.0.0, which superUser replaced) deleted.');
+    RemovePowerRunShortcuts;
+  end else Log(PowerRun + ' (PowerRun 1.6.0.0) couldn''t be deleted.');
 end;
 
 { The superUser this setup put in the Windows folder (SuperUser = 1), when it is still that file. On a KOS Windows install it stays: the KOS scripts there
