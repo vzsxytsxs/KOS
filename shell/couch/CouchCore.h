@@ -102,6 +102,8 @@ namespace KosCouch
         std::vector<std::wstring> TvScreens;
         int TvScreen = -1, TvOutput = -1, TvHdr = 2, Ti = 0;
         std::vector<Alert> Alerts;
+        /// The window is dark (idle long enough, in front: Idle). The first button, key or click only brings it back (Wake).
+        bool Dim = false;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
@@ -236,6 +238,11 @@ namespace KosCouch
     /// never), unless Windows turns the screen off sooner (windowsSeconds, the power plan's time; 0: never): then a little before
     /// that (30 s, or half of it when that is shorter), so the darkening always comes first.
     long long DimAfterMs(int minutes, long long windowsSeconds);
+    /// Nothing was pressed for idleMs: the window goes dark after afterMs (0: never), and only in front (behind a game, never).
+    /// True when it went dark now.
+    bool Idle(State& state, long long idleMs, long long afterMs, bool front);
+    /// Something was pressed: a dark window comes back. True when it was dark: that press does nothing else.
+    bool Wake(State& state);
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
     /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons),
     /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, display (where, screens, HDR), note (a notice;

@@ -452,6 +452,7 @@ namespace KosCouch
 
     Action Press(State& state, Button button)
     {
+        if (Wake(state)) { state.Sound = Cue::None; return {}; } // the first press on a dark window only brings it back
         Clamp(state);
         const auto before = PlaceOf(state);
         const auto action = state.Note != Notice::None ? PressNotice(state, button)
@@ -752,6 +753,7 @@ namespace KosCouch
         const size_t n = f.size();
         const auto note = s.Note;
         long long v = 0;
+        if (what == L"show" || what == L"hide") s.Dim = false; // a window that opens isn't dark, nor one that isn't seen
         if (what == L"show")
         {
             // With a game open behind: "playing now". After a game closed ("closed") the focus stays where it was; a new opening
@@ -871,16 +873,12 @@ namespace KosCouch
         }
         else if (what == L"done" && n == 3 && f[1] == L"tv-missed")
         {
+            // each of the three names once, however often the line says it: the text below has a fixed size
+            const std::wstring said = L"," + f[2] + L",";
             std::wstring missed;
-            for (size_t at = 0; at < f[2].size();)
-            {
-                const auto comma = f[2].find(L',', at);
-                const auto part = f[2].substr(at, comma == std::wstring::npos ? std::wstring::npos : comma - at);
-                const wchar_t* name = part == L"screen" ? Text::TvMissedScreen() : part == L"sound" ? Text::TvMissedSound() : part == L"hdr" ? Text::TvMissedHdr() : nullptr;
-                if (name) missed += (missed.empty() ? L"" : L", ") + std::wstring(name);
-                if (comma == std::wstring::npos) break;
-                at = comma + 1;
-            }
+            const std::pair<const wchar_t*, const wchar_t*> parts[] = { { L",screen,", Text::TvMissedScreen() }, { L",sound,", Text::TvMissedSound() }, { L",hdr,", Text::TvMissedHdr() } };
+            for (const auto& [part, name] : parts)
+                if (said.find(part) != std::wstring::npos) missed += (missed.empty() ? L"" : L", ") + std::wstring(name);
             if (missed.empty()) return step;
             wchar_t text[400]{};
             swprintf_s(text, Text::TvMissed(), missed.c_str());
@@ -909,6 +907,10 @@ namespace KosCouch
                 : f[1] == L"tv-saved" ? Text::TvSaved() : f[1] == L"shot-saved" ? Text::ShotSaved() : f[1] == L"shot-failed" ? Text::ShotFailed()
                 : f[1] == L"clip-saved" ? Text::ClipSaved() : f[1] == L"replay-off" ? Text::ReplayOff()
                 : f[1] == L"replay-not-recording" || f[1] == L"replay-unavailable" ? Text::ReplayNotRecording() : nullptr;
+            // The setup opened by TV mode's first press: saved, TV mode goes on (the engine reads the choice it just saved); not
+            // saved, it doesn't.
+            if (f[1] == L"tv-saved" && s.TvThen) step.Do = { Act::Tv, {}, 1 };
+            if (f[1] == L"tv-saved" || f[1] == L"failed") s.TvThen = false;
             if (!step.Toast) return step;
         }
         else return step;
@@ -956,6 +958,19 @@ namespace KosCouch
         }
         else swprintf_s(text, a.Kind == AlertKind::Crash ? Text::AlertCrash() : Text::AlertDownload(), a.Name.c_str());
         return text;
+    }
+
+    bool Idle(State& state, long long idleMs, long long afterMs, bool front)
+    {
+        if (state.Dim || afterMs <= 0 || !front || idleMs < afterMs) return false;
+        return state.Dim = true;
+    }
+
+    bool Wake(State& state)
+    {
+        if (!state.Dim) return false;
+        state.Dim = false;
+        return true;
     }
 
     long long DimAfterMs(int minutes, long long windowsSeconds)

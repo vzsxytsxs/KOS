@@ -27,6 +27,11 @@ public sealed partial class CouchAppTests
         var saved = chosen + Press("A", "A"); // A on a row goes to Save, A on Save sends it
         Assert.Equal("press do=TvSetup 0,0,1 verb=tv-setup\t0,0,1", Last(saved));
         Assert.Equal("None 1", At(saved, "note tvthen")); // the window turns TV mode on once the engine has it (KosCouch.cpp)
+        // once the engine says it is saved, TV mode goes on; not saved (or a setup opened from its own row), it doesn't
+        Assert.Equal(("Tv 1", "tv\t1", "0"), (Did(Last(saved + "\nfeed done\ttv-saved")), Verb(Last(saved + "\nfeed done\ttv-saved")), At(saved + "\nfeed done\ttv-saved", "tvthen")));
+        Assert.Equal(("None", "0"), (Did(Last(saved + "\nfeed done\tfailed")), At(saved + "\nfeed done\tfailed", "tvthen")));
+        Assert.Equal("None", Did(Last(saved + "\nfeed done\tfailed\nfeed done\ttv-saved")));
+        Assert.Equal("None", Did(Last(OnControl("TvSetup") + Press("A") + TvScreens + Press("Right", "A", "A") + "\nfeed done\ttv-saved")));
         // the first press on the screen row takes the first screen, either way; "leave the sound as it is" is sent as 99
         Assert.Equal("press do=TvSetup 0,99,2 verb=tv-setup\t0,99,2", Last(listed + Press("Left", "A", "A")));
         // Cancel, and B: closed, nothing asked, and TV mode isn't turned on after
@@ -50,6 +55,10 @@ public sealed partial class CouchAppTests
         // what didn't come back is said, by its names
         Assert.Contains("said=Not put back as before TV mode (changed meanwhile, or refused): the sound output, HDR.",
             Last(on + "\nfeed done\ttv-missed\tsound,hdr"));
+        // each name once, in the app's order, however often and in whatever order the line says it; a name it doesn't know is left out
+        Assert.EndsWith("said=Not put back as before TV mode (changed meanwhile, or refused): the screens, HDR.",
+            Last(on + "\nfeed done\ttv-missed\t" + string.Concat(Enumerable.Repeat("hdr,screen,other,", 200)) + "screen"));
+        Assert.DoesNotContain("said=", Last(on + "\nfeed done\ttv-missed\tother,screens"));
     }
 
     [Fact]
@@ -71,6 +80,26 @@ public sealed partial class CouchAppTests
         Assert.Equal("Alerts Alerts", At(list, "control note"));
         Assert.Equal("None", At(list + Press("B"), "note"));
         Assert.Equal("None", At(list + Press("A"), "note"));
+    }
+
+    [Fact]
+    public void IdleLongEnough_InFront_TheWindowGoesDark_AndTheFirstPressOnlyBringsItBack()
+    {
+        // not before its time, not behind a game, not when turned off
+        Assert.Equal(("idle dark=0", "0"), (Last(Base + "\nidle 299999 300000 1"), At(Base + "\nidle 299999 300000 1", "dim")));
+        Assert.Equal("idle dark=0", Last(Base + "\nidle 900000 300000 0"));
+        Assert.Equal("idle dark=0", Last(Base + "\nidle 900000 0 1"));
+        var dark = Base + "\nidle 300000 300000 1";
+        Assert.Equal(("idle dark=1", "1"), (Last(dark), At(dark, "dim")));
+        Assert.Equal("idle dark=0", Last(dark + "\nidle 400000 300000 1")); // already dark: nothing new to draw
+        // the first press only wakes: A doesn't open the game's page, and makes no sound; the second does what it always did
+        Assert.Equal(("None", "0 Games Grid 0 None"), (Did(Last(dark + Press("A"))), At(dark + Press("A"), "dim screen zone gi cue")));
+        Assert.Equal("0 Games Grid 0", At(dark + Press("Right"), "dim screen zone gi")); // nor does a direction move
+        Assert.Equal("0 Detail", At(dark + Press("A", "A"), "dim screen"));
+        // the logo button too: it wakes, and doesn't close couch mode
+        Assert.Equal("None", Did(Last(dark + Press("Logo"))));
+        // a window that opens again isn't dark
+        Assert.Equal("0", At(dark + "\nfeed hide\nfeed show\ttap", "dim"));
     }
 
     [Theory]

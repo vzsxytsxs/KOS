@@ -114,6 +114,8 @@ internal sealed class CouchHost : IDisposable
     readonly ConcurrentQueue<string> _toApp = new();
     readonly SteamDownloads _steam = new();
     long _steamAt;
+    /// <summary>1 while a look at Steam's files, or the capture button's action, runs on a pool thread: the next waits for it.</summary>
+    int _steamLooking, _capturing;
     bool _batterySaid;
     /// <summary>The screens of the last tv-screens line, by key, and the outputs of the last outputs line, in order: what a tv-setup's
     /// places point at.</summary>
@@ -126,6 +128,9 @@ internal sealed class CouchHost : IDisposable
     DateTime _gameSince;
     /// <summary>A game that ended without an exception code: WER's folder may still come within <see cref="CrashLookMs"/>.</summary>
     (string Exe, string Name, DateTime Since, long Until)? _crashLook;
+    long _crashLookAt;
+    /// <summary>The first process of the game couch mode last asked to close: its end is not a crash.</summary>
+    int _closedPid;
     const int CrashLookMs = 10_000, SteamMs = 30_000;
 
     /// <summary>The status window's line.</summary>
@@ -197,14 +202,25 @@ internal sealed class CouchHost : IDisposable
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
         while (_toApp.TryDequeue(out var result)) Send(result);
-        if (now >= _steamAt) // Steam's downloads, from its own files: a notice for each that finished
+        // Steam's downloads, from its own files: a notice for each that finished. Off this thread, one look at a time: a look over
+        // many libraries (which any program of the user can list) never holds up the couch, nor the count that puts the screens back.
+        if (now >= _steamAt && Interlocked.CompareExchange(ref _steamLooking, 1, 0) == 0)
         {
             _steamAt = now + SteamMs;
-            foreach (var app in _steam.Look(SteamLibrary.SteamPath()))
+            ThreadPool.QueueUserWorkItem(_ =>
             {
-                Log.Info($"Couch mode: Steam finished downloading {app.Name}.");
-                Send(CouchNotices.Line(CouchNoticeKind.Download, app.Name));
-            }
+                try
+                {
+                    foreach (var app in _steam.Look(SteamLibrary.SteamPath()))
+                    {
+                        Log.Info($"Couch mode: Steam finished downloading {app.Name}.");
+                        _toApp.Enqueue(CouchNotices.Line(CouchNoticeKind.Download, app.Name));
+                        _wake.Set();
+                    }
+                }
+                catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: looking at Steam's downloads failed", ex); }
+                finally { Volatile.Write(ref _steamLooking, 0); }
+            });
         }
         if (_listing.Take(_app) is { } listed) // one read for an app that is gone never comes out of there
         {
@@ -470,6 +486,7 @@ internal sealed class CouchHost : IDisposable
     /// </summary>
     void Capture(bool clip, bool inCouch)
     {
+        if (Interlocked.CompareExchange(ref _capturing, 1, 0) != 0) return; // the one before is still being saved
         Log.Info($"Couch mode: the capture button {(clip ? "held: the replay's clip" : "tapped: a screenshot")}.");
         ThreadPool.QueueUserWorkItem(_ =>
         {
@@ -490,6 +507,7 @@ internal sealed class CouchHost : IDisposable
                 _wake.Set();
             }
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: the capture button's action failed", ex); }
+            finally { Volatile.Write(ref _capturing, 0); }
         });
     }
 
@@ -617,24 +635,28 @@ internal sealed class CouchHost : IDisposable
                 if (!GetExitCodeProcess(ended, out code)) code = 259;
                 ended.Dispose();
                 _gameHandle = null;
-                var closedByUs = _closing is not null;
-                if (code != 259 && !closedByUs)
+                // closed from couch mode: by the process that was asked to close, since _closing is forgotten once the game is gone
+                switch (CouchNotices.Ended(code, _closing is not null || _gamePid == _closedPid))
                 {
-                    if (CouchNotices.Crashed(code)) Crashed(_gameName, $"exit code 0x{code:X8}");
-                    else _crashLook = (_gameExe, _gameName, _gameSince, now + CrashLookMs);
+                    case GameEnd.Crashed: Crashed(_gameName, $"exit code 0x{code:X8}"); break;
+                    case GameEnd.MaybeReported: (_crashLook, _crashLookAt) = ((_gameExe, _gameName, _gameSince, now + CrashLookMs), 0); break;
                 }
             }
+            _closedPid = 0; // that process's number may be another game's one day
             _gamePid = pid;
             if (pid != 0 && _running is { } running)
             {
                 var handle = OpenProcess(0x00101000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
                 _gameHandle = handle.IsInvalid ? null : handle;
                 if (handle.IsInvalid) handle.Dispose();
-                (_gameExe, _gameName, _gameSince) = (Path.GetFileName(ProcessControl.ImagePath(pid) ?? ""), running.Game.Name, DateTime.UtcNow.AddMinutes(-1));
+                // Windows' record of a crash of this process is made after it started: one of an earlier run of the same exe is older
+                var since = _gameHandle is not null && GetProcessTimes(_gameHandle, out var created, out _, out _, out _) ? DateTime.FromFileTimeUtc(created) : DateTime.UtcNow;
+                (_gameExe, _gameName, _gameSince) = (Path.GetFileName(ProcessControl.ImagePath(pid) ?? ""), running.Game.Name, since);
             }
         }
-        if (_crashLook is { } look)
+        if (_crashLook is { } look && now >= _crashLookAt) // the folders are listed once a second while the record may still come
         {
+            _crashLookAt = now + 1000;
             if (look.Exe.Length > 0 && CouchNotices.Reported(CouchNotices.WerFolders(), look.Exe, look.Since)) { _crashLook = null; Crashed(look.Name, "Windows Error Reporting"); }
             else if (now >= look.Until) _crashLook = null;
         }
@@ -968,6 +990,7 @@ internal sealed class CouchHost : IDisposable
         if (_close.Request(now, _running is not null) != GameClose.Step.Ask) return;
         var running = _running!;
         _closing = running.Game.Id;
+        _closedPid = running.Pids[0];
         var open = Closable(running);
         var asked = PhoneDeckHost.CloseWindows(open.Select(o => o.Pid).ToList()); // while the handles are held no number is another process's
         foreach (var (_, process) in open) process.Dispose();
@@ -1106,4 +1129,5 @@ internal sealed class CouchHost : IDisposable
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
     [DllImport("kernel32.dll", SetLastError = true)] static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(SafeProcessHandle process, out uint code);
+    [DllImport("kernel32.dll")] static extern bool GetProcessTimes(SafeProcessHandle process, out long created, out long exited, out long kernel, out long user);
 }

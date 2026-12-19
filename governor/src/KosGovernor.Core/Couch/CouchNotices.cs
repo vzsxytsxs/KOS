@@ -5,6 +5,9 @@ namespace KosGovernor.Core;
 /// <summary>A notice of couch mode (phase 26d), shown in a corner of the app and kept in the Controls tab's list.</summary>
 public enum CouchNoticeKind { Battery, Crash, Download }
 
+/// <summary>What the end of a game's process means: nothing to say, a crash by its exit code, or one Windows may still record.</summary>
+public enum GameEnd { Nothing, Crashed, MaybeReported }
+
 /// <summary>The lines that tell the app a notice: its kind and the name it is about (a game's, a controller's), at most 120 characters.</summary>
 public static class CouchNotices
 {
@@ -30,6 +33,12 @@ public static class CouchNotices
     /// nonzero codes are not taken: many games end with one on a normal quit.
     /// </summary>
     public static bool Crashed(uint exitCode) => exitCode >= 0xC0000000 && exitCode != 0xC000013A; // STATUS_CONTROL_C_EXIT: closed from outside
+
+    /// <summary>What to make of the watched game's process: still running (259, it just isn't the game found now) or closed from
+    /// couch mode is nothing, whatever its exit code (a game ended by force has an odd one); an exception's code is a crash; any
+    /// other end may still get Windows' record (<see cref="Reported"/>).</summary>
+    public static GameEnd Ended(uint exitCode, bool closedByUs) =>
+        exitCode == 259 || closedByUs ? GameEnd.Nothing : Crashed(exitCode) ? GameEnd.Crashed : GameEnd.MaybeReported;
 
     /// <summary>
     /// Windows Error Reporting's folders (ReportArchive, ReportQueue) named for that program's crash or hang since it started: WER

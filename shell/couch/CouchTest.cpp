@@ -74,7 +74,7 @@ namespace
             // phase 26d: TV mode and its setup, how many notices (the newest's text is the step's corner=)
             + L" tv=" + n(s.Tv) + L" tvconf=" + n(s.TvConfigured) + L" tvstart=" + n(s.TvAtStart) + L" tvthen=" + n(s.TvThen) + L" ti=" + n(s.Ti)
             + L" tvscreen=" + n(s.TvScreen) + L" tvscreens=" + n(static_cast<long long>(s.TvScreens.size())) + L" tvoutput=" + n(s.TvOutput) + L" tvhdr=" + n(s.TvHdr)
-            + L" alerts=" + n(static_cast<long long>(s.Alerts.size()))
+            + L" alerts=" + n(static_cast<long long>(s.Alerts.size())) + L" dim=" + n(s.Dim)
             + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
@@ -105,6 +105,13 @@ namespace
             {
                 const auto step = Feed(state, L"pad\t" + rest);
                 out += L"press do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L"\n";
+            }
+            else if (command == L"idle") // "idle <ms without a press> <ms after which it darkens> <1 in front, 0 behind>"
+            {
+                long long idle = 0, after = 0;
+                int front = 0;
+                swscanf_s(rest.c_str(), L"%lld %lld %d", &idle, &after, &front);
+                out += L"idle dark=" + std::to_wstring(Idle(state, idle, after, front != 0)) + L"\n";
             }
             else if (command == L"tab")
             {

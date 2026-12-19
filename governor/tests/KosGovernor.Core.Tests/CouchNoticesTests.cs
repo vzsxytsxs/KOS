@@ -61,6 +61,16 @@ public sealed class CouchNoticesTests : IDisposable
     [InlineData(0xBFFFFFFFu, false)]
     public void AnExitCode_IsACrashOnlyWhenItIsAnException(uint code, bool crashed) => Assert.Equal(crashed, CouchNotices.Crashed(code));
 
+    [Theory]
+    [InlineData(0xC0000005u, false, GameEnd.Crashed)]
+    [InlineData(0xC0000005u, true, GameEnd.Nothing)]   // closed from couch mode, by force even: never a crash
+    [InlineData(1u, true, GameEnd.Nothing)]
+    [InlineData(1u, false, GameEnd.MaybeReported)]     // Windows may still record it
+    [InlineData(0u, false, GameEnd.MaybeReported)]     // a hang the user ended exits with 0 and is recorded all the same
+    [InlineData(259u, false, GameEnd.Nothing)]         // still running: it just isn't the game found now
+    public void AGamesEnd_IsACrash_OneWindowsMayRecord_OrNothingWhenCouchModeClosedIt(uint code, bool closedByUs, GameEnd end) =>
+        Assert.Equal(end, CouchNotices.Ended(code, closedByUs));
+
     [Fact]
     public void WindowsErrorReportingsFolder_ForThatGame_SinceItStarted()
     {

@@ -74,7 +74,6 @@ namespace
     std::wstring g_corner;
     double g_cornerUntil, g_lastInput;
     long long g_dimAfter;
-    bool g_dim;
 
     // ---------- files (as KOS Start reads and writes its own) ----------
     std::wstring Local(const wchar_t* tail)
@@ -376,7 +375,7 @@ namespace
         }
         if (const auto& path = g_state.Captures[g_state.Ki].Path; path != g_clipPath) ClipOpen(path);
         if (!g_player.IsOpen()) return; // it failed: the painter says so
-        const bool covered = g_state.Note != Notice::None || !g_toast.empty() || !g_corner.empty() || g_dim; // the corner notice and the dark window are drawn under the clip too
+        const bool covered = g_state.Note != Notice::None || !g_toast.empty() || !g_corner.empty() || g_state.Dim; // the corner notice and the dark window are drawn under the clip too
         if (!Front()) g_clipPlay = false; // behind another window nothing plays: A plays it again
         if (const bool play = g_clipPlay && !covered; play == g_player.Paused()) // the player isn't doing what is wanted
         {
@@ -433,23 +432,17 @@ namespace
         if (cornerOver) g_corner.clear();
         if (g_player.IsOpen() && !g_player.Paused() && !g_player.Ended()) g_lastInput = now; // a clip playing is the screen in use
         // Idle long enough, in front: the window darkens (behind a game it never does: the timer runs only in front).
-        const bool darkens = !g_dim && g_dimAfter > 0 && Front() && now - g_lastInput >= g_dimAfter;
-        if (darkens) g_dim = true;
+        const bool darkens = Idle(g_state, static_cast<long long>(now - g_lastInput), g_dimAfter, Front());
         if (over || cornerOver || darkens) ClipSync(); // a clip that waited under the toast or the notice goes on; a dark window hides it
         return over || cornerOver || darkens || was != g_clock;
     }
 
-    /// A button, key or mouse: the idle time starts again, and a dark window comes back, that first touch doing nothing else (true:
-    /// swallow it). A controller's button also tells Windows the screen is in use (ScreenInUse).
-    bool Touched(bool pad)
+    /// A button, key or mouse: the idle time starts again. A controller's button also tells Windows the screen is in use
+    /// (ScreenInUse). A dark window is brought back by the model (Wake, in Press and Feed), that first touch doing nothing else.
+    void Touched(bool pad)
     {
         g_lastInput = Now();
         if (pad) ScreenInUse();
-        if (!g_dim) return false;
-        g_dim = false;
-        ClipSync(); // the clip's window comes back with the rest
-        InvalidateRect(g_window, nullptr, FALSE);
-        return true;
     }
 
     /// The power plan's time before Windows turns the screen off, in seconds, on the power the PC runs on now; 0: never.
@@ -506,7 +499,7 @@ namespace
         scene.Leaving = Leaving(g_motion, now);
         scene.Toast = g_toast;
         scene.Corner = g_corner;
-        scene.Dim = g_dim ? 1.0f : 0.0f;
+        scene.Dim = g_state.Dim ? 1.0f : 0.0f;
         scene.Clock = g_clock;
         scene.Now = time(nullptr);
         tm local{};
@@ -626,7 +619,7 @@ namespace
     {
         Refresh();
         g_lastInput = Now();
-        g_dim = false;
+        g_state.Dim = false;
         Rest(g_motion, g_state);
         KillTimer(g_window, LeaveTimer);
         // Still behind another window (the engine brings this one to the front on "shown"): the scene waits in the dark for that, and
@@ -713,10 +706,6 @@ namespace
         case Act::CloseGame: Toast(Text::GameClosing()); break;
         case Act::Favorite: ToggleFavorite(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
-        case Act::TvSetup: // the setup opened by TV mode's first press: saved, TV mode goes on (the engine reads the choice it just saved)
-            if (g_state.TvThen) Send(L"tv\t1");
-            g_state.TvThen = false;
-            break;
         case Act::Sounds: // kept for the next time couch mode opens (Refresh); where it can't be written, they are on again then
         {
             const DWORD on = action.Value != 0;
@@ -748,7 +737,8 @@ namespace
 
     void Pressed(Button button)
     {
-        if (Leaves() || Touched(false)) return;
+        if (Leaves()) return;
+        Touched(false);
         Do(Press(g_state, button));
         Changed();
         Hear();
@@ -757,7 +747,7 @@ namespace
     void Line(const std::wstring& line)
     {
         if ((!Shown() || Leaves()) && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen, and is staying
-        if (line.rfind(L"pad\t", 0) == 0 && Touched(true)) return; // the first button on a dark window only wakes it
+        if (line.rfind(L"pad\t", 0) == 0) Touched(true); // the first button on a dark window only wakes it (Press)
         const auto step = Feed(g_state, line);
         if (step.Quit) { DestroyWindow(g_window); return; }
         if (step.Hide) Hide(false);
@@ -776,7 +766,9 @@ namespace
     /// (ClickControl: the mouse changes it at once, with nothing taken).
     void Click(int x, int y)
     {
-        if (Leaves() || Touched(false)) return;
+        if (Leaves()) return;
+        Touched(false);
+        if (Wake(g_state)) { Changed(); return; } // the first click on a dark window only wakes it
         for (auto box = g_boxes.rbegin(); box != g_boxes.rend(); ++box) // the last drawn lies on top
         {
             if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
@@ -852,6 +844,7 @@ namespace
             {
                 KillTimer(window, OpenTimer);
                 Fronted(g_motion, Now()); // an opening that waited in the dark comes out of it now
+                g_lastInput = Now();      // back in front (from a game, say): the idle time starts here, not when it was last used
                 SetTimer(window, TickTimer, 1000, nullptr);
                 InvalidateRect(window, nullptr, FALSE); // the clock, and what stopped half-way
             }
@@ -866,7 +859,12 @@ namespace
         case WM_MOUSEMOVE:
             if (const POINT at{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }; at.x != g_mouse.x || at.y != g_mouse.y) // a real move, not the window appearing under the pointer
             {
-                if (g_mouse.x >= 0) { g_noCursor = false; Touched(false); }
+                if (g_mouse.x >= 0)
+                {
+                    g_noCursor = false;
+                    Touched(false);
+                    if (Wake(g_state)) Changed();
+                }
                 g_mouse = at;
             }
             break;
