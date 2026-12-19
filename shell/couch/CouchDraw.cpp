@@ -27,12 +27,24 @@ namespace KosCouch
 {
     bool LocalFile(const std::wstring& path, std::initializer_list<const wchar_t*> extensions, unsigned long long under)
     {
-        if (path.empty() || KosStart::LocalPath(path) != path || GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return false;
+        const auto local = [](const std::wstring& p) { return !p.empty() && KosStart::LocalPath(p) == p && GetDriveTypeW((p.substr(0, 2) + L"\\").c_str()) != DRIVE_REMOTE; };
+        if (!local(path)) return false;
         const auto dot = path.find_last_of(L'.');
         if (dot == std::wstring::npos || std::none_of(extensions.begin(), extensions.end(), [&](const wchar_t* e) { return _wcsicmp(path.c_str() + dot, e) == 0; })) return false;
-        WIN32_FILE_ATTRIBUTE_DATA a{};
-        return GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-            && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < under;
+        // Where the path really ends, its links followed: a link in a capture folder may lead to another PC (a share), and what
+        // is shown is read from this PC's own disks only. A link that stays on this PC is followed as before. The size is asked of
+        // the open file too: a link's own is 0, whatever it leads to. (A folder doesn't open this way.)
+        // shortcut: this open follows such a link once itself (a connection is made, nothing is read), and the file can change
+        // between this check and its reader's open; hand the readers this handle if a link ever matters more.
+        const HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return false;
+        FILE_STANDARD_INFO info{};
+        wchar_t end[MAX_PATH + 8]{};
+        const bool known = GetFileInformationByHandleEx(file, FileStandardInfo, &info, sizeof info) != 0;
+        const DWORD length = GetFinalPathNameByHandleW(file, end, ARRAYSIZE(end), VOLUME_NAME_DOS);
+        CloseHandle(file);
+        return known && !info.Directory && static_cast<unsigned long long>(info.EndOfFile.QuadPart) < under
+            && length > 4 && length < ARRAYSIZE(end) && wcsncmp(end, L"\\\\?\\", 4) == 0 && local(end + 4);
     }
 
     namespace
