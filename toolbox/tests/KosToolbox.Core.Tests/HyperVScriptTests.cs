@@ -22,6 +22,6 @@ public class HyperVScriptTests
         var pending = lines.IndexOf(":pending");
         Assert.True(pending > check);
         Assert.Contains("restart your computer", lines[pending + 1]);
-        Assert.Equal("exit /b 3", lines[pending + 3]);
+        Assert.Equal("exit /b 3", lines.Skip(pending).First(l => l.StartsWith("exit /b")));
     }
 }

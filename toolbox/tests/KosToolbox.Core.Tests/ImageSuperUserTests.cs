@@ -31,6 +31,16 @@ public class ImageSuperUserTests
         Assert.Empty(bad);
     }
 
+    /// <summary>TextInputHost's enable removes only the Debugger value its disable wrote: the IFEO keys can hold exploit protection's mitigations.</summary>
+    [Fact]
+    public void TextInputHostEnableDeletesOnlyTheDebuggerValue()
+    {
+        var deletes = Scripts().Single(s => s.Name.EndsWith("TextInputHost Enable-Disable.bat")).Lines
+            .Where(l => !Comment(l) && Regex.IsMatch(l, @"(?i)\breg(\.exe)?\s+delete\s")).ToList();
+        Assert.Equal(2, deletes.Count);
+        Assert.All(deletes, l => Assert.Matches(@"(?i)\bdelete\s+""[^""]+""\s+/v\s+Debugger\s+/f\s*$", l));
+    }
+
     [Fact]
     public void EverySuperUserCallWaits_AndNamesSuperUserByItsFullPath()
     {
