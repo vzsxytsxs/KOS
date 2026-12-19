@@ -7,7 +7,8 @@
 
 namespace KosCouch
 {
-    enum class Screen { Games, Detail, Controls, Captures };
+    /// Viewer: one capture over the whole screen, opened from the Captures tab (a screenshot shown, a clip played).
+    enum class Screen { Games, Detail, Controls, Captures, Viewer };
     enum class Zone { Hero, Filters, Grid };
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
     /// Display: where the picture is shown was switched, and goes back by itself unless it is kept (State::Seconds counts down).
@@ -64,6 +65,11 @@ namespace KosCouch
         /// Arriving: a list still coming in.
         std::vector<Capture> Captures, Arriving;
         int CaptureCols = 4;
+        /// The capture the viewer shows, by its file: a list that arrives meanwhile may move it (Clamp finds it again, and
+        /// leaves the viewer when the file left the list). Clip: what the window says of the clip it plays there (the model
+        /// plays nothing): the seconds played and its length (0 until it is known), paused, and that it can't be played here.
+        std::wstring Viewing;
+        struct Playback { int At = 0, Length = 0; bool Paused = false, Failed = false; } Clip;
         /// A game is open behind couch mode. Its id is empty when the library doesn't have it.
         bool Running = false;
         Game Now;
@@ -99,12 +105,13 @@ namespace KosCouch
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
-        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, Tv, TvScreens, TvSetup };
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
-    /// capture's file name (OpenCapture). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr, Sounds), the profile's index, where to
-    /// show the picture (Where: 0 to 2). Captures asks the engine for the list (the tab was opened). DisplayKeep and DisplayBack
-    /// answer the Display notice: the picture stays where it was switched to, or goes back now. Sounds is the app's own (the menu's
-    /// sounds were turned on or off): the engine is asked nothing.
+    /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
+    /// Sounds), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek). Captures
+    /// asks the engine for the list (the tab was opened). DisplayKeep and DisplayBack answer the Display notice: the picture stays
+    /// where it was switched to, or goes back now. Sounds, ClipPlay (the viewer's clip plays or pauses) and ClipSeek are the app's
+    /// own: the engine is asked nothing.
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -159,6 +166,9 @@ namespace KosCouch
     constexpr float CaptureTop = MainTop + 28 + BlockGap, CaptureHeight = 236, CaptureGap = 26;
     /// How many captures fit a row: 4 on 1920x1080 and on 1280x800, more on a wider screen (none narrower than 370).
     int CaptureColumns(float width, float height);
+    /// The viewer: a clip plays above this line, with its time and the hints under it. A screenshot takes the whole screen,
+    /// the hints over its foot.
+    constexpr float ViewBottom = 960;
 
     // ---------- what moves ----------
     /// The moves on the screen, each one toward the scene at rest: the page's push, the mark of what is in focus coming in (a cover

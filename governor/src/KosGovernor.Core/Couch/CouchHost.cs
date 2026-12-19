@@ -897,7 +897,7 @@ internal sealed class CouchHost : IDisposable
     }
 
     /// <summary>Opens a capture of the list the app was sent, as the user: in KOS Video or KOS Photos when installed, else in the
-    /// program Windows opens that kind of file with. Couch mode plays nothing itself.</summary>
+    /// program Windows opens that kind of file with (X in the app; A shows it in the app's own viewer, which asks nothing here).</summary>
     void OpenCapture(string name)
     {
         string? problem = null;

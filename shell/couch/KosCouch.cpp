@@ -10,6 +10,8 @@
 #include <shobjidl.h>
 #include <d2d1.h>
 #include <d2d1helper.h>
+#include <d3d11.h>
+#include <dxgi1_2.h>
 #include <dwmapi.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
@@ -33,15 +35,18 @@
 #include "../start/StartCore.h"
 #include <powrprof.h>
 #pragma comment(lib, "powrprof.lib") // the power plan's screen-off time (idle darkening)
+#include "../video/Player.h"
 
 using namespace KosCouch;
 
 namespace
 {
     constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4, WmPicture = WM_APP + 5;
+    constexpr UINT WmClip = WM_APP + 6, WmFrame = WM_APP + 7;
     // The clock's second; the end of an opening's wait in the dark; the end of the scene's going away after Play.
     constexpr UINT_PTR TickTimer = 1, OpenTimer = 2, LeaveTimer = 3;
     const wchar_t* const WindowClass = L"KosCouch";
+    const wchar_t* const ClipClass = L"KosCouchClip";
     const wchar_t* const GameBarFamily = L"Microsoft.XboxGamingOverlay_8wekyb3d8bbwe";
 
     HWND g_window;
@@ -197,6 +202,208 @@ namespace
         return count.QuadPart / perMs;
     }
 
+    // ---------- a clip in the viewer ----------
+    // KOS Video's player (Windows' Media Engine, handed an open file) gives each frame to a Direct3D texture, and couch mode is
+    // drawn by Direct2D on its own window. So a clip plays in a child window over the viewer, down to ViewBottom, whose swap
+    // chain the frames go to. The model never sees the player (the tests' DLL doesn't link it): the window tells it how far the
+    // clip has played (State::Clip) and does what its presses ask (ClipPlay, ClipSeek). The player, its device and its swap
+    // chain are made when a clip opens and let go when the viewer leaves it: a hidden couch mode keeps none of them.
+    HWND g_clipWindow;
+    winrt::com_ptr<ID3D11Device> g_clipDevice;
+    winrt::com_ptr<ID3D11DeviceContext> g_clipContext;
+    winrt::com_ptr<IDXGISwapChain1> g_clipChain;
+    KosVideo::Player g_player;
+    std::wstring g_clipPath;   // the clip the viewer shows: open in the player, or one that failed (not tried twice)
+    unsigned g_clipOpened;     // goes up with each clip opened or closed: what the player says of an older one is dropped
+    bool g_clipPlay;           // the user wants it playing (A): what the player is told follows this, and what covers the clip
+    bool g_clipDrawn;          // false: the frame is drawn again though the player has no newer one
+    HANDLE g_ticking;          // set while the frames' ticker should run
+    std::atomic<bool> g_framePending;
+    ULONGLONG g_burstUntil;
+
+    /// A controller's button was pressed (phase 26d): Windows doesn't count a controller as use, so its screen-off count is started
+    /// again. Without ES_CONTINUOUS this is one reset and leaves the state ClipWake keeps as it is; an idle couch still lets the
+    /// screen turn off at the power plan's time. (Every SetThreadExecutionState of this thread is here and in ClipWake.)
+    void ScreenInUse() { SetThreadExecutionState(ES_DISPLAY_REQUIRED); }
+
+    /// The ticker runs while the clip plays, and for `burst` milliseconds after it opens, seeks or stops (a paused clip still
+    /// gets its new frame). The screen stays on while a clip plays, as it does for a game.
+    void ClipWake(DWORD burst = 0)
+    {
+        if (burst) g_burstUntil = (std::max)(g_burstUntil, GetTickCount64() + burst);
+        const bool playing = g_player.IsOpen() && !g_player.Paused() && !g_player.Ended();
+        if (g_ticking && g_player.IsOpen() && (playing || GetTickCount64() < g_burstUntil)) SetEvent(g_ticking);
+        else if (g_ticking) ResetEvent(g_ticking);
+        static bool awake;
+        if (awake != playing) SetThreadExecutionState((awake = playing) ? ES_CONTINUOUS | ES_DISPLAY_REQUIRED : ES_CONTINUOUS);
+    }
+
+    /// What the foot and the bar say of the clip: how far it is, read from the player, and whether A would play it (what the
+    /// user asked for, not what the player does at this instant: a clip that waits under a toast still says "Pause"). The
+    /// couch is drawn again when a second passed, or the clip stopped or started.
+    void ClipSay()
+    {
+        if (!g_player.IsOpen()) return;
+        const auto was = g_state.Clip;
+        auto& now = g_state.Clip;
+        now.Length = static_cast<int>(g_player.Length());
+        now.At = g_player.Ended() ? now.Length : static_cast<int>(g_player.Time());
+        now.Paused = !g_clipPlay;
+        if (now.At != was.At || now.Length != was.Length || now.Paused != was.Paused) InvalidateRect(g_window, nullptr, FALSE);
+    }
+
+    /// Lets go of the player, its device and the picture's window.
+    void ClipClose()
+    {
+        g_clipOpened++;
+        g_player.Close();
+        g_clipChain = nullptr;
+        g_clipContext = nullptr;
+        g_clipDevice = nullptr;
+        g_clipPath.clear();
+        g_clipPlay = false;
+        if (g_clipWindow) ShowWindow(g_clipWindow, SW_HIDE);
+        ClipWake();
+    }
+
+    /// The clip can't be played here: the viewer says so (the painter) and offers A no more; X still opens it in its own app.
+    void ClipFail()
+    {
+        const auto path = g_clipPath;
+        ClipClose();
+        g_clipPath = path; // not tried again while it is the one shown
+        g_state.Clip = {};
+        g_state.Clip.Failed = true;
+        InvalidateRect(g_window, nullptr, FALSE);
+    }
+
+    /// A Direct3D device that can decode video (Windows' software one where there is no GPU) and the clip window's swap chain.
+    bool ClipDevice()
+    {
+        static const D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
+        const UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
+        HRESULT hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, flags, levels, 2, D3D11_SDK_VERSION, g_clipDevice.put(), nullptr, g_clipContext.put());
+        if (FAILED(hr)) hr = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, flags, levels, 2, D3D11_SDK_VERSION, g_clipDevice.put(), nullptr, g_clipContext.put());
+        winrt::com_ptr<IDXGIDevice1> dxgi;
+        winrt::com_ptr<IDXGIAdapter> adapter;
+        winrt::com_ptr<IDXGIFactory2> factory;
+        if (SUCCEEDED(hr))
+        {
+            // The player decodes on its own threads with this device.
+            if (const auto threads = g_clipDevice.try_as<ID3D10Multithread>()) threads->SetMultithreadProtected(TRUE);
+            hr = g_clipDevice->QueryInterface(IID_PPV_ARGS(dxgi.put()));
+        }
+        if (SUCCEEDED(hr)) hr = dxgi->GetAdapter(adapter.put());
+        if (SUCCEEDED(hr)) hr = adapter->GetParent(IID_PPV_ARGS(factory.put()));
+        if (SUCCEEDED(hr))
+        {
+            DXGI_SWAP_CHAIN_DESC1 d{}; // the size is the window's own
+            d.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+            d.SampleDesc.Count = 1;
+            d.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+            d.BufferCount = 2;
+            d.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+            d.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
+            hr = factory->CreateSwapChainForHwnd(g_clipDevice.get(), g_clipWindow, &d, nullptr, nullptr, g_clipChain.put());
+        }
+        if (SUCCEEDED(hr)) factory->MakeWindowAssociation(g_clipWindow, DXGI_MWA_NO_ALT_ENTER);
+        return SUCCEEDED(hr);
+    }
+
+    /// The clip's frame as it is now, as large as fits its window, on black.
+    void ClipDraw()
+    {
+        winrt::com_ptr<ID3D11Texture2D> buffer;
+        winrt::com_ptr<ID3D11RenderTargetView> view;
+        if (!g_clipChain || FAILED(g_clipChain->GetBuffer(0, IID_PPV_ARGS(buffer.put()))) || FAILED(g_clipDevice->CreateRenderTargetView(buffer.get(), nullptr, view.put()))) return;
+        const float black[4]{ 0, 0, 0, 1 };
+        g_clipContext->ClearRenderTargetView(view.get(), black);
+        view = nullptr;
+        RECT client{};
+        GetClientRect(g_clipWindow, &client);
+        unsigned w = 0, h = 0;
+        if (g_player.Size(w, h) && client.right > 0 && client.bottom > 0)
+        {
+            const double fit = (std::min)(client.right / static_cast<double>(w), client.bottom / static_cast<double>(h));
+            const long pw = (std::max)(1l, std::lround(w * fit)), ph = (std::max)(1l, std::lround(h * fit)), x = (client.right - pw) / 2, y = (client.bottom - ph) / 2;
+            g_player.Draw(buffer.get(), RECT{ x, y, x + pw, y + ph });
+        }
+        g_clipDrawn = true;
+        if (FAILED(g_clipChain->Present(1, 0))) ClipFail(); // the device is gone: said as any clip that can't be played
+    }
+
+    /// Opens the clip, to be played (ClipSync tells the player) at the volume KOS Video was left at.
+    void ClipOpen(const std::wstring& path)
+    {
+        ClipClose();
+        g_clipPath = path;
+        g_state.Clip = {};
+        RECT client{};
+        GetClientRect(g_window, &client);
+        SetWindowPos(g_clipWindow, HWND_TOP, 0, 0, client.right, static_cast<int>(client.bottom * ViewBottom / 1080), SWP_NOACTIVATE);
+        const HWND window = g_window;
+        const unsigned opened = g_clipOpened;
+        long code = 0;
+        // Windows' Media Foundation, loaded here from System32 before the first delay-loaded call into it: a Windows without
+        // its media features has none, and that call would end the app.
+        static const bool media = LoadLibraryExW(L"mfplat.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32) != nullptr;
+        // A file on this PC's own disks, as for a tile's picture; the player is handed the open file, never an address. Opened
+        // paused: it plays when ClipSync says so, never by itself under a notice.
+        if (!media || !g_ticking || !LocalFile(path, { L".mp4" }, ~0ull) || !ClipDevice()
+            || !g_player.Open(path.c_str(), g_clipDevice.get(), false, [window, opened](KosVideo::Player::Event event, long) { PostMessageW(window, WmClip, opened, static_cast<LPARAM>(event)); }, code))
+        {
+            ClipFail();
+            return;
+        }
+        const auto volume = KosVideo::ReadVolume();
+        g_player.Volume(volume.Volume);
+        g_player.Mute(volume.Muted);
+        g_clipPlay = true;
+        g_clipDrawn = false;
+        ClipWake(1500);
+    }
+
+    /// The clip follows what the viewer shows. Called after anything that may change which capture that is, whether the window
+    /// is shown and in front, or whether a notice or a toast is to be read: those are drawn on the couch's own window, under
+    /// the clip's, so the clip's window hides for them and the clip waits.
+    void ClipSync()
+    {
+        const bool clip = Shown() && g_state.On == Screen::Viewer && g_state.Ki >= 0 && g_state.Ki < static_cast<int>(g_state.Captures.size()) && g_state.Captures[g_state.Ki].Clip;
+        if (!clip)
+        {
+            if (!g_clipPath.empty()) ClipClose();
+            return;
+        }
+        if (const auto& path = g_state.Captures[g_state.Ki].Path; path != g_clipPath) ClipOpen(path);
+        if (!g_player.IsOpen()) return; // it failed: the painter says so
+        const bool covered = g_state.Note != Notice::None || !g_toast.empty() || !g_corner.empty() || g_dim; // the corner notice and the dark window are drawn under the clip too
+        if (!Front()) g_clipPlay = false; // behind another window nothing plays: A plays it again
+        if (const bool play = g_clipPlay && !covered; play == g_player.Paused()) // the player isn't doing what is wanted
+        {
+            if (play) g_player.Play();
+            else g_player.Pause();
+        }
+        if (covered == (IsWindowVisible(g_clipWindow) != 0))
+        {
+            ShowWindow(g_clipWindow, covered ? SW_HIDE : SW_SHOWNA);
+            g_clipDrawn = false;
+        }
+        ClipWake(g_clipDrawn ? 0 : 500);
+        ClipSay();
+    }
+
+    LRESULT CALLBACK ClipProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        if (message == WM_ERASEBKGND) return 1;
+        if (message == WM_PAINT)
+        {
+            ValidateRect(window, nullptr);
+            if (g_player.IsOpen()) ClipDraw();
+            return 0;
+        }
+        return DefWindowProcW(window, message, wParam, lParam);
+    }
+
     /// How the moves were drawn, for the engine's log (the one place that shows whether this screen's refresh rate was reached).
     void Frames()
     {
@@ -224,21 +431,23 @@ namespace
         if (over) g_toast.clear();
         const bool cornerOver = !g_corner.empty() && now >= g_cornerUntil;
         if (cornerOver) g_corner.clear();
+        if (g_player.IsOpen() && !g_player.Paused() && !g_player.Ended()) g_lastInput = now; // a clip playing is the screen in use
         // Idle long enough, in front: the window darkens (behind a game it never does: the timer runs only in front).
         const bool darkens = !g_dim && g_dimAfter > 0 && Front() && now - g_lastInput >= g_dimAfter;
         if (darkens) g_dim = true;
+        if (over || cornerOver || darkens) ClipSync(); // a clip that waited under the toast or the notice goes on; a dark window hides it
         return over || cornerOver || darkens || was != g_clock;
     }
 
     /// A button, key or mouse: the idle time starts again, and a dark window comes back, that first touch doing nothing else (true:
-    /// swallow it). A controller's button also tells Windows the screen is in use (Windows doesn't count a controller as use); with
-    /// no ES_CONTINUOUS it only restarts Windows' own count, so an idle couch lets the screen turn off at the power plan's time.
+    /// swallow it). A controller's button also tells Windows the screen is in use (ScreenInUse).
     bool Touched(bool pad)
     {
         g_lastInput = Now();
-        if (pad) SetThreadExecutionState(ES_DISPLAY_REQUIRED);
+        if (pad) ScreenInUse();
         if (!g_dim) return false;
         g_dim = false;
+        ClipSync(); // the clip's window comes back with the rest
         InvalidateRect(g_window, nullptr, FALSE);
         return true;
     }
@@ -261,6 +470,7 @@ namespace
     {
         g_corner = text;
         g_cornerUntil = Now() + 6000;
+        ClipSync(); // a clip waits under the notice, as under a toast
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
@@ -375,6 +585,7 @@ namespace
     {
         Clamp(g_state);
         Follow(g_motion, g_state, Now(), g_animate && Front());
+        ClipSync();
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
@@ -384,6 +595,7 @@ namespace
         const double now = Now();
         g_toastUntil = now + (std::min)(7000.0, 1600 + 45.0 * g_toast.size()); // the preview's 1.6 s, longer for a longer text
         Begin(g_motion, Moved::Toast, now);
+        ClipSync();
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
@@ -441,6 +653,7 @@ namespace
         g_state.Note = Notice::None;
         g_toast.clear();
         g_painter->Drop(); // a hidden window keeps no covers
+        ClipSync();        // and plays no clip
         if (leaving) Send(L"left");
     }
 
@@ -510,6 +723,22 @@ namespace
             RegSetKeyValueW(HKEY_CURRENT_USER, CouchKey, L"Sounds", REG_DWORD, &on, sizeof on);
             break;
         }
+        case Act::ClipPlay: // A on a clip: play or pause; from its end, again from its start
+            if (!g_player.IsOpen()) break;
+            if (g_player.Ended())
+            {
+                g_player.Seek(0, true);
+                g_clipPlay = true;
+            }
+            else g_clipPlay = !g_clipPlay;
+            ClipWake(1500);
+            ClipSync(); // a press from the engine's line that changes nothing in the model is followed by no Changed()
+            break;
+        case Act::ClipSeek: // left and right on a clip: that many seconds back or on
+            if (!g_player.IsOpen()) break;
+            g_player.Seek(std::clamp(g_player.Time() + action.Value, 0.0, g_player.Length()), true);
+            ClipWake(1500);
+            break;
         default: break;
         }
     }
@@ -610,6 +839,13 @@ namespace
             {
                 KillTimer(window, TickTimer);
                 Frames();
+                if (g_player.IsOpen()) // behind another window no clip plays (Windows may still name this one as in front here): A plays it again
+                {
+                    g_clipPlay = false;
+                    g_player.Pause();
+                    ClipWake();
+                    ClipSay();
+                }
                 break;
             }
             if (Shown())
@@ -619,8 +855,9 @@ namespace
                 SetTimer(window, TickTimer, 1000, nullptr);
                 InvalidateRect(window, nullptr, FALSE); // the clock, and what stopped half-way
             }
-            // back in front on the Captures tab (from the viewer, or from the game): what was saved meanwhile is listed
-            if (g_state.On == Screen::Captures) Send(L"captures");
+            // back in front on the Captures tab or in its viewer (from the app that showed one, or from the game): what was saved
+            // meanwhile is listed
+            if (g_state.On == Screen::Captures || g_state.On == Screen::Viewer) Send(L"captures");
             break;
         case WM_KEYDOWN: if (Key(wParam)) return 0; break;
         case WM_LBUTTONUP: Click(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)); return 0;
@@ -647,7 +884,12 @@ namespace
             else if (wParam == LeaveTimer) Hide(false); // the scene has gone away: the launcher's own windows and the game come up on the desktop
             return 0;
         case WM_DISPLAYCHANGE:
-            if (Shown()) { Refresh(); Changed(); }
+            if (Shown())
+            {
+                ClipClose(); // shortcut: a clip starts again at the screen's new size, keep its place if that ever matters
+                Refresh();
+                Changed();
+            }
             return 0;
         case WmLine:
             for (;;) // every line that waits: a message posted by another program finds none, or hurries one along
@@ -662,6 +904,27 @@ namespace
                 Line(line);
             }
         case WmPicture: InvalidateRect(window, nullptr, FALSE); return 0; // a thumbnail is ready (anyone may post this: it only draws)
+        case WmFrame: // the ticker's, once for each of the screen's refreshes while a clip may have a new frame (it only draws, too)
+            g_framePending = false;
+            if (g_player.IsOpen() && IsWindowVisible(g_clipWindow) && (g_player.NewFrame() || !g_clipDrawn)) ClipDraw();
+            ClipWake();
+            ClipSay();
+            return 0;
+        case WmClip: // the player's, from its own threads, for the clip wParam counts. One another program posts can at most stop the clip shown.
+            if (wParam != g_clipOpened || !g_player.IsOpen()) return 0;
+            switch (static_cast<KosVideo::Player::Event>(lParam))
+            {
+            case KosVideo::Player::Event::Failed: ClipFail(); return 0;
+            case KosVideo::Player::Event::Ready: // a file Windows reads but has no decoder for (its sound alone would play): said as one that can't be played
+                if (!g_player.HasVideo()) { ClipFail(); return 0; }
+                break;
+            case KosVideo::Player::Event::Ended: g_clipPlay = false; break; // A plays it again, from its start
+            default: break;
+            }
+            g_clipDrawn = false;
+            ClipWake(1500);
+            ClipSync();
+            return 0;
         case WmGameBar: Toast(wParam ? Text::GameBarRemoved() : Text::GameBarRemoveFailed()); return 0;
         case WmOpen:
             if (Shown()) SetForegroundWindow(window); // behind another window: the shortcut's start gave this process the right
@@ -669,7 +932,10 @@ namespace
             return 0;
         case WM_CLOSE: Hide(true); return 0; // Alt+F4 leaves couch mode; the process stays for the next opening
         case WmGone: DestroyWindow(window); return 0;
-        case WM_DESTROY: PostQuitMessage(0); return 0;
+        case WM_DESTROY:
+            ClipClose(); // the player ends here, not while the process is being torn down
+            PostQuitMessage(0);
+            return 0;
         default: break;
         }
         return DefWindowProcW(window, message, wParam, lParam);
@@ -744,8 +1010,27 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
     wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
     RegisterClassExW(&wc);
-    g_window = CreateWindowExW(0, WindowClass, Text::AppName.En, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+    // WS_CLIPCHILDREN: the couch never draws over the clip's window.
+    g_window = CreateWindowExW(0, WindowClass, Text::AppName.En, WS_POPUP | WS_CLIPCHILDREN, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     if (!g_window) return 3;
+    // The clip's window (disabled: the mouse stays the couch's) and the ticker that asks, once for each of the screen's
+    // refreshes while a clip may have a new frame, that the window look for it. Without either a clip says it can't be played.
+    WNDCLASSEXW clip{ sizeof clip };
+    clip.lpfnWndProc = ClipProc;
+    clip.hInstance = instance;
+    clip.lpszClassName = ClipClass;
+    RegisterClassExW(&clip);
+    g_clipWindow = CreateWindowExW(WS_EX_NOPARENTNOTIFY, ClipClass, nullptr, WS_CHILD | WS_DISABLED, 0, 0, 0, 0, g_window, nullptr, instance, nullptr);
+    g_ticking = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+    if (g_ticking)
+        std::thread([window = g_window]
+        {
+            while (WaitForSingleObject(g_ticking, INFINITE) == WAIT_OBJECT_0)
+            {
+                if (FAILED(DwmFlush())) Sleep(8);
+                if (!g_framePending.exchange(true)) PostMessageW(window, WmFrame, 0, 0);
+            }
+        }).detach();
     g_painter->Loaded([] { PostMessageW(g_window, WmPicture, 0, 0); }); // from the thumbnails' thread: it only says "draw again"
     ShowWindow(g_window, SW_HIDE); // a process's first ShowWindow can take its starter's show command (the engine starts this hidden): spent here
     // Everything slow happens now, hidden: the screen's size, Direct2D's device and a first frame. Showing it later is one frame.
