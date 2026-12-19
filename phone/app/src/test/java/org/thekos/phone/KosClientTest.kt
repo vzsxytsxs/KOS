@@ -478,4 +478,63 @@ class KosClientTest {
             assertEquals(listOf("auth", "ping"), generateSequence { pc.received.poll() }.map { it.getString("t") }.toList())
         }
     }
+
+    /** Typing: never sent to a version 2 PC (it would disconnect the phone). */
+    @Test fun a_version_2_pc_never_gets_a_type_line() {
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf(hello2(n, false))
+                "ping" -> listOf("""{"t":"ok","n":$n}""")
+                else -> listOf("""{"t":"error","n":$n,"error":"unknown-action"}""", "CLOSE")
+            }
+        }.use { pc ->
+            val r = V2()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals("info", r.next())
+            assertEquals("hello", r.next())
+            assertEquals(-1, client.type("hi", false))
+            assertEquals(-1, client.type("hi", true))
+            client.ping()
+            assertEquals("reply ping true ", r.next())
+            client.close()
+            assertEquals(listOf("auth", "ping"), generateSequence { pc.received.poll() }.map { it.getString("t") }.toList())
+        }
+    }
+
+    /** A version 3 PC gets the cleaned text; type-closed closes the field here too, and a later "state" line doesn't bring it back. */
+    @Test fun types_into_the_couch_field_and_type_closed_hides_it() {
+        FakePc { m ->
+            val n = m.getInt("n")
+            when (m.getString("t")) {
+                "auth" -> listOf("""{"t":"hello","n":$n,"v":3,"pc":"PC"}""", """{"t":"state","typing":true,"typingLabel":"Search games"}""")
+                "type" -> if (m.getBoolean("enter")) listOf("""{"t":"error","n":$n,"error":"type-closed"}""", """{"t":"state","cpu":5}""")
+                    else listOf("""{"t":"ok","n":$n}""")
+                else -> listOf("""{"t":"ok","n":$n}""")
+            }
+        }.use { pc ->
+            val states = LinkedBlockingQueue<PcState>()
+            val replies = LinkedBlockingQueue<String>()
+            val client = KosClient(fingerprint, object : KosClient.Listener {
+                override fun onState(state: PcState) { states.add(state) }
+                override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) { replies.add("$what $ok ${error ?: ""}") }
+            })
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            val open = states.poll(10, TimeUnit.SECONDS)!!
+            assertTrue(open.typing)
+            assertEquals("Search games", open.typingLabel)
+            assertTrue(client.type("half\tlife\n", false) > 0)
+            assertEquals("type true ", replies.poll(10, TimeUnit.SECONDS))
+            assertTrue(client.type("half life 3", true) > 0)
+            assertFalse(states.poll(10, TimeUnit.SECONDS)!!.typing) // closed by the refusal
+            assertEquals("type false type-closed", replies.poll(10, TimeUnit.SECONDS))
+            assertFalse(states.poll(10, TimeUnit.SECONDS)!!.typing) // the next readings keep it closed
+            client.close()
+            val sent = generateSequence { pc.received.poll() }.filter { it.getString("t") == "type" }.toList()
+            assertEquals(listOf("halflife" to false, "half life 3" to true), sent.map { it.getString("text") to it.getBoolean("enter") })
+        }
+    }
 }

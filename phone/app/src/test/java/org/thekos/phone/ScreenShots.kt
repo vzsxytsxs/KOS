@@ -150,6 +150,12 @@ class ScreenShots(private val device: String) {
         ShotCard(null, true, true, true, {}, {})
     }
 
+    /** KOS couch mode on the PC waits for text: the card sits on top of whatever tab is shown. */
+    @Test fun pc_typing() = shot(0, "SKZ", "Connected") {
+        TypeCard("Search games", true, {}, {})
+        PcScreen(state, true, null, {}, {})
+    }
+
     @Test fun pc_offline_wake() = shot(0, "SKZ", "Reconnecting…") {
         WakeCard("Wake-up packet sent. The PC wakes only if its network adapter allows it (KOS Toolbox, Settings › Phone).") {}
         PcScreen(PcState(), false, null, {}, {})
