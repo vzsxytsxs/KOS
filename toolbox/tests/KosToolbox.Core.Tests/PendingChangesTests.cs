@@ -267,7 +267,8 @@ public class PendingChangesTests
         Assert.Single(lied.Jobs);
 
         // Between two steps another program re-lettered, formatted or retyped a partition the list keeps: the next step doesn't run.
-        foreach (var outside in new Action<PartitionInfo>[] { x => x.DriveLetter = 'Z', x => x.FileSystem = "FAT32", x => x.Type = "Recovery" })
+        foreach (var outside in new Action<PartitionInfo>[] { x => x.DriveLetter = 'Z', x => x.FileSystem = "FAT32", x => x.Type = "Recovery",
+                     x => x.GptType = "{0FC63DAF-8483-4772-8E79-3D69D8477DE4}" }) // a foreign GUID: Get-Partition still says "Unknown"
         {
             var meddled = new FakeWindows(Disks());
             meddled.Answer = j =>

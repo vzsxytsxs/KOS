@@ -171,6 +171,7 @@ public sealed class PendingChanges
         var known = predicted.Partitions.Where(p => !p.Planned).ToList();
         return disk.PartitionStyle == predicted.PartitionStyle && disk.Partitions.Count == predicted.Partitions.Count &&
                known.All(k => disk.Partitions.Any(p => p.Offset == k.Offset && p.Size == k.Size && p.Type == k.Type && p.DriveLetter == k.DriveLetter &&
+                                                       string.Equals(p.GptType, k.GptType, StringComparison.OrdinalIgnoreCase) && p.MbrType == k.MbrType &&
                                                        string.Equals(p.FileSystem, k.FileSystem, StringComparison.OrdinalIgnoreCase)));
     }
 
