@@ -3763,6 +3763,7 @@ tweak cross-device-resume
             Display = "SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\CrossDeviceResume.exe"
             Key = "file:cross-device-resume"
             MachineWide = True
+            OnlyRepairs = True
           }
         Targets = {
           off: Target { Ignore = False, Value = present, AbsentAlsoMatches = False }
