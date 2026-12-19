@@ -97,7 +97,7 @@ namespace KosCouch
         /// TV mode (phase 26d), as the engine says it: on, a TV chosen, opening in it. Its setup: the screens to choose from, and
         /// what is chosen there (the screen's place, -1 none; the output's place, -1 leave the sound as it is; HDR 0 off, 1 on, 2 as
         /// it is), with Ti its row in focus (0 the TV, 1 the sound, 2 HDR, 3 Save, 4 Cancel).
-        /// TvThen: the setup was opened by TV mode's first press: saving it turns TV mode on too (the window sends both).
+        /// TvThen: the setup was opened by TV mode's first press: once the engine says it is saved (done tv-saved), TV mode is asked for too.
         bool Tv = false, TvConfigured = false, TvAtStart = false, TvThen = false;
         std::vector<std::wstring> TvScreens;
         int TvScreen = -1, TvOutput = -1, TvHdr = 2, Ti = 0;

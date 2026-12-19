@@ -26,7 +26,7 @@ public sealed partial class CouchAppTests
         Assert.Equal("0 0 1 2", At(chosen, "tvscreen tvoutput tvhdr ti"));
         var saved = chosen + Press("A", "A"); // A on a row goes to Save, A on Save sends it
         Assert.Equal("press do=TvSetup 0,0,1 verb=tv-setup\t0,0,1", Last(saved));
-        Assert.Equal("None 1", At(saved, "note tvthen")); // the window turns TV mode on once the engine has it (KosCouch.cpp)
+        Assert.Equal("None 1", At(saved, "note tvthen")); // TV mode is asked for only once the engine says it is saved (below)
         // once the engine says it is saved, TV mode goes on; not saved (or a setup opened from its own row), it doesn't
         Assert.Equal(("Tv 1", "tv\t1", "0"), (Did(Last(saved + "\nfeed done\ttv-saved")), Verb(Last(saved + "\nfeed done\ttv-saved")), At(saved + "\nfeed done\ttv-saved", "tvthen")));
         Assert.Equal(("None", "0"), (Did(Last(saved + "\nfeed done\tfailed")), At(saved + "\nfeed done\tfailed", "tvthen")));
