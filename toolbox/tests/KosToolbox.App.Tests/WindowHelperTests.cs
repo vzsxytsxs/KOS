@@ -102,8 +102,10 @@ public sealed class WindowHelperTests
     public void Every_test_class_that_shows_a_window_is_in_the_shown_windows_collection()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
-        while (!File.Exists(Path.Combine(folder.FullName, "KosToolbox.App.Tests.csproj"))) folder = folder.Parent!;
+        while (!File.Exists(Path.Combine(folder.FullName, "KosToolbox.App.Tests.csproj")))
+            folder = folder.Parent ?? throw new DirectoryNotFoundException("KosToolbox.App.Tests.csproj was not found above " + AppContext.BaseDirectory);
         // a window's Show() takes no argument (a page's Show(rows) does), ShowDialog and ShowOwned open one too
+        // shortcut: text search, so a window shown another way (Visibility, a helper elsewhere) escapes it; parse the calls if one ever appears
         var showing = folder.EnumerateFiles("*.cs").Where(f => File.ReadAllText(f.FullName) is var s && (s.Contains(".Show();") || s.Contains("ShowDialog(") || s.Contains("ShowOwned("))).ToList();
         Assert.Contains(showing, f => f.Name == "WhatsNewViewModelTests.cs"); // the scan sees them
         Assert.All(showing, f => Assert.Matches(@"\[Collection\((WindowHelperTests\.)?ShownWindows\)\]", File.ReadAllText(f.FullName)));
