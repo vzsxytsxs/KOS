@@ -188,12 +188,14 @@ namespace KosCouch
             if (at == Control::Output)
             {
                 const int n = Count(s.Outputs.size());
+                if (n < 1) return {}; // never from a press (Steps asks for two): whoever calls with none changes nothing
                 s.Out = (s.Out + d + n) % n;
                 return { Act::Output, s.Outputs[s.Out].Id };
             }
             if (at == Control::Profile)
             {
                 const int n = Count(s.Profiles.size());
+                if (n < 1) return {};
                 s.Profile = (s.Profile + d + n) % n;
                 return { Act::Profile, {}, s.Profile };
             }
@@ -211,7 +213,8 @@ namespace KosCouch
                 // Taken (never but a value: Clamp), left and right change it; any other direction lets it go and moves.
                 if (s.Held && (b == Button::Left || b == Button::Right)) return Nudge(s, at, b == Button::Left ? -1 : 1);
                 s.Held = false;
-                s.Ci = static_cast<int>(Beside[s.Ci][static_cast<int>(b)]);
+                static_assert(static_cast<int>(Button::Up) == 0 && static_cast<int>(Button::Right) == 3, "Beside's columns are Button's first four");
+                if (s.Ci >= 0 && s.Ci < ControlCount) s.Ci = static_cast<int>(Beside[s.Ci][static_cast<int>(b)]); // Clamp keeps it there; the table is never read past its end
                 break;
             case Button::A:
                 if (Steps(s, at)) { s.Held = !s.Held; break; } // a value is taken, and let go
