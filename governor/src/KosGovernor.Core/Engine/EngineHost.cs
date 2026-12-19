@@ -299,6 +299,9 @@ public static class EngineHost
     public static string? EnginePath => Find("engine", "KosEngine.exe");
     public static string? UiPath => Find("governor", "KosGovernor.exe");
     public static string? ToolboxPath => Find("toolbox", "KosToolbox.exe");
+    /// <summary>KOS Video and KOS Photos, when installed: what couch mode opens a clip and a screenshot with.</summary>
+    public static string? VideoPath => Find("video", "KosVideo.exe");
+    public static string? PhotosPath => Find("photos", "KosPhotos.exe");
     public static string? FirewallPath => Find("firewall", "KosFirewall.exe");
     /// <summary>The instant replay's process, installed beside the engine.</summary>
     public static string? ReplayPath => Find("engine", "KosReplay.exe");

@@ -20,6 +20,10 @@ public interface IPadSource
     bool Read(int slot, out PadState state);
     /// <summary>-1 unknown / wired / not connected, 0 empty, 1 low, 2 medium, 3 full.</summary>
     int Battery(int slot);
+    /// <summary>The battery from 0 to 100 when the controller says it that way; -1 when it doesn't.</summary>
+    int Percent(int slot) => -1;
+    /// <summary>Looks for controllers connected since the last look (every two seconds: the part that may take long).</summary>
+    void Scan() { }
 }
 
 /// <summary>

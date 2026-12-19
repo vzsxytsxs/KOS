@@ -332,6 +332,7 @@ public sealed class CouchLogicTests
     [InlineData(CouchVerbKind.Profile, CouchPace.HeavyMs)]
     [InlineData(CouchVerbKind.Power, CouchPace.HeavyMs)]
     [InlineData(CouchVerbKind.GameBarClose, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.Frames, CouchPace.HeavyMs)] // a line in the log: no more than two a second, whoever sends them
     public void HowOftenEachKindIsDone(CouchVerbKind kind, int everyMs)
     {
         Assert.Equal((50, 500), (CouchPace.LightMs, CouchPace.HeavyMs));

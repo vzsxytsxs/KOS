@@ -10,6 +10,7 @@
 #include <shobjidl.h>
 #include <d2d1.h>
 #include <d2d1helper.h>
+#include <dwmapi.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -17,6 +18,7 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Management.Deployment.h>
 #include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <deque>
 #include <memory>
@@ -32,8 +34,9 @@ using namespace KosCouch;
 
 namespace
 {
-    constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4;
-    constexpr UINT_PTR TickTimer = 1, MoveTimer = 2;
+    constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4, WmPicture = WM_APP + 5;
+    // The clock's second; the end of an opening's wait in the dark; the end of the scene's going away after Play.
+    constexpr UINT_PTR TickTimer = 1, OpenTimer = 2, LeaveTimer = 3;
     const wchar_t* const WindowClass = L"KosCouch";
     const wchar_t* const GameBarFamily = L"Microsoft.XboxGamingOverlay_8wekyb3d8bbwe";
 
@@ -48,13 +51,15 @@ namespace
     winrt::com_ptr<ID2D1HwndRenderTarget> g_target;
     std::vector<Box> g_boxes;
     std::wstring g_toast, g_clock;
-    ULONGLONG g_toastUntil;
+    double g_toastUntil; // on Now()'s clock
     bool g_animate = true, g_noCursor;
     POINT g_mouse{ -1, -1 };
-    // The page's push and the growing of the cover in focus: where each move began and when.
-    float g_scroll, g_scrollFrom, g_scrollTo;
-    ULONGLONG g_scrollAt, g_focusAt;
-    int g_focus = -1;
+    // What moves on the screen: when each move began.
+    Motion g_motion;
+    // How the moves were drawn since the window came to the front: the frames that followed another, the time they spanned and the
+    // time spent drawing them (milliseconds). The engine's log gets them when the window leaves the front (Frames).
+    int g_frames;
+    double g_movedMs, g_drawMs, g_frameAt;
 
     // ---------- files (as KOS Start reads and writes its own) ----------
     std::wstring Local(const wchar_t* tail)
@@ -169,12 +174,45 @@ namespace
 
     // ---------- the window ----------
     bool Shown() { return IsWindowVisible(g_window) != 0; }
+    /// The window is the one in front: only then does anything move, and only then does the clock's timer run. Behind a game it
+    /// draws a frame when the engine says something changed, and no other.
+    bool Front() { return Shown() && GetForegroundWindow() == g_window; }
+
+    /// Milliseconds on a clock finer than a frame (GetTickCount64 steps by 10 to 16 ms, which a 144 Hz screen shows as stutter).
+    double Now()
+    {
+        static const double perMs = [] { LARGE_INTEGER f{}; QueryPerformanceFrequency(&f); return f.QuadPart / 1000.0; }();
+        LARGE_INTEGER count{};
+        QueryPerformanceCounter(&count);
+        return count.QuadPart / perMs;
+    }
+
+    /// How the moves were drawn, for the engine's log (the one place that shows whether this screen's refresh rate was reached).
+    void Frames()
+    {
+        if (g_frames > 0)
+            Send(L"frames\t" + std::to_wstring((std::min)(g_frames, 9999999)) + L"," + std::to_wstring((std::min)(99999999ll, std::llround(g_movedMs))) + L","
+                + std::to_wstring((std::min)(99999999ll, std::llround(g_drawMs))));
+        g_frames = 0;
+        g_movedMs = g_drawMs = g_frameAt = 0;
+    }
 
     void Clock()
     {
         wchar_t text[32]{};
         GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, text, 32);
         g_clock = text;
+    }
+
+    /// What changes by time alone: the clock's minute and the toast's end. true: the picture changed. Every frame asks, and so does
+    /// the timer: a window that keeps drawing gets no timer message (Windows hands those out after the painting).
+    bool Tick(double now)
+    {
+        const auto was = g_clock;
+        Clock();
+        const bool over = !g_toast.empty() && now >= g_toastUntil;
+        if (over) g_toast.clear();
+        return over || was != g_clock;
     }
 
     void Paint(bool hidden = false)
@@ -186,23 +224,27 @@ namespace
         if (!size.width || !size.height) return;
         if (!g_target)
         {
-            // 96 DPI: the scene scales itself by the screen's height, in pixels
+            // 96 DPI: the scene scales itself by the screen's height, in pixels. Presented at once: the pace of the frames is the
+            // desktop's composition (below), the same on a hardware and on a software target.
             if (FAILED(g_painter->Factory()->CreateHwndRenderTarget(D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
-                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96), D2D1::HwndRenderTargetProperties(g_window, size), g_target.put()))) return;
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96),
+                D2D1::HwndRenderTargetProperties(g_window, size, D2D1_PRESENT_OPTIONS_IMMEDIATELY), g_target.put()))) return;
         }
         else if (const auto has = g_target->GetPixelSize(); has.width != size.width || has.height != size.height) g_target->Resize(size);
 
-        const auto now = GetTickCount64();
-        const float moved = g_animate ? (std::min)(1.0f, (now - g_scrollAt) / 220.0f) : 1, grown = g_animate ? (std::min)(1.0f, (now - g_focusAt) / 120.0f) : 1;
-        g_scroll = g_scrollFrom + (g_scrollTo - g_scrollFrom) * (1 - (1 - moved) * (1 - moved) * (1 - moved)); // ease out
-        if (moved >= 1 && grown >= 1) KillTimer(g_window, MoveTimer);
+        const double now = Now();
+        Tick(now);
+        const bool front = Front(), animate = g_animate && front, moving = Moving(g_motion, now, g_animate, front);
 
         Scene scene;
         scene.S = &g_state;
         scene.Width = static_cast<float>(size.width);
         scene.Height = static_cast<float>(size.height);
-        scene.Scroll = g_scroll;
-        scene.Focus = grown;
+        scene.Scroll = ScrollAt(g_motion, now, animate);
+        for (int i = 0; i < static_cast<int>(Moved::Count); i++) scene.Moves[i] = Progress(g_motion, static_cast<Moved>(i), now, animate);
+        scene.BehindFrom = g_motion.BehindFrom;
+        scene.GlowFrom = g_motion.GlowFrom;
+        scene.Leaving = Leaving(g_motion, now);
         scene.Toast = g_toast;
         scene.Clock = g_clock;
         scene.Now = time(nullptr);
@@ -218,35 +260,46 @@ namespace
             InvalidateRect(g_window, nullptr, FALSE);
             return;
         }
-        ValidateRect(g_window, nullptr);
+        if (!moving)
+        {
+            g_frameAt = 0;
+            ValidateRect(g_window, nullptr);
+            return;
+        }
+        // While something moves: one frame for each composition of the desktop, which Windows makes at the screen's refresh rate.
+        // Where it doesn't make this wait (the screen off, a remote session), a short sleep keeps the loop from spinning.
+        const double drawn = Now();
+        DwmFlush();
+        double after = Now();
+        if (after - drawn < 1)
+        {
+            Sleep(1);
+            after = Now();
+        }
+        if (g_frameAt > 0)
+        {
+            g_frames++;
+            g_movedMs += after - g_frameAt;
+            g_drawMs += drawn - now;
+        }
+        g_frameAt = after;
+        InvalidateRect(g_window, nullptr, FALSE); // the next frame, after the messages that wait: a button pressed comes first
     }
 
-    /// After anything changed the state: the page and the cover in focus start moving to their new places.
+    /// After anything changed the state: what changed starts moving to its new place or look.
     void Changed()
     {
         Clamp(g_state);
-        const auto now = GetTickCount64();
-        const float to = ScrollY(g_state);
-        const int focus = g_state.On == Screen::Games && g_state.In == Zone::Grid ? g_state.Gi : -1;
-        if (to != g_scrollTo)
-        {
-            g_scrollFrom = g_scroll;
-            g_scrollTo = to;
-            g_scrollAt = now;
-        }
-        if (focus != g_focus)
-        {
-            g_focus = focus;
-            g_focusAt = now;
-        }
-        if (g_animate && Shown()) SetTimer(g_window, MoveTimer, 8, nullptr);
+        Follow(g_motion, g_state, Now(), g_animate && Front());
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
     void Toast(const wchar_t* text)
     {
         g_toast = text;
-        g_toastUntil = GetTickCount64() + (std::min)(7000ull, 1600 + 45ull * g_toast.size()); // the preview's 1.6 s, longer for a longer text
+        const double now = Now();
+        g_toastUntil = now + (std::min)(7000.0, 1600 + 45.0 * g_toast.size()); // the preview's 1.6 s, longer for a longer text
+        Begin(g_motion, Moved::Toast, now);
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
@@ -263,19 +316,24 @@ namespace
         const auto& r = monitor.rcMonitor;
         SetWindowPos(g_window, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
         g_state.Cols = Columns(static_cast<float>(r.right - r.left), static_cast<float>(r.bottom - r.top));
+        g_state.CaptureCols = CaptureColumns(static_cast<float>(r.right - r.left), static_cast<float>(r.bottom - r.top));
         Clamp(g_state);
     }
 
     void Show()
     {
         Refresh();
-        g_scroll = g_scrollFrom = g_scrollTo = ScrollY(g_state);
-        g_focus = g_state.In == Zone::Grid ? g_state.Gi : -1;
-        g_scrollAt = g_focusAt = 0;
-        Clock();
+        Rest(g_motion, g_state);
+        KillTimer(g_window, LeaveTimer);
+        // Still behind another window (the engine brings this one to the front on "shown"): the scene waits in the dark for that, and
+        // comes out of it in front of the user, not behind what they are looking at. OpenTimer ends a wait nothing else ends.
+        if (g_animate && !Front())
+        {
+            Opening(g_motion, Now());
+            SetTimer(g_window, OpenTimer, static_cast<UINT>(WaitMs), nullptr);
+        }
         if (!Shown()) ShowWindow(g_window, SW_SHOWNA);
         Paint(); // the first frame is there before the window comes to the front
-        SetTimer(g_window, TickTimer, 1000, nullptr);
         SetForegroundWindow(g_window); // when Windows allows it; the engine brings it to the front on "shown" either way
         Send(L"shown");
     }
@@ -284,9 +342,10 @@ namespace
     void Hide(bool leaving)
     {
         if (!Shown()) return;
-        KillTimer(g_window, TickTimer);
-        KillTimer(g_window, MoveTimer);
+        for (const auto timer : { TickTimer, OpenTimer, LeaveTimer }) KillTimer(g_window, timer);
+        Frames();
         ShowWindow(g_window, SW_HIDE);
+        Rest(g_motion, g_state); // no move is left half-way, and the going away after Play is over
         g_state.Note = Notice::None;
         g_toast.clear();
         g_painter->Drop(); // a hidden window keeps no covers
@@ -327,10 +386,24 @@ namespace
 
     void Do(const Action& action)
     {
+        // After Play the scene goes away before the window hides, unless nothing moves (the animations off, or not in front).
+        const bool leaving = action.What == Act::Play && g_animate && Front();
+        // The engine starts the viewer, and this window is the one in front: whichever program shows the capture may take the
+        // front from it (asked before the engine is, so the viewer never comes up behind the couch). The same for a game's or its
+        // launcher's window, while the scene is still going away. Any program, not one: the engine starts it, so there is no process
+        // to name here, and a game's window is rarely the process that was started. Until the next key or button another program
+        // could take the front in that moment, as one can whenever the user starts something.
+        if (action.What == Act::OpenCapture || leaving) AllowSetForegroundWindow(ASFW_ANY);
         Send(Verb(action));
         switch (action.What)
         {
-        case Act::Play: Hide(false); break; // the launcher's own windows and the game come up on the desktop
+        case Act::Play: // the launcher's own windows and the game come up on the desktop
+            if (!leaving) { Hide(false); break; }
+            // The engine was asked already: only the hiding waits, and for the clock, never for a frame. A frame that failed or was
+            // skipped can't leave couch mode over the game.
+            Leave(g_motion, Now());
+            SetTimer(g_window, LeaveTimer, static_cast<UINT>(LeaveMs), nullptr);
+            break;
         case Act::Exit: Hide(true); break;
         case Act::CloseGame: Toast(Text::GameClosing()); break;
         case Act::Favorite: ToggleFavorite(action.Text); break;
@@ -339,15 +412,19 @@ namespace
         }
     }
 
+    /// Play was pressed and the scene is going away: no button does anything until the window hides.
+    bool Leaves() { return g_motion.Left > Never; }
+
     void Pressed(Button button)
     {
+        if (Leaves()) return;
         Do(Press(g_state, button));
         Changed();
     }
 
     void Line(const std::wstring& line)
     {
-        if (!Shown() && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen
+        if ((!Shown() || Leaves()) && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen, and is staying
         const auto step = Feed(g_state, line);
         if (step.Quit) { DestroyWindow(g_window); return; }
         if (step.Hide) Hide(false);
@@ -361,6 +438,7 @@ namespace
     /// A click is the focus put there and A; on a value changed with left and right, the side of its row that was clicked.
     void Click(int x, int y)
     {
+        if (Leaves()) return;
         for (auto box = g_boxes.rbegin(); box != g_boxes.rend(); ++box) // the last drawn lies on top
         {
             if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
@@ -370,8 +448,10 @@ namespace
             {
             case Part::Tab:
                 if (box->Focus) return;
-                button = Button::RB;
-                break;
+                Do(OpenTab(g_state, box->Index));
+                Changed();
+                return;
+            case Part::Capture: g_state.Ki = box->Index; break;
             case Part::HeroButton: g_state.In = Zone::Hero; g_state.Hi = box->Index; break;
             case Part::Filter: g_state.In = Zone::Filters; g_state.Fi = box->Index; break;
             case Part::Cover: g_state.In = Zone::Grid; g_state.Gi = box->Index; break;
@@ -379,7 +459,7 @@ namespace
             case Part::NoticeButton: g_state.Ni = box->Index; break;
             case Part::Control:
                 g_state.Ci = box->Index;
-                if (const auto control = static_cast<Control>(box->Index); control == Control::Volume || control == Control::Output || control == Control::Profile)
+                if (const auto control = static_cast<Control>(box->Index); control == Control::Volume || control == Control::Output || control == Control::Profile || control == Control::Where)
                     button = x < box->Left + (box->Right - box->Left) * 0.75f ? Button::Left : Button::Right;
                 break;
             }
@@ -410,8 +490,28 @@ namespace
     {
         switch (message)
         {
-        case WM_PAINT: Paint(); ValidateRect(window, nullptr); return 0;
+        case WM_PAINT: // valid first: Paint leaves it invalid again while something moves, and that is the next frame
+            ValidateRect(window, nullptr);
+            Paint();
+            return 0;
         case WM_ERASEBKGND: return 1;
+        case WM_ACTIVATE:
+            if (LOWORD(wParam) == WA_INACTIVE) // behind another window (a game): no timer, and no frame but for what the engine says changed
+            {
+                KillTimer(window, TickTimer);
+                Frames();
+                break;
+            }
+            if (Shown())
+            {
+                KillTimer(window, OpenTimer);
+                Fronted(g_motion, Now()); // an opening that waited in the dark comes out of it now
+                SetTimer(window, TickTimer, 1000, nullptr);
+                InvalidateRect(window, nullptr, FALSE); // the clock, and what stopped half-way
+            }
+            // back in front on the Captures tab (from the viewer, or from the game): what was saved meanwhile is listed
+            if (g_state.On == Screen::Captures) Send(L"captures");
+            break;
         case WM_KEYDOWN: if (Key(wParam)) return 0; break;
         case WM_LBUTTONUP: Click(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)); return 0;
         case WM_RBUTTONUP: Pressed(Button::B); return 0;
@@ -427,15 +527,14 @@ namespace
             if (LOWORD(lParam) == HTCLIENT) { SetCursor(g_noCursor ? nullptr : LoadCursorW(nullptr, MAKEINTRESOURCEW(32512))); return TRUE; }
             break;
         case WM_TIMER:
-            if (wParam == TickTimer)
+            if (wParam == TickTimer && Tick(Now())) InvalidateRect(window, nullptr, FALSE); // the minute turned (the clock, "running for"), or the toast is over
+            else if (wParam == OpenTimer) // the window never came to the front: the scene is shown whole, behind whatever is there
             {
-                const auto was = g_clock;
-                Clock();
-                const bool over = !g_toast.empty() && GetTickCount64() >= g_toastUntil;
-                if (over) g_toast.clear();
-                if (over || was != g_clock) InvalidateRect(window, nullptr, FALSE); // the minute turned: the clock, "running for"
+                KillTimer(window, OpenTimer);
+                g_motion.Waits = Never;
+                InvalidateRect(window, nullptr, FALSE);
             }
-            else InvalidateRect(window, nullptr, FALSE);
+            else if (wParam == LeaveTimer) Hide(false); // the scene has gone away: the launcher's own windows and the game come up on the desktop
             return 0;
         case WM_DISPLAYCHANGE:
             if (Shown()) { Refresh(); Changed(); }
@@ -452,6 +551,7 @@ namespace
                 }
                 Line(line);
             }
+        case WmPicture: InvalidateRect(window, nullptr, FALSE); return 0; // a thumbnail is ready (anyone may post this: it only draws)
         case WmGameBar: Toast(wParam ? Text::GameBarRemoved() : Text::GameBarRemoveFailed()); return 0;
         case WmOpen:
             if (Shown()) SetForegroundWindow(window); // behind another window: the shortcut's start gave this process the right
@@ -536,6 +636,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     RegisterClassExW(&wc);
     g_window = CreateWindowExW(0, WindowClass, Text::AppName.En, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
     if (!g_window) return 3;
+    g_painter->Loaded([] { PostMessageW(g_window, WmPicture, 0, 0); }); // from the thumbnails' thread: it only says "draw again"
     ShowWindow(g_window, SW_HIDE); // a process's first ShowWindow can take its starter's show command (the engine starts this hidden): spent here
     // Everything slow happens now, hidden: the screen's size, Direct2D's device and a first frame. Showing it later is one frame.
     Refresh();
@@ -548,5 +649,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
         TranslateMessage(&message);
         DispatchMessageW(&message);
     }
+    g_target = nullptr;
+    g_painter.reset(); // its thumbnails' thread ends here, not while the process is being torn down
     return 0;
 }

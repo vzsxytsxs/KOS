@@ -2,7 +2,8 @@ using System.Globalization;
 
 namespace KosGovernor.Core;
 
-public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose }
+public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose, Captures, CaptureOpen,
+    Display, DisplayKeep, DisplayBack, Hdr, Frames }
 
 /// <summary>
 /// One line from the couch app (KosCouch.exe), checked: only this closed list, each value in its range. The app runs without
@@ -29,6 +30,8 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             "close-game" when arg is null => new(CouchVerbKind.CloseGame),
             "force-close" when arg is null => new(CouchVerbKind.ForceClose),
             "gamebar-close" when arg is null => new(CouchVerbKind.GameBarClose),
+            "captures" when arg is null => new(CouchVerbKind.Captures),
+            "capture" when Id(arg) => new(CouchVerbKind.CaptureOpen, arg!), // a file name of the list it was sent (CouchCaptures.Named)
             "play" when Id(arg) => new(CouchVerbKind.Play, arg!),
             "output" when Id(arg) => new(CouchVerbKind.Output, arg!),
             "power" when arg is not null && Array.IndexOf(PowerActions, arg) >= 0 => new(CouchVerbKind.Power, arg),
@@ -36,16 +39,40 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             "mute" when Number(arg, 1, out var v) => new(CouchVerbKind.Mute, "", v),
             "gamemode" when Number(arg, 1, out var v) => new(CouchVerbKind.Gamemode, "", v),
             "profile" when Number(arg, 999, out var v) => new(CouchVerbKind.Profile, "", v),
+            "display" when Number(arg, 2, out var v) => new(CouchVerbKind.Display, "", v), // where the picture is shown: a DisplayWhere
+            "display-keep" when arg is null => new(CouchVerbKind.DisplayKeep),
+            "display-back" when arg is null => new(CouchVerbKind.DisplayBack),
+            "hdr" when Number(arg, 1, out var v) => new(CouchVerbKind.Hdr, "", v),
+            "frames" when Frames(arg) is not null => new(CouchVerbKind.Frames, arg!), // how its moves were drawn: for the log only
             _ => null,
         };
     }
 
     /// <summary>
-    /// While the couch isn't open only two are acted on: the app saying it started, and its Start menu shortcut asking to open. Anything
-    /// else (a game to play or close, the volume, the power) is for a couch the user has in front of them. This keeps a stray line
-    /// from doing something behind a game; it keeps no program out, since any program of the signed-in user can ask to open first.
+    /// While the couch isn't open only these are acted on: the app saying it started, its Start menu shortcut asking to open, and how
+    /// its moves were drawn (a line in the log, sent as it leaves the front). Anything else (a game to play or close, the volume, the
+    /// power) is for a couch the user has in front of them. This keeps a stray line from doing something behind a game; it keeps no
+    /// program out, since any program of the signed-in user can ask to open first.
     /// </summary>
-    public bool AllowedWhen(bool couchOpen) => couchOpen || Kind is CouchVerbKind.Ready or CouchVerbKind.Open;
+    public bool AllowedWhen(bool couchOpen) => couchOpen || Kind is CouchVerbKind.Ready or CouchVerbKind.Open or CouchVerbKind.Frames;
+
+    /// <summary>
+    /// The app's count of how its moves were drawn, "frames,milliseconds they spanned,milliseconds spent drawing": three numbers of
+    /// digits only, at most eight each. Null for anything else.
+    /// </summary>
+    public static (int Frames, int Ms, int DrawMs)? Frames(string? text)
+    {
+        if (text is null || text.Split(',') is not { Length: 3 } parts) return null;
+        var values = new int[3];
+        for (var i = 0; i < 3; i++)
+            if (parts[i] is not { Length: <= 8 } || !int.TryParse(parts[i], NumberStyles.None, CultureInfo.InvariantCulture, out values[i])) return null;
+        return (values[0], values[1], values[2]);
+    }
+
+    /// <summary>The log's line for that count: the frames a second while something moved (what the screen's refresh rate should
+    /// be) and how long a frame took to draw. Null when nothing moved long enough to say.</summary>
+    public static string? FramesLine(string text) => Frames(text) is not { Frames: > 0, Ms: > 0 } f ? null
+        : string.Create(CultureInfo.InvariantCulture, $"Couch mode: {f.Frames} frames while something moved, {f.Frames * 1000.0 / f.Ms:0} a second, {(double)f.DrawMs / f.Frames:0.0} ms to draw each.");
 
     static bool Id(string? text) => text is { Length: > 0 and <= MaxId } && !text.Any(char.IsControl);
 
@@ -96,4 +123,10 @@ public static class CouchLines
 
     /// <summary>-1 unknown or wired, else 0 (empty) to 3 (full).</summary>
     public static string Battery(int level) => $"battery\t{(level is >= 0 and <= 3 ? level : -1).ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>A controller that says its battery as a percentage: no level, then the percentage (0 to 100).</summary>
+    public static string BatteryPercent(int percent) => $"battery\t-1\t{Math.Clamp(percent, 0, 100).ToString(CultureInfo.InvariantCulture)}";
+
+    /// <summary>Whose icons the app shows: the controller in use is a PlayStation one, or any other (Xbox's icons).</summary>
+    public static string Controller(bool playStation) => playStation ? "controller\tps" : "controller\txbox";
 }

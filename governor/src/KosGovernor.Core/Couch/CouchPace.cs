@@ -14,12 +14,13 @@ public sealed class CouchPace
     readonly Dictionary<CouchVerbKind, CouchVerb> _waiting = [];  // the newest of each kind that came too soon
 
     /// <summary>
-    /// The app's own state (it started, the user left it) is never held back. The sound and coming to the front are light. The rest
-    /// changes the PC (a game started or closed, gamemode, a profile, the power) and no hand repeats it faster than twice a second.
+    /// The app's own state (it started, the user left it) and the answer to a switch of screens (keep it, go back) are never held
+    /// back. The sound and coming to the front are light. The rest changes the PC (a game started or closed, gamemode, a profile,
+    /// the power, where the picture is shown, HDR) and no hand repeats it faster than twice a second.
     /// </summary>
     public static int IntervalMs(CouchVerbKind kind) => kind switch
     {
-        CouchVerbKind.Ready or CouchVerbKind.Left => 0,
+        CouchVerbKind.Ready or CouchVerbKind.Left or CouchVerbKind.DisplayKeep or CouchVerbKind.DisplayBack => 0,
         CouchVerbKind.Shown or CouchVerbKind.Volume or CouchVerbKind.Mute or CouchVerbKind.Output => LightMs,
         _ => HeavyMs,
     };

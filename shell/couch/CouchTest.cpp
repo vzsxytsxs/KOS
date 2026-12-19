@@ -2,6 +2,7 @@
 // drawn to a PNG with the boxes of what can be pressed, for the xUnit tests and for the captures put beside the preview.
 #include <windows.h>
 #include <objbase.h>
+#include <cmath>
 #include "CouchCore.h"
 #include "CouchDraw.h"
 #include "Text.h"
@@ -20,18 +21,38 @@ namespace
     std::wstring Said(const Action& a)
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
-            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove" };
+            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack" };
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
-        if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile) text += L" " + std::to_wstring(a.Value);
+        if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr)
+            text += L" " + std::to_wstring(a.Value);
         return text;
+    }
+
+    /// The moves' names in the scripts and the answers, in Moved's order.
+    const wchar_t* const MoveNames[] = { L"scroll", L"focus", L"open", L"page", L"tint", L"note", L"toast" };
+
+    /// Calls each(command, rest, line) for every line of a script: the command is the line's first word, rest what follows it.
+    template <class Each> void Lines(const std::wstring& script, Each each)
+    {
+        for (size_t at = 0; at <= script.size();)
+        {
+            auto end = script.find(L'\n', at);
+            if (end == std::wstring::npos) end = script.size();
+            const auto line = script.substr(at, end - at);
+            at = end + 1;
+            const auto space = line.find(L' ');
+            each(line.substr(0, space), space == std::wstring::npos ? std::wstring() : line.substr(space + 1), line);
+        }
     }
 
     std::wstring Dump(const State& s)
     {
-        static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
-            * const notes[] = { L"None", L"GameBar", L"Stuck" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" };
-        std::wstring filters, list, hints;
+        static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
+            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" };
+        std::wstring filters, list, hints, captures;
+        // each capture as its file name, c or s, and a clip's length as shown
+        for (const auto& c : s.Captures) captures += (captures.empty() ? L"" : L",") + CaptureName(c) + (c.Clip ? L"|c|" : L"|s|") + ClipLength(c.Seconds);
         for (const auto& f : Filters(s)) filters += (filters.empty() ? L"" : L",") + (f.empty() ? std::wstring(L"all") : f);
         for (const int i : List(s)) list += (list.empty() ? L"" : L",") + s.Games[i].Id;
         for (const auto& h : Hints(s)) hints += (hints.empty() ? L"" : L",") + std::wstring(glyphs[static_cast<int>(h.What)]) + L":" + h.Text;
@@ -41,10 +62,13 @@ namespace
             + L" di=" + n(s.Di) + L" ci=" + n(s.Ci) + L" ni=" + n(s.Ni) + L" filter=" + (s.Filter.empty() ? L"all" : s.Filter) + L" detail=" + s.Detail
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
             + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
+            + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox") + L" where=" + n(s.Where) + L" screens=" + n(s.Screens)
+            + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" ki=" + n(s.Ki) + L" captures=" + captures
             + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
-    /// One command a line: "feed <a line from the engine>", "press <button>", "cols <n>", "favorites <id>,<id>", "pt", "en", "dump".
+    /// One command a line: "feed <a line from the engine>", "press <button>", "tab <n>" (a click on that tab), "cols <n>",
+    /// "capturecols <n>", "favorites <id>,<id>", "pt", "en", "dump".
     /// Each feed, press and dump adds a line to the answer.
     std::wstring Run(State& state, const std::wstring& script)
     {
@@ -69,7 +93,13 @@ namespace
                 const auto step = Feed(state, L"pad\t" + rest);
                 out += L"press do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L"\n";
             }
+            else if (command == L"tab")
+            {
+                const auto action = OpenTab(state, _wtoi(rest.c_str()));
+                out += L"press do=" + Said(action) + L" verb=" + Verb(action) + L"\n";
+            }
             else if (command == L"cols") state.Cols = _wtoi(rest.c_str());
+            else if (command == L"capturecols") state.CaptureCols = _wtoi(rest.c_str());
             else if (command == L"favorites")
             {
                 state.Favorites.clear();
@@ -100,13 +130,16 @@ extern "C"
 
     /// Tests and captures: the scene a script leaves on a screen of width x height (the columns are that screen's), drawn to a PNG.
     /// boxes receives a line per pressable part: "part index left top right bottom focus", in pixels (part: 0 tab, 1 hero button,
-    /// 2 filter, 3 cover, 4 page button, 5 control, 6 notice button). Returns its length, -1 when boxes is too small, -2 when the
-    /// drawing failed.
+    /// 2 filter, 3 cover, 4 page button, 5 control, 6 notice button, 7 capture). Returns its length, -1 when boxes is too small, -2 when the
+    /// drawing failed. The scene is the one at rest, but for what the script's own "scene" lines say: "scene <move> <thousandths>" (how
+    /// far that move is: scroll, focus, open, page, tint, note, toast), "scene leaving <thousandths>" (how far the scene has gone after
+    /// Play) and "scene from <thousandths> <game id>" (the glow the backdrop changes from: how strong, and whose).
     __declspec(dllexport) int KosCouchRender(const wchar_t* script, int width, int height, const wchar_t* png, const wchar_t* clock, long long now, int offsetMinutes,
                                              const wchar_t* toast, wchar_t* boxes, int boxesLength)
     {
         State state;
         state.Cols = Columns(static_cast<float>(width), static_cast<float>(height));
+        state.CaptureCols = CaptureColumns(static_cast<float>(width), static_cast<float>(height));
         Run(state, script);
         Clamp(state);
         Scene scene;
@@ -118,6 +151,20 @@ extern "C"
         scene.Toast = toast ? toast : L"";
         scene.Now = now;
         scene.Offset = offsetMinutes;
+        Lines(script, [&](const std::wstring& command, const std::wstring& rest, const std::wstring&)
+        {
+            const auto space = rest.find(L' ');
+            if (command != L"scene" || space == std::wstring::npos) return;
+            const auto name = rest.substr(0, space);
+            const float value = _wtoi(rest.c_str() + space + 1) / 1000.0f;
+            if (name == L"leaving") scene.Leaving = value;
+            else if (name == L"from")
+            {
+                scene.GlowFrom = value;
+                if (const auto id = rest.find(L' ', space + 1); id != std::wstring::npos) scene.BehindFrom = rest.substr(id + 1);
+            }
+            else for (int i = 0; i < static_cast<int>(Moved::Count); i++) if (name == MoveNames[i]) scene.Moves[i] = value;
+        });
         std::vector<Box> drawn;
         const auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         bool ok = false;
@@ -134,8 +181,57 @@ extern "C"
         return Copy(text, boxes, boxesLength);
     }
 
+    /// Tests: the moves a script leaves, followed after each of Run's commands as the window follows them. Its own commands: "at <ms>"
+    /// (the clock), "animate 0|1", "front 0|1" (coming to the front as the window does: an opening that waits begins), "rest" (as
+    /// when couch mode opens), "opening" (it opens behind another window), "toast" (one is shown), "leave" (Play was pressed) and
+    /// "moves", which adds a line to the answer: "moving=<0|1>", each move's "<name>=<thousandths>" (scroll, focus, open, page, tint,
+    /// note, toast), "y=<the page's push, rounded>", "leaving=<thousandths>", "glow=<thousandths>" and "from=<game id>" (the glow the
+    /// backdrop changes from). Returns the answer's length, -1 when out is too small.
+    __declspec(dllexport) int KosCouchMoves(const wchar_t* script, wchar_t* out, int outLength)
+    {
+        State state;
+        Motion motion;
+        Rest(motion, state);
+        double now = 0;
+        bool animate = true, front = true;
+        std::wstring text;
+        Lines(script, [&](const std::wstring& command, const std::wstring& rest, const std::wstring& line)
+        {
+            if (command == L"at") now = _wtof(rest.c_str());
+            else if (command == L"animate") animate = rest == L"1";
+            else if (command == L"front")
+            {
+                front = rest == L"1";
+                if (front) Fronted(motion, now);
+            }
+            else if (command == L"rest") { Clamp(state); Rest(motion, state); }
+            else if (command == L"opening") Opening(motion, now);
+            else if (command == L"toast") Begin(motion, Moved::Toast, now);
+            else if (command == L"leave") Leave(motion, now);
+            else if (command == L"moves")
+            {
+                const auto thousandths = [](float part) { return std::to_wstring(lround(part * 1000)); };
+                text += L"moving=" + std::to_wstring(Moving(motion, now, animate, front));
+                for (int i = 0; i < static_cast<int>(Moved::Count); i++)
+                    text += std::wstring(L" ") + MoveNames[i] + L"=" + thousandths(Progress(motion, static_cast<Moved>(i), now, animate && front));
+                text += L" y=" + std::to_wstring(lround(ScrollAt(motion, now, animate && front))) + L" leaving=" + thousandths(Leaving(motion, now))
+                    + L" glow=" + thousandths(motion.GlowFrom) + L" from=" + motion.BehindFrom + L"\n";
+            }
+            else if (!line.empty())
+            {
+                Run(state, line);
+                Clamp(state);
+                Follow(motion, state, now, animate && front);
+            }
+        });
+        return Copy(text, out, outLength);
+    }
+
     /// Tests: Columns.
     __declspec(dllexport) int KosCouchColumns(int width, int height) { return Columns(static_cast<float>(width), static_cast<float>(height)); }
+
+    /// Tests: CaptureColumns.
+    __declspec(dllexport) int KosCouchCaptureColumns(int width, int height) { return CaptureColumns(static_cast<float>(width), static_cast<float>(height)); }
 
     /// Tests: the favorites of KOS Start's config, one id a line; returns the length, -1 when out is too small.
     __declspec(dllexport) int KosCouchFavoriteIds(const wchar_t* startConfig, wchar_t* out, int outLength)
