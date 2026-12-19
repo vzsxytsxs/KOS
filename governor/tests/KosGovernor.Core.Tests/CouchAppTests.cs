@@ -2514,6 +2514,34 @@ public sealed class CouchAppTests
         }
     }
 
+    /// <summary>A screenshot is read only under 64 MB, by the size of the file the path leads to (asked of the open file). The
+    /// two here are the same small picture, one with its file's length set to the limit: it is the length that keeps it out.</summary>
+    [Fact]
+    public void AScreenshotOf64MBOrMore_IsNotRead()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kos-couch-big-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            (int R, int G, int B) Middle(string name, long? length)
+            {
+                var path = Path.Combine(folder, name);
+                File.WriteAllBytes(path, Bmp(400, 100, (_, _) => (255, 0, 0)));
+                if (length is { } l) { using var file = new FileStream(path, FileMode.Open, FileAccess.Write); file.SetLength(l); }
+                var listed = Base + Press("RB", "RB") + "\nfeed captures-begin" + CaptureLine('s', -1, path) + "\nfeed captures-end";
+                return Shot(listed + Press("A"), 1920, 1080, bare: true).Picture.Color(960, 540);
+            }
+            var small = Middle("Screenshot 2026-12-18 21-03-07.bmp", null);
+            Assert.True(small.R >= 200 && small.G <= 55 && small.B <= 55, $"the small screenshot isn't shown: the screen's middle is {small}");
+            var under = Middle("Screenshot 2026-12-18 21-03-08.bmp", (64L << 20) - 1);
+            Assert.True(under.R >= 200 && under.G <= 55 && under.B <= 55, $"one byte under 64 MB isn't shown: the screen's middle is {under}");
+            var big = Middle("Screenshot 2026-12-18 21-03-09.bmp", 64L << 20);
+            // not the picture's red: what is there instead is the line that says it can't be shown (gray on black)
+            Assert.True(Math.Abs(big.R - big.G) <= 12 && big.R < 200, $"a screenshot of 64 MB was read: the screen's middle is {big}");
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
     /// <summary>A clip in the viewer: its picture is the window's to play (black here, down to the line the model names), and
     /// under that a bar says how far it has played. One that can't be played says so, and has no bar.</summary>
     [Theory]
