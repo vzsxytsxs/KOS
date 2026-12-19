@@ -2483,6 +2483,37 @@ public sealed class CouchAppTests
         finally { Directory.Delete(folder, true); }
     }
 
+    /// <summary>
+    /// A capture is read from where its path really ends (review of phase 26e: a link in a capture folder may lead to another
+    /// PC, and that one is refused). A folder link that stays on this PC is followed as before: the screenshot behind one is
+    /// shown. A link to a share needs rights a test doesn't have to make one: that side has no test.
+    /// </summary>
+    [Fact]
+    public void AScreenshotBehindAFolderLinkOnThisPC_IsStillShown()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kos-couch-link-" + Guid.NewGuid().ToString("N"));
+        string real = Path.Combine(folder, "real"), link = Path.Combine(folder, "link");
+        Directory.CreateDirectory(real);
+        try
+        {
+            File.WriteAllBytes(Path.Combine(real, "Screenshot 2026-12-18 21-03-07.bmp"), Bmp(400, 100, (_, _) => (255, 0, 0)));
+            // a junction: the one folder link Windows lets any user make
+            using (var made = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{real}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+            {
+                made.WaitForExit();
+                Assert.Equal(0, made.ExitCode);
+            }
+            var listed = Base + Press("RB", "RB") + "\nfeed captures-begin" + CaptureLine('s', -1, Path.Combine(link, "Screenshot 2026-12-18 21-03-07.bmp")) + "\nfeed captures-end";
+            var (r, g, b) = Shot(listed + Press("A"), 1920, 1080, bare: true).Picture.Color(960, 540);
+            Assert.True(r >= 200 && g <= 55 && b <= 55, $"the screenshot behind a folder link isn't shown: the screen's middle is ({r}, {g}, {b})");
+        }
+        finally
+        {
+            if (Directory.Exists(link)) Directory.Delete(link); // the link alone, not what it leads to
+            Directory.Delete(folder, true);
+        }
+    }
+
     /// <summary>A clip in the viewer: its picture is the window's to play (black here, down to the line the model names), and
     /// under that a bar says how far it has played. One that can't be played says so, and has no bar.</summary>
     [Theory]

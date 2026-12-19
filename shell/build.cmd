@@ -45,7 +45,8 @@ cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"
 rem KOS Couch (couch\): couch mode, a full-screen app for a controller (the library's games, the PC's basics). The engine starts it hidden while
 rem couch mode is on and talks to it over two pipes; it asks for no elevation (its manifest). KosCouchCore.dll: its model, layout, engine lines
 rem and the drawing of a scene to a PNG (CouchTest.cpp) for the xUnit tests. No network library is linked. KosCouch.exe alone has KOS Video's
-rem playing (video\Player.cpp, Windows' Media Engine) for a clip in the viewer; Media Foundation is loaded late, when a clip is opened.
+rem playing (video\Player.cpp, Windows' Media Engine) for a clip in the viewer; Media Foundation is loaded late, when a clip is opened, and
+rem then Windows brings its own modules into that process, ws2_32.dll among them (governor\README.md, Captures): none is linked here.
 if not exist "%OUT%\couch" mkdir "%OUT%\couch"
 if not exist "%OUT%\couchcore" mkdir "%OUT%\couchcore"
 rc /nologo /fo "%OUT%\couch\KosCouch.res" "%~dp0couch\KosCouch.rc" || exit /b 1

@@ -672,7 +672,7 @@ namespace
             ClipSync(); // a press from the engine's line that changes nothing in the model is followed by no Changed()
             break;
         case Act::ClipSeek: // left and right on a clip: that many seconds back or on
-            if (!g_player.IsOpen()) break;
+            if (!g_player.IsOpen() || g_player.Length() <= 0) break; // its length isn't known yet: nowhere to go
             g_player.Seek(std::clamp(g_player.Time() + action.Value, 0.0, g_player.Length()), true);
             ClipWake(1500);
             break;
