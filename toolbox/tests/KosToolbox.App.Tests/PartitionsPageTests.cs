@@ -9,15 +9,28 @@ namespace KosToolbox.App.Tests;
 [Collection("AppPaths.DataRoot")] // it shows toasts: run alone, so they never reach another class's toast observer (AudioPageTests counts its own)
 public sealed class PartitionsPageTests
 {
-    const long GB = 1L << 30;
+    const long GB = 1L << 30, MB = 1L << 20;
 
+    /// <summary>The disks as Windows has them: each read is a copy; a change is made as Windows would (or fails when <see cref="Fail"/> says so).</summary>
     sealed class FakeHost : IPartitionHost
     {
         public int Reads;
+        public List<DiskInfo> Now = Disks();
         public List<PartitionJob> Applied { get; } = new();
         public List<InstallJob> Installs { get; } = new();
-        public Task<List<DiskInfo>> ReadAsync() { Reads++; return Task.FromResult(Disks()); }
-        public Task<PartitionResult> ApplyAsync(PartitionJob job) { Applied.Add(job); return Task.FromResult(new PartitionResult { RunId = job.RunId, Ok = true }); }
+        public Func<PartitionJob, string?>? Fail;
+        public Task<List<DiskInfo>> ReadAsync() { Reads++; return Task.FromResult(System.Text.Json.JsonSerializer.Deserialize<List<DiskInfo>>(System.Text.Json.JsonSerializer.Serialize(Now))!); }
+        public Task<PartitionResult> ApplyAsync(PartitionJob job)
+        {
+            Applied.Add(job);
+            if (Fail?.Invoke(job) is { } why) return Task.FromResult(new PartitionResult { RunId = job.RunId, Error = why });
+            var disk = Now.Single(d => d.Number == job.Op.Disk);
+            Assert.Equal(disk.Fingerprint, job.Fingerprint);           // the elevated side's own checks
+            Assert.Equal(disk.ConfirmationText, job.Typed, ignoreCase: true);
+            Now[Now.IndexOf(disk)] = PendingChanges.Predict(disk, job.Op);
+            foreach (var p in Now.SelectMany(d => d.Partitions)) p.Planned = false;
+            return Task.FromResult(new PartitionResult { RunId = job.RunId, Ok = true });
+        }
         public Task<PartitionResult> InstallAsync(InstallJob job) { Installs.Add(job); return Task.FromResult(new PartitionResult { RunId = job.RunId, Ok = true }); }
         public bool StorageOff { get; set; }
         public bool Enables { get; set; } = true;
@@ -28,15 +41,15 @@ public sealed class PartitionsPageTests
 
     static char Sys => DiskLayout.SystemDrive ?? 'C';
 
-    /// <summary>Disk 0: the one Windows runs from (its C: is the system drive). Disk 1: a data disk with D: and free space.</summary>
+    /// <summary>Disk 0: the one Windows runs from (its C: is the system drive). Disk 1: a data disk with Q: and free space.</summary>
     static List<DiskInfo> Disks() => new()
     {
         new DiskInfo { Number = 0, FriendlyName = "NVMe", UniqueId = "A", Size = 256 * GB, PartitionStyle = "GPT", BusType = "NVMe", IsSystem = true, IsBoot = true,
-            Partitions = { new PartitionInfo { DiskNumber = 0, PartitionNumber = 1, Offset = 1 << 20, Size = 260 << 20, Type = "System", GptType = PartitionInfo.EspGuid, IsSystem = true, FileSystem = "FAT32" },
-                           new PartitionInfo { DiskNumber = 0, PartitionNumber = 3, Offset = 300 << 20, Size = 200 * GB, Type = "Basic", IsBoot = true, DriveLetter = Sys, FileSystem = "NTFS" } } },
+            Partitions = { new PartitionInfo { DiskNumber = 0, PartitionNumber = 1, Offset = 1 << 20, Size = 260 << 20, Type = "System", GptType = PartitionInfo.EspGuid, IsSystem = true, FileSystem = "FAT32", BitLocker = BitLockerState.Off },
+                           new PartitionInfo { DiskNumber = 0, PartitionNumber = 3, Offset = 300 << 20, Size = 200 * GB, Type = "Basic", IsBoot = true, DriveLetter = Sys, FileSystem = "NTFS", SizeRemaining = 15 * GB, BitLocker = BitLockerState.Off } } },
         new DiskInfo { Number = 1, FriendlyName = "SATA", UniqueId = "B", Size = 1000 * GB, LargestFreeExtent = 500 * GB, PartitionStyle = "GPT", BusType = "SATA",
-            Partitions = { new PartitionInfo { DiskNumber = 1, PartitionNumber = 2, Offset = 128 << 20, Size = 400 * GB, Type = "Basic", GptType = PartitionInfo.BasicDataGuid, DriveLetter = 'Q', FileSystem = "NTFS", Label = "Games" },
-                           new PartitionInfo { DiskNumber = 1, PartitionNumber = 3, Offset = 401 * GB, Size = 300 << 20, Type = "System", GptType = PartitionInfo.EspGuid, FileSystem = "FAT32" } } },
+            Partitions = { new PartitionInfo { DiskNumber = 1, PartitionNumber = 2, Offset = 128 << 20, Size = 400 * GB, Type = "Basic", GptType = PartitionInfo.BasicDataGuid, DriveLetter = 'Q', FileSystem = "NTFS", Label = "Games", SizeRemaining = 300 * GB, BitLocker = BitLockerState.Off },
+                           new PartitionInfo { DiskNumber = 1, PartitionNumber = 3, Offset = 401 * GB, Size = 300 << 20, Type = "System", GptType = PartitionInfo.EspGuid, FileSystem = "FAT32", BitLocker = BitLockerState.Off } } },
     };
 
     static async Task<(PartitionsPageViewModel Page, FakeHost Host)> Page()
@@ -47,7 +60,20 @@ public sealed class PartitionsPageTests
         return (page, host);
     }
 
-    static void Choose(PartitionsPageViewModel page, string op) => page.Operation = page.Operations.Single(o => o.Key == op);
+    static string[] Keys(IEnumerable<PartsAction> actions) => actions.Select(a => a.Op.Key).ToArray();
+    static PartsAction Action(PartitionsPageViewModel page, string key) => page.Actions.Single(a => a.Op.Key == key);
+    static void Choose(PartitionsPageViewModel page, string key) => page.ChooseCommand.Execute(Action(page, key));
+    static MapPart Q(PartitionsPageViewModel page) => page.Disks[1].Map[1];
+
+    /// <summary>Types every disk the pending list changes: Apply is one click away.</summary>
+    static void TypeAll(PartitionsPageViewModel page) { foreach (var c in page.Confirms) c.Typed = c.Disk.ConfirmationText; }
+
+    /// <summary>What the pending bar's Apply runs, awaited.</summary>
+    static async Task Apply(PartitionsPageViewModel page)
+    {
+        Assert.True(page.PendingBar!.ApplyCommand.CanExecute(null));
+        await page.ApplyAsync();
+    }
 
     [Fact]
     public async Task TheDataDiskIsSelectedFirst_NotTheWindowsOne()
@@ -55,196 +81,78 @@ public sealed class PartitionsPageTests
         var (page, _) = await Page();
         Assert.Equal(2, page.Disks.Count);
         Assert.Equal(1, page.SelectedDisk!.Disk.Number);
+        Assert.Same(page.Disks[1], page.Selected);
         Assert.Equal(2, page.Partitions.Count);
         Assert.Equal(3, page.BootPartition!.Partition.PartitionNumber); // its EFI partition
     }
 
-    [Fact]
-    public async Task ApplyNeedsThePlanAndTheTypedDisk_AndAnyEditClearsThePlan()
-    {
-        var (page, host) = await Page();
-        page.SelectedPartition = page.Partitions[0];
-        Choose(page, "Format");
-        page.FileSystem = "exFAT";
-        Assert.False(page.CanApply);
-        page.ShowPlanCommand.Execute(null);
-        Assert.True(page.HasPlan);
-        Assert.Null(page.Refusal);
-        Assert.Contains("Everything on it is lost", string.Join(" ", page.Plan));
-        Assert.False(page.CanApply); // not typed yet
-        page.Typed = "DISK 0 1000.0 GB";
-        Assert.False(page.CanApply); // another disk's text
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText.ToLowerInvariant();
-        Assert.True(page.CanApply);
-        page.Label = "X"; // the form changed: the plan shown no longer matches
-        Assert.False(page.HasPlan);
-        Assert.False(page.CanApply);
-        Assert.Equal("", page.Typed);
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText; // typing again doesn't bring the old plan back
-        Assert.False(page.CanApply);
-        page.ApplyCommand.Execute(null);
-        Assert.Empty(host.Applied);
-    }
+    // ---------- The table ----------
 
     [Fact]
-    public async Task ApplySendsTheJobThePlanWasShownFor_ThenReadsTheDisksAgain()
-    {
-        var (page, host) = await Page();
-        Choose(page, "Create");
-        page.Size = "1,5";
-        page.Label = "Data";
-        page.ShowPlanCommand.Execute(null);
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText;
-        page.ApplyCommand.Execute(null);
-        await Task.Delay(200);
-        var job = Assert.Single(host.Applied);
-        Assert.Equal(PartitionOpKind.Create, job.Op.Kind);
-        Assert.Equal(1536L << 20, job.Op.Size);
-        Assert.Equal("NTFS", job.Op.FileSystem);
-        Assert.Equal(page.SelectedDisk!.Disk.Fingerprint, job.Fingerprint);
-        Assert.Equal(page.SelectedDisk!.Disk.ConfirmationText, job.Typed);
-        Assert.False(job.Advanced);
-        Assert.True(Guid.TryParse(job.RunId, out _));
-        Assert.Equal(2, host.Reads);
-        Assert.False(page.HasPlan);
-    }
-
-    [Fact]
-    public async Task TheWindowsDiskIsRefusedWithoutAdvancedMode_AndApplyStaysOff()
-    {
-        var (page, host) = await Page();
-        page.SelectedDisk = page.Disks[0];
-        page.SelectedPartition = page.Partitions[1];
-        Choose(page, "Resize");
-        page.Size = "150";
-        page.ShowPlanCommand.Execute(null);
-        Assert.Contains("advanced mode", page.Refusal);
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText;
-        Assert.False(page.CanApply);
-        page.Advanced = true;
-        page.ShowPlanCommand.Execute(null);
-        Assert.Null(page.Refusal);
-        // Delete C: stays refused even in advanced mode.
-        Choose(page, "Delete");
-        page.ShowPlanCommand.Execute(null);
-        Assert.Contains("Windows runs from this partition", page.Refusal);
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText;
-        Assert.False(page.CanApply);
-        Assert.Empty(host.Applied);
-    }
-
-    [Fact]
-    public async Task IncompleteFormsAreExplained()
+    public async Task The_table_is_every_disk_with_its_partitions_and_unallocated_space_in_disk_order()
     {
         var (page, _) = await Page();
-        Choose(page, "Delete");
-        page.ShowPlanCommand.Execute(null);
-        Assert.Equal(KosToolbox.Core.Text.Txt.PartsSelectPartition, page.Refusal);
-        Choose(page, "Create");
-        page.Size = "lots";
-        page.ShowPlanCommand.Execute(null);
-        Assert.Equal(KosToolbox.Core.Text.Txt.PartsBadSize, page.Refusal);
-        Assert.False(page.HasPlan);
+        Assert.Equal(new[] { "Disk 0 · NVMe", "—", $"{Sys}:", "Disk 1 · SATA", Txt.PartsUnallocated, "Q: Games", Txt.PartsUnallocated, "— ", Txt.PartsUnallocated }
+            .Select(s => s.TrimEnd()), page.Rows.Select(r => r.Name));
+        Assert.Equal(new[] { true, false, false, true, false, false, false, false, false }, page.Rows.Select(r => r.IsHeader));
+        Assert.Equal(new[] { "", "FAT32", "NTFS", "", "", "NTFS", "", "FAT32", "" }, page.Rows.Select(r => r.FileSystem));
+        Assert.Equal(new[] { "256.0 GB", "260 MB", "200.0 GB", "1000.0 GB", "127 MB", "400.0 GB", "896 MB", "300 MB", $"{DiskInfo.SizeText(1000 * GB - (401 * GB + (300L << 20)))}" },
+            page.Rows.Select(r => r.Capacity));
+        Assert.Equal("GPT, NVMe, Windows", page.Rows[0].Info);
+        Assert.Equal($"{Txt.PartsInfoEsp}, {Txt.PartsInfoSystem}", page.Rows[1].Info);
+        Assert.Equal($"{Txt.PartsInfoData}, {Txt.PartsInfoBoot}, {Txt.PartsAlmostFull}", page.Rows[2].Info); // 185 of 200 GB used
+        Assert.Equal(Txt.PartsUnallocated, page.Rows[4].Info);
+        Assert.Equal(Txt.PartsInfoData, page.Rows[5].Info);
+
+        // The usage bar: used against the size; none without a volume to measure; the strongest shade from 90 % on.
+        Assert.Equal(0.925, page.Rows[2].Used!.Value, 3);
+        Assert.True(page.Rows[2].AlmostFull);
+        Assert.Equal(0.25, page.Rows[5].Used!.Value, 3);
+        Assert.False(page.Rows[5].AlmostFull);
+        Assert.Null(page.Rows[1].Used); // no free space read
+        Assert.False(page.Rows[4].HasBar || page.Rows[0].HasBar);
+        Assert.Equal(Txt.PartsUsedOf("100.0 GB", "400.0 GB"), Q(page).UsedText);
+        Assert.Equal($"Q: Games (NTFS)", Q(page).MapTitle);
+        Assert.Equal(Txt.PartsUnallocated, page.Disks[1].Map[0].MapTitle);
     }
 
     [Fact]
-    public async Task InstallPlanAndUsbRefusal()
+    public void Each_kind_of_partition_says_what_it_is()
     {
-        var (page, host) = await Page();
-        page.ImageFile = @"D:\iso\sources\install.wim";
-        page.ShowInstallPlanCommand.Execute(null);
-        Assert.Equal(KosToolbox.Core.Text.Txt.PartsSelectPartition, page.Refusal);
-        page.SelectedPartition = page.Partitions[0];
-        page.ShowInstallPlanCommand.Execute(null);
-        Assert.Null(page.Refusal);
-        Assert.True(page.InstallPlanned);
-        Assert.Contains("install.wim", page.Plan[0]); // the plan names the image and the boot partition
-
-        Assert.Contains("partition 3 (UEFI)", page.Plan[1]);
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText;
-        page.InstallCommand.Execute(null);
-        await Task.Delay(200);
-        var job = Assert.Single(host.Installs);
-        Assert.Equal((2, 3, 1), (job.Partition!.Value, job.BootPartition!.Value, job.Index));
-        Assert.True(page.Installed);
-
-        page.ToUsb = true;
-        page.ImageFile = "";
-        page.ShowInstallPlanCommand.Execute(null);
-        Assert.Contains("USB disk", page.Refusal); // a SATA disk is never made into a stick
+        PartitionInfo P(string type, string? gpt = null, int? mbr = null) => new() { DiskNumber = 4, PartitionNumber = 1, Offset = MB, Size = GB, Type = type, GptType = gpt, MbrType = mbr };
+        string Info(PartitionInfo p) => MapPart.Of(new DiskInfo { Number = 4, Size = 2 * GB, Partitions = { p } }, [new PartitionRow(p)]).Single().Info;
+        Assert.Equal(Txt.PartsInfoReserved, Info(P("Reserved", PartitionInfo.MsrGuid)));
+        Assert.Equal(Txt.PartsInfoRecovery, Info(P("Recovery", "{de94bba4-06d1-4d40-a16a-bfd50179d6ac}")));
+        Assert.Equal(Txt.PartsInfoRecovery, Info(P("Unknown", mbr: 0x27)));
+        Assert.Equal(Txt.PartsInfoData, Info(P("IFS", mbr: 7)));
+        var active = P("IFS", mbr: 7); active.IsActive = true; active.BitLocker = BitLockerState.Encrypted;
+        Assert.Equal($"{Txt.PartsInfoData}, {Txt.PartsInfoActive}, BitLocker", Info(active));
     }
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task WithSpaceportOffThePageSaysWhyItSeesNoDiskAndOffersToTurnItOnOnce(bool enables)
-    {
-        var host = new FakeHost { StorageOff = true, Enables = enables };
-        var page = new PartitionsPageViewModel(host);
-        await page.RefreshAsync();
-        Assert.True(page.StorageOff);
-        Assert.True(page.EnableStorageCommand.CanExecute(null));
-        page.EnableStorageCommand.Execute(null);
-        await Task.Delay(50);
-        Assert.Equal(1, host.EnableCalls);
-        Assert.Equal(enables ? KosToolbox.Core.Text.Txt.PartsStorageOn : KosToolbox.Core.Text.Txt.PartsStorageNotOn, page.Status);
-        Assert.Equal(enables, page.StorageRestart);
-        Assert.Equal(!enables, page.EnableStorageCommand.CanExecute(null));   // turned on: nothing more to do before the restart
-    }
+
+    // ---------- The map and the selection ----------
 
     [Fact]
-    public async Task WithSpaceportOnThereIsNoStorageNotice()
-    {
-        var (page, host) = await Page();
-        Assert.False(page.StorageOff);
-        Assert.False(page.EnableStorageCommand.CanExecute(null));
-        Assert.Equal(0, host.EnableCalls);
-    }
-
-    // ---------- The map, the operations beside what they act on, and where the plan is drawn (Phase 18) ----------
-
-    static string[] Keys(IEnumerable<OpChoice> ops) => ops.Select(o => o.Key).ToArray();
-    static void Pick(PartitionsPageViewModel page, IEnumerable<OpChoice> from, string op) => page.ChooseCommand.Execute(from.Single(o => o.Key == op));
-
-    /// <summary>Shows the plan of what is chosen and types the disk: Apply is one click away.</summary>
-    static void PlanAndType(PartitionsPageViewModel page)
-    {
-        page.ShowPlanCommand.Execute(null);
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText;
-        Assert.True(page.CanApply);
-    }
-
-    static void AssertNothingToApply(PartitionsPageViewModel page)
-    {
-        Assert.False(page.CanApply);
-        Assert.False(page.HasPlan);
-        Assert.Equal("", page.Typed);
-        page.Typed = page.SelectedDisk!.Disk.ConfirmationText; // typing again doesn't bring the old plan back
-        Assert.False(page.CanApply);
-        page.Typed = "";
-    }
-
-    [Fact]
-    public async Task The_map_is_the_disk_s_partitions_and_free_space_in_the_order_they_lie_on_it()
+    public async Task The_map_is_each_disk_s_partitions_and_free_space_in_the_order_they_lie_on_it()
     {
         var (page, _) = await Page();
-        Assert.Equal(new[] { true, false, true, false, true }, page.Map.Select(m => m.IsFree));
-        Assert.Equal(new int?[] { null, 2, null, 3, null }, page.Map.Select(m => (int?)m.Row?.Partition.PartitionNumber));
-        Assert.Same(page.Partitions[0], page.Map[1].Row);
-        Assert.Equal(127L << 20, page.Map[0].Size);                        // from the first megabyte to the first partition
-        Assert.Equal(400 * GB, page.Map[1].Size);
-        Assert.Equal(1000 * GB - (401 * GB + (300L << 20)), page.Map[4].Size); // from the last partition to the end of the disk
-        Assert.Equal(page.Map[1].Size, page.Map[1].Weight);
-        Assert.Equal(Txt.PartsFreeSpace, page.Map[0].Title);
-        Assert.Equal(DiskInfo.SizeText(127L << 20), page.Map[0].Details);
-        Assert.Equal(page.Partitions[0].Title, page.Map[1].Title);
-        Assert.Equal("2  Q:  Games", page.Partitions[0].Title);
-        Assert.Equal("3  System", page.Partitions[1].Title); // no letter, no label: no hole where they would be
-        Assert.Equal($"{page.Map[1].Title}, {page.Map[1].Details}", page.Map[1].ToString());
-        Assert.Equal($"{page.Disks[1].Title}, {page.Disks[1].Details}", page.Disks[1].ToString());
+        var map = page.Disks[1].Map;
+        Assert.Equal(new[] { true, false, true, false, true }, map.Select(m => m.IsFree));
+        Assert.Equal(new int?[] { null, 2, null, 3, null }, map.Select(m => (int?)m.Row?.Partition.PartitionNumber));
+        Assert.Equal(127L << 20, map[0].Size);                        // from the first megabyte to the first partition
+        Assert.Equal(400 * GB, map[1].Size);
+        Assert.Equal(1000 * GB - (401 * GB + (300L << 20)), map[4].Size); // from the last partition to the end of the disk
+        Assert.Equal(map[1].Size, map[1].Weight);
+        Assert.Equal(Txt.PartsFreeSpace, map[0].Title);
+        Assert.Equal(DiskInfo.SizeText(127L << 20), map[0].Details);
+        Assert.Equal("2  Q:  Games", map[1].Row!.Title);
+        Assert.Equal("3  System", map[3].Row!.Title); // no letter, no label: no hole where they would be
+        Assert.Equal($"{map[1].Name}, {map[1].Capacity}, {map[1].Info}", map[1].ToString());
+        Assert.Equal(("Disk 1", "GPT · 1000.0 GB"), (page.Disks[1].MapName, page.Disks[1].MapDetails));
+        // The table is the map's pieces under each disk: the same objects.
+        Assert.Equal(page.Disks.SelectMany(d => new PartsItem[] { d }.Concat(d.Map)), page.Rows);
 
         // The Windows disk reports no free block: no free piece is drawn, though its partitions leave a gap (a Create there would be refused).
-        page.SelectedDisk = page.Disks[0];
-        Assert.Equal(new[] { false, false }, page.Map.Select(m => m.IsFree));
+        Assert.Equal(new[] { false, false }, page.Disks[0].Map.Select(m => m.IsFree));
     }
 
     [Fact]
@@ -267,216 +175,51 @@ public sealed class PartitionsPageTests
     }
 
     [Fact]
-    public async Task Each_operation_is_offered_beside_what_it_acts_on_and_nowhere_else()
-    {
-        var (page, _) = await Page();
-        Assert.False(page.HasSelection);
-        Assert.Empty(page.PartActions);
-        Assert.Equal(new[] { "Initialize", "ConvertStyle", "Clear" }, Keys(page.DiskActions));
-
-        page.SelectedPart = page.Map[1];
-        Assert.True(page.HasSelection);
-        Assert.Same(page.Partitions[0], page.SelectedPartition);
-        var onPartition = Keys(page.PartActions);
-        Assert.Equal(new[] { "Resize", "Format", "SetLetter", "SetLabel", "Delete" }, onPartition);
-
-        page.SelectedPart = page.Map[0];
-        Assert.True(page.HasSelection);
-        Assert.Null(page.SelectedPartition); // free space is no partition: Install and a partition's operations have nothing to act on
-        var onFree = Keys(page.PartActions);
-        Assert.Equal(new[] { "Create", "CreateEsp" }, onFree);
-
-        // Every operation the page has is reachable, from exactly one place.
-        var offered = onPartition.Concat(onFree).Concat(Keys(page.DiskActions)).ToArray();
-        Assert.Equal(Keys(page.Operations).Order(), offered.Order());
-        Assert.Equal(10, offered.Distinct().Count());
-
-        // The button's text is the operation's short name, the form's title its full one, each of the same operation.
-        Assert.Equal(Txt.PartsOps.Select(o => o.Key), Txt.PartsOpsShort.Select(o => o.Key));
-        Assert.All(page.Operations, o =>
-        {
-            Assert.Equal(Txt.PartsOps.Single(x => x.Key == o.Key).Label, o.Label);
-            Assert.Equal(Txt.PartsOpsShort.Single(x => x.Key == o.Key).Label, o.Short);
-        });
-    }
-
-    [Fact]
-    public async Task Choosing_an_operation_opens_its_form_and_another_selection_or_disk_closes_it()
-    {
-        var (page, _) = await Page();
-        Assert.False(page.FormOpen);
-        page.SelectedPart = page.Map[1];
-        var format = page.PartActions.Single(a => a.Key == "Format");
-        Assert.True(page.ChooseCommand.CanExecute(format));
-        page.ChooseCommand.Execute(format);
-        Assert.True(page.FormOpen);
-        Assert.Same(format, page.Operation);
-        Assert.False(page.HasPlan); // choosing plans nothing
-
-        page.SelectedPart = page.Map[0];
-        Assert.False(page.FormOpen);
-        var told = new List<string>();
-        page.PropertyChanged += (_, e) => told.Add(e.PropertyName!);
-        Assert.False(page.ShowWhere); // Format acts on the partition chosen
-        Pick(page, page.PartActions, "Create");
-        Assert.True(page.FormOpen);
-        Assert.True(page.ShowWhere);  // Create goes where Windows puts it: the form says so
-        Assert.Contains(nameof(page.ShowWhere), told);
-        Pick(page, page.PartActions, "CreateEsp");
-        Assert.True(page.ShowWhere);
-        Pick(page, page.PartActions, "Create");
-        page.SelectedPart = page.Map[2];
-        Assert.False(page.FormOpen);
-        Pick(page, page.PartActions, "Create"); // the operation that already was the chosen one
-        Assert.True(page.FormOpen);
-
-        // A disk's own operation, nothing chosen on the map; another disk closes its form.
-        page.SelectedPart = null;
-        Assert.False(page.FormOpen);
-        Pick(page, page.DiskActions, "Initialize");
-        Assert.True(page.FormOpen);
-        Assert.True(page.ShowStyle);
-        page.SelectedDisk = page.Disks[0];
-        Assert.False(page.FormOpen);
-        Assert.Null(page.SelectedPart);
-
-        // Show plan asked for with the form shut (the probe, a test) opens it: the plan is never drawn in a card that is not there.
-        page.ShowPlanCommand.Execute(null);
-        Assert.True(page.FormOpen);
-    }
-
-    [Fact]
-    public async Task A_plan_shown_and_typed_is_dropped_by_any_other_selection_or_operation()
-    {
-        var (page, host) = await Page();
-
-        // A partition's plan, then free space chosen.
-        page.SelectedPart = page.Map[1];
-        Pick(page, page.PartActions, "Format");
-        PlanAndType(page);
-        page.SelectedPart = page.Map[0];
-        AssertNothingToApply(page);
-
-        // Free space's plan, then another stretch of free space (no partition before or after).
-        Pick(page, page.PartActions, "Create");
-        PlanAndType(page);
-        page.SelectedPart = page.Map[4];
-        AssertNothingToApply(page);
-
-        // The disk's own plan with nothing chosen, then free space chosen (no partition before or after).
-        page.SelectedPart = null;
-        Pick(page, page.DiskActions, "Clear");
-        PlanAndType(page);
-        page.SelectedPart = page.Map[0];
-        AssertNothingToApply(page);
-
-        // Another operation for the same selection.
-        Pick(page, page.PartActions, "Create");
-        PlanAndType(page);
-        Pick(page, page.PartActions, "CreateEsp");
-        AssertNothingToApply(page);
-
-        // The same operation chosen again.
-        PlanAndType(page);
-        Pick(page, page.PartActions, "CreateEsp");
-        AssertNothingToApply(page);
-
-        // The partition set from outside the map (Install's target is the same selection).
-        PlanAndType(page);
-        page.SelectedPartition = page.Partitions[1];
-        AssertNothingToApply(page);
-
-        page.ApplyCommand.Execute(null);
-        page.InstallCommand.Execute(null);
-        Assert.Empty(host.Applied);
-        Assert.Empty(host.Installs);
-    }
-
-    [Fact]
-    public async Task The_partition_and_the_map_s_piece_are_one_selection_and_the_page_is_told()
+    public async Task One_selection_for_the_table_and_the_map_in_both_directions_and_the_page_is_told()
     {
         var (page, _) = await Page();
         var told = new List<string>();
         page.PropertyChanged += (_, e) => told.Add(e.PropertyName!);
 
-        page.Partitions[1].Partition.SizeRemaining = 100L << 20;
-        page.SelectedPartition = page.Partitions[1];
-        Assert.Same(page.Map[3], page.SelectedPart);
-        Assert.Equal(page.Partitions[1].Title, page.SelectionTitle);
-        Assert.Equal($"{page.Partitions[1].Details} · {DiskInfo.SizeText(100L << 20)} {Txt.PartsFree}", page.SelectionDetails);
-        Assert.Equal(Txt.InstallTargetIs(page.Partitions[1].Title), page.InstallTargetText);
-        foreach (var name in new[] { nameof(page.SelectedPart), nameof(page.SelectedPartition), nameof(page.HasSelection), nameof(page.SelectionTitle), nameof(page.SelectionDetails),
-                     nameof(page.PartActions), nameof(page.InstallTargetText) })
+        // A row chosen in the table is the map's block (the same object): it is drawn selected there.
+        page.Selected = Q(page);
+        Assert.True(Q(page).IsSelected);
+        Assert.False(page.Disks[1].IsSelected);
+        Assert.Same(Q(page), page.SelectedPart);
+        Assert.Same(Q(page).Row, page.SelectedPartition);
+        Assert.Equal(Q(page).Row!.Title, page.SelectionTitle);
+        Assert.Equal($"{Q(page).Details} · {DiskInfo.SizeText(300 * GB)} {Txt.PartsFree}", page.SelectionDetails);
+        Assert.Equal(Txt.InstallTargetIs(Q(page).Row!.Title), page.InstallTargetText);
+        foreach (var name in new[] { nameof(page.Selected), nameof(page.SelectedPart), nameof(page.SelectedPartition), nameof(page.HasSelection), nameof(page.SelectionTitle),
+                     nameof(page.SelectionDetails), nameof(page.Actions), nameof(page.InstallTargetText) })
             Assert.Contains(name, told);
 
+        // A block clicked on the map is the table's selected row; another disk's block moves the selection there.
+        var c = page.Disks[0].Map[1];
+        page.SelectCommand.Execute(c);
+        Assert.Same(c, page.Selected);
+        Assert.True(c.IsSelected);
+        Assert.False(Q(page).IsSelected);
+        Assert.Equal(0, page.SelectedDisk!.Disk.Number);
+        Assert.Equal(new[] { 1, 3 }, page.Partitions.Select(p => p.Partition.PartitionNumber)); // Install's boot partitions follow the disk
+
+        // The disk's own line on the map, then the partition chosen from outside (Install's target is the same selection).
+        page.SelectCommand.Execute(page.Disks[1]);
+        Assert.Same(page.Disks[1], page.Selected);
+        Assert.Null(page.SelectedPart);
+        Assert.Equal(page.Disks[1].Title, page.SelectionTitle);
+        page.SelectedPartition = page.Partitions[1];
+        Assert.Same(page.Disks[1].Map[3], page.Selected);
+
         // Free space: the line says the disk's largest free block (Windows chooses where a new partition goes), and Install has no target.
-        told.Clear();
-        page.SelectedPart = page.Map[2];
+        page.SelectedPart = page.Disks[1].Map[2];
         Assert.Null(page.SelectedPartition);
-        Assert.Equal(Txt.PartsFreeSpace, page.SelectionTitle);
-        Assert.Equal(Txt.PartsLargestFree(DiskInfo.SizeText(500 * GB)), page.SelectionDetails);
+        Assert.Equal(Txt.PartsUnallocated, page.SelectionTitle);
+        Assert.Equal($"896 MB · {Txt.PartsLargestFree(DiskInfo.SizeText(500 * GB))}", page.SelectionDetails);
         Assert.Equal(Txt.PartsSelectPartition, page.InstallTargetText);
-        Assert.Contains(nameof(page.SelectedPartition), told);
-        Assert.Contains(nameof(page.InstallTargetText), told);
-
-        page.SelectedPartition = null;
-        Assert.Null(page.SelectedPart);
-        Assert.False(page.HasSelection);
-        Assert.Null(page.SelectionTitle);
-        Assert.Null(page.SelectionDetails);
-
-        // A new disk: its own map, nothing chosen on it.
-        told.Clear();
-        page.SelectedPart = page.Map[1];
-        page.SelectedDisk = page.Disks[0];
-        Assert.Contains(nameof(page.Map), told);
-        Assert.Null(page.SelectedPart);
-        Assert.Null(page.SelectedPartition);
-        Assert.Equal(2, page.Map.Count);
-    }
-
-    [Fact]
-    public async Task The_plan_and_its_refusal_are_drawn_where_they_were_asked_for()
-    {
-        var (page, _) = await Page();
-        bool? change = null, install = null; // what the page said last, when it told of each
-        page.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName == nameof(page.ShowsChangePlan)) change = page.ShowsChangePlan;
-            if (e.PropertyName == nameof(page.ShowsInstallPlan)) install = page.ShowsInstallPlan;
-        };
-        Assert.False(page.ShowsChangePlan || page.ShowsInstallPlan);
-
-        Choose(page, "Create");
-        page.ShowPlanCommand.Execute(null);
-        Assert.True(page.HasPlan);
-        Assert.Equal((true, false), (page.ShowsChangePlan, page.ShowsInstallPlan));
-        Assert.Equal((true, false), (change, install));
-
-        // An install with no partition chosen: only a refusal, in Install Windows.
-        page.ImageFile = @"D:\iso\sources\install.wim";
-        Assert.Equal((false, false), (change, install)); // the form changed: nothing is drawn any more
-        page.ShowInstallPlanCommand.Execute(null);
-        Assert.False(page.HasPlan);
-        Assert.NotNull(page.Refusal);
-        Assert.Equal((false, true), (page.ShowsChangePlan, page.ShowsInstallPlan));
-        Assert.Equal((false, true), (change, install));
-
-        page.SelectedPartition = page.Partitions[0];
-        Assert.Equal((false, false), (change, install));
-        page.ShowInstallPlanCommand.Execute(null);
-        Assert.True(page.InstallPlanned);
-        Assert.Equal((false, true), (page.ShowsChangePlan, page.ShowsInstallPlan));
-        Assert.Equal((false, true), (change, install));
-
-        // A change that is only refused (nothing to delete), in the operation's form.
-        page.SelectedPart = null;
-        Choose(page, "Delete");
-        page.ShowPlanCommand.Execute(null);
-        Assert.False(page.HasPlan);
-        Assert.Equal(Txt.PartsSelectPartition, page.Refusal);
-        Assert.Equal((true, false), (page.ShowsChangePlan, page.ShowsInstallPlan));
-        Assert.Equal((true, false), (change, install));
+        page.SelectedPart = null; // back to the disk
+        Assert.Same(page.Disks[1], page.Selected);
+        Assert.Single(page.Rows, r => r.IsSelected);
     }
 
     [Fact]
@@ -493,20 +236,429 @@ public sealed class PartitionsPageTests
     }
 
     [Fact]
+    public void A_16_MB_partition_beside_terabytes_keeps_the_map_s_minimum_width()
+    {
+        // The narrowest map line at the window's smallest size (about 560 px for the blocks): a 16 MB partition beside a 2 TB one and a
+        // 100 MB one is never narrower than the minimum, which fits its size ("16 MB") and stays clickable.
+        var disk = new DiskInfo { Number = 7, Size = 2048 * GB, PartitionStyle = "GPT",
+            Partitions = { new PartitionInfo { DiskNumber = 7, PartitionNumber = 1, Offset = MB, Size = 100 * MB },
+                           new PartitionInfo { DiskNumber = 7, PartitionNumber = 2, Offset = 101 * MB, Size = 16 * MB },
+                           new PartitionInfo { DiskNumber = 7, PartitionNumber = 3, Offset = 117 * MB, Size = 2047 * GB } } };
+        var weights = MapPart.Of(disk, disk.Partitions.Select(p => new PartitionRow(p))).Select(m => m.Weight).ToList();
+        foreach (var width in new[] { 560.0, 900.0, 1600.0 })
+        {
+            var widths = KosToolbox.Wpf.WeightedRow.Widths(weights, width, PartitionsPageViewModel.MapMinWidth);
+            Assert.All(widths, w => Assert.True(w >= PartitionsPageViewModel.MapMinWidth));
+            Assert.Equal(width, widths.Sum(), 6);
+            Assert.True(widths[2] > widths[0] && widths[0] >= widths[1]);
+        }
+        Assert.InRange(PartitionsPageViewModel.MapMinWidth, 64, 96); // room for "16 MB" at 12 px plus the block's padding, and four blocks in the narrowest line
+    }
+
+    // ---------- The action column ----------
+
+    [Fact]
+    public async Task The_actions_are_what_PartitionOps_does_to_the_selection_and_every_operation_is_in_one_place()
+    {
+        var (page, _) = await Page();
+        Assert.Equal(new[] { "Initialize", "ConvertStyle", "Clear" }, Keys(page.Actions)); // a disk
+        page.Selected = Q(page);
+        var onPartition = Keys(page.Actions);
+        Assert.Equal(new[] { "Resize", "Format", "SetLetter", "SetLabel", "Delete" }, onPartition);
+        page.Selected = page.Disks[1].Map[0];
+        var onFree = Keys(page.Actions);
+        Assert.Equal(new[] { "Create", "CreateEsp" }, onFree);
+        page.Selected = null;
+        Assert.Empty(page.Actions);
+
+        // Every operation the page has is reachable, from exactly one kind of selection.
+        var offered = onPartition.Concat(onFree).Concat(PartitionsPageViewModel.OnDisk).ToArray();
+        Assert.Equal(page.Operations.Select(o => o.Key).Order(), offered.Order());
+        Assert.Equal(10, offered.Distinct().Count());
+        Assert.Equal(Txt.PartsOps.Select(o => o.Key), Txt.PartsOpsShort.Select(o => o.Key));
+        Assert.All(page.Operations, o =>
+        {
+            Assert.Equal(Txt.PartsOps.Single(x => x.Key == o.Key).Label, o.Label);
+            Assert.Equal(Txt.PartsOpsShort.Single(x => x.Key == o.Key).Label, o.Short);
+        });
+    }
+
+    [Fact]
+    public async Task What_PartitionOps_refuses_is_greyed_out_with_its_reason_and_choosing_it_does_nothing()
+    {
+        var (page, host) = await Page();
+        // The data disk: initialized and not empty.
+        Assert.Equal(new string?[] { Txt.PartsRefuseInitialized, Txt.PartsRefuseConvertNotEmpty, null }, page.Actions.Select(a => a.Refusal));
+        Assert.False(Action(page, "Initialize").IsEnabled);
+        Assert.Equal(Txt.PartsRefuseInitialized, Action(page, "Initialize").ToolTip);
+        Assert.Equal(Action(page, "Clear").Op.Label, Action(page, "Clear").ToolTip); // an allowed action's tooltip is its full name
+        Assert.False(page.ChooseCommand.CanExecute(Action(page, "Initialize")));
+
+        // C:, the Windows disk: everything greyed out without advanced mode, with that reason.
+        page.Selected = page.Disks[0].Map[1];
+        Assert.All(page.Actions, a => Assert.Equal(Txt.PartsRefuseWindowsDisk, a.Refusal));
+        page.Advanced = true;
+        Assert.Equal(new string?[] { null, Txt.PartsRefuseWindowsPartition, Txt.PartsRefuseWindowsLetter, null, Txt.PartsRefuseWindowsPartition }, page.Actions.Select(a => a.Refusal));
+        page.ChooseCommand.Execute(Action(page, "Delete"));
+        Assert.False(page.HasPending);
+        Assert.False(page.FormOpen);
+
+        // The ESP, outside advanced mode on the Windows disk.
+        page.Advanced = false;
+        page.Selected = page.Disks[0].Map[0];
+        Assert.Equal(Txt.PartsRefuseWindowsDisk, Action(page, "Format").Refusal);
+
+        // A pending Initialize (or Convert): the disk takes nothing more until Apply, and says why.
+        page.Selected = page.Disks[1];
+        Choose(page, "Clear");
+        page.Selected = page.Disks[1];
+        Choose(page, "Initialize");
+        page.Style = "GPT";
+        page.AddCommand.Execute(null);
+        Assert.Equal(2, page.PendingSteps.Count);
+        page.Selected = page.Disks[1];
+        Assert.All(page.Actions, a => Assert.Equal(Txt.PartsPendingAfterStyle(1), a.Refusal));
+        page.Selected = page.Disks[0];
+        Assert.DoesNotContain(page.Actions, a => a.Refusal == Txt.PartsPendingAfterStyle(1)); // only that disk
+        Assert.Empty(host.Applied);
+    }
+
+    [Fact]
+    public async Task An_action_with_fields_opens_its_form_and_another_selection_closes_it()
+    {
+        var (page, _) = await Page();
+        Assert.False(page.FormOpen);
+        page.Selected = Q(page);
+        Choose(page, "Format");
+        Assert.True(page.FormOpen);
+        Assert.Equal("Format", page.Operation.Key);
+        Assert.False(page.HasPending); // choosing adds nothing until Add
+        Assert.False(page.ShowWhere);  // Format acts on the partition chosen
+
+        page.Selected = page.Disks[1].Map[0];
+        Assert.False(page.FormOpen);
+        var told = new List<string>();
+        page.PropertyChanged += (_, e) => told.Add(e.PropertyName!);
+        Choose(page, "Create");
+        Assert.True(page.FormOpen);
+        Assert.True(page.ShowWhere);  // Create goes where Windows puts it: the form says so
+        Assert.Contains(nameof(page.ShowWhere), told);
+        Assert.True(page.ShowSize && page.ShowFileSystem && page.ShowLabel && page.ShowLetter && !page.ShowStyle);
+        page.CancelCommand.Execute(null);
+        Assert.False(page.FormOpen);
+        Choose(page, "Create"); // the operation that already was the chosen one
+        Assert.True(page.FormOpen);
+
+        // A disk's own operation; another disk closes its form.
+        page.Selected = page.Disks[1];
+        Assert.False(page.FormOpen);
+        Choose(page, "Clear"); // nothing to fill in: added at once, no form
+        Assert.False(page.FormOpen);
+        Assert.True(page.HasPending);
+        page.UndoCommand.Execute(null);
+        page.Selected = page.Disks[0];
+        page.Advanced = true;
+        page.Selected = page.Disks[0].Map[1];
+        Choose(page, "Resize");
+        Assert.True(page.FormOpen && page.ShowSize && !page.ShowFileSystem);
+        Assert.Equal(Txt.PartsNewSizeGb, page.SizeCaption);
+        page.Selected = page.Disks[1];
+        Assert.False(page.FormOpen);
+    }
+
+    [Fact]
+    public async Task IncompleteFormsAndRefusedChangesAreExplainedAndNothingIsAdded()
+    {
+        var (page, _) = await Page();
+        page.Selected = page.Disks[1].Map[0];
+        Choose(page, "Create");
+        page.Size = "lots";
+        page.AddCommand.Execute(null);
+        Assert.Equal(Txt.PartsBadSize, page.FormRefusal);
+        page.Size = "600"; // more than the largest free block
+        Assert.Null(page.FormRefusal); // an edit clears it
+        page.AddCommand.Execute(null);
+        Assert.Equal(Txt.PartsRefuseNoSpace(DiskInfo.SizeText(500 * GB)), page.FormRefusal);
+        page.FileSystem = "FAT32";
+        page.Size = "40";
+        page.AddCommand.Execute(null);
+        Assert.Equal(Txt.PartsRefuseFat32Create, page.FormRefusal);
+        Assert.True(page.FormOpen);
+        Assert.False(page.HasPending);
+
+        // A partition's operation with a disk selected (the probe, a test): asked for, never guessed.
+        page.Selected = page.Disks[1];
+        page.Operation = page.Operations.Single(o => o.Key == "Delete");
+        page.AddCommand.Execute(null);
+        Assert.Equal(Txt.PartsSelectPartition, page.FormRefusal);
+        Assert.False(page.HasPending);
+    }
+
+    // ---------- The pending list ----------
+
+    [Fact]
+    public async Task Pending_changes_keep_their_order_show_the_disk_as_it_will_be_and_Undo_removes_the_last()
+    {
+        var (page, host) = await Page();
+        Assert.Equal(0, page.PendingBar!.Count);
+        Assert.False(page.PendingBar.IsVisible);
+
+        page.Selected = Q(page);
+        Choose(page, "Delete");
+        Assert.Equal(new[] { "1. Delete Q: (disk 1, partition 2)" }, page.PendingLines);
+        // The table and the map show the disk after the delete: one stretch of unallocated space where Q: was, marked pending.
+        Assert.Equal(new[] { true, false, true }, page.Disks[1].Map.Select(m => m.IsFree));
+        Assert.True(page.Disks[1].Map[0].IsPending && page.Disks[1].IsPending && !page.Disks[1].Map[1].IsPending);
+        Assert.False(page.Disks[0].IsPending);
+        Assert.Contains(Txt.PartsInfoPending, page.Disks[1].Map[0].Info);
+        Assert.Same(page.Disks[1].Map[0], page.Selected); // the line that took the deleted partition's place
+
+        Choose(page, "Create");
+        page.Size = "100";
+        page.Label = "Work";
+        page.AddCommand.Execute(null);
+        Assert.False(page.FormOpen);
+        Assert.Equal(new[] { "1. Delete Q: (disk 1, partition 2)", "2. Create a partition: 100.0 GB, NTFS (disk 1)" }, page.PendingLines);
+        var made = page.Disks[1].Map.Single(m => m.Row?.Partition.Planned == true);
+        Assert.Equal(("— Work", "NTFS", 100 * GB), (made.Name, made.FileSystem, made.Size));
+        Assert.True(made.IsPending);
+
+        // The new partition can't be changed before it exists: its actions are greyed out.
+        page.Selected = made;
+        Assert.All(page.Actions, a => Assert.Equal(Txt.PartsRefusePlanned, a.Refusal));
+
+        page.Selected = page.Disks[1].Map.Single(m => m.Row?.Partition.PartitionNumber == 3);
+        Choose(page, "SetLabel");
+        page.Label = "Boot";
+        page.AddCommand.Execute(null);
+        Assert.Equal(3, page.PendingBar.Count);
+        Assert.True(page.PendingBar.IsVisible);
+        Assert.Equal(3, page.PendingSteps.Count);
+        Assert.Equal("Boot", page.Disks[1].Map.Single(m => m.Row?.Partition.PartitionNumber == 3).Row!.Partition.Label);
+
+        // Undo removes the last line only, and the disk as it will be follows.
+        page.PendingBar.ExtraCommand!.Execute(null);
+        Assert.Equal(2, page.PendingLines.Count);
+        Assert.Null(page.Disks[1].Map.Single(m => m.Row?.Partition.PartitionNumber == 3).Row!.Partition.Label);
+        page.UndoCommand.Execute(null);
+        Assert.Equal(new[] { "1. Delete Q: (disk 1, partition 2)" }, page.PendingLines);
+        Assert.DoesNotContain(page.Disks[1].Map, m => m.Row?.Partition.Planned == true);
+
+        // Discard empties the list; the disks are shown as read.
+        page.PendingBar.DiscardCommand.Execute(null);
+        Assert.False(page.HasPending);
+        Assert.Equal(0, page.PendingBar.Count);
+        Assert.Equal(new[] { true, false, true, false, true }, page.Disks[1].Map.Select(m => m.IsFree));
+        Assert.DoesNotContain(page.Rows, r => r.IsPending);
+        Assert.Empty(host.Applied);
+    }
+
+    [Fact]
+    public async Task Apply_needs_each_disk_the_list_changes_typed_and_runs_every_step_in_order_then_reads_again()
+    {
+        var (page, host) = await Page();
+        page.Advanced = true;
+        page.Selected = Q(page);
+        Choose(page, "Format");
+        page.FileSystem = "exFAT";
+        page.AddCommand.Execute(null);
+        page.Selected = page.Disks[0].Map[1];
+        Choose(page, "SetLabel");
+        page.Label = "System";
+        page.AddCommand.Execute(null);
+        page.Selected = page.Disks[1].Map.Single(m => m.Row?.Partition.PartitionNumber == 3);
+        Choose(page, "SetLetter");
+        page.Letter = "S";
+        page.AddCommand.Execute(null);
+
+        Assert.Equal(new[] { 1, 0 }, page.Confirms.Select(c => c.Disk.Number));
+        Assert.Equal(Txt.PartsTypeToConfirm("DISK 1 1000.0 GB"), page.Confirms[0].Prompt);
+        Assert.False(page.CanApply);
+        page.Confirms[0].Typed = "disk 1 1000.0 gb";
+        Assert.False(page.CanApply); // disk 0 still to type
+        page.Confirms[1].Typed = "DISK 1 1000.0 GB";
+        Assert.False(page.CanApply); // another disk's text
+        Assert.False(page.PendingBar!.ApplyCommand.CanExecute(null));
+        page.Confirms[1].Typed = page.Confirms[1].Disk.ConfirmationText;
+        Assert.True(page.CanApply);
+        // What was typed stays while the list changes, for the disks still in it.
+        page.UndoCommand.Execute(null);
+        Assert.True(page.CanApply);
+
+        var reads = host.Reads;
+        await Apply(page);
+        Assert.Equal(new[] { (PartitionOpKind.Format, 1, 2), (PartitionOpKind.SetLabel, 0, 3) }, host.Applied.Select(j => (j.Op.Kind, j.Op.Disk, j.Op.Partition!.Value)));
+        Assert.Equal("exFAT", host.Applied[0].Op.FileSystem);
+        Assert.All(host.Applied, j => { Assert.True(j.Advanced); Assert.True(Guid.TryParse(j.RunId, out _)); });
+        Assert.Equal(reads + 3, host.Reads); // one read before each step, one after
+        Assert.False(page.HasPending);
+        Assert.Equal(Txt.PartsRunDone(2), page.Status);
+        Assert.Equal("exFAT", Q(page).FileSystem); // what the disks say now
+    }
+
+    [Fact]
+    public async Task Apply_stops_at_the_first_failure_and_says_what_ran_and_what_did_not()
+    {
+        var (page, host) = await Page();
+        host.Fail = j => j.Op.Kind == PartitionOpKind.SetLabel ? "Access is denied." : null;
+        page.Selected = Q(page);
+        Choose(page, "SetLetter");
+        page.Letter = "T";
+        page.AddCommand.Execute(null);
+        Choose(page, "SetLabel");
+        page.Label = "Big";
+        page.AddCommand.Execute(null);
+        page.Selected = page.Disks[1].Map.Single(m => m.Row?.Partition.PartitionNumber == 3);
+        Choose(page, "Delete");
+        var titles = page.PendingSteps.Select(s => s.Title).ToList();
+        TypeAll(page);
+        await Apply(page);
+        Assert.Equal(new[] { PartitionOpKind.SetLetter, PartitionOpKind.SetLabel }, host.Applied.Select(j => j.Op.Kind)); // the delete never ran
+        Assert.Equal(Txt.PartsRunStopped(titles[1], "Access is denied.", titles[0], titles[2]), page.Status);
+        Assert.False(page.HasPending);
+        Assert.Equal('T', Q(page).Row!.Partition.DriveLetter); // read again: the first step's change is there
+        Assert.Equal(2, page.Disks[1].Map.Count(m => !m.IsFree));
+    }
+
+    [Fact]
+    public async Task Each_step_is_checked_again_on_the_disk_read_just_before_it()
+    {
+        var (page, host) = await Page();
+        page.Selected = Q(page);
+        Choose(page, "SetLabel");
+        page.Label = "New";
+        page.AddCommand.Execute(null);
+        TypeAll(page);
+        // Someone changed the disk after the list was made: the step doesn't run.
+        host.Now[1].Partitions[1].DriveLetter = 'Z';
+        await Apply(page);
+        Assert.Empty(host.Applied);
+        Assert.Equal(Txt.PartsRunStopped(Txt.PartsPendingOnPartition("Rename Q: → \"New\"", 1, 2), Txt.PartsPendingDiskChanged(1), Txt.PartsNone, Txt.PartsNone), page.Status);
+    }
+
+    [Fact]
+    public async Task A_new_read_keeps_the_list_only_while_its_disks_read_as_they_did()
+    {
+        var (page, host) = await Page();
+        page.Selected = Q(page);
+        Choose(page, "Delete");
+        await page.RefreshAsync();
+        Assert.True(page.HasPending);
+        Assert.Null(page.Status);
+        host.Now[1].Partitions[0].Label = "Renamed elsewhere";
+        host.Now[1].Partitions[0].DriveLetter = 'R';
+        await page.RefreshAsync();
+        Assert.False(page.HasPending);
+        Assert.Equal(Txt.PartsPendingDropped, page.Status);
+        Assert.Equal(0, page.PendingBar!.Count);
+    }
+
+    // ---------- Install Windows: its own plan, on the disks as they are ----------
+
+    [Fact]
+    public async Task InstallPlanAndUsbRefusal()
+    {
+        var (page, host) = await Page();
+        page.ImageFile = @"D:\iso\sources\install.wim";
+        page.ShowInstallPlanCommand.Execute(null);
+        Assert.Equal(Txt.PartsSelectPartition, page.Refusal);
+        page.SelectedPartition = page.Partitions[0];
+        page.ShowInstallPlanCommand.Execute(null);
+        Assert.Null(page.Refusal);
+        Assert.True(page.InstallPlanned);
+        Assert.Contains("install.wim", page.Plan[0]); // the plan names the image and the boot partition
+        Assert.Contains("partition 3 (UEFI)", page.Plan[1]);
+        Assert.False(page.CanInstall); // not typed yet
+        page.Typed = "DISK 0 256.0 GB";
+        Assert.False(page.CanInstall); // another disk's text
+        page.Typed = page.SelectedDisk!.Disk.ConfirmationText.ToLowerInvariant();
+        Assert.True(page.CanInstall);
+        page.Index = "2"; // the form changed: the plan shown no longer matches
+        Assert.False(page.HasPlan || page.CanInstall);
+        Assert.Equal("", page.Typed);
+        page.ShowInstallPlanCommand.Execute(null);
+        page.Typed = page.SelectedDisk!.Disk.ConfirmationText;
+        Assert.True(page.InstallCommand.CanExecute(null));
+        await page.InstallAsync();
+        var job = Assert.Single(host.Installs);
+        Assert.Equal((2, 3, 2), (job.Partition!.Value, job.BootPartition!.Value, job.Index));
+        Assert.True(page.Installed);
+
+        page.ToUsb = true;
+        page.ImageFile = "";
+        page.ShowInstallPlanCommand.Execute(null);
+        Assert.Contains("USB disk", page.Refusal); // a SATA disk is never made into a stick
+    }
+
+    [Fact]
+    public async Task Install_waits_until_nothing_is_pending_and_any_other_selection_drops_its_plan()
+    {
+        var (page, host) = await Page();
+        page.ImageFile = @"D:\iso\sources\install.wim";
+        page.Selected = Q(page);
+        page.ShowInstallPlanCommand.Execute(null);
+        page.Typed = page.SelectedDisk!.Disk.ConfirmationText;
+        Assert.True(page.CanInstall);
+        Assert.True(page.ShowsInstallPlan);
+        page.Selected = page.Disks[1].Map[3]; // another partition: the plan was for the first one
+        Assert.False(page.HasPlan || page.CanInstall || page.ShowsInstallPlan);
+        Assert.Equal("", page.Typed);
+
+        page.Selected = page.Disks[1].Map[0];
+        Choose(page, "CreateEsp");
+        page.AddCommand.Execute(null);
+        Assert.True(page.HasPending);
+        page.Selected = Q(page);
+        page.ShowInstallPlanCommand.Execute(null);
+        Assert.Equal(Txt.PartsInstallPendingFirst, page.Refusal);
+        Assert.False(page.HasPlan);
+        page.InstallCommand.Execute(null);
+        Assert.Empty(host.Installs);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithSpaceportOffThePageSaysWhyItSeesNoDiskAndOffersToTurnItOnOnce(bool enables)
+    {
+        var host = new FakeHost { StorageOff = true, Enables = enables };
+        var page = new PartitionsPageViewModel(host);
+        await page.RefreshAsync();
+        Assert.True(page.StorageOff);
+        Assert.True(page.EnableStorageCommand.CanExecute(null));
+        page.EnableStorageCommand.Execute(null);
+        await Task.Delay(50);
+        Assert.Equal(1, host.EnableCalls);
+        Assert.Equal(enables ? Txt.PartsStorageOn : Txt.PartsStorageNotOn, page.Status);
+        Assert.Equal(enables, page.StorageRestart);
+        Assert.Equal(!enables, page.EnableStorageCommand.CanExecute(null));   // turned on: nothing more to do before the restart
+    }
+
+    [Fact]
+    public async Task WithSpaceportOnThereIsNoStorageNotice()
+    {
+        var (page, host) = await Page();
+        Assert.False(page.StorageOff);
+        Assert.False(page.EnableStorageCommand.CanExecute(null));
+        Assert.Equal(0, host.EnableCalls);
+    }
+
+    [Fact]
     public void The_template_binds_each_dangerous_command_once_under_its_own_condition()
     {
         var xaml = AntiCheatViewModelTests.Source("Views", "PartitionsTemplates.xaml");
         static string[] Elements(string xaml, string tag, string with) =>
             System.Text.RegularExpressions.Regex.Matches(xaml, "<" + tag + @"\b[^>]*" + System.Text.RegularExpressions.Regex.Escape(with) + "[^>]*>").Select(m => m.Value).ToArray();
 
-        // Apply runs the change only for a change's plan, the install only for an install's plan; one typed-confirmation box feeds both.
-        Assert.Contains("Visibility=\"{Binding ChangePlanned,", Assert.Single(Elements(xaml, "Button", "Command=\"{Binding ApplyCommand}\"")));
+        // The pending list is applied only from the page's pending bar: no Apply of it in the template. Install has its own, with its own typed box.
+        Assert.DoesNotContain("{Binding ApplyCommand}", xaml);
         Assert.Contains("Visibility=\"{Binding InstallPlanned,", Assert.Single(Elements(xaml, "Button", "Command=\"{Binding InstallCommand}\"")));
-        Assert.Contains("AutomationProperties.Name=\"{Binding ConfirmPrompt}\"", Assert.Single(Elements(xaml, "TextBox", "{Binding Typed,")));
-        var plans = Elements(xaml, "ContentControl", "ContentTemplate=\"{StaticResource PartsConfirm}\"");
-        Assert.Equal(2, plans.Length);
-        Assert.Contains("Visibility=\"{Binding ShowsChangePlan,", plans[0]);
-        Assert.Contains("Visibility=\"{Binding ShowsInstallPlan,", plans[1]);
+        Assert.Contains("{Binding Typed,", Assert.Single(Elements(xaml, "TextBox", "AutomationProperties.Name=\"{Binding ConfirmPrompt}\"")));
+        Assert.Contains("Visibility=\"{Binding ShowsInstallPlan,", Assert.Single(Elements(xaml, "StackPanel", "{Binding ShowsInstallPlan,")));
+        // Each disk of the pending list has its typed box, named by its prompt; no other box takes a typed confirmation.
+        Assert.Contains("{Binding Typed,", Assert.Single(Elements(xaml, "TextBox", "AutomationProperties.Name=\"{Binding Prompt}\"")));
+        Assert.Equal(2, Elements(xaml, "TextBox", "{Binding Typed,").Length);
+        Assert.Single(Elements(xaml, "ItemsControl", "ItemsSource=\"{Binding Confirms}\""));
 
         // Restart is offered only after the driver was turned on or Windows was installed. (No test runs it: it restarts the PC.)
         var restarts = Elements(xaml, "Button", "Command=\"{Binding RestartCommand}\"");
@@ -514,22 +666,28 @@ public sealed class PartitionsPageTests
         Assert.Contains("Visibility=\"{Binding StorageRestart,", restarts[0]);
         Assert.Contains("Visibility=\"{Binding Installed,", restarts[1]);
         Assert.Single(Elements(xaml, "Button", "Command=\"{Binding EnableStorageCommand}\""));
-        Assert.Single(Elements(xaml, "Button", "Command=\"{Binding ShowPlanCommand}\""));
         Assert.Single(Elements(xaml, "Button", "Command=\"{Binding ShowInstallPlanCommand}\""));
         Assert.Single(Elements(xaml, "Button", "Command=\"{Binding BrowseCommand}\""));
+        Assert.Single(Elements(xaml, "Button", "Command=\"{Binding AddCommand}\""));
+        Assert.Single(Elements(xaml, "Button", "Command=\"{Binding CancelCommand}\""));
+        Assert.Single(Elements(xaml, "Button", "Command=\"{Binding TogglePlanCommand}\""));
 
-        // An operation's button only chooses it (opens its form).
+        // An action's line: greyed out by its refusal, which is its tooltip also when disabled; it only chooses (adds or opens the form).
         var action = Assert.Single(Elements(xaml, "Button", "Content=\"{Binding Short}\""));
+        Assert.Contains("IsEnabled=\"{Binding IsEnabled}\"", action);
+        Assert.Contains("ToolTip=\"{Binding ToolTip}\" ToolTipService.ShowOnDisabled=\"True\"", action);
+        Assert.Contains("AutomationProperties.HelpText=\"{Binding ToolTip}\"", action);
         Assert.Contains("Command=\"{Binding DataContext.ChooseCommand,", action);
         Assert.Contains("CommandParameter=\"{Binding}\"", action);
-        Assert.Single(Elements(xaml, "ItemsControl", "ItemsSource=\"{Binding DiskActions}\""));
-        Assert.Single(Elements(xaml, "ItemsControl", "ItemsSource=\"{Binding PartActions}\""));
+        Assert.Single(Elements(xaml, "ItemsControl", "ItemsSource=\"{Binding Actions}\""));
 
-        // The map: the chosen piece is the page's selection, a piece's width follows its size.
-        var map = Assert.Single(Elements(xaml, "ListBox", "ItemsSource=\"{Binding Map}\""));
-        Assert.Contains("SelectedItem=\"{Binding SelectedPart, Mode=TwoWay}\"", map);
+        // The table's selection is the page's; the map's blocks and disk lines select through the page, drawn by IsSelected.
+        Assert.Contains("SelectedItem=\"{Binding Selected, Mode=TwoWay}\"", Assert.Single(Elements(xaml, "ListBox", "ItemsSource=\"{Binding Rows}\"")));
+        Assert.Equal(2, Elements(xaml, "Button", "Command=\"{Binding DataContext.SelectCommand,").Length);
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Matches(xaml, "<DataTrigger Binding=\"\\{Binding IsSelected\\}\" Value=\"True\">").Count);
         Assert.Contains("<Setter Property=\"w:WeightedRow.Weight\" Value=\"{Binding Weight}\" />", xaml);
-        Assert.Contains("SelectedItem=\"{Binding SelectedDisk, Mode=TwoWay}\"", Assert.Single(Elements(xaml, "ListBox", "ItemsSource=\"{Binding Disks}\"")));
+        Assert.Contains("<w:WeightedRow MinItemWidth=\"{x:Static vm:PartitionsPageViewModel.MapMinWidth}\" />", xaml);
+        Assert.Contains("ItemsSource=\"{Binding Disks}\"", xaml);
 
         // The Windows disk's guard is a switch with its explanation; Install Windows is a closed group that says where Windows would go.
         var advanced = Assert.Single(Elements(xaml, "CheckBox", "IsChecked=\"{Binding Advanced}\""));
@@ -540,15 +698,16 @@ public sealed class PartitionsPageTests
         Assert.Contains("Text=\"{Binding InstallTargetText}\"", xaml);
         Assert.Contains("Visibility=\"{Binding FormOpen,", xaml);
 
-        // Every field is still there, each in a row of its own that shows only for the operations (or the install target) that use it.
-        var rows = System.Text.RegularExpressions.Regex.Matches(xaml, @"<Border Style=""\{StaticResource FieldRow\}""[^>]*>.*?</Border>", System.Text.RegularExpressions.RegexOptions.Singleline)
-            .Select(m => m.Value).ToArray();
+        // Every field is still there, each shown only for the operations (or the install target) that use it.
         void Field(string input, string? shownWhen)
         {
-            var row = Assert.Single(rows, r => r.Contains(input));
-            var opening = row[..row.IndexOf('>')];
-            if (shownWhen is null) Assert.DoesNotContain("Visibility=", opening);
-            else Assert.Contains($"Visibility=\"{{Binding {shownWhen}, Converter={{StaticResource BoolToVis}}}}\"", opening);
+            var at = xaml.IndexOf(input, StringComparison.Ordinal);
+            Assert.True(at > 0, input);
+            Assert.Equal(at, xaml.LastIndexOf(input, StringComparison.Ordinal));
+            var opening = xaml.LastIndexOf(shownWhen is null ? "<Border Style=\"{StaticResource FieldRow}\"" : "<StackPanel Margin=\"0,0,0,8\"", at, StringComparison.Ordinal);
+            var tag = xaml[opening..xaml.IndexOf('>', opening)];
+            if (shownWhen is null) Assert.DoesNotContain("Visibility=", tag);
+            else Assert.Contains($"Visibility=\"{{Binding {shownWhen}, Converter={{StaticResource BoolToVis}}}}\"", tag);
         }
         Field("Text=\"{Binding Size, UpdateSourceTrigger=PropertyChanged}\"", "ShowSize");
         Field("ItemsSource=\"{Binding FileSystems}\" SelectedItem=\"{Binding FileSystem}\"", "ShowFileSystem");
@@ -557,21 +716,16 @@ public sealed class PartitionsPageTests
         Field("ItemsSource=\"{Binding Styles}\" SelectedItem=\"{Binding Style}\"", "ShowStyle");
         Field("ItemsSource=\"{Binding InstallModes}\" SelectedIndex=\"{Binding InstallMode}\"", null);
         Field("Text=\"{Binding ImageFile, UpdateSourceTrigger=PropertyChanged}\"", null);
-        Field("Text=\"{Binding Index, UpdateSourceTrigger=PropertyChanged}\"", "ToPartition");
-        Field("ItemsSource=\"{Binding Partitions}\" SelectedItem=\"{Binding BootPartition}\"", "ToPartition");
-        Field("Text=\"{Binding InstallTargetText}\"", "ToPartition");
         Assert.Contains("Style=\"{StaticResource CardTitle}\" Text=\"{Binding Operation.Label}\"", Assert.Single(Elements(xaml, "TextBlock", "{Binding Operation.Label}")));
         // A new partition's form says that Windows picks the free block (the map only shows where free space is).
         var where = Assert.Single(Elements(xaml, "ContentControl", "Content=\"{x:Static t:Txt.PartsCreateWhere}\""));
         Assert.Contains("ContentTemplate=\"{StaticResource NoteIcon}\"", where);
         Assert.Contains("Visibility=\"{Binding ShowWhere, Converter={StaticResource BoolToVis}}\"", where);
 
-        // What is in sight follows the selection: the chosen piece's line with its operations, or the hint; the card itself only with a disk.
-        Assert.Single(Elements(xaml, "DockPanel", "Visibility=\"{Binding HasSelection, Converter={StaticResource BoolToVis}}\""));
-        Assert.Contains("Visibility=\"{Binding HasSelection, Converter={StaticResource InverseBoolToVis}}\"", Assert.Single(Elements(xaml, "TextBlock", "{x:Static t:Txt.PartsPickHint}")));
-        Assert.Contains("Visibility=\"{Binding HasNoPartitions, Converter={StaticResource BoolToVis}}\"", Assert.Single(Elements(xaml, "TextBlock", "{x:Static t:Txt.PartsNoPartitions}")));
-        Assert.Contains("<DataTrigger Binding=\"{Binding SelectedDisk}\" Value=\"{x:Null}\"><Setter Property=\"Visibility\" Value=\"Collapsed\" /></DataTrigger>", xaml);
-
+        // The plan of the pending list stays, on demand; the hint shows with nothing selected; nothing pending is said.
+        Assert.Contains("Visibility=\"{Binding ShowPlan, Converter={StaticResource BoolToVis}}\"", xaml);
+        Assert.Contains("Visibility=\"{Binding HasSelection, Converter={StaticResource InverseBoolToVis}}\"", Assert.Single(Elements(xaml, "TextBlock", "{x:Static t:Txt.PartsPickAction}")));
+        Assert.Contains("Visibility=\"{Binding HasPending, Converter={StaticResource InverseBoolToVis}}\"", Assert.Single(Elements(xaml, "TextBlock", "{x:Static t:Txt.PartsNoPending}")));
         // No explanation was deleted: each is a tooltip or behind an (i).
         Assert.Contains("ToolTip=\"{x:Static t:Txt.PartsAdvancedTooltip}\"", xaml);
         Assert.Contains("ToolTip=\"{x:Static t:Txt.PartsResizeHint}\"", xaml);
