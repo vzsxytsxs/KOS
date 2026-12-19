@@ -287,6 +287,7 @@ public sealed class CrossDeviceResumeExeSetting : ISetting
     public string Key => "file:cross-device-resume";
     public string Display => @"SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\CrossDeviceResume.exe";
     public bool MachineWide => true;
+    public bool OnlyRepairs => true;
     public string? Unavailable() => File.Exists(Exe) || Source() is not null ? null : Txt.FileMissing(Exe);
     public string? Read() => File.Exists(Exe) ? "present" : "missing";
 

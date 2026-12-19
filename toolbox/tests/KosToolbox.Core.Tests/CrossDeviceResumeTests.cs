@@ -52,6 +52,13 @@ public class CrossDeviceResumeTests
         // a saved "missing" (the state before) is never written back: undo can't bring the sign-in error back
         Assert.False(((ISetting)exe.Setting).AcceptsSavedValue("missing"));
         Assert.Throws<NotSupportedException>(() => exe.Setting.Write("missing"));
+        // nor is "missing" saved as the state from before: "restore original" puts the policy values back and leaves the exe
+        Assert.True(exe.Setting.OnlyRepairs);
+        var snap = TweakEngine.TakeSnapshot(Entry, new TweakState(TweakStatus.Partial, null, null));
+        Assert.DoesNotContain(exe.Setting.Key, snap.Values.Keys);
+        Assert.Contains(@"reg:HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Connectivity\DisableCrossDeviceResume", snap.Values.Keys);
+        // and the VM harness doesn't count the repair as a value the restore failed to put back
+        Assert.DoesNotContain(exe.Setting.Key, TweakHarness.ReadRawFrom(Entry).Keys);
     }
 
     [Fact]
