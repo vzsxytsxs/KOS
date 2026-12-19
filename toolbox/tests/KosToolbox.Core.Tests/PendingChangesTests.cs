@@ -231,6 +231,7 @@ public class PendingChangesTests
     [InlineData("NTFS", 0x07, "IFS", "FAT32", 0x0C, "FAT32 XINT13")]
     [InlineData("FAT32", 0x0C, "FAT32 XINT13", "NTFS", 0x07, "IFS")]
     [InlineData("NTFS", 0x07, "IFS", "exFAT", 0x07, "IFS")]
+    [InlineData("NTFS", 0x27, "Recovery", "FAT32", 0x27, "Recovery")] // not a FAT/NTFS id: the plan keeps it (not seen in the VM)
     public async Task On_an_MBR_disk_a_format_then_a_rename_run_together(string fs, int id, string type, string toFs, int toId, string toType)
     {
         var disks = Disks();
