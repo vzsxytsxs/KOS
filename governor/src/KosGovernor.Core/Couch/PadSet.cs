@@ -26,11 +26,19 @@ public sealed class PadSet(IPadSource playStation, IPadSource xinput)
     readonly int[] _keyPad = [.. Enumerable.Repeat(-1, Held + 1)];
     int _last = -1;
 
-    /// <summary>The logo button's hold time and the fallback combination; no logo button is listened to before this.</summary>
-    public void Configure(int holdMs, CouchCombo combo)
+    /// <summary>The logo button's hold time and the fallback combination; no logo button is listened to before this. With
+    /// <paramref name="capture"/> the PlayStation controllers' capture button is listened to too, with the same hold time.</summary>
+    public void Configure(int holdMs, CouchCombo combo, bool capture = false)
     {
         for (var slot = 0; slot < Slots; slot++) _guide[slot] = new GuideButton(holdMs, combo);
+        for (var slot = 0; slot < PlayStationSlots; slot++) _capture[slot] = capture ? new CaptureButton(holdMs) : null;
     }
+
+    readonly CaptureButton?[] _capture = new CaptureButton?[PlayStationSlots];
+
+    /// <summary>What a capture button did in the last <see cref="Poll"/>: tapped (a screenshot), or held (the replay's clip). Heard
+    /// in front of anything, like the logo button.</summary>
+    public GuideEvent Captured { get; private set; }
 
     /// <summary>One is connected, as the last <see cref="Poll"/> found.</summary>
     public bool Any { get; private set; }
@@ -62,17 +70,19 @@ public sealed class PadSet(IPadSource playStation, IPadSource xinput)
             xinput.Scan();
         }
         var logo = GuideEvent.None;
+        Captured = GuideEvent.None;
         Any = false;
         for (var slot = 0; slot < Slots; slot++)
         {
             if (!_connected[slot] && !rescan) continue;
             if (!Source(slot).Read(slot % PlayStationSlots, out var state))
             {
-                if (_connected[slot]) { _connected[slot] = false; _guide[slot]?.Reset(); _nav[slot].Reset(); }
+                if (_connected[slot]) { _connected[slot] = false; _guide[slot]?.Reset(); _nav[slot].Reset(); if (slot < PlayStationSlots) _capture[slot]?.Reset(); }
                 continue;
             }
             (_connected[slot], Any) = (true, true);
             if (_guide[slot]?.Update(nowMs, state.Buttons) is { } did and not GuideEvent.None && Take(nowMs, slot, did == GuideEvent.Tap ? Logo : Held)) logo = did;
+            if (slot < PlayStationSlots && _capture[slot]?.Update(nowMs, state.Buttons) is { } shot and not GuideEvent.None) Captured = shot;
             if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app or the overlay comes to the front is not a press
             _one.Clear();
             _nav[slot].Update(nowMs, state, _one);
