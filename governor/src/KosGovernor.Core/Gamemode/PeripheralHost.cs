@@ -174,7 +174,7 @@ internal sealed class GamemodePeripheralHost(
             AngleSnap = b.MouseDpiReport is null ? null : e.AngleSnap, Ripple = b.MouseDpiReport is null ? null : e.Ripple,
             DebounceMs = b.MouseLightReport is null ? null : e.DebounceMs,
             RapidTrigger = b.KeyboardSwitches is null ? null : e.RapidTrigger, RapidTriggerMm = e.RapidTriggerMm,
-            LightBar = b.LightBar is null ? null : e.LightBar,
+            LightBar = b.LightBar is null ? null : e.LightBar, LightBarBrightness = b.LightBar is null ? null : e.LightBarBrightness,
             WinLock = b.WinLock is null ? null : e.WinLock,
     };
 
@@ -250,7 +250,9 @@ internal sealed class GamemodePeripheralHost(
         var b = new GamemodePeripheralEntry { VendorId = e.VendorId, ProductId = e.ProductId, Name = e.Name,
             Dpi = e.Dpi is null ? null : s.Dpi?.X, PollingHz = e.PollingHz is null ? null : s.Polling?.Hz,
             WinLock = e.WinLock is null ? null : d.WinLock, WinLockKeys = e.WinLock is null ? null : d.WinLockKeySelection }; // known after the read, on a keyboard that has one
-        // The light bar can't be read: what goes back is the color the toolbox last set (saved with the profile)
+        // The light bar can't be read: what goes back is the color the toolbox last set (saved with the profile), as it showed.
+        // shortcut: it goes back at 100 % of that dimmed color, so the engine's own record (its phone view) shows the dimmed color at 100 %
+        // instead of the page's color and brightness; the light itself is right. Upgrade: save both apart in the profile if that view matters.
         if (d is PlayStationDriver)
         {
             b.LightBar = e.LightBar is null ? null : e.LightBarAfter;
@@ -371,7 +373,7 @@ internal sealed class GamemodePeripheralHost(
             else if (d is PlayStationDriver ps)
             {
                 // Sent every time: the controller can't report its light bar, so there's nothing to compare it with
-                if (e.LightBar is { } bar) ps.SetLighting(bar == 0 ? LightingEffect.Off : LightingEffect.Static, bar);
+                if (e.LightBar is { } bar) ps.SetLightBar(bar, e.LightBarBrightness ?? 100);
             }
             else
             {

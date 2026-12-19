@@ -25,8 +25,11 @@ public static class PlayStationCodec
             if (at == 0 || r.Length <= at) return null;
             int level = r[at] & 0x0F;
             var cable = (r[at] & 0x10) != 0;
-            // On the battery the level runs 0 to 8 (full): the 5 % steps of 10n+5 never reached 100 %. On the cable it runs 0 to 11.
-            return cable ? new PeripheralBattery(Math.Min(level * 10, 100), level < 11) : new PeripheralBattery(Math.Min(level * 100 / 8, 100), false);
+            // On the battery the level runs 0 to 8 (full): the 5 % steps of 10n+5 never reached 100 %. On the cable it reads one step
+            // higher at the same charge (a v2, 2026-12-18: 7 on Bluetooth, 8 the moment the cable went in; it was 80 % there and 100 %
+            // just after unplugging), up to 11 = full: the same scale one step down, under 100 % until full.
+            if (!cable) return new PeripheralBattery(Math.Min(level * 100 / 8, 100), false);
+            return level >= 11 ? new PeripheralBattery(100, false) : new PeripheralBattery(Math.Clamp((level - 1) * 100 / 8, 0, 95), true);
         }
         if (IsDualSense(pid))
         {
@@ -73,6 +76,47 @@ public static class PlayStationCodec
         return p;
     }
 
+    /// <summary>
+    /// DualSense USB output report 02 after its id: the common part of Linux hid-playstation's struct dualsense_output_report_common
+    /// (47 bytes; the report's 15 reserved bytes after it are zeros, which the padding gives). Colour: valid_flag1 at [1] = 0x04 (light
+    /// bar control), R G B at [44..46]; nothing else is flagged, so rumble, audio and the player LEDs are left alone. <paramref name="setup"/>:
+    /// instead, valid_flag2 at [38] = 0x02 (light bar setup) and lightbar_setup at [41] = 0x02 (light out), what Linux sends once
+    /// (dualsense_reset_leds) because the controller keeps its own light bar colour until then.
+    /// </summary>
+    public static byte[] DsLightBar(int rgb, bool setup = false)
+    {
+        var p = new byte[47];
+        if (setup) (p[38], p[41]) = (0x02, 0x02);
+        else (p[1], p[44], p[45], p[46]) = (0x04, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        return p;
+    }
+
+    /// <summary>
+    /// DualSense Bluetooth output report 31 after its id (Linux hid-playstation, struct dualsense_output_report_bt): the sequence number in
+    /// [0]'s high nibble (Linux counts it up on every report), the tag 0x10 at [1], the same common part as USB from [2], zeros up to 73,
+    /// and at [73..76] the CRC32 (little endian) of 0xA2, the report id and everything before it.
+    /// </summary>
+    public static byte[] DsLightBarBluetooth(int rgb, int sequence, bool setup = false)
+    {
+        var p = new byte[77];
+        p[0] = (byte)((sequence & 0x0F) << 4);
+        p[1] = 0x10;
+        DsLightBar(rgb, setup).CopyTo(p, 2);
+        var crc = Crc32(0xA2, 0x31, p.AsSpan(0, 73));
+        p[73] = (byte)crc;
+        p[74] = (byte)(crc >> 8);
+        p[75] = (byte)(crc >> 16);
+        p[76] = (byte)(crc >> 24);
+        return p;
+    }
+
+    /// <summary>The light bar has no brightness of its own: each channel of the color scaled to <paramref name="percent"/>, rounded to the nearest (0 = off, 100 = the color).</summary>
+    public static int Scale(int rgb, int percent)
+    {
+        int Channel(int shift) => (((rgb >> shift) & 0xFF) * Math.Clamp(percent, 0, 100) + 50) / 100;
+        return Channel(16) << 16 | Channel(8) << 8 | Channel(0);
+    }
+
     /// <summary>CRC-32 (the zlib one) of the two seed bytes followed by <paramref name="data"/>.</summary>
     internal static uint Crc32(byte first, byte second, ReadOnlySpan<byte> data)
     {
@@ -94,13 +138,14 @@ public static class PlayStationCodec
 }
 
 /// <summary>
-/// Battery on every model; on a DualShock 4 also the light bar (Off or a color), over USB or Bluetooth, and over USB the polling rate it
-/// reports at, counted from its input reports. The rate isn't a setting: the controller asks USB for it, and changing it takes a filter driver.
+/// Battery, the light bar (Off or a color) over USB or Bluetooth, and over USB the polling rate it reports at, counted from its input
+/// reports. The rate isn't a setting: the controller asks USB for it, and changing it takes a filter driver.
 /// </summary>
 public sealed class PlayStationDriver : PeripheralDriver
 {
-    // The light bar can't be read back: the last color sent by this process, per device (none = never sent).
-    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, int> Sent = new();
+    // The light bar can't be read back: the last color (unscaled) and brightness sent by this process, per device (none = never sent).
+    static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (int Rgb, int Percent)> Sent = new();
+    static int _sequence; // the DualSense's Bluetooth report counter
     readonly HidCollection _gamepad;
 
     PlayStationDriver(HidDevice d, HidCollection gamepad)
@@ -112,18 +157,16 @@ public sealed class PlayStationDriver : PeripheralDriver
         d.VendorId == 0x054C && (PlayStationCodec.IsDualShock4(d.ProductId) || PlayStationCodec.IsDualSense(d.ProductId))
         && d.Collections.FirstOrDefault(c => c.UsagePage == 0x01 && c.Usage == 0x05) is { } g ? new PlayStationDriver(d, g) : null;
 
-    /// <summary>A DualShock 4: the light bar is written (output report 05 on its cable, 11 with a CRC over Bluetooth); the rate is counted on the cable only.</summary>
-    public bool HasLightBar => PlayStationCodec.IsDualShock4(Device.ProductId);
-    public override bool BatteryOnly => !HasLightBar;
+    // Every model has a light bar (DualShock 4: output report 05 on its cable, 11 with a CRC over Bluetooth; DualSense: 02, and 31 with a
+    // CRC over Bluetooth); the rate is counted on the cable only.
     public override PeripheralKind Kind => PeripheralKind.Controller;
     public override PeripheralConnection? Connection => Device.Bluetooth ? PeripheralConnection.Bluetooth : PeripheralConnection.Wired;
-    public override IReadOnlySet<PeripheralSetting> Writable => HasLightBar ? new HashSet<PeripheralSetting> { PeripheralSetting.Lighting } : base.Writable;
+    public override IReadOnlySet<PeripheralSetting> Writable => new HashSet<PeripheralSetting> { PeripheralSetting.Lighting, PeripheralSetting.Brightness };
     public override IReadOnlyList<LightingEffect> Effects => new[] { LightingEffect.Off, LightingEffect.Static };
 
     public override PeripheralState Read()
     {
-        if (!HasLightBar) return new() { Name = Model, Battery = ReadBattery() };
-        if (Device.Bluetooth) return new() { Name = Model, Battery = ReadBattery(), Lighting = LightingNow() };
+        if (Device.Bluetooth) return new() { Name = Model, Battery = ReadBattery(), Lighting = LightingNow(), Brightness = Percent() };
         var (battery, hz) = With(_gamepad, true, t =>
         {
             t.FlushQueue();
@@ -138,13 +181,15 @@ public sealed class PlayStationDriver : PeripheralDriver
         {
             Name = Model, Battery = battery,
             Polling = hz is { } h ? new PeripheralPolling(h, new[] { h }) : null,
-            Lighting = LightingNow(),
+            Lighting = LightingNow(), Brightness = Percent(),
         };
     }
 
-    PeripheralLighting LightingNow() => Sent.TryGetValue(Device.Key, out var c)
-        ? new PeripheralLighting(c == 0 ? LightingEffect.Off : LightingEffect.Static, c == 0 ? null : c)
+    PeripheralLighting LightingNow() => Sent.TryGetValue(Device.Key, out var s)
+        ? new PeripheralLighting(s.Rgb == 0 ? LightingEffect.Off : LightingEffect.Static, s.Rgb == 0 ? null : s.Rgb)
         : new PeripheralLighting(LightingEffect.Static, null);
+
+    int Percent() => Sent.TryGetValue(Device.Key, out var s) ? s.Percent : 100;
 
     /// <summary>Over Bluetooth the controller only sends its full reports (and takes the full output report) after this feature report is read.</summary>
     static void FullReports(IHidTransport t)
@@ -156,16 +201,39 @@ public sealed class PlayStationDriver : PeripheralDriver
 
     public override PeripheralState SetLighting(LightingEffect effect, int color)
     {
-        if (!HasLightBar) throw Unsupported();
         Require(effect is LightingEffect.Off or LightingEffect.Static, Txt.PeriLightBar);
-        var rgb = effect == LightingEffect.Off ? 0 : color & 0xFFFFFF;
+        return SetLightBar(effect == LightingEffect.Off ? 0 : color, Percent());
+    }
+
+    /// <summary>The light bar's color stays as chosen; only what is sent is scaled, so 100 % gives the color back.</summary>
+    public override PeripheralState SetBrightness(int percent)
+    {
+        Require(percent is >= 0 and <= 100, Txt.PeriBrightnessRange);
+        Require(Sent.TryGetValue(Device.Key, out var now), Txt.PeriLightBarColorFirst); // nothing to scale before a color is chosen here
+        return SetLightBar(now.Rgb, percent);
+    }
+
+    /// <summary>The light bar at <paramref name="rgb"/> (0 = off) scaled to <paramref name="percent"/>: what KOS Engine's gamemode sends.</summary>
+    public PeripheralState SetLightBar(int rgb, int percent)
+    {
+        rgb &= 0xFFFFFF;
+        var sent = PlayStationCodec.Scale(rgb, percent);
         With(_gamepad, true, t =>
         {
-            if (Device.Bluetooth) { FullReports(t); t.Write(0x11, PlayStationCodec.Ds4LightBarBluetooth(rgb)); }
-            else t.Write(0x05, PlayStationCodec.Ds4LightBar(rgb));
+            if (Device.Bluetooth) FullReports(t);
+            if (PlayStationCodec.IsDualShock4(Device.ProductId))
+            {
+                if (Device.Bluetooth) t.Write(0x11, PlayStationCodec.Ds4LightBarBluetooth(sent));
+                else t.Write(0x05, PlayStationCodec.Ds4LightBar(sent));
+                return 0;
+            }
+            // The DualSense keeps its own colour until the light bar is set up (each time: a reconnected controller has its own again)
+            foreach (var setup in new[] { true, false })
+                if (Device.Bluetooth) t.Write(0x31, PlayStationCodec.DsLightBarBluetooth(sent, Interlocked.Increment(ref _sequence), setup));
+                else t.Write(0x02, PlayStationCodec.DsLightBar(sent, setup));
             return 0;
         });
-        Sent[Device.Key] = rgb;
+        Sent[Device.Key] = (rgb, Math.Clamp(percent, 0, 100));
         return Read();
     }
 
