@@ -3,6 +3,7 @@
 // scaled by the real height). The window and a PNG are drawn by the same code: the PNG is what the tests measure and what is put
 // beside the preview.
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -38,6 +39,10 @@ namespace KosCouch
         int Offset = 0;
         Scene() { for (auto& move : Moves) move = 1; }
     };
+
+    /// A file couch mode may open for its picture or play: a full local path (never a network one), one of these extensions,
+    /// under this size.
+    bool LocalFile(const std::wstring& path, std::initializer_list<const wchar_t*> extensions, unsigned long long under);
 
     class Painter
     {

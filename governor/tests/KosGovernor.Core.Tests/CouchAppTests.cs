@@ -80,7 +80,7 @@ public sealed class CouchAppTests
     static string Last(string script) => Run(script)[^1];
 
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
-        "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "cue", "ki", "captures", "scroll", "filters", "list", "hints"];
+        "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "cue", "ki", "viewing", "captures", "scroll", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -1788,7 +1788,7 @@ public sealed class CouchAppTests
         Assert.Equal("KOS Replay 2026-12-16 10-00-00.mp4|c|", captures[5]); // a clip whose length couldn't be read shows none
         Assert.Equal("KOS Replay 2026-12-14 10-00-00.mp4|c|0:05", captures[7]);
         Assert.Equal("KOS Replay 2026-12-12 10-00-00.mp4|c|1:00", captures[9]);
-        Assert.Equal(("0", "A:Open,B:Back,|:,Tabs:Tabs,Logo:Close couch mode"), (s["ki"], s["hints"]));
+        Assert.Equal(("0", "A:Open,B:Back,X:Open in an app,|:,Tabs:Tabs,Logo:Close couch mode"), (s["ki"], s["hints"]));
         // Before the tab was ever opened there is none; a list replaces the one before it whole, and only when it ends.
         Assert.Equal("", At(Base, "captures"));
         Assert.Equal(10, At(OnCaptures + "\nfeed captures-begin" + Clip("2026-12-19 10-00-00", 9), "captures").Split(',').Length);
@@ -1840,19 +1840,116 @@ public sealed class CouchAppTests
         Assert.Equal("0", At(OnCaptures + Times("Right", 5) + Press("RB", "LB"), "ki"));
     }
 
+    /// <summary>X has the engine open the capture in its own app (it was A before the viewer: A now shows it here).</summary>
     [Fact]
-    public void A_OpensTheCaptureInFocus_ByItsFileName()
+    public void X_OpensTheCaptureInFocusInItsApp_ByItsFileName()
     {
-        Assert.Equal("press do=OpenCapture KOS Replay 2026-12-18 21-03-08.mp4 verb=capture\tKOS Replay 2026-12-18 21-03-08.mp4", Last(OnCaptures + Press("A")));
-        Assert.Equal("press do=OpenCapture Screenshot 2026-12-18 19-00-00 (2).png verb=capture\tScreenshot 2026-12-18 19-00-00 (2).png", Last(OnCaptures + Times("Right", 3) + Press("A")));
-        Assert.Equal("Captures 3", At(OnCaptures + Times("Right", 3) + Press("A"), "screen ki")); // couch mode stays as it was behind what opens
+        Assert.Equal("press do=OpenCapture KOS Replay 2026-12-18 21-03-08.mp4 verb=capture\tKOS Replay 2026-12-18 21-03-08.mp4", Last(OnCaptures + Press("X")));
+        Assert.Equal("press do=OpenCapture Screenshot 2026-12-18 19-00-00 (2).png verb=capture\tScreenshot 2026-12-18 19-00-00 (2).png", Last(OnCaptures + Times("Right", 3) + Press("X")));
+        Assert.Equal("Captures 3", At(OnCaptures + Times("Right", 3) + Press("X"), "screen ki")); // couch mode stays as it was behind what opens
         // never a path: only the name goes back to the engine, which looks it up in the list it sent
-        Assert.DoesNotContain(@"C:\", Last(OnCaptures + Press("A")));
-        Assert.Equal("press do=None verb=", Last(Base + Press("RB", "RB", "A")));    // nothing listed: nothing to open
-        Assert.Equal("press do=None verb=", Last(OnCaptures + Press("X")));
+        Assert.DoesNotContain(@"C:\", Last(OnCaptures + Press("X")));
+        Assert.Equal("press do=None verb=", Last(Base + Press("RB", "RB", "X")));    // nothing listed: nothing to open
+        Assert.Equal("press do=None verb=", Last(Base + Press("RB", "RB", "A")));
         Assert.Equal("press do=None verb=", Last(OnCaptures + Press("Y")));
         Assert.Equal("feed changed=1 show=0 hide=0 quit=0 do=None verb= toast=That one couldn't be opened.", Last(OnCaptures + "\nfeed done\tcapture-failed"));
         Assert.Equal("feed changed=1 show=0 hide=0 quit=0 do=None verb= toast=N\u00E3o foi poss\u00EDvel abrir esse.", Last(OnCaptures + "\npt\nfeed done\tcapture-failed"));
+    }
+
+    // ---- the viewer ----
+
+    /// The viewer open on the ten's first capture (a clip of 30 s), and on their second (a screenshot).
+    static readonly string ViewingClip = OnCaptures + Press("A"), ViewingShot = OnCaptures + Press("Right", "A");
+
+    [Fact]
+    public void A_ShowsTheCaptureInFocusHere_AndAsksTheEngineNothing()
+    {
+        Assert.Equal("press do=None verb=", Last(ViewingClip));
+        Assert.Equal("Viewer 0 KOS Replay 2026-12-18 21-03-08.mp4", At(ViewingClip, "screen ki viewing"));
+        Assert.Equal("Viewer 3 Screenshot 2026-12-18 19-00-00 (2).png", At(OnCaptures + Times("Right", 3) + Press("A"), "screen ki viewing"));
+        Assert.Equal("Captures", At(Base + Press("RB", "RB", "A"), "screen")); // nothing listed: nothing to show
+        // B goes back to the tab, on the capture that was shown; the tab's push is kept under the viewer
+        Assert.Equal("Captures 3 ", At(OnCaptures + Times("Right", 3) + Press("A", "B"), "screen ki viewing"));
+        Assert.Equal("262", At(OnCaptures + Press("Down", "Down", "A"), "scroll"));
+        // X opens it in its own app from here too, by its name alone, and the viewer stays behind what opens
+        Assert.Equal("press do=OpenCapture Screenshot 2026-12-18 21-03-07.png verb=capture\tScreenshot 2026-12-18 21-03-07.png", Last(ViewingShot + Press("X")));
+        Assert.Equal("Viewer", At(ViewingShot + Press("X"), "screen"));
+        // the logo button leaves couch mode, or goes back to the game, as everywhere
+        Assert.Equal("press do=Exit verb=", Last(ViewingShot + Press("Logo")));
+        Assert.Equal("press do=Back verb=back", Last(Playing + Press("RB", "RB") + TenCaptures + Press("A", "Logo")));
+        // couch mode opened again starts on the games, never in the viewer
+        Assert.Equal("Games", At(ViewingShot + "\nfeed show\ttap", "screen"));
+    }
+
+    [Fact]
+    public void InTheViewer_TheShoulderButtonsGoToTheCaptureBeforeAndAfter_AndSoDoLeftAndRightOnAScreenshot()
+    {
+        Assert.Equal("Viewer 2 KOS Replay 2026-12-18 20-00-00.mp4", At(ViewingShot + Press("RB"), "screen ki viewing"));
+        Assert.Equal("Viewer 0 KOS Replay 2026-12-18 21-03-08.mp4", At(ViewingShot + Press("LB"), "screen ki viewing"));
+        Assert.Equal("2", At(ViewingShot + Press("Right"), "ki"));
+        Assert.Equal("0", At(ViewingShot + Press("Left"), "ki"));
+        // at the list's ends it stays; the shoulder buttons are the viewer's here, so no tab is turned and no list is asked for
+        Assert.Equal("Viewer 0", At(ViewingClip + Press("LB"), "screen ki"));
+        Assert.Equal("Viewer 9", At(OnCaptures + Times("Right", 9) + Press("A", "RB"), "screen ki"));
+        Assert.Equal("press do=None verb=", Last(ViewingClip + Press("LB")));
+        Assert.Equal("press do=None verb=", Last(ViewingShot + Press("RB")));
+        // up, down and Y do nothing, and neither does A on a screenshot
+        foreach (var button in new[] { "Up", "Down", "Y", "A" })
+        {
+            Assert.Equal("press do=None verb=", Last(ViewingShot + Press(button)));
+            Assert.Equal("Viewer 1", At(ViewingShot + Press(button), "screen ki"));
+        }
+    }
+
+    [Fact]
+    public void OnAClip_APlaysOrPauses_AndLeftAndRightGoTenSeconds_AllWithoutTheEngine()
+    {
+        Assert.Equal("press do=ClipPlay verb=", Last(ViewingClip + Press("A")));
+        Assert.Equal("press do=ClipSeek -10 verb=", Last(ViewingClip + Press("Left")));
+        Assert.Equal("press do=ClipSeek 10 verb=", Last(ViewingClip + Press("Right")));
+        Assert.Equal("Viewer 0", At(ViewingClip + Press("A", "Left", "Right"), "screen ki")); // the clip stays the one shown
+        // what the window said of one clip is forgotten with it: the next starts as one that plays
+        Assert.StartsWith("A:Play,", At(ViewingClip + "\nclip 12 30 1 0", "hints"));
+        Assert.StartsWith("A:Pause,", At(ViewingClip + "\nclip 12 30 1 0" + Press("RB", "RB"), "hints"));
+    }
+
+    [Fact]
+    public void TheHints_SayWhatTheCapturesTabAndTheViewerTake()
+    {
+        // the tab: A opens here, X in an app; with nothing listed neither is offered
+        Assert.Equal("A:Open,B:Back,X:Open in an app,|:,Tabs:Tabs,Logo:Close couch mode", At(OnCaptures, "hints"));
+        Assert.Equal("B:Back,|:,Tabs:Tabs,Logo:Close couch mode", At(Base + Press("RB", "RB"), "hints"));
+        // the viewer: the shoulder buttons are "previous or next"; A is a clip's alone, by what it would do now
+        Assert.Equal("B:Back,X:Open in an app,|:,Tabs:Previous or next,Logo:Close couch mode", At(ViewingShot, "hints"));
+        Assert.Equal("A:Pause,B:Back,X:Open in an app,|:,Tabs:Previous or next,Logo:Close couch mode", At(ViewingClip, "hints"));
+        Assert.StartsWith("A:Play,", At(ViewingClip + "\nclip 30 30 1 0", "hints")); // paused, or at its end
+        Assert.StartsWith("B:Back,", At(ViewingClip + "\nclip 0 0 0 1", "hints"));   // it can't be played here: nothing for A
+        Assert.Equal("A:Reproduzir,B:Voltar,X:Abrir em um app,|:,Tabs:Anterior ou pr\u00F3ximo,Logo:Fechar o modo sof\u00E1", At(ViewingClip + "\nclip 5 30 1 0\npt", "hints"));
+    }
+
+    [Fact]
+    public void AListThatArrives_KeepsTheViewerOnItsCapture_AndClosesItWhenTheFileIsGone()
+    {
+        // a newer clip arrives above the ten: the screenshot shown is now the third, and still the one shown
+        var newer = "\nfeed captures-begin" + Clip("2026-12-19 10-00-00", 9) + TenCaptures.Replace("\nfeed captures-begin", "");
+        Assert.Equal("Viewer 2 Screenshot 2026-12-18 21-03-07.png", At(ViewingShot + newer, "screen ki viewing"));
+        // its file left the list: back to the tab
+        Assert.Equal("Captures 0 ", At(ViewingShot + "\nfeed captures-begin" + Clip("2026-12-19 10-00-00", 9) + "\nfeed captures-end", "screen ki viewing"));
+        Assert.Equal("Captures", At(ViewingShot + "\nfeed captures-begin\nfeed captures-end", "screen"));
+    }
+
+    [Fact]
+    public void OverAClip_ItsOwnPressesAreSilent_AndTheOthersSoundAsElsewhere()
+    {
+        Assert.Equal("Select", At(ViewingClip, "cue")); // A opened the viewer
+        foreach (var button in new[] { "A", "Left", "Right" }) Assert.Equal("None", At(ViewingClip + Press(button), "cue")); // the clip's own sound answers
+        Assert.Equal("Move", At(ViewingShot + Press("Right"), "cue")); // another capture
+        Assert.Equal("Move", At(ViewingShot + Press("RB"), "cue"));
+        Assert.Equal("Deny", At(ViewingClip + Press("LB"), "cue"));    // none before the first
+        Assert.Equal("Deny", At(ViewingShot + Press("A"), "cue"));     // a screenshot has nothing to play
+        Assert.Equal("Back", At(ViewingShot + Press("B"), "cue"));
+        Assert.Equal("Select", At(ViewingShot + Press("X"), "cue"));
+        Assert.Equal("Close", At(ViewingShot + Press("Logo"), "cue"));
     }
 
     [Fact]
@@ -1883,15 +1980,16 @@ public sealed class CouchAppTests
     /// Draws the scene the script leaves to a PNG of that size; returns the boxes of what can be pressed, in pixels.
     static List<Box> Draw(string script, int width, int height) => Shot(script, width, height).Boxes;
 
-    /// The same, with the picture that was drawn (and a toast over it, when one is given).
-    static (List<Box> Boxes, Picture Picture) Shot(string script, int width, int height, string? toast = null)
+    /// The same, with the picture that was drawn (and a toast over it, when one is given). bare: a scene with nothing to press
+    /// (the viewer), which must then have no box at all.
+    static (List<Box> Boxes, Picture Picture) Shot(string script, int width, int height, string? toast = null, bool bare = false)
     {
         var png = Path.Combine(Path.GetTempPath(), $"kos-couch-test-{Guid.NewGuid():N}.png");
         try
         {
             var boxes = new char[1 << 16];
             var length = KosCouchRender(script, width, height, png, "21:47", Now, -180, toast, boxes, boxes.Length);
-            Assert.True(length > 0, $"the drawing failed ({length})");
+            Assert.True(bare ? length == 0 : length > 0, $"the drawing failed ({length})");
             var file = File.ReadAllBytes(png);
             Assert.Equal(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A }, file[..8]);
             Assert.Equal((width, height), (BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(16)), BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(20)))); // the picture is the screen's size
@@ -2334,5 +2432,80 @@ public sealed class CouchAppTests
                 Assert.True(lit >= 0.5f * (bottom - top), $"the capture in focus has no ring outside its border at {width}x{height}: {lit} lighter pixels beside it");
             }
         }
+    }
+
+    /// <summary>
+    /// The viewer as drawn: a screenshot whole on black, as large as fits the screen and never cut (its tile showed its middle
+    /// alone), with nothing of the tabs around it and nothing to press. One whose file gives no picture says so.
+    /// </summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheViewer_ShowsAScreenshotWhole_OnBlack(int width, int height)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kos-couch-view-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            // the pictures of the tab's own test: a wide red one with green at its two ends, a tall blue one with yellow at its top and bottom
+            string wide = Path.Combine(folder, "Screenshot 2026-12-18 21-03-07.bmp"), tall = Path.Combine(folder, "Screenshot 2026-12-18 21-03-06.bmp");
+            File.WriteAllBytes(wide, Bmp(400, 100, (x, _) => x is < 60 or >= 340 ? (0, 255, 0) : (255, 0, 0)));
+            File.WriteAllBytes(tall, Bmp(100, 400, (_, y) => y is < 100 or >= 300 ? (255, 255, 0) : (0, 0, 255)));
+            var listed = Base + Press("RB", "RB") + "\nfeed captures-begin" + CaptureLine('s', -1, wide) + CaptureLine('s', -1, tall)
+                + CaptureLine('s', -1, Path.Combine(folder, "Screenshot 2026-12-18 21-03-05.bmp")) + "\nfeed captures-end"; // the third: no such file
+            float k = height / 1080f, foot = 980 * k; // the hints lie under that line
+            static bool Is((int R, int G, int B) c, int r, int g, int b) => Math.Abs(c.R - r) <= 55 && Math.Abs(c.G - g) <= 55 && Math.Abs(c.B - b) <= 55;
+
+            // the wide one: the screen's whole width and a quarter of that high, in the middle
+            var picture = Shot(listed + Press("A"), width, height, bare: true).Picture;
+            int middle = height / 2, half = width / 8, edge = (int)(6 * k);
+            Assert.True(Is(picture.Color(width / 2, middle), 255, 0, 0), $"the wide picture's middle isn't red ({width}x{height})");
+            Assert.True(Is(picture.Color(width / 40, middle), 0, 255, 0) && Is(picture.Color(width - width / 40, middle), 0, 255, 0), $"the wide picture's two ends are cut ({width}x{height})");
+            Assert.True(Is(picture.Color(width / 2, middle - half + edge), 255, 0, 0) && Is(picture.Color(width / 2, middle + half - edge), 255, 0, 0), $"the wide picture isn't a quarter of the screen's width high ({width}x{height})");
+            Assert.Equal(0, picture.Count(0, 0, width, middle - half - edge, (x, y) => picture.Light(x, y) > 8)); // black above it: no top bar, no tabs
+            Assert.Equal(0, picture.Count(0, middle + half + edge, width, foot, (x, y) => picture.Light(x, y) > 8));
+
+            // the tall one: the screen's whole height and a quarter of that wide
+            picture = Shot(listed + Press("A", "Right"), width, height, bare: true).Picture;
+            (middle, half) = (width / 2, height / 8);
+            Assert.True(Is(picture.Color(middle, height / 2), 0, 0, 255), $"the tall picture's middle isn't blue ({width}x{height})");
+            Assert.True(Is(picture.Color(middle, height / 20), 255, 255, 0) && Is(picture.Color(middle, height * 17 / 20), 255, 255, 0), $"the tall picture's top and bottom are cut ({width}x{height})");
+            Assert.True(Is(picture.Color(middle - half + edge, height / 2), 0, 0, 255) && Is(picture.Color(middle + half - edge, height / 2), 0, 0, 255), $"the tall picture isn't a quarter of the screen's height wide ({width}x{height})");
+            Assert.Equal(0, picture.Count(0, 0, middle - half - edge, foot, (x, y) => picture.Light(x, y) > 8));
+            Assert.Equal(0, picture.Count(middle + half + edge, 0, width, foot, (x, y) => picture.Light(x, y) > 8));
+
+            // the one without a file: it says so in the middle of the screen, and shows nothing else
+            picture = Shot(listed + Press("A", "Right", "Right"), width, height, bare: true).Picture;
+            Assert.True(picture.Count(width / 2f - 250 * k, 515 * k, width / 2f + 250 * k, 565 * k, (x, y) => picture.Light(x, y) >= 90) >= 40, "a screenshot that can't be shown says nothing");
+            Assert.Equal(0, picture.Count(0, 0, width, 500 * k, (x, y) => picture.Light(x, y) > 8));
+            Assert.Equal(0, picture.Count(0, 580 * k, width, foot, (x, y) => picture.Light(x, y) > 8));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
+
+    /// <summary>A clip in the viewer: its picture is the window's to play (black here, down to the line the model names), and
+    /// under that a bar says how far it has played. One that can't be played says so, and has no bar.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void UnderAClip_ABarSaysHowFarItHasPlayed(int width, int height)
+    {
+        var k = height / 1080f;
+        // The light ink on the bar's line (the time written at its end is in a softer color).
+        int Played(string clip)
+        {
+            var picture = Shot(ViewingClip + clip, width, height, bare: true).Picture;
+            Assert.Equal(0, picture.Count(0, 0, width, 960 * k, (x, y) => picture.Light(x, y) > 8)); // nothing is drawn where the clip plays
+            return picture.Count(72 * k, 975 * k, width - 72 * k, 977 * k, (x, y) => picture.Light(x, y) >= LightInk);
+        }
+        int whole = Played("\nclip 30 30 0 0"), half = Played("\nclip 15 30 0 0");
+        Assert.True(whole >= 2 * 0.75f * (width - 144 * k), $"a clip played to its end has a bar of {whole} light pixels at {width}x{height}");
+        Assert.True(Math.Abs(2 * half - whole) <= 0.03f * whole, $"half-way the bar is {half} of {whole} light pixels at {width}x{height}");
+        Assert.Equal(0, Played(""));               // just opened
+        Assert.Equal(0, Played("\nclip 0 30 0 0")); // at its start
+
+        var failed = Shot(ViewingClip + "\nclip 12 30 0 1", width, height, bare: true).Picture;
+        Assert.True(failed.Count(width / 2f - 250 * k, 515 * k, width / 2f + 250 * k, 565 * k, (x, y) => failed.Light(x, y) >= 90) >= 40, "a clip that can't be played says nothing");
+        Assert.Equal(0, failed.Count(0, 960 * k, width, 980 * k, (x, y) => failed.Light(x, y) > 8)); // no bar and no time under it
     }
 }
