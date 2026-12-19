@@ -21,10 +21,10 @@ namespace
     std::wstring Said(const Action& a)
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
-            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack" };
+            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds" };
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
-        if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr)
+        if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds)
             text += L" " + std::to_wstring(a.Value);
         return text;
     }
@@ -50,7 +50,8 @@ namespace
     {
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
             * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
-            * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop" };
+            * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds" },
+            * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close" };
         std::wstring filters, list, hints, captures;
         // each capture as its file name, c or s, and a clip's length as shown
         for (const auto& c : s.Captures) captures += (captures.empty() ? L"" : L",") + CaptureName(c) + (c.Clip ? L"|c|" : L"|s|") + ClipLength(c.Seconds);
@@ -64,7 +65,7 @@ namespace
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
             + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
             + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox") + L" where=" + n(s.Where) + L" screens=" + n(s.Screens)
-            + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" ki=" + n(s.Ki) + L" captures=" + captures
+            + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" sounds=" + n(s.Sounds) + L" cue=" + cues[static_cast<int>(Audible(s))] + L" ki=" + n(s.Ki) + L" captures=" + captures
             + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
@@ -235,6 +236,14 @@ extern "C"
 
     /// Tests: Columns.
     __declspec(dllexport) int KosCouchColumns(int width, int height) { return Columns(static_cast<float>(width), static_cast<float>(height)); }
+
+    /// Tests: a menu sound's WAV file (WaveFile), by Cue's number; returns its size, and copies it when it fits. Nothing is played.
+    __declspec(dllexport) int KosCouchWave(int cue, unsigned char* out, int outLength)
+    {
+        const auto file = WaveFile(static_cast<Cue>(cue));
+        if (out && outLength >= static_cast<int>(file.size())) std::copy(file.begin(), file.end(), out);
+        return static_cast<int>(file.size());
+    }
 
     /// Tests: CaptureColumns.
     __declspec(dllexport) int KosCouchCaptureColumns(int width, int height) { return CaptureColumns(static_cast<float>(width), static_cast<float>(height)); }

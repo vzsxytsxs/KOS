@@ -164,16 +164,17 @@ namespace KosCouch
         {
             /* Volume   */ { Control::Volume, Control::Mute, Control::Volume, Control::Gamemode },
             /* Mute     */ { Control::Volume, Control::Output, Control::Mute, Control::Profile },
-            /* Output   */ { Control::Mute, Control::Where, Control::Output, Control::Profile },
+            /* Output   */ { Control::Mute, Control::Sounds, Control::Output, Control::Profile },
             /* Gamemode */ { Control::Gamemode, Control::Profile, Control::Volume, Control::Gamemode },
             /* Profile  */ { Control::Gamemode, Control::Sleep, Control::Mute, Control::Profile },
-            /* Where    */ { Control::Output, Control::Hdr, Control::Where, Control::Sleep },
+            /* Where    */ { Control::Sounds, Control::Hdr, Control::Where, Control::Sleep },
             /* Hdr      */ { Control::Where, Control::Hdr, Control::Hdr, Control::Sleep },
             /* Sleep    */ { Control::Profile, Control::Desktop, Control::Where, Control::Restart },
             /* Restart  */ { Control::Profile, Control::Desktop, Control::Sleep, Control::Shutdown },
             /* Shutdown */ { Control::Profile, Control::Desktop, Control::Restart, Control::Lock },
             /* Lock     */ { Control::Profile, Control::Desktop, Control::Shutdown, Control::Lock },
             /* Desktop  */ { Control::Sleep, Control::Desktop, Control::Hdr, Control::Desktop },
+            /* Sounds   */ { Control::Output, Control::Where, Control::Sounds, Control::Profile },
         };
 
         /// A value (Steps) one step down (-1) or up (1): the volume by five, a choice to the one before or after, round and round.
@@ -203,7 +204,7 @@ namespace KosCouch
         Action PressControls(State& s, Button b)
         {
             const auto at = static_cast<Control>(s.Ci);
-            const bool tile = at >= Control::Sleep;
+            const bool tile = at >= Control::Sleep && at <= Control::Lock; // the four that ask for a power action
             switch (b)
             {
             case Button::Up: case Button::Down: case Button::Left: case Button::Right:
@@ -217,6 +218,7 @@ namespace KosCouch
                 if (at == Control::Mute) { s.Muted = !s.Muted; return { Act::Mute, {}, s.Muted ? 1 : 0 }; }
                 if (at == Control::Gamemode) { s.Gamemode = !s.Gamemode; return { Act::Gamemode, {}, s.Gamemode ? 1 : 0 }; }
                 if (at == Control::Hdr && s.Hdr >= 0) { s.Hdr = 1 - s.Hdr; return { Act::Hdr, {}, s.Hdr }; } // a screen without HDR: nothing to turn on
+                if (at == Control::Sounds) { s.Sounds = !s.Sounds; return { Act::Sounds, {}, s.Sounds ? 1 : 0 }; }
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
@@ -330,35 +332,133 @@ namespace KosCouch
             || (control == Control::Where && s.Screens > 1);
     }
 
+    namespace
+    {
+        /// What a press changes by itself: where the focus is and what is open.
+        struct Place
+        {
+            Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail;
+            bool operator==(const Place&) const = default;
+        };
+        Place PlaceOf(const State& s) { return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail }; }
+
+        /// The sound of a press: by what it did, then by the button. One that changed nothing and asked for nothing is denied.
+        Cue Heard(Button b, const Place& before, const State& after, const Action& action)
+        {
+            if (action.What == Act::Exit || action.What == Act::Back) return Cue::Close; // couch mode leaves the front
+            const auto now = PlaceOf(after);
+            if (action.What == Act::None && now == before) return Cue::Deny;
+            if (now.Note != Notice::None && before.Note == Notice::None) return Cue::Notice;
+            if (now.On != before.On && (b == Button::LB || b == Button::RB)) return Cue::Tab;
+            if (b == Button::B) return Cue::Back;
+            return b <= Button::Right ? Cue::Move : Cue::Select;
+        }
+    }
+
     Action Press(State& state, Button button)
     {
         Clamp(state);
+        const auto before = PlaceOf(state);
         const auto action = state.Note != Notice::None ? PressNotice(state, button)
             : state.On == Screen::Detail ? PressDetail(state, button)
             : state.On == Screen::Controls ? PressControls(state, button)
             : state.On == Screen::Captures ? PressCaptures(state, button) : PressGames(state, button);
         Clamp(state);
+        state.Sound = Heard(button, before, state, action);
         return action;
     }
 
     Action OpenTab(State& state, int tab)
     {
         Clamp(state);
+        const auto on = state.On;
         const auto action = state.Note != Notice::None ? Action{} : ToTab(state, tab); // an open notice takes every press
         Clamp(state);
+        state.Sound = state.On != on ? Cue::Tab : Cue::None;
         return action;
     }
 
     Action ClickControl(State& state, int control, bool right)
     {
         Clamp(state);
+        state.Sound = Cue::None;
         if (state.Note != Notice::None || state.On != Screen::Controls || control < 0 || control >= ControlCount) return {};
         state.Ci = control;
         state.Held = false;
         const auto at = static_cast<Control>(control);
         const auto action = Steps(state, at) ? Nudge(state, at, right ? 1 : -1) : PressControls(state, Button::A);
         Clamp(state);
+        state.Sound = action.What == Act::Exit ? Cue::Close : action.What != Act::None ? Cue::Select : Cue::None;
         return action;
+    }
+
+    namespace
+    {
+        /// A note of a menu sound: a sine of Hz that starts At milliseconds in, lasts Ms and is as loud as Gain (of full scale).
+        struct Note { float Hz, At, Ms, Gain; };
+        /// The menu's sounds, in Cue's order (None has no note): one to three notes each, short and quiet, so that a walk across
+        /// the screen isn't tiring. Going in rises (Select, Open, Notice) and going out falls (Back, Close); a move is one high
+        /// tick, a tab two notes at once, and what can't be done is one low, dull note.
+        constexpr Note Notes[CueCount][3] =
+        {
+            {},
+            /* Move   */ { { 1046.5f, 0, 30, 0.10f } },
+            /* Select */ { { 784.0f, 0, 60, 0.15f }, { 1174.7f, 45, 95, 0.15f } },
+            /* Back   */ { { 784.0f, 0, 60, 0.14f }, { 523.25f, 45, 95, 0.14f } },
+            /* Tab    */ { { 880.0f, 0, 50, 0.11f }, { 1318.5f, 0, 50, 0.06f } },
+            /* Deny   */ { { 196.0f, 0, 80, 0.13f }, { 185.0f, 0, 80, 0.07f } },
+            /* Notice */ { { 659.25f, 0, 110, 0.15f }, { 987.77f, 90, 170, 0.15f } },
+            /* Open   */ { { 523.25f, 0, 70, 0.13f }, { 783.99f, 55, 70, 0.13f }, { 1046.5f, 110, 150, 0.13f } },
+            /* Close  */ { { 1046.5f, 0, 70, 0.13f }, { 783.99f, 55, 70, 0.13f }, { 523.25f, 110, 150, 0.13f } },
+        };
+
+        std::vector<short> Wave(Cue cue)
+        {
+            const int which = static_cast<int>(cue);
+            if (which <= 0 || which >= CueCount) return {};
+            const auto& notes = Notes[which];
+            const auto samples = [](float ms) { return static_cast<size_t>(ms * WaveRate / 1000); };
+            size_t length = 0;
+            for (const auto& n : notes) length = (std::max)(length, samples(n.At + n.Ms));
+            std::vector<float> sum(length + 1); // one more than the notes need: the last sample is silence
+            for (const auto& n : notes)
+            {
+                const size_t first = samples(n.At), count = samples(n.Ms);
+                for (size_t i = 0; i < count; i++)
+                {
+                    // 3 ms to come in and 5 ms to go out, so that neither end clicks; between them it dies away as a struck note does
+                    const float t = static_cast<float>(i) / WaveRate, left = static_cast<float>(count - i) / WaveRate;
+                    const float loud = (std::min)(1.0f, t / 0.003f) * std::exp(-t * 3000 / n.Ms) * (std::min)(1.0f, left / 0.005f);
+                    sum[first + i] += n.Gain * loud * std::sin(6.2831853f * n.Hz * t);
+                }
+            }
+            std::vector<short> wave(sum.size());
+            for (size_t i = 0; i < sum.size(); i++) wave[i] = static_cast<short>(std::lround(std::clamp(sum[i], -1.0f, 1.0f) * 32767));
+            return wave;
+        }
+    }
+
+    std::vector<unsigned char> WaveFile(Cue cue)
+    {
+        const auto wave = Wave(cue);
+        if (wave.empty()) return {};
+        const unsigned data = static_cast<unsigned>(wave.size() * sizeof(short));
+        std::vector<unsigned char> file(44 + data);
+        const auto put = [&file](size_t at, unsigned value, int bytes) { for (int i = 0; i < bytes; i++) file[at + i] = static_cast<unsigned char>(value >> (8 * i)); };
+        memcpy(file.data(), "RIFF", 4);
+        put(4, 36 + data, 4);
+        memcpy(file.data() + 8, "WAVEfmt ", 8);
+        put(16, 16, 4);                            // the format's size
+        put(20, 1, 2);                             // PCM
+        put(22, 1, 2);                             // one channel
+        put(24, WaveRate, 4);
+        put(28, WaveRate * 2, 4);                  // bytes a second
+        put(32, 2, 2);                             // bytes a sample
+        put(34, 16, 2);                            // bits a sample
+        memcpy(file.data() + 36, "data", 4);
+        put(40, data, 4);
+        memcpy(file.data() + 44, wave.data(), data);
+        return file;
     }
 
     std::wstring CaptureName(const Capture& capture)
@@ -389,7 +489,8 @@ namespace KosCouch
         {
             // A value is taken with A, changed with left and right, and let go. One with nothing else to choose has nothing for A.
             const auto at = static_cast<Control>(s.Ci);
-            const auto what = at >= Control::Sleep ? Text::HintChoose() : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr ? Text::HintOnOff()
+            const auto what = at >= Control::Sleep && at <= Control::Desktop ? Text::HintChoose()
+                : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr || at == Control::Sounds ? Text::HintOnOff()
                 : !Steps(s, at) ? nullptr : s.Held ? Text::HintDone() : Text::HintAdjust();
             if (!what) return { back, gap, tabs, logo };
             return { { Glyph::A, what }, back, gap, tabs, logo };
@@ -535,10 +636,12 @@ namespace KosCouch
     Step Feed(State& s, const std::wstring& line)
     {
         Step step;
+        s.Sound = Cue::None; // a line is heard only as what it opens (couch mode, a notice) or as the button it carries (Press)
         if (line.size() > MaxLine) return step;
         const auto f = Split(line);
         const auto& what = f[0];
         const size_t n = f.size();
+        const auto note = s.Note;
         long long v = 0;
         if (what == L"show")
         {
@@ -549,6 +652,7 @@ namespace KosCouch
             if (s.Running) { s.In = Zone::Hero; s.Hi = 0; }
             else if (n < 2 || f[1] != L"closed") { s.In = Zone::Grid; s.Gi = 0; }
             step.Show = true;
+            s.Sound = Cue::Open;
         }
         else if (what == L"hide") { s.Note = Notice::None; s.Held = false; step.Hide = true; }
         else if (what == L"quit") step.Quit = true;
@@ -651,6 +755,7 @@ namespace KosCouch
         }
         else return step;
         Clamp(s);
+        if (note == Notice::None && s.Note != Notice::None) s.Sound = Cue::Notice;
         step.Changed = true;
         return step;
     }

@@ -77,6 +77,7 @@ namespace KosCouch::Text
     inline const Pair Mute{ L"Mute", L"Mudo" };
     inline const Pair Muted{ L"muted", L"mudo" };
     inline const Pair Output{ L"Sound output", L"Sa\u00EDda de som" };
+    inline const Pair MenuSounds{ L"Menu sounds", L"Sons do menu" };
     inline const Pair Gamemode{ L"Gamemode", L"Gamemode" };
     inline const Pair Profile{ L"Profile", L"Perfil" };
     inline const Pair Where{ L"Show on", L"Onde mostrar" };
