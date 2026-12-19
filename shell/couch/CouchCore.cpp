@@ -56,7 +56,7 @@ namespace KosCouch
         /// A tab opened, in the top bar's order. Captures asks the engine for the list: it is read when the tab is opened.
         Action ToTab(State& s, int tab)
         {
-            if (tab == 1) { s.On = Screen::Controls; s.Ci = 0; return {}; }
+            if (tab == 1) { s.On = Screen::Controls; s.Ci = 0; return {}; } // nothing is taken on another tab (Clamp)
             if (tab != 2) { ToGames(s); return {}; }
             s.On = Screen::Captures;
             s.Ki = 0;
@@ -156,47 +156,74 @@ namespace KosCouch
             return {};
         }
 
+        /// Where each direction goes from a control (Up, Down, Left, Right, in Button's order), as the tab draws its four blocks:
+        /// Sound over Display at the left, Game over Power at the right. Past a block's side: the control of the block beside it
+        /// nearest in height. Down from the profile and up from the wide Desktop tile: the first tile. At the tab's edges the
+        /// focus stays. CouchAppTests holds this table against the boxes the tab is drawn with.
+        constexpr Control Beside[ControlCount][4] =
+        {
+            /* Volume   */ { Control::Volume, Control::Mute, Control::Volume, Control::Gamemode },
+            /* Mute     */ { Control::Volume, Control::Output, Control::Mute, Control::Profile },
+            /* Output   */ { Control::Mute, Control::Where, Control::Output, Control::Profile },
+            /* Gamemode */ { Control::Gamemode, Control::Profile, Control::Volume, Control::Gamemode },
+            /* Profile  */ { Control::Gamemode, Control::Sleep, Control::Mute, Control::Profile },
+            /* Where    */ { Control::Output, Control::Hdr, Control::Where, Control::Sleep },
+            /* Hdr      */ { Control::Where, Control::Hdr, Control::Hdr, Control::Sleep },
+            /* Sleep    */ { Control::Profile, Control::Desktop, Control::Where, Control::Restart },
+            /* Restart  */ { Control::Profile, Control::Desktop, Control::Sleep, Control::Shutdown },
+            /* Shutdown */ { Control::Profile, Control::Desktop, Control::Restart, Control::Lock },
+            /* Lock     */ { Control::Profile, Control::Desktop, Control::Shutdown, Control::Lock },
+            /* Desktop  */ { Control::Sleep, Control::Desktop, Control::Hdr, Control::Desktop },
+        };
+
+        /// A value (Steps) one step down (-1) or up (1): the volume by five, a choice to the one before or after, round and round.
+        Action Nudge(State& s, Control at, int d)
+        {
+            if (at == Control::Volume)
+            {
+                s.Volume = std::clamp(s.Volume + d * 5, 0, 100);
+                return { Act::Volume, {}, s.Volume };
+            }
+            if (at == Control::Output)
+            {
+                const int n = Count(s.Outputs.size());
+                s.Out = (s.Out + d + n) % n;
+                return { Act::Output, s.Outputs[s.Out].Id };
+            }
+            if (at == Control::Profile)
+            {
+                const int n = Count(s.Profiles.size());
+                s.Profile = (s.Profile + d + n) % n;
+                return { Act::Profile, {}, s.Profile };
+            }
+            // Asked for, not shown yet: the engine says where the picture is once Windows took the switch (and counts it back).
+            return { Act::Where, {}, (s.Where + d + 3) % 3 };
+        }
+
         Action PressControls(State& s, Button b)
         {
             const auto at = static_cast<Control>(s.Ci);
             const bool tile = at >= Control::Sleep;
             switch (b)
             {
-            case Button::Up: s.Ci = (std::max)(0, s.Ci - 1); break;
-            case Button::Down: s.Ci = (std::min)(ControlCount - 1, s.Ci + 1); break;
-            case Button::Left: case Button::Right:
-            {
-                const int d = b == Button::Left ? -1 : 1;
-                if (at == Control::Volume)
-                {
-                    s.Volume = std::clamp(s.Volume + d * 5, 0, 100);
-                    return { Act::Volume, {}, s.Volume };
-                }
-                if (at == Control::Output && !s.Outputs.empty())
-                {
-                    const int n = Count(s.Outputs.size());
-                    s.Out = (s.Out + d + n) % n;
-                    return { Act::Output, s.Outputs[s.Out].Id };
-                }
-                if (at == Control::Profile && !s.Profiles.empty())
-                {
-                    const int n = Count(s.Profiles.size());
-                    s.Profile = (s.Profile + d + n) % n;
-                    return { Act::Profile, {}, s.Profile };
-                }
-                // Asked for, not shown yet: the engine says where the picture is once Windows took the switch (and counts it back).
-                if (at == Control::Where && s.Screens > 1) return { Act::Where, {}, (s.Where + d + 3) % 3 };
-                if (tile) s.Ci = std::clamp(s.Ci + d, 0, ControlCount - 1);
+            case Button::Up: case Button::Down: case Button::Left: case Button::Right:
+                // Taken (never but a value: Clamp), left and right change it; any other direction lets it go and moves.
+                if (s.Held && (b == Button::Left || b == Button::Right)) return Nudge(s, at, b == Button::Left ? -1 : 1);
+                s.Held = false;
+                s.Ci = static_cast<int>(Beside[s.Ci][static_cast<int>(b)]);
                 break;
-            }
             case Button::A:
+                if (Steps(s, at)) { s.Held = !s.Held; break; } // a value is taken, and let go
                 if (at == Control::Mute) { s.Muted = !s.Muted; return { Act::Mute, {}, s.Muted ? 1 : 0 }; }
                 if (at == Control::Gamemode) { s.Gamemode = !s.Gamemode; return { Act::Gamemode, {}, s.Gamemode ? 1 : 0 }; }
                 if (at == Control::Hdr && s.Hdr >= 0) { s.Hdr = 1 - s.Hdr; return { Act::Hdr, {}, s.Hdr }; } // a screen without HDR: nothing to turn on
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
-            case Button::B: ToGames(s); break;
+            case Button::B: // back from a taken value is letting it go: the tab stays
+                if (s.Held) s.Held = false;
+                else ToGames(s);
+                break;
             case Button::LB: case Button::RB: return Turn(s, b);
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
             default: break;
@@ -293,6 +320,14 @@ namespace KosCouch
         s.Volume = std::clamp(s.Volume, 0, 100);
         s.Profile = std::clamp(s.Profile, 0, (std::max)(0, Count(s.Profiles.size()) - 1));
         s.Out = std::clamp(s.Out, 0, (std::max)(0, Count(s.Outputs.size()) - 1));
+        // Nothing stays taken out of sight or with nothing to change: another tab, a notice over it, a choice that lost its others.
+        if (s.On != Screen::Controls || s.Note != Notice::None || !Steps(s, static_cast<Control>(s.Ci))) s.Held = false;
+    }
+
+    bool Steps(const State& s, Control control)
+    {
+        return control == Control::Volume || (control == Control::Output && s.Outputs.size() > 1) || (control == Control::Profile && s.Profiles.size() > 1)
+            || (control == Control::Where && s.Screens > 1);
     }
 
     Action Press(State& state, Button button)
@@ -310,6 +345,18 @@ namespace KosCouch
     {
         Clamp(state);
         const auto action = state.Note != Notice::None ? Action{} : ToTab(state, tab); // an open notice takes every press
+        Clamp(state);
+        return action;
+    }
+
+    Action ClickControl(State& state, int control, bool right)
+    {
+        Clamp(state);
+        if (state.Note != Notice::None || state.On != Screen::Controls || control < 0 || control >= ControlCount) return {};
+        state.Ci = control;
+        state.Held = false;
+        const auto at = static_cast<Control>(control);
+        const auto action = Steps(state, at) ? Nudge(state, at, right ? 1 : -1) : PressControls(state, Button::A);
         Clamp(state);
         return action;
     }
@@ -340,9 +387,11 @@ namespace KosCouch
         }
         if (s.On == Screen::Controls)
         {
+            // A value is taken with A, changed with left and right, and let go. One with nothing else to choose has nothing for A.
             const auto at = static_cast<Control>(s.Ci);
-            const auto what = at >= Control::Sleep ? Text::HintChoose()
-                : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr ? Text::HintOnOff() : Text::HintChange();
+            const auto what = at >= Control::Sleep ? Text::HintChoose() : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr ? Text::HintOnOff()
+                : !Steps(s, at) ? nullptr : s.Held ? Text::HintDone() : Text::HintAdjust();
+            if (!what) return { back, gap, tabs, logo };
             return { { Glyph::A, what }, back, gap, tabs, logo };
         }
         if (s.On == Screen::Captures) return { { Glyph::A, Text::HintOpen() }, back, gap, tabs, logo };
@@ -501,7 +550,7 @@ namespace KosCouch
             else if (n < 2 || f[1] != L"closed") { s.In = Zone::Grid; s.Gi = 0; }
             step.Show = true;
         }
-        else if (what == L"hide") { s.Note = Notice::None; step.Hide = true; }
+        else if (what == L"hide") { s.Note = Notice::None; s.Held = false; step.Hide = true; }
         else if (what == L"quit") step.Quit = true;
         else if (what == L"pad" && n == 2)
         {

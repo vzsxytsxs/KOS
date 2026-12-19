@@ -14,7 +14,8 @@ namespace KosCouch
     enum class Notice { None, GameBar, Stuck, Display };
     /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
     enum class Pad { Xbox, PlayStation };
-    /// The controls, in focus order (the tiles from Sleep on).
+    /// The controls, block by block as the tab draws them (the tiles from Sleep on). The four directions go from one to the one
+    /// drawn beside it (CouchCore.cpp's Beside).
     enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop };
     constexpr int ControlCount = 12;
 
@@ -34,6 +35,9 @@ namespace KosCouch
         /// The focus inside each part: the grid's game, the filter, the hero's button, the page's button, the control, the notice's
         /// button, the capture.
         int Gi = 0, Fi = 0, Hi = 0, Di = 0, Ci = 0, Ni = 0, Ki = 0;
+        /// The control in focus is taken (A on a value, Steps): left and right change it until A, B or a move lets it go. Until
+        /// then the four directions only move.
+        bool Held = false;
         std::wstring Filter;
         /// The id of the game whose page is open.
         std::wstring Detail;
@@ -93,6 +97,12 @@ namespace KosCouch
     Action Press(State& state, Button button);
     /// A tab chosen directly (a click on it), in the top bar's order: 0 games, 1 controls, 2 captures.
     Action OpenTab(State& state, int tab);
+    /// A control is a value that left and right change once it is taken: the volume, and the output, the profile or where the
+    /// picture is shown while there is another to choose.
+    bool Steps(const State& state, Control control);
+    /// A click on a control: the focus goes there. A value changes at once, down on the left of its row and up on the right
+    /// (the mouse takes nothing); any other control is pressed.
+    Action ClickControl(State& state, int control, bool right);
     /// A capture's file name: what the engine is asked to open (never a path).
     std::wstring CaptureName(const Capture& capture);
     /// A clip's length as shown: "0:30", "12:05", "1:02:03"; empty when it isn't known.

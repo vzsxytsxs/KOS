@@ -49,7 +49,8 @@ namespace
     std::wstring Dump(const State& s)
     {
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
-            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" };
+            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
+            * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop" };
         std::wstring filters, list, hints, captures;
         // each capture as its file name, c or s, and a clip's length as shown
         for (const auto& c : s.Captures) captures += (captures.empty() ? L"" : L",") + CaptureName(c) + (c.Clip ? L"|c|" : L"|s|") + ClipLength(c.Seconds);
@@ -59,7 +60,7 @@ namespace
         const auto last = Continue(s);
         const auto n = [](long long v) { return std::to_wstring(v); };
         return L"screen=" + std::wstring(screens[static_cast<int>(s.On)]) + L" zone=" + zones[static_cast<int>(s.In)] + L" gi=" + n(s.Gi) + L" fi=" + n(s.Fi) + L" hi=" + n(s.Hi)
-            + L" di=" + n(s.Di) + L" ci=" + n(s.Ci) + L" ni=" + n(s.Ni) + L" filter=" + (s.Filter.empty() ? L"all" : s.Filter) + L" detail=" + s.Detail
+            + L" di=" + n(s.Di) + L" ci=" + n(s.Ci) + L" control=" + controls[s.Ci] + L" held=" + n(s.Held) + L" ni=" + n(s.Ni) + L" filter=" + (s.Filter.empty() ? L"all" : s.Filter) + L" detail=" + s.Detail
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
             + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
             + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox") + L" where=" + n(s.Where) + L" screens=" + n(s.Screens)
@@ -67,9 +68,9 @@ namespace
             + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
-    /// One command a line: "feed <a line from the engine>", "press <button>", "tab <n>" (a click on that tab), "cols <n>",
-    /// "capturecols <n>", "favorites <id>,<id>", "pt", "en", "dump".
-    /// Each feed, press and dump adds a line to the answer.
+    /// One command a line: "feed <a line from the engine>", "press <button>", "tab <n>" (a click on that tab), "click <n> <left or
+    /// right>" (a click on that control, on that side of it), "cols <n>", "capturecols <n>", "favorites <id>,<id>", "pt", "en", "dump".
+    /// Each feed, press, click and dump adds a line to the answer.
     std::wstring Run(State& state, const std::wstring& script)
     {
         std::wstring out;
@@ -96,6 +97,11 @@ namespace
             else if (command == L"tab")
             {
                 const auto action = OpenTab(state, _wtoi(rest.c_str()));
+                out += L"press do=" + Said(action) + L" verb=" + Verb(action) + L"\n";
+            }
+            else if (command == L"click")
+            {
+                const auto action = ClickControl(state, _wtoi(rest.c_str()), rest.find(L" right") != std::wstring::npos);
                 out += L"press do=" + Said(action) + L" verb=" + Verb(action) + L"\n";
             }
             else if (command == L"cols") state.Cols = _wtoi(rest.c_str());

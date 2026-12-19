@@ -435,7 +435,8 @@ namespace
         if (step.Changed && Shown()) Changed();
     }
 
-    /// A click is the focus put there and A; on a value changed with left and right, the side of its row that was clicked.
+    /// A click is the focus put there and A; on a value changed with left and right, the side of its row that was clicked
+    /// (ClickControl: the mouse changes it at once, with nothing taken).
     void Click(int x, int y)
     {
         if (Leaves()) return;
@@ -458,10 +459,9 @@ namespace
             case Part::PageButton: g_state.Di = box->Index; break;
             case Part::NoticeButton: g_state.Ni = box->Index; break;
             case Part::Control:
-                g_state.Ci = box->Index;
-                if (const auto control = static_cast<Control>(box->Index); control == Control::Volume || control == Control::Output || control == Control::Profile || control == Control::Where)
-                    button = x < box->Left + (box->Right - box->Left) * 0.75f ? Button::Left : Button::Right;
-                break;
+                Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));
+                Changed();
+                return;
             }
             Pressed(button);
             return;

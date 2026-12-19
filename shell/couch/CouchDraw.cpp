@@ -787,19 +787,21 @@ namespace KosCouch
             rt->FillEllipse(D2D1::Ellipse({ r.left + (on ? 42.0f : 14.0f), mid }, 10, 10), Brush(on ? Dark : S3));
         }
         /// A value changed with left and right: its name between two arrows, ending at `right`. Without the arrows: nothing to
-        /// choose from (the name stays where it is with them).
-        void Pick(float right, float mid, const std::wstring& value, float room, bool arrows = true)
+        /// choose from (the name stays where it is with them). Taken: the arrows are lit, each on a card, as buttons to press.
+        void Pick(float right, float mid, const std::wstring& value, float room, bool arrows, bool held)
         {
             const auto label = Lay(value, Face::Text, 23, Normal, 0, (std::max)(40.0f, room - 60));
             const float x = right - 16 - 14 - label.Width;
             Put(label, x, mid - label.Height / 2, Soft);
             if (!arrows) return;
-            Icon(0xE76C, right - 8, mid, 16, S3);
-            Icon(0xE76B, x - 14 - 8, mid, 16, S3);
+            const float cx[] = { right - 8, x - 14 - 8 };
+            if (held) for (const float c : cx) Fill({ c - 13, mid - 15, c + 13, mid + 15 }, Light, 1, 6);
+            Icon(0xE76C, cx[0], mid, 16, held ? Dark : S3);
+            Icon(0xE76B, cx[1], mid, 16, held ? Dark : S3);
         }
         void ControlRow(const State& s, Control control, const wchar_t* name, float x, float y, float w)
         {
-            const bool focus = s.Ci == static_cast<int>(control);
+            const bool focus = s.Ci == static_cast<int>(control), held = focus && s.Held, steps = Steps(s, control);
             const D2D1_RECT_F r{ x, y, x + w, y + 68 };
             const float mid = y + 34, right = r.right - 20, room = w - 40 - 270 - 18;
             if (focus)
@@ -814,19 +816,21 @@ namespace KosCouch
                 const float track = right - 300, at = track + 3.0f * s.Volume;
                 Fill({ track, mid - 3, right, mid + 3 }, S2, 1, 3);
                 if (s.Volume > 0) Fill({ track, mid - 3, at, mid + 3 }, Light, 1, 3);
-                rt->FillEllipse(D2D1::Ellipse({ at, mid }, 10, 10), Brush(Light));
+                // Taken: the knob grows and gets a ring, as one held.
+                if (held) rt->DrawEllipse(D2D1::Ellipse({ at, mid }, 17, 17), Brush(Light), 2); // inside the row at 100 %, clear of the number at 0 %
+                rt->FillEllipse(D2D1::Ellipse({ at, mid }, held ? 12.0f : 10.0f, held ? 12.0f : 10.0f), Brush(Light));
                 const auto value = Lay(s.Muted ? std::wstring(Text::Muted()) : std::to_wstring(s.Volume) + L"%", Face::Text, 23, Normal);
                 Put(value, track - 16 - 10 - value.Width, mid - value.Height / 2, Soft);
             }
             else if (control == Control::Mute) Switch(right, mid, s.Muted);
             else if (control == Control::Gamemode) Switch(right, mid, s.Gamemode);
-            else if (control == Control::Output) Pick(right, mid, s.Outputs.empty() ? std::wstring() : s.Outputs[s.Out].Name, room);
-            else if (control == Control::Profile) Pick(right, mid, s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile], room);
-            // With one screen connected there is nowhere else to show the picture: no arrows.
+            // With nothing else to choose (one output, one profile, one screen connected): no arrows, and A takes nothing.
+            else if (control == Control::Output) Pick(right, mid, s.Outputs.empty() ? std::wstring() : s.Outputs[s.Out].Name, room, steps, held);
+            else if (control == Control::Profile) Pick(right, mid, s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile], room, steps, held);
             else if (control == Control::Where)
-                Pick(right, mid, s.Where == 1 ? Text::WhereExtend() : s.Where == 2 ? Text::WhereDuplicate() : Text::WhereOne(), room, s.Screens > 1);
+                Pick(right, mid, s.Where == 1 ? Text::WhereExtend() : s.Where == 2 ? Text::WhereDuplicate() : Text::WhereOne(), room, steps, held);
             else if (s.Hdr >= 0) Switch(right, mid, s.Hdr == 1);
-            else Pick(right, mid, Text::NotAvailable(), room, false); // this screen has no HDR
+            else Pick(right, mid, Text::NotAvailable(), room, false, false); // this screen has no HDR
             Mark(Part::Control, static_cast<int>(control), r, focus);
         }
         void Tile(const State& s, Control control, wchar_t icon, const wchar_t* name, const D2D1_RECT_F& r, bool wide)
