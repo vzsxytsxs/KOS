@@ -21,6 +21,9 @@ public sealed class GpuSensors
     public uint? GraphicsMhz { get; init; }
     public uint? MemoryMhz { get; init; }
     public uint? SmMhz { get; init; }
+    /// <summary>Crossbar and system clocks with the driver's effective clock for each (NVAPI); null when the card doesn't report them.</summary>
+    public GpuAuxClock? Xbar { get; init; }
+    public GpuAuxClock? Sys { get; init; }
     /// <summary>The graphics clock averaged over the driver's samples since the last reading (the clock the card really ran at, idle
     /// moments included), where <see cref="GraphicsMhz"/> is the clock at this instant; null when the driver gives no samples.</summary>
     public uint? EffectiveMhz { get; init; }
@@ -66,6 +69,10 @@ public sealed class GpuState
     public string? CoreProblem { get; init; }
     public GpuRange? Memory { get; init; }
     public string? MemoryProblem { get; init; }
+    /// <summary>XBAR and SYS clock offsets as the driver holds them (kHz; no range: the driver gives none); null = unavailable.</summary>
+    public int? XbarOffsetKhz { get; init; }
+    public int? SysOffsetKhz { get; init; }
+    public string? AuxOffsetProblem { get; init; }
     public GpuVfCurve? Curve { get; init; }
     public string? CurveProblem { get; init; }
     /// <summary>0 = unlocked; null = unavailable.</summary>
@@ -97,6 +104,8 @@ public sealed class GpuTuning
     public bool? ThermalSlowdown { get; set; }
     public int? CoreOffsetMhz { get; set; }
     public int? MemOffsetMhz { get; set; }
+    public int? XbarOffsetMhz { get; set; }
+    public int? SysOffsetMhz { get; set; }
     public List<GpuVfChange>? CurveChanges { get; set; }
     /// <summary>Null = leave unchanged; 0 = unlock; positive = lock to this V/F voltage anchor.</summary>
     public int? LockVoltageUv { get; set; }
@@ -108,7 +117,7 @@ public sealed class GpuTuning
     public bool FanAuto { get; set; }
 
     public override string ToString() =>
-        $"{PciBusId}: power={PowerLimitMw?.ToString() ?? "-"} mW, temp={TemperatureLimitC?.ToString() ?? "-"} °C, slowdown={ThermalSlowdown switch { true => "on", false => "off", null => "-" }}, core={CoreOffsetMhz?.ToString() ?? "-"} MHz, memory={MemOffsetMhz?.ToString() ?? "-"} MHz, VF={CurveChanges?.Count ?? 0} points, lock={LockVoltageUv?.ToString() ?? "-"} uV, clock lock={ClockLockMhz?.ToString() ?? "-"} MHz, min clock={MinClockMhz?.ToString() ?? "-"} MHz, fan={(FanAuto ? "auto" : FanPercent?.ToString() ?? "-")}";
+        $"{PciBusId}: power={PowerLimitMw?.ToString() ?? "-"} mW, temp={TemperatureLimitC?.ToString() ?? "-"} °C, slowdown={ThermalSlowdown switch { true => "on", false => "off", null => "-" }}, core={CoreOffsetMhz?.ToString() ?? "-"} MHz, memory={MemOffsetMhz?.ToString() ?? "-"} MHz, XBAR={XbarOffsetMhz?.ToString() ?? "-"} MHz, SYS={SysOffsetMhz?.ToString() ?? "-"} MHz, VF={CurveChanges?.Count ?? 0} points, lock={LockVoltageUv?.ToString() ?? "-"} uV, clock lock={ClockLockMhz?.ToString() ?? "-"} MHz, min clock={MinClockMhz?.ToString() ?? "-"} MHz, fan={(FanAuto ? "auto" : FanPercent?.ToString() ?? "-")}";
 }
 
 /// <summary>Elevated request from the GPU page: apply and/or turn on (with the values) or turn off applying at logon.</summary>
@@ -346,12 +355,15 @@ public static class GpuTuner
             Nvml.Utilization? util = Nvml.Fn<Nvml.DevUtil>("nvmlDeviceGetUtilizationRates") is { } fu && fu(d, out var u) == Nvml.Success ? u : null;
             var fans = U(d, "nvmlDeviceGetNumFans") ?? 0;
             var (hotspot, junction) = Nvapi.ReadThermalSensors(busId);
+            var (xbar, sys) = Nvapi.ReadAuxClocks(busId);
             return new GpuSensors
             {
                 TemperatureC = U(d, "nvmlDeviceGetTemperature", Nvml.TemperatureGpu),
                 GraphicsMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockGraphics),
                 MemoryMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockMem),
                 SmMhz = U(d, "nvmlDeviceGetClockInfo", Nvml.ClockSm),
+                Xbar = xbar,
+                Sys = sys,
                 EffectiveMhz = effective ? EffectiveClock(d, busId) : null,
                 GpuLoad = util?.Gpu,
                 MemoryLoad = util?.Memory,
@@ -475,6 +487,9 @@ public static class GpuTuner
         string? curveProblem = null;
         try { curve = Nvapi.ReadCurve(busId); }
         catch (Exception ex) { curveProblem = ex.Message; }
+        uint arch = 0;
+        var archRead = Nvml.Call<Nvml.DevUInt>("nvmlDeviceGetArchitecture", f => f(d, out arch), out _) == Nvml.Success;
+        var (xbarOffset, sysOffset, auxProblem) = AuxLayoutKnown(archRead ? arch : null) ? Nvapi.ReadAuxOffsets(busId) : (null, null, Txt.GpuAuxOffsetUnavailable);
         int? lockVoltage = null;
         string? lockProblem = null;
         try { lockVoltage = Nvapi.ReadLock(busId); }
@@ -513,6 +528,9 @@ public static class GpuTuner
             CoreProblem = coreProblem,
             Memory = memory,
             MemoryProblem = memoryProblem,
+            XbarOffsetKhz = xbarOffset,
+            SysOffsetKhz = sysOffset,
+            AuxOffsetProblem = auxProblem,
             Curve = curve,
             CurveProblem = curveProblem,
             LockVoltageUv = lockVoltage,
@@ -555,7 +573,7 @@ public static class GpuTuner
     {
         if (!IsBusId(t.PciBusId) || !t.PciBusId.Equals(s.BusId, StringComparison.OrdinalIgnoreCase)) return Txt.GpuInvalidDevice(t.PciBusId);
         if (t.PowerLimitMw is null && t.TemperatureLimitC is null && t.ThermalSlowdown is null && t.CoreOffsetMhz is null && t.MemOffsetMhz is null
-            && t.CurveChanges is null && t.LockVoltageUv is null && t.ClockLockMhz is null && t.MinClockMhz is null && t.FanPercent is null && !t.FanAuto) return Txt.GpuNothingToApply;
+            && t.XbarOffsetMhz is null && t.SysOffsetMhz is null && t.CurveChanges is null && t.LockVoltageUv is null && t.ClockLockMhz is null && t.MinClockMhz is null && t.FanPercent is null && !t.FanAuto) return Txt.GpuNothingToApply;
         if (t.PowerLimitMw is { } p)
         {
             if (s.PowerProblem is { } e) return e;
@@ -563,6 +581,7 @@ public static class GpuTuner
         }
         if (OffsetProblem(t.CoreOffsetMhz, s.Core, s.CoreProblem) is { } core) return core;
         if (OffsetProblem(t.MemOffsetMhz, s.Memory, s.MemoryProblem) is { } mem) return mem;
+        if ((AuxOffsetProblem(t.XbarOffsetMhz, s.XbarOffsetKhz, s.AuxOffsetProblem) ?? AuxOffsetProblem(t.SysOffsetMhz, s.SysOffsetKhz, s.AuxOffsetProblem)) is { } aux) return aux;
         if (t.TemperatureLimitC is { } temp)
         {
             if (s.Thermal is not { } thermal) return s.ThermalProblem ?? Txt.GpuThermalUnavailable;
@@ -606,6 +625,21 @@ public static class GpuTuner
         : range is null ? problem ?? Txt.GpuNoOffsetApi
         : v < range.Min || v > range.Max ? Txt.GpuOffsetOutOfRange(range.Min, range.Max) : null;
 
+    /// <summary>True only where the clock control layout Nvapi reads was measured: Turing (NVML id 6; Druta's TU102/TU104, this
+    /// GTX 1650 SUPER). Blackwell (10) sends the same version word with the offset elsewhere, so the version can't tell; Ampere (7)
+    /// showed another offset mode in Druta's records and Ada (8) has none.
+    /// shortcut: Turing only, add 7/8 once a card of theirs is measured (block dump before and after one write).</summary>
+    internal static bool AuxLayoutKnown(uint? architecture) => architecture is 6;
+
+    /// <summary>True when the driver doesn't hold <paramref name="mhz"/> (unread counts as different).</summary>
+    internal static bool AuxDiffers(int mhz, int? currentKhz) => currentKhz != mhz * 1000L;
+
+    /// <summary>XBAR/SYS: no range (the user's choice: the page only warns past ±300 MHz), but the card must offer the control in
+    /// offset mode and the value must fit the driver's signed kHz field.</summary>
+    static string? AuxOffsetProblem(int? mhz, int? currentKhz, string? problem) => mhz is not { } v ? null
+        : currentKhz is null ? problem ?? Txt.GpuAuxOffsetUnavailable
+        : Math.Abs((long)v * 1000) > int.MaxValue ? Txt.GpuAuxOffsetTooLarge(int.MaxValue / 1000) : null;
+
     /// <summary>What was requested and does not show up in the re-read (empty = everything confirmed).</summary>
     public static List<string> Unconfirmed(GpuTuning t, GpuState s)
     {
@@ -615,6 +649,8 @@ public static class GpuTuner
         if (t.ThermalSlowdown is { } on && s.ThermalSlowdown != on) list.Add(Txt.GpuThermalSlowdown);
         if (t.CoreOffsetMhz is { } c && s.Core?.Current != c) list.Add(Txt.GpuCoreOffset);
         if (t.MemOffsetMhz is { } m && s.Memory?.Current != m) list.Add(Txt.GpuMemOffset);
+        if (t.XbarOffsetMhz is { } x && AuxDiffers(x, s.XbarOffsetKhz)) list.Add(Txt.GpuXbarOffset);
+        if (t.SysOffsetMhz is { } y && AuxDiffers(y, s.SysOffsetKhz)) list.Add(Txt.GpuSysOffset);
         if (t.CurveChanges is { } changes && (s.Curve is null || changes.Any(c => c.Index >= s.Curve.Points.Count
             || s.Curve.Points[c.Index].VoltageUv != c.VoltageUv || s.Curve.Points[c.Index].DeltaKhz != c.DeltaKhz)))
             list.Add(Txt.GpuVfCurve);
@@ -683,6 +719,9 @@ public static class GpuTuner
             if (t.ThermalSlowdown is { } slowdown) ApplyNvapi(() => Nvapi.SetThermalSlowdown(t.PciBusId, slowdown), $"thermal slowdown = {(slowdown ? "on" : "off")}");
             if (t.CoreOffsetMhz is { } c) SetOffset(Nvml.ClockGraphics, "Gpc", c, s.Core!.ClockOffsetsApi);
             if (t.MemOffsetMhz is { } m) SetOffset(Nvml.ClockMem, "Mem", m, s.Memory!.ClockOffsetsApi);
+            // Undocumented writes: skipped when the driver already holds the value (gamemode's restore and logon re-send unchanged ones).
+            if (t.XbarOffsetMhz is { } xbar && AuxDiffers(xbar, s.XbarOffsetKhz)) ApplyNvapi(() => Nvapi.SetAuxOffset(t.PciBusId, Nvapi.XbarControl, checked(xbar * 1000)), $"XBAR offset = {xbar} MHz");
+            if (t.SysOffsetMhz is { } sys && AuxDiffers(sys, s.SysOffsetKhz)) ApplyNvapi(() => Nvapi.SetAuxOffset(t.PciBusId, Nvapi.SysControl, checked(sys * 1000)), $"SYS offset = {sys} MHz");
             if (t.CurveChanges is { } curve) ApplyNvapi(() => Nvapi.SetCurve(t.PciBusId, curve), $"V/F curve = {curve.Count} points");
             if (t.LockVoltageUv is { } voltage) ApplyNvapi(() => Nvapi.SetLockVoltage(t.PciBusId, voltage), $"V/F lock = {voltage} uV");
             if (t.ClockLockMhz is not null || t.MinClockMhz is not null)
