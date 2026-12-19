@@ -40,11 +40,11 @@ tweak windows-update
     "off"
   ]
   Scripts = {
-    manual: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "2" | stdin null | admin True | timeout 00:05:00 }
-    off: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "3" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "1" | stdin null | admin True | timeout 00:05:00 }
-    paused: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "5" | stdin null | admin True | timeout 00:05:00 }
-    store: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 22F18F78BE6BA11009FE9BEAE7AF03E6005765EE0BE5887154BE9AEDEAFA0365 | args "4" | stdin null | admin True | timeout 00:05:00 }
+    manual: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950 | args "2" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950 | args "3" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    paused: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950 | args "5" | stdin null | admin True | timeout 00:05:00 }
+    store: script { Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd | sha256 2CBDE95BD766082DF7B62C55B26D64015F44697492BE14EEE5214D68FAFB6950 | args "4" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Windows Update Windows Update mode. Paused keeps Windows Update on but uses its own pause, set to end in 2038, and stops automatic installs; Resume updates in Settings or On undoes it. Off also turns off the Update Health service, Delivery Optimization peering and Store app auto-updates. KOS reapplies the Off and Store modes at every startup (bin\\3\\windows-update-policy.cmd). System Updates"
   SecurityDetail = null
@@ -1058,8 +1058,8 @@ tweak printing
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 3D34314485E8A6004AC99AF9F24C9807E780CE4A1FD657F405ECD03FC9172316 | args "" | stdin "2\r\n" | admin True | timeout 00:15:00 }
-    on: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 3D34314485E8A6004AC99AF9F24C9807E780CE4A1FD657F405ECD03FC9172316 | args "" | stdin "1\r\n" | admin True | timeout 00:15:00 }
+    off: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 902F0B6922E6D897C31CB2F1ADA23F529D4AE6EC1505C57AFEABBFF660631E60 | args "" | stdin "2\r\n" | admin True | timeout 00:15:00 }
+    on: script { Setup\3-Support\Windows Features\Printer Enable - Disable.cmd | sha256 902F0B6922E6D897C31CB2F1ADA23F529D4AE6EC1505C57AFEABBFF660631E60 | args "" | stdin "1\r\n" | admin True | timeout 00:15:00 }
   }
   SearchText = "Printing Print spooler, scanning (WIA), print notifications and USB printers. The script also turns virtual printers, scheduled tasks and the printing optional features (DISM) on or off, which can take a while; the check verifies the services. Peripherals Devices"
   SecurityDetail = null
@@ -2725,9 +2725,9 @@ tweak start-menu
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "3" | stdin null | admin True | timeout 00:05:00 }
-    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "2" | stdin null | admin True | timeout 00:05:00 }
-    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 88BD4116CE2017B51EE89E06C57B9FD8EE97BA9A4D8086BE0024C680CFEA8FFF | args "1" | stdin null | admin True | timeout 00:05:00 }
+    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD | args "3" | stdin null | admin True | timeout 00:05:00 }
+    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD | args "2" | stdin null | admin True | timeout 00:05:00 }
+    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell. Visuals Start menu"
   SecurityDetail = null
@@ -3671,7 +3671,7 @@ tweak cross-device-resume
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in. Takes effect after a restart."
+  Description = "Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Apps"
@@ -3698,7 +3698,7 @@ tweak cross-device-resume
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Cross Device Resume Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in. Takes effect after a restart. System Apps"
+  SearchText = "Cross Device Resume Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart. System Apps"
   SecurityDetail = null
   SecurityNote = null
   Source = "bin\\2\\TheKOS_reg.reg (DisableCrossDeviceResume); bin\\2\\RunOnce\\64-searchhost.cmd (IsResumeAllowed)"
@@ -3755,6 +3755,19 @@ tweak cross-device-resume
         Targets = {
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { CrossDeviceResumeExeSetting
+            Display = "SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\CrossDeviceResume.exe"
+            Key = "file:cross-device-resume"
+            MachineWide = True
+            OnlyRepairs = True
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = present, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = present, AbsentAlsoMatches = False }
         }
       }
   ]
@@ -4101,9 +4114,9 @@ tweak windows-search
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    no-index: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219 | args "noindex" | stdin null | admin True | timeout 00:05:00 }
-    off: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219 | args "off" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 D684214E39D01F50732F03B8CE145A8DEDD526243D06231AD71B0AE4CEC94219 | args "on" | stdin null | admin True | timeout 00:05:00 }
+    no-index: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 68FACB7ADC6184E97707D164E9133256728E59BDE2765E52E70F8EAEDA45D4EE | args "noindex" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 68FACB7ADC6184E97707D164E9133256728E59BDE2765E52E70F8EAEDA45D4EE | args "off" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd | sha256 68FACB7ADC6184E97707D164E9133256728E59BDE2765E52E70F8EAEDA45D4EE | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Windows Search On: the search indexer and the search app. No indexing: the Windows Search service is off; searching still works, more slowly. Off: also blocks the search app (SearchHost.exe renamed to .old, as KOS does, and redirected to a program that does nothing) and hides the taskbar search box. Open-Shell\u0027s Start menu search uses neither. System Search and notifications"
   SecurityDetail = null
@@ -4947,8 +4960,8 @@ tweak serial-ports
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 6586429CA6165D02D29CAB24A5DA74ECDE8299B7431CA31A04ED0F904D634328 | args "off" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 6586429CA6165D02D29CAB24A5DA74ECDE8299B7431CA31A04ED0F904D634328 | args "on" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 0FFCFD1929F56A37F326E078FA74AF62E37ACBC010FDB4EFBBE50633340B2C3F | args "off" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd | sha256 0FFCFD1929F56A37F326E078FA74AF62E37ACBC010FDB4EFBBE50633340B2C3F | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Serial and parallel ports COM and LPT ports and their drivers. Some laptop touchpads and USB serial adapters (Arduino, modems) need them; on desktops they\u0027re rarely used. On first boot KOS keeps them on laptops. Peripherals Devices"
   SecurityDetail = null
@@ -9006,8 +9019,8 @@ tweak defender
     "off"
   ]
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4 | args "off" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 85D3CC57AA754CDD0F8DB50EDE05A4A539AF676DA5E9FA191067F36114B658F4 | args "on" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 382DD95B7EA7D668D3BB446BABBF9A46E53B1932390DEF57314A8A095FC7B8F8 | args "off" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Defender Enable-Disable.cmd | sha256 382DD95B7EA7D668D3BB446BABBF9A46E53B1932390DEF57314A8A095FC7B8F8 | args "on" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Microsoft Defender and SmartScreen Whether Windows\u0027 antivirus (real-time protection) and SmartScreen run. A KOS image removes them (HKLM\\SOFTWARE\\TheKOS\\DefenderMode = Removed): there this control is unavailable and says why. On another Windows, Off writes the same policies as the KOS setup and disables the Defender services; On deletes them and gives the services their Windows start values. Tamper Protection must be off to turn it off (Windows reverts the changes otherwise). Windows or a Defender update can turn it back on. Security Windows protections"
   SecurityDetail = null
@@ -9736,8 +9749,8 @@ tweak hyper-v
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 4A3C414DA1E8507BB3C2FD4BD63F3930C8900FEE89E952604691C842B4A336AA | args "off" | stdin null | admin True | timeout 00:20:00 }
-    on: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 4A3C414DA1E8507BB3C2FD4BD63F3930C8900FEE89E952604691C842B4A336AA | args "on" | stdin null | admin True | timeout 00:20:00 }
+    off: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 7820CC6D065F5B76C89E0F2515AAB153FCB463DDA9460B7D05D0AD34DD7B9A0F | args "off" | stdin null | admin True | timeout 00:20:00 }
+    on: script { Setup\3-Support\Windows Features\HyperV Enable-Disable.cmd | sha256 7820CC6D065F5B76C89E0F2515AAB153FCB463DDA9460B7D05D0AD34DD7B9A0F | args "on" | stdin null | admin True | timeout 00:20:00 }
   }
   SearchText = "Hyper-V Everything virtual machines, WSL 2, Docker and Android emulators need: the optional features (Hyper-V, Virtual Machine Platform, Windows Hypervisor Platform), the Hyper-V drivers and services, the virtualization infrastructure device and the hypervisor at boot. Turning it off also disables the Hyper-V guest drivers, so don\u0027t turn it off inside a Hyper-V virtual machine. The optional features take a few minutes; the state shown is the configured one, which takes effect after a restart. Security Virtualization"
   SecurityDetail = null
@@ -10260,8 +10273,8 @@ tweak login-screen-command-prompt
     "on"
   ]
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011 | args "off" | stdin null | admin True | timeout 00:15:00 }
-    on: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 28FB217294C331FBBF88B8BD1CA19BE3B052CBE541902FC370D0C7131D86D011 | args "on" | stdin null | admin True | timeout 00:15:00 }
+    off: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 5511093E9804BCBD32483EF1376039FCFF390F22C3BA2E0F228DE1ECAF1185B8 | args "off" | stdin null | admin True | timeout 00:15:00 }
+    on: script { Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd | sha256 5511093E9804BCBD32483EF1376039FCFF390F22C3BA2E0F228DE1ECAF1185B8 | args "on" | stdin null | admin True | timeout 00:15:00 }
   }
   SearchText = "Command prompt on sign-in screen (Utilman) Replaces the accessibility app on the sign-in screen with cmd.exe. Anyone at the computer can open a SYSTEM command prompt before signing in. Security Windows protections"
   SecurityDetail = null
@@ -10314,8 +10327,8 @@ tweak wifi
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 8F0287920B0A4F606AB0D830AAD707ACA982906C26AC2505438A06E354D844AD | args "2" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 8F0287920B0A4F606AB0D830AAD707ACA982906C26AC2505438A06E354D844AD | args "1" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 F1F8343969634A86AA7F1A615952418B1667E2735F7233EFE72FEC4181905499 | args "2" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\WIFI Enable-Disable.bat | sha256 F1F8343969634A86AA7F1A615952418B1667E2735F7233EFE72FEC4181905499 | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Wi-Fi WLAN service and the virtual Wi-Fi filter. Enabling also turns on netprofm and NlaSvc. On first boot, KOS enables it on laptops and disables it on desktops. Connectivity Wireless"
   SecurityDetail = null
@@ -10776,8 +10789,8 @@ tweak gdid
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 6C4552397F8370BE112B9CF8C8FC64C20F89A3F6D3EDB46C40F70E37EA2DCD38 | args "1" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 6C4552397F8370BE112B9CF8C8FC64C20F89A3F6D3EDB46C40F70E37EA2DCD38 | args "2" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 D1E492132E824DDEFBCA1D633A6FA2D49A110B8344F8EF9A94BA5D30287E5F50 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\GDID-Tracking.cmd | sha256 D1E492132E824DDEFBCA1D633A6FA2D49A110B8344F8EF9A94BA5D30287E5F50 | args "2" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "GDID tracking Connected Devices Platform and Microsoft account services (CDPSvc, wlidsvc), and domain blocking in the hosts file. KOS leaves it on: the Microsoft account sign-in (Microsoft Store, Xbox, Game Pass, the Minecraft launcher) needs wlidsvc. Disabled, those sign-ins and Store downloads can fail. Connectivity Privacy"
   SecurityDetail = null
@@ -27708,7 +27721,7 @@ action fix-vhd
   RequiresReboot = True
   Run = null
   RunElevated = False
-  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix VHD-Disk Management.bat | sha256 A2FB8B048C72022CB29E6C331B23BFF566BB8B7208BAE078B2F0C633D86F19D5 | args "" | stdin null | admin True | timeout 00:05:00 }
+  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix VHD-Disk Management.bat | sha256 EAF857AFE3043EEF7D1A4C8DC9ED6C510C663B89BB02C73F9EBA4D7EF06E2075 | args "" | stdin null | admin True | timeout 00:05:00 }
   SearchText = "Fix Disk Management/VHD Turns vds, defragsvc, vdrvroot and the virtual drive enumerator back on.  Fixes"
   Source = "Setup\\3-Support\\Troubleshooting - Fixes\\Fix VHD-Disk Management.bat"
   Tab = null
@@ -27723,7 +27736,7 @@ action fix-cdrom
   RequiresReboot = True
   Run = null
   RunElevated = False
-  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix CD-Disk.bat | sha256 6FC13EFA3E6DC91B6E424C00644CE253EFF1151E7E6FB9C43B66C11BE3F90DEB | args "" | stdin null | admin True | timeout 00:05:00 }
+  Script = script { Setup\3-Support\Troubleshooting - Fixes\Fix CD-Disk.bat | sha256 03944E8D8397AB07DEDD5CDFB518502D2F98FFE713FA8E593458F0730B5B2DA5 | args "" | stdin null | admin True | timeout 00:05:00 }
   SearchText = "Fix CD/DVD drive Turns the cdrom driver back on.  Fixes"
   Source = "Setup\\3-Support\\Troubleshooting - Fixes\\Fix CD-Disk.bat"
   Tab = null

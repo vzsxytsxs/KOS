@@ -23,11 +23,15 @@ public sealed class GameLibraryHost : IDisposable
     /// <summary>Raised (pool thread) after a scan or a learned program changed the library.</summary>
     public event Action? Changed;
 
-    public GameLibraryHost(Func<GovernorConfig> config, Func<LibraryRoots>? roots = null, Func<GameLibraryFile, bool>? save = null)
+    readonly CoverDownload? _covers;
+
+    /// <param name="covers">The Steam store's covers, asked after a scan while the option is on (null: never, as in the tests that don't say).</param>
+    public GameLibraryHost(Func<GovernorConfig> config, Func<LibraryRoots>? roots = null, Func<GameLibraryFile, bool>? save = null, CoverDownload? covers = null)
     {
         _config = config;
         _roots = roots ?? LibraryRoots.Local;
         _save = save ?? GameLibrary.Save;
+        _covers = covers;
     }
 
     /// <summary>The library now (any thread; replaced whole, never changed in place).</summary>
@@ -70,17 +74,28 @@ public sealed class GameLibraryHost : IDisposable
             try
             {
                 var started = Environment.TickCount64;
+                var config = _config();
+                var download = config.AutoGamemode.DownloadCovers;
                 var roots = _roots();
-                var file = GameLibrary.Scan(roots, _config().AutoGamemode.AddedGames, File);
+                roots = roots with { Downloaded = download ? roots.Downloaded ?? CoverDownload.Folder : null }; // off: the ones kept aren't shown
+                var file = GameLibrary.Scan(roots, config.AutoGamemode.AddedGames, File);
                 lock (_lock) _file = file;
                 Write(file);
                 Log.Info($"Game library: {file.Games.Count} game(s) from {(file.Launchers.Count == 0 ? "no launcher" : string.Join(", ", file.Launchers))} in {Environment.TickCount64 - started} ms.");
                 if (watch) Watch(roots, file);
                 Changed?.Invoke();
+                if (download && _covers is { } covers) _ = Download(covers, file);
             }
             catch (Exception ex) { Log.Error("Game library: reading the launchers failed", ex); }
             finally { Volatile.Write(ref _scanning, 0); }
         });
+    }
+
+    /// <summary>A round of downloads after a scan; covers saved = the library is read again (it then finds them in the folder, so no new round asks).</summary>
+    async Task Download(CoverDownload covers, GameLibraryFile file)
+    {
+        try { if (await covers.RunAsync(file.Games) > 0) Refresh(); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Covers: the download stopped ({ex.GetType().Name}: {ex.Message})."); } // a pool thread: never ends the engine
     }
 
     void Write(GameLibraryFile file)

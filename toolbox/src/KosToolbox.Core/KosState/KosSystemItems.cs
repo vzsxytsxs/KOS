@@ -100,7 +100,7 @@ internal static class KosSystemItems
 
     /// <summary>
     /// Deletes a file or folder of the list, never through a link on its path. TrustedInstaller owns most of them, so it goes through
-    /// PowerRun when the KOS has it, as the image build does.
+    /// superUser when the KOS has it, as the image build does.
     /// </summary>
     public static void Delete(string listedPath, bool folder)
     {
@@ -115,7 +115,11 @@ internal static class KosSystemItems
             && Packages().Any(p => p.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase)))
             RemovePackages(p => p.FamilyName.Equals(name, StringComparison.OrdinalIgnoreCase));
         if (TrustedInstaller.Available) TrustedInstaller.DeletePath(path, folder);
-        else DebloatFiles.Delete(new[] { path });
+        else
+        {
+            if (TrustedInstaller.Problem is { } why) Log.Warn($"KOS state: deleting {path} as administrator, not TrustedInstaller: {why}");
+            DebloatFiles.Delete(new[] { path });
+        }
         Log.Info($"KOS state: deleted {path}");
     }
 }

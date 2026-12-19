@@ -27,6 +27,10 @@ if /i "%input%"=="off" goto off
 exit /b 2
 
 :on
+:: DISM can't enable these features until the restart that finishes turning them off (they already read Disabled; error 14107, "One or more
+:: required members of the transaction are not present"): stop before changing anything. VirtualMachinePlatform exists on every edition.
+dism.exe /online /enable-feature /featurename:VirtualMachinePlatform /all /quiet /norestart >nul 2>&1
+if %errorlevel%==14107 goto pending
 for %%v in ("vid 1" "bttflt 0" "vpci 0" "gencounter 3" "hyperkbd 3" "hypervideo 3" "spaceparser 3" "storflt 3" "vmgid 3" "hvservice 3" "HvHost 3" "vdrvroot 3") do (
     for /f "tokens=1,2" %%a in (%%v) do call :svc %%a %%b
 )
@@ -66,8 +70,13 @@ echo Done, restart your computer.
 if "%~1"=="" pause
 exit /b 0
 
-:: Start type of a Hyper-V driver or service, only where it exists; some are protected, hence PowerRun.
+:pending
+echo Hyper-V was turned off and Windows hasn't restarted since: restart your computer, then turn Hyper-V on again.
+if "%~1"=="" pause
+exit /b 3
+
+:: Start type of a Hyper-V driver or service, only where it exists; some are protected, hence superUser (TrustedInstaller).
 :svc
 reg query "HKLM\SYSTEM\CurrentControlSet\Services\%~1" >nul 2>&1 || exit /b 0
-PowerRun.exe /SW:0 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
+%SystemRoot%\superUser64.exe /ws Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%~1" /v "Start" /t REG_DWORD /d "%~2" /f >nul 2>&1
 exit /b 0

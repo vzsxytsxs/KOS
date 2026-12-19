@@ -6,7 +6,7 @@ using Xunit;
 namespace KosToolbox.Core.Tests;
 
 /// <summary>
-/// The read-back of a service's startup type after `sc config` through PowerRun used to parse the text of `sc qc` (START_TYPE, in the language
+/// The read-back of a service's startup type after `sc config` as TrustedInstaller (PowerRun then, superUser now) used to parse the text of `sc qc` (START_TYPE, in the language
 /// of Windows); it now reads the Start value of the service's registry key, which is what the Service Control Manager keeps.
 /// </summary>
 public class TrustedInstallerServiceStartTests

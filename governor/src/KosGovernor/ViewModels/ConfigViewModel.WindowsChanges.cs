@@ -17,7 +17,7 @@ public sealed partial class ConfigViewModel
     static readonly string[] SystemNames = { nameof(SysPowerPlan), nameof(SysPowerPlanId), nameof(PowerPlanOptions), nameof(SysStopUpdate), nameof(SysStopSearch),
         nameof(SysTransparency), nameof(SysCStates), nameof(SysCleanMemory), nameof(SysBackgroundEfficiency), nameof(SysGameCores), nameof(SysGameCoresSpec),
         nameof(GameCoresOptions), nameof(SysCleanDelay), nameof(SysPurgeStandby), nameof(SysPurgeStandbyMb), nameof(SysPurgeFreeMb), nameof(SysRestrain),
-        nameof(SysKeepAwake), nameof(SysDwmMmcss), nameof(SysDirector), nameof(SysHeavyThreads), nameof(SysMoveBackground),
+        nameof(SysKeepAwake), nameof(SysBarOff), nameof(SysDwmMmcss), nameof(SysDirector), nameof(SysHeavyThreads), nameof(SysMoveBackground),
         nameof(SysNormalizePriorities), nameof(SysAvoidInterrupts), nameof(SysWifi), nameof(SysAudio), nameof(SysRtssOsd), nameof(SysRtssFrameLimit), nameof(SysRtssKeepRunning), nameof(RtssOsdOptions), nameof(OsdPreview), nameof(RtssStatus), nameof(SysRtssLimiterMode), nameof(SelectedOsdLayout), nameof(SysRtssOsdColor), nameof(RtssGameRows),
         nameof(TimerMode), nameof(TimerResolution), nameof(TimerOn), nameof(TimerNote), nameof(TimerSummary),
         nameof(GmCpuOn), nameof(GmMemoryOn), nameof(GmWindowsOn), nameof(GmDisplayOn) };
@@ -29,7 +29,7 @@ public sealed partial class ConfigViewModel
     public string GmCpuOn => OnOf(SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain);
     public string GmMemoryOn => OnOf(SysCleanMemory, SysPurgeStandby);
     public string GmWindowsOn => OnOf(SysStopUpdate, SysStopSearch, SysPowerPlan);
-    public string GmDisplayOn => OnOf(SysDwmMmcss, SysTransparency, SysKeepAwake, SysAudio, SysWifi);
+    public string GmDisplayOn => OnOf(SysDwmMmcss, SysTransparency, SysKeepAwake, SysBarOff, SysAudio, SysWifi);
     internal static string OnOf(params bool[] on) => Txt.GvOnOf(on.Count(b => b), on.Length);
 
     public IReadOnlyList<KosToolbox.Core.Power.PowerPlan> PowerPlanOptions
@@ -131,6 +131,12 @@ public sealed partial class ConfigViewModel
     {
         get => Sys.KeepAwake;
         set { if (value != Sys.KeepAwake) SetSystem(s => s.KeepAwake = value, Txt.GcSaved); }
+    }
+
+    public bool SysBarOff
+    {
+        get => Sys.BarOff;
+        set { if (value != Sys.BarOff) SetSystem(s => s.BarOff = value, Txt.GcSaved); }
     }
 
     public bool SysDwmMmcss

@@ -68,11 +68,15 @@ public sealed partial class PhonePageViewModel
     }
 }
 
-/// <summary>One adapter on the Power card: its name, whether Wake on Magic Packet is on (and who turned it off), Turn on when it's off.</summary>
+/// <summary>One adapter on the Power card: its name, whether Wake on Magic Packet and the driver's wake from shut down are on (and who
+/// turned them off), Turn on when either is off.</summary>
 public sealed class WakeRow(WakeStatus status, ICommand turnOn)
 {
     public string Name { get; } = status.Name;
     public string Line { get; } = Txt.PhoneWakeLine(status.On, status.OffByKos);
-    public bool CanTurnOn { get; } = status.On == false;
+    /// <summary>Null (hidden) where the driver has no shutdown switch of its own.</summary>
+    public string? ShutdownLine { get; } = status.Shutdown is { } s ? Txt.PhoneWakeShutdownLine(s, status.ShutdownOffByKos) : null;
+    public bool HasShutdownLine => ShutdownLine is not null;
+    public bool CanTurnOn { get; } = status.CanTurnOn;
     public ICommand TurnOnCommand { get; } = turnOn;
 }

@@ -5,6 +5,8 @@ if /i "%~1"=="--lib" (
 )
 :: PowerShell started from here (every module included) loads modules only from Windows' folders, never from the user's (an elevated one would run them).
 set "PSModulePath=%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules"
+:: cmd skips the current folder when looking for programs, and so does Windows when superUser starts a bare name (its child gets this environment): a reg.exe dropped there is never run.
+set "NoDefaultCurrentDirectoryInExePath=1"
 title "KOS-26H2 Post-Script / Don't close this Window"
 SETLOCAL EnableDelayedExpansion
 set "KOS_LOG_ENABLED=0"
@@ -99,12 +101,17 @@ for %%a in (
     del "%windir%\%%a" >nul 2>&1
 )
 for %%a in (
-    %windir%\SoftwareDistribution\Download\
-    %windir%\Logs\
-    %windir%\temp\
-    %temp%\
+    "%windir%\SoftwareDistribution\Download"
+    "%windir%\Logs"
+    "%windir%\temp"
+    "%temp%"
 ) do (
-    rd /s /q "%%a" 
+    rem only what is inside: Windows and programs expect the folders themselves, and an MSI running as SYSTEM fails without the Windows Temp folder
+    rem quoted, so a space can't split a path in two; an empty one, TEMP not set, is skipped, never the drive's root
+    if not "%%~a"=="" if exist "%%~a\" (
+        del /f /s /q "%%~a\*" >nul 2>&1
+        for /d %%d in ("%%~a\*") do rd /s /q "%%d" >nul 2>&1
+    )
 )
 del "%HOMEPATH%\AppData\Local\updater.log" >nul 2>&1
 del "%HOMEPATH%\AppData\Local\UserProducts.xml" >nul 2>&1

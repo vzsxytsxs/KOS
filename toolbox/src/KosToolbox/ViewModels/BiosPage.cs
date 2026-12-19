@@ -196,6 +196,7 @@ public sealed class BiosPageViewModel : PageViewModel
             try { ToolDiscovery.OpenFolder(); }
             catch (Exception ex) { Toasts.Show(ex.Message, ToastKind.Error); }
         });
+        ChooseScewinCommand = new AsyncCommand(() => ImportScewinAsync(PickScewin()), () => !_busy && ShowChooseScewin);
         CheckAllCommand = new RelayCommand(() => Check(true), () => !_busy && _diffRows.Any(r => r.Restorable));
         UncheckAllCommand = new RelayCommand(() => Check(false), () => !_busy && _checkedCount > 0);
         RestoreCommand = new AsyncCommand(RestoreAsync, () => !_busy && _checkedCount > 0);
@@ -228,6 +229,7 @@ public sealed class BiosPageViewModel : PageViewModel
     public ICommand OpenFolderCommand { get; }
     public ICommand OpenBackupsCommand { get; }
     public ICommand OpenToolsCommand { get; }
+    public ICommand ChooseScewinCommand { get; }
     public ICommand CheckAllCommand { get; }
     public ICommand UncheckAllCommand { get; }
     public ICommand RestoreCommand { get; }
@@ -235,6 +237,8 @@ public sealed class BiosPageViewModel : PageViewModel
     public string Folder => Scewin.Folder;
     public string BackupFolder => Scewin.BackupFolder;
     public bool HasScewin => _scewin is not null;
+    /// <summary>"Choose the file" and where SCEWIN comes from: only once the tools folder was looked at and has no SCEWIN.</summary>
+    public bool ShowChooseScewin => _loaded && _scewin is null;
     public bool IsBusy => _busy;
     /// <summary>What is running now (reading, writing); null when idle.</summary>
     public string? Status { get => _status; private set { if (Set(ref _status, value)) Raise(nameof(HasStatus)); } }
@@ -359,7 +363,7 @@ public sealed class BiosPageViewModel : PageViewModel
             Show(script, readAt, cpu, recommended);
             if (announceDiscard && discarded > 0) Toasts.Show(Txt.PendingDiscarded(discarded), ToastKind.Info);
         }
-        foreach (var p in new[] { nameof(HasScewin), nameof(StatusText), nameof(Problem), nameof(EmptyText), nameof(RecommendedText), nameof(Headline), nameof(HeadlineState) }) Raise(p);
+        foreach (var p in new[] { nameof(HasScewin), nameof(ShowChooseScewin), nameof(StatusText), nameof(Problem), nameof(EmptyText), nameof(RecommendedText), nameof(Headline), nameof(HeadlineState) }) Raise(p);
 
         var keep = _selectedBackup?.Name;
         Backups.Clear();
@@ -448,6 +452,27 @@ public sealed class BiosPageViewModel : PageViewModel
         await LoadAsync(announceDiscard: true);
         if (result.Error is not null) Toasts.Show(result.Error, ToastKind.Error);
         else if (_script is not null) Toasts.Show(Txt.BiosReadDone(_script.Questions.Count), ToastKind.Success);
+    }
+
+    /// <summary>The file dialog (tests replace it): the chosen SCEWIN_64.exe, or null when cancelled.</summary>
+    internal Func<string?> PickScewin { get; set; } = () =>
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = Txt.ScewinChooseTitle, Filter = $"{Scewin.Exe}|{Scewin.Exe}" };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    };
+
+    /// <summary>
+    /// Copies the chosen SCEWIN into the tools folder as administrator (checked there: AMI's signature on each copy, the owner); then the page
+    /// loads again and Read BIOS is available. Nothing runs from the chosen file.
+    /// </summary>
+    internal async Task ImportScewinAsync(string? picked)
+    {
+        if (picked is null) return;
+        var result = await RunJobAsync(new BiosJob { Mode = BiosJob.Import, Source = picked }, Txt.ScewinCopying);
+        if (result is null) return;
+        await LoadAsync(announceDiscard: false);
+        if (result.Error is not null) Toasts.Show(result.Error, ToastKind.Error);
+        else Toasts.Show(Txt.ScewinCopied(Scewin.ImportFolder), ToastKind.Success);
     }
 
     async Task RestoreAsync()

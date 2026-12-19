@@ -30,6 +30,9 @@ public sealed class GamemodeSystemSettings
     public int PurgeFreeMb { get; set; } = 1024;
     /// <summary>Keeps the PC and the screen awake (controller play and loading screens don't reset the idle timer).</summary>
     public bool KeepAwake { get; set; }
+    /// <summary>The KOS Bar (the taskbar widget) closes while gamemode is on, its readings with it, and comes back when it ends if it is
+    /// turned on (<see cref="BarHost"/>). Nothing on Windows changes, so it isn't part of <see cref="Any"/>.</summary>
+    public bool BarOff { get; set; }
     /// <summary>Wi-Fi: no background scans (ping spikes) and the driver's streaming mode on the connected interfaces.</summary>
     public bool WifiLowLatency { get; set; }
     /// <summary>Background programs that keep using a lot of CPU drop to Below normal priority until they calm down.</summary>

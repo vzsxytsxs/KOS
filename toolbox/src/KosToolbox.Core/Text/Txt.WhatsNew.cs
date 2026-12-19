@@ -34,14 +34,14 @@ public static partial class Txt
     public static string WhatsNewGamesTitle => L("Games", "Jogos");
     public static string WhatsNewGamesText => L("Every installed game in one place, with settings per game.", "Todos os jogos instalados num lugar só, com ajustes por jogo.");
     public static string WhatsNewGamesItems => L(
-        "Steam, Epic, Riot, EA, GOG, Ubisoft and games you add\nPer game: Governor profile, mouse, equalizer, FPS limit, screen mode, GPU profile, HDR\nEvery game holds the shared defaults; a game's own value wins\nHistory per game: FPS, 1% low and temperatures, marked after a driver or Windows change",
-        "Steam, Epic, Riot, EA, GOG, Ubisoft e jogos que você adiciona\nPor jogo: perfil do Governor, mouse, equalizador, limite de FPS, modo de tela, perfil da GPU, HDR\nTodos os jogos guarda o padrão comum; o valor do próprio jogo vence\nHistórico por jogo: FPS, 1% low e temperaturas, marcado depois de uma troca de driver ou do Windows");
+        "Steam, Epic, Riot, EA, GOG, Ubisoft and games you add\nPer game: Governor profile, mouse, equalizer, FPS limit, screen mode, GPU profile, HDR\nEvery game holds the shared defaults; a game's own value wins\nHistory per game: FPS, 1% low and temperatures, marked after a driver or Windows change\nCovers: your own image for any game, on KOS Start and the phone too; missing ones from the Steam store if you turn it on",
+        "Steam, Epic, Riot, EA, GOG, Ubisoft e jogos que você adiciona\nPor jogo: perfil do Governor, mouse, equalizador, limite de FPS, modo de tela, perfil da GPU, HDR\nTodos os jogos guarda o padrão comum; o valor do próprio jogo vence\nHistórico por jogo: FPS, 1% low e temperaturas, marcado depois de uma troca de driver ou do Windows\nCapas: sua própria imagem para qualquer jogo, no KOS Start e no celular também; as que faltam, da loja Steam, se você ligar");
 
     public static string WhatsNewPeripheralsTitle => L("Peripherals", "Periféricos");
     public static string WhatsNewPeripheralsText => L("Mice, keyboards, headsets and controllers without the vendor's app.", "Mouses, teclados, headsets e controles sem o app do fabricante.");
     public static string WhatsNewPeripheralsItems => L(
-        "Razer mice and Mouse Dock: DPI stages, polling, lighting\nAttack Shark, Corsair, DualShock 4 and ASUS Aura lighting\nA value is written when you let go and read back from the device\nA gamemode profile per device and a battery icon in the tray",
-        "Mouses Razer e Mouse Dock: estágios de DPI, polling, iluminação\nAttack Shark, Corsair, DualShock 4 e iluminação ASUS Aura\nO valor é gravado quando você solta o controle e lido de volta do dispositivo\nUm perfil de gamemode por dispositivo e um ícone de bateria na bandeja");
+        "Razer mice and Mouse Dock: DPI stages, polling, lighting\nAttack Shark, Corsair, DualShock 4, DualSense and ASUS Aura lighting\nThe PlayStation controllers' light bar: a color and its brightness\nA value is written when you let go and read back from the device\nA gamemode profile per device and a battery icon in the tray",
+        "Mouses Razer e Mouse Dock: estágios de DPI, polling, iluminação\nAttack Shark, Corsair, DualShock 4, DualSense e iluminação ASUS Aura\nA barra de luz dos controles PlayStation: uma cor e o brilho dela\nO valor é gravado quando você solta o controle e lido de volta do dispositivo\nUm perfil de gamemode por dispositivo e um ícone de bateria na bandeja");
 
     public static string WhatsNewEqualizerTitle => L("Equalizer", "Equalizador");
     public static string WhatsNewEqualizerText => L("A system-wide equalizer per playback device, in Audio › Equalizer.", "Um equalizador para o sistema todo, por dispositivo de reprodução, em Áudio › Equalizador.");

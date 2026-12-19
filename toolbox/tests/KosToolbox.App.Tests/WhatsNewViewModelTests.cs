@@ -12,6 +12,7 @@ namespace KosToolbox.App.Tests;
 /// What's new opens by itself once per newer content: an update (never seen, or an older content) shows it and marks it seen before it shows; a fresh
 /// install (the first-boot assistant's start) only marks it; Next goes through the areas and stops on the last.
 /// </summary>
+[Collection(WindowHelperTests.ShownWindows)]
 public sealed class WhatsNewViewModelTests
 {
     [Fact]

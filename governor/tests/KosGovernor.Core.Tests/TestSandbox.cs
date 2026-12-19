@@ -18,6 +18,12 @@ internal static class TestSandbox
 #pragma warning restore CA2255
     internal static void Install()
     {
+        // xUnit 2.9 runs up to one test body per core on the pool, and many block (sockets, processes, waits): with the pool's floor at one thread
+        // per core, the rest waited for its slow injection (about one thread a second), and a phone test's 3 s read limit or timer ran out with
+        // its answer queued (PhoneServerTests' WebSocket origin case: 7 s with 7 threads and 15 items waiting). Four per core: the blocked bodies,
+        // what they wait on, and room for the timers.
+        ThreadPool.GetMinThreads(out _, out var io);
+        ThreadPool.SetMinThreads(Environment.ProcessorCount * 4, io);
         KosToolbox.Core.Text.UiLanguage.SetForProcess(false); // English, whatever language this PC chose: the tests read English texts
         KosToolbox.Core.Tests.TestTokenOwner.Apply(); // the owner of what the tests make is the same on every PC (linked from the toolbox Core.Tests)
         Directory.CreateDirectory(Root);

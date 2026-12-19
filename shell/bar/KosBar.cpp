@@ -115,7 +115,12 @@ namespace
         Zone What = Zone::None; // what was pressed: a release on the same piece without a drag is a click
         uint32_t Id = 0;
         int X = 0;              // while it moves: where the part's left edge is wanted, in its taskbar's coordinates
+        int Held = 0;           // where its left edge is (BarCore's DragStep from X: never over another part)
+        bool Fresh = false;     // the mouse moved since the last step (a drawing without a move takes no step)
+        int Speed = 0, SpeedX = 0; // the mouse's speed (pixels a second) and where it was at SpeedAt (GetMessageTime)
+        LONG SpeedAt = 0;
         std::vector<std::pair<HWND, int>> Before; // the left edge of every part that taskbar showed when the drag began
+        std::vector<std::pair<HWND, int>> Traded; // the parts that traded places with it, and their left edge now
     };
     Drag g_drag;
 
@@ -627,39 +632,61 @@ namespace
         const auto a = Look(*any);
         const int dpi = static_cast<int>(any->Dpi), between = MulDiv(Between, dpi, 96), count = static_cast<int>(shown.size());
         const bool flat = a.Bar.Width() >= a.Bar.Height(); // a vertical taskbar never has it
+        // What no part may cover: other programs' windows, and the Start button and the apps' buttons where they are known (a
+        // classic taskbar's buttons give way to the parts instead). ExplorerPatcher's centred icons stay in the middle of the
+        // taskbar however wide their window is: the parts keep off them (and a Start button centred with them) as on Windows 11's.
+        auto blocked = a.Taken;
+        if (!a.Classic || a.Known) blocked.push_back(a.Tasks);
+        if (a.Classic && a.Known) blocked.push_back(ChildBox(taskbar, FindWindowExW(taskbar, nullptr, L"Start", nullptr)));
+        const bool dragging = g_drag.Moving && g_drag.Taskbar == taskbar;
+        // While a part is dragged the others stay where they were when the drag began (or where they traded places with it).
+        const auto dragX = [](HWND window) {
+            for (const auto* list : { &g_drag.Traded, &g_drag.Before })
+                for (const auto& [h, x] : *list) if (h == window) return x;
+            return NoRoom;
+        };
         int held = -1;
         std::vector<Spot> spots;
         for (int i = 0; i < count; i++)
         {
-            if (g_drag.Moving && shown[i]->Window == g_drag.From) held = i;
-            const int width = shown[i]->Size.cx;
+            if (dragging && shown[i]->Window == g_drag.From) held = i;
             spots.push_back(SpotOf(shown[i]->Part));
-            if (!g_drag.Moving || g_drag.Taskbar != taskbar) continue;
-            // The part under the mouse belongs to the end it is nearer to now, at the distance it has now.
-            if (i == held) spots.back() = SpotAt(g_drag.X, a.Lo, a.Hi, width, dpi);
         }
-        // The held part goes first, the others around it.
+        if (held >= 0 && g_drag.Fresh)
+        {
+            // One step towards the mouse, against the others where they stay (BarCore's DragStep).
+            g_drag.Fresh = false;
+            std::vector<Obstacle> others;
+            std::vector<int> which;
+            for (const auto& b : blocked) { others.push_back({ b.Left, b.Right, a.Gap, false }); which.push_back(-1); }
+            for (int i = 0; i < count; i++)
+                if (const int x = dragX(shown[i]->Window); i != held && x != NoRoom) { others.push_back({ x, x + static_cast<int>(shown[i]->Size.cx), between, true }); which.push_back(i); }
+            const auto step = DragStep(g_drag.X, g_drag.Held, shown[held]->Size.cx, a.Lo, a.Hi, others, g_drag.Speed, MulDiv(FastDips, dpi, 96));
+            g_drag.Held = step.X;
+            if (step.Moved >= 0)
+            {
+                const HWND moved = shown[which[step.Moved]]->Window;
+                std::erase_if(g_drag.Traded, [&](const auto& t) { return t.first == moved; });
+                g_drag.Traded.push_back({ moved, step.MovedX });
+            }
+        }
+        // The held part belongs to the end it is nearer to now, at the distance it has now, and goes first.
+        if (held >= 0) spots[held] = SpotAt(g_drag.Held, a.Lo, a.Hi, shown[held]->Size.cx, dpi);
         const auto order = PlaceOrder(spots, held);
         std::vector<int> xs(count, NoRoom);
         std::vector<Want> wants;
         if (flat)
-            for (const int i : order) wants.push_back({ i == held ? g_drag.X : SpotX(spots[i], a.Lo, a.Hi, shown[i]->Size.cx, dpi), static_cast<int>(shown[i]->Size.cx), spots[i].From });
+            for (const int i : order)
+            {
+                const int x = i == held ? g_drag.Held : dragging ? dragX(shown[i]->Window) : NoRoom;
+                wants.push_back({ x != NoRoom ? x : SpotX(spots[i], a.Lo, a.Hi, shown[i]->Size.cx, dpi), static_cast<int>(shown[i]->Size.cx), spots[i].From });
+            }
         if (a.Classic)
         {
             // The buttons' window gets the widest stretch the parts leave (all of its run when none is shown), also while one is
-            // dragged: what is seen under the mouse is what a drop gives.
+            // dragged: what is seen under the mouse is what a drop gives. ExplorerPatcher's centred icons keep all of their run.
             Box buttons{ a.Lo - a.Gap, 0, a.Hi + a.Gap, 0 };
-            std::vector<int> placed;
-            if (a.Known)
-            {
-                // ExplorerPatcher's centred icons stay in the middle of the taskbar however wide their window is: it keeps all of
-                // its run, and the parts keep off the buttons (and a Start button centred with them) as on Windows 11's taskbar.
-                auto blocked = a.Taken;
-                blocked.push_back(a.Tasks);
-                blocked.push_back(ChildBox(taskbar, FindWindowExW(taskbar, nullptr, L"Start", nullptr)));
-                placed = Arrange(a.Lo, a.Hi, blocked, wants, a.Gap, between);
-            }
-            else placed = ArrangeClassic(a.Lo, a.Hi, a.Taken, wants, a.Gap, between, buttons);
+            const auto placed = a.Known ? Arrange(a.Lo, a.Hi, blocked, wants, a.Gap, between) : ArrangeClassic(a.Lo, a.Hi, blocked, wants, a.Gap, between, buttons);
             for (size_t k = 0; k < placed.size(); k++) xs[order[k]] = placed[k];
             POINT origin{};
             MapWindowPoints(a.Buttons.Rebar, taskbar, &origin, 1);
@@ -672,8 +699,6 @@ namespace
         // about where its buttons are, so it shows no part.
         else if (flat && (any->Main || FindWindowExW(taskbar, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr)))
         {
-            auto blocked = a.Taken;
-            blocked.push_back(a.Tasks);
             const auto placed = Arrange(a.Lo, a.Hi, blocked, wants, a.Gap, between);
             for (int k = 0; k < count; k++) xs[order[k]] = placed[k];
         }
@@ -977,8 +1002,7 @@ namespace
             SpotOf(part) = spot;
     }
 
-    /// The drop: the places that are kept (BarCore's DropKeeps: the held part's, and those of the parts it pushed) become those
-    /// parts' spots. The spots are the same on every taskbar (each one counts from its own ends).
+    /// The drop: the places of the parts shown become their spots, so the look after it is the drag's last one. The spots are the same on every taskbar (each one counts from its own ends).
     void KeepSpots(const Widget& held)
     {
         const auto a = Look(held);
@@ -994,7 +1018,9 @@ namespace
             const auto was = std::find_if(g_drag.Before.begin(), g_drag.Before.end(), [&](const auto& b) { return b.first == w.Window; });
             before.push_back(was == g_drag.Before.end() ? NoRoom : was->second);
         }
-        const auto keeps = DropKeeps(before, now, which, false);
+        // Every part shown keeps its place (DropKeeps' classic rule): the parts that never moved may be at their end only by their
+        // turn there, and a part that traded places with the held one would otherwise take its turn back at the next look.
+        const auto keeps = DropKeeps(before, now, which, true);
         for (size_t i = 0; i < parts.size(); i++)
             if (keeps[i]) WriteSpot(parts[i]->Part, SpotAt(now[i], a.Lo, a.Hi, parts[i]->Size.cx, static_cast<int>(parts[i]->Dpi)));
     }
@@ -1031,15 +1057,27 @@ namespace
                     g_drag.Moving = true; w->Hover = Zone::None; w->HoverId = 0;
                     for (const auto& o : g_widgets)
                         if (o.Taskbar == w->Taskbar && o.Ready && !o.Empty && !o.Hidden) g_drag.Before.push_back({ o.Window, ChildBox(o.Taskbar, o.Window).Left });
+                    g_drag.Held = ChildBox(w->Taskbar, h).Left;
+                    g_drag.SpeedAt = GetMessageTime();
+                    g_drag.SpeedX = g_drag.Held + g_drag.Start.x;
                 }
                 if (g_drag.Moving)
                 {
-                    // The part follows the mouse, held where it was pressed, on the taskbar it began on; the others make room (PlaceAll).
+                    // The part follows the mouse, held where it was pressed, on the taskbar it began on; the others stay where they are
+                    // and it stops against one or passes it by the mouse's speed (PlaceAll, DragStep).
                     // Where the mouse was when the message was made, on the screen: the window it is relative to moves meanwhile.
                     const DWORD at = GetMessagePos();
                     POINT mouse{ GET_X_LPARAM(at), GET_Y_LPARAM(at) };
                     ScreenToClient(w->Taskbar, &mouse);
                     g_drag.X = mouse.x - g_drag.Start.x;
+                    g_drag.Fresh = true;
+                    // The speed over at least 20 ms (moves come closer than that, some with the same time).
+                    if (const LONG now = GetMessageTime(); now - g_drag.SpeedAt >= 20)
+                    {
+                        g_drag.Speed = MulDiv(mouse.x - g_drag.SpeedX, 1000, now - g_drag.SpeedAt);
+                        g_drag.SpeedX = mouse.x;
+                        g_drag.SpeedAt = now;
+                    }
                     SetCursor(LoadCursorW(nullptr, MAKEINTRESOURCEW(32646))); // IDC_SIZEALL
                     PaintAll(); // a message sent meanwhile may end the drag in there: the drawing after it puts everything back
                 }

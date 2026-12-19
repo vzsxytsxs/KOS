@@ -304,10 +304,11 @@ public sealed class TweakEngine
         catch (Exception ex) { Log.Warn($"History: {tweak.Id} wasn't recorded: {ex.Message}"); }
     }
 
-    static Snapshot TakeSnapshot(Tweak tweak, TweakState current)
+    internal static Snapshot TakeSnapshot(Tweak tweak, TweakState current)
     {
         var snap = new Snapshot { TakenAt = DateTime.Now, Option = current.Status == TweakStatus.Matched ? current.Option : null };
-        foreach (var spec in tweak.Specs.Where(s => s.Setting.Unavailable() is null))
+        // a repair (ISetting.OnlyRepairs) is not saved: putting the state from before back would break the system again
+        foreach (var spec in tweak.Specs.Where(s => !s.Setting.OnlyRepairs && s.Setting.Unavailable() is null))
         {
             try { snap.Values[spec.Setting.Key] = spec.Setting.Read(); }
             catch (Exception ex) { Log.Warn($"Backup skipped {spec.Setting.Display}: {ex.Message}"); }
@@ -315,7 +316,10 @@ public sealed class TweakEngine
         return snap;
     }
 
-    /// <summary>Re-reads the system until the option is confirmed (scripts via PowerRun may write with a delay).</summary>
+    /// <summary>
+    /// Re-reads the system until the option is confirmed: a script's TrustedInstaller steps are done when it ends (superUser waits), but some
+    /// changes settle a moment later (a service stopping, Windows reacting to a value).
+    /// </summary>
     async Task<OperationResult> VerifyAsync(Tweak tweak, string option, string label)
     {
         TweakState state = Query(tweak);
