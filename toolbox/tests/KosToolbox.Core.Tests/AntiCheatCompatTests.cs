@@ -417,6 +417,24 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.Contains("KosBar.exe", finding.Text);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
+    [InlineData(2, false)]
+    [InlineData(null, false)]
+    public void CouchMode_IsListedAsInformationOnly_WhileItsSwitchIsOn(int? data, bool reported)
+    {
+        var f = Clean("vgc");
+        if (data is { } d) f.User[@"Software\TheKOS\Couch|Enabled"] = d;
+        var finding = Find(AntiCheatCompat.Check(f), "kos-couch");
+        Assert.Equal(reported, finding is not null);
+        if (finding is null) return;
+        Assert.Equal(AntiCheatSeverity.Info, finding.Severity); // phase 26 item 5: a process of its own, listed only
+        Assert.Null(finding.Fix);
+        Assert.Empty(finding.AppliesTo);
+        Assert.Contains("KosCouch.exe", finding.Text);
+    }
+
     [Fact]
     public void KosFirewallOnIsMayBlockWithAnAntiCheat()
     {

@@ -33,5 +33,8 @@
     <!-- KOS Bar (shell/bar, same build.cmd): the taskbar widget; the engine starts it from there, unelevated, only while it is turned on. -->
     <None Include="..\..\..\shell\bin\KosBar.exe" Condition="Exists('..\..\..\shell\bin\KosBar.exe')" Link="KosBar.exe"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- KOS Couch (shell/couch, same build.cmd): couch mode's app; the engine starts it from there, unelevated and hidden, only while couch mode is on. -->
+    <None Include="..\..\..\shell\bin\KosCouch.exe" Condition="Exists('..\..\..\shell\bin\KosCouch.exe')" Link="KosCouch.exe"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

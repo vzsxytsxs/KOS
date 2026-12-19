@@ -1,0 +1,52 @@
+#pragma once
+// Couch mode's drawing: a scene (the state at one moment) onto any Direct2D target, in the preview's own units (a screen 1080 high,
+// scaled by the real height). The window and a PNG are drawn by the same code: the PNG is what the tests measure and what is put
+// beside the preview.
+#include <memory>
+#include <string>
+#include <vector>
+#include "CouchCore.h"
+
+struct ID2D1RenderTarget;
+struct ID2D1Factory;
+
+namespace KosCouch
+{
+    /// What the mouse can press, as drawn: the part, its index and where it is, in pixels.
+    enum class Part { Tab, HeroButton, Filter, Cover, PageButton, Control, NoticeButton };
+    struct Box { Part What; int Index; float Left, Top, Right, Bottom; bool Focus; };
+
+    struct Scene
+    {
+        const State* S = nullptr;
+        /// The target's size in pixels.
+        float Width = 1920, Height = 1080;
+        /// How far the games page is pushed up now, in the preview's units (ScrollY when nothing moves).
+        float Scroll = 0;
+        /// How far the cover in focus has grown: 0 to 1.
+        float Focus = 1;
+        std::wstring Toast, Clock;
+        /// Now (Unix seconds) and the local time's minutes east of UTC, for "yesterday" and "running for".
+        long long Now = 0;
+        int Offset = 0;
+    };
+
+    class Painter
+    {
+    public:
+        Painter();
+        ~Painter();
+        /// The Direct2D factory the targets must come from.
+        ID2D1Factory* Factory() const;
+        /// Draws the scene between the caller's BeginDraw and EndDraw. The covers it decodes belong to this target: Drop before the
+        /// target is released.
+        void Draw(ID2D1RenderTarget* target, const Scene& scene, std::vector<Box>* boxes = nullptr);
+        /// Forgets the target and its pictures (a hidden window keeps none).
+        void Drop();
+        /// The scene as a PNG file of Width x Height; false when anything failed.
+        bool Png(const Scene& scene, const std::wstring& path, std::vector<Box>* boxes = nullptr);
+    private:
+        struct Impl;
+        std::unique_ptr<Impl> impl_;
+    };
+}

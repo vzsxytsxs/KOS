@@ -1,0 +1,552 @@
+// KOS Couch: couch mode's window, a full-screen app for a controller with the games of KOS's library and the PC's basics. KOS Engine
+// starts it (without administrator rights, in a job, hidden) while couch mode is on and keeps it open, so the logo button shows it at
+// once. It talks to the engine through two named pipes the engine made (their names on the command line), a line each way
+// (CouchCore.h's Feed and Verb). It never reads a controller: the engine does, and sends the buttons; keyboard and mouse are read here.
+// No network library is linked. "KosCouch.exe" alone (the Start menu shortcut) only asks that instance to open couch mode;
+// "--register" and "--unregister" make and remove that shortcut.
+#include <windows.h>
+#include <windowsx.h>
+#include <shlobj.h>
+#include <shobjidl.h>
+#include <d2d1.h>
+#include <d2d1helper.h>
+#undef GetCurrentTime
+#include <winrt/base.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.ApplicationModel.h>
+#include <winrt/Windows.Management.Deployment.h>
+#include <algorithm>
+#include <ctime>
+#include <deque>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include "CouchCore.h"
+#include "CouchDraw.h"
+#include "Text.h"
+#include "../start/StartCore.h"
+
+using namespace KosCouch;
+
+namespace
+{
+    constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4;
+    constexpr UINT_PTR TickTimer = 1, MoveTimer = 2;
+    const wchar_t* const WindowClass = L"KosCouch";
+    const wchar_t* const GameBarFamily = L"Microsoft.XboxGamingOverlay_8wekyb3d8bbwe";
+
+    HWND g_window;
+    HANDLE g_in = INVALID_HANDLE_VALUE, g_out = INVALID_HANDLE_VALUE;
+    // The engine's lines, from the reader's thread to the window's. WmLine only says "look": any program can post a message to this
+    // window, so no message carries a pointer or a line.
+    std::mutex g_linesLock;
+    std::deque<std::wstring> g_lines;
+    State g_state;
+    std::unique_ptr<Painter> g_painter;
+    winrt::com_ptr<ID2D1HwndRenderTarget> g_target;
+    std::vector<Box> g_boxes;
+    std::wstring g_toast, g_clock;
+    ULONGLONG g_toastUntil;
+    bool g_animate = true, g_noCursor;
+    POINT g_mouse{ -1, -1 };
+    // The page's push and the growing of the cover in focus: where each move began and when.
+    float g_scroll, g_scrollFrom, g_scrollTo;
+    ULONGLONG g_scrollAt, g_focusAt;
+    int g_focus = -1;
+
+    // ---------- files (as KOS Start reads and writes its own) ----------
+    std::wstring Local(const wchar_t* tail)
+    {
+        wchar_t* local = nullptr;
+        std::wstring path;
+        if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) path = std::wstring(local) + tail;
+        CoTaskMemFree(local);
+        return path;
+    }
+    /// KOS Start's config: its game pins are couch mode's favorites.
+    std::wstring StartConfig() { return Local(L"\\KOS\\Start\\start.json"); }
+
+    /// A UTF-8 file's text; empty when it is missing. unread (when asked for): the file is there and couldn't be read whole (in use, or
+    /// not under 1 MB), so what comes back must not be written over it.
+    std::wstring ReadText(const std::wstring& path, bool* unread = nullptr)
+    {
+        if (unread) *unread = false;
+        const auto f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE)
+        {
+            if (unread) *unread = GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND;
+            return {};
+        }
+        LARGE_INTEGER size{};
+        std::string bytes;
+        bool whole = GetFileSizeEx(f, &size) && size.QuadPart < 1024 * 1024;
+        if (whole && size.QuadPart > 0)
+        {
+            bytes.resize(static_cast<size_t>(size.QuadPart));
+            DWORD read = 0;
+            whole = ReadFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) && read == bytes.size();
+            if (!whole) bytes.clear();
+        }
+        CloseHandle(f);
+        if (unread) *unread = !whole;
+        if (bytes.size() >= 3 && static_cast<unsigned char>(bytes[0]) == 0xEF && static_cast<unsigned char>(bytes[1]) == 0xBB && static_cast<unsigned char>(bytes[2]) == 0xBF) bytes.erase(0, 3);
+        const int n = MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), nullptr, 0);
+        std::wstring text(n, L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, bytes.data(), static_cast<int>(bytes.size()), text.data(), n);
+        return text;
+    }
+
+    std::string Utf8(const std::wstring& text)
+    {
+        std::string bytes(WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), nullptr, 0, nullptr, nullptr), '\0');
+        WideCharToMultiByte(CP_UTF8, 0, text.data(), static_cast<int>(text.size()), bytes.data(), static_cast<int>(bytes.size()), nullptr, nullptr);
+        return bytes;
+    }
+
+    /// Written to a temp file next to it and moved over it: KOS Start never reads half a file.
+    bool WriteText(const std::wstring& path, const std::wstring& text)
+    {
+        SHCreateDirectoryExW(nullptr, path.substr(0, path.find_last_of(L'\\')).c_str(), nullptr);
+        const auto temp = path + L".tmp";
+        const auto f = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, 0, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+        const auto bytes = Utf8(text);
+        DWORD written = 0;
+        const bool ok = WriteFile(f, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) && written == bytes.size();
+        CloseHandle(f);
+        return ok && MoveFileExW(temp.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING);
+    }
+
+    // ---------- the engine's pipes ----------
+    HANDLE OpenPipe(const std::wstring& name, DWORD access)
+    {
+        const auto path = L"\\\\.\\pipe\\" + name;
+        for (int i = 0; i < 50; i++)
+        {
+            const HANDLE h = CreateFileW(path.c_str(), access, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+            if (h != INVALID_HANDLE_VALUE) return h;
+            if (GetLastError() != ERROR_PIPE_BUSY && GetLastError() != ERROR_FILE_NOT_FOUND) break;
+            Sleep(100);
+        }
+        return INVALID_HANDLE_VALUE;
+    }
+
+    void Send(const std::wstring& line)
+    {
+        if (line.empty() || g_out == INVALID_HANDLE_VALUE) return;
+        const auto bytes = Utf8(line) + "\n";
+        DWORD written = 0;
+        WriteFile(g_out, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr);
+    }
+
+    /// The engine's lines, handed to the window's thread one by one. The pipe closing means the engine is gone: so is couch mode.
+    void Reader()
+    {
+        std::string pending;
+        char buffer[4096];
+        DWORD read = 0;
+        while (ReadFile(g_in, buffer, sizeof buffer, &read, nullptr) && read > 0)
+        {
+            pending.append(buffer, read);
+            for (size_t end; (end = pending.find('\n')) != std::string::npos;)
+            {
+                const int n = MultiByteToWideChar(CP_UTF8, 0, pending.data(), static_cast<int>(end), nullptr, 0);
+                std::wstring line(n, L'\0');
+                MultiByteToWideChar(CP_UTF8, 0, pending.data(), static_cast<int>(end), line.data(), n);
+                pending.erase(0, end + 1);
+                {
+                    const std::lock_guard lock(g_linesLock);
+                    g_lines.push_back(std::move(line));
+                }
+                PostMessageW(g_window, WmLine, 0, 0);
+            }
+            if (pending.size() > 4 * MaxLine) pending.clear(); // a line that never ends is dropped (Feed takes none that long)
+        }
+        PostMessageW(g_window, WmGone, 0, 0);
+    }
+
+    // ---------- the window ----------
+    bool Shown() { return IsWindowVisible(g_window) != 0; }
+
+    void Clock()
+    {
+        wchar_t text[32]{};
+        GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, nullptr, nullptr, text, 32);
+        g_clock = text;
+    }
+
+    void Paint(bool hidden = false)
+    {
+        if (!hidden && !Shown()) return;
+        RECT rc{};
+        GetClientRect(g_window, &rc);
+        const auto size = D2D1::SizeU(rc.right, rc.bottom);
+        if (!size.width || !size.height) return;
+        if (!g_target)
+        {
+            // 96 DPI: the scene scales itself by the screen's height, in pixels
+            if (FAILED(g_painter->Factory()->CreateHwndRenderTarget(D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT,
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96), D2D1::HwndRenderTargetProperties(g_window, size), g_target.put()))) return;
+        }
+        else if (const auto has = g_target->GetPixelSize(); has.width != size.width || has.height != size.height) g_target->Resize(size);
+
+        const auto now = GetTickCount64();
+        const float moved = g_animate ? (std::min)(1.0f, (now - g_scrollAt) / 220.0f) : 1, grown = g_animate ? (std::min)(1.0f, (now - g_focusAt) / 120.0f) : 1;
+        g_scroll = g_scrollFrom + (g_scrollTo - g_scrollFrom) * (1 - (1 - moved) * (1 - moved) * (1 - moved)); // ease out
+        if (moved >= 1 && grown >= 1) KillTimer(g_window, MoveTimer);
+
+        Scene scene;
+        scene.S = &g_state;
+        scene.Width = static_cast<float>(size.width);
+        scene.Height = static_cast<float>(size.height);
+        scene.Scroll = g_scroll;
+        scene.Focus = grown;
+        scene.Toast = g_toast;
+        scene.Clock = g_clock;
+        scene.Now = time(nullptr);
+        tm local{};
+        localtime_s(&local, &scene.Now);
+        scene.Offset = static_cast<int>((_mkgmtime(&local) - scene.Now) / 60);
+        g_target->BeginDraw();
+        g_painter->Draw(g_target.get(), scene, &g_boxes);
+        if (g_target->EndDraw() == D2DERR_RECREATE_TARGET)
+        {
+            g_painter->Drop();
+            g_target = nullptr;
+            InvalidateRect(g_window, nullptr, FALSE);
+            return;
+        }
+        ValidateRect(g_window, nullptr);
+    }
+
+    /// After anything changed the state: the page and the cover in focus start moving to their new places.
+    void Changed()
+    {
+        Clamp(g_state);
+        const auto now = GetTickCount64();
+        const float to = ScrollY(g_state);
+        const int focus = g_state.On == Screen::Games && g_state.In == Zone::Grid ? g_state.Gi : -1;
+        if (to != g_scrollTo)
+        {
+            g_scrollFrom = g_scroll;
+            g_scrollTo = to;
+            g_scrollAt = now;
+        }
+        if (focus != g_focus)
+        {
+            g_focus = focus;
+            g_focusAt = now;
+        }
+        if (g_animate && Shown()) SetTimer(g_window, MoveTimer, 8, nullptr);
+        InvalidateRect(g_window, nullptr, FALSE);
+    }
+
+    void Toast(const wchar_t* text)
+    {
+        g_toast = text;
+        g_toastUntil = GetTickCount64() + (std::min)(7000ull, 1600 + 45ull * g_toast.size()); // the preview's 1.6 s, longer for a longer text
+        InvalidateRect(g_window, nullptr, FALSE);
+    }
+
+    /// What may have changed while the window was hidden: the language, the animations switch, the favorites, the screen.
+    void Refresh()
+    {
+        wchar_t language[8] = L"";
+        DWORD size = sizeof language;
+        Text::Portuguese = RegGetValueW(HKEY_CURRENT_USER, L"Software\\TheKOS", L"Language", RRF_RT_REG_SZ, nullptr, language, &size) == ERROR_SUCCESS && wcscmp(language, L"pt-BR") == 0;
+        g_animate = KosStart::AnimationsOn(KosStart::Config{}, ReadText(Local(L"\\KOS\\Toolbox\\settings.json")));
+        g_state.Favorites = FavoriteIds(ReadText(StartConfig()));
+        MONITORINFO monitor{ sizeof monitor };
+        GetMonitorInfoW(MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &monitor);
+        const auto& r = monitor.rcMonitor;
+        SetWindowPos(g_window, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        g_state.Cols = Columns(static_cast<float>(r.right - r.left), static_cast<float>(r.bottom - r.top));
+        Clamp(g_state);
+    }
+
+    void Show()
+    {
+        Refresh();
+        g_scroll = g_scrollFrom = g_scrollTo = ScrollY(g_state);
+        g_focus = g_state.In == Zone::Grid ? g_state.Gi : -1;
+        g_scrollAt = g_focusAt = 0;
+        Clock();
+        if (!Shown()) ShowWindow(g_window, SW_SHOWNA);
+        Paint(); // the first frame is there before the window comes to the front
+        SetTimer(g_window, TickTimer, 1000, nullptr);
+        SetForegroundWindow(g_window); // when Windows allows it; the engine brings it to the front on "shown" either way
+        Send(L"shown");
+    }
+
+    /// leaving: the user left couch mode (the engine doesn't bring it back when a game closes).
+    void Hide(bool leaving)
+    {
+        if (!Shown()) return;
+        KillTimer(g_window, TickTimer);
+        KillTimer(g_window, MoveTimer);
+        ShowWindow(g_window, SW_HIDE);
+        g_state.Note = Notice::None;
+        g_toast.clear();
+        g_painter->Drop(); // a hidden window keeps no covers
+        if (leaving) Send(L"left");
+    }
+
+    void ToggleFavorite(const std::wstring& id)
+    {
+        bool unread = false;
+        auto config = ReadText(StartConfig(), &unread);
+        if (unread) { Toast(Text::ActionFailed()); return; } // never KOS Start's pins and layout replaced by the defaults plus one game
+        const int result = KosCouch::ToggleFavorite(config, id);
+        if (result < 0) Toast(Text::PinsFull());
+        else if (!WriteText(StartConfig(), config)) Toast(Text::ActionFailed());
+        g_state.Favorites = FavoriteIds(ReadText(StartConfig()));
+    }
+
+    /// Uninstalls the Game Bar for this user, the way KOS Toolbox removes a Store app (Windows' package manager); the result comes
+    /// back as a message. On a thread of its own: it can take seconds.
+    void RemoveGameBar()
+    {
+        std::thread([window = g_window]
+        {
+            bool removed = false;
+            try
+            {
+                winrt::init_apartment();
+                const winrt::Windows::Management::Deployment::PackageManager manager;
+                for (const auto& package : manager.FindPackagesForUser(L"", GameBarFamily))
+                    removed = manager.RemovePackageAsync(package.Id().FullName()).get().ExtendedErrorCode() >= 0;
+            }
+            catch (...) { removed = false; }
+            // Windows' switch for the logo button goes off with it: left on, each press would ask for an app to open "ms-gamingoverlay".
+            if (const DWORD off = 0; removed) RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\GameBar", L"UseNexusForGameBarEnabled", REG_DWORD, &off, sizeof off);
+            PostMessageW(window, WmGameBar, removed, 0);
+        }).detach();
+    }
+
+    void Do(const Action& action)
+    {
+        Send(Verb(action));
+        switch (action.What)
+        {
+        case Act::Play: Hide(false); break; // the launcher's own windows and the game come up on the desktop
+        case Act::Exit: Hide(true); break;
+        case Act::CloseGame: Toast(Text::GameClosing()); break;
+        case Act::Favorite: ToggleFavorite(action.Text); break;
+        case Act::GameBarRemove: RemoveGameBar(); break;
+        default: break;
+        }
+    }
+
+    void Pressed(Button button)
+    {
+        Do(Press(g_state, button));
+        Changed();
+    }
+
+    void Line(const std::wstring& line)
+    {
+        if (!Shown() && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen
+        const auto step = Feed(g_state, line);
+        if (step.Quit) { DestroyWindow(g_window); return; }
+        if (step.Hide) Hide(false);
+        if (step.Show) Show();
+        if (step.Toast) Toast(step.Toast);
+        if (line.rfind(L"pad\t", 0) == 0 && !g_noCursor) { g_noCursor = true; SetCursor(nullptr); } // a controller in hand: no mouse pointer over the TV
+        Do(step.Do);
+        if (step.Changed && Shown()) Changed();
+    }
+
+    /// A click is the focus put there and A; on a value changed with left and right, the side of its row that was clicked.
+    void Click(int x, int y)
+    {
+        for (auto box = g_boxes.rbegin(); box != g_boxes.rend(); ++box) // the last drawn lies on top
+        {
+            if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
+            if (g_state.Note != Notice::None && box->What != Part::NoticeButton) return; // an open notice takes every press
+            auto button = Button::A;
+            switch (box->What)
+            {
+            case Part::Tab:
+                if (box->Focus) return;
+                button = Button::RB;
+                break;
+            case Part::HeroButton: g_state.In = Zone::Hero; g_state.Hi = box->Index; break;
+            case Part::Filter: g_state.In = Zone::Filters; g_state.Fi = box->Index; break;
+            case Part::Cover: g_state.In = Zone::Grid; g_state.Gi = box->Index; break;
+            case Part::PageButton: g_state.Di = box->Index; break;
+            case Part::NoticeButton: g_state.Ni = box->Index; break;
+            case Part::Control:
+                g_state.Ci = box->Index;
+                if (const auto control = static_cast<Control>(box->Index); control == Control::Volume || control == Control::Output || control == Control::Profile)
+                    button = x < box->Left + (box->Right - box->Left) * 0.75f ? Button::Left : Button::Right;
+                break;
+            }
+            Pressed(button);
+            return;
+        }
+    }
+
+    bool Key(WPARAM key)
+    {
+        switch (key)
+        {
+        case VK_UP: Pressed(Button::Up); return true;
+        case VK_DOWN: Pressed(Button::Down); return true;
+        case VK_LEFT: Pressed(Button::Left); return true;
+        case VK_RIGHT: Pressed(Button::Right); return true;
+        case VK_RETURN: case VK_SPACE: Pressed(Button::A); return true;
+        case VK_ESCAPE: case VK_BACK: Pressed(Button::B); return true;
+        case 'X': Pressed(Button::X); return true;
+        case 'Y': Pressed(Button::Y); return true;
+        case 'Q': case VK_PRIOR: Pressed(Button::LB); return true;
+        case 'E': case VK_NEXT: case VK_TAB: Pressed(Button::RB); return true;
+        default: return false;
+        }
+    }
+
+    LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+    {
+        switch (message)
+        {
+        case WM_PAINT: Paint(); ValidateRect(window, nullptr); return 0;
+        case WM_ERASEBKGND: return 1;
+        case WM_KEYDOWN: if (Key(wParam)) return 0; break;
+        case WM_LBUTTONUP: Click(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)); return 0;
+        case WM_RBUTTONUP: Pressed(Button::B); return 0;
+        case WM_MOUSEWHEEL: Pressed(GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? Button::Up : Button::Down); return 0;
+        case WM_MOUSEMOVE:
+            if (const POINT at{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }; at.x != g_mouse.x || at.y != g_mouse.y) // a real move, not the window appearing under the pointer
+            {
+                if (g_mouse.x >= 0) g_noCursor = false;
+                g_mouse = at;
+            }
+            break;
+        case WM_SETCURSOR:
+            if (LOWORD(lParam) == HTCLIENT) { SetCursor(g_noCursor ? nullptr : LoadCursorW(nullptr, MAKEINTRESOURCEW(32512))); return TRUE; }
+            break;
+        case WM_TIMER:
+            if (wParam == TickTimer)
+            {
+                const auto was = g_clock;
+                Clock();
+                const bool over = !g_toast.empty() && GetTickCount64() >= g_toastUntil;
+                if (over) g_toast.clear();
+                if (over || was != g_clock) InvalidateRect(window, nullptr, FALSE); // the minute turned: the clock, "running for"
+            }
+            else InvalidateRect(window, nullptr, FALSE);
+            return 0;
+        case WM_DISPLAYCHANGE:
+            if (Shown()) { Refresh(); Changed(); }
+            return 0;
+        case WmLine:
+            for (;;) // every line that waits: a message posted by another program finds none, or hurries one along
+            {
+                std::wstring line;
+                {
+                    const std::lock_guard lock(g_linesLock);
+                    if (g_lines.empty()) return 0;
+                    line = std::move(g_lines.front());
+                    g_lines.pop_front();
+                }
+                Line(line);
+            }
+        case WmGameBar: Toast(wParam ? Text::GameBarRemoved() : Text::GameBarRemoveFailed()); return 0;
+        case WmOpen:
+            if (Shown()) SetForegroundWindow(window); // behind another window: the shortcut's start gave this process the right
+            Send(L"open");
+            return 0;
+        case WM_CLOSE: Hide(true); return 0; // Alt+F4 leaves couch mode; the process stays for the next opening
+        case WmGone: DestroyWindow(window); return 0;
+        case WM_DESTROY: PostQuitMessage(0); return 0;
+        default: break;
+        }
+        return DefWindowProcW(window, message, wParam, lParam);
+    }
+
+    /// The Start menu shortcut ("KOS Couch"), for this user: the way into couch mode without a controller.
+    bool Shortcut(bool make)
+    {
+        wchar_t* programs = nullptr;
+        if (FAILED(SHGetKnownFolderPath(FOLDERID_Programs, 0, nullptr, &programs))) return false;
+        const auto link = std::wstring(programs) + L"\\" + Text::AppName.En + L".lnk";
+        CoTaskMemFree(programs);
+        if (!make) return DeleteFileW(link.c_str()) || GetLastError() == ERROR_FILE_NOT_FOUND;
+        wchar_t exe[MAX_PATH]{};
+        if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return false;
+        winrt::com_ptr<IShellLinkW> shell;
+        if (FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(shell.put())))) return false;
+        const auto file = shell.try_as<IPersistFile>();
+        return file && SUCCEEDED(shell->SetPath(exe)) && SUCCEEDED(shell->SetDescription(Text::AppName.En)) && SUCCEEDED(file->Save(link.c_str(), TRUE));
+    }
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
+{
+    int count = 0;
+    const auto args = CommandLineToArgvW(GetCommandLineW(), &count);
+    std::wstring in, out, verb;
+    for (int i = 1; args && i < count; i++)
+    {
+        const std::wstring arg = args[i];
+        if (arg == L"--pipe-in" && i + 1 < count) in = args[++i];
+        else if (arg == L"--pipe-out" && i + 1 < count) out = args[++i];
+        else verb = arg;
+    }
+    LocalFree(args);
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    if (verb == L"--register" || verb == L"--unregister") return Shortcut(verb == L"--register") ? 0 : 1;
+    if (in.empty() || out.empty())
+    {
+        // The shortcut: the one couch mode window is the instance the engine started. This asks it to open (it asks the engine) and
+        // lends it this process's right to come to the front. Couch mode off: no such window, nothing happens. Every window of the
+        // class whose process runs this same program file is asked, and no other: a window another program made under that name
+        // neither hides the engine's instance nor is lent the right to come to the front.
+        wchar_t self[MAX_PATH]{};
+        if (!GetModuleFileNameW(nullptr, self, MAX_PATH)) return 1;
+        bool asked = false;
+        for (HWND found = nullptr; (found = FindWindowExW(nullptr, found, WindowClass, nullptr)) != nullptr;)
+        {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(found, &pid);
+            const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+            if (!process) continue;
+            wchar_t path[MAX_PATH]{};
+            DWORD length = MAX_PATH;
+            const bool same = QueryFullProcessImageNameW(process, 0, path, &length) && _wcsicmp(path, self) == 0;
+            CloseHandle(process);
+            if (!same) continue;
+            AllowSetForegroundWindow(pid);
+            asked |= PostMessageW(found, WmOpen, 0, 0) != 0;
+        }
+        return asked ? 0 : 1;
+    }
+    g_in = OpenPipe(in, GENERIC_READ);
+    g_out = OpenPipe(out, GENERIC_WRITE);
+    if (g_in == INVALID_HANDLE_VALUE || g_out == INVALID_HANDLE_VALUE) return 2;
+
+    g_painter = std::make_unique<Painter>();
+    WNDCLASSEXW wc{ sizeof wc };
+    wc.lpfnWndProc = WindowProc;
+    wc.hInstance = instance;
+    wc.lpszClassName = WindowClass;
+    wc.hCursor = LoadCursorW(nullptr, MAKEINTRESOURCEW(32512));
+    wc.hIcon = LoadIconW(instance, MAKEINTRESOURCEW(1));
+    RegisterClassExW(&wc);
+    g_window = CreateWindowExW(0, WindowClass, Text::AppName.En, WS_POPUP, 0, 0, 0, 0, nullptr, nullptr, instance, nullptr);
+    if (!g_window) return 3;
+    ShowWindow(g_window, SW_HIDE); // a process's first ShowWindow can take its starter's show command (the engine starts this hidden): spent here
+    // Everything slow happens now, hidden: the screen's size, Direct2D's device and a first frame. Showing it later is one frame.
+    Refresh();
+    Paint(true);
+    std::thread(Reader).detach();
+    Send(L"ready");
+    MSG message;
+    while (GetMessageW(&message, nullptr, 0, 0) > 0)
+    {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+    }
+    return 0;
+}

@@ -1,0 +1,817 @@
+#include <windows.h>
+#include <d2d1.h>
+#include <d2d1helper.h>
+#include <dwrite_1.h>
+#include <wincodec.h>
+#undef GetCurrentTime
+#include <winrt/base.h>
+#include <algorithm>
+#include <cmath>
+#include <cwctype>
+#include <map>
+#include <tuple>
+#include "CouchDraw.h"
+#include "Text.h"
+#include "../start/StartCore.h"
+#include "../media/Theme.h"
+
+using winrt::com_ptr;
+using namespace KosMedia::Theme;
+
+namespace KosCouch
+{
+    namespace
+    {
+        // The preview's other colors: its two lines, its secondary text over pictures, the notice's surface and a block's surface.
+        constexpr unsigned Line = 0x26262A, Line2 = 0x35353C, Soft = 0xC9C9CF, Card = 0x111114, Block = 0x0D0D0F, White = 0xFFFFFF, Black = 0x000000;
+        constexpr auto Normal = DWRITE_FONT_WEIGHT_NORMAL, SemiBold = DWRITE_FONT_WEIGHT_SEMI_BOLD, Bold = DWRITE_FONT_WEIGHT_BOLD, ExtraBold = DWRITE_FONT_WEIGHT_EXTRA_BOLD;
+        enum class Face { Text, Display, Icon };
+
+        D2D1_COLOR_F C(unsigned rgb, float alpha = 1) { return D2D1::ColorF(rgb, alpha); }
+
+        bool HasFont(IDWriteFactory* dw, const wchar_t* family)
+        {
+            com_ptr<IDWriteFontCollection> fonts;
+            UINT32 index = 0; BOOL exists = FALSE;
+            return SUCCEEDED(dw->GetSystemFontCollection(fonts.put())) && SUCCEEDED(fonts->FindFamilyName(family, &index, &exists)) && exists;
+        }
+
+        /// A picture couch mode may open, as KOS Start checks a cover: a full local path (never a network one), a picture's extension,
+        /// under the engine's 4 MB cap.
+        bool LocalPicture(const std::wstring& path)
+        {
+            if (path.empty() || KosStart::LocalPath(path) != path || GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return false;
+            const auto dot = path.find_last_of(L'.');
+            if (dot == std::wstring::npos) return false;
+            const auto ext = path.c_str() + dot;
+            if (_wcsicmp(ext, L".jpg") != 0 && _wcsicmp(ext, L".jpeg") != 0 && _wcsicmp(ext, L".png") != 0) return false;
+            WIN32_FILE_ATTRIBUTE_DATA a{};
+            return GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
+                && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < (4u << 20);
+        }
+
+        /// A game's own color when it has no picture: from its id, always the same, dark enough for light text.
+        unsigned Tint(const std::wstring& id)
+        {
+            unsigned hash = 2166136261u;
+            for (const auto ch : id) hash = (hash ^ static_cast<unsigned>(towlower(ch))) * 16777619u;
+            const float hue = static_cast<float>(hash % 360) / 60, chroma = 0.26f, low = 0.10f; // HSL with a low lightness
+            const float x = chroma * (1 - std::fabs(std::fmod(hue, 2.0f) - 1));
+            float r = 0, g = 0, b = 0;
+            switch (static_cast<int>(hue))
+            {
+            case 0: r = chroma; g = x; break;
+            case 1: r = x; g = chroma; break;
+            case 2: g = chroma; b = x; break;
+            case 3: g = x; b = chroma; break;
+            case 4: r = x; b = chroma; break;
+            default: r = chroma; b = x; break;
+            }
+            const auto byte = [&](float v) { return static_cast<unsigned>((v + low) * 255 + 0.5f); };
+            return byte(r) << 16 | byte(g) << 8 | byte(b);
+        }
+
+        std::wstring Upper(std::wstring text)
+        {
+            if (!text.empty()) CharUpperBuffW(text.data(), static_cast<DWORD>(text.size()));
+            return text;
+        }
+    }
+
+    struct Painter::Impl
+    {
+        com_ptr<ID2D1Factory> d2d;
+        com_ptr<IDWriteFactory> dw;
+        com_ptr<IWICImagingFactory> wic;
+        const wchar_t* families[3]{ L"Segoe UI", L"Segoe UI", L"Segoe MDL2 Assets" };
+        /// The target the brush and the pictures belong to.
+        ID2D1RenderTarget* rt = nullptr;
+        com_ptr<ID2D1SolidColorBrush> brush;
+        std::map<std::tuple<int, int, int>, com_ptr<IDWriteTextFormat>> formats;
+        std::map<IDWriteTextFormat*, com_ptr<IDWriteInlineObject>> ellipses;
+        std::map<std::wstring, com_ptr<ID2D1Bitmap>> bitmaps;
+        std::map<std::wstring, bool> portrait;
+        std::map<std::wstring, std::wstring> wides;
+        const Scene* scene = nullptr;
+        std::vector<Box>* boxes = nullptr;
+        /// Pixels per unit, and the screen's width in units (1920 on a 16:9 screen).
+        float scale = 1, width = 1920;
+        D2D1::Matrix3x2F base;
+
+        // ---------- primitives ----------
+        ID2D1SolidColorBrush* Brush(unsigned rgb, float alpha = 1)
+        {
+            brush->SetColor(C(rgb, alpha));
+            return brush.get();
+        }
+        void Fill(const D2D1_RECT_F& r, unsigned rgb, float alpha = 1, float radius = 0)
+        {
+            if (radius > 0) rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), Brush(rgb, alpha));
+            else rt->FillRectangle(r, Brush(rgb, alpha));
+        }
+        /// A CSS border: inside the box.
+        void Border(const D2D1_RECT_F& r, unsigned rgb, float alpha, float radius, float w)
+        {
+            const float in = (std::max)(0.0f, radius - w / 2);
+            rt->DrawRoundedRectangle(D2D1::RoundedRect({ r.left + w / 2, r.top + w / 2, r.right - w / 2, r.bottom - w / 2 }, in, in), Brush(rgb, alpha), w);
+        }
+        /// A CSS "box-shadow: 0 0 0 w": a ring outside the box.
+        void Ring(const D2D1_RECT_F& r, unsigned rgb, float alpha, float radius, float w)
+        {
+            rt->DrawRoundedRectangle(D2D1::RoundedRect({ r.left - w / 2, r.top - w / 2, r.right + w / 2, r.bottom + w / 2 }, radius + w / 2, radius + w / 2), Brush(rgb, alpha), w);
+        }
+        /// A CSS blurred shadow, near enough: black boxes growing outward, each a little of the whole.
+        void Shadow(const D2D1_RECT_F& r, float radius, float down, float blur, float alpha)
+        {
+            if (alpha <= 0) return;
+            const int steps = (std::max)(12, static_cast<int>(blur / 2.5f)); // close enough together that no step shows
+            const float each = 1 - std::pow(1 - alpha, 1.0f / steps);
+            for (int i = 0; i < steps; i++)
+            {
+                const float grow = blur * ((i + 0.5f) / steps - 0.5f);
+                Fill({ r.left - grow, r.top - grow + down, r.right + grow, r.bottom + grow + down }, Black, each, (std::max)(0.0f, radius + grow));
+            }
+        }
+        /// A linear gradient between two points; the stops' positions run from the first to the second.
+        void Gradient(const D2D1_RECT_F& r, D2D1_POINT_2F from, D2D1_POINT_2F to, std::initializer_list<D2D1_GRADIENT_STOP> stops, float radius = 0)
+        {
+            com_ptr<ID2D1GradientStopCollection> collection;
+            com_ptr<ID2D1LinearGradientBrush> gradient;
+            if (FAILED(rt->CreateGradientStopCollection(stops.begin(), static_cast<UINT32>(stops.size()), collection.put()))
+                || FAILED(rt->CreateLinearGradientBrush(D2D1::LinearGradientBrushProperties(from, to), collection.get(), gradient.put()))) return;
+            if (radius > 0) rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), gradient.get());
+            else rt->FillRectangle(r, gradient.get());
+        }
+        void Down(const D2D1_RECT_F& r, std::initializer_list<D2D1_GRADIENT_STOP> stops, float radius = 0) { Gradient(r, { r.left, r.top }, { r.left, r.bottom }, stops, radius); }
+        void Across(const D2D1_RECT_F& r, std::initializer_list<D2D1_GRADIENT_STOP> stops, float radius = 0) { Gradient(r, { r.left, r.top }, { r.right, r.top }, stops, radius); }
+        /// A game's color running into the dark, as the preview's "165deg" (down and a little to the right).
+        void TintFill(const Game& g, const D2D1_RECT_F& r, float radius, float alpha = 1)
+        {
+            const float w = r.right - r.left;
+            Gradient(r, { r.left + w * 0.35f, r.top }, { r.left + w * 0.65f, r.bottom }, { { 0, C(Tint(g.Id), alpha) }, { 1, C(Dark, alpha) } }, radius);
+        }
+
+        void Mark(Part part, int index, const D2D1_RECT_F& r, bool focus)
+        {
+            if (boxes) boxes->push_back({ part, index, r.left * scale, r.top * scale, r.right * scale, r.bottom * scale, focus });
+        }
+        int Px(float units) const { return (std::max)(1, static_cast<int>(units * scale + 0.5f)); }
+
+        // ---------- text ----------
+        IDWriteTextFormat* Format(Face face, float size, DWRITE_FONT_WEIGHT weight)
+        {
+            auto& format = formats[{ static_cast<int>(face), static_cast<int>(size * 10), static_cast<int>(weight) }];
+            if (!format && SUCCEEDED(dw->CreateTextFormat(families[static_cast<int>(face)], nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size, L"", format.put()))
+                && face == Face::Icon)
+            {
+                format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+                format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT_CENTER);
+            }
+            return format.get();
+        }
+
+        struct Laid { com_ptr<IDWriteTextLayout> Layout; float Width = 0, Height = 0; };
+        /// Text laid out as CSS lays a line box out: lines of `line` high (1.3 of the size when 0) with the text in their middle. With a
+        /// width it is cut with "..." there; with more than one line it wraps first and is cut at the last line.
+        Laid Lay(const std::wstring& text, Face face, float size, DWRITE_FONT_WEIGHT weight, float line = 0, float maxWidth = 0, int lines = 1, float spacing = 0)
+        {
+            Laid laid;
+            const auto format = Format(face, size, weight);
+            if (line <= 0) line = size * 1.3f;
+            if (!format || FAILED(dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format, maxWidth > 0 ? maxWidth : 8000.0f, lines * line + 1, laid.Layout.put()))) return laid;
+            laid.Layout->SetWordWrapping(lines > 1 ? DWRITE_WORD_WRAPPING_WRAP : DWRITE_WORD_WRAPPING_NO_WRAP);
+            laid.Layout->SetLineSpacing(DWRITE_LINE_SPACING_METHOD_UNIFORM, line, line / 2 + size * 0.414f); // Segoe UI's ascent and descent around the middle
+            if (maxWidth > 0)
+            {
+                auto& sign = ellipses[format];
+                if (!sign) dw->CreateEllipsisTrimmingSign(format, sign.put());
+                const DWRITE_TRIMMING trimming{ DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0 };
+                laid.Layout->SetTrimming(&trimming, sign.get());
+            }
+            if (spacing != 0)
+                if (const auto spaced = laid.Layout.try_as<IDWriteTextLayout1>()) spaced->SetCharacterSpacing(0, spacing, 0, { 0, static_cast<UINT32>(text.size()) });
+            DWRITE_TEXT_METRICS m{};
+            laid.Layout->GetMetrics(&m);
+            laid.Width = m.widthIncludingTrailingWhitespace;
+            laid.Height = m.height;
+            return laid;
+        }
+        void Put(const Laid& laid, float x, float y, unsigned rgb, float alpha = 1)
+        {
+            if (laid.Layout) rt->DrawTextLayout({ x, y }, laid.Layout.get(), Brush(rgb, alpha), D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
+        void Icon(wchar_t glyph, float cx, float cy, float size, unsigned rgb, float alpha = 1)
+        {
+            if (const auto format = Format(Face::Icon, size, Normal)) rt->DrawText(&glyph, 1, format, { cx - size, cy - size, cx + size, cy + size }, Brush(rgb, alpha));
+        }
+
+        // ---------- pictures ----------
+        /// A picture file as a bitmap of w x h pixels: its middle in that shape, or (soft) the whole of it blurred to a few colors
+        /// that run into each other, for a glow. Made once; null when the file can't be used.
+        ID2D1Bitmap* Image(const std::wstring& path, int w, int h, bool soft = false)
+        {
+            if (path.empty()) return nullptr;
+            const auto key = path + L"|" + std::to_wstring(w) + L"x" + std::to_wstring(h) + (soft ? L"s" : L"");
+            if (const auto it = bitmaps.find(key); it != bitmaps.end()) return it->second.get();
+            if (bitmaps.size() >= 400) bitmaps.clear(); // a very large library scrolled to its end: start over rather than keep every cover
+            return (bitmaps[key] = Decode(path, w, h, soft)).get();
+        }
+        com_ptr<ID2D1Bitmap> Decode(const std::wstring& path, int w, int h, bool soft)
+        {
+            com_ptr<ID2D1Bitmap> bitmap;
+            com_ptr<IWICBitmapDecoder> decoder;
+            com_ptr<IWICBitmapFrameDecode> frame;
+            com_ptr<IWICBitmapSource> source;
+            com_ptr<IWICFormatConverter> converter;
+            UINT sw = 0, sh = 0;
+            if (!wic || w <= 0 || h <= 0 || !LocalPicture(path)
+                || FAILED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.put()))
+                || FAILED(decoder->GetFrame(0, frame.put())) || FAILED(frame->GetSize(&sw, &sh)) || !sw || !sh || sw > 8192 || sh > 8192) return bitmap;
+            portrait[path] = sh * 4ull >= sw * 5ull;
+            source.copy_from(frame.get());
+            if (!soft)
+            {
+                UINT cw = sw, ch = static_cast<UINT>(static_cast<unsigned long long>(sw) * h / w);
+                if (ch > sh) { ch = sh; cw = static_cast<UINT>(static_cast<unsigned long long>(sh) * w / h); }
+                cw = (std::max)(1u, cw); ch = (std::max)(1u, ch);
+                const WICRect middle{ static_cast<INT>((sw - cw) / 2), static_cast<INT>((sh - ch) / 2), static_cast<INT>(cw), static_cast<INT>(ch) };
+                com_ptr<IWICBitmapClipper> clipper;
+                if (FAILED(wic->CreateBitmapClipper(clipper.put())) || FAILED(clipper->Initialize(source.get(), &middle))) return bitmap;
+                source.copy_from(clipper.get());
+            }
+            // soft: down to 16 x 9 (what a wide blur leaves of a picture), then up smoothly so stretching it shows no squares
+            const UINT sizes[2][2] = { { soft ? 16u : static_cast<UINT>(w), soft ? 9u : static_cast<UINT>(h) }, { 320, 180 } };
+            for (int i = 0; i < (soft ? 2 : 1); i++)
+            {
+                com_ptr<IWICBitmapScaler> scaler;
+                if (FAILED(wic->CreateBitmapScaler(scaler.put())) || FAILED(scaler->Initialize(source.get(), sizes[i][0], sizes[i][1], i ? WICBitmapInterpolationModeCubic : WICBitmapInterpolationModeFant))) return bitmap;
+                if (soft && i == 0) // kept in memory: the second pass reads it many times
+                {
+                    com_ptr<IWICBitmap> held;
+                    if (FAILED(wic->CreateBitmapFromSource(scaler.get(), WICBitmapCacheOnLoad, held.put()))) return bitmap;
+                    source.copy_from(held.get());
+                }
+                else source.copy_from(scaler.get());
+            }
+            if (SUCCEEDED(wic->CreateFormatConverter(converter.put()))
+                && SUCCEEDED(converter->Initialize(source.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
+                rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
+            return bitmap;
+        }
+        /// A bitmap filling a box, rounded when asked.
+        void Picture(ID2D1Bitmap* bitmap, const D2D1_RECT_F& r, float radius, float alpha = 1)
+        {
+            if (radius <= 0) { rt->DrawBitmap(bitmap, r, alpha, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR); return; }
+            const auto size = bitmap->GetSize();
+            com_ptr<ID2D1BitmapBrush> picture;
+            if (FAILED(rt->CreateBitmapBrush(bitmap, picture.put()))) return;
+            picture->SetTransform(D2D1::Matrix3x2F::Scale((r.right - r.left) / size.width, (r.bottom - r.top) / size.height) * D2D1::Matrix3x2F::Translation(r.left, r.top));
+            picture->SetOpacity(alpha);
+            rt->FillRoundedRectangle(D2D1::RoundedRect(r, radius, radius), picture.get());
+        }
+        /// The wide picture Steam keeps for a game ("library_hero.jpg"): beside the cover, or in a folder of its own next to the
+        /// cover's folder (Steam's newer layout names each picture's folder by 40 hex digits). Empty when there is none.
+        const std::wstring& Wide(const std::wstring& cover)
+        {
+            if (const auto it = wides.find(cover); it != wides.end()) return it->second;
+            auto& wide = wides[cover];
+            const auto slash = cover.find_last_of(L'\\');
+            if (slash == std::wstring::npos || !LocalPicture(cover)) return wide;
+            const auto folder = cover.substr(0, slash);
+            const auto beside = folder + L"\\library_hero.jpg";
+            if (LocalPicture(beside)) return wide = beside;
+            const auto up = folder.find_last_of(L'\\');
+            if (up == std::wstring::npos || folder.size() - up - 1 != 40) return wide;
+            WIN32_FIND_DATAW found{};
+            const auto parent = folder.substr(0, up);
+            const auto find = FindFirstFileExW((parent + L"\\*").c_str(), FindExInfoBasic, &found, FindExSearchLimitToDirectories, nullptr, 0);
+            if (find == INVALID_HANDLE_VALUE) return wide;
+            for (int seen = 0; seen < 64 && wide.empty(); seen++)
+            {
+                if ((found.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && wcslen(found.cFileName) == 40)
+                    if (const auto there = parent + L"\\" + found.cFileName + L"\\library_hero.jpg"; LocalPicture(there)) wide = there;
+                if (!FindNextFileW(find, &found)) break;
+            }
+            FindClose(find);
+            return wide;
+        }
+        /// A game's picture as a glow over a box: its cover blurred to a few colors, or its own color when it has none.
+        void Wash(const Game& g, const D2D1_RECT_F& r, float alpha, float radius = 0)
+        {
+            if (const auto soft = Image(g.Cover, 320, 180, true)) Picture(soft, r, radius, alpha);
+            else TintFill(g, r, radius, alpha);
+        }
+
+        // ---------- the pieces ----------
+        /// A game's cover in a box: the picture when it is upright; a wide picture or none gets the game's name written over it, as
+        /// the preview's covers have it.
+        void Cover(const Game& g, const D2D1_RECT_F& r, float radius, float titleSize, float inset, float borderAlpha)
+        {
+            const float w = r.right - r.left, h = r.bottom - r.top;
+            const auto art = Image(g.Cover, Px(w), Px(h));
+            if (art)
+            {
+                Picture(art, r, radius);
+                if (!portrait[g.Cover]) Down({ r.left, r.top + h * 0.3f, r.right, r.bottom }, { { 0, C(Dark, 0) }, { 1, C(Dark, 0.9f) } }, radius);
+            }
+            else TintFill(g, r, radius);
+            if (!art || !portrait[g.Cover])
+            {
+                const auto name = Lay(Upper(g.Name), Face::Display, titleSize, ExtraBold, titleSize * 1.02f, w - 2 * inset, 4, titleSize * 0.01f);
+                Put(name, r.left + inset, r.bottom - inset - name.Height + 2, Black, 0.5f);
+                Put(name, r.left + inset, r.bottom - inset - name.Height, Light);
+            }
+            Border(r, White, borderAlpha, radius, 1);
+        }
+
+        /// One of the preview's ".act" buttons; returns its width.
+        float Button(float x, float y, wchar_t icon, const wchar_t* text, bool primary, bool focus, Part part, int index)
+        {
+            const auto label = Lay(text, Face::Text, 22, SemiBold);
+            const float w = 30 + 22 + 12 + label.Width + 30;
+            const D2D1_RECT_F r{ x, y, x + w, y + 62 };
+            if (focus) Ring(r, White, primary ? 0.333f : 0.188f, 8, 4);
+            Fill(r, primary ? Light : White, primary ? 1 : 0.102f, 8);
+            if (focus) Border(r, Light, 1, 8, 2);
+            Icon(icon, x + 30 + 11, y + 31, 22, primary ? Black : Light);
+            Put(label, x + 30 + 22 + 12, y + (62 - label.Height) / 2, primary ? Black : Light);
+            Mark(part, index, r, focus);
+            return w;
+        }
+
+        /// A shoulder button's sign ("LB"); returns its width.
+        float Shoulder(const wchar_t* text, float x, float mid, bool draw = true)
+        {
+            const auto label = Lay(text, Face::Text, 14, Bold);
+            const float w = (std::max)(44.0f, label.Width + 20);
+            if (!draw) return w;
+            Border({ x, mid - 15, x + w, mid + 15 }, S3, 1, 8, 2);
+            Put(label, x + (w - label.Width) / 2, mid - label.Height / 2, Light);
+            return w;
+        }
+        /// A round button's sign: a letter, or the logo button's icon.
+        void Round(const wchar_t* letter, float x, float mid)
+        {
+            rt->DrawEllipse(D2D1::Ellipse({ x + 17, mid }, 16, 16), Brush(S3), 2);
+            if (!letter) { Icon(0xE7FC, x + 17, mid, 16, Light); return; }
+            const auto label = Lay(letter, Face::Text, 16, Bold);
+            Put(label, x + 17 - label.Width / 2, mid - label.Height / 2, Light);
+        }
+        /// One hint of the foot; returns its width.
+        float HintAt(const Hint& hint, float x, float mid, bool draw)
+        {
+            const auto label = Lay(hint.Text, Face::Text, 20, Normal);
+            float w = 34;
+            if (hint.What == Glyph::Tabs)
+            {
+                const float lb = Shoulder(L"LB", x, mid, draw);
+                w = lb + 10 + Shoulder(L"RB", x + lb + 10, mid, draw);
+            }
+            else if (draw) Round(hint.What == Glyph::A ? L"A" : hint.What == Glyph::B ? L"B" : hint.What == Glyph::X ? L"X" : hint.What == Glyph::Y ? L"Y" : nullptr, x, mid);
+            if (draw) Put(label, x + w + 10, mid - label.Height / 2, Soft);
+            return w + 10 + label.Width;
+        }
+
+        const Game* HeroGame(const State& s)
+        {
+            if (!s.Running) return Continue(s);
+            const auto known = Find(s, s.Now.Id);
+            return known ? known : &s.Now;
+        }
+        std::wstring ProfileOf(const State& s, const Game& g)
+        {
+            return !g.Profile.empty() ? g.Profile : s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile];
+        }
+
+        /// The glow behind the games and the controls: the picture of the game in focus, under the preview's shade.
+        void Backdrop(const State& s)
+        {
+            const Game* g = nullptr;
+            const auto list = List(s);
+            if (s.On == Screen::Games && s.In == Zone::Grid && !list.empty()) g = &s.Games[list[s.Gi]];
+            if (!g) g = HeroGame(s);
+            if (!g && !s.Games.empty()) g = &s.Games[0];
+            if (g) Wash(*g, { -0.1f * width, -200, 1.1f * width, 800 }, s.On == Screen::Controls ? 0.2f : 0.42f);
+            Down({ 0, 0, width, 1080 }, { { 0, C(Dark, 0) }, { 420.0f / 1080, C(Dark, 0.6f) }, { 820.0f / 1080, C(Dark, 1) }, { 1, C(Dark, 1) } });
+        }
+
+        void TopBar(const State& s)
+        {
+            const float mid = 36 + 32;
+            float x = Margin;
+            const auto brand = Lay(L"KOS", Face::Display, 30, Bold, 0, 0, 1, 1.2f);
+            Put(brand, x, mid - brand.Height / 2, Light);
+            x += brand.Width + 18 + 22;
+            x += Shoulder(L"LB", x, mid) + 22;
+            const wchar_t* const tabs[] = { Text::TabGames(), Text::TabControls() };
+            for (int i = 0; i < 2; i++)
+            {
+                const bool on = (s.On == Screen::Controls) == (i == 1);
+                const auto label = Lay(tabs[i], Face::Display, 26, SemiBold);
+                const D2D1_RECT_F r{ x, mid - 26.9f, x + label.Width + 32, mid + 26.9f };
+                Put(label, x + 16, mid - label.Height / 2, on ? Light : S3);
+                if (on) Fill({ r.left + 16, r.bottom - 3, r.right - 16, r.bottom }, Light, 1, 1.5f);
+                Mark(Part::Tab, i, r, on);
+                x = r.right + 22;
+            }
+            Shoulder(L"RB", x, mid);
+            const auto status = [&](wchar_t icon, const std::wstring& text, float right)
+            {
+                const auto label = Lay(text, Face::Text, 20, Normal);
+                float left = right - label.Width;
+                Put(label, left, mid - label.Height / 2, Soft);
+                if (icon) { left -= 8 + 22; Icon(icon, left + 11, mid, 22, Soft); }
+                return left;
+            };
+            float right = status(0, scene->Clock, width - Margin) - 30;
+            right = status(0xE7FC, s.Gamemode ? Text::GamemodeOn() : Text::GamemodeOff(), right) - 30;
+            static const wchar_t levels[] = { 0xE850, 0xE853, 0xE856, 0xE83F };
+            const wchar_t* const names[] = { Text::BatteryEmpty(), Text::BatteryLow(), Text::BatteryMedium(), Text::BatteryFull() };
+            if (s.Battery >= 0 && s.Battery <= 3) status(levels[s.Battery], names[s.Battery], right);
+        }
+
+        void Foot(const State& s)
+        {
+            const float top = 1080 - 88, mid = top + 44;
+            Down({ 0, top, width, 1080 }, { { 0, C(Dark, 0) }, { 0.45f, C(Dark, 0.933f) }, { 1, C(Dark, 0.933f) } });
+            const auto hints = Hints(s);
+            size_t gap = 0;
+            while (gap < hints.size() && hints[gap].What != Glyph::Gap) gap++;
+            float x = Margin;
+            for (size_t i = 0; i < gap; i++) x += HintAt(hints[i], x, mid, true) + 34;
+            float after = 0;
+            for (size_t i = gap + 1; i < hints.size(); i++) after += HintAt(hints[i], 0, mid, false) + (i + 1 < hints.size() ? 34 : 0);
+            x = width - Margin - after;
+            for (size_t i = gap + 1; i < hints.size(); i++) x += HintAt(hints[i], x, mid, true) + 34;
+        }
+
+        void Hero(const State& s, float top)
+        {
+            const auto g = HeroGame(s);
+            if (!g) return;
+            const D2D1_RECT_F r{ Margin, top, width - Margin, top + HeroHeight };
+            const float w = r.right - r.left, left = r.left + 56;
+            if (const auto wide = Image(Wide(g->Cover), Px(w), Px(HeroHeight))) Picture(wide, r, 14);
+            else Wash(*g, r, 1, 14);
+            Across(r, { { 0, C(Dark, 0.949f) }, { 0.4f, C(Dark, 0.69f) }, { 0.75f, C(Dark, 0.063f) }, { 1, C(Dark, 0.063f) } }, 14);
+            Border(r, Line, 1, 14, 1);
+            Put(Lay(s.Running ? Text::PlayingNow() : Text::Continue(), Face::Text, 20, Normal), left, top + 56, Soft);
+            Put(Lay(g->Name, Face::Display, 64, Bold, 67.2f, w * 0.6f - 56, 1, -0.64f), left, top + 92, Light);
+            std::vector<std::wstring> meta{ Store(g->Launcher) };
+            wchar_t text[160]{};
+            if (s.Running)
+            {
+                if (s.Since > 0 && scene->Now >= s.Since)
+                {
+                    swprintf_s(text, Text::RunningFor(), Duration(static_cast<int>((scene->Now - s.Since) / 60)).c_str());
+                    meta.push_back(text);
+                }
+                if (const auto profile = ProfileOf(s, *g); !profile.empty())
+                {
+                    swprintf_s(text, Text::GamemodeProfile(), profile.c_str());
+                    meta.push_back(text);
+                }
+            }
+            else
+            {
+                auto when = When(g->LastPlayed, scene->Now, scene->Offset);
+                CharLowerBuffW(when.data(), 1); // inside a sentence: "last played yesterday, 23:10"
+                swprintf_s(text, Text::LastPlayedLine(), when.c_str());
+                meta.push_back(text);
+            }
+            float x = left;
+            for (const auto& m : meta)
+            {
+                if (m.empty()) continue;
+                const auto laid = Lay(m, Face::Text, 21, Normal);
+                Put(laid, x, top + 173.2f, Soft);
+                x += laid.Width + 26;
+            }
+            const float y = top + HeroHeight - 48 - 62;
+            const bool in = s.In == Zone::Hero;
+            const float first = Button(left, y, 0xE768, s.Running ? Text::BackToGame() : Text::Play(), true, in && s.Hi == 0, Part::HeroButton, 0);
+            if (s.Running) Button(left + first + 16, y, 0xE711, Text::CloseGame(), false, in && s.Hi == 1, Part::HeroButton, 1);
+        }
+
+        void FilterRow(const State& s, float top)
+        {
+            const auto filters = Filters(s);
+            float x = Margin;
+            for (int i = 0; i < static_cast<int>(filters.size()); i++)
+            {
+                const auto& key = filters[i];
+                const bool star = key == FavoritesFilter, on = key == s.Filter, focus = s.In == Zone::Filters && s.Fi == i;
+                const auto label = Lay(key.empty() ? std::wstring(Text::FilterAll()) : star ? std::wstring(Text::FilterFavorites()) : key, Face::Text, 20, SemiBold);
+                const float w = 24 + (star ? 30 : 0) + label.Width + 24;
+                const D2D1_RECT_F r{ x, top, x + w, top + FilterHeight };
+                Fill(r, on ? Light : S1, 1, 8);
+                if (focus) Border(r, Light, 1, 8, 2);
+                if (focus && on) Ring(r, White, 0.333f, 8, 4); // the light border can't be seen on the chosen filter's light box
+                if (star) Icon(0xE734, x + 24 + 10, top + FilterHeight / 2, 20, on ? Black : Soft);
+                Put(label, x + 24 + (star ? 30 : 0), top + (FilterHeight - label.Height) / 2, on ? Black : Soft);
+                Mark(Part::Filter, i, r, focus);
+                x += w + 12;
+            }
+        }
+
+        void Cell(const State& s, const Game& g, int index, float x, float y, bool focus)
+        {
+            const D2D1_RECT_F r{ x, y, x + CoverWidth, y + CoverHeight };
+            const float grown = focus ? scene->Focus : 0;
+            if (grown > 0)
+            {
+                const float k = 1 + 0.07f * grown;
+                rt->SetTransform(D2D1::Matrix3x2F::Scale(k, k, { x + CoverWidth / 2, y + CoverHeight / 2 }) * base);
+                Shadow(r, 10, 24, 50, 0.8f * grown);
+            }
+            Cover(g, r, 10, 25, 14, 0.078f);
+            if (IsFavorite(s, g.Id))
+            {
+                Icon(0xE735, r.right - 10 - 10, r.top + 10 + 11, 20, Black, 0.6f);
+                Icon(0xE735, r.right - 10 - 10, r.top + 10 + 10, 20, White);
+            }
+            if (grown > 0)
+            {
+                Ring(r, Light, grown, 10, 4);
+                rt->SetTransform(base);
+            }
+            Put(Lay(Store(g.Launcher), Face::Text, 19, focus ? SemiBold : Normal, 26, CoverWidth), x, y + CoverHeight + 14, focus ? Light : S3);
+            Mark(Part::Cover, index, r, focus);
+        }
+
+        void Games(const State& s)
+        {
+            const auto list = List(s);
+            const int count = static_cast<int>(list.size()), cols = (std::max)(1, s.Cols);
+            float y = MainTop - scene->Scroll;
+            // Nothing of the page is drawn behind the top bar; from the third row on, nor the cut row above the one before the focus.
+            const bool deep = s.In == Zone::Grid && s.Gi / cols >= 2;
+            rt->PushAxisAlignedClip({ 0, deep ? 180.0f : 108.0f, width, 1080 }, D2D1_ANTIALIAS_MODE_ALIASED);
+            if (HeroOn(s))
+            {
+                Hero(s, y);
+                y += HeroHeight + BlockGap;
+            }
+            FilterRow(s, y);
+            y += FilterHeight + BlockGap;
+            if (!count) Put(Lay(Text::NoGames(), Face::Text, 22, Normal), Margin, y + 40, S3);
+            const int focus = s.In == Zone::Grid ? s.Gi : -1;
+            const auto cell = [&](int k)
+            {
+                const float top = y + (k / cols) * RowPitch;
+                if (top + RowPitch > 0 && top < 1080) Cell(s, s.Games[list[k]], k, Margin + (k % cols) * (CoverWidth + ColumnGap), top, k == focus);
+            };
+            for (int k = 0; k < count; k++) if (k != focus) cell(k);
+            if (focus >= 0 && focus < count) cell(focus); // last: its shadow and ring lie over its neighbours
+            rt->PopAxisAlignedClip();
+        }
+
+        void Detail(const State& s)
+        {
+            const auto g = Find(s, s.Detail);
+            if (!g) return;
+            Wash(*g, { -60, -60, width + 60, 1140 }, 0.55f);
+            Across({ 0, 0, width, 1080 }, { { 0, C(Dark, 1) }, { 0.45f, C(Dark, 0.85f) }, { 1, C(Dark, 0.5f) } });
+            const D2D1_RECT_F cover{ 120, 170, 540, 800 };
+            Shadow(cover, 14, 30, 80, 0.8f);
+            Cover(*g, cover, 14, 48, 28, 0.094f);
+            const float x = 620, w = width - x - 120;
+            float y = 190;
+            const auto title = Lay(g->Name, Face::Display, 80, Bold, 81.6f, w, 2, -0.8f);
+            Put(title, x, y, Light);
+            y += title.Height + 18;
+            std::vector<std::pair<const wchar_t*, std::wstring>> rows{ { Text::RowStore(), Store(g->Launcher) },
+                { Text::RowLastPlayed(), When(g->LastPlayed, scene->Now, scene->Offset) }, { Text::RowProfile(), ProfileOf(s, *g) } };
+            if (g->Minutes > 0) rows.push_back({ Text::RowTimePlayed(), Duration(g->Minutes) }); // no session in the history: no line
+            float labels = 0;
+            for (const auto& row : rows) labels = (std::max)(labels, Lay(row.first, Face::Text, 24, Normal).Width);
+            for (const auto& row : rows)
+            {
+                Put(Lay(row.first, Face::Text, 24, Normal), x, y, S3);
+                Put(Lay(row.second, Face::Text, 24, Normal, 0, w - labels - 34), x + labels + 34, y, Light);
+                y += 31.2f + 14;
+            }
+            y += 50 - 14;
+            const bool now = s.Running && Find(s, s.Now.Id) == g, favorite = IsFavorite(s, g->Id);
+            const float first = Button(x, y, 0xE768, now ? Text::BackToGame() : Text::Play(), true, s.Di == 0, Part::PageButton, 0);
+            Button(x + first + 18, y, favorite ? 0xE735 : 0xE734, favorite ? Text::Unfavorite() : Text::Favorite(), false, s.Di == 1, Part::PageButton, 1);
+        }
+
+        void Switch(float right, float mid, bool on)
+        {
+            const D2D1_RECT_F r{ right - 58, mid - 15, right, mid + 15 };
+            Fill(r, on ? Light : S2, 1, 15);
+            if (!on) Border(r, Line2, 1, 15, 1);
+            rt->FillEllipse(D2D1::Ellipse({ r.left + (on ? 42.0f : 14.0f), mid }, 10, 10), Brush(on ? Dark : S3));
+        }
+        /// A value changed with left and right: its name between two arrows, ending at `right`.
+        void Pick(float right, float mid, const std::wstring& value, float room)
+        {
+            const auto label = Lay(value, Face::Text, 23, Normal, 0, (std::max)(40.0f, room - 60));
+            Icon(0xE76C, right - 8, mid, 16, S3);
+            const float x = right - 16 - 14 - label.Width;
+            Put(label, x, mid - label.Height / 2, Soft);
+            Icon(0xE76B, x - 14 - 8, mid, 16, S3);
+        }
+        void ControlRow(const State& s, Control control, const wchar_t* name, float x, float y, float w)
+        {
+            const bool focus = s.Ci == static_cast<int>(control);
+            const D2D1_RECT_F r{ x, y, x + w, y + 68 };
+            const float mid = y + 34, right = r.right - 20, room = w - 40 - 270 - 18;
+            if (focus)
+            {
+                Fill(r, S2, 1, 9);
+                Border(r, Light, 1, 9, 2);
+            }
+            const auto label = Lay(name, Face::Text, 23, Normal, 0, 270);
+            Put(label, x + 20, mid - label.Height / 2, Light);
+            if (control == Control::Volume)
+            {
+                const float track = right - 300, at = track + 3.0f * s.Volume;
+                Fill({ track, mid - 3, right, mid + 3 }, S2, 1, 3);
+                if (s.Volume > 0) Fill({ track, mid - 3, at, mid + 3 }, Light, 1, 3);
+                rt->FillEllipse(D2D1::Ellipse({ at, mid }, 10, 10), Brush(Light));
+                const auto value = Lay(s.Muted ? std::wstring(Text::Muted()) : std::to_wstring(s.Volume) + L"%", Face::Text, 23, Normal);
+                Put(value, track - 16 - 10 - value.Width, mid - value.Height / 2, Soft);
+            }
+            else if (control == Control::Mute) Switch(right, mid, s.Muted);
+            else if (control == Control::Gamemode) Switch(right, mid, s.Gamemode);
+            else if (control == Control::Output) Pick(right, mid, s.Outputs.empty() ? std::wstring() : s.Outputs[s.Out].Name, room);
+            else Pick(right, mid, s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile], room);
+            Mark(Part::Control, static_cast<int>(control), r, focus);
+        }
+        void Tile(const State& s, Control control, wchar_t icon, const wchar_t* name, const D2D1_RECT_F& r, bool wide)
+        {
+            const bool focus = s.Ci == static_cast<int>(control);
+            const float cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+            Fill(r, focus ? S2 : S1, 1, 10);
+            if (focus) Border(r, Light, 1, 10, 2);
+            const auto label = Lay(name, Face::Text, 21, Normal, 0, r.right - r.left - (wide ? 80 : 16));
+            if (wide)
+            {
+                const float x = cx - (24 + 12 + label.Width) / 2;
+                Icon(icon, x + 12, cy, 24, Light);
+                Put(label, x + 36, cy - label.Height / 2, Light);
+            }
+            else
+            {
+                const float top = cy - (30 + 12 + label.Height) / 2;
+                Icon(icon, cx, top + 15, 30, Light);
+                Put(label, cx - label.Width / 2, top + 42, Light);
+            }
+            Mark(Part::Control, static_cast<int>(control), r, focus);
+        }
+        void BlockAt(const D2D1_RECT_F& r, wchar_t icon, const wchar_t* title)
+        {
+            Fill(r, Block, 0.949f, 14);
+            Border(r, Line, 1, 14, 1);
+            const auto label = Lay(title, Face::Text, 19, SemiBold);
+            Icon(icon, r.left + 27 + 9.5f, r.top + 19 + label.Height / 2, 19, S3);
+            Put(label, r.left + 27 + 19 + 10, r.top + 19, S3);
+        }
+        void Controls(const State& s)
+        {
+            const float column = (width - 2 * Margin - 26) / 2, head = 24.7f + 12, top = MainTop, second = Margin + column + 26;
+            const float rowsHigh = 19 + head + 3 * 68 + 15, tilesHigh = 19 + head + 120 + 12 + 70 + 15, inner = column - 38;
+            BlockAt({ Margin, top, Margin + column, top + rowsHigh }, 0xE767, Text::BlockSound());
+            BlockAt({ second, top, second + column, top + rowsHigh }, 0xE7FC, Text::BlockGame()); // as tall as its neighbour, as a grid row is
+            float y = top + 19 + head;
+            ControlRow(s, Control::Volume, Text::Volume(), Margin + 19, y, inner);
+            ControlRow(s, Control::Mute, Text::Mute(), Margin + 19, y + 68, inner);
+            ControlRow(s, Control::Output, Text::Output(), Margin + 19, y + 136, inner);
+            ControlRow(s, Control::Gamemode, Text::Gamemode(), second + 19, y, inner);
+            ControlRow(s, Control::Profile, Text::Profile(), second + 19, y + 68, inner);
+            const float below = top + rowsHigh + 26, tile = (inner - 36) / 4;
+            BlockAt({ Margin, below, Margin + column, below + tilesHigh }, 0xE7E8, Text::BlockPower());
+            y = below + 19 + head;
+            const struct { Control What; wchar_t Icon; const wchar_t* Name; } tiles[] = { { Control::Sleep, 0xE708, Text::Sleep() },
+                { Control::Restart, 0xE72C, Text::Restart() }, { Control::Shutdown, 0xE7E8, Text::Shutdown() }, { Control::Lock, 0xE72E, Text::Lock() } };
+            for (int i = 0; i < 4; i++)
+            {
+                const float x = Margin + 19 + i * (tile + 12);
+                Tile(s, tiles[i].What, tiles[i].Icon, tiles[i].Name, { x, y, x + tile, y + 120 }, false);
+            }
+            Tile(s, Control::Desktop, 0xE737, Text::Desktop(), { Margin + 19, y + 132, Margin + 19 + inner, y + 202 }, true);
+        }
+
+        void Note(const State& s)
+        {
+            const bool bar = s.Note == Notice::GameBar;
+            const float w = 900, x = (width - w) / 2, left = x + 35;
+            const auto title = Lay(bar ? Text::GameBarTitle() : Text::StuckTitle(), Face::Display, 30, Bold);
+            const auto body = Lay(bar ? Text::GameBarText() : Text::StuckText(), Face::Text, 22, Normal, 28.6f, w - 70, 6);
+            const float h = 31 + title.Height + 8 + body.Height + 24 + 62 + 31;
+            float y = 1080 - 120 - h;
+            const D2D1_RECT_F r{ x, y, x + w, y + h };
+            Shadow(r, 14, 30, 80, 0.93f);
+            Fill(r, Card, 1, 14);
+            Border(r, Line2, 1, 14, 1);
+            y += 31;
+            Icon(0xE7BA, left + 14, y + title.Height / 2, 28, Light);
+            Put(title, left + 28 + 14, y, Light);
+            y += title.Height + 8;
+            Put(body, left, y, Soft);
+            y += body.Height + 24;
+            // The Game Bar's: the recommended button is the light one. The game that didn't close: waiting is, never "Force".
+            const float first = Button(left, y, bar ? 0xE711 : 0xE823, bar ? Text::GameBarClose() : Text::StuckWait(), !bar, s.Ni == 0, Part::NoticeButton, 0);
+            Button(left + first + 16, y, bar ? 0xE74D : 0xE711, bar ? Text::GameBarRemove() : Text::StuckForce(), bar, s.Ni == 1, Part::NoticeButton, 1);
+        }
+
+        void Toast(const std::wstring& text)
+        {
+            const auto laid = Lay(text, Face::Text, 21, Normal, 27.3f, (std::min)(1200.0f, width - 200), 4);
+            const float w = laid.Width + 46, h = laid.Height + 30, x = (width - w) / 2, y = 120;
+            const D2D1_RECT_F r{ x, y, x + w, y + h };
+            Shadow(r, 10, 20, 50, 0.8f);
+            Fill(r, Card, 1, 10);
+            Border(r, Line2, 1, 10, 1);
+            Put(laid, x + 23, y + 15, Light);
+        }
+
+        void Paint(const Scene& sc, std::vector<Box>* out)
+        {
+            scene = &sc;
+            boxes = out;
+            if (boxes) boxes->clear();
+            const State& s = *sc.S;
+            scale = sc.Height / 1080;
+            width = sc.Width / scale;
+            base = D2D1::Matrix3x2F::Scale(scale, scale);
+            rt->SetTransform(base);
+            rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
+            rt->Clear(C(Dark));
+            if (s.On == Screen::Detail) Detail(s);
+            else
+            {
+                Backdrop(s);
+                if (s.On == Screen::Games) Games(s); else Controls(s);
+                TopBar(s);
+            }
+            Foot(s);
+            if (s.Note != Notice::None) Note(s);
+            if (!sc.Toast.empty()) Toast(sc.Toast);
+            rt->SetTransform(D2D1::Matrix3x2F::Identity());
+        }
+    };
+
+    Painter::Painter() : impl_(std::make_unique<Impl>())
+    {
+        auto& i = *impl_;
+        D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, i.d2d.put());
+        DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(i.dw.put()));
+        CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(i.wic.put()));
+        if (!i.dw) return;
+        if (HasFont(i.dw.get(), L"Segoe UI Variable Text")) i.families[0] = L"Segoe UI Variable Text";
+        if (HasFont(i.dw.get(), L"Segoe UI Variable Display")) i.families[1] = L"Segoe UI Variable Display";
+        if (HasFont(i.dw.get(), L"Segoe Fluent Icons")) i.families[2] = L"Segoe Fluent Icons";
+    }
+
+    Painter::~Painter() = default;
+
+    ID2D1Factory* Painter::Factory() const { return impl_->d2d.get(); }
+
+    void Painter::Draw(ID2D1RenderTarget* target, const Scene& scene, std::vector<Box>* boxes)
+    {
+        auto& i = *impl_;
+        if (!target || !scene.S || !i.dw || scene.Height <= 0) return;
+        if (i.rt != target)
+        {
+            Drop();
+            i.rt = target;
+            target->CreateSolidColorBrush(C(Dark), i.brush.put());
+        }
+        if (i.brush) i.Paint(scene, boxes);
+    }
+
+    void Painter::Drop()
+    {
+        impl_->bitmaps.clear();
+        impl_->brush = nullptr;
+        impl_->rt = nullptr;
+    }
+
+    bool Painter::Png(const Scene& scene, const std::wstring& path, std::vector<Box>* boxes)
+    {
+        auto& i = *impl_;
+        const UINT w = static_cast<UINT>(scene.Width), h = static_cast<UINT>(scene.Height);
+        com_ptr<IWICBitmap> bitmap;
+        com_ptr<ID2D1RenderTarget> target;
+        if (!i.d2d || !i.wic || !w || !h || w > 8192 || h > 8192
+            || FAILED(i.wic->CreateBitmap(w, h, GUID_WICPixelFormat32bppPBGRA, WICBitmapCacheOnLoad, bitmap.put()))
+            || FAILED(i.d2d->CreateWicBitmapRenderTarget(bitmap.get(), D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE,
+                D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED), 96, 96), target.put()))) return false;
+        target->BeginDraw();
+        Draw(target.get(), scene, boxes);
+        const bool drawn = SUCCEEDED(target->EndDraw());
+        Drop(); // its pictures belong to the target that goes away here
+        target = nullptr;
+        com_ptr<IWICStream> stream;
+        com_ptr<IWICBitmapEncoder> encoder;
+        com_ptr<IWICBitmapFrameEncode> frame;
+        WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+        return drawn && SUCCEEDED(i.wic->CreateStream(stream.put())) && SUCCEEDED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE))
+            && SUCCEEDED(i.wic->CreateEncoder(GUID_ContainerFormatPng, nullptr, encoder.put())) && SUCCEEDED(encoder->Initialize(stream.get(), WICBitmapEncoderNoCache))
+            && SUCCEEDED(encoder->CreateNewFrame(frame.put(), nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) && SUCCEEDED(frame->SetSize(w, h))
+            && SUCCEEDED(frame->SetPixelFormat(&format)) && SUCCEEDED(frame->WriteSource(bitmap.get(), nullptr)) && SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
+    }
+}

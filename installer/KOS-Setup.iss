@@ -1310,6 +1310,9 @@ begin
   // KOS Photos' entries in "Open with" and the Start menu (it removes only what it wrote: the default apps stay as they are).
   if FileExists(Kos + '\photos\KosPhotos.exe') then Exec(Kos + '\photos\KosPhotos.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if FileExists(Kos + '\video\KosVideo.exe') then Exec(Kos + '\video\KosVideo.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  // Couch mode: its Start menu shortcut (KosCouch.exe makes it for the user; it would point at a removed program) and its switches.
+  if FileExists(Kos + '\engine\KosCouch.exe') then Exec(Kos + '\engine\KosCouch.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  RegDeleteKeyIncludingSubkeys(HKCU, 'Software\TheKOS\Couch');
   // The phone API's Windows Firewall rules (the app's, the web page's and its profile's; KOS Firewall's own rules go with its config); exit 1 when there is none.
   Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone API"', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Exec(ExpandConstant('{sys}\netsh.exe'), 'advfirewall firewall delete rule name="KOS Phone web page"', '', SW_HIDE, ewWaitUntilTerminated, Code);

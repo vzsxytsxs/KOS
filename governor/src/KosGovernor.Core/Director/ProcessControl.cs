@@ -68,7 +68,12 @@ public static class ProcessControl
     public static string? ImagePath(int pid)
     {
         using var h = Open(pid, Native.ProcessQueryLimited);
-        if (h is null) return null;
+        return h is null ? null : ImagePath(h);
+    }
+
+    /// <summary>The same from a handle already open (PROCESS_QUERY_LIMITED_INFORMATION): the path of that very process.</summary>
+    internal static string? ImagePath(SafeProcessHandle h)
+    {
         var sb = new StringBuilder(1024);
         var size = sb.Capacity;
         return Native.QueryFullProcessImageName(h, 0, sb, ref size) ? sb.ToString() : null;

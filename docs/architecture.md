@@ -10,7 +10,7 @@ how changes are tested is in [testing.md](testing.md).
 |---|---|
 | `toolbox/` | **KOS Toolbox** (WPF, .NET 8). It reopens itself as administrator to change the system. Also **KOS Firewall** (`src/KosFirewall`): a single-page app on the Toolbox's window, always administrator, installed to `KOS\firewall`. **KOS Equalizer** is the Toolbox's Audio › Equalizer tab (`KosToolbox.exe --equalizer`); its audio effect `KosEqApo.dll` (C++, `toolbox/apo`, `build.cmd`) is published beside `KosToolbox.exe`. |
 | `governor/` | **KOS Governor** (process rules, gamemode, GPU fan curve) and **KOS Engine** (`src/KosGovernor.Engine`, `KosEngine.exe`, Native AOT, the tray). |
-| `shell/` | **KOS Shell** (`KosShell.dll`), **KOS Start** (`start/`), **KOS Replay** (`replay/`) and **KOS Bar** (`bar/`), all C++, built by `shell\build.cmd` into `shell\bin`. Each has a small `*Core.dll` that the xUnit tests load. |
+| `shell/` | **KOS Shell** (`KosShell.dll`), **KOS Start** (`start/`), **KOS Replay** (`replay/`), **KOS Bar** (`bar/`) and **KOS Couch** (`couch/`, couch mode), all C++, built by `shell\build.cmd` into `shell\bin`. Each has a small `*Core.dll` that the xUnit tests load. |
 | `builder/` | **KOS Builder** (WPF): runs the image build (`image/building/build.ps1`). |
 | `installer/` | The online installer (`KOS-Setup.iss`, Inno Setup), the release script (`build-release.ps1`) and the signed release manifest's checks. |
 | `image/` | The Windows image: `building/` (`build.ps1` and its steps), `src/` (what is copied into the image; `Windows/RunOnce.cmd` calls the modules `ProgramData/TheKOS/bin/2/RunOnce/NN-name.cmd` in order), `tests/` (`verify-iso.ps1`). Installed to `C:\ProgramData\TheKOS`. |
