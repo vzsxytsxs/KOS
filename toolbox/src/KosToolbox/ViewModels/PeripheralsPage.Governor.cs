@@ -97,18 +97,20 @@ public sealed partial class PeripheralRowViewModel
     public bool CanGmPolling => CanPolling && HasPolling;
     /// <summary>A light gamemode can turn off: live on a mouse or the dock; stored on a keyboard that stores everything.</summary>
     public bool CanGmLight => (Driver is { HasLiveBrightness: true } or KosToolbox.Core.Peripherals.Royuan.RoyuanDriver or AttackSharkDriver && HasLight) || IsLightBar;
-    /// <summary>Effects in gamemode: a Razer device's live effect, a stored-only keyboard's, or a DualShock 4's light bar color.</summary>
+    /// <summary>Effects in gamemode: a Razer device's live effect, a stored-only keyboard's, or a PlayStation pad's light bar color.</summary>
     public bool CanGmEffect => CanLighting && Driver is KosToolbox.Core.Peripherals.Razer.RazerDriver { IsDock: false } or KosToolbox.Core.Peripherals.Royuan.RoyuanDriver or AttackSharkDriver
-        or KosToolbox.Core.Peripherals.Batteries.PlayStationDriver { HasLightBar: true };
-    /// <summary>A DualShock 4 on its cable: gamemode sets its light bar and puts back the color last set here.</summary>
-    public bool IsLightBar => Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver { HasLightBar: true };
-    /// <summary>The light bar's color as last set from this page (0 = off); null when not set since the toolbox started.</summary>
-    public int? LightBarNow => IsLightBar && _state?.Lighting is { } l ? l.Effect == LightingEffect.Off ? 0 : l.Color : null;
+        or KosToolbox.Core.Peripherals.Batteries.PlayStationDriver;
+    /// <summary>A DualShock 4 or DualSense: gamemode sets its light bar and puts back the color last set here.</summary>
+    public bool IsLightBar => Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver;
+    /// <summary>The light bar as last set from this page, its brightness applied (0 = off); null when not set since the toolbox started.</summary>
+    public int? LightBarNow => IsLightBar && _state?.Lighting is { } l
+        ? l.Effect == LightingEffect.Off ? 0 : l.Color is { } c ? KosToolbox.Core.Peripherals.Batteries.PlayStationCodec.Scale(c, _state.Brightness ?? 100) : null
+        : null;
     public bool CanGmRt => Writable.Contains(PeripheralSetting.Magnetic) && Driver is KosToolbox.Core.Peripherals.Royuan.RoyuanDriver;
     public bool CanGamemode => Driver is { BatteryOnly: false } && (CanGmDpi || CanGmPolling || CanGmLight || CanGmRt || CanGmShark || CanGmWinLock);
     /// <summary>What this card still sets in gamemode: the device's own extras. DPI, polling rate and lighting are set in Games › Every game.</summary>
     public bool HasGmExtras => CanGmRt || CanGmShark || CanGmWinLock || CanGmLightBar;
-    /// <summary>A DualShock 4's light bar: still set on this card (Every game sets the other lights).</summary>
+    /// <summary>A PlayStation pad's light bar: still set on this card (Every game sets the other lights).</summary>
     public bool CanGmLightBar => IsLightBar && CanGmLight;
     public ICommand ChangeInGamesCommand { get; } = new RelayCommand(() => GamesPageViewModel.OpenEveryGame?.Invoke("peripherals"));
     /// <summary>A keyboard with a Windows key lock (the driver read one): gamemode can lock or unlock it.</summary>
@@ -128,6 +130,10 @@ public sealed partial class PeripheralRowViewModel
         .Select(o => new OptionItem(o.Item1, o.Item2) { IsSelected = o.Item1 == _gmLight }).ToList();
     public bool GmHasColor => _gmLight is nameof(LightingEffect.Static) or nameof(LightingEffect.Breathing);
     public string? GmColorText { get => _gmColorText; set => Set(ref _gmColorText, value); }
+    /// <summary>The light bar's brightness in gamemode (a form value, saved with the profile; nothing is sent from here).</summary>
+    public string? GmBrightnessText { get => _gmBrightText; set { if (Set(ref _gmBrightText, value)) Raise(nameof(GmBrightnessSlider)); } }
+    public double GmBrightnessSlider { get => Int(_gmBrightText) ?? 100; set => GmBrightnessText = ((int)Math.Round(value)).ToString(); }
+    string? _gmBrightText;
     public IReadOnlyList<OptionItem> GmRts => new[] { ("", Txt.PeripheralGamemodeKeep), ("on", Txt.PeripheralTurnOn), ("off", Txt.PeripheralTurnOff) }
         .Select(o => new OptionItem(o.Item1, o.Item2) { IsSelected = o.Item1 == _gmRt }).ToList();
     public bool GmRtOn => _gmRt == "on";
@@ -148,6 +154,7 @@ public sealed partial class PeripheralRowViewModel
         _gmLoaded = true;
         _gmLight = _gamemode?.LightBar switch { 0 => "off", not null => nameof(LightingEffect.Static), _ => "" };
         _gmColorText = $"#{(_gamemode?.LightBar is > 0 ? _gamemode.LightBar : null) ?? _state.Lighting?.Color ?? 0xFFFFFF:X6}";
+        _gmBrightText = $"{_gamemode?.LightBarBrightness ?? (_gamemode?.LightBar is null ? _state.Brightness : null) ?? 100}";
         _gmRt = _gamemode?.RapidTrigger switch { true => "on", false => "off", _ => "" };
         _gmWinLock = _gamemode?.WinLock switch { true => "on", false => "off", _ => "" };
         _gmRtText = (_gamemode?.RapidTriggerMm ?? 0.1).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -206,6 +213,8 @@ public sealed partial class PeripheralRowViewModel
         if (CanGmLightBar && _gmLight != "")
         {
             entry.LightBar = _gmLight == "off" ? 0 : Hex(_gmColorText) ?? throw new InvalidOperationException(Txt.PeripheralColorInvalid);
+            entry.LightBarBrightness = _gmLight == "off" ? null
+                : Int(_gmBrightText) is { } pct and >= 0 and <= 100 ? pct : throw new InvalidOperationException(Txt.PeriBrightnessRange);
             entry.LightBarAfter = LightBarNow ?? throw new InvalidOperationException(Txt.PeripheralGamemodeLightBarUnknown);
         }
         if (CanGmRt && _gmRt != "")

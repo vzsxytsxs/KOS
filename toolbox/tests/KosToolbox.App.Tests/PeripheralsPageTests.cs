@@ -192,6 +192,60 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.Equal(1600, row.GamemodeEntry(every).Dpi);                  // Every game's values alone are still a profile
     }
 
+    /// <summary>A DualSense Edge over Bluetooth: the colors its report 31 carries (R G B at [47..49] with the id), and its full input report.</summary>
+    sealed class EdgeSim(HidCollection c, List<int> colors) : IHidTransport
+    {
+        public HidCollection Collection => c;
+        public void SetFeature(byte id, ReadOnlySpan<byte> p) => throw new NotSupportedException();
+        public void SetFeature(byte id, ReadOnlySpan<byte> p, int length) => throw new NotSupportedException();
+        public byte[] GetFeature(byte id) => new byte[41];
+        public byte[] GetFeature(byte id, int length) => new byte[length];
+        public void Write(byte id, ReadOnlySpan<byte> p, int t = 500) { if (p[3] == 0x04) lock (colors) colors.Add(p[46] << 16 | p[47] << 8 | p[48]); } // the colour report, not the setup
+        public byte[]? Read(int t = 500) { var r = new byte[78]; (r[0], r[54]) = (0x31, 0x14); return r; }
+        public byte[] GetInputReport(byte id) => throw new NotSupportedException();
+        public void FlushQueue() { }
+    }
+
+    [Fact]
+    public async Task APadsBrightnessIsSentOnceWhenLetGo_AndGamemodeKeepsItApartFromTheColor()
+    {
+        var opener = PeripheralDriver.Opener;
+        var colors = new List<int>();
+        PeripheralDriver.Opener = (c, _) => new EdgeSim(c, colors);
+        try
+        {
+            var col = new HidCollection("edge-page-test", 0x054C, 0x0DF2, 0x0100, 0x01, 0x05, 78, 78, 64, "DualSense Edge Wireless Controller", null, true);
+            var device = new HidDevice("edge-page-test", new[] { col });
+            var row = new PeripheralRowViewModel(device, PeripheralRegistry.Claim(device));
+            await row.ReadAsync();
+            Assert.True(row.IsLightBar);
+            Assert.True(row.CanBrightness && row.HasBrightness);               // the Lighting card's slider
+            Assert.Null(row.LightBarNow);                                      // no color set since the start
+            row.ColorText = "#0080FF";
+            await Run(row.ApplyColorCommand);
+            Assert.Equal(new[] { 0x0080FF }, colors);
+            row.BrightnessSlider = 30; row.BrightnessSlider = 45; row.BrightnessSlider = 50; // dragged: nothing sent yet
+            Assert.Single(colors);
+            await Run(row.ApplyBrightnessCommand);                             // let go: sent once
+            Assert.Equal(new[] { 0x0080FF, 0x004080 }, colors);
+            Assert.Equal(("#0080FF", "50"), (row.ColorText, row.BrightnessText)); // the color stays as chosen
+            Assert.Equal(0x004080, row.LightBarNow);                           // what gamemode puts back: as it shows
+
+            row.GmLightCommand.Execute(nameof(LightingEffect.Static));
+            Assert.Equal("100", row.GmBrightnessText);                         // the form starts from the first read (like its color)
+            row.GmColorText = "#FF0000";
+            row.GmBrightnessSlider = 30;
+            var entry = row.GamemodeEntry(null);
+            Assert.Equal(((int?)0xFF0000, (int?)30, (int?)0x004080), (entry.LightBar, entry.LightBarBrightness, entry.LightBarAfter));
+            row.GmBrightnessText = "150";
+            Assert.Throws<InvalidOperationException>(() => row.GamemodeEntry(null));
+            row.GmLightCommand.Execute("off");
+            Assert.Equal(((int?)0, (int?)null), (row.GamemodeEntry(null).LightBar, row.GamemodeEntry(null).LightBarBrightness));
+            Assert.Equal(2, colors.Count);                                     // the gamemode form sends nothing
+        }
+        finally { PeripheralDriver.Opener = opener; }
+    }
+
     [Fact]
     public void GamemodeIsExperimentalWhereTheDriverIsNotMarkedTestedOnHardware()
     {

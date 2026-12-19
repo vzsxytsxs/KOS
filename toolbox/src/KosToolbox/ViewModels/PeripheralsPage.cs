@@ -241,7 +241,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
     public string? Note => Driver is null ? Device.Collections.Any(KosToolbox.Core.Peripherals.Asus.AuraLink.IsAura) ? Txt.PeripheralAuraNotRead : Txt.PeripheralNotSupportedNote
         : _state?.Battery?.Asleep == true ? Txt.PeripheralAsleepNote
         : IsBatteryOnly ? Txt.PeripheralBatteryOnlyNote
-        : Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver { HasLightBar: true } ? Txt.PeripheralLightBarNote
+        : Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver ? Txt.PeripheralLightBarNote
         : Driver is KosToolbox.Core.Peripherals.Asus.AuraDriver a ? Txt.PeripheralAuraNote(a.IsMainboard)
         : IsUntested ? Txt.PeripheralUntestedNote : null;
     /// <summary>A vendor app for this brand is running (it may overwrite what the toolbox writes).</summary>

@@ -486,6 +486,21 @@ public class PeripheralDriversTests
         Assert.Equal(new PeripheralBattery(100, true), PlayStationCodec.Decode(0x0CE6, ds));
         var ds4 = new byte[64]; ds4[0] = 0x01; ds4[30] = 0x07; // level 7 on battery
         Assert.Equal(new PeripheralBattery(87, false), PlayStationCodec.Decode(0x09CC, ds4)); // 7 of 8
+        // On the cable (bit 4) one step higher at the same charge, up to 11 = full (the maintainer's v2: 7 on Bluetooth, 8 on the cable)
+        ds4[30] = 0x18;
+        Assert.Equal(new PeripheralBattery(87, true), PlayStationCodec.Decode(0x09CC, ds4)); // what level 7 shows on the battery
+        ds4[30] = 0x19;
+        Assert.Equal(new PeripheralBattery(95, true), PlayStationCodec.Decode(0x09CC, ds4)); // the pad's reading after the change
+        ds4[30] = 0x11;
+        Assert.Equal(new PeripheralBattery(0, true), PlayStationCodec.Decode(0x09CC, ds4));
+        ds4[30] = 0x1A;
+        Assert.Equal(new PeripheralBattery(95, true), PlayStationCodec.Decode(0x09CC, ds4)); // 100 % only when full
+        var bt = new byte[78]; (bt[0], bt[32]) = (0x11, 0x18);                                // Bluetooth report 11 with the cable in: the same rule
+        Assert.Equal(new PeripheralBattery(87, true), PlayStationCodec.Decode(0x09CC, bt, bluetooth: true));
+        ds4[30] = 0x1B;
+        Assert.Equal(new PeripheralBattery(100, false), PlayStationCodec.Decode(0x09CC, ds4));
+        ds4[30] = 0x10;
+        Assert.Equal(new PeripheralBattery(0, true), PlayStationCodec.Decode(0x09CC, ds4));
         ds4[0] = 0x05;
         Assert.Null(PlayStationCodec.Decode(0x09CC, ds4));
     }
@@ -512,6 +527,115 @@ public class PeripheralDriversTests
     }
 
     [Fact]
+    public void DualSenseLightBarReports()
+    {
+        // USB report 02 after its id: the 47-byte common part, light bar control in valid_flag1, R G B its last three bytes, nothing else
+        var usb = PlayStationCodec.DsLightBar(0x12AB34);
+        Assert.Equal(47, usb.Length);
+        Assert.Equal(0x04, usb[1]);
+        Assert.Equal(new byte[] { 0x12, 0xAB, 0x34 }, usb[44..47]);
+        Assert.Equal(4, usb.Count(b => b != 0)); // rumble, audio and the player LEDs left alone
+        var setup = PlayStationCodec.DsLightBar(0x12AB34, setup: true);
+        Assert.Equal(((byte)0x02, (byte)0x02), (setup[38], setup[41])); // valid_flag2 light bar setup, lightbar_setup light out
+        Assert.Equal(2, setup.Count(b => b != 0));
+        // Bluetooth report 31: the sequence in [0]'s high nibble, the tag, the same common part from [2], zeros, the CRC
+        var bt = PlayStationCodec.DsLightBarBluetooth(0x12AB34, 0x13);
+        Assert.Equal(77, bt.Length);
+        Assert.Equal(new byte[] { 0x30, 0x10 }, bt[..2]); // 0x13: only its low nibble counts
+        Assert.Equal(usb, bt[2..49]);
+        Assert.All(bt[49..73], b => Assert.Equal(0, b));
+        // zlib.crc32(A2 31 + the first 73 bytes), computed outside this code (Python)
+        Assert.Equal(0xF33FFDCFu, BitConverter.ToUInt32(bt, 73));
+        Assert.Equal(PlayStationCodec.Crc32(0xA2, 0x31, PlayStationCodec.DsLightBarBluetooth(0x00FF00, 2, setup: true).AsSpan(0, 73)),
+            BitConverter.ToUInt32(PlayStationCodec.DsLightBarBluetooth(0x00FF00, 2, setup: true), 73));
+    }
+
+    [Fact]
+    public void PlayStationPadsWriteTheirLightBar()
+    {
+        var old = PeripheralDriver.Opener;
+        var sent = new List<byte[]>();
+        try
+        {
+            foreach (var (pid, bluetooth) in new (ushort, bool)[] { (0x0CE6, false), (0x0DF2, true), (0x09CC, false) })
+            {
+                sent.Clear();
+                var col = new HidCollection($"pad-{pid:x4}-{bluetooth}", 0x054C, pid, 0x0100, 0x01, 0x05, bluetooth ? 78 : 64, bluetooth ? 78 : 48, 64,
+                    "Wireless Controller", null, bluetooth);
+                PeripheralDriver.Opener = (c, _) =>
+                {
+                    var t = new ScriptedHid(c, r => { sent.Add(r); return []; });
+                    var report = new byte[78]; (report[0], report[54]) = ((byte)0x31, (byte)0x14); // the full Bluetooth report, battery in it
+                    t.Push(report);
+                    return t;
+                };
+                var pad = PlayStationDriver.Claim(new HidDevice(col.Path, new[] { col }))!;
+                Assert.False(pad.BatteryOnly);
+                Assert.Contains(PeripheralSetting.Lighting, pad.Writable);
+                Assert.Equal(pid == 0x09CC, pad.Tested); // the DualSense isn't checked on hardware
+                var state = pad.SetLighting(LightingEffect.Static, 0x12AB34);
+                Assert.Equal(new PeripheralLighting(LightingEffect.Static, 0x12AB34), state.Lighting);
+                if (pid == 0x09CC) { Assert.Equal(0x05, Assert.Single(sent)[0]); continue; } // the DualShock 4 as before: no DualSense setup
+                // The DualSense: the light bar setup, then the colour
+                Assert.Equal(new byte[] { bluetooth ? (byte)0x31 : (byte)0x02, bluetooth ? (byte)0x31 : (byte)0x02 }, sent.Select(r => r[0]));
+                var at = bluetooth ? 3 : 1; // the common part after the id (and the Bluetooth header)
+                Assert.Equal(((byte)0x02, (byte)0x02), (sent[0][at + 38], sent[0][at + 41]));
+                Assert.Equal(new byte[] { 0x04, 0x12, 0xAB, 0x34 }, new[] { sent[1][at + 1], sent[1][at + 44], sent[1][at + 45], sent[1][at + 46] });
+                if (!bluetooth) continue;
+                Assert.NotEqual(sent[0][1] >> 4, sent[1][1] >> 4); // a new sequence number on each report
+                Assert.All(sent, r => Assert.Equal(PlayStationCodec.Crc32(0xA2, 0x31, r.AsSpan(1, 73)), BitConverter.ToUInt32(r, 74)));
+            }
+        }
+        finally { PeripheralDriver.Opener = old; }
+    }
+
+    [Theory]
+    [InlineData(0x12AB34, 100, 0x12AB34)] // 100 % gives the color back
+    [InlineData(0x12AB34, 0, 0x000000)]   // 0 % is off
+    [InlineData(0xFFFFFF, 50, 0x808080)]  // 127.5 rounds up
+    [InlineData(0x0080FF, 50, 0x004080)]
+    [InlineData(0x010101, 49, 0x000000)]  // 0.49 rounds down, 0.5 up
+    [InlineData(0x010101, 50, 0x010101)]
+    [InlineData(0xFF0000, 33, 0x540000)]  // 84.15
+    [InlineData(0x12AB34, 150, 0x12AB34)] // held to 0..100
+    [InlineData(0x12AB34, -5, 0x000000)]
+    public void TheLightBarBrightnessScalesTheColorSent(int rgb, int percent, int sent) =>
+        Assert.Equal(sent, PlayStationCodec.Scale(rgb, percent));
+
+    [Fact]
+    public void ThePadsBrightnessKeepsTheColorApart()
+    {
+        var old = PeripheralDriver.Opener;
+        var sent = new List<byte[]>();
+        try
+        {
+            var col = new HidCollection("pad-brightness", 0x054C, 0x0CE6, 0x0100, 0x01, 0x05, 64, 48, 64, "Wireless Controller", null, false);
+            PeripheralDriver.Opener = (c, _) => new ScriptedHid(c, r => { sent.Add(r); return []; });
+            var pad = PlayStationDriver.Claim(new HidDevice("pad-brightness", new[] { col }))!; // its own key: the sent color is per device, for the process
+            Assert.Contains(PeripheralSetting.Brightness, pad.Writable);
+            Assert.Equal(100, pad.Read().Brightness);
+            // No color chosen since the start: nothing to scale, nothing sent
+            Assert.Throws<ArgumentOutOfRangeException>(() => pad.SetBrightness(40));
+            Assert.Empty(sent);
+            int Rgb() => sent[^1][45] << 16 | sent[^1][46] << 8 | sent[^1][47]; // the colour report's R G B (DualSense USB, after the id)
+            pad.SetLighting(LightingEffect.Static, 0x0080FF);
+            Assert.Equal(0x0080FF, Rgb());
+            var state = pad.SetBrightness(50);
+            Assert.Equal(0x004080, Rgb());
+            Assert.Equal((0x0080FF, 50), (state.Lighting?.Color, state.Brightness)); // the color stays as chosen
+            pad.SetLighting(LightingEffect.Static, 0xFF0000);                          // a new color keeps the brightness
+            Assert.Equal(0x800000, Rgb());
+            state = pad.SetBrightness(0);
+            Assert.Equal(0x000000, Rgb());
+            Assert.Equal(LightingEffect.Static, state.Lighting?.Effect); // 0 % is dark, not Off: the color is kept for later
+            state = pad.SetBrightness(100);
+            Assert.Equal(0xFF0000, Rgb());
+            Assert.Throws<ArgumentOutOfRangeException>(() => pad.SetBrightness(101));
+        }
+        finally { PeripheralDriver.Opener = old; }
+    }
+
+    [Fact]
     public void Ds4LightBarAndRate()
     {
         var p = PlayStationCodec.Ds4LightBar(0x12AB34);
@@ -523,6 +647,8 @@ public class PeripheralDriversTests
         Assert.Equal(125, PlayStationCodec.Rate(60, 0.5));
         Assert.Equal("light bar off", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0 }, false));
         Assert.Equal("light bar #00FF00", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0x00FF00 }, false));
+        Assert.Equal("light bar #00FF00", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0x00FF00, LightBarBrightness = 100 }, false));
+        Assert.Equal("light bar #00FF00 40 %", KosToolbox.Core.Text.Txt.PeripheralGamemodeValues(new GamemodePeripheralEntry { LightBar = 0x00FF00, LightBarBrightness = 40 }, false));
     }
 
     [Fact]
