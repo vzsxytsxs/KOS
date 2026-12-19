@@ -22,6 +22,25 @@ public class ImageSuperUserTests
 
     static bool Comment(string line) => Regex.IsMatch(line.Trim(), @"^(?i)(@?rem\b|::|echo\b)");
 
+    /// <summary>Reg.exe's verb is "delete": "reg del" fails with "Invalid Argument/Option" (TextInputHost Enable-Disable's enable did, until 2026-12-18).</summary>
+    [Fact]
+    public void NoScriptCallsRegDel()
+    {
+        var bad = Scripts().SelectMany(s => s.Lines.Select((l, i) => (s.Name, l, i)))
+            .Where(x => !Comment(x.l) && Regex.IsMatch(x.l, @"(?i)\breg(\.exe)?\s+del\s")).Select(x => $"{x.Name}:{x.i + 1}").ToList();
+        Assert.Empty(bad);
+    }
+
+    /// <summary>TextInputHost's enable removes only the Debugger value its disable wrote: the IFEO keys can hold exploit protection's mitigations.</summary>
+    [Fact]
+    public void TextInputHostEnableDeletesOnlyTheDebuggerValue()
+    {
+        var deletes = Scripts().Single(s => s.Name.EndsWith("TextInputHost Enable-Disable.bat")).Lines
+            .Where(l => !Comment(l) && Regex.IsMatch(l, @"(?i)\breg(\.exe)?\s+delete\s")).ToList();
+        Assert.Equal(2, deletes.Count);
+        Assert.All(deletes, l => Assert.Matches(@"(?i)\bdelete\s+""[^""]+""\s+/v\s+Debugger\s+/f\s*$", l));
+    }
+
     [Fact]
     public void EverySuperUserCallWaits_AndNamesSuperUserByItsFullPath()
     {
