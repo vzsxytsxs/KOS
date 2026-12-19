@@ -247,6 +247,92 @@
   },
   {
     "type": "tweak",
+    "id": "kos-couch-capture",
+    "kind": "toggle",
+    "name": "Couch mode: capture button",
+    "description": "The capture button of a PlayStation controller (Share on a DualShock 4, Create on a DualSense): a tap saves a KOS screenshot, holding it (as long as the logo button's hold) saves the instant replay's clip; with the replay off, a notice says how to turn it on. It works over a game with couch mode closed, like the logo button, while couch mode is on. An Xbox controller's Share button can't be read without a driver, so it is left to Windows. Some games use this button as a menu or a map: they still get it.",
+    "pt": {
+      "name": "Modo sofá: botão de captura",
+      "description": "O botão de captura de um controle PlayStation (Share no DualShock 4, Create no DualSense): um toque salva um print do KOS, segurar (pelo mesmo tempo do botão do logo) salva o clipe do replay instantâneo; com o replay desligado, um aviso diz como ligar. Funciona sobre um jogo com o modo sofá fechado, como o botão do logo, enquanto o modo sofá está ligado. O botão Share do controle do Xbox não pode ser lido sem driver, então fica com o Windows. Alguns jogos usam esse botão como menu ou mapa: eles continuam recebendo."
+    },
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Couch mode",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "Capture", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "source": "KOS Engine (CouchSettings, CaptureButton)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-couch-dim",
+    "kind": "choice",
+    "name": "Couch mode: darken when idle",
+    "description": "After this long with no button, key or mouse, couch mode's window darkens over itself (its window only: the screen's brightness and gamma aren't touched); any button brings it back, and that first press does nothing else. While someone uses the controller, couch mode tells Windows the screen is in use, so it doesn't turn off mid-use (Windows doesn't count a controller as use); once idle it stops, and Windows turns the screen off at the power plan's time. If that time is shorter than this, couch mode darkens a little before it instead. A screen saver still starts at its own time. Nothing of this happens while a game is in front.",
+    "pt": {
+      "name": "Modo sofá: escurecer quando parado",
+      "description": "Depois deste tempo sem nenhum botão, tecla ou mouse, a janela do modo sofá escurece por cima (só a janela dele: o brilho e o gama da tela não mudam); qualquer botão volta, e esse primeiro toque não faz mais nada. Enquanto alguém usa o controle, o modo sofá avisa o Windows que a tela está em uso, para ela não apagar no meio do uso (o Windows não conta o controle como uso); parado, ele para de avisar, e o Windows apaga a tela no tempo do plano de energia. Se esse tempo for menor que este, o modo sofá escurece um pouco antes dele. Uma proteção de tela ainda começa no tempo dela. Nada disso acontece com um jogo na frente.",
+      "options": {"off": "Desligado", "2": "2 minutos", "5": "5 minutos", "10": "10 minutos", "15": "15 minutos"}
+    },
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Couch mode",
+    "options": [
+      {"key": "off", "label": "Off"},
+      {"key": "2", "label": "2 minutes"},
+      {"key": "5", "label": "5 minutes"},
+      {"key": "10", "label": "10 minutes"},
+      {"key": "15", "label": "15 minutes"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "DimMinutes", "kind": "DWord", "targets": {"off": "0", "2": "2", "5": {"setOrAbsent": "5"}, "10": "10", "15": "15"}}
+    ],
+    "source": "shell\\couch (KosCouch.exe)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-couch-tv-start",
+    "kind": "toggle",
+    "name": "Couch mode: open in TV mode",
+    "description": "Couch mode opens in TV mode: the picture on the TV alone, the sound on its output and HDR as chosen (Controls › TV mode › Set up, in couch mode, where the TV and the output are chosen the first time). As with the button, it all goes back after 15 s unless you press A, and goes back as it was when couch mode closes; whatever was changed meanwhile by hand is left as it is, and said.",
+    "pt": {
+      "name": "Modo sofá: abrir já em Modo TV",
+      "description": "O modo sofá abre em Modo TV: a imagem só na TV, o som na saída dela e o HDR como escolhido (Controles › Modo TV › Configurar, no modo sofá, onde a TV e a saída são escolhidas na primeira vez). Como no botão, tudo volta depois de 15 s se você não apertar A, e volta ao que era quando o modo sofá fecha; o que foi mudado à mão nesse meio-tempo fica como está, e o aviso diz."
+    },
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Couch mode",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "TvAtStart", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "source": "KOS Engine (CouchSettings, CouchDisplay)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-couch-tv-hdr",
+    "kind": "choice",
+    "name": "Couch mode: TV mode's HDR",
+    "description": "What TV mode does with the TV's HDR: leave it as it is, turn it on, or turn it off. It is put back when TV mode ends. The TV and its sound output are chosen in couch mode (Controls › TV mode › Set up), from the screens and outputs connected then.",
+    "pt": {
+      "name": "Modo sofá: HDR do Modo TV",
+      "description": "O que o Modo TV faz com o HDR da TV: deixa como está, liga ou desliga. Volta ao que era quando o Modo TV termina. A TV e a saída de som dela se escolhem no modo sofá (Controles › Modo TV › Configurar), entre as telas e saídas ligadas na hora.",
+      "options": {"as-is": "Como está", "on": "Ligado", "off": "Desligado"}
+    },
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Couch mode",
+    "options": [
+      {"key": "as-is", "label": "As it is"},
+      {"key": "on", "label": "On"},
+      {"key": "off", "label": "Off"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "TvHdr", "kind": "DWord", "targets": {"as-is": null, "on": "1", "off": "0"}}
+    ],
+    "source": "KOS Engine (CouchTvChoice)"
+  },
+  {
+    "type": "tweak",
     "id": "gpu-tdr",
     "kind": "toggle",
     "name": "GPU hang recovery (TDR)",

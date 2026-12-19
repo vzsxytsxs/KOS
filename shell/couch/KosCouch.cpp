@@ -29,7 +29,10 @@
 #include "CouchCore.h"
 #include "CouchDraw.h"
 #include "Text.h"
+#include "TextExtras.h"
 #include "../start/StartCore.h"
+#include <powrprof.h>
+#pragma comment(lib, "powrprof.lib") // the power plan's screen-off time (idle darkening)
 
 using namespace KosCouch;
 
@@ -61,6 +64,12 @@ namespace
     // time spent drawing them (milliseconds). The engine's log gets them when the window leaves the front (Frames).
     int g_frames;
     double g_movedMs, g_drawMs, g_frameAt;
+    // Phase 26d: a notice in the corner and until when; the last button, key or mouse (Now()'s clock), when the window darkens after
+    // it (DimAfterMs; 0 never) and whether it is dark now.
+    std::wstring g_corner;
+    double g_cornerUntil, g_lastInput;
+    long long g_dimAfter;
+    bool g_dim;
 
     // ---------- files (as KOS Start reads and writes its own) ----------
     std::wstring Local(const wchar_t* tail)
@@ -213,7 +222,46 @@ namespace
         Clock();
         const bool over = !g_toast.empty() && now >= g_toastUntil;
         if (over) g_toast.clear();
-        return over || was != g_clock;
+        const bool cornerOver = !g_corner.empty() && now >= g_cornerUntil;
+        if (cornerOver) g_corner.clear();
+        // Idle long enough, in front: the window darkens (behind a game it never does: the timer runs only in front).
+        const bool darkens = !g_dim && g_dimAfter > 0 && Front() && now - g_lastInput >= g_dimAfter;
+        if (darkens) g_dim = true;
+        return over || cornerOver || darkens || was != g_clock;
+    }
+
+    /// A button, key or mouse: the idle time starts again, and a dark window comes back, that first touch doing nothing else (true:
+    /// swallow it). A controller's button also tells Windows the screen is in use (Windows doesn't count a controller as use); with
+    /// no ES_CONTINUOUS it only restarts Windows' own count, so an idle couch lets the screen turn off at the power plan's time.
+    bool Touched(bool pad)
+    {
+        g_lastInput = Now();
+        if (pad) SetThreadExecutionState(ES_DISPLAY_REQUIRED);
+        if (!g_dim) return false;
+        g_dim = false;
+        InvalidateRect(g_window, nullptr, FALSE);
+        return true;
+    }
+
+    /// The power plan's time before Windows turns the screen off, in seconds, on the power the PC runs on now; 0: never.
+    long long ScreenOffSeconds()
+    {
+        GUID* scheme = nullptr;
+        if (PowerGetActiveScheme(nullptr, &scheme) != ERROR_SUCCESS) return 0;
+        SYSTEM_POWER_STATUS power{};
+        const bool battery = GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+        DWORD seconds = 0;
+        const DWORD read = battery ? PowerReadDCValueIndex(nullptr, scheme, &GUID_VIDEO_SUBGROUP, &GUID_VIDEO_POWERDOWN_TIMEOUT, &seconds)
+            : PowerReadACValueIndex(nullptr, scheme, &GUID_VIDEO_SUBGROUP, &GUID_VIDEO_POWERDOWN_TIMEOUT, &seconds);
+        LocalFree(scheme);
+        return read == ERROR_SUCCESS ? seconds : 0;
+    }
+
+    void Corner(const std::wstring& text)
+    {
+        g_corner = text;
+        g_cornerUntil = Now() + 6000;
+        InvalidateRect(g_window, nullptr, FALSE);
     }
 
     void Paint(bool hidden = false)
@@ -247,6 +295,8 @@ namespace
         scene.GlowFrom = g_motion.GlowFrom;
         scene.Leaving = Leaving(g_motion, now);
         scene.Toast = g_toast;
+        scene.Corner = g_corner;
+        scene.Dim = g_dim ? 1.0f : 0.0f;
         scene.Clock = g_clock;
         scene.Now = time(nullptr);
         tm local{};
@@ -346,6 +396,9 @@ namespace
         Text::Portuguese = RegGetValueW(HKEY_CURRENT_USER, L"Software\\TheKOS", L"Language", RRF_RT_REG_SZ, nullptr, language, &size) == ERROR_SUCCESS && wcscmp(language, L"pt-BR") == 0;
         DWORD sounds = 1, soundsSize = sizeof sounds;
         g_state.Sounds = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"Sounds", RRF_RT_REG_DWORD, nullptr, &sounds, &soundsSize) != ERROR_SUCCESS || sounds != 0;
+        DWORD dim = 5, dimSize = sizeof dim; // the toolbox's "darken when idle", in minutes (absent: 5; 0: never)
+        if (RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"DimMinutes", RRF_RT_REG_DWORD, nullptr, &dim, &dimSize) != ERROR_SUCCESS || dim > 120) dim = 5;
+        g_dimAfter = DimAfterMs(static_cast<int>(dim), ScreenOffSeconds());
         g_animate = KosStart::AnimationsOn(KosStart::Config{}, ReadText(Local(L"\\KOS\\Toolbox\\settings.json")));
         g_state.Favorites = FavoriteIds(ReadText(StartConfig()));
         MONITORINFO monitor{ sizeof monitor };
@@ -360,6 +413,8 @@ namespace
     void Show()
     {
         Refresh();
+        g_lastInput = Now();
+        g_dim = false;
         Rest(g_motion, g_state);
         KillTimer(g_window, LeaveTimer);
         // Still behind another window (the engine brings this one to the front on "shown"): the scene waits in the dark for that, and
@@ -445,6 +500,10 @@ namespace
         case Act::CloseGame: Toast(Text::GameClosing()); break;
         case Act::Favorite: ToggleFavorite(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
+        case Act::TvSetup: // the setup opened by TV mode's first press: saved, TV mode goes on (the engine reads the choice it just saved)
+            if (g_state.TvThen) Send(L"tv\t1");
+            g_state.TvThen = false;
+            break;
         case Act::Sounds: // kept for the next time couch mode opens (Refresh); where it can't be written, they are on again then
         {
             const DWORD on = action.Value != 0;
@@ -460,7 +519,7 @@ namespace
 
     void Pressed(Button button)
     {
-        if (Leaves()) return;
+        if (Leaves() || Touched(false)) return;
         Do(Press(g_state, button));
         Changed();
         Hear();
@@ -469,11 +528,14 @@ namespace
     void Line(const std::wstring& line)
     {
         if ((!Shown() || Leaves()) && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen, and is staying
+        if (line.rfind(L"pad\t", 0) == 0 && Touched(true)) return; // the first button on a dark window only wakes it
         const auto step = Feed(g_state, line);
         if (step.Quit) { DestroyWindow(g_window); return; }
         if (step.Hide) Hide(false);
         if (step.Show) Show();
         if (step.Toast) Toast(step.Toast);
+        if (!step.Said.empty()) Toast(step.Said.c_str());
+        if (!step.Corner.empty()) Corner(step.Corner);
         if (line.rfind(L"pad\t", 0) == 0 && !g_noCursor) { g_noCursor = true; SetCursor(nullptr); } // a controller in hand: no mouse pointer over the TV
         Do(step.Do);
         if (step.Changed && Shown()) Changed();
@@ -485,7 +547,7 @@ namespace
     /// (ClickControl: the mouse changes it at once, with nothing taken).
     void Click(int x, int y)
     {
-        if (Leaves()) return;
+        if (Leaves() || Touched(false)) return;
         for (auto box = g_boxes.rbegin(); box != g_boxes.rend(); ++box) // the last drawn lies on top
         {
             if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
@@ -504,7 +566,7 @@ namespace
             case Part::Filter: g_state.In = Zone::Filters; g_state.Fi = box->Index; break;
             case Part::Cover: g_state.In = Zone::Grid; g_state.Gi = box->Index; break;
             case Part::PageButton: g_state.Di = box->Index; break;
-            case Part::NoticeButton: g_state.Ni = box->Index; break;
+            case Part::NoticeButton: (g_state.Note == Notice::TvSetup ? g_state.Ti : g_state.Ni) = box->Index; break;
             case Part::Control:
                 Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));
                 Changed();
@@ -567,7 +629,7 @@ namespace
         case WM_MOUSEMOVE:
             if (const POINT at{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }; at.x != g_mouse.x || at.y != g_mouse.y) // a real move, not the window appearing under the pointer
             {
-                if (g_mouse.x >= 0) g_noCursor = false;
+                if (g_mouse.x >= 0) { g_noCursor = false; Touched(false); }
                 g_mouse = at;
             }
             break;

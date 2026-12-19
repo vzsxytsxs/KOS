@@ -11,7 +11,7 @@ namespace KosGovernor.Core.Tests;
 /// screen sizes (shell\couch\CouchCore.cpp and CouchDraw.cpp through shell\bin\KosCouchCore.dll, built by shell\build.cmd; a
 /// missing DLL fails, it is never skipped). Every script runs over a new state.
 /// </summary>
-public sealed class CouchAppTests
+public sealed partial class CouchAppTests
 {
     internal static readonly string ShellFolder = FindShell();
     static readonly string Dll = Path.Combine(ShellFolder, "bin", "KosCouchCore.dll");
@@ -80,7 +80,8 @@ public sealed class CouchAppTests
     static string Last(string script) => Run(script)[^1];
 
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
-        "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "cue", "ki", "captures", "scroll", "filters", "list", "hints"];
+        "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "cue", "ki", "captures", "scroll",
+        "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -427,7 +428,7 @@ public sealed class CouchAppTests
     // ---- the controls tab ----
 
     /// <summary>The controls, in CouchCore.h's order: a control's number is its place here.</summary>
-    static readonly string[] Controls = ["Volume", "Mute", "Output", "Gamemode", "Profile", "Where", "Hdr", "Sleep", "Restart", "Shutdown", "Lock", "Desktop", "Sounds"];
+    static readonly string[] Controls = ["Volume", "Mute", "Output", "Gamemode", "Profile", "Where", "Hdr", "Sleep", "Restart", "Shutdown", "Lock", "Desktop", "Sounds", "Tv", "TvSetup", "Alerts"];
 
     /// <summary>The presses that take the focus from the tab's first control (the volume) to another, as the tab is drawn (phase
     /// 26d: each direction goes to the control drawn at that side): the Sound block's rows and the Display block's under them, the
@@ -436,9 +437,9 @@ public sealed class CouchAppTests
     static string To(string control) => control switch
     {
         "Volume" => "", "Mute" => Press("Down"), "Output" => Press("Down", "Down"), "Sounds" => Times("Down", 3), "Where" => Times("Down", 4), "Hdr" => Times("Down", 5),
-        "Gamemode" => Press("Right"), "Profile" => Press("Right", "Down"), "Sleep" => Press("Right", "Down", "Down"),
+        "Gamemode" => Press("Right"), "Profile" => Press("Right", "Down"), "Alerts" => Press("Right", "Down", "Down"), "Sleep" => To("Alerts") + Press("Down"),
         "Restart" => To("Sleep") + Press("Right"), "Shutdown" => To("Sleep") + Times("Right", 2), "Lock" => To("Sleep") + Times("Right", 3),
-        "Desktop" => To("Sleep") + Press("Down"),
+        "Desktop" => To("Sleep") + Press("Down"), "Tv" => Times("Down", 6), "TvSetup" => Times("Down", 7),
         _ => throw new ArgumentException(control),
     };
 
@@ -453,13 +454,16 @@ public sealed class CouchAppTests
         // each direction from each control, written out (CouchCore.cpp's Beside): Up, Down, Left, Right
         var beside = new Dictionary<string, string[]>
         {
-            ["Volume"] = ["Volume", "Mute", "Volume", "Gamemode"], ["Mute"] = ["Volume", "Output", "Mute", "Profile"], ["Output"] = ["Mute", "Sounds", "Output", "Profile"],
-            ["Gamemode"] = ["Gamemode", "Profile", "Volume", "Gamemode"], ["Profile"] = ["Gamemode", "Sleep", "Mute", "Profile"],
-            ["Where"] = ["Sounds", "Hdr", "Where", "Sleep"], ["Hdr"] = ["Where", "Hdr", "Hdr", "Sleep"],
-            ["Sleep"] = ["Profile", "Desktop", "Where", "Restart"], ["Restart"] = ["Profile", "Desktop", "Sleep", "Shutdown"],
-            ["Shutdown"] = ["Profile", "Desktop", "Restart", "Lock"], ["Lock"] = ["Profile", "Desktop", "Shutdown", "Lock"],
-            ["Desktop"] = ["Sleep", "Desktop", "Hdr", "Desktop"],
-            ["Sounds"] = ["Output", "Where", "Sounds", "Profile"], // the Sound block's fourth row (the last control in the app's list)
+            ["Volume"] = ["Volume", "Mute", "Volume", "Gamemode"], ["Mute"] = ["Volume", "Output", "Mute", "Profile"], ["Output"] = ["Mute", "Sounds", "Output", "Alerts"],
+            ["Gamemode"] = ["Gamemode", "Profile", "Volume", "Gamemode"], ["Profile"] = ["Gamemode", "Alerts", "Mute", "Profile"],
+            ["Where"] = ["Sounds", "Hdr", "Where", "Sleep"], ["Hdr"] = ["Where", "Tv", "Hdr", "Sleep"],
+            ["Sleep"] = ["Alerts", "Desktop", "Where", "Restart"], ["Restart"] = ["Alerts", "Desktop", "Sleep", "Shutdown"],
+            ["Shutdown"] = ["Alerts", "Desktop", "Restart", "Lock"], ["Lock"] = ["Alerts", "Desktop", "Shutdown", "Lock"],
+            ["Desktop"] = ["Sleep", "TvSetup", "Tv", "Desktop"],
+            ["Sounds"] = ["Output", "Where", "Sounds", "Alerts"], // the Sound block's fourth row
+            // phase 26d: TV mode's two rows under the Display block's, the notices' row under the Game block's
+            ["Tv"] = ["Hdr", "TvSetup", "Tv", "Desktop"], ["TvSetup"] = ["Tv", "TvSetup", "TvSetup", "Desktop"],
+            ["Alerts"] = ["Profile", "Sleep", "Output", "Alerts"],
         };
         Assert.Equal(Controls, beside.Keys);
         foreach (var (control, to) in beside)
@@ -469,8 +473,8 @@ public sealed class CouchAppTests
                 Assert.True(to[i] == At(after, "control"), $"{direction} from {control} goes to {At(after, "control")}, not to {to[i]}");
                 Assert.Equal("None", Did(Last(after))); // a direction only moves: nothing is asked of the engine, whatever the control
             }
-        // so no control is more than six presses from the tab's first (the last tile), where the list of twelve took eleven
-        Assert.Equal(6, Controls.Max(c => To(c).Split("press").Length - 1));
+        // so no control is more than seven presses from the tab's first (the last tile, TV's setup), where a list of sixteen would take fifteen
+        Assert.Equal(7, Controls.Max(c => To(c).Split("press").Length - 1));
     }
 
     /// <summary>The table of EveryControlIsReachedByTheDirections_AsTheTabIsDrawn, held against the picture: a direction goes to a
@@ -551,7 +555,7 @@ public sealed class CouchAppTests
         Assert.Equal("Games", At(taken + Press("B", "B"), "screen"));
         Assert.Equal("Controls Output 1", At(taken + Press("A", "A"), "screen control held")); // and taken again
         // let go, left and right move again and ask nothing
-        Assert.Equal(("None", "Profile 1"), (Did(Last(taken + Press("B", "Right"))), At(taken + Press("B", "Right"), "control out")));
+        Assert.Equal(("None", "Alerts 1"), (Did(Last(taken + Press("B", "Right"))), At(taken + Press("B", "Right"), "control out")));
         // up and down let go and move; the value isn't changed by them
         Assert.Equal(("None", "Mute 0 1"), (Did(Last(taken + Press("Up"))), At(taken + Press("Up"), "control held out")));
         Assert.Equal(("None", "Sounds 0 1"), (Did(Last(taken + Press("Down"))), At(taken + Press("Down"), "control held out")));
@@ -569,7 +573,7 @@ public sealed class CouchAppTests
         Assert.Equal("Output 1", At(taken + Press("X", "Y"), "control held"));
         // a notice over it takes every press, and when it closes nothing is taken
         Assert.Equal("0", At(taken + "\nfeed note\tgamebar", "held"));
-        Assert.Equal(("None", "Profile 0 1"), (Did(Last(taken + "\nfeed note\tgamebar" + Press("B", "Right"))), At(taken + "\nfeed note\tgamebar" + Press("B", "Right"), "control held out")));
+        Assert.Equal(("None", "Alerts 0 1"), (Did(Last(taken + "\nfeed note\tgamebar" + Press("B", "Right"))), At(taken + "\nfeed note\tgamebar" + Press("B", "Right"), "control held out")));
         // hidden, and shown again: nothing is taken
         Assert.Equal("0", At(taken + "\nfeed hide", "held"));
         Assert.Equal("0", At(taken + "\nfeed hide" + Open + Press("RB", "Down", "Down"), "held"));
@@ -607,7 +611,7 @@ public sealed class CouchAppTests
         Assert.Equal("Volume 0 75", At(controls + Press("A") + Click("Volume", "right"), "control held volume"));
         // a notice takes every press, the mouse's too; a control that isn't there is no control; nor is one of a tab that isn't open
         Assert.Equal(("press do=None verb=", "70"), (Last(controls + "\nfeed note\tgamebar" + Click("Volume", "right")), At(controls + "\nfeed note\tgamebar" + Click("Volume", "right"), "volume")));
-        foreach (var index in new[] { -1, 13, 99 }) Assert.Equal(("press do=None verb=", "0"), (Last(controls + "\nclick " + index + " right"), At(controls + "\nclick " + index + " right", "ci")));
+        foreach (var index in new[] { -1, Controls.Length, 99 }) Assert.Equal(("press do=None verb=", "0"), (Last(controls + "\nclick " + index + " right"), At(controls + "\nclick " + index + " right", "ci")));
         Assert.Equal(("press do=None verb=", "70"), (Last(Base + Click("Volume", "right")), At(Base + Click("Volume", "right"), "volume")));
     }
 
@@ -845,7 +849,8 @@ public sealed class CouchAppTests
         Assert.Equal("power\tlock", Verb(Last(sleep + Times("Right", 3) + Press("A"))));
         Assert.Equal(("Exit", ""), (Did(Last(OnControl("Desktop") + Press("A"))), Verb(Last(OnControl("Desktop") + Press("A"))))); // "Exit to the desktop" closes couch mode
         Assert.Equal("10", At(sleep + Times("Right", 9), "ci")); // the row of tiles ends at the last one
-        Assert.Equal("11", At(sleep + Times("Down", 9), "ci"));  // and under it is the wide one, the tab's last
+        Assert.Equal("11", At(sleep + Press("Down"), "ci"));  // and under it is the wide one
+        Assert.Equal("14", At(sleep + Times("Down", 9), "ci"));  // and lower still only TV's setup row, at the Display block's foot (phase 26d)
         Assert.Equal("power\tshutdown", Verb(Last(sleep + Times("Right", 3) + Press("Left", "A"))));
         Assert.Equal("Sleep 0", At(sleep + Press("A"), "control held")); // a tile is pressed, never taken
         Assert.Equal("0", At(Base + Press("RB", "Down", "Up", "Up"), "ci"));
@@ -2128,7 +2133,7 @@ public sealed class CouchAppTests
     {
         var boxes = Draw(Base + Press("RB", "Down", "Down"), width, height);
         var controls = boxes.Where(b => b.Part == Control).OrderBy(b => b.Index).ToList();
-        Assert.Equal(Enumerable.Range(0, 13), controls.Select(b => b.Index));
+        Assert.Equal(Enumerable.Range(0, Controls.Length), controls.Select(b => b.Index));
         foreach (var b in controls) Inside(b, width, height);
         Assert.Equal(2, Assert.Single(boxes, b => b.Focus && b.Part != Tab).Index);
         Assert.Equal(new[] { (0, false), (1, true), (2, false) }, boxes.Where(b => b.Part == Tab).Select(b => (b.Index, b.Focus)));

@@ -86,18 +86,47 @@ internal sealed class CouchHost : IDisposable
     Dictionary<string, LibraryGame> _programs = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="panel">The quick panel: the overlay the logo button's hold opens over a game.</param>
-    public CouchHost(Engine engine, QuickPanelHost panel) : this(engine, panel, new CouchDisplay()) { }
+    /// <param name="notice">The engine's notices: what the capture button did over a game, and what TV mode couldn't put back after
+    /// the couch closed.</param>
+    public CouchHost(Engine engine, QuickPanelHost panel, Action<string, string, bool>? notice = null) : this(engine, panel, new CouchDisplay(), notice) { }
 
     /// <param name="display">The screens this couch switches. The tests give one over screens of their own: there is no other way
     /// in, so nothing they do here reaches a real screen.</param>
-    internal CouchHost(Engine engine, QuickPanelHost panel, CouchDisplay display)
+    internal CouchHost(Engine engine, QuickPanelHost panel, CouchDisplay display, Action<string, string, bool>? notice = null)
     {
-        (_engine, _panel, _display) = (engine, panel, display);
+        (_engine, _panel, _display, _notice) = (engine, panel, display, notice ?? ((_, _, _) => { }));
         _listing = new CaptureListing(() => _wake.Set());
         _pads = new PadSet(_playStation, _xinput);
         _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
+        _display.Sound ??= new PhoneSound(_phone);
         _thread = new Thread(Loop) { IsBackground = true, Name = "KOS Couch" };
     }
+
+    /// <summary>TV mode's sound outputs: the engine's own audio, as the phone API and the couch's Output line change it.</summary>
+    sealed class PhoneSound(EnginePhoneHost phone) : ICouchSound
+    {
+        public string? Default() => phone.Audio()?.Outputs?.FirstOrDefault(o => o.Default)?.Id;
+        public string? Set(string id) => phone.SetOutput(id);
+    }
+
+    readonly Action<string, string, bool> _notice;
+    /// <summary>Lines for the app made off the couch thread (the capture button's result): sent at the next round.</summary>
+    readonly ConcurrentQueue<string> _toApp = new();
+    readonly SteamDownloads _steam = new();
+    long _steamAt;
+    bool _batterySaid;
+    /// <summary>The screens of the last tv-screens line, by key, and the outputs of the last outputs line, in order: what a tv-setup's
+    /// places point at.</summary>
+    List<string> _tvScreens = [];
+    List<string> _outputOrder = [];
+    /// <summary>The game being watched for a crash: a handle to its first process (kept so its exit code can be read once it ends).</summary>
+    SafeProcessHandle? _gameHandle;
+    int _gamePid;
+    string _gameExe = "", _gameName = "";
+    DateTime _gameSince;
+    /// <summary>A game that ended without an exception code: WER's folder may still come within <see cref="CrashLookMs"/>.</summary>
+    (string Exe, string Name, DateTime Since, long Until)? _crashLook;
+    const int CrashLookMs = 10_000, SteamMs = 30_000;
 
     /// <summary>The status window's line.</summary>
     public string State => _state();
@@ -145,9 +174,10 @@ internal sealed class CouchHost : IDisposable
             var read = CouchSettings.Read();
             if (read != _settings)
             {
-                if (_settings is null || read.HoldMs != _settings.HoldMs || read.Combo != _settings.Combo)
-                    _pads.Configure(read.HoldMs, read.Combo);
-                if (_settings is not null) Log.Info($"Couch mode: {(read.Enabled ? "on" : "off")} (hold {read.HoldMs} ms, combination {read.Combo}).");
+                if (_settings is null || read.HoldMs != _settings.HoldMs || read.Combo != _settings.Combo || read.Capture != _settings.Capture)
+                    _pads.Configure(read.HoldMs, read.Combo, read.Capture);
+                if (_settings is not null) Log.Info($"Couch mode: {(read.Enabled ? "on" : "off")} (hold {read.HoldMs} ms, combination {read.Combo}, capture button {(read.Capture ? "on" : "off")}).");
+                if (_settings is not null && read.TvAtStart != _settings.TvAtStart) _sent.Remove("tv"); // told again with the facts
                 _settings = read;
             }
             SyncShortcut(read.Enabled);
@@ -166,6 +196,16 @@ internal sealed class CouchHost : IDisposable
         while (_lines.TryDequeue(out var item))
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
+        while (_toApp.TryDequeue(out var result)) Send(result);
+        if (now >= _steamAt) // Steam's downloads, from its own files: a notice for each that finished
+        {
+            _steamAt = now + SteamMs;
+            foreach (var app in _steam.Look(SteamLibrary.SteamPath()))
+            {
+                Log.Info($"Couch mode: Steam finished downloading {app.Name}.");
+                Send(CouchNotices.Line(CouchNoticeKind.Download, app.Name));
+            }
+        }
         if (_listing.Take(_app) is { } listed) // one read for an app that is gone never comes out of there
         {
             _captures = listed;
@@ -320,7 +360,19 @@ internal sealed class CouchHost : IDisposable
         _captures = null;
         _pads.Release();
         _display.Back(); // nobody is left to answer a switch of screens: as they were, now
+        TvLeft(); // nor to be in TV mode
+        _gameHandle?.Dispose();
+        (_gameHandle, _gamePid, _crashLook) = (null, 0, null);
     }
+
+    /// <summary>TV mode ends with the couch: what it changed goes back, and what didn't is said by the engine's notice (the app is
+    /// gone or hiding).</summary>
+    void TvLeft()
+    {
+        if (_display.TvOff() is { Count: > 0 } missed) _notice(Txt.CouchTvTitle, Txt.CouchTvMissed(Missed(missed)), true);
+    }
+
+    static string Missed(IReadOnlyList<string> what) => string.Join(", ", what.Select(w => w switch { "screen" => Txt.CouchTvScreen, "sound" => Txt.CouchTvSound, _ => "HDR" }));
 
     /// <summary>
     /// Writes lines to the app (one write, however many lines). An app that doesn't take them within <see cref="SendTimeout"/> stopped
@@ -395,6 +447,12 @@ internal sealed class CouchHost : IDisposable
             SendChanged(Controller()); // before its key: the icons are that controller's from this press on
             _panel.PadSigns(_pads.PlayStation); // and the signs in the overlay's hints
         }
+        if (_pads.Captured != GuideEvent.None) Capture(_pads.Captured == GuideEvent.Hold, forward);
+        if (any && CouchNotices.BatteryLow(_pads.Percent, _pads.Battery, ref _batterySaid))
+        {
+            Log.Info("Couch mode: the controller's battery is low.");
+            Send(CouchNotices.Line(CouchNoticeKind.Battery, "", Math.Max(_pads.Percent, -1)));
+        }
         if (logo == GuideEvent.Tap) Tap(now, byButton: true);
         else if (logo == GuideEvent.Hold) Hold();
         else if (_keys.Count > 0)
@@ -403,6 +461,36 @@ internal sealed class CouchHost : IDisposable
             else Send(string.Join('\n', _keys.Select(k => "pad\t" + k)));
         }
         return any;
+    }
+
+    /// <summary>
+    /// The capture button (phase 26d): a tap saves a screenshot as the quick panel's does, a hold saves the replay's clip as its key
+    /// does (with its own notices when the replay is off or not recording). Off this thread: a screenshot takes a moment. Over a game
+    /// the engine's notice says so; with the couch in front the app's toast does.
+    /// </summary>
+    void Capture(bool clip, bool inCouch)
+    {
+        Log.Info($"Couch mode: the capture button {(clip ? "held: the replay's clip" : "tapped: a screenshot")}.");
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                if (clip)
+                {
+                    var why = ReplayHost.Current is { } replay ? replay.Save(fromKey: !inCouch) : "replay-off";
+                    if (inCouch) _toApp.Enqueue(why is null ? "done\tclip-saved" : "done\t" + why);
+                    else if (ReplayHost.Current is null) _notice(Txt.EngClipNotSaved, Txt.EngReplayIsOff, true);
+                }
+                else
+                {
+                    var path = _phone.Screenshot();
+                    if (inCouch) _toApp.Enqueue(path is null ? "done\tshot-failed" : "done\tshot-saved");
+                    else _notice(path is null ? Txt.PanelScreenshotFailed : Txt.PanelScreenshotSaved, path is null ? Txt.PanelSeeLog : Path.GetFileName(path), path is null);
+                }
+                _wake.Set();
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: the capture button's action failed", ex); }
+        });
     }
 
     /// <summary>The logo button held (<see cref="CouchLogic.OnHold"/>): over a game the quick panel opens as the overlay; held again, it closes.</summary>
@@ -469,7 +557,30 @@ internal sealed class CouchHost : IDisposable
         SendChanged(Facts(), "show\t" + reason);
         (_inCouch, _gameBarNoted) = (true, false);
         Interlocked.Exchange(ref _secondAt, now + 1000);
+        if (_settings is { TvAtStart: true } && CouchTvChoice.Read() is { Configured: true } tv && !_display.TvOn) TvOn(tv, now); // "open in TV mode"
     }
+
+    /// <summary>TV mode on: the count starts like a switch of screens (Step tells the app the seconds left).</summary>
+    void TvOn(CouchTvChoice choice, long now)
+    {
+        if (!_display.TvSwitch(choice, now)) Send("done\tfailed");
+        ScreensChanged();
+        SendChanged([TvLine()]);
+    }
+
+    /// <summary>TV mode's setup: the screens (kept by key for the answer), the outputs again (their order is what the answer points
+    /// at), and what is chosen now.</summary>
+    void SendTvScreens()
+    {
+        SendSound();
+        var screens = _display.Screens().Take(CouchLines.MaxScreens).ToList();
+        _tvScreens = [.. screens.Select(s => s.Key)];
+        var choice = CouchTvChoice.Read();
+        _sent.Remove("tv-screens"); // asked again: answered again
+        SendChanged([CouchLines.TvScreens([.. screens.Select(s => s.Name)], _tvScreens.IndexOf(choice.Screen), choice.Output is null ? -1 : _outputOrder.IndexOf(choice.Output), choice.Hdr)]);
+    }
+
+    string TvLine() => CouchLines.Tv(_display.TvOn, CouchTvChoice.Read().Configured, _settings?.TvAtStart == true);
 
     // ---------- what the app shows ----------
     /// <summary><see cref="CouchRunning.Find"/> over the processes running now, each with its program file as the engine reads it.</summary>
@@ -484,8 +595,55 @@ internal sealed class CouchHost : IDisposable
         Games(library);
         _running = UserLaunch.ShellSession() is { } session ? RunningNow(session, _programs, _watch.Id ?? _engine.GamemodeLibraryId, library) : null;
         if (_running is null || _running.Pids[0] != _exclusivePid) (_exclusive, _exclusivePid) = (false, _running?.Pids[0] ?? 0);
+        WatchCrash(Environment.TickCount64);
         if (_running is not null && front != IntPtr.Zero && GetWindowThreadProcessId(front, out var pid) != 0 && _running.Pids.Contains(pid))
             _exclusive = NotificationState() == 3; // QUNS_RUNNING_D3D_FULL_SCREEN
+    }
+
+    /// <summary>
+    /// A game that crashed (phase 26d): the game couch mode found running holds a handle to its first process; when it is no longer
+    /// running, its exit code says an exception (<see cref="CouchNotices.Crashed"/>), or Windows Error Reporting's folder for it comes
+    /// within <see cref="CrashLookMs"/> (<see cref="CouchNotices.Reported"/>). Only games couch mode saw (it looks while it is in front,
+    /// a game it started or went back to runs, or one is closing). A game closed from couch mode is not a crash.
+    /// </summary>
+    void WatchCrash(long now)
+    {
+        var pid = _running?.Pids[0] ?? 0;
+        if (pid != _gamePid)
+        {
+            if (_gameHandle is { } ended)
+            {
+                uint code = 259; // STILL_ACTIVE: it runs on, just isn't the game found now
+                if (!GetExitCodeProcess(ended, out code)) code = 259;
+                ended.Dispose();
+                _gameHandle = null;
+                var closedByUs = _closing is not null;
+                if (code != 259 && !closedByUs)
+                {
+                    if (CouchNotices.Crashed(code)) Crashed(_gameName, $"exit code 0x{code:X8}");
+                    else _crashLook = (_gameExe, _gameName, _gameSince, now + CrashLookMs);
+                }
+            }
+            _gamePid = pid;
+            if (pid != 0 && _running is { } running)
+            {
+                var handle = OpenProcess(0x00101000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+                _gameHandle = handle.IsInvalid ? null : handle;
+                if (handle.IsInvalid) handle.Dispose();
+                (_gameExe, _gameName, _gameSince) = (Path.GetFileName(ProcessControl.ImagePath(pid) ?? ""), running.Game.Name, DateTime.UtcNow.AddMinutes(-1));
+            }
+        }
+        if (_crashLook is { } look)
+        {
+            if (look.Exe.Length > 0 && CouchNotices.Reported(CouchNotices.WerFolders(), look.Exe, look.Since)) { _crashLook = null; Crashed(look.Name, "Windows Error Reporting"); }
+            else if (now >= look.Until) _crashLook = null;
+        }
+    }
+
+    void Crashed(string name, string why)
+    {
+        Log.Info($"Couch mode: {name} ended with an error ({why}).");
+        Send(CouchNotices.Line(CouchNoticeKind.Crash, name));
     }
 
     /// <summary>The game list, built again only when the library, the configuration or the history file changed.</summary>
@@ -512,6 +670,7 @@ internal sealed class CouchHost : IDisposable
         lines.Add(CouchLines.Profiles(config.ActiveProfile, config.Profiles.Select(p => p.Name).ToList()));
         lines.AddRange(Controller());
         lines.Add(_display.Line());
+        lines.Add(TvLine());
         return lines;
     }
 
@@ -533,6 +692,8 @@ internal sealed class CouchHost : IDisposable
         var outputs = (a.Outputs ?? []).Select(o => (o.Id, o.Name, o.Default)).ToList();
         _outputs.Clear();
         foreach (var o in outputs) _outputs.Add(o.Id);
+        _outputOrder = [.. outputs.Where(o => o.Id.Length > 0 && o.Name.Length > 0).Take(CouchLines.MaxOutputs).Select(o => o.Id)]; // the outputs line's order
+
         SendChanged([CouchLines.Audio(a.Volume ?? 0, a.Muted == true), CouchLines.Outputs(outputs)]);
     }
 
@@ -627,6 +788,32 @@ internal sealed class CouchHost : IDisposable
                 _watch.Forget();
                 Log.Info("Couch mode: closed by the user.");
                 if (_display.Pending) { _display.Back(); ScreensChanged(); } // left with a switch of screens unanswered: as they were
+                TvLeft(); // leaving couch mode leaves TV mode
+                break;
+            case CouchVerbKind.Tv:
+                if (verb.Value == 1)
+                {
+                    if (CouchTvChoice.Read() is { Configured: true } choice) TvOn(choice, now);
+                    else SendTvScreens(); // the first press: the setup first
+                }
+                else
+                {
+                    var missed = _display.TvOff();
+                    ScreensChanged();
+                    SendChanged([TvLine()]);
+                    if (missed.Count > 0) Send("done\ttv-missed\t" + string.Join(',', missed));
+                }
+                break;
+            case CouchVerbKind.TvScreens:
+                SendTvScreens();
+                break;
+            case CouchVerbKind.TvSetup:
+                var (screen, output, hdr) = CouchVerb.TvSetup(verb.Text)!.Value;
+                if (screen >= _tvScreens.Count || output != CouchVerb.NoOutput && output >= _outputOrder.Count) { Refused(); break; } // places in lists it wasn't sent
+                var saved = new CouchTvChoice(_tvScreens[screen], output == CouchVerb.NoOutput ? null : _outputOrder[output], hdr == 2 ? -1 : hdr).Save();
+                Log.Info("Couch mode: TV mode's choice saved.");
+                _sent.Remove("tv");
+                SendChanged([TvLine()], saved ? "done\ttv-saved" : "done\tfailed");
                 break;
             case CouchVerbKind.Play:
                 Play(verb.Text, now);
@@ -917,4 +1104,6 @@ internal sealed class CouchHost : IDisposable
     [DllImport("user32.dll")] static extern bool AttachThreadInput(uint attach, uint to, bool on);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("shell32.dll")] static extern int SHQueryUserNotificationState(out int state);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern SafeProcessHandle OpenProcess(uint access, bool inherit, int pid);
+    [DllImport("kernel32.dll")] static extern bool GetExitCodeProcess(SafeProcessHandle process, out uint code);
 }

@@ -303,16 +303,18 @@ public sealed class CouchProtocolTests
 
     /// <summary>shell\couch\Text.h: every text has both languages, with the same printf specifiers in the same order, and the file is
     /// plain ASCII (the compiler doesn't read it as UTF-8: an accent typed as itself would show as two wrong letters).</summary>
-    [Fact]
-    public void EveryTextOfTheAppHasBothLanguages()
+    [Theory]
+    [InlineData("Text.h", 80)]
+    [InlineData("TextExtras.h", 30)] // phase 26d's texts
+    public void EveryTextOfTheAppHasBothLanguages(string name0, int least)
     {
-        var file = Path.Combine(CouchAppTests.ShellFolder, "couch", "Text.h");
+        var file = Path.Combine(CouchAppTests.ShellFolder, "couch", name0);
         var bytes = File.ReadAllBytes(file);
         Assert.DoesNotContain(bytes, b => b >= 0x80);
         var text = File.ReadAllText(file);
         var pairs = Regex.Matches(text, """inline const Pair (\w+)\{\s*L"((?:[^"\\]|\\.)*)",\s*L"((?:[^"\\]|\\.)*)"\s*\};""");
         Assert.Equal(Regex.Matches(text, "inline const Pair ").Count, pairs.Count); // none is written in a way this test can't read
-        Assert.True(pairs.Count >= 80, $"only {pairs.Count} texts were found");
+        Assert.True(pairs.Count >= least, $"only {pairs.Count} texts were found");
         static string[] Specifiers(string s) => Regex.Matches(s, "%[-0-9.]*[a-zA-Z]").Select(m => m.Value).ToArray();
         foreach (Match p in pairs)
         {

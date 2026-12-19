@@ -33,6 +33,9 @@ namespace KosCouch
         /// How far the scene has gone away after Play: 0 all there, 1 dark.
         float Leaving = 0;
         std::wstring Toast, Clock;
+        /// A notice in the corner (phase 26d; empty: none), and how dark the window is over everything (0 none, 1 fully: idle).
+        std::wstring Corner;
+        float Dim = 0;
         /// Now (Unix seconds) and the local time's minutes east of UTC, for "yesterday" and "running for".
         long long Now = 0;
         int Offset = 0;
