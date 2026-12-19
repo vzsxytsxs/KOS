@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -11,8 +12,15 @@ namespace KosToolbox.App.Tests;
 /// The window helpers every app shares (FocusRelease, DarkTitleBar), exercised on a real window shown off-screen on an STA thread of their own: nothing of the
 /// toolbox is opened and no setting is touched. A window the shell won't activate can't take keyboard focus, so the focus cases say so instead of failing.
 /// </summary>
+[Collection(ShownWindows)]
 public sealed class WindowHelperTests
 {
+    /// <summary>
+    /// Classes that show activated windows, one at a time: Windows has one active window, and another class's window opening on its own thread
+    /// takes the keyboard from this one's box between the Enter and the assert (CI, 2026-12-16/17, beside WhatsNew's test).
+    /// </summary>
+    public const string ShownWindows = "Shown windows";
+
     static void Sta(Action body)
     {
         Exception? error = null;
@@ -88,6 +96,19 @@ public sealed class WindowHelperTests
             }
             finally { w.Close(); }
         });
+    }
+
+    [Fact]
+    public void Every_test_class_that_shows_a_window_is_in_the_shown_windows_collection()
+    {
+        var folder = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(folder.FullName, "KosToolbox.App.Tests.csproj")))
+            folder = folder.Parent ?? throw new DirectoryNotFoundException("KosToolbox.App.Tests.csproj was not found above " + AppContext.BaseDirectory);
+        // a window's Show() takes no argument (a page's Show(rows) does), ShowDialog and ShowOwned open one too
+        // shortcut: text search, so a window shown another way (Visibility, a helper elsewhere) escapes it; parse the calls if one ever appears
+        var showing = folder.EnumerateFiles("*.cs").Where(f => File.ReadAllText(f.FullName) is var s && (s.Contains(".Show();") || s.Contains("ShowDialog(") || s.Contains("ShowOwned("))).ToList();
+        Assert.Contains(showing, f => f.Name == "WhatsNewViewModelTests.cs"); // the scan sees them
+        Assert.All(showing, f => Assert.Matches(@"\[Collection\((WindowHelperTests\.)?ShownWindows\)\]", File.ReadAllText(f.FullName)));
     }
 
     [Fact]

@@ -39,8 +39,9 @@ public sealed partial class PhonePageTests
         Assert.Empty(web.Calls); // nothing turned on, offered or ended
     }
 
+    // On the UI thread as in the window: from the pool, a wait could see WebOffering already set while the same step still drew the QR code.
     [Fact]
-    public async Task Pairing_an_iphone_gives_a_code_only_after_the_read_back_matches()
+    public void Pairing_an_iphone_gives_a_code_only_after_the_read_back_matches() => AudioPageTests.OnStaAsync(async () =>
     {
         var svc = new FakeService();
         var web = new FakeWeb(svc);
@@ -50,7 +51,8 @@ public sealed partial class PhonePageTests
         Assert.False(page.WebPairCommand.CanExecute(null)); // off: nothing to pair with
 
         page.WebToggleCommand.Execute(null);
-        await WaitUntil(() => page.WebOn && Toasted().Any(t => t.Message == Txt.PhoneWebTurnedOn));
+        // each wait also waits for the command to end (CanExecute again): the fake records a call on the pool before the page has its answer
+        await WaitUntil(() => page.WebToggleCommand.CanExecute(null) && page.WebOn && Toasted().Any(t => t.Message == Txt.PhoneWebTurnedOn));
 
         page.WebPairCommand.Execute(null);
         await WaitUntil(() => page.WebOffering);
@@ -62,12 +64,12 @@ public sealed partial class PhonePageTests
         // wrong characters, then the right ones with two certificates: no code
         (page.WebReadBack, page.WebCount) = ("0123456789ABCDEF0124", "1");
         page.WebCheckCommand.Execute(null);
-        await WaitUntil(() => page.WebError is not null);
+        await WaitUntil(() => page.WebCheckCommand.CanExecute(null) && page.WebError is not null);
         Assert.Equal(Txt.PhoneWebMismatch, page.WebError);
         Assert.True(page.WebOffering);
         (page.WebReadBack, page.WebCount) = ("01 23 45 67 89 ab cd ef 01 23", "2");
         page.WebCheckCommand.Execute(null);
-        await WaitUntil(() => web.Calls.Count(c => c.StartsWith("check", StringComparison.Ordinal)) == 2);
+        await WaitUntil(() => page.WebCheckCommand.CanExecute(null) && web.Calls.Count(c => c.StartsWith("check", StringComparison.Ordinal)) == 2);
         Assert.False(page.WebPaired);
         Assert.Equal("", page.WebCodeText);
 
@@ -77,7 +79,7 @@ public sealed partial class PhonePageTests
         Assert.Contains("ABCDE-FGHJK", page.WebCodeText);
         Assert.Equal("https://192.168.1.20:47914/", page.WebLink);
         Assert.Null(page.WebError);
-    }
+    });
 
     [Fact]
     public async Task Nothing_is_offered_when_another_program_holds_the_profiles_port()
