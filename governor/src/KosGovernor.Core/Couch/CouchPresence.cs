@@ -22,6 +22,10 @@ public sealed class CouchPresence
         return _neededAt is { } at && nowMs - at < LingerMs;
     }
 
+    /// <summary>For the log, when the app isn't wanted. True: it was needed and the time after that ran out. False: nothing has
+    /// needed it since the switch was moved to this choice.</summary>
+    public bool Waited => _neededAt is not null;
+
     /// <summary>The logo button was tapped with no app ready to be told; or, not <paramref name="byButton"/>, the Start menu shortcut
     /// asked for couch mode with the app closed.</summary>
     public void Tapped(long nowMs, bool byButton = true) => (_tapAt, _tapByButton) = (nowMs, byButton);

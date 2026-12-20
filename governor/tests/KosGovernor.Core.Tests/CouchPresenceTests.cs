@@ -51,6 +51,19 @@ public sealed class CouchPresenceTests
     }
 
     [Fact]
+    public void TheLog_CanTellTheTimeRunningOut_FromNothingHavingNeededTheApp()
+    {
+        var p = new CouchPresence();
+        Assert.False(p.Wanted(T, false));
+        Assert.False(p.Waited); // closed because the switch was moved here with no controller
+        p.Wanted(T, true);
+        Assert.False(p.Wanted(T + CouchPresence.LingerMs, false));
+        Assert.True(p.Waited); // closed after the ten minutes
+        p.Reset();
+        Assert.False(p.Waited);
+    }
+
+    [Fact]
     public void ATapWhileTheAppStarts_IsKeptOnce_AndOnlyWhileItIsRecent()
     {
         var p = new CouchPresence();
