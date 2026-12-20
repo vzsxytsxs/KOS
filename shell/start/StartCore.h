@@ -198,6 +198,44 @@ namespace KosStart
     /// Where the menu goes (its top-left, pixels): centered on the button and gap above it; below it when there is no room above
     /// (a taskbar at the top); kept gap inside the monitor's left and right.
     Spot BarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap);
+
+    // ---------- the app's jump list (Windows' files for it, read only) ----------
+    // %APPDATA%\Microsoft\Windows\Recent\AutomaticDestinations\<hash>.automaticDestinations-ms holds what Windows recorded for the app
+    // (its DestList stream: the pinned and recent items), CustomDestinations\<hash>.customDestinations-ms what the app registered
+    // itself (its tasks and categories, as shell links). Any app writes them: every size is checked against the data before it is
+    // read, counts and lengths are capped, and anything that doesn't add up gives nothing (that part of the menu is left out).
+    /// The files' name: the shell's 64-bit CRC (reflected, polynomial 0x92C64265D32139A4, starting at all ones, no final xor) of the
+    /// app's id in upper case as UTF-16; the id is the one the taskbar groups the app by (checked on this PC against real files).
+    unsigned long long JumpListHash(const std::wstring& appId);
+    constexpr size_t JumpMaxEntries = 200, JumpMaxPath = 1024, JumpMaxText = 260, JumpMaxCategories = 20, JumpMaxLinks = 100;
+    /// An item Windows recorded (DestList). Pin: its place among the pinned ones, -1 when it isn't pinned. Time: when it was last
+    /// used (FILETIME); Uses: how many times.
+    struct JumpEntry { std::wstring Path; int Pin = -1; unsigned long long Time = 0; unsigned Uses = 0; };
+    /// The DestList stream of an automaticDestinations-ms file (an OLE compound file); empty when it isn't one or doesn't add up.
+    std::vector<JumpEntry> ParseAutomaticDestinations(const unsigned char* data, size_t size);
+    /// A shell link the app registered: where it is in the file (KosStart.exe loads those bytes as a link to run it, as Windows
+    /// does), its title (the link's own title, else its name), target, arguments and icon. Separator: a line between tasks.
+    struct JumpLink { size_t Offset = 0, Size = 0; std::wstring Title, Target, Arguments, Icon; int IconIndex = 0; bool Separator = false; };
+    /// A category of a customDestinations-ms file. Kind: 0 the app's own (Name), 1 one of Windows' (Known: 1 frequent, 2 recent),
+    /// 2 the app's tasks.
+    struct JumpCategory { int Kind = 0; std::wstring Name; int Known = 0; std::vector<JumpLink> Links; };
+    /// The categories up to the first one that doesn't add up (it and what follows are left out).
+    std::vector<JumpCategory> ParseCustomDestinations(const unsigned char* data, size_t size);
+    /// What the menu shows of them, top to bottom: the pinned items (in their order), the app's own categories, Windows' recent (or
+    /// frequent, when the app asked for that; Explorer's is frequent) items that aren't pinned, then the tasks. max: how many items
+    /// a list shows (Windows' own setting); empty categories are left out.
+    struct JumpMenu { std::vector<JumpEntry> Pinned, Listed; bool Frequent = false; std::vector<JumpCategory> Custom; std::vector<JumpLink> Tasks; };
+    JumpMenu JumpListMenu(const std::vector<JumpEntry>& entries, const std::vector<JumpCategory>& categories, size_t max, bool explorer);
+
+    /// The rest of the menu, under the lists, top to bottom as Windows' own: the app's name (a new window), "Run as administrator",
+    /// pin to KOS Start, pin to the taskbar, then close and end task (BarRows' part, only when the app has windows).
+    /// open: KOS Start knows how to start the app. admin: it is a program file (not a packaged app, not KOS). taskbar: 0 no row
+    /// (Explorer didn't say), 1 pin, 2 unpin.
+    enum class BarHead { AppName = 8, RunAdmin = 9, TaskbarPin = 10, TaskbarUnpin = 11 };
+    /// "Run as administrator" is offered for a program file only: never a packaged app (its id has a '!'), never a program of the
+    /// KOS folder; exe: the app's program (empty: unknown, no row).
+    bool RunAsAdminFor(const std::wstring& appId, const std::wstring& exe, const std::wstring& kos);
+    std::vector<int> BarMenuRows(bool open, bool admin, PinRow pin, int taskbar, size_t windows, const std::vector<EndRefusal>& processes);
 }
 
 extern "C"
@@ -239,6 +277,20 @@ extern "C"
     __declspec(dllexport) int KosStartEndCheck(int opened, unsigned long long created, unsigned long long createdNow, int critical, const wchar_t* image, const wchar_t* windows, const wchar_t* kos);
     /// Tests: BarSpot; writes x and y.
     __declspec(dllexport) void KosStartBarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap, int* x, int* y);
+    /// Tests: BarMenuRows (count processes, each an EndRefusal); writes the rows (at most 16) and returns how many.
+    __declspec(dllexport) int KosStartBarMenuRows(int open, int admin, int pin, int taskbar, int windows, const int* processes, int count, int* out);
+    /// Tests: RunAsAdminFor (1 offered).
+    __declspec(dllexport) int KosStartRunAsAdmin(const wchar_t* appId, const wchar_t* exe, const wchar_t* kos);
+    /// Tests: JumpListHash.
+    __declspec(dllexport) unsigned long long KosStartJumpHash(const wchar_t* appId);
+    /// Tests: ParseAutomaticDestinations as "pin\ttime\tuses\tpath" lines; returns how many, -2 when out is too small.
+    __declspec(dllexport) int KosStartParseAutomatic(const unsigned char* data, int size, wchar_t* out, int outLength);
+    /// Tests: ParseCustomDestinations as "C\tkind\tname\tknown" lines, each followed by its links' "L\toffset\tsize\ttitle\ttarget\targuments\ticon\
+    /// index\tseparator" lines; returns how many categories, -2 when out is too small.
+    __declspec(dllexport) int KosStartParseCustom(const unsigned char* data, int size, wchar_t* out, int outLength);
+    /// Tests: JumpListMenu of both files: "F" or "R" (frequent or recent), then "P\tpath" pinned, "C\tname" and its "I\ttitle" items,
+    /// "L\tpath" listed, "T\ttitle" tasks ("S\t" a separator); returns the pinned, listed and task count, -2 when out is too small.
+    __declspec(dllexport) int KosStartJumpMenu(const unsigned char* automatic, int automaticSize, const unsigned char* custom, int customSize, int max, int explorer, wchar_t* out, int outLength);
     /// Tests: AnimationsOn for a config's JSON and KOS Toolbox's settings JSON.
     __declspec(dllexport) int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings);
     /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a
