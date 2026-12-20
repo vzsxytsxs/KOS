@@ -253,6 +253,29 @@
   },
   {
     "type": "tweak",
+    "id": "kos-couch-open-sound",
+    "kind": "choice",
+    "name": "Couch mode: opening sound",
+    "description": "The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode's Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu's sounds are turned off there, on the row above it.",
+    "pt": {
+      "name": "Modo sofá: som de abertura",
+      "description": "O som que o modo sofá faz ao abrir: um de dois. É a mesma escolha de Som de abertura na aba Controles do modo sofá, que toca cada um quando você escolhe; uma mudança feita aqui é ouvida na próxima vez que o modo sofá abrir. Os sons do menu são desligados lá, na linha acima.",
+      "options": {"default": "Padrão", "alternative": "Alternativo"}
+    },
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Couch mode",
+    "options": [
+      {"key": "default", "label": "Default"},
+      {"key": "alternative", "label": "Alternative"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "OpenSound", "kind": "DWord", "targets": {"default": {"setOrAbsent": "0"}, "alternative": "1"}}
+    ],
+    "source": "shell\\couch (KosCouch.exe reads it each time couch mode opens; CouchCore.h, Kept)"
+  },
+  {
+    "type": "tweak",
     "id": "gpu-tdr",
     "kind": "toggle",
     "name": "GPU hang recovery (TDR)",

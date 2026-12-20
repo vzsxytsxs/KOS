@@ -39,8 +39,9 @@ public sealed class CouchInputTests
     public void ReadingTheSettingsNeverThrows() => Assert.Contains(CouchSettings.Read().HoldMs, CouchSettings.HoldChoices);
 
     /// <summary>
-    /// The toolbox's three entries (the catalog's kos-couch*) write what the engine reads: the same key, each option a value the engine
-    /// takes as that option, and the option the toolbox shows for a value never written is what the engine does then.
+    /// The toolbox's entries (the catalog's kos-couch*) write what the engine reads: the same key, each option a value the engine
+    /// takes as that option, and the option the toolbox shows for a value never written is what the engine does then. The last one
+    /// writes a value of the couch app's own.
     /// </summary>
     [Fact]
     public void TheToolboxsEntriesWriteWhatTheEngineReads()
@@ -78,8 +79,14 @@ public sealed class CouchInputTests
         foreach (var (option, target) in combo) Assert.Equal(options[option], CouchSettings.From(1, null, Written(target)).Combo);
         Assert.Equal(none.Combo, options[NeverWritten(combo)]);
 
-        // the switch first, then what it has to adjust
-        Assert.Equal(new[] { "kos-couch", "kos-couch-hold", "kos-couch-combo" }, KosToolbox.Core.Catalog.KosCatalog.Tweaks.Where(t => t.Id.StartsWith("kos-couch", StringComparison.Ordinal)).Select(t => t.Id));
+        // The opening sound is the app's own value, not the engine's: the window takes 1 as the other sound and anything else,
+        // or nothing, as the default one (CouchAppTests holds that rule), and writes 0 or 1 itself.
+        var (_, opening) = Of("kos-couch-open-sound", "OpenSound");
+        Assert.Equal(new[] { "alternative", "default" }, opening.Keys.Order());
+        Assert.Equal((1, 0, "default"), (Written(opening["alternative"]), Written(opening["default"]), NeverWritten(opening)));
+
+        // the switch first, then what it has to adjust, then the sound
+        Assert.Equal(new[] { "kos-couch", "kos-couch-hold", "kos-couch-combo", "kos-couch-open-sound" },KosToolbox.Core.Catalog.KosCatalog.Tweaks.Where(t => t.Id.StartsWith("kos-couch", StringComparison.Ordinal)).Select(t => t.Id));
     }
 
     // ---- XInput ----

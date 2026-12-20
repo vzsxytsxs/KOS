@@ -6364,6 +6364,63 @@ tweak kos-couch-combo
   ]
   Tab = "Gaming"
   WindowsDefault = null
+tweak kos-couch-open-sound
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode\u0027s Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu\u0027s sounds are turned off there, on the row above it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Couch mode"
+  Id = "kos-couch-open-sound"
+  Kind = Choice
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "Couch mode: opening sound"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = default, Label = Default }
+    TweakOption { Key = alternative, Label = Alternative }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Couch mode: opening sound The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode\u0027s Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu\u0027s sounds are turned off there, on the row above it. Gaming Couch mode"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\couch (KosCouch.exe reads it each time couch mode opens; CouchCore.h, Kept)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Couch \u2192 OpenSound"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Couch\\OpenSound"
+            Kind = DWord
+            MachineWide = False
+            Name = "OpenSound"
+            Path = "Software\\TheKOS\\Couch"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          alternative: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          default: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+        }
+      }
+  ]
+  Tab = "Gaming"
+  WindowsDefault = null
 tweak gpu-tdr
   Compatibility = null
   ConfirmationNote = null
