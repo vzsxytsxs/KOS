@@ -106,6 +106,24 @@ public sealed partial class PeripheralRowViewModel
     public int? LightBarNow => IsLightBar && _state?.Lighting is { } l
         ? l.Effect == LightingEffect.Off ? 0 : l.Color is { } c ? KosToolbox.Core.Peripherals.Batteries.PlayStationCodec.Scale(c, _state.Brightness ?? 100) : null
         : null;
+    // ---------- a PlayStation pad's light bar in couch mode (phase 26d): the option KOS Governor follows while couch mode is on ----------
+    KosGovernor.Core.CouchLight? _couchLight;
+    KosGovernor.Core.CouchLight CouchLight => _couchLight ??= KosGovernor.Core.CouchLight.Read();
+    public IReadOnlyList<OptionItem> CouchLights => new[] { Txt.PeripheralCouchLightOff, Txt.PeripheralCouchLightFixed, Txt.PeripheralCouchLightBattery, Txt.PeripheralCouchLightGame }
+        .Select((label, i) => new OptionItem($"m{i}", label) { IsSelected = i == (int)CouchLight.Mode }).ToList();
+    public IReadOnlyList<OptionItem> CouchLightColors => Txt.PeripheralCouchLightColors.Select((label, i) => new OptionItem($"c{i}", label) { IsSelected = i == CouchLight.Color }).ToList();
+    public bool CouchLightFixed => CouchLight.Mode == KosGovernor.Core.LightMode.Fixed;
+    /// <summary>A mode ("m" and its number) or a color ("c" and its place) was chosen: kept where couch mode keeps it, and the engine
+    /// reads it within two seconds. One that can't be kept changes nothing here.</summary>
+    public ICommand CouchLightCommand => _couchLightCommand ??= new RelayCommand(p =>
+    {
+        if (p is not string { Length: 2 } k || !int.TryParse(k[1..], out var i)) return;
+        var next = KosGovernor.Core.CouchLight.From(k[0] == 'm' ? i : (int)CouchLight.Mode, k[0] == 'c' ? i : CouchLight.Color);
+        if (!next.Save()) return;
+        _couchLight = next;
+        Raise(nameof(CouchLights)); Raise(nameof(CouchLightColors)); Raise(nameof(CouchLightFixed));
+    });
+    ICommand? _couchLightCommand;
     public bool CanGmRt => Writable.Contains(PeripheralSetting.Magnetic) && Driver is KosToolbox.Core.Peripherals.Royuan.RoyuanDriver;
     public bool CanGamemode => Driver is { BatteryOnly: false } && (CanGmDpi || CanGmPolling || CanGmLight || CanGmRt || CanGmShark || CanGmWinLock);
     /// <summary>What this card still sets in gamemode: the device's own extras. DPI, polling rate and lighting are set in Games › Every game.</summary>
