@@ -2474,15 +2474,39 @@ namespace
 
     /// A task (or an item of the app's own category): the shell link the app registered, loaded from the file's bytes as Windows
     /// loads it, and started with its own target, arguments and folder.
-    void RunJumpLink(std::shared_ptr<const std::vector<unsigned char>> file, JumpLink link)
+    void RunJumpLink(std::shared_ptr<const std::vector<unsigned char>> file, JumpLink link, std::wstring appId)
     {
-        Launch([file, link]
+        Launch([file, link, appId]
         {
             if (!file || link.Offset > file->size() || link.Size > file->size() - link.Offset || link.Size > UINT_MAX) return;
             com_ptr<IShellLinkW> shortcut;
             com_ptr<IStream> stream;
             stream.attach(SHCreateMemStream(file->data() + link.Offset, static_cast<UINT>(link.Size)));
             if (!stream || FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(shortcut.put()))) || FAILED(shortcut.as<IPersistStream>()->Load(stream.get()))) { Log(L"taskbar menu: a task didn't load"); return; }
+            // A packaged app's task (its JumpList API) names no program: the link has the app's id and the arguments it is activated
+            // with, and Windows activates the app with them. Only the clicked app itself is activated this way.
+            // System.AppUserModel.ActivationContext (documented; this SDK's propkey.h doesn't declare it).
+            static const PROPERTYKEY activationContext{ { 0x9F4C2855, 0x9F79, 0x4B39, { 0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3 } }, 20 };
+            if (const auto store = shortcut.try_as<IPropertyStore>())
+            {
+                PROPVARIANT id, context;
+                PropVariantInit(&id); PropVariantInit(&context);
+                store->GetValue(PKEY_AppUserModel_ID, &id);
+                store->GetValue(activationContext, &context);
+                const bool packaged = id.vt == VT_LPWSTR && id.pwszVal && wcschr(id.pwszVal, L'!');
+                const bool same = packaged && CompareStringOrdinal(id.pwszVal, -1, appId.c_str(), -1, TRUE) == CSTR_EQUAL;
+                const std::wstring arguments = context.vt == VT_LPWSTR && context.pwszVal ? context.pwszVal : L"";
+                PropVariantClear(&id); PropVariantClear(&context);
+                if (packaged)
+                {
+                    com_ptr<IApplicationActivationManager> manager;
+                    DWORD pid = 0;
+                    if (!same) Log(L"taskbar menu: a task of " + appId + L" names another app: not started");
+                    else if (FAILED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put())))
+                        || FAILED(manager->ActivateApplication(appId.c_str(), arguments.empty() ? nullptr : arguments.c_str(), AO_NONE, &pid))) Log(L"taskbar menu: a task of " + appId + L" didn't start");
+                    return;
+                }
+            }
             PIDLIST_ABSOLUTE target = nullptr;
             wchar_t arguments[INFOTIPSIZE] = {}, folder[MAX_PATH] = {};
             int show = SW_SHOWNORMAL;
@@ -2664,7 +2688,7 @@ namespace
             if (l.Separator) { PopRow line{ L"", false, true }; line.Line = true; rows.push_back(std::move(line)); return; }
             const auto title = Resolve(l.Title);
             if (title.empty()) return;
-            rows.push_back({ title, false, false, [file = jumps.Custom, l] { RunJumpLink(file, l); }, 0, !l.Icon.empty() ? l.Icon : l.Target });
+            rows.push_back({ title, false, false, [file = jumps.Custom, l, id] { RunJumpLink(file, l, id); }, 0, !l.Icon.empty() ? l.Icon : l.Target });
         };
         if (canOpen && !jumps.Menu.Pinned.empty()) { header(Text::JumpPinned()); for (const auto& e : jumps.Menu.Pinned) item(e, false); }
         for (const auto& c : jumps.Menu.Custom) { header(Resolve(c.Name)); for (const auto& l : c.Links) link(l); }
