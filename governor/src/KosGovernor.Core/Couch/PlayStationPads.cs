@@ -146,7 +146,8 @@ internal sealed class PlayStationPads : IPadSource
         if (slot is < 0 or > 3 || _pads[slot] is not { } pad) return;
         var c = pad.Handle.Collection;
         try { PlayStationDriver.WriteLightBar(pad.Handle, c.ProductId, c.Bluetooth, rgb, LightTimeoutMs); }
-        catch (Exception ex) when (ex is Win32Exception or TimeoutException or IOException) { Log.Warn($"Couch mode: a controller's light bar wasn't set: {ex.Message}"); }
+        // ArgumentException, InvalidOperationException: a device with a PlayStation id whose output report isn't the controller's
+        catch (Exception ex) when (ex is Win32Exception or TimeoutException or IOException or ArgumentException or InvalidOperationException) { Log.Warn($"Couch mode: a controller's light bar wasn't set: {ex.Message}"); }
     }
 
     /// <summary>The couch's thread waits no longer for a controller to take the report.</summary>

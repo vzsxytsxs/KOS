@@ -68,6 +68,11 @@ public sealed partial class CouchAppTests
         Assert.Equal(8, At(many, "pairs").Split(',').Length);
         Assert.Equal("8", At(many + Times("Down", 20), "pi")); // Close, after the last
         Assert.Equal(60, At(Pairing + "\nfeed pair-device\tBT#1\t0\t" + new string('n', 300), "pairs").Length - 2); // a name is cut, not trusted to be short
+        // a name came over the air: what would hide or reorder its letters (a right-to-left override, a zero-width space) is taken out,
+        // and a name of nothing else is no device
+        var (bidi, hidden) = ((char)0x202E, (char)0x200B);
+        Assert.Equal("Pad|n", At(Pairing + $"\nfeed pair-device\tBT#1\t0\tP{bidi}a{hidden}d", "pairs"));
+        Assert.Equal("", At(Pairing + $"\nfeed pair-device\tBT#1\t0\t{bidi}{hidden}", "pairs"));
         // Close and B go back to the card, on its pairing row
         Assert.Equal("Pads 3", At(Found + Press("B"), "note pi"));
         Assert.Equal("Pads 3", At(Found + Press("Down", "Down", "A"), "note pi"));

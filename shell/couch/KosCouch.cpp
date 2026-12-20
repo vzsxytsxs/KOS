@@ -600,8 +600,13 @@ namespace
             return value ? static_cast<int>(winrt::unbox_value_or<uint16_t>(value, 0xFFFF)) : -1;
         };
         const std::wstring id{ seen.Device.Id() }, name{ seen.Device.Name() };
-        if (!PairListed(number(L"System.Devices.Aep.Bluetooth.Cod.Major"), number(L"System.Devices.Aep.Bluetooth.Cod.Minor"), number(L"System.Devices.Aep.Bluetooth.Le.Appearance"), name)) return;
-        seen.Listed = true;
+        const bool was = seen.Listed;
+        seen.Listed = PairListed(number(L"System.Devices.Aep.Bluetooth.Cod.Major"), number(L"System.Devices.Aep.Bluetooth.Cod.Minor"), number(L"System.Devices.Aep.Bluetooth.Le.Appearance"), name);
+        if (!seen.Listed) // one that stopped saying it is a game controller leaves the list, and can't be paired or forgotten from here
+        {
+            if (was) PairSay(L"pair-gone\t" + id);
+            return;
+        }
         const bool paired = winrt::unbox_value_or<bool>(properties.TryLookup(L"System.Devices.Aep.IsPaired"), seen.Device.Pairing().IsPaired());
         PairSay(L"pair-device\t" + id + (paired ? L"\t1\t" : L"\t0\t") + name); // a name with a tab in it makes a line the model drops
     }

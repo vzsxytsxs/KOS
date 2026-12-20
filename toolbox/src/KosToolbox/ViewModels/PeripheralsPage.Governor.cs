@@ -118,7 +118,8 @@ public sealed partial class PeripheralRowViewModel
     public ICommand CouchLightCommand => _couchLightCommand ??= new RelayCommand(p =>
     {
         if (p is not string { Length: 2 } k || !int.TryParse(k[1..], out var i)) return;
-        var next = KosGovernor.Core.CouchLight.From(k[0] == 'm' ? i : (int)CouchLight.Mode, k[0] == 'c' ? i : CouchLight.Color);
+        var now = KosGovernor.Core.CouchLight.Read(); // not the one shown: couch mode may have changed the other half since
+        var next = KosGovernor.Core.CouchLight.From(k[0] == 'm' ? i : (int)now.Mode, k[0] == 'c' ? i : now.Color);
         if (!next.Save()) return;
         _couchLight = next;
         Raise(nameof(CouchLights)); Raise(nameof(CouchLightColors)); Raise(nameof(CouchLightFixed));
