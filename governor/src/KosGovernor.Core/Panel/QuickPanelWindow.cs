@@ -40,8 +40,10 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     IntPtr _game;
     int _gamePid; // whose window _game was when the panel opened
     bool _keyWarned, _byPad, _playStation;
-    /// <summary>The controller's hint as last drawn (null: the keys' hints): it is on the part drawn only whole.</summary>
-    PadHint? _hint;
+    /// <summary>The controller took the selected row (a slider or a choice): Left and Right change it until it is let go.</summary>
+    bool _held;
+    /// <summary>The controller's hints as last drawn (null: the keys' hints): they are on the part drawn only whole.</summary>
+    PadFoot? _hint;
     const int KeyId = 0x100;
     const uint ModShift = 0x0004;
     /// <summary>The panel's keys while it is open (no MOD_NOREPEAT: a held arrow repeats).</summary>
@@ -76,7 +78,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     /// when <paramref name="playStation"/>.</summary>
     public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey, bool byPad = false, bool playStation = false)
     {
-        (_title, _data, _items, _byPad, _playStation) = (title, data, items, byPad, playStation);
+        (_title, _data, _items, _byPad, _playStation, _held) = (title, data, items, byPad, playStation, false);
         _rows = QuickPanelModel.Rows(data, items);
         _hover = -1;
         SetWindowDisplayAffinity(_hwnd, inCaptures ? 0u : 0x11u); // WDA_EXCLUDEFROMCAPTURE: not in screenshots or the replay
@@ -118,7 +120,8 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         var before = Shape(_layout);
         Relayout();
         _selected = was is null ? -1 : QuickPanelModel.Find(_rows, was);
-        if (_selected < 0 || !_rows[_selected].Interactive) _selected = QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home);
+        // a taken row that is gone or can't be used any more is let go: the selection is another row's now
+        if (_selected < 0 || !_rows[_selected].Interactive) (_selected, _held) = (QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home), false);
         if (_hover >= _rows.Count) _hover = -1;
         Render(all: Shape(_layout) != before); // the same places: only the cards are drawn again
     }
@@ -153,7 +156,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     void Select(int row)
     {
         if (row == _selected) return;
-        _selected = row;
+        (_selected, _held) = (row, false); // another row (a key, the mouse): the one the controller took is let go
         Render(all: false);
     }
 
@@ -167,9 +170,14 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     public void Pad(PadKey key)
     {
         if (!ByPad) return;
-        var step = QuickPanelModel.Pad(_layout, _rows, _selected, key, _data);
+        var step = QuickPanelModel.Pad(_layout, _rows, _selected, key, _data, _held);
         if (step.Close) { Close(); return; }
-        Select(step.Selected);
+        if ((step.Selected, step.Held) != (_selected, _held))
+        {
+            // moved, taken or let go: the row's look and the foot's hints change with it (Render draws the whole when the hints differ)
+            (_selected, _held) = (step.Selected, step.Held);
+            Render(all: false);
+        }
         if (step.Command is { } command) Do(command);
     }
 
@@ -329,8 +337,8 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
             all = true;
         }
         if (_fonts is null) { _fonts = new QuickPanelPaint.Fonts(_layout.Scale, _dpi); _fontsDpi = _dpi; }
-        var hint = _byPad ? QuickPanelModel.Hint(_selected >= 0 && _selected < _rows.Count ? _rows[_selected] : null) : (PadHint?)null;
-        if (hint != _hint) { _hint = hint; all = true; } // what A does follows the selected row
+        var hint = _byPad ? QuickPanelModel.Foot(_layout, _rows, _selected, _held) : (PadFoot?)null;
+        if (hint != _hint) { _hint = hint; all = true; } // what A and Y do follows the selected row, and whether it is taken
         var px = new Span<uint>((void*)_bits, w * h);
         var cards = QuickPanelPaint.Cards(_layout, _dpi).ToList();
         if (all)
@@ -347,7 +355,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
                     int left = Math.Clamp(c.Left, 0, w), right = Math.Clamp(c.Right, 0, w);
                     px.Slice(y * w + left, right - left).Clear();
                 }
-            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: true);
+            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: true, _hint); // a taken row keeps its look
             foreach (var c in cards) QuickPanelPaint.Alpha(px, w, c, [c]);
         }
         var at = new Point { X = _screen.X, Y = _screen.Y };

@@ -18,6 +18,7 @@
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Management.Deployment.h>
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <ctime>
 #include <deque>
@@ -286,6 +287,41 @@ namespace
         InvalidateRect(g_window, nullptr, FALSE); // the next frame, after the messages that wait: a button pressed comes first
     }
 
+    // ---------- the menu's sounds ----------
+    // Each is a WAV file made in memory once (WaveFile) and given to Windows' PlaySound, which plays on the default output at
+    // Windows' own volume. Asked from a thread of its own: the window never waits for the sound device. One at a time: a newer
+    // sound cuts the one still playing, as it should when the focus moves fast.
+    // The user's own key. The switch "Menu sounds" is DWORD Sounds there (absent: on), and the choice "Opening sound" DWORD
+    // OpenSound (1: the other one; absent or anything else: the default).
+    const wchar_t* const CouchKey = L"Software\\TheKOS\\Couch";
+    std::vector<unsigned char>* g_waves; // never freed: Windows may still be playing one as the process ends
+    std::atomic<int> g_cue;
+    HANDLE g_cueAsked;
+
+    void StartSounds()
+    {
+        g_waves = new std::vector<unsigned char>[CueCount];
+        for (int cue = 1; cue < CueCount; cue++) g_waves[cue] = WaveFile(static_cast<Cue>(cue));
+        g_cueAsked = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!g_cueAsked) return;
+        std::thread([]
+        {
+            while (WaitForSingleObject(g_cueAsked, INFINITE) == WAIT_OBJECT_0)
+                if (const int cue = g_cue.exchange(0); cue > 0 && cue < CueCount && !g_waves[cue].empty())
+                    PlaySoundW(reinterpret_cast<const wchar_t*>(g_waves[cue].data()), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+        }).detach();
+    }
+
+    /// Plays, once, the sound the last press or line asked for; nothing while the menu's sounds are off.
+    void Hear()
+    {
+        const auto cue = Audible(g_state);
+        g_state.Sound = Cue::None;
+        if (cue == Cue::None || !g_cueAsked) return;
+        g_cue = static_cast<int>(cue);
+        SetEvent(g_cueAsked);
+    }
+
     /// After anything changed the state: what changed starts moving to its new place or look.
     void Changed()
     {
@@ -303,12 +339,17 @@ namespace
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
-    /// What may have changed while the window was hidden: the language, the animations switch, the favorites, the screen.
+    /// What may have changed while the window was hidden: the language, the animations switch, the menu's sounds, the favorites,
+    /// the screen.
     void Refresh()
     {
         wchar_t language[8] = L"";
         DWORD size = sizeof language;
         Text::Portuguese = RegGetValueW(HKEY_CURRENT_USER, L"Software\\TheKOS", L"Language", RRF_RT_REG_SZ, nullptr, language, &size) == ERROR_SUCCESS && wcscmp(language, L"pt-BR") == 0;
+        DWORD sounds = 1, soundsSize = sizeof sounds;
+        g_state.Sounds = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"Sounds", RRF_RT_REG_DWORD, nullptr, &sounds, &soundsSize) != ERROR_SUCCESS || sounds != 0;
+        DWORD opening = 0, openingSize = sizeof opening;
+        g_state.OpenDeep = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"OpenSound", RRF_RT_REG_DWORD, nullptr, &opening, &openingSize) == ERROR_SUCCESS && opening == 1;
         g_animate = KosStart::AnimationsOn(KosStart::Config{}, ReadText(Local(L"\\KOS\\Toolbox\\settings.json")));
         g_state.Favorites = FavoriteIds(ReadText(StartConfig()));
         MONITORINFO monitor{ sizeof monitor };
@@ -408,6 +449,12 @@ namespace
         case Act::CloseGame: Toast(Text::GameClosing()); break;
         case Act::Favorite: ToggleFavorite(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
+        case Act::Sounds: case Act::OpenSound: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
+        {
+            const DWORD on = action.Value != 0;
+            RegSetKeyValueW(HKEY_CURRENT_USER, CouchKey, action.What == Act::Sounds ? L"Sounds" : L"OpenSound", REG_DWORD, &on, sizeof on);
+            break;
+        }
         default: break;
         }
     }
@@ -420,6 +467,7 @@ namespace
         if (Leaves()) return;
         Do(Press(g_state, button));
         Changed();
+        Hear();
     }
 
     void Line(const std::wstring& line)
@@ -433,9 +481,12 @@ namespace
         if (line.rfind(L"pad\t", 0) == 0 && !g_noCursor) { g_noCursor = true; SetCursor(nullptr); } // a controller in hand: no mouse pointer over the TV
         Do(step.Do);
         if (step.Changed && Shown()) Changed();
+        if (Shown() || step.Do.What == Act::Exit || step.Do.What == Act::Back) Hear(); // never from behind a game, but for the press that leaves
+        else g_state.Sound = Cue::None;
     }
 
-    /// A click is the focus put there and A; on a value changed with left and right, the side of its row that was clicked.
+    /// A click is the focus put there and A; on a value changed with left and right, the side of its row that was clicked
+    /// (ClickControl: the mouse changes it at once, with nothing taken).
     void Click(int x, int y)
     {
         if (Leaves()) return;
@@ -450,6 +501,7 @@ namespace
                 if (box->Focus) return;
                 Do(OpenTab(g_state, box->Index));
                 Changed();
+                Hear();
                 return;
             case Part::Capture: g_state.Ki = box->Index; break;
             case Part::HeroButton: g_state.In = Zone::Hero; g_state.Hi = box->Index; break;
@@ -458,10 +510,10 @@ namespace
             case Part::PageButton: g_state.Di = box->Index; break;
             case Part::NoticeButton: g_state.Ni = box->Index; break;
             case Part::Control:
-                g_state.Ci = box->Index;
-                if (const auto control = static_cast<Control>(box->Index); control == Control::Volume || control == Control::Output || control == Control::Profile || control == Control::Where)
-                    button = x < box->Left + (box->Right - box->Left) * 0.75f ? Button::Left : Button::Right;
-                break;
+                Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));
+                Changed();
+                Hear();
+                return;
             }
             Pressed(button);
             return;
@@ -641,6 +693,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     // Everything slow happens now, hidden: the screen's size, Direct2D's device and a first frame. Showing it later is one frame.
     Refresh();
     Paint(true);
+    StartSounds();
     std::thread(Reader).detach();
     Send(L"ready");
     MSG message;

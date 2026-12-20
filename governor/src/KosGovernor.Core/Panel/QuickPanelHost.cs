@@ -122,7 +122,7 @@ internal sealed class QuickPanelHost : IDisposable
             if (!CouchLogic.SteamNotice(CouchSettings.SteamNoticed(), () => UserLaunch.ShellSession() is { } session && CouchLogic.SteamOverlay(Snapshot.Take(), session))) return;
             CouchSettings.MarkSteamNoticed();
             Log.Info("Couch mode: Steam's overlay is on for a game; said, once, that Steam answers the logo button too.");
-            _notice(KosToolbox.Core.Text.Txt.CouchSteamTitle, KosToolbox.Core.Text.Txt.CouchSteamText, false);
+            _notice(KosToolbox.Core.Text.Txt.CouchSteamTitle, KosToolbox.Core.Text.Txt.CouchSteamText, true); // a text to read: it stays as long as a warning does
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the look for Steam's overlay failed ({ex.Message})."); }
     }

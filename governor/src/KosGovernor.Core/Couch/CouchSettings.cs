@@ -7,7 +7,8 @@ public enum CouchCombo { ViewMenu = 0, Sticks = 1, Off = 2 }
 
 /// <summary>
 /// The couch mode's switches, as the toolbox writes them to <c>HKCU\Software\TheKOS\Couch</c>: off by default, the logo button's hold
-/// time (only one of <see cref="HoldChoices"/>) and the fallback combination.
+/// time (only one of <see cref="HoldChoices"/>) and the fallback combination. The couch app keeps one of its own in that key too
+/// (<c>Sounds</c>, its menu's sounds), which the engine never reads.
 /// </summary>
 public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
 {

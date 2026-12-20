@@ -14,9 +14,17 @@ namespace KosCouch
     enum class Notice { None, GameBar, Stuck, Display };
     /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
     enum class Pad { Xbox, PlayStation };
-    /// The controls, in focus order (the tiles from Sleep on).
-    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop };
-    constexpr int ControlCount = 12;
+    /// The controls, block by block as the tab draws them (the tiles from Sleep on). The four directions go from one to the one
+    /// drawn beside it (CouchCore.cpp's Beside). Sounds and OpenSound are the Sound block's fourth and fifth rows: last here, so
+    /// the others keep their numbers.
+    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop, Sounds, OpenSound };
+    constexpr int ControlCount = 14;
+    /// A menu sound (phase 26d): what a press, or a line from the engine, asks to be heard. Move: the focus moved, or a taken value
+    /// changed. Select: A (or X, Y) did something. Back: B did. Tab: another tab. Deny: the button did nothing here. Notice: a
+    /// notice opened. Open and Close: couch mode came to the front, or leaves it. OpenDeep: the other opening sound, which the
+    /// user can choose instead of Open.
+    enum class Cue { None, Move, Select, Back, Tab, Deny, Notice, Open, Close, OpenDeep };
+    constexpr int CueCount = 10;
 
     /// A game as the engine lists it: last played (Unix seconds, 0 never) and the minutes played are already worked out there.
     struct Game { std::wstring Id, Name, Launcher, Cover, Exe, Icon, Profile; long long LastPlayed = 0; int Minutes = 0; };
@@ -34,6 +42,9 @@ namespace KosCouch
         /// The focus inside each part: the grid's game, the filter, the hero's button, the page's button, the control, the notice's
         /// button, the capture.
         int Gi = 0, Fi = 0, Hi = 0, Di = 0, Ci = 0, Ni = 0, Ki = 0;
+        /// The control in focus is taken (A on a value, Steps): left and right change it until A, B or a move lets it go. Until
+        /// then the four directions only move.
+        bool Held = false;
         std::wstring Filter;
         /// The id of the game whose page is open.
         std::wstring Detail;
@@ -67,14 +78,22 @@ namespace KosCouch
         /// same on all), the screens connected (with one there is nothing to choose) and this screen's HDR (-1 it has none, 0 off,
         /// 1 on). Seconds: what is left of a switch's count (the Display notice shows it).
         int Where = 0, Screens = 1, Hdr = -1, Seconds = 0;
+        /// The menu's sounds are on (the Sounds switch; the window keeps the choice for the user), and the one the last press or
+        /// line from the engine asked for. The model only names it: the window plays it, and nothing while Sounds is off.
+        bool Sounds = true;
+        Cue Sound = Cue::None;
+        /// Couch mode opens with the other opening sound (the Opening sound choice; the window keeps it for the user too).
+        bool OpenDeep = false;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
-        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack };
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
-    /// capture's file name (OpenCapture). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr), the profile's index, where to show the
-    /// picture (Where: 0 to 2). Captures asks the engine for the list (the tab was opened). DisplayKeep and DisplayBack answer the
-    /// Display notice: the picture stays where it was switched to, or goes back now.
+    /// capture's file name (OpenCapture). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr, Sounds, OpenSound), the profile's index,
+    /// where to show the picture (Where: 0 to 2). Captures asks the engine for the list (the tab was opened). DisplayKeep and
+    /// DisplayBack answer the Display notice: the picture stays where it was switched to, or goes back now. Sounds and OpenSound are
+    /// the app's own (the menu's sounds were turned on or off; the other opening sound was chosen, 1, or the default one, 0): the
+    /// engine is asked nothing.
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -93,6 +112,20 @@ namespace KosCouch
     Action Press(State& state, Button button);
     /// A tab chosen directly (a click on it), in the top bar's order: 0 games, 1 controls, 2 captures.
     Action OpenTab(State& state, int tab);
+    /// A control is a value that left and right change once it is taken: the volume, the opening sound (one of two), and the
+    /// output, the profile or where the picture is shown while there is another to choose.
+    bool Steps(const State& state, Control control);
+    /// A click on a control: the focus goes there. A value changes at once, down on the left of its row and up on the right
+    /// (the mouse takes nothing); any other control is pressed.
+    Action ClickControl(State& state, int control, bool right);
+    /// A menu sound as a WAV file in memory (what Windows' PlaySound takes): one channel, 16 bits, WaveRate samples a second. A
+    /// few sines or a rush of noise that come in and die away, made here: no audio file is shipped or read. Empty for None and
+    /// for a number that names no sound.
+    constexpr int WaveRate = 44100;
+    std::vector<unsigned char> WaveFile(Cue cue);
+    /// The sound to play now: the one the state names, and none while the menu's sounds are off. The opening sound is the one
+    /// chosen, as the choice stands when the sound is asked for: the window reads it after the line that opens couch mode.
+    inline Cue Audible(const State& state) { return !state.Sounds ? Cue::None : state.Sound == Cue::Open && state.OpenDeep ? Cue::OpenDeep : state.Sound; }
     /// A capture's file name: what the engine is asked to open (never a path).
     std::wstring CaptureName(const Capture& capture);
     /// A clip's length as shown: "0:30", "12:05", "1:02:03"; empty when it isn't known.

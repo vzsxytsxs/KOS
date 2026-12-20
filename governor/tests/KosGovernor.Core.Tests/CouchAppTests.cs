@@ -39,6 +39,7 @@ public sealed class CouchAppTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchFavoriteIds(string startConfig, char[] output, int outLength);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchToggleFavorite(string startConfig, string id, out int result, char[] output, int outLength);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchTime(long played, long now, int offsetMinutes, int portuguese, char[] output, int outLength);
+    [DllImport(D)] static extern int KosCouchWave(int cue, byte[]? output, int outLength);
 
     // ---- the scene every test starts from: the preview's library ----
 
@@ -78,8 +79,8 @@ public sealed class CouchAppTests
     /// The answer to the script's last feed or press.
     static string Last(string script) => Run(script)[^1];
 
-    static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
-        "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "ki", "captures", "scroll", "filters", "list", "hints"];
+    static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
+        "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "opensound", "cue", "ki", "captures", "scroll", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -425,6 +426,88 @@ public sealed class CouchAppTests
 
     // ---- the controls tab ----
 
+    /// <summary>The controls, in CouchCore.h's order: a control's number is its place here.</summary>
+    static readonly string[] Controls = ["Volume", "Mute", "Output", "Gamemode", "Profile", "Where", "Hdr", "Sleep", "Restart", "Shutdown", "Lock", "Desktop", "Sounds", "OpenSound"];
+
+    /// <summary>The presses that take the focus from the tab's first control (the volume) to another, as the tab is drawn (phase
+    /// 26d: each direction goes to the control drawn at that side): the Sound block's rows and the Display block's under them, the
+    /// Game block at their right, and the Power block's tiles under that one.
+    /// EveryControlIsReachedByTheDirections_AsTheTabIsDrawn holds that each lands where it says.</summary>
+    static string To(string control) => control switch
+    {
+        "Volume" => "", "Mute" => Press("Down"), "Output" => Press("Down", "Down"), "Sounds" => Times("Down", 3), "OpenSound" => Times("Down", 4),
+        "Where" => Times("Down", 5), "Hdr" => Times("Down", 6),
+        "Gamemode" => Press("Right"), "Profile" => Press("Right", "Down"), "Sleep" => Press("Right", "Down", "Down"),
+        "Restart" => To("Sleep") + Press("Right"), "Shutdown" => To("Sleep") + Times("Right", 2), "Lock" => To("Sleep") + Times("Right", 3),
+        "Desktop" => To("Sleep") + Press("Down"),
+        _ => throw new ArgumentException(control),
+    };
+
+    /// <summary>The controls tab open, with the focus on that control.</summary>
+    static string OnControl(string control) => Base + Press("RB") + To(control);
+
+    [Fact]
+    public void EveryControlIsReachedByTheDirections_AsTheTabIsDrawn()
+    {
+        foreach (var (control, index) in Controls.Select((c, i) => (c, i)))
+            Assert.Equal($"Controls {index} {control} 0", At(OnControl(control), "screen ci control held"));
+        // each direction from each control, written out (CouchCore.cpp's Beside): Up, Down, Left, Right
+        var beside = new Dictionary<string, string[]>
+        {
+            ["Volume"] = ["Volume", "Mute", "Volume", "Gamemode"], ["Mute"] = ["Volume", "Output", "Mute", "Profile"], ["Output"] = ["Mute", "Sounds", "Output", "Profile"],
+            ["Gamemode"] = ["Gamemode", "Profile", "Volume", "Gamemode"], ["Profile"] = ["Gamemode", "Sleep", "Mute", "Profile"],
+            ["Where"] = ["OpenSound", "Hdr", "Where", "Sleep"], ["Hdr"] = ["Where", "Hdr", "Hdr", "Sleep"],
+            ["Sleep"] = ["Profile", "Desktop", "Where", "Restart"], ["Restart"] = ["Profile", "Desktop", "Sleep", "Shutdown"],
+            ["Shutdown"] = ["Profile", "Desktop", "Restart", "Lock"], ["Lock"] = ["Profile", "Desktop", "Shutdown", "Lock"],
+            ["Desktop"] = ["Sleep", "Desktop", "Hdr", "Desktop"],
+            // the Sound block's fourth and fifth rows (the last controls in the app's list); the fifth is nearer the first power
+            // tile, under the Game block, than the profile's row at that block's top
+            ["Sounds"] = ["Output", "OpenSound", "Sounds", "Profile"], ["OpenSound"] = ["Sounds", "Where", "OpenSound", "Sleep"],
+        };
+        Assert.Equal(Controls, beside.Keys);
+        foreach (var (control, to) in beside)
+            foreach (var (direction, i) in new[] { "Up", "Down", "Left", "Right" }.Select((d, i) => (d, i)))
+            {
+                var after = OnControl(control) + Press(direction);
+                Assert.True(to[i] == At(after, "control"), $"{direction} from {control} goes to {At(after, "control")}, not to {to[i]}");
+                Assert.Equal("None", Did(Last(after))); // a direction only moves: nothing is asked of the engine, whatever the control
+            }
+        // so no control is more than six presses from the tab's first (the last tile), where the list of twelve took eleven
+        Assert.Equal(6, Controls.Max(c => To(c).Split("press").Length - 1));
+    }
+
+    /// <summary>The table of EveryControlIsReachedByTheDirections_AsTheTabIsDrawn, held against the picture: a direction goes to a
+    /// control drawn at that side. Of the ones in line with the control it leaves (sharing some of its height, for Left and Right,
+    /// or of its width, for Up and Down), the nearest; with none in line, the nearest in height of the ones nearest at that side.
+    /// With nothing drawn at that side, the focus stays.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void EachDirection_GoesToTheControlDrawnAtThatSide(int width, int height)
+    {
+        var boxes = Draw(Base + Press("RB"), width, height).Where(b => b.Part == Control).ToDictionary(b => b.Index);
+        Assert.Equal(Controls.Length, boxes.Count);
+        foreach (var (control, from) in Controls.Select((c, i) => (c, boxes[i])))
+            foreach (var direction in new[] { "Up", "Down", "Left", "Right" })
+            {
+                bool across = direction is "Left" or "Right";
+                // how far a box lies at that side of the one left (negative: it doesn't lie wholly there)
+                float Gap(Box b) => direction switch { "Up" => from.Top - b.Bottom, "Down" => b.Top - from.Bottom, "Left" => from.Left - b.Right, _ => b.Left - from.Right };
+                bool InLine(Box b) => across ? b.Top < from.Bottom && from.Top < b.Bottom : b.Left < from.Right && from.Left < b.Right;
+                float Height(Box b) => Math.Abs(b.Top + b.Bottom - from.Top - from.Bottom);
+                var there = boxes.Values.Where(b => b.Index != from.Index && Gap(b) >= 0).ToList();
+                var to = boxes[int.Parse(At(OnControl(control) + Press(direction), "ci"), CultureInfo.InvariantCulture)];
+                var what = $"{direction} from {control} at {width}x{height}: to {Controls[to.Index]}";
+                if (there.Count == 0) { Assert.True(to.Index == from.Index, what + ", with nothing drawn at that side"); continue; }
+                Assert.True(there.Contains(to), what + ", which isn't drawn at that side");
+                var inLine = there.Where(InLine).ToList();
+                var pool = inLine.Count > 0 ? inLine : there;
+                Assert.True(pool.Contains(to), what + ", with another control in line");
+                Assert.True(Gap(to) == pool.Min(Gap), what + ", past a nearer one");
+                if (inLine.Count == 0 && across) Assert.True(Height(to) == pool.Where(b => Gap(b) == Gap(to)).Min(Height), what + ", not the nearest in height");
+            }
+    }
+
     [Fact]
     public void LbAndRb_SwitchBetweenTheTabs()
     {
@@ -442,50 +525,394 @@ public sealed class CouchAppTests
     public void TheVolume_ChangesByFive_BetweenZeroAndAHundred()
     {
         var controls = Base + Press("RB");
-        Assert.Equal(("Volume 75", "volume\t75"), (Did(Last(controls + Press("Right"))), Verb(Last(controls + Press("Right")))));
-        Assert.Equal("volume\t65", Verb(Last(controls + Press("Left"))));
-        Assert.Equal("volume\t100", Verb(Last(controls + Times("Right", 6))));
-        Assert.Equal(("volume\t100", "100"), (Verb(Last(controls + Times("Right", 9))), At(controls + Times("Right", 9), "volume")));
-        Assert.Equal(("volume\t0", "0"), (Verb(Last(controls + Times("Left", 20))), At(controls + Times("Left", 20), "volume")));
-        Assert.Equal("None", Did(Last(controls + Press("A")))); // a value: A does nothing there
-        Assert.StartsWith("A:Change with", At(controls, "hints"));
+        var taken = controls + Press("A"); // phase 26d: A takes a value, and left and right change it from then on
+        Assert.Equal(("None", "Volume 1"), (Did(Last(taken)), At(taken, "control held"))); // taking it asks nothing of the engine
+        Assert.Equal(("Volume 75", "volume\t75"), (Did(Last(taken + Press("Right"))), Verb(Last(taken + Press("Right")))));
+        Assert.Equal("volume\t65", Verb(Last(taken + Press("Left"))));
+        Assert.Equal("volume\t100", Verb(Last(taken + Times("Right", 6))));
+        Assert.Equal(("volume\t100", "100"), (Verb(Last(taken + Times("Right", 9))), At(taken + Times("Right", 9), "volume")));
+        Assert.Equal(("volume\t0", "0"), (Verb(Last(taken + Times("Left", 20))), At(taken + Times("Left", 20), "volume")));
+        Assert.Equal("Volume 1", At(taken + Times("Right", 9), "control held")); // it stays taken, and in focus, while it changes
+        Assert.StartsWith("A:Adjust,B:Back,", At(controls, "hints"));
+        Assert.StartsWith("A:Done,B:Back,", At(taken, "hints"));
+        Assert.StartsWith("A:Ajustar,B:Voltar,", At(controls + "\npt", "hints"));
+        Assert.StartsWith("A:Pronto,B:Voltar,", At(taken + "\npt", "hints"));
+        // not taken, left and right only move: nothing is asked and the volume stays
+        Assert.Equal(("None", "70 Gamemode"), (Did(Last(controls + Press("Right"))), At(controls + Press("Right"), "volume control")));
+        Assert.Equal(("None", "70 Volume"), (Did(Last(controls + Press("Left"))), At(controls + Press("Left"), "volume control")));
+    }
+
+    /// <summary>Phase 26d: a value stays taken until A or B lets it go, or the focus goes elsewhere. B then lets go only: the tab stays.</summary>
+    [Fact]
+    public void ATakenValue_IsLetGoByAOrB_AMove_AnotherTab_ANotice_AndHiding()
+    {
+        var taken = OnControl("Output") + Press("A");
+        Assert.Equal("Controls Output 1", At(taken, "screen control held"));
+        // A again, or B: let go where it is, and nothing asked; B a second time is "back", as it always was
+        foreach (var button in new[] { "A", "B" })
+            Assert.Equal(("None", "Controls Output 0"), (Did(Last(taken + Press(button))), At(taken + Press(button), "screen control held")));
+        Assert.Equal("Games", At(taken + Press("B", "B"), "screen"));
+        Assert.Equal("Controls Output 1", At(taken + Press("A", "A"), "screen control held")); // and taken again
+        // let go, left and right move again and ask nothing
+        Assert.Equal(("None", "Profile 1"), (Did(Last(taken + Press("B", "Right"))), At(taken + Press("B", "Right"), "control out")));
+        // up and down let go and move; the value isn't changed by them
+        Assert.Equal(("None", "Mute 0 1"), (Did(Last(taken + Press("Up"))), At(taken + Press("Up"), "control held out")));
+        Assert.Equal(("None", "Sounds 0 1"), (Did(Last(taken + Press("Down"))), At(taken + Press("Down"), "control held out")));
+        // and it isn't taken when the focus comes back to it
+        Assert.Equal(("None", "Output 0"), (Did(Last(taken + Press("Up", "Down", "Right"))), At(taken + Press("Up", "Down"), "control held")));
+        // from another value too (two screens: "Show on" is one, with the opening sound's row above it)
+        Assert.Equal("OpenSound 0", At(OnWhere + Press("A", "Up"), "control held"));
+        // and a direction with nothing drawn at that side lets go as well, though the focus stays
+        Assert.Equal("Volume 0", At(OnControl("Volume") + Press("A", "Up"), "control held"));
+        // another tab and back: nothing is taken out of sight, and the tab opens on its first control
+        Assert.Equal("Captures 0", At(taken + Press("RB"), "screen held"));
+        Assert.Equal("Controls Volume 0", At(taken + Press("RB", "LB"), "screen control held"));
+        Assert.Equal("Controls Volume 0", At(OnControl("Volume") + Press("A", "LB", "RB"), "screen control held"));
+        // X and Y have no use here: it stays taken
+        Assert.Equal("Output 1", At(taken + Press("X", "Y"), "control held"));
+        // a notice over it takes every press, and when it closes nothing is taken
+        Assert.Equal("0", At(taken + "\nfeed note\tgamebar", "held"));
+        Assert.Equal(("None", "Profile 0 1"), (Did(Last(taken + "\nfeed note\tgamebar" + Press("B", "Right"))), At(taken + "\nfeed note\tgamebar" + Press("B", "Right"), "control held out")));
+        // hidden, and shown again: nothing is taken
+        Assert.Equal("0", At(taken + "\nfeed hide", "held"));
+        Assert.Equal("0", At(taken + "\nfeed hide" + Open + Press("RB", "Down", "Down"), "held"));
+        // a choice that lost its others while taken (an output unplugged) is let go
+        Assert.Equal("Output 0", At(taken + "\nfeed outputs\t0\ta\tSpeakers", "control held"));
+        Assert.Equal("None", Did(Last(taken + "\nfeed outputs\t0\ta\tSpeakers" + Press("Left"))));
+        // the logo button does what it does anywhere on the tab
+        Assert.Equal("Exit", Did(Last(taken + Press("Logo"))));
+    }
+
+    /// <summary>The mouse takes nothing: a click on a value changes it at once, down on the left of its row and up on the right, as
+    /// it did before phase 26d, and a click on any other control presses it.</summary>
+    [Fact]
+    public void AClickOnAValueChangesItAtOnce_AndOnAnyOtherControlPressesIt()
+    {
+        var controls = Base + Press("RB");
+        static string Click(string control, string side) => "\nclick " + Array.IndexOf(Controls, control) + " " + side;
+        Assert.Equal(("press do=Volume 75 verb=volume\t75", "Volume 0 75"), (Last(controls + Click("Volume", "right")), At(controls + Click("Volume", "right"), "control held volume")));
+        Assert.Equal("press do=Volume 65 verb=volume\t65", Last(controls + Click("Volume", "left")));
+        Assert.Equal(("press do=Output c verb=output\tc", "Output 0 2"), (Last(controls + Click("Output", "right")), At(controls + Click("Output", "right"), "control held out")));
+        Assert.Equal("press do=Output a verb=output\ta", Last(controls + Click("Output", "left")));
+        Assert.Equal("press do=Profile 2 verb=profile\t2", Last(controls + Click("Profile", "left")));
+        Assert.Equal("press do=Where 2 verb=display\t2", Last(Base + "\nfeed display\t1\t2\t0" + Press("RB") + Click("Where", "right")));
+        // a switch and a tile: pressed, whatever the side
+        foreach (var side in new[] { "left", "right" })
+        {
+            Assert.Equal(("press do=Mute 1 verb=mute\t1", "Mute 1"), (Last(controls + Click("Mute", side)), At(controls + Click("Mute", side), "control muted")));
+            Assert.Equal("press do=Power lock verb=power\tlock", Last(controls + Click("Lock", side)));
+            Assert.Equal("press do=Exit verb=", Last(controls + Click("Desktop", side)));
+        }
+        // a value with nothing else to choose (one screen connected): the focus goes there and nothing is asked
+        Assert.Equal(("press do=None verb=", "Where"), (Last(controls + Click("Where", "right")), At(controls + Click("Where", "right"), "control")));
+        // a click lets go what the controller took, on the row clicked too
+        Assert.Equal("Mute 0", At(controls + Press("A") + Click("Mute", "left"), "control held"));
+        Assert.Equal("Volume 0 75", At(controls + Press("A") + Click("Volume", "right"), "control held volume"));
+        // a notice takes every press, the mouse's too; a control that isn't there is no control; nor is one of a tab that isn't open
+        Assert.Equal(("press do=None verb=", "70"), (Last(controls + "\nfeed note\tgamebar" + Click("Volume", "right")), At(controls + "\nfeed note\tgamebar" + Click("Volume", "right"), "volume")));
+        foreach (var index in new[] { -1, Controls.Length, 99 }) Assert.Equal(("press do=None verb=", "0"), (Last(controls + "\nclick " + index + " right"), At(controls + "\nclick " + index + " right", "ci")));
+        Assert.Equal(("press do=None verb=", "70"), (Last(Base + Click("Volume", "right")), At(Base + Click("Volume", "right"), "volume")));
+    }
+
+    /// <summary>Phase 26d: a taken value looks taken, so the person sees that left and right change it now: the volume's knob grows
+    /// and gets a ring, a choice's two arrows become light buttons. Nothing else on the tab changes but the hints at the foot.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void ATakenValue_LooksTaken_AndNothingElseChangesButTheHints(int width, int height)
+    {
+        var k = height / 1080f;
+        foreach (var (control, on) in new[] { ("Volume", OnControl("Volume")), ("Output", OnControl("Output")), ("Profile", OnControl("Profile")), ("Where", OnWhere) })
+        {
+            var (boxes, free) = Shot(on, width, height);
+            var (takenBoxes, taken) = Shot(on + Press("A"), width, height);
+            Assert.Equal(boxes, takenBoxes); // nothing moves
+            var row = boxes.Single(b => b.Part == Control && b.Index == Array.IndexOf(Controls, control));
+            Assert.True(row.Focus);
+            bool Differs(int x, int y) => Math.Abs(free.Light(x, y) - taken.Light(x, y)) >= 40;
+            // What is lit when taken, in the app's units from the row's right end (20 of padding). The volume: its knob, at 70 of a
+            // track 300 long, goes from 10 to 12 of radius (138 more) and gets a ring of 17, 2 thick (214). A choice: each of its two
+            // arrows, right of its name (270 wide at most), gets a light card of 26 by 30 (780 each, less the arrow).
+            float mid = (row.Top + row.Bottom) / 2, knob = row.Right - (20 + 300 - 3 * 70) * k;
+            var (left, right, high, more) = control == "Volume" ? (knob - 22 * k, knob + 22 * k, 22 * k, 250) : (row.Left + 300 * k, row.Right - 14 * k, 16 * k, 1200);
+            int Lit(Picture p) => p.Count(left, mid - high, right, mid + high, (x, y) => p.Light(x, y) >= 0x80);
+            Assert.True(Lit(taken) >= Lit(free) + more * k * k, $"{control} taken looks as it did at {width}x{height}: {Lit(free)} lit pixels, {Lit(taken)} taken");
+            // and each arrow is dark on its card: the right one's place is 16 wide, ending 20 from the row's end; the left one is the
+            // only other thing that got darker
+            int DarkInk(float from, float to) => taken.Count(from, mid - 10 * k, to, mid + 10 * k, (x, y) => taken.Light(x, y) < 0x80 && Differs(x, y));
+            var (leftArrow, rightArrow) = (DarkInk(row.Left + 300 * k, row.Right - 42 * k), DarkInk(row.Right - 37 * k, row.Right - 19 * k));
+            if (control != "Volume") Assert.True(leftArrow >= 4 && rightArrow >= 4, $"{control}'s arrows aren't dark on their cards at {width}x{height}: {leftArrow} and {rightArrow} dark pixels");
+            Assert.Equal(0, free.Count(row.Left + 4 * k, row.Top + 4 * k, row.Left + 280 * k, row.Bottom - 4 * k, Differs)); // its name is as it was
+            // outside the row only the foot differs: "Adjust" became "Done"
+            var foot = height - 110 * k;
+            Assert.Equal(0, free.Count(0, 0, width, row.Top, Differs) + free.Count(0, row.Bottom, width, foot, Differs)
+                + free.Count(0, row.Top, row.Left, row.Bottom, Differs) + free.Count(row.Right, row.Top, width, row.Bottom, Differs));
+            Assert.True(free.Count(0, foot, width / 2f, height, Differs) >= 20 * k, $"the foot says the same with {control} taken at {width}x{height}");
+        }
     }
 
     [Fact]
     public void MuteAndGamemode_AreSwitches()
     {
-        var mute = Base + Press("RB", "Down");
+        var mute = OnControl("Mute");
         Assert.Equal(("Mute 1", "mute\t1", "1"), (Did(Last(mute + Press("A"))), Verb(Last(mute + Press("A"))), At(mute + Press("A"), "muted")));
         Assert.Equal("mute\t0", Verb(Last(mute + Press("A", "A"))));
-        Assert.Equal("None", Did(Last(mute + Press("Right"))));
+        Assert.Equal(("None", "0"), (Did(Last(mute + Press("Right"))), At(mute + Press("Right"), "muted")));
+        Assert.Equal("Mute 0", At(mute + Press("A"), "control held")); // a switch changes at once: it is never taken
         Assert.StartsWith("A:Turn on or off,", At(mute, "hints"));
-        var gamemode = Base + Press("RB", "Down", "Down", "Down");
+        var gamemode = OnControl("Gamemode");
         Assert.Equal(("Gamemode 0", "gamemode\t0", "0"), (Did(Last(gamemode + Press("A"))), Verb(Last(gamemode + Press("A"))), At(gamemode + Press("A"), "gamemode")));
         Assert.Equal("gamemode\t1", Verb(Last(gamemode + Press("A", "A"))));
+    }
+
+    /// <summary>Phase 26d: the menu's sounds have a switch, the Sound block's last row. It is the app's own: nothing is asked of the
+    /// engine (the window keeps the choice), and though it comes after the power tiles in the app's list, it is none of them.</summary>
+    [Fact]
+    public void TheMenuSounds_HaveASwitch_ThatAsksNothingOfTheEngine()
+    {
+        var sounds = OnControl("Sounds");
+        Assert.Equal("Controls 12 1", At(sounds, "screen ci sounds")); // on, until someone turns them off
+        Assert.Equal(("Sounds 0", "", "0 None"), (Did(Last(sounds + Press("A"))), Verb(Last(sounds + Press("A"))), At(sounds + Press("A"), "sounds note")));
+        Assert.Equal(("Sounds 1", "", "1"), (Did(Last(sounds + Press("A", "A"))), Verb(Last(sounds + Press("A", "A"))), At(sounds + Press("A", "A"), "sounds")));
+        Assert.Equal("Sounds 0", At(sounds + Press("A"), "control held")); // a switch is never taken
+        Assert.Equal(("None", "Sounds 1"), (Did(Last(sounds + Press("Left"))), At(sounds + Press("Left"), "control sounds")));
+        Assert.StartsWith("A:Turn on or off,", At(sounds, "hints"));
+        Assert.Equal("press do=Sounds 0 verb=", Last(Base + Press("RB") + "\nclick 12 left")); // the mouse presses it, whatever the side
+    }
+
+    /// <summary>Phase 26d: couch mode's opening sound is a choice of two, the Sound block's fifth row: taken with A, and either
+    /// side is the other one. It is the app's own: nothing is asked of the engine (the window keeps the choice; a step that
+    /// asked for anything else would reach the engine as that). Each change is heard as the sound just chosen, and couch mode
+    /// then opens with it.</summary>
+    [Fact]
+    public void TheOpeningSound_IsAChoiceOfTwo_ThatAsksNothingOfTheEngine()
+    {
+        static string Cue(string script) => At(script, "cue");
+        var row = OnControl("OpenSound");
+        Assert.Equal("Controls 13 0", At(row, "screen ci opensound")); // the default one, until someone chooses the other
+        Assert.StartsWith("A:Adjust,B:Back,", At(row, "hints"));
+        var taken = row + Press("A");
+        Assert.Equal(("None", "OpenSound 1"), (Did(Last(taken)), At(taken, "control held")));
+        Assert.StartsWith("A:Done,B:Back,", At(taken, "hints"));
+        foreach (var side in new[] { "Left", "Right" })
+        {
+            var (once, twice) = (taken + Press(side), taken + Press(side, side));
+            Assert.Equal(("OpenSound 1", "", "1 OpenDeep"), (Did(Last(once)), Verb(Last(once)), At(once, "opensound cue")));
+            Assert.Equal(("OpenSound 0", "", "0 Open"), (Did(Last(twice)), Verb(Last(twice)), At(twice, "opensound cue")));
+        }
+        // not taken, a direction only moves (or, with nothing at that side, does nothing)
+        Assert.Equal(("None", "OpenSound 0"), (Did(Last(row + Press("Left"))), At(row + Press("Left"), "control opensound")));
+        Assert.Equal(("None", "Sleep 0"), (Did(Last(row + Press("Right"))), At(row + Press("Right"), "control opensound")));
+        // the mouse changes it at once, whatever the side, and that is heard too
+        Assert.Equal("press do=OpenSound 1 verb=", Last(Base + Press("RB") + "\nclick 13 left"));
+        Assert.Equal(("1", "OpenDeep"), (At(Base + Press("RB") + "\nclick 13 right", "opensound"), Cue(Base + Press("RB") + "\nclick 13 right")));
+        // couch mode opens with the one chosen, and with the default one again once the choice went back
+        var other = taken + Press("Right", "A");
+        Assert.Equal("OpenDeep", Cue(other + "\nfeed hide" + Open));
+        Assert.Equal("Open", Cue(other + Press("A", "Left", "A") + "\nfeed hide" + Open));
+        // any other sound is the same whichever was chosen
+        Assert.Equal(("Select", "Move", "Close"), (Cue(other), Cue(other + Press("Up")), Cue(other + Press("Logo"))));
+        // with the menu's sounds off the choice still changes, in silence
+        var off = OnControl("Sounds") + Press("A", "Down", "A", "Right");
+        Assert.Equal(("OpenSound 1", "1", "None"), (Did(Last(off)), At(off, "opensound"), Cue(off)));
+    }
+
+    /// <summary>The opening sound's row as drawn: named, with the name of the one chosen and the two arrows of a choice; choosing
+    /// the other changes that name and nothing else on the screen.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheOpeningSoundsRow_IsDrawn_WithTheOneChosen(int width, int height)
+    {
+        var k = height / 1080f;
+        // the focus on the menu sounds' switch in both, so that only the choice's name differs
+        var (boxes, one) = Shot(OnControl("Sounds"), width, height);
+        var (otherBoxes, other) = Shot(OnControl("OpenSound") + Press("A", "Right", "Up"), width, height);
+        Assert.Equal(boxes, otherBoxes);
+        var row = boxes.Single(b => b.Part == Control && b.Index == 13);
+        var (name, arrow) = (row.Left + 290 * k, row.Right - 37 * k); // where the row's name ends, and where its right arrow starts (16 wide, ending 20 from the row's end)
+        int Ink(Picture p, float left, float right) => p.Count(left, row.Top + 4 * k, right, row.Bottom - 4 * k, (x, y) => p.Light(x, y) >= 0x0A + 50);
+        foreach (var p in new[] { one, other })
+        {
+            Assert.True(Ink(p, row.Left + 4 * k, name) >= 40 * k, $"the opening sound's row has no name at {width}x{height}");
+            Assert.True(Ink(p, name, arrow) >= 40 * k, $"the opening sound's row doesn't say which is chosen at {width}x{height}");
+            Assert.True(Ink(p, arrow, row.Right - 19 * k) >= 4, $"no arrow beside the opening sound at {width}x{height}");
+        }
+        bool Differs(int x, int y) => Math.Abs(one.Light(x, y) - other.Light(x, y)) >= 40;
+        Assert.True(one.Count(name, row.Top, arrow, row.Bottom, Differs) >= 20 * k, $"the other opening sound has the same name at {width}x{height}");
+        Assert.Equal(0, one.Count(0, 0, width, row.Top, Differs) + one.Count(0, row.Bottom, width, height, Differs) + one.Count(0, row.Top, name, row.Bottom, Differs)
+            + one.Count(arrow, row.Top, width, row.Bottom, Differs));
+    }
+
+    /// <summary>Phase 26d: each press, and each line of the engine's, names the sound the window is to play (CouchCore.h's Cue), by
+    /// what it did: a move, something chosen, back, another tab, nothing at all, a notice, couch mode coming and going. With the
+    /// menu's sounds off there is none to play.</summary>
+    [Fact]
+    public void EachPress_NamesItsSound_ByWhatItDid_AndNoneWithTheSoundsOff()
+    {
+        static string Cue(string script) => At(script, "cue");
+        var controls = Base + Press("RB");
+        Assert.Equal("Open", Cue(Base));                                   // couch mode came to the front
+        Assert.Equal("Tab", Cue(controls));
+        Assert.Equal("Move", Cue(controls + Press("Down")));
+        Assert.Equal("Deny", Cue(controls + Press("Up")));                 // nothing above the volume: the focus stayed
+        Assert.Equal("Deny", Cue(controls + Press("X")));                  // a button with no use here
+        Assert.Equal("Select", Cue(controls + Press("A")));                // the volume taken
+        Assert.Equal("Move", Cue(controls + Press("A", "Right")));         // each step of a taken value ticks,
+        Assert.Equal("Move", Cue(controls + Press("A") + Times("Right", 9))); // at the end of its range too (the engine is still asked)
+        Assert.Equal("Select", Cue(controls + Press("A", "A")));           // let go by A,
+        Assert.Equal("Back", Cue(controls + Press("A", "B")));             // and by B
+        Assert.Equal("Back", Cue(controls + Press("B")));                  // back to the games
+        Assert.Equal("Select", Cue(OnControl("Mute") + Press("A")));
+        Assert.Equal("Close", Cue(OnControl("Desktop") + Press("A")));     // couch mode leaves the front
+        Assert.Equal("Close", Cue(controls + Press("Logo")));
+        Assert.Equal("Close", Cue(Playing + Press("Logo")));               // back to the game
+        // a notice is heard when it opens, whoever opened it, and B closes it as B sounds anywhere
+        Assert.Equal("Notice", Cue(Base + "\nfeed note\tgamebar"));
+        Assert.Equal("Back", Cue(Base + "\nfeed note\tgamebar" + Press("B")));
+        // a line that only brings a fact is silent, and so is hiding
+        Assert.Equal("None", Cue(controls + "\nfeed audio\t50\t0"));
+        Assert.Equal("None", Cue(Base + "\nfeed hide"));
+        // the mouse: a tab, a control pressed, the exit; a click that does nothing is silent (a miss isn't a wrong button)
+        Assert.Equal("Tab", Cue(Base + "\ntab 1"));
+        Assert.Equal("None", Cue(Base + "\ntab 0"));
+        Assert.Equal("Select", Cue(controls + "\nclick 1 left"));
+        Assert.Equal("Close", Cue(controls + "\nclick 11 left"));
+        Assert.Equal("None", Cue(controls + "\nclick 5 right"));           // one screen: nothing else to choose
+        // the sounds off: none for the press that turned them off, for a move, or for couch mode opening; A turns them on, and is heard
+        var off = OnControl("Sounds") + Press("A");
+        Assert.Equal(("0", "None"), (At(off, "sounds"), Cue(off)));
+        Assert.Equal("None", Cue(off + Press("Up")));
+        Assert.Equal("None", Cue(off + "\nfeed hide" + Open));
+        Assert.Equal("Select", Cue(off + Press("A")));
+    }
+
+    /// <summary>Phase 26d: the menu's sounds are made by the app itself (no audio file is shipped or read). Each is a WAV file in
+    /// memory that Windows plays as it is: one channel, 16 bits, 44.1 kHz, silent at both ends (no click). They are the ones the
+    /// user chose by ear among candidates: each file is held against what the chosen candidate's file holds (how many samples,
+    /// its peak, how often it crosses zero, how much sound there is in all), near enough to tell it from any other and loose
+    /// enough for another processor's last bit.</summary>
+    [Fact]
+    public void TheMenuSounds_AreTheOnesChosen_AsWaveFilesSilentAtBothEnds()
+    {
+        static byte[] Wave(int cue)
+        {
+            var file = new byte[KosCouchWave(cue, null, 0)];
+            Assert.Equal(file.Length, KosCouchWave(cue, file, file.Length));
+            return file;
+        }
+        // The chosen candidates' files, in Cue's order: samples, zero crossings, the sum of every sample's size.
+        (string Name, int Samples, int Crossings, long Sum)[] chosen =
+        [
+            ("Move", 1543, 98, 2344655), ("Select", 7056, 346, 9783827), ("Back", 3528, 108, 6420580), ("Tab", 5292, 1534, 9752365), ("Deny", 5292, 48, 5817345),
+            ("Notice", 15434, 1070, 30011647), ("Open", 41894, 3298, 62239477), ("Close", 13230, 78, 24241877), ("OpenDeep", 26460, 1734, 36929019),
+        ];
+        foreach (var none in new[] { 0, -1, 10 }) Assert.Empty(Wave(none)); // nothing for None, nor for a number that names no sound
+        var files = Enumerable.Range(1, 9).Select(Wave).ToList();
+        var pitch = new Dictionary<string, double>(); // zero crossings a second: how high it sounds
+        foreach (var (file, (name, count, crossings, sum)) in files.Zip(chosen))
+        {
+            int Int(int at) => BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(at));
+            int Short(int at) => BinaryPrimitives.ReadInt16LittleEndian(file.AsSpan(at));
+            string Tag(int at) => System.Text.Encoding.ASCII.GetString(file, at, 4);
+            // a PCM WAV file's header, field by field: one channel, 44100 samples a second, 88200 bytes a second, 2 bytes and 16 bits a sample
+            Assert.Equal(("RIFF", file.Length - 8, "WAVE", "fmt ", 16), (Tag(0), Int(4), Tag(8), Tag(12), Int(16)));
+            Assert.Equal((1, 1, 44100, 88200, 2, 16), (Short(20), Short(22), Int(24), Int(28), Short(32), Short(34)));
+            Assert.Equal(("data", file.Length - 44), (Tag(36), Int(40)));
+            var samples = Enumerable.Range(0, (file.Length - 44) / 2).Select(i => Short(44 + 2 * i)).ToArray();
+            Assert.True(samples.Length == count, $"{name} has {samples.Length} samples, not the chosen sound's {count}");
+            Assert.Equal(18021, samples.Max(Math.Abs)); // 55 % of full scale, as loud as the candidates were heard
+            // no click: it starts and ends at silence, and its last millisecond has faded already
+            Assert.Equal((0, 0), (samples[0], samples[^1]));
+            Assert.True(samples[^44..].Max(Math.Abs) <= 100, $"{name} ends at {samples[^44..].Max(Math.Abs)} of 32767: it isn't faded out");
+            var crossed = Enumerable.Range(1, samples.Length - 1).Count(i => (samples[i - 1] < 0) != (samples[i] < 0));
+            var total = samples.Sum(s => (long)Math.Abs(s));
+            Assert.True(Math.Abs(crossed - crossings) <= 4, $"{name} crosses zero {crossed} times, the chosen sound {crossings}");
+            Assert.True(Math.Abs(total - sum) <= sum / 10000, $"{name}'s samples sum to {total}, the chosen sound's to {sum}");
+            pitch[name] = crossed * 44100.0 / samples.Length;
+        }
+        Assert.Equal(9, files.Select(Convert.ToHexString).Distinct().Count()); // each sound is its own
+        // what can't be done is low and dull, and a move is a high tick
+        Assert.True(pitch["Deny"] < 600 && pitch["Move"] > 1500, $"Deny crosses zero {pitch["Deny"]:0} times a second and Move {pitch["Move"]:0}");
+    }
+
+    /// <summary>The menu sounds' switch as drawn: a named row under the output, its switch light when on and dark when off, and
+    /// turning it changes nothing else on the screen.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void TheMenuSoundsSwitch_IsDrawn_LightWhenOn(int width, int height)
+    {
+        var k = height / 1080f;
+        // the focus on the output in both, so that only the switch differs
+        var (boxes, on) = Shot(OnControl("Output"), width, height);
+        var (offBoxes, off) = Shot(OnControl("Sounds") + Press("A", "Up"), width, height);
+        Assert.Equal(boxes, offBoxes);
+        var row = boxes.Single(b => b.Part == Control && b.Index == 12);
+        // its switch's place, as HDR's: 58 by 30, ending 20 from the row's end
+        var (left, top, right, bottom, area) = (row.Right - 78 * k, row.Top + 19 * k, row.Right - 20 * k, row.Bottom - 19 * k, 58 * k * 30 * k);
+        int SwitchLight(Picture p) => p.Count(left, top, right, bottom, (x, y) => p.Light(x, y) >= LightInk);
+        Assert.True(SwitchLight(on) >= 0.5f * area, $"the menu sounds on aren't a light switch at {width}x{height}: {SwitchLight(on)} light pixels of {area}");
+        Assert.Equal(0, SwitchLight(off));
+        Assert.True(off.Count(left, top, right, bottom, (x, y) => off.Light(x, y) >= 0x0A + 50) >= 0.1f * area, $"the menu sounds off have no switch at {width}x{height}"); // its knob
+        Assert.True(on.Count(row.Left + 4 * k, row.Top + 4 * k, row.Left + 280 * k, row.Bottom - 4 * k, (x, y) => on.Light(x, y) >= 0x0A + 50) >= 40 * k, $"the switch has no name at {width}x{height}");
+        bool Differs(int x, int y) => Math.Abs(on.Light(x, y) - off.Light(x, y)) >= 40;
+        Assert.Equal(0, on.Count(0, 0, width, row.Top, Differs) + on.Count(0, row.Bottom, width, height, Differs) + on.Count(0, row.Top, left - 6 * k, row.Bottom, Differs)
+            + on.Count(right + 6 * k, row.Top, width, row.Bottom, Differs));
     }
 
     [Fact]
     public void TheOutputAndTheProfile_GoRound()
     {
-        var output = Base + Press("RB", "Down", "Down");
+        var output = OnControl("Output") + Press("A");
         Assert.Equal(("Output c", "output\tc", "2"), (Did(Last(output + Press("Right"))), Verb(Last(output + Press("Right"))), At(output + Press("Right"), "out")));
         Assert.Equal("output\ta", Verb(Last(output + Press("Right", "Right")))); // past the last: the first
         Assert.Equal("output\ta", Verb(Last(output + Press("Left"))));
         Assert.Equal("output\tc", Verb(Last(output + Press("Left", "Left"))));
-        var profile = Base + Press("RB") + Times("Down", 4);
+        var profile = OnControl("Profile") + Press("A");
         Assert.Equal(("Profile 2", "profile\t2"), (Did(Last(profile + Press("Left"))), Verb(Last(profile + Press("Left"))))); // before the first: the last
         Assert.Equal("profile\t1", Verb(Last(profile + Press("Right"))));
         Assert.Equal("profile\t0", Verb(Last(profile + Times("Right", 3))));
-        // Nothing to choose from: nothing is asked.
-        var bare = Library + Open + Press("RB", "Down", "Down");
-        Assert.Equal("None", Did(Last(bare + Press("Right"))));
-        Assert.Equal("None", Did(Last(bare + Press("Down", "Down", "Left"))));
+        Assert.StartsWith("A:Adjust,B:Back,", At(OnControl("Output"), "hints"));
+        Assert.StartsWith("A:Done,B:Back,", At(profile, "hints"));
+        // Nothing to choose from (none listed, or only one): A takes nothing, so nothing is ever asked, and A has no hint.
+        foreach (var facts in new[] { "", "\nfeed profiles\t0\tOnly\nfeed outputs\t0\ta\tSpeakers" })
+            foreach (var control in new[] { "Output", "Profile" })
+            {
+                var on = Library + facts + Open + Press("RB") + To(control);
+                Assert.Equal(control + " 0", At(on + Press("A"), "control held"));
+                Assert.Equal(("None", "None", "None"), (Did(Last(on + Press("A"))), Did(Last(on + Press("A", "Left"))), Did(Last(on + Press("A", "Right")))));
+                Assert.StartsWith("B:Back,", At(on, "hints"));
+            }
+    }
+
+    /// <summary>Phase 26d: the sound output and the profile show their arrows only when there is another one to choose, as "Show on"
+    /// does: with none, A takes nothing and the arrows would promise a change that can't be made.</summary>
+    [Theory]
+    [InlineData(1920, 1080)]
+    [InlineData(1280, 800)]
+    public void AChoiceWithNothingElseToChoose_ShowsNoArrows(int width, int height)
+    {
+        var k = height / 1080f;
+        foreach (var control in new[] { "Output", "Profile" })
+        {
+            // ink at the right arrow's place: 16 wide, ending 20 from the row's end
+            int Arrow(string facts)
+            {
+                var (boxes, picture) = Shot(Library + facts + Open + Press("RB"), width, height);
+                var row = boxes.Single(b => b.Part == Control && b.Index == Array.IndexOf(Controls, control));
+                return picture.Count(row.Right - 37 * k, row.Top + 4 * k, row.Right - 19 * k, row.Bottom - 4 * k, (x, y) => picture.Light(x, y) >= 0x0A + 50);
+            }
+            Assert.True(Arrow(Facts) >= 4, $"no arrow beside {control} at {width}x{height}");
+            Assert.Equal(0, Arrow("\nfeed profiles\t0\tOnly\nfeed outputs\t0\ta\tSpeakers"));
+            Assert.Equal(0, Arrow(""));
+        }
     }
 
     [Fact]
     public void ThePowerTiles_FireOnlyOnA_EachItsOwnAction()
     {
-        var sleep = Base + Press("RB") + Times("Down", 7);
+        var sleep = OnControl("Sleep");
         Assert.Equal("7", At(sleep, "ci"));
         Assert.StartsWith("A:Choose,", At(sleep, "hints"));
         Assert.Equal(("Power sleep", "power\tsleep"), (Did(Last(sleep + Press("A"))), Verb(Last(sleep + Press("A")))));
@@ -493,17 +920,18 @@ public sealed class CouchAppTests
         Assert.Equal("power\trestart", Verb(Last(sleep + Press("Right", "A"))));
         Assert.Equal("power\tshutdown", Verb(Last(sleep + Press("Right", "Right", "A"))));
         Assert.Equal("power\tlock", Verb(Last(sleep + Times("Right", 3) + Press("A"))));
-        Assert.Equal(("Exit", ""), (Did(Last(sleep + Times("Right", 4) + Press("A"))), Verb(Last(sleep + Times("Right", 4) + Press("A"))))); // "Exit to the desktop" closes couch mode
-        Assert.Equal("11", At(sleep + Times("Right", 9), "ci"));
-        Assert.Equal("11", At(sleep + Times("Down", 9), "ci"));
-        Assert.Equal("power\tshutdown", Verb(Last(sleep + Times("Right", 4) + Press("Left", "Left", "A"))));
+        Assert.Equal(("Exit", ""), (Did(Last(OnControl("Desktop") + Press("A"))), Verb(Last(OnControl("Desktop") + Press("A"))))); // "Exit to the desktop" closes couch mode
+        Assert.Equal("10", At(sleep + Times("Right", 9), "ci")); // the row of tiles ends at the last one
+        Assert.Equal("11", At(sleep + Times("Down", 9), "ci"));  // and under it is the wide one, the tab's last
+        Assert.Equal("power\tshutdown", Verb(Last(sleep + Times("Right", 3) + Press("Left", "A"))));
+        Assert.Equal("Sleep 0", At(sleep + Press("A"), "control held")); // a tile is pressed, never taken
         Assert.Equal("0", At(Base + Press("RB", "Down", "Up", "Up"), "ci"));
     }
 
     // ---- the controls tab: the Display block (phase 26c) ----
 
     /// Two screens connected, each with its own picture, HDR off; the focus on "Show on".
-    static readonly string OnWhere = Base + "\nfeed display\t1\t2\t0" + Press("RB") + Times("Down", 5);
+    static readonly string OnWhere = Base + "\nfeed display\t1\t2\t0" + Press("RB") + To("Where");
 
     /// The engine's word on a switch's count: the seconds left (0: it is over).
     static string Count(int seconds) => "\nfeed note\tdisplay\t" + seconds.ToString(CultureInfo.InvariantCulture);
@@ -512,22 +940,27 @@ public sealed class CouchAppTests
     public void WhereThePictureIsShown_IsAskedOfTheEngine_AndShownOnlyWhenItSaysSo()
     {
         Assert.Equal("5 1 2 0", At(OnWhere, "ci where screens hdr"));
-        Assert.StartsWith("A:Change with", At(OnWhere, "hints"));
+        Assert.StartsWith("A:Adjust,", At(OnWhere, "hints"));
+        var taken = OnWhere + Press("A"); // phase 26d: a value is taken first
+        Assert.Equal(("None", "Where 1"), (Did(Last(taken)), At(taken, "control held"))); // taking it asks nothing of the engine
         // right: the next way (the same on all), left: the one before (this screen only); round and round
-        Assert.Equal(("Where 2", "display\t2"), (Did(Last(OnWhere + Press("Right"))), Verb(Last(OnWhere + Press("Right")))));
-        Assert.Equal(("Where 0", "display\t0"), (Did(Last(OnWhere + Press("Left"))), Verb(Last(OnWhere + Press("Left")))));
-        Assert.Equal("display\t0", Verb(Last(Base + "\nfeed display\t2\t2\t0" + Press("RB") + Times("Down", 5) + Press("Right")))); // past the last: the first
-        Assert.Equal("display\t2", Verb(Last(Base + "\nfeed display\t0\t2\t0" + Press("RB") + Times("Down", 5) + Press("Left"))));  // before the first: the last
+        Assert.Equal(("Where 2", "display\t2"), (Did(Last(taken + Press("Right"))), Verb(Last(taken + Press("Right")))));
+        Assert.Equal(("Where 0", "display\t0"), (Did(Last(taken + Press("Left"))), Verb(Last(taken + Press("Left")))));
+        Assert.Equal("display\t0", Verb(Last(Base + "\nfeed display\t2\t2\t0" + Press("RB") + To("Where") + Press("A", "Right")))); // past the last: the first
+        Assert.Equal("display\t2", Verb(Last(Base + "\nfeed display\t0\t2\t0" + Press("RB") + To("Where") + Press("A", "Left"))));  // before the first: the last
         // the picture may not follow: what is shown stays what the engine said, until it says otherwise
-        Assert.Equal("1", At(OnWhere + Press("Right"), "where"));
-        Assert.Equal("2", At(OnWhere + Press("Right") + "\nfeed display\t2\t2\t0", "where"));
-        Assert.Equal("None", Did(Last(OnWhere + Press("A")))); // a value: A does nothing there
-        // one screen connected: nowhere else to show it, nothing is asked
-        var alone = Base + "\nfeed display\t0\t1\t0" + Press("RB") + Times("Down", 5);
-        Assert.Equal("None", Did(Last(alone + Press("Right"))));
-        Assert.Equal("None", Did(Last(alone + Press("Left"))));
-        Assert.Equal("5", At(alone + Press("Left"), "ci")); // and the focus stays on it (it is a row, not a tile)
-        Assert.Equal("None", Did(Last(Base + Press("RB") + Times("Down", 5) + Press("Right")))); // nor before the engine said anything
+        Assert.Equal("1", At(taken + Press("Right"), "where"));
+        Assert.Equal("2", At(taken + Press("Right") + "\nfeed display\t2\t2\t0", "where"));
+        // not taken, right goes on to the tiles beside it and asks nothing
+        Assert.Equal(("None", "Sleep 1"), (Did(Last(OnWhere + Press("Right"))), At(OnWhere + Press("Right"), "control where")));
+        // one screen connected: nowhere else to show it, so it isn't taken and nothing is asked
+        var alone = Base + "\nfeed display\t0\t1\t0" + Press("RB") + To("Where");
+        Assert.Equal("Where 0", At(alone + Press("A"), "control held"));
+        Assert.Equal("None", Did(Last(alone + Press("A", "Right"))));
+        Assert.Equal("None", Did(Last(alone + Press("A", "Left"))));
+        Assert.Equal("5", At(alone + Press("Left"), "ci")); // and nothing is drawn at its left: the focus stays on it
+        Assert.StartsWith("B:Back,", At(alone, "hints"));
+        Assert.Equal("None", Did(Last(Base + Press("RB") + To("Where") + Press("A", "Right")))); // nor before the engine said anything
     }
 
     [Fact]
@@ -538,21 +971,27 @@ public sealed class CouchAppTests
         Assert.StartsWith("A:Turn on or off,", At(hdr, "hints"));
         Assert.Equal(("Hdr 1", "hdr\t1", "1"), (Did(Last(hdr + Press("A"))), Verb(Last(hdr + Press("A"))), At(hdr + Press("A"), "hdr")));
         Assert.Equal("hdr\t0", Verb(Last(hdr + Press("A", "A"))));
-        Assert.Equal("hdr\t0", Verb(Last(Base + "\nfeed display\t1\t2\t1" + Press("RB") + Times("Down", 6) + Press("A"))));
-        Assert.Equal("None", Did(Last(hdr + Press("Right")))); // not a value: left and right do nothing
+        Assert.Equal("hdr\t0", Verb(Last(Base + "\nfeed display\t1\t2\t1" + Press("RB") + To("Hdr") + Press("A"))));
+        Assert.Equal(("None", "0"), (Did(Last(hdr + Press("Right"))), At(hdr + Press("Right"), "hdr"))); // not a value: left and right only move
+        Assert.Equal("Hdr 0", At(hdr + Press("A"), "control held")); // a switch is never taken
         // a screen without HDR: nothing to turn on
-        var none = Base + "\nfeed display\t1\t2\t-1" + Press("RB") + Times("Down", 6);
+        var none = Base + "\nfeed display\t1\t2\t-1" + Press("RB") + To("Hdr");
         Assert.Equal(("None", "-1"), (Did(Last(none + Press("A"))), At(none + Press("A"), "hdr")));
         Assert.Equal("-1", At(Base, "hdr")); // nor before the engine said anything
-        Assert.Equal("None", Did(Last(Base + Press("RB") + Times("Down", 6) + Press("A"))));
+        Assert.Equal("None", Did(Last(Base + Press("RB") + To("Hdr") + Press("A"))));
         // the engine's word comes after the press and is what stays (Windows refused: off again)
         Assert.Equal("0", At(hdr + Press("A") + "\nfeed display\t1\t2\t0", "hdr"));
     }
 
+    /// <summary>"Show on" taken, and the other way asked for (the same picture on all).</summary>
+    static readonly string AskedWhere = OnWhere + Press("A", "Right");
+
     [Fact]
     public void AfterASwitch_TheQuestionCountsDown_AndAKeepsThePicture()
     {
-        var asked = OnWhere + Press("Right") + "\nfeed display\t2\t2\t0" + Count(15);
+        var asked = AskedWhere + "\nfeed display\t2\t2\t0" + Count(15);
+        Assert.Equal("Where 0", At(asked, "control held")); // the question took every press: nothing stays taken behind it
+        Assert.Equal("Where 0", At(asked + Press("A"), "control held"));
         Assert.Equal("Display 0 15", At(asked, "note ni seconds")); // on "Keep"
         Assert.Equal("Display 0 9", At(asked + Count(14) + Count(9), "note ni seconds"));
         Assert.Equal(("DisplayKeep", "display-keep"), (Did(Last(asked + Press("A"))), Verb(Last(asked + Press("A")))));
@@ -569,7 +1008,7 @@ public sealed class CouchAppTests
     [Fact]
     public void LeavingTheQuestion_PutsThePictureBack_OnlyKeepKeepsIt()
     {
-        var asked = OnWhere + Press("Right") + Count(15);
+        var asked = AskedWhere + Count(15);
         Assert.Equal(("DisplayBack", "display-back", "None"), (Did(Last(asked + Press("B"))), Verb(Last(asked + Press("B"))), At(asked + Press("B"), "note")));
         Assert.Equal(("DisplayBack", "display-back", "None"), (Did(Last(asked + Press("Logo"))), Verb(Last(asked + Press("Logo"))), At(asked + Press("Logo"), "note")));
         Assert.Equal("Controls", At(asked + Press("Logo"), "screen")); // the tap answers the question: couch mode stays open
@@ -581,7 +1020,7 @@ public sealed class CouchAppTests
     public void TheCountsEnd_ClosesTheQuestion_AndTheTimeRunningOutSaysSo()
     {
         static string Toast(string line) => line[(line.IndexOf(" toast=", StringComparison.Ordinal) + 7)..];
-        var asked = OnWhere + Press("Right") + Count(15) + Count(1);
+        var asked = AskedWhere + Count(15) + Count(1);
         Assert.Equal("Display 1", At(asked, "note seconds"));
         Assert.Equal("None 0", At(asked + Count(0), "note seconds"));
         Assert.Equal("The picture went back to how it was.", Toast(Last(asked + Count(0) + "\nfeed done\tdisplay-back")));
@@ -599,7 +1038,7 @@ public sealed class CouchAppTests
     [Fact]
     public void TheCountsQuestion_AndTheOtherNotices_DontTakeEachOthersPlace()
     {
-        var asked = OnWhere + Press("Right") + Count(15);
+        var asked = AskedWhere + Count(15);
         Assert.Equal("Display 0", At(asked + "\nfeed note\tgamebar", "note ni")); // its time is running: it stays up
         Assert.Equal("Display", At(asked + "\nfeed note\tstuck", "note"));
         var gameBar = Base + "\nfeed note\tgamebar";
@@ -689,7 +1128,9 @@ public sealed class CouchAppTests
     public void ALineOutOfItsRange_ChangesNothing()
     {
         const string nothing = "feed changed=0 show=0 hide=0 quit=0 do=None verb= toast=";
-        var before = Run(Base + "\ndump")[^1];
+        // all but the sound of opening, which was the line before's: a line that is refused asks for none
+        var before = Run(Base + "\ndump")[^1].Replace(" cue=Open ", " cue=None ");
+        Assert.Contains(" cue=None ", before);
         foreach (var line in new[] { "audio\t101\t0", "audio\t-1\t0", "audio\t50\t2", "audio\t50", "audio\t5 \t0", "battery\t9", "battery\t-2", "gamemode\t2", "gamemode\ton",
             "battery\t-1\t101", "battery\t-1\t-1", "battery\t-1\t80\t1", "battery\t-1\tfull", "battery\t9\t50", "controller\tswitch", "controller", "controller\tps\txbox", "controller\tPS",
             "pad\tStart", "pad\tA\tB", "pad", "profiles\tx\tOne", "outputs\t0\ta", "outputs\t-1\ta\tOne", "note\tother", "note", "running\tsteam:5\tNeon Drift\tSteam",
@@ -717,7 +1158,7 @@ public sealed class CouchAppTests
     {
         var s = State(Library + "\nfeed audio\t35\t1\nfeed gamemode\t0\nfeed profiles\t2\tA\tB\tC\nfeed outputs\t0\tx\tOne\ty\tTwo\nfeed battery\t-1" + Open);
         Assert.Equal(("35", "1", "0", "2", "0", "-1"), (s["volume"], s["muted"], s["gamemode"], s["profile"], s["out"], s["battery"]));
-        Assert.Equal("output\ty", Verb(Last(Library + "\nfeed outputs\t0\tx\tOne\ty\tTwo" + Open + Press("RB", "Down", "Down", "Right"))));
+        Assert.Equal("output\ty", Verb(Last(Library + "\nfeed outputs\t0\tx\tOne\ty\tTwo" + Open + Press("RB", "Down", "Down", "A", "Right"))));
         Assert.Equal("1", At(Library + "\nfeed profiles\t7\tA\tB" + Open, "profile")); // an index past the end: the last
         Assert.Equal("@77", At(Base + "\nfeed running\t\tSomething else\t\t\t77", "running")); // a game the library doesn't have still counts as open
     }
@@ -1202,7 +1643,7 @@ public sealed class CouchAppTests
             (Playing, Playing + Press("Right")),                                          // the hero's buttons
             (Base + Press("Right", "A"), Base + Press("Right", "A", "Right")),            // a game's page
             (controls, controls + Press("Down")),                                         // two rows
-            (controls + Times("Down", 7), controls + Times("Down", 7) + Press("Right")),  // two tiles
+            (controls + To("Sleep"), controls + To("Sleep") + Press("Right")),  // two tiles
             (stuck, stuck + Press("Right")),                                              // a notice's buttons
             (OnCaptures, OnCaptures + Press("Right")),                                    // two captures
         };
@@ -1226,7 +1667,7 @@ public sealed class CouchAppTests
     public void HalfWayThroughItsMove_AControlsMarkIsHalfThere()
     {
         var controls = Base + Press("RB");
-        foreach (var script in new[] { controls, controls + Times("Down", 7) }) // a row, and a tile
+        foreach (var script in new[] { controls, controls + To("Sleep") }) // a row, and a tile
         {
             var (none, half, whole) = (Shot(script + "\nscene focus 0", 1920, 1080), Shot(script + "\nscene focus 500", 1920, 1080), Shot(script, 1920, 1080));
             var box = Assert.Single(whole.Boxes, b => b.Focus && b.Part == Control);
@@ -1630,8 +2071,8 @@ public sealed class CouchAppTests
             (Playing, Playing + Press("Right"), HeroButton),                                // "Back to the game" and "Close the game"
             (Base + Press("Right", "A"), Base + Press("Right", "A", "Right"), PageButton),  // a game's page: "Play" and the favorite
             (controls, controls + Press("Down"), Control),                                  // two rows
-            (controls + Times("Down", 5), controls + Times("Down", 6), Control),            // the display's two rows
-            (controls + Times("Down", 7), controls + Times("Down", 7) + Press("Right"), Control), // two tiles
+            (controls + To("Where"), controls + To("Hdr"), Control),            // the display's two rows
+            (controls + To("Sleep"), controls + To("Sleep") + Press("Right"), Control), // two tiles
             (gameBar, gameBar + Press("Left"), NoticeButton),
             (stuck, stuck + Press("Right"), NoticeButton),
             (OnWhere + Count(15), OnWhere + Count(15) + Press("Right"), NoticeButton),      // the count's "Keep" and "Go back now"
@@ -1764,16 +2205,19 @@ public sealed class CouchAppTests
     {
         var boxes = Draw(Base + Press("RB", "Down", "Down"), width, height);
         var controls = boxes.Where(b => b.Part == Control).OrderBy(b => b.Index).ToList();
-        Assert.Equal(Enumerable.Range(0, 12), controls.Select(b => b.Index));
+        Assert.Equal(Enumerable.Range(0, 14), controls.Select(b => b.Index));
         foreach (var b in controls) Inside(b, width, height);
         Assert.Equal(2, Assert.Single(boxes, b => b.Focus && b.Part != Tab).Index);
         Assert.Equal(new[] { (0, false), (1, true), (2, false) }, boxes.Where(b => b.Part == Tab).Select(b => (b.Index, b.Focus)));
-        // The preview's arrangement, two blocks a row: the sound's three rows on the left and the game's two beside them; below, the
-        // display's two rows on the left and, beside them, the four power tiles on one line with "Exit to the desktop" under the tiles.
+        // The preview's arrangement, two blocks a row: the sound's rows on the left (three, and since phase 26d the menu sounds'
+        // switch as the fourth and the opening sound as the fifth) and the game's two beside them; below, the display's two rows
+        // on the left and, beside them, the four power tiles on one line with "Exit to the desktop" under the tiles.
         for (var i = 1; i <= 2; i++) Assert.True(controls[i].Top >= controls[i - 1].Bottom && controls[i].Left == controls[0].Left, $"control {i} isn't under control {i - 1}");
+        Assert.True(controls[12].Top >= controls[2].Bottom && controls[12].Left == controls[0].Left, "the menu sounds' switch isn't under the output");
         Assert.True(controls[3].Left >= controls[0].Right && controls[3].Top == controls[0].Top, "the game's block isn't beside the sound's");
         Assert.True(controls[4].Top >= controls[3].Bottom && controls[4].Left == controls[3].Left, "the profile isn't under the gamemode switch");
-        Assert.True(controls[5].Top >= controls[2].Bottom && controls[5].Left == controls[0].Left, "the display's block isn't under the sound's");
+        Assert.True(controls[13].Top >= controls[12].Bottom && controls[13].Left == controls[0].Left, "the opening sound isn't under the menu sounds' switch");
+        Assert.True(controls[5].Top >= controls[13].Bottom && controls[5].Left == controls[0].Left, "the display's block isn't under the sound's");
         Assert.True(controls[6].Top >= controls[5].Bottom && controls[6].Left == controls[5].Left, "HDR isn't under where the picture is shown");
         Assert.True(controls[7].Left == controls[3].Left && controls[7].Top == controls[5].Top, "the tiles aren't beside the display's block, under the game's");
         for (var i = 8; i <= 10; i++) Assert.True(controls[i].Left >= controls[i - 1].Right && controls[i].Top == controls[7].Top, $"tile {i} isn't beside tile {i - 1}");

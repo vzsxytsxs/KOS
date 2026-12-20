@@ -77,6 +77,10 @@ namespace KosCouch::Text
     inline const Pair Mute{ L"Mute", L"Mudo" };
     inline const Pair Muted{ L"muted", L"mudo" };
     inline const Pair Output{ L"Sound output", L"Sa\u00EDda de som" };
+    inline const Pair MenuSounds{ L"Menu sounds", L"Sons do menu" };
+    inline const Pair OpenSound{ L"Opening sound", L"Som de abertura" };
+    inline const Pair OpenSoundDefault{ L"Default", L"Padr\u00E3o" };
+    inline const Pair OpenSoundOther{ L"Alternative", L"Alternativo" };
     inline const Pair Gamemode{ L"Gamemode", L"Gamemode" };
     inline const Pair Profile{ L"Profile", L"Perfil" };
     inline const Pair Where{ L"Show on", L"Onde mostrar" };
@@ -104,7 +108,8 @@ namespace KosCouch::Text
     inline const Pair HintTabs{ L"Tabs", L"Abas" };
     inline const Pair HintCloseCouch{ L"Close couch mode", L"Fechar o modo sof\u00E1" };
     inline const Pair HintTapBack{ L"Tap: back to the game", L"Toque: voltar ao jogo" };
-    inline const Pair HintChange{ L"Change with \u2190 \u2192", L"Mudar com \u2190 \u2192" };
+    inline const Pair HintAdjust{ L"Adjust", L"Ajustar" }; // A takes a value: left and right change it then
+    inline const Pair HintDone{ L"Done", L"Pronto" };
     inline const Pair HintOnOff{ L"Turn on or off", L"Ligar ou desligar" };
     inline const Pair HintChoose{ L"Choose", L"Escolher" };
 
