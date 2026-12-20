@@ -22,10 +22,12 @@ namespace KosCouch::Text
     // the top bar
     inline const Pair TabGames{ L"Games", L"Jogos" };
     inline const Pair TabControls{ L"Controls", L"Controles" };
+    inline const Pair TabCaptures{ L"Captures", L"Capturas" };
     inline const Pair BatteryEmpty{ L"Battery empty", L"Bateria vazia" };
     inline const Pair BatteryLow{ L"Battery low", L"Bateria baixa" };
     inline const Pair BatteryMedium{ L"Battery medium", L"Bateria m\u00E9dia" };
     inline const Pair BatteryFull{ L"Battery full", L"Bateria cheia" };
+    inline const Pair BatteryPercent{ L"Controller %d%%", L"Controle %d%%" };
     inline const Pair GamemodeOn{ L"Gamemode on", L"Gamemode ligado" };
     inline const Pair GamemodeOff{ L"Gamemode off", L"Gamemode desligado" };
 
@@ -70,17 +72,32 @@ namespace KosCouch::Text
     inline const Pair BlockSound{ L"Sound", L"Som" };
     inline const Pair BlockGame{ L"Game", L"Jogo" };
     inline const Pair BlockPower{ L"Power", L"Energia" };
+    inline const Pair BlockDisplay{ L"Display", L"Tela" };
     inline const Pair Volume{ L"Volume", L"Volume" };
     inline const Pair Mute{ L"Mute", L"Mudo" };
     inline const Pair Muted{ L"muted", L"mudo" };
     inline const Pair Output{ L"Sound output", L"Sa\u00EDda de som" };
+    inline const Pair MenuSounds{ L"Menu sounds", L"Sons do menu" };
+    inline const Pair OpenSound{ L"Opening sound", L"Som de abertura" };
+    inline const Pair OpenSoundDefault{ L"Default", L"Padr\u00E3o" };
+    inline const Pair OpenSoundOther{ L"Alternative", L"Alternativo" };
     inline const Pair Gamemode{ L"Gamemode", L"Gamemode" };
     inline const Pair Profile{ L"Profile", L"Perfil" };
+    inline const Pair Where{ L"Show on", L"Onde mostrar" };
+    inline const Pair Hdr{ L"HDR", L"HDR" };
+    inline const Pair WhereOne{ L"This screen only", L"S\u00F3 esta tela" };
+    inline const Pair WhereExtend{ L"Extend", L"Estender" };
+    inline const Pair WhereDuplicate{ L"Duplicate", L"Duplicar" };
+    inline const Pair NotAvailable{ L"Not available", L"N\u00E3o dispon\u00EDvel" };
     inline const Pair Sleep{ L"Sleep", L"Suspender" };
     inline const Pair Restart{ L"Restart", L"Reiniciar" };
     inline const Pair Shutdown{ L"Shut down", L"Desligar" };
     inline const Pair Lock{ L"Lock", L"Bloquear" };
     inline const Pair Desktop{ L"Exit to the desktop", L"Sair para a \u00E1rea de trabalho" };
+
+    // captures
+    inline const Pair CapturesNote{ L"Clips from the replay and screenshots, the newest first.", L"Clipes do replay e capturas de tela, os mais novos primeiro." };
+    inline const Pair NoCaptures{ L"No clips or screenshots yet.", L"Nenhum clipe ou captura de tela ainda." };
 
     // the hints at the foot
     inline const Pair HintOpen{ L"Open", L"Abrir" };
@@ -91,7 +108,8 @@ namespace KosCouch::Text
     inline const Pair HintTabs{ L"Tabs", L"Abas" };
     inline const Pair HintCloseCouch{ L"Close couch mode", L"Fechar o modo sof\u00E1" };
     inline const Pair HintTapBack{ L"Tap: back to the game", L"Toque: voltar ao jogo" };
-    inline const Pair HintChange{ L"Change with \u2190 \u2192", L"Mudar com \u2190 \u2192" };
+    inline const Pair HintAdjust{ L"Adjust", L"Ajustar" }; // A takes a value: left and right change it then
+    inline const Pair HintDone{ L"Done", L"Pronto" };
     inline const Pair HintOnOff{ L"Turn on or off", L"Ligar ou desligar" };
     inline const Pair HintChoose{ L"Choose", L"Escolher" };
 
@@ -106,6 +124,10 @@ namespace KosCouch::Text
         L"Ele recebeu o pedido para fechar h\u00E1 10 segundos e continua aberto. For\u00E7ar o fechamento encerra o processo: o que n\u00E3o foi salvo se perde." };
     inline const Pair StuckWait{ L"Keep waiting", L"Continuar esperando" };
     inline const Pair StuckForce{ L"Force it to close", L"For\u00E7ar o fechamento" };
+    inline const Pair DisplayTitle{ L"Keep the picture this way?", L"Manter a imagem assim?" };
+    inline const Pair DisplayText{ L"If nobody answers, it goes back to how it was in %d s.", L"Se ningu\u00E9m responder, volta a como estava em %d s." };
+    inline const Pair DisplayKeep{ L"Keep", L"Manter" };
+    inline const Pair DisplayBackNow{ L"Go back now", L"Voltar agora" };
 
     // what a button did
     inline const Pair GameClosing{ L"Asking the game to close\u2026", L"Pedindo para o jogo fechar\u2026" };
@@ -116,6 +138,9 @@ namespace KosCouch::Text
     inline const Pair GameBarRemoved{ L"The Game Bar was uninstalled.", L"A Game Bar foi desinstalada." };
     inline const Pair GameBarRemoveFailed{ L"The Game Bar couldn't be uninstalled.", L"N\u00E3o foi poss\u00EDvel desinstalar a Game Bar." };
     inline const Pair PlayFailed{ L"The game couldn't be started.", L"N\u00E3o foi poss\u00EDvel abrir o jogo." };
+    inline const Pair CaptureFailed{ L"That one couldn't be opened.", L"N\u00E3o foi poss\u00EDvel abrir esse." };
+    inline const Pair DisplayWentBack{ L"The picture went back to how it was.", L"A imagem voltou a como estava." };
+    inline const Pair HoldNeedsGame{ L"Holding the logo button opens the overlay only with a game in front.", L"Segurar o bot\u00E3o do logo s\u00F3 abre o overlay com um jogo na frente." };
     inline const Pair ActionFailed{ L"That didn't work.", L"Isso n\u00E3o funcionou." };
     inline const Pair PinsFull{ L"KOS Start's pins are full (24): unpin something first.", L"Os fixados do KOS Start est\u00E3o cheios (24): tire um antes." };
 }

@@ -40,6 +40,15 @@ public sealed record PanelButton(string Id, string Name);
 public enum PanelRowKind { Toggle, Choice, Slider, Button, Info }
 public enum PanelAction { Gamemode, Profile, FpsLimit, Volume, Mute, AppVolume, AppMute, Output, Clip, Screenshot, Deck, Gpu }
 public enum PanelKey { Up, Down, Left, Right, Enter, Home, End, Tab, BackTab }
+/// <summary>What the controller's A does on the selected row, as the hint beside its sign says it (None: no row to act on): a button
+/// is done, a switch changes, a slider or a choice is taken to be adjusted, and a taken one is let go (Done).</summary>
+public enum PadHint { None, Do, Change, Adjust, Done }
+/// <summary>What a controller button does in the panel: the selection after it, what it asks the engine to do, closing, and whether
+/// the selected row is taken (<see cref="Held"/>: Left and Right change its value until it is let go).</summary>
+public readonly record struct PadStep(int Selected, PanelCommand? Command = null, bool Close = false, bool Held = false);
+/// <summary>The controller's hints at the foot for the selected row: what A does (Done: the row is taken, and B only lets it go),
+/// whether Y mutes it, and whether the shoulder buttons have another block to go to.</summary>
+public readonly record struct PadFoot(PadHint A, bool Mute, bool Blocks);
 
 /// <summary>One line of the panel. <see cref="Level"/> is a slider's 0–100; <see cref="Id"/> the program, output or button it acts on.</summary>
 public sealed record PanelRow(string Item, PanelRowKind Kind, string Label, string Value, int Level = -1, string? Id = null, bool Enabled = true)
@@ -391,6 +400,124 @@ public static class QuickPanelModel
         }
         return here.Row;
     }
+
+    // ---------- the controller (the panel opened by couch mode's hold of the logo button) ----------
+
+    /// <summary>
+    /// The selection after a direction of the controller, which has no Tab: <see cref="Move"/>, and past a block's edge it goes on to
+    /// the block beside it, as the blocks are drawn (side by side). Left and Right past a line's end: the row of the block at that
+    /// side nearest the height it was at. Up and Down past a block's first and last line: the block before (its last usable row) and
+    /// the block after (its first). At the panel's ends it stays.
+    /// </summary>
+    public static int PadMove(PanelLayout l, IReadOnlyList<PanelRow> rows, int from, PanelKey key)
+    {
+        var to = Move(l, rows, from, key);
+        if (to != from || key is not (PanelKey.Up or PanelKey.Down or PanelKey.Left or PanelKey.Right)) return to;
+        var cells = l.Cells.Where(c => rows[c.Row].Interactive).ToList();
+        var here = cells.Find(c => c.Row == from);
+        if (here is null) return to;
+        var blocks = cells.Select(c => c.Block).Distinct().ToList();
+        var b = blocks.IndexOf(here.Block) + (key is PanelKey.Down or PanelKey.Right ? 1 : -1);
+        if (b < 0 || b >= blocks.Count) return to;
+        var block = cells.Where(c => c.Block == blocks[b]);
+        if (key is PanelKey.Left or PanelKey.Right) return Nearest(block, here, key == PanelKey.Left).Row;
+        return (key == PanelKey.Down ? block.First() : block.Last()).Row;
+    }
+
+    /// <summary>The selection after LB or RB: the block before or after, round and round, at the row nearest the height it was at
+    /// (with one block, it stays). Nothing usable selected: the first usable row.</summary>
+    public static int PadBlock(PanelLayout l, IReadOnlyList<PanelRow> rows, int from, bool next)
+    {
+        var cells = l.Cells.Where(c => rows[c.Row].Interactive).ToList();
+        if (cells.Count == 0) return -1;
+        var here = cells.Find(c => c.Row == from);
+        if (here is null) return cells[0].Row;
+        var blocks = cells.Select(c => c.Block).Distinct().ToList();
+        var b = blocks[(blocks.IndexOf(here.Block) + (next ? 1 : blocks.Count - 1)) % blocks.Count];
+        return b == here.Block ? from : Nearest(cells.Where(c => c.Block == b), here, !next).Row;
+    }
+
+    /// <summary>The cell of a block whose middle is nearest the height of <paramref name="here"/>'s; of two as near, the one at the
+    /// side it is come from (<paramref name="fromRight"/>: the rightmost).</summary>
+    static PanelCell Nearest(IEnumerable<PanelCell> block, PanelCell here, bool fromRight)
+    {
+        static int Middle(PanelCell c) => c.Box.Y + c.Box.H / 2;
+        return block.OrderBy(c => Math.Abs(Middle(c) - Middle(here))).ThenBy(c => fromRight ? -c.Box.X : c.Box.X).First();
+    }
+
+    /// <summary>
+    /// A controller button in the panel. The four directions always move (<see cref="PadMove"/>). To change a slider or a choice, A
+    /// takes its row (<paramref name="held"/>): Left and Right then change it as the arrow keys do, and A, B or a move lets it go.
+    /// On a switch or a button A is Enter. Y mutes a slider. LB and RB go to the block before and after (<see cref="PadBlock"/>).
+    /// B closes, unless a row is taken: then it only lets it go. X does nothing here.
+    /// </summary>
+    public static PadStep Pad(PanelLayout l, IReadOnlyList<PanelRow> rows, int selected, PadKey key, PanelData d, bool held = false)
+    {
+        var row = selected >= 0 && selected < rows.Count ? rows[selected] : null;
+        var steps = row is { Steps: true, Interactive: true };
+        held &= steps; // only a row that Left and Right change is ever taken
+        switch (key)
+        {
+            case PadKey.B: return held ? new(selected) : new(selected, Close: true);
+            case PadKey.A: return steps ? new(selected, Held: !held) : new(selected, row is null ? null : Key(row, PanelKey.Enter, d));
+            case PadKey.Y: return new(selected, Mutes(row) ? Key(row!, PanelKey.Enter, d) : null, Held: held);
+            case PadKey.Up: return new(PadMove(l, rows, selected, PanelKey.Up));
+            case PadKey.Down: return new(PadMove(l, rows, selected, PanelKey.Down));
+            case PadKey.Left or PadKey.Right:
+                var arrow = key == PadKey.Left ? PanelKey.Left : PanelKey.Right;
+                return held ? new(selected, Key(row!, arrow, d), Held: true) : new(PadMove(l, rows, selected, arrow));
+            case PadKey.LB or PadKey.RB: return new(PadBlock(l, rows, selected, key == PadKey.RB));
+        }
+        return new(selected, Held: held);
+    }
+
+    /// <summary>What A does on a row: a button is done, a switch changes, a slider or a choice is taken to be adjusted with Left and
+    /// Right, and one that is taken (<paramref name="held"/>) is let go.</summary>
+    public static PadHint Hint(PanelRow? row, bool held = false) => row is not { Interactive: true } ? PadHint.None
+        : row.Steps ? (held ? PadHint.Done : PadHint.Adjust) : row.Kind == PanelRowKind.Button ? PadHint.Do : PadHint.Change;
+
+    /// <summary>Y mutes the selected row (a slider that can be used): the foot shows its hint only then.</summary>
+    public static bool Mutes(PanelRow? row) => row is { Interactive: true, Kind: PanelRowKind.Slider };
+
+    /// <summary>The controller's hints for the selected row: what A does, whether Y mutes it, and whether LB and RB have another
+    /// block to go to (two or more hold a row that can be used).</summary>
+    public static PadFoot Foot(PanelLayout l, IReadOnlyList<PanelRow> rows, int selected, bool held = false)
+    {
+        var row = selected >= 0 && selected < rows.Count ? rows[selected] : null;
+        return new(Hint(row, held), Mutes(row), l.Blocks.Count(b => b.Cells.Any(c => rows[c.Row].Interactive)) > 1);
+    }
+
+    /// <summary>How many of the foot's hints fit, from the first: each takes its width, with <paramref name="gap"/> between two.
+    /// The ones that don't fit are left out from the last (the block buttons first, then Y), never cut.</summary>
+    public static int HintsThatFit(IReadOnlyList<int> widths, int gap, int room)
+    {
+        var used = 0;
+        for (var i = 0; i < widths.Count; i++)
+        {
+            used += widths[i] + (i > 0 ? gap : 0);
+            if (used > room) return i;
+        }
+        return widths.Count;
+    }
+
+    /// <summary>
+    /// Whether the open panel closes for the window now in front. Opened by its key it never has the focus, so any window but the game's
+    /// in front means the user went elsewhere. Opened by the controller it takes the focus itself: it stays while it is in front, or the
+    /// game still is (Windows refused it the focus).
+    /// </summary>
+    public static bool ClosesFor(IntPtr front, IntPtr game, IntPtr panel, bool byPad) => front != game && !(byPad && front == panel);
+
+    /// <summary>
+    /// The open panel asked for again closes. It then opens again only when its key opened it and the controller's hold asks: the hold
+    /// over a game is always the overlay, and a panel opened by its key has neither the focus nor the controller's hints.
+    /// </summary>
+    public static bool OpensAgain(bool byPad, bool openByPad) => byPad && !openByPad;
+
+    /// <summary>
+    /// Closing, the panel the controller opened hands the focus back to the game's window only while it has the focus itself and that
+    /// window is still the program's it opened over: once a window is gone, its handle can be another program's window.
+    /// </summary>
+    public static bool GivesFocusBack(bool byPad, bool hasFocus, int openedOverPid, int pidNow) => byPad && hasFocus && openedOverPid != 0 && pidNow == openedOverPid;
 
     /// <summary>
     /// Whether the panel may open over the window in front: SHQueryUserNotificationState says 3 (QUNS_RUNNING_D3D_FULL_SCREEN) only for a

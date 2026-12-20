@@ -101,7 +101,7 @@ public static class EngineHost
         barState = bar;
         bar.Start();
         // Couch mode (KosCouch.exe), off until the toolbox turns it on: its own thread reads the controllers and keeps the app, hidden, ready for the logo button.
-        using var couch = new CouchHost(engine);
+        using var couch = new CouchHost(engine, panel);
         couchState = couch;
         couch.Start();
         engine.GamemodeSwitched += _ => couch.Poke();
@@ -299,6 +299,9 @@ public static class EngineHost
     public static string? EnginePath => Find("engine", "KosEngine.exe");
     public static string? UiPath => Find("governor", "KosGovernor.exe");
     public static string? ToolboxPath => Find("toolbox", "KosToolbox.exe");
+    /// <summary>KOS Video and KOS Photos, when installed: what couch mode opens a clip and a screenshot with.</summary>
+    public static string? VideoPath => Find("video", "KosVideo.exe");
+    public static string? PhotosPath => Find("photos", "KosPhotos.exe");
     public static string? FirewallPath => Find("firewall", "KosFirewall.exe");
     /// <summary>The instant replay's process, installed beside the engine.</summary>
     public static string? ReplayPath => Find("engine", "KosReplay.exe");

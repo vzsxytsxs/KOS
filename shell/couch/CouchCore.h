@@ -7,18 +7,31 @@
 
 namespace KosCouch
 {
-    enum class Screen { Games, Detail, Controls };
+    enum class Screen { Games, Detail, Controls, Captures };
     enum class Zone { Hero, Filters, Grid };
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
-    enum class Notice { None, GameBar, Stuck };
-    /// The controls, in focus order (the tiles from Sleep on).
-    enum class Control { Volume, Mute, Output, Gamemode, Profile, Sleep, Restart, Shutdown, Lock, Desktop };
-    constexpr int ControlCount = 10;
+    /// Display: where the picture is shown was switched, and goes back by itself unless it is kept (State::Seconds counts down).
+    enum class Notice { None, GameBar, Stuck, Display };
+    /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
+    enum class Pad { Xbox, PlayStation };
+    /// The controls, block by block as the tab draws them (the tiles from Sleep on). The four directions go from one to the one
+    /// drawn beside it (CouchCore.cpp's Beside). Sounds and OpenSound are the Sound block's fourth and fifth rows: last here, so
+    /// the others keep their numbers.
+    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop, Sounds, OpenSound };
+    constexpr int ControlCount = 14;
+    /// A menu sound (phase 26d): what a press, or a line from the engine, asks to be heard. Move: the focus moved, or a taken value
+    /// changed. Select: A (or X, Y) did something. Back: B did. Tab: another tab. Deny: the button did nothing here. Notice: a
+    /// notice opened. Open and Close: couch mode came to the front, or leaves it. OpenDeep: the other opening sound, which the
+    /// user can choose instead of Open.
+    enum class Cue { None, Move, Select, Back, Tab, Deny, Notice, Open, Close, OpenDeep };
+    constexpr int CueCount = 10;
 
     /// A game as the engine lists it: last played (Unix seconds, 0 never) and the minutes played are already worked out there.
     struct Game { std::wstring Id, Name, Launcher, Cover, Exe, Icon, Profile; long long LastPlayed = 0; int Minutes = 0; };
     struct Output { std::wstring Id, Name; };
-    constexpr size_t MaxGames = 2000, MaxLine = 4096;
+    /// A clip of the replay or a screenshot as the engine lists it: its file, and a clip's length in seconds (-1 when it isn't known).
+    struct Capture { std::wstring Path; bool Clip = false; int Seconds = -1; };
+    constexpr size_t MaxGames = 2000, MaxCaptures = 200, MaxLine = 4096;
     /// The filter that shows the favorites (a launcher's name shows that store, an empty one every game).
     constexpr const wchar_t* FavoritesFilter = L"*";
 
@@ -26,8 +39,12 @@ namespace KosCouch
     {
         Screen On = Screen::Games;
         Zone In = Zone::Grid;
-        /// The focus inside each part: the grid's game, the filter, the hero's button, the page's button, the control, the notice's button.
-        int Gi = 0, Fi = 0, Hi = 0, Di = 0, Ci = 0, Ni = 0;
+        /// The focus inside each part: the grid's game, the filter, the hero's button, the page's button, the control, the notice's
+        /// button, the capture.
+        int Gi = 0, Fi = 0, Hi = 0, Di = 0, Ci = 0, Ni = 0, Ki = 0;
+        /// The control in focus is taken (A on a value, Steps): left and right change it until A, B or a move lets it go. Until
+        /// then the four directions only move.
+        bool Held = false;
         std::wstring Filter;
         /// The id of the game whose page is open.
         std::wstring Detail;
@@ -37,6 +54,10 @@ namespace KosCouch
         /// The engine's order: last played first. Incoming: a list still arriving.
         std::vector<Game> Games, Incoming;
         std::vector<std::wstring> Favorites;
+        /// The clips and screenshots, the newest first (the engine's order), and how many fit a row on this screen (CaptureColumns).
+        /// Arriving: a list still coming in.
+        std::vector<Capture> Captures, Arriving;
+        int CaptureCols = 4;
         /// A game is open behind couch mode. Its id is empty when the library doesn't have it.
         bool Running = false;
         Game Now;
@@ -49,11 +70,30 @@ namespace KosCouch
         int Out = 0;
         /// The controller's battery: -1 unknown (or on a cable), 0 empty to 3 full.
         int Battery = -1;
+        /// The battery of a controller that says a percentage instead (0 to 100); -1 when it doesn't.
+        int Percent = -1;
+        /// The controller in use (the last one a button was pressed on): its icons are the ones shown.
+        Pad Icons = Pad::Xbox;
+        /// The Display block, as the engine says it: where the picture is shown (0 this screen only, 1 each screen its own, 2 the
+        /// same on all), the screens connected (with one there is nothing to choose) and this screen's HDR (-1 it has none, 0 off,
+        /// 1 on). Seconds: what is left of a switch's count (the Display notice shows it).
+        int Where = 0, Screens = 1, Hdr = -1, Seconds = 0;
+        /// The menu's sounds are on (the Sounds switch; the window keeps the choice for the user), and the one the last press or
+        /// line from the engine asked for. The model only names it: the window plays it, and nothing while Sounds is off.
+        bool Sounds = true;
+        Cue Sound = Cue::None;
+        /// Couch mode opens with the other opening sound (the Opening sound choice; the window keeps it for the user too).
+        bool OpenDeep = false;
     };
 
-    enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove };
-    /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action. Value:
-    /// the volume, 1 or 0 (Mute, Gamemode), the profile's index.
+    enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound };
+    /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
+    /// capture's file name (OpenCapture). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr, Sounds, OpenSound), the profile's index,
+    /// where to show the picture (Where: 0 to 2). Captures asks the engine for the list (the tab was opened). DisplayKeep and
+    /// DisplayBack answer the Display notice: the picture stays where it was switched to, or goes back now. Sounds and OpenSound are
+    /// the app's own (the menu's sounds were turned on or off; the other opening sound was chosen, 1, or the default one, 0): the
+    /// engine is asked nothing.
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -70,6 +110,26 @@ namespace KosCouch
     void Clamp(State& state);
     /// One button press: moves the focus, changes the screen or a value, and returns what must be done outside the model.
     Action Press(State& state, Button button);
+    /// A tab chosen directly (a click on it), in the top bar's order: 0 games, 1 controls, 2 captures.
+    Action OpenTab(State& state, int tab);
+    /// A control is a value that left and right change once it is taken: the volume, the opening sound (one of two), and the
+    /// output, the profile or where the picture is shown while there is another to choose.
+    bool Steps(const State& state, Control control);
+    /// A click on a control: the focus goes there. A value changes at once, down on the left of its row and up on the right
+    /// (the mouse takes nothing); any other control is pressed.
+    Action ClickControl(State& state, int control, bool right);
+    /// A menu sound as a WAV file in memory (what Windows' PlaySound takes): one channel, 16 bits, WaveRate samples a second. A
+    /// few sines or a rush of noise that come in and die away, made here: no audio file is shipped or read. Empty for None and
+    /// for a number that names no sound.
+    constexpr int WaveRate = 44100;
+    std::vector<unsigned char> WaveFile(Cue cue);
+    /// The sound to play now: the one the state names, and none while the menu's sounds are off. The opening sound is the one
+    /// chosen, as the choice stands when the sound is asked for: the window reads it after the line that opens couch mode.
+    inline Cue Audible(const State& state) { return !state.Sounds ? Cue::None : state.Sound == Cue::Open && state.OpenDeep ? Cue::OpenDeep : state.Sound; }
+    /// A capture's file name: what the engine is asked to open (never a path).
+    std::wstring CaptureName(const Capture& capture);
+    /// A clip's length as shown: "0:30", "12:05", "1:02:03"; empty when it isn't known.
+    std::wstring ClipLength(int seconds);
 
     enum class Glyph { A, B, X, Y, Tabs, Logo, Gap };
     struct Hint { Glyph What; const wchar_t* Text; };
@@ -84,18 +144,82 @@ namespace KosCouch
     /// The grid's top before any scroll.
     float GridTop(const State& state);
     /// How far the page is pushed up: with the focus on the grid's second row or below, that row sits at FocusRow (the row before it
-    /// stays whole above); 0 otherwise.
+    /// stays whole above); 0 otherwise. The captures' grid the same way: the row in focus is the second one on the screen.
     float ScrollY(const State& state);
+    /// The captures' grid: its top (under the line that says what the tab holds), a capture's height and the gap between two.
+    constexpr float CaptureTop = MainTop + 28 + BlockGap, CaptureHeight = 236, CaptureGap = 26;
+    /// How many captures fit a row: 4 on 1920x1080 and on 1280x800, more on a wider screen (none narrower than 370).
+    int CaptureColumns(float width, float height);
+
+    // ---------- what moves ----------
+    /// The moves on the screen, each one toward the scene at rest: the page's push, the mark of what is in focus coming in (a cover
+    /// grows with it), couch mode coming out of the dark as it opens, a page coming in (another tab, a game's page), the glow behind
+    /// changing to another game's, a notice coming in, a toast coming in. MoveMs: how long each takes, in milliseconds.
+    enum class Moved { Scroll, Focus, Open, Page, Tint, Note, Toast, Count };
+    constexpr double MoveMs[] = { 220, 120, 180, 180, 300, 150, 150 };
+    /// Play was pressed: the scene goes away in LeaveMs, and the window hides then. Couch mode opened behind another window: the
+    /// scene waits in the dark for the window to come to the front, WaitMs at most. Never: a time no move began at.
+    constexpr double LeaveMs = 160, WaitMs = 400, Never = -1e12;
+    /// The game whose picture glows behind the tabs: the grid's game in focus, else the hero's, else the first; null with no game.
+    /// And how strong that glow is: none on a game's page, which has the game's own picture.
+    const Game* HeroGame(const State& state);
+    const Game* Behind(const State& state);
+    float Glow(const State& state);
+    /// What of the state the moves follow: when one of these changes, its move begins. Focus: which thing has the focus, a number
+    /// that differs between any two (a notice's button, with a notice open).
+    struct Look
+    {
+        int Focus = -1;
+        float Scroll = 0, Glow = 0;
+        Screen On = Screen::Games;
+        std::wstring Behind;
+        Notice Note = Notice::None;
+    };
+    Look Seen(const State& state);
+    /// When each move began, on one clock of milliseconds; where the page's push goes from and to; the glow the backdrop changes
+    /// from (that game's id, and how strong it was); since when an opening waits (Opening) and when Play was pressed (Leave).
+    struct Motion
+    {
+        double At[static_cast<int>(Moved::Count)]{};
+        float ScrollFrom = 0, ScrollTo = 0, GlowFrom = 0;
+        std::wstring BehindFrom;
+        double Waits = Never, Left = Never;
+        Look Was;
+    };
+    /// Everything at rest as this state shows it (couch mode opens, or hides): no move is under way.
+    void Rest(Motion& motion, const State& state);
+    /// After the state changed: the moves of what changed since the last call begin now. The page goes on from where it is. A
+    /// notice that opens or closes moves no mark: its buttons come in with it, and what it covered kept its own.
+    void Follow(Motion& motion, const State& state, double now, bool animate);
+    /// A move that no change of the state begins (a toast shown) begins now.
+    void Begin(Motion& motion, Moved move, double now);
+    /// Couch mode opens behind another window: the scene waits in the dark until Fronted, or is shown whole after WaitMs.
+    void Opening(Motion& motion, double now);
+    /// The window came to the front: an opening that still waits comes out of the dark from now.
+    void Fronted(Motion& motion, double now);
+    /// Play was pressed: the scene goes away from now. Leaving: how far it has gone, 0 (all there, and always before Leave) to 1.
+    void Leave(Motion& motion, double now);
+    float Leaving(const Motion& motion, double now);
+    /// How far a move is: 0 until it begins, 1 from its end on, and always 1 with the animations off. An opening that waits is at 0.
+    float Progress(const Motion& motion, Moved move, double now, bool animate);
+    /// How far the page is pushed up at this time (eased out), in the preview's units.
+    float ScrollAt(const Motion& motion, double now, bool animate);
+    /// A move is under way at this time: the window draws another frame. Never with the animations off, nor while the window
+    /// isn't the one in front (behind a game it draws no frame of a move).
+    bool Moving(const Motion& motion, double now, bool animate, bool front);
 
     /// What a line from the engine asks of the window (the state is already changed).
     struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; };
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
-    /// gamemode, profiles, audio, outputs, battery, note (a notice), done (a result, shown as a toast). An unknown or malformed line
-    /// changes nothing.
+    /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons),
+    /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, display (where, screens, HDR), note (a notice;
+    /// "note display" with the seconds left of a switch's count, 0 when it is over), done (a result, shown as a toast). An unknown
+    /// or malformed line changes nothing.
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
-    /// The window (KosCouch.cpp) sends four more, with no value: ready (its pipes are open), shown (it is on the screen: the engine
-    /// then brings it to the front), left (the user left couch mode) and open (the Start menu's shortcut asked for it). The engine
+    /// The window (KosCouch.cpp) sends five more: ready (its pipes are open), shown (it is on the screen: the engine then brings it
+    /// to the front), left (the user left couch mode) and open (the Start menu's shortcut asked for it), those four with no value,
+    /// and frames (how its moves were drawn: the frames, the milliseconds they spanned, the milliseconds spent drawing). The engine
     /// checks every line against this closed list (KosGovernor.Core's CouchVerb.Parse).
     std::wstring Verb(const Action& action);
 

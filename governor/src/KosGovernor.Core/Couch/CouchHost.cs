@@ -12,10 +12,12 @@ namespace KosGovernor.Core;
 /// The engine side of couch mode (governor/README.md, Couch mode). While it is on (<see cref="CouchSettings"/>, off by default),
 /// KosCouch.exe (beside the engine) runs hidden as the logged-in user without administrator rights, in a job that ends it with the
 /// engine, talking over two named pipes made like KOS Replay's (only that user may open them, checked to be that process). One thread
-/// of its own does everything here: it reads the controllers (XInput) for the logo button and, only while the app's window is in
-/// front, hands it the buttons; it sends the app what it shows (games, the game open now, sound, gamemode) and does what the app asks,
-/// a closed list checked again here (<see cref="CouchVerb"/>). Off: no process, no pipe, no controller read; the thread looks at the
-/// switch every two seconds.
+/// of its own does everything here: it reads the controllers (XInput's, and PlayStation ones by HID: <see cref="PadSet"/>) for the logo
+/// button and, only while the app's window is in front, hands it the buttons; it sends the app what it shows (games, the game open
+/// now, sound, gamemode) and does what the app asks, a closed list checked again here (<see cref="CouchVerb"/>). The logo button held
+/// over a game opens the engine's quick panel as the overlay (<see cref="QuickPanelHost.OpenByPad"/>), and while that is open the
+/// buttons are the panel's. A switch of where the picture is shown and its 15 s return are <see cref="CouchDisplay"/>'s; the seconds
+/// left are told to the app from here. Off: no process, no pipe, no controller read; the thread looks at the switch every two seconds.
 /// </summary>
 internal sealed class CouchHost : IDisposable
 {
@@ -23,6 +25,8 @@ internal sealed class CouchHost : IDisposable
     const string WindowClass = "KosCouch", ShortcutName = "KOS Couch.lnk", Who = "Couch mode";
     /// <summary>Between two looks at the switch and at the controller slots that were empty (reading an empty slot is the slow one).</summary>
     const int SettingsMs = 2000, FrontMs = 16, HiddenMs = 33, BusyMs = 250;
+    /// <summary>Between two looks at the clock while a switch of screens waits for its answer: the app shows the seconds left.</summary>
+    const int CountMs = 100;
     /// <summary>How long after the logo button opened the couch Windows' Game Bar, opened by the same press, is looked for.</summary>
     const int GameBarMs = 4000, KillMs = 5000;
     /// <summary>Lines of the app that may wait for the couch thread; the app sends one for a button pressed, so more than this is no hand's doing.</summary>
@@ -38,21 +42,23 @@ internal sealed class CouchHost : IDisposable
     }
 
     readonly Engine _engine;
+    readonly QuickPanelHost _panel;
     readonly EnginePhoneHost _phone;
-    readonly IPadSource _pads = new XInputPads();
+    readonly XInputPads _xinput = new();
+    readonly PlayStationPads _playStation = new();
+    readonly PadSet _pads;
     readonly AutoResetEvent _wake = new(false);
     readonly ConcurrentQueue<(App App, string Line)> _lines = new();
     readonly Thread _thread;
     readonly List<DateTime> _starts = [];
-    readonly GuideButton?[] _guide = new GuideButton?[4];
-    readonly PadNavigator[] _nav = [new(), new(), new(), new()];
-    readonly bool[] _connected = new bool[4];
     readonly List<PadKey> _keys = [];
     readonly Dictionary<string, string> _sent = new(StringComparer.Ordinal);
     readonly HashSet<string> _outputs = new(StringComparer.Ordinal);
     readonly GameWatch _watch = new();
     readonly GameClose _close = new();
     readonly CouchPace _pace = new();
+    readonly CouchDisplay _display;
+    readonly CaptureListing _listing;
     volatile bool _stop;
     volatile Func<string> _state = () => Txt.Off; // read when shown: it follows the language
     CouchSettings? _settings;
@@ -61,7 +67,6 @@ internal sealed class CouchHost : IDisposable
     App? _app;
     IntPtr _window;
     long _settingsAt, _rescanAt, _secondAt, _byButtonAt = -1, _killedAt = -1;
-    int _lastSlot = -1;
     bool _inCouch, _gameBarNoted, _refusedLogged, _noGuideLogged;
     // The game open now, as the last look found it; what closing acts on.
     RunningGame? _running;
@@ -73,20 +78,32 @@ internal sealed class CouchHost : IDisposable
     bool _frontIsGameBar;
     // The game list as last built, and what it was built from.
     List<CouchGame> _games = [];
+    /// <summary>The captures the app was last sent: what it may ask to open. Null: it never asked for the list.</summary>
+    List<CouchCapture>? _captures;
     IReadOnlyList<LibraryGame>? _libraryUsed;
     GovernorConfig? _configUsed;
     DateTime _historyUsed;
     Dictionary<string, LibraryGame> _programs = new(StringComparer.OrdinalIgnoreCase);
 
-    public CouchHost(Engine engine)
+    /// <param name="panel">The quick panel: the overlay the logo button's hold opens over a game.</param>
+    public CouchHost(Engine engine, QuickPanelHost panel) : this(engine, panel, new CouchDisplay()) { }
+
+    /// <param name="display">The screens this couch switches. The tests give one over screens of their own: there is no other way
+    /// in, so nothing they do here reaches a real screen.</param>
+    internal CouchHost(Engine engine, QuickPanelHost panel, CouchDisplay display)
     {
-        _engine = engine;
+        (_engine, _panel, _display) = (engine, panel, display);
+        _listing = new CaptureListing(() => _wake.Set());
+        _pads = new PadSet(_playStation, _xinput);
         _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
         _thread = new Thread(Loop) { IsBackground = true, Name = "KOS Couch" };
     }
 
     /// <summary>The status window's line.</summary>
     public string State => _state();
+
+    /// <summary>The couch is open: set when the app is told to show itself. The tests, with no app to tell, say so themselves.</summary>
+    internal bool InCouch { get => _inCouch; set => _inCouch = value; }
 
     public void Start() => _thread.Start();
 
@@ -99,6 +116,7 @@ internal sealed class CouchHost : IDisposable
 
     void Loop()
     {
+        _display.RecoverAtStart(); // a switch of screens nobody answered before the engine closed
         while (!_stop)
         {
             var wait = SettingsMs;
@@ -106,8 +124,16 @@ internal sealed class CouchHost : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: a step failed", ex); }
             _wake.WaitOne(wait);
         }
+        End();
+    }
+
+    /// <summary>The engine is stopping: the app is closed and, however that went, a switch of screens nobody answered is undone now
+    /// (nobody is left to count it back; without this it would wait for the engine's next start).</summary>
+    internal void End()
+    {
         try { StopApp(); }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: stopping KosCouch.exe failed", ex); }
+        _display.Back();
     }
 
     /// <summary>One round; returns how long to wait for the next (a line from the app or <see cref="Poke"/> cuts the wait short).</summary>
@@ -120,7 +146,7 @@ internal sealed class CouchHost : IDisposable
             if (read != _settings)
             {
                 if (_settings is null || read.HoldMs != _settings.HoldMs || read.Combo != _settings.Combo)
-                    for (var i = 0; i < 4; i++) _guide[i] = new GuideButton(read.HoldMs, read.Combo);
+                    _pads.Configure(read.HoldMs, read.Combo);
                 if (_settings is not null) Log.Info($"Couch mode: {(read.Enabled ? "on" : "off")} (hold {read.HoldMs} ms, combination {read.Combo}).");
                 _settings = read;
             }
@@ -129,6 +155,7 @@ internal sealed class CouchHost : IDisposable
         if (_settings is not { Enabled: true })
         {
             if (_app is not null) { StopApp(); Log.Info("Couch mode: turned off, KosCouch.exe closed."); }
+            _playStation.Close();
             _gaveUp = null;
             _starts.Clear();
             _state = () => Txt.Off;
@@ -139,7 +166,17 @@ internal sealed class CouchHost : IDisposable
         while (_lines.TryDequeue(out var item))
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
-        if (_app is not { Ended: false, Ready: true }) return BusyMs;
+        if (_listing.Take(_app) is { } listed) // one read for an app that is gone never comes out of there
+        {
+            _captures = listed;
+            SendChanged([CouchCaptures.Lines(listed)]);
+        }
+        // After the app's lines: an answer that came in time counts. Before anything that depends on the window: the screens go back
+        // when the time ends whether the couch is in front, behind a game or hidden.
+        var waited = _display.Pending;
+        if (_display.Tell(now) is { } told) Send(told);
+        if (waited && !_display.Pending) ScreensChanged(); // nobody answered: they went back
+        if (_app is not { Ended: false, Ready: true }) return _display.Pending ? CountMs : BusyMs;
 
         var window = Window();
         var shown = window != IntPtr.Zero && IsWindowVisible(window);
@@ -148,14 +185,17 @@ internal sealed class CouchHost : IDisposable
         // The Game Bar opened by the same logo press sits over the couch and has the keyboard: the couch still takes the controller
         // then, so its notice about the Game Bar can be answered.
         var forward = inFront || shown && GameBarInFront(front);
-        var pads = PollPads(now, forward);
+        _playStation.Shown = shown;
+        var overlay = _panel.PadOpen; // the quick panel, opened by the hold: the controller is its own until it closes
+        var pads = PollPads(now, forward, overlay);
         if (now >= Interlocked.Read(ref _secondAt))
         {
             Interlocked.Exchange(ref _secondAt, now + 1000);
             Second(now, shown, forward, front);
         }
-        var wait = pads ? forward ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
-        return Math.Min(wait, _pace.WaitMs(now) ?? wait); // a request that waits for its turn is done when it comes
+        var wait = pads ? forward || overlay ? FrontMs : HiddenMs : forward || _watch.Id is not null || _closing is not null ? BusyMs : SettingsMs;
+        wait = Math.Min(wait, _pace.WaitMs(now) ?? wait); // a request that waits for its turn is done when it comes
+        return _display.Pending ? Math.Min(wait, CountMs) : wait;
     }
 
     // ---------- the app's process ----------
@@ -266,7 +306,7 @@ internal sealed class CouchHost : IDisposable
     }
 
     /// <summary>Nothing of the app that is gone carries over to the next one.</summary>
-    void Forget()
+    internal void Forget()
     {
         _app = null;
         _window = IntPtr.Zero;
@@ -277,7 +317,9 @@ internal sealed class CouchHost : IDisposable
         _close.Reset();
         _pace.Reset();
         (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
-        foreach (var nav in _nav) nav.Reset();
+        _captures = null;
+        _pads.Release();
+        _display.Back(); // nobody is left to answer a switch of screens: as they were, now
     }
 
     /// <summary>
@@ -331,39 +373,67 @@ internal sealed class CouchHost : IDisposable
     }
 
     // ---------- the controllers ----------
-    /// <summary>Reads the connected controllers (and, every two seconds, the empty slots); true when one is connected.</summary>
-    bool PollPads(long now, bool forward)
+    /// <summary>Reads the connected controllers (and, every two seconds, the empty slots); true when one is connected. The buttons go
+    /// to the quick panel while it is open as the overlay (<paramref name="overlay"/>), to the app while it is in front
+    /// (<paramref name="forward"/>), and nowhere otherwise.</summary>
+    bool PollPads(long now, bool forward, bool overlay)
     {
         var rescan = now >= _rescanAt;
         if (rescan) _rescanAt = now + SettingsMs;
-        var tap = false;
-        var any = false;
         _keys.Clear();
-        for (var slot = 0; slot < 4; slot++)
-        {
-            if (!_connected[slot] && !rescan) continue;
-            if (!_pads.Read(slot, out var state))
-            {
-                if (_connected[slot]) { _connected[slot] = false; _guide[slot]!.Reset(); _nav[slot].Reset(); }
-                continue;
-            }
-            (_connected[slot], any) = (true, true);
-            // A hold does nothing yet (CouchLogic.OnHold): only the tap is acted on.
-            if (_guide[slot]!.Update(now, state.Buttons) == GuideEvent.Tap) (tap, _lastSlot) = (true, slot);
-            if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app comes to the front is not a press
-            var before = _keys.Count;
-            _nav[slot].Update(now, state, _keys);
-            if (_keys.Count > before) _lastSlot = slot;
-        }
-        if (any && !_noGuideLogged && _pads is XInputPads { GuideReadable: false })
+        var was = _pads.InUse;
+        var logo = _pads.Poll(now, rescan, forward || overlay, _keys);
+        var any = _pads.Any;
+        if (any && !_noGuideLogged && XInputPads.Available && !_xinput.GuideReadable)
         {
             _noGuideLogged = true;
             Log.Warn("Couch mode: this Windows' XInput doesn't report the logo button; the button combination and the Start menu shortcut open it.");
             _state = () => Txt.CouchOnCombination;
         }
-        if (tap) Tap(now, byButton: true);
-        else if (_keys.Count > 0) Send(string.Join('\n', _keys.Select(k => "pad\t" + k)));
+        if (_pads.InUse != was)
+        {
+            SendChanged(Controller()); // before its key: the icons are that controller's from this press on
+            _panel.PadSigns(_pads.PlayStation); // and the signs in the overlay's hints
+        }
+        if (logo == GuideEvent.Tap) Tap(now, byButton: true);
+        else if (logo == GuideEvent.Hold) Hold();
+        else if (_keys.Count > 0)
+        {
+            if (overlay) _panel.Pad(_keys);
+            else Send(string.Join('\n', _keys.Select(k => "pad\t" + k)));
+        }
         return any;
+    }
+
+    /// <summary>The logo button held (<see cref="CouchLogic.OnHold"/>): over a game the quick panel opens as the overlay; held again, it closes.</summary>
+    void Hold()
+    {
+        var window = Window();
+        var shown = window != IntPtr.Zero && IsWindowVisible(window);
+        var front = GetForegroundWindow();
+        var inFront = shown && front == window;
+        var overlay = _panel.PadOpen; // a panel opened by its key is not the overlay: over a game, the hold opens it again as one
+        switch (CouchLogic.OnHold(new CouchScene(true, shown, inFront, !overlay && !inFront && GameInFront(front), overlay)))
+        {
+            case CouchAction.Overlay:
+                Log.Info("Couch mode: the logo button held over a game; the quick panel opens as the overlay.");
+                _panel.OpenByPad();
+                break;
+            case CouchAction.CloseOverlay:
+                _panel.Close();
+                break;
+            case CouchAction.Forward: // in couch mode itself: the app says a hold is for a game in front
+                Send("done\thold-needs-game");
+                break;
+        }
+    }
+
+    /// <summary>The window in front is a game's: the game couch mode found open (<see cref="Look"/>), or a program gamemode takes for a game.</summary>
+    bool GameInFront(IntPtr front)
+    {
+        if (front == IntPtr.Zero || GetWindowThreadProcessId(front, out var pid) == 0 || pid == 0) return false;
+        Look(front);
+        return _running?.Pids.Contains(pid) == true || ProcessControl.ImagePath(pid) is { } path && _engine.IsGame(Path.GetFileName(path));
     }
 
     /// <summary>The logo button's tap (or the Start menu shortcut): what it means depends on where the couch is.</summary>
@@ -372,8 +442,11 @@ internal sealed class CouchHost : IDisposable
         var window = Window();
         var shown = window != IntPtr.Zero && IsWindowVisible(window);
         var front = GetForegroundWindow();
-        switch (CouchLogic.OnTap(new CouchScene(true, shown, shown && front == window)))
+        switch (CouchLogic.OnTap(new CouchScene(true, shown, shown && front == window, Overlay: byButton && _panel.PadOpen)))
         {
+            case CouchAction.CloseOverlay: // the overlay is open over the game: the button closes it, as B does (a panel opened by its key is left alone)
+                _panel.Close();
+                break;
             case CouchAction.Open:
                 Open(now, front, byButton ? "tap" : "open");
                 _byButtonAt = byButton ? now : -1;
@@ -437,10 +510,22 @@ internal sealed class CouchHost : IDisposable
         lines.Add(CouchLines.Running(now, _running?.SinceUnix ?? 0));
         lines.Add(CouchLines.Gamemode(_engine.Gamemode));
         lines.Add(CouchLines.Profiles(config.ActiveProfile, config.Profiles.Select(p => p.Name).ToList()));
-        var slot = _lastSlot >= 0 && _connected[_lastSlot] ? _lastSlot : Array.IndexOf(_connected, true);
-        lines.Add(CouchLines.Battery(slot < 0 ? -1 : _pads.Battery(slot)));
+        lines.AddRange(Controller());
+        lines.Add(_display.Line());
         return lines;
     }
+
+    /// <summary>After the screens changed: the app is told how they are now, and an open couch stays in front (Windows moves the
+    /// windows about when a screen goes on or off).</summary>
+    void ScreensChanged()
+    {
+        SendChanged([_display.Line()]);
+        if (_inCouch && Window() is var window && IsWindowVisible(window)) ToFront(window);
+    }
+
+    /// <summary>The controller in use: whose icons the app shows, and its battery.</summary>
+    string[] Controller() =>
+        [CouchLines.Controller(_pads.PlayStation), _pads.Percent is >= 0 and var percent ? CouchLines.BatteryPercent(percent) : CouchLines.Battery(_pads.Battery)];
 
     void SendSound()
     {
@@ -507,7 +592,7 @@ internal sealed class CouchHost : IDisposable
     /// window, its memory): the list holds only what such a program could do by itself or through the quick panel, each kind is done
     /// at most once per its interval (<see cref="CouchPace"/>), and a game is closed with that user's rights (<see cref="UserProcesses"/>).
     /// </summary>
-    void Handle(string line, long now)
+    internal void Handle(string line, long now)
     {
         if (CouchVerb.Parse(line) is not { } verb) Refused(); // not from the list, or a value out of range
         else if (_pace.Take(verb, now)) Do(verb, now);
@@ -541,6 +626,7 @@ internal sealed class CouchHost : IDisposable
                 _inCouch = false;
                 _watch.Forget();
                 Log.Info("Couch mode: closed by the user.");
+                if (_display.Pending) { _display.Back(); ScreensChanged(); } // left with a switch of screens unanswered: as they were
                 break;
             case CouchVerbKind.Play:
                 Play(verb.Text, now);
@@ -578,7 +664,67 @@ internal sealed class CouchHost : IDisposable
             case CouchVerbKind.GameBarClose:
                 Send(CloseGameBar() ? "done\tgamebar-closed" : "done\tfailed");
                 break;
+            case CouchVerbKind.Captures:
+                ListCaptures();
+                break;
+            case CouchVerbKind.CaptureOpen:
+                OpenCapture(verb.Text);
+                break;
+            case CouchVerbKind.Display: // the count starts: Step tells the app the seconds left
+                if (_display.Pending) break; // its question is up: a press that was on its way is no new switch, and no failure
+                if (!_display.Switch((KosToolbox.Core.Gpu.DisplayWhere)verb.Value, now)) Send("done\tfailed");
+                ScreensChanged();
+                break;
+            case CouchVerbKind.DisplayKeep:
+                _display.Keep();
+                break;
+            case CouchVerbKind.DisplayBack:
+                if (_display.Pending) { _display.Back(); ScreensChanged(); }
+                break;
+            case CouchVerbKind.Hdr:
+                if (!_display.SetHdr(verb.Value == 1)) Send("done\tfailed");
+                _sent.Remove("display"); // the app showed its own guess: it is told what is true, changed or not
+                SendChanged([_display.Line()]);
+                break;
+            // How the app's moves were drawn while it was in front: the log is where the screen's rate shows. Taken with the couch
+            // closed too (it is sent as the window leaves the front), so any program of the user can have it written: three capped
+            // numbers, at most two lines a second (CouchPace), in a log that rotates.
+            case CouchVerbKind.Frames:
+                if (CouchVerb.FramesLine(verb.Text) is { } said) Log.Info(said);
+                break;
         }
+    }
+
+    /// <summary>
+    /// The Captures tab's list, read when the app asks (its tab was opened, or its window came back to the front on it), with the
+    /// user's rights: the two folders are the user's to choose and can be anywhere, so they are read on a thread of their own
+    /// (<see cref="CaptureListing"/>) and the list reaches the app at the round after it came (<see cref="Step"/>).
+    /// </summary>
+    // shortcut: every listing opens each clip listed for its length (at most 200 short reads); keep the lengths by path, size and
+    // time if a slow disk makes the tab wait.
+    void ListCaptures()
+    {
+        var config = _engine.Config;
+        string clips = config.Replay.FolderPath, shots = config.Screenshots.Folder ?? ScreenshotOverlay.DefaultFolder; // as KOS names them
+        _listing.Ask(_app!, () => UserLaunch.AsStandardUser(() => CouchCaptures.List(clips, shots)));
+    }
+
+    /// <summary>Opens a capture of the list the app was sent, as the user: in KOS Video or KOS Photos when installed, else in the
+    /// program Windows opens that kind of file with. Couch mode plays nothing itself.</summary>
+    void OpenCapture(string name)
+    {
+        string? problem = null;
+        if (CouchCaptures.Named(_captures, name) is not { } capture) problem = "it isn't in the list the app was sent";
+        else
+            try
+            {
+                UserLaunch.Launch(CouchCaptures.Open(capture, EngineHost.VideoPath, EngineHost.PhotosPath, GameLaunch.Explorer));
+                Log.Info($"{Who}: {capture.Name} opened.");
+                return;
+            }
+            catch (InvalidOperationException ex) { problem = ex.Message; }
+        Log.Warn($"{Who}: a capture wasn't opened: {problem}");
+        Send("done\tcapture-failed");
     }
 
     /// <summary>A refusal becomes the app's notice; the sound is read again either way, so the app shows what is true.</summary>
@@ -723,7 +869,7 @@ internal sealed class CouchHost : IDisposable
     /// Brings a window to the front from this process, which is not the one in front: Windows allows it while this thread's input is
     /// attached to the front window's thread. No key or click is made up for it.
     /// </summary>
-    static bool ToFront(IntPtr window)
+    internal static bool ToFront(IntPtr window)
     {
         if (window == IntPtr.Zero) return false;
         var front = GetForegroundWindow();

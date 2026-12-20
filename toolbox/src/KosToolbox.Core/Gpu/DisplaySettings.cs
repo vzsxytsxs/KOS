@@ -19,6 +19,12 @@ public sealed record ChannelAdjust(int Brightness, int Contrast, double Gamma)
     public static ChannelAdjust Neutral { get; } = new(50, 50, 1.0);
 }
 
+/// <summary>Where the picture is shown: on one screen, on every screen its own (the desktop goes across them), or the same on all.</summary>
+public enum DisplayWhere { One, Extend, Duplicate }
+
+/// <summary>The screens that are on, as Windows gives and takes them: QueryDisplayConfig's paths and modes, byte for byte.</summary>
+public sealed record DisplayLayout(byte[] Paths, byte[] Modes);
+
 /// <summary>
 /// NVIDIA control panel options for the monitor: output color, vibrance and hue (NVAPI); HDR and scaling (Windows,
 /// QueryDisplayConfig/SetDisplayConfig); per-channel brightness/contrast/gamma (GDI gamma ramp); GPU performance counters
@@ -36,10 +42,12 @@ public static class DisplaySettings
     public static void SetHue(string gdiName, int degrees) => Nvapi.SetHueAngle(gdiName, degrees);
 
     // ---------- Windows CCD ----------
-    const uint QdcOnlyActivePaths = 2;
-    const uint SdcApply = 0x80, SdcUseSuppliedConfig = 0x20, SdcSaveToDatabase = 0x200, SdcAllowChanges = 0x400;
-    // DISPLAYCONFIG_PATH_INFO: source (20 bytes), target (48: adapter, id, mode, output, rotation, scaling @24...), flags.
-    const int PathSize = 72, ModeSize = 64, ScalingOffset = 20 + 24, ErrorInsufficientBuffer = 122;
+    const uint QdcAllPaths = 1, QdcOnlyActivePaths = 2;
+    const uint SdcTopologyClone = 0x2, SdcTopologyExtend = 0x4, SdcApply = 0x80, SdcUseSuppliedConfig = 0x20, SdcSaveToDatabase = 0x200, SdcAllowChanges = 0x400;
+    // DISPLAYCONFIG_PATH_INFO: source (20 bytes: adapter, id, its mode's index @12, flags), target (48: adapter, id, its mode's
+    // index @12, output, rotation, scaling @24, refresh rate, scan line ordering, available @40, flags), the path's flags.
+    const int PathSize = 72, ModeSize = 64, SourceModeOffset = 12, TargetModeOffset = 20 + 12, ScalingOffset = 20 + 24, AvailableOffset = 20 + 40, ErrorInsufficientBuffer = 122;
+    const uint NoMode = 0xFFFFFFFF;
     const int GetSourceName = 1, GetTargetName = 2, GetAdvancedColor = 9, SetAdvancedColor = 10;
     /// <summary>DISPLAYCONFIG_SCALING: 1 = no GPU scaling (the monitor scales), 2 = centered, 3 = full screen, 4 = aspect ratio.</summary>
     public const uint ScalingIdentity = 1, ScalingCentered = 2, ScalingStretched = 3, ScalingAspect = 4, ScalingPreferred = 128;
@@ -131,16 +139,16 @@ public static class DisplaySettings
 
     sealed record Config(byte[] Paths, byte[] Modes, uint PathCount, uint ModeCount);
 
-    static Config Query()
+    static Config Query(uint flags = QdcOnlyActivePaths)
     {
         for (var attempt = 0; attempt < 5; attempt++)
         {
-            Win32(GetDisplayConfigBufferSizes(QdcOnlyActivePaths, out var np, out var nm), "GetDisplayConfigBufferSizes");
+            Win32(GetDisplayConfigBufferSizes(flags, out var np, out var nm), "GetDisplayConfigBufferSizes");
             var paths = Marshal.AllocHGlobal((int)Math.Max(1, np) * PathSize);
             var modes = Marshal.AllocHGlobal((int)Math.Max(1, nm) * ModeSize);
             try
             {
-                var code = QueryDisplayConfig(QdcOnlyActivePaths, ref np, paths, ref nm, modes, IntPtr.Zero);
+                var code = QueryDisplayConfig(flags, ref np, paths, ref nm, modes, IntPtr.Zero);
                 if (code == ErrorInsufficientBuffer) continue; // the configuration changed between the two calls
                 Win32(code, "QueryDisplayConfig");
                 var p = new byte[np * PathSize];
@@ -244,20 +252,91 @@ public static class DisplaySettings
     {
         var c = Query();
         BitConverter.GetBytes(scaling).CopyTo(c.Paths, PathOf(c, t) + ScalingOffset);
-        var paths = Marshal.AllocHGlobal(c.Paths.Length);
-        var modes = Marshal.AllocHGlobal(Math.Max(1, c.Modes.Length));
+        Apply(new(c.Paths, c.Modes));
+        Log.Info($"Display {t.Name}: scaling = {scaling}");
+    }
+
+    /// <summary>Bytes that can be a layout: whole paths, at least one, and whole modes.</summary>
+    internal static bool IsLayout(DisplayLayout layout) => layout.Paths.Length > 0 && layout.Paths.Length % PathSize == 0 && layout.Modes.Length % ModeSize == 0;
+
+    /// <summary>Gives Windows a layout to use from now on, saved as its own choice (what Settings does with a change). Bytes that
+    /// can't be one are refused before Windows is asked anything.</summary>
+    static void Apply(DisplayLayout layout)
+    {
+        if (!IsLayout(layout)) throw new InvalidOperationException("Not a display layout.");
+        var paths = Marshal.AllocHGlobal(layout.Paths.Length);
+        var modes = Marshal.AllocHGlobal(Math.Max(1, layout.Modes.Length));
         try
         {
-            Marshal.Copy(c.Paths, 0, paths, c.Paths.Length);
-            Marshal.Copy(c.Modes, 0, modes, c.Modes.Length);
-            Win32(SetDisplayConfig(c.PathCount, paths, c.ModeCount, modes, SdcApply | SdcUseSuppliedConfig | SdcSaveToDatabase | SdcAllowChanges), "SetDisplayConfig");
+            Marshal.Copy(layout.Paths, 0, paths, layout.Paths.Length);
+            Marshal.Copy(layout.Modes, 0, modes, layout.Modes.Length);
+            Win32(SetDisplayConfig((uint)(layout.Paths.Length / PathSize), paths, (uint)(layout.Modes.Length / ModeSize), modes,
+                SdcApply | SdcUseSuppliedConfig | SdcSaveToDatabase | SdcAllowChanges), "SetDisplayConfig");
         }
         finally
         {
             Marshal.FreeHGlobal(paths);
             Marshal.FreeHGlobal(modes);
         }
-        Log.Info($"Display {t.Name}: scaling = {scaling}");
+    }
+
+    /// <summary>The screens that are on now.</summary>
+    public static DisplayLayout Layout()
+    {
+        var c = Query();
+        return new(c.Paths, c.Modes);
+    }
+
+    /// <summary>Puts back a layout read before (<see cref="Layout"/>).</summary>
+    public static void Restore(DisplayLayout layout)
+    {
+        Apply(layout);
+        Log.Info($"Displays: a layout of {layout.Paths.Length / PathSize} put back.");
+    }
+
+    /// <summary>The screens connected, on or off.</summary>
+    public static int Connected() => Connected(Query(QdcAllPaths).Paths);
+
+    /// <summary>Of every source with every target (QueryDisplayConfig's all paths): the targets Windows can use, each once.</summary>
+    internal static int Connected(byte[] paths) => Enumerable.Range(0, paths.Length / PathSize).Select(i => i * PathSize)
+        .Where(at => I(paths, at + AvailableOffset) != 0).Select(at => (U(paths, at + 20), I(paths, at + 24), U(paths, at + 28))).Distinct().Count();
+
+    /// <summary>How a layout shows the picture: one path is one screen; two paths of one source are the same picture twice.</summary>
+    public static DisplayWhere Where(DisplayLayout layout)
+    {
+        var sources = Enumerable.Range(0, layout.Paths.Length / PathSize).Select(i => i * PathSize)
+            .Select(at => (U(layout.Paths, at), I(layout.Paths, at + 4), U(layout.Paths, at + 8))).ToList();
+        return sources.Count <= 1 ? DisplayWhere.One : sources.Distinct().Count() < sources.Count ? DisplayWhere.Duplicate : DisplayWhere.Extend;
+    }
+
+    /// <summary>One screen of a layout alone, as it is there: its path with its source and target modes, numbered anew.</summary>
+    internal static DisplayLayout Only(DisplayLayout layout, int path)
+    {
+        var one = layout.Paths.AsSpan(path * PathSize, PathSize).ToArray();
+        var modes = new List<byte>();
+        foreach (var offset in new[] { SourceModeOffset, TargetModeOffset })
+        {
+            var index = U(one, offset);
+            var there = index < layout.Modes.Length / ModeSize; // NoMode, or a number Windows gave no mode for: none
+            BitConverter.GetBytes(there ? (uint)(modes.Count / ModeSize) : NoMode).CopyTo(one, offset);
+            if (there) modes.AddRange(new ArraySegment<byte>(layout.Modes, (int)index * ModeSize, ModeSize));
+        }
+        return new(one, [.. modes]);
+    }
+
+    /// <summary>
+    /// Shows the picture another way. One: <paramref name="keep"/> alone, as it is now. Extend and Duplicate: Windows' own last
+    /// layout of that kind (what Win+P chooses).
+    /// </summary>
+    public static void SetWhere(DisplayWhere where, DisplayTarget keep)
+    {
+        if (where == DisplayWhere.One)
+        {
+            var c = Query();
+            Apply(Only(new(c.Paths, c.Modes), PathOf(c, keep) / PathSize));
+        }
+        else Win32(SetDisplayConfig(0, IntPtr.Zero, 0, IntPtr.Zero, SdcApply | (where == DisplayWhere.Duplicate ? SdcTopologyClone : SdcTopologyExtend)), "SetDisplayConfig");
+        Log.Info($"Displays: the picture is shown {where}{(where == DisplayWhere.One ? $" ({keep.Name})" : "")}");
     }
 
     // Per-monitor scaling (DPI): undocumented DisplayConfig packets (the same ones Windows Settings uses),

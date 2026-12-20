@@ -7,7 +7,8 @@ public enum CouchCombo { ViewMenu = 0, Sticks = 1, Off = 2 }
 
 /// <summary>
 /// The couch mode's switches, as the toolbox writes them to <c>HKCU\Software\TheKOS\Couch</c>: off by default, the logo button's hold
-/// time (only one of <see cref="HoldChoices"/>) and the fallback combination.
+/// time (only one of <see cref="HoldChoices"/>) and the fallback combination. The couch app keeps one of its own in that key too
+/// (<c>Sounds</c>, its menu's sounds), which the engine never reads.
 /// </summary>
 public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
 {
@@ -32,6 +33,35 @@ public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {
             return From(null, null, null);
+        }
+    }
+
+    /// <summary>
+    /// The engine's own mark in that key (<c>SteamNoticed</c> = 1; the toolbox never writes it): the notice that Steam answers the logo
+    /// button too was shown. It only keeps that notice from showing twice, so a value it can't read or write just lets it show again.
+    /// <paramref name="path"/> is another key only in the tests.
+    /// </summary>
+    public static bool SteamNoticed(string path = Path)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(path);
+            return key?.GetValue("SteamNoticed") is 1;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+
+    /// <summary>Sets that mark. Nothing takes it back: the notice is said once ever.</summary>
+    public static void MarkSteamNoticed(string path = Path)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(path);
+            key.SetValue("SteamNoticed", 1, RegistryValueKind.DWord);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Log.Warn($"Couch mode: the Steam notice's mark wasn't saved ({ex.Message}).");
         }
     }
 }

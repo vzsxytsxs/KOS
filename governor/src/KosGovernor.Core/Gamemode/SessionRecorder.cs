@@ -190,7 +190,7 @@ internal sealed class SessionRecorder : IDisposable
         GameSeen = true;
         var fg = Native.ForegroundPid();
         var inGame = tree.Contains(fg);
-        if (_inGame && !inGame && fg != 0)
+        if (_inGame && !inGame && fg != 0 && fg != Environment.ProcessId) // the engine's own quick panel over the game is no other program
         {
             var name = snapshot.FirstOrDefault(p => p.Pid == fg)?.Name ?? $"pid {fg}";
             FocusLost[name] = FocusLost.GetValueOrDefault(name) + 1;

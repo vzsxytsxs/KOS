@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using Xunit;
 
 namespace KosGovernor.Core.Tests;
@@ -19,7 +20,74 @@ public sealed class CouchLogicTests
     public void TheTap(bool enabled, bool shown, bool inFront, CouchAction expected)
     {
         Assert.Equal(expected, CouchLogic.OnTap(new CouchScene(enabled, shown, inFront)));
-        Assert.Equal(CouchAction.None, CouchLogic.OnHold(new CouchScene(enabled, shown, inFront)));
+        // a game in front changes nothing for a tap: couch mode opens over it, or comes in front of it
+        Assert.Equal(expected, CouchLogic.OnTap(new CouchScene(enabled, shown, inFront, GameInFront: true)));
+    }
+
+    [Theory] // shown, in front, a game in front, the overlay open
+    [InlineData(false, false, true, false, CouchAction.Overlay)]      // a game in front, couch mode not open
+    [InlineData(true, false, true, false, CouchAction.Overlay)]       // couch mode open behind the game
+    [InlineData(false, false, false, false, CouchAction.None)]        // the desktop or another program in front: nothing
+    [InlineData(true, false, false, false, CouchAction.None)]
+    [InlineData(true, true, false, false, CouchAction.Forward)]       // couch mode in front: the app says what a hold is for
+    [InlineData(true, true, true, false, CouchAction.Forward)]
+    [InlineData(false, false, true, true, CouchAction.CloseOverlay)]  // open already: the button again closes it
+    [InlineData(false, false, false, true, CouchAction.CloseOverlay)]
+    [InlineData(true, true, false, true, CouchAction.CloseOverlay)]
+    public void TheHold_OpensTheOverlayOnlyWithAGameInFront(bool shown, bool inFront, bool game, bool overlay, CouchAction expected)
+    {
+        Assert.Equal(expected, CouchLogic.OnHold(new CouchScene(true, shown, inFront, game, overlay)));
+        Assert.Equal(CouchAction.None, CouchLogic.OnHold(new CouchScene(false, shown, inFront, game, overlay))); // couch mode off
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ATapWithTheOverlayOpen_ClosesIt_AndNeverOpensCouchMode(bool shown, bool inFront)
+    {
+        Assert.Equal(CouchAction.CloseOverlay, CouchLogic.OnTap(new CouchScene(true, shown, inFront, Overlay: true)));
+        Assert.Equal(CouchAction.CloseOverlay, CouchLogic.OnTap(new CouchScene(true, shown, inFront, GameInFront: true, Overlay: true)));
+        Assert.Equal(CouchAction.None, CouchLogic.OnTap(new CouchScene(false, shown, inFront, Overlay: true)));
+    }
+
+    [Fact]
+    public void SteamsOverlayIsOn_WhenItsProgramRunsInTheUsersSession()
+    {
+        static ProcessEntry P(string name, int session) => new(1, 0, name, 0, 8, 0, session, 0, Array.Empty<ThreadEntry>());
+        Assert.True(CouchLogic.SteamOverlay([P("game.exe", 1), P("gameoverlayui.exe", 1)], 1));
+        Assert.True(CouchLogic.SteamOverlay([P("GameOverlayUI64.exe", 2)], 2)); // the one of 64-bit games, in any case
+        Assert.False(CouchLogic.SteamOverlay([P("gameoverlayui.exe", 2), P("gameoverlayui64.exe", 0)], 1)); // another user's
+        Assert.False(CouchLogic.SteamOverlay([P("steam.exe", 1), P("steamwebhelper.exe", 1), P("game.exe", 1)], 1)); // Steam open is not its overlay on a game
+        Assert.False(CouchLogic.SteamOverlay([P("gameoverlayui.exe.bak", 1), P("mygameoverlayui.exe", 1), P("gameoverlayui", 1)], 1));
+        Assert.False(CouchLogic.SteamOverlay([], 1));
+    }
+
+    [Fact]
+    public void TheSteamNoticeShowsOnce_AndOnlyWithSteamsOverlayOn()
+    {
+        Assert.True(CouchLogic.SteamNotice(saidBefore: false, () => true));
+        Assert.False(CouchLogic.SteamNotice(saidBefore: false, () => false));
+        // said once ever: after that the processes aren't even looked at
+        Assert.False(CouchLogic.SteamNotice(saidBefore: true, () => throw new InvalidOperationException("looked for Steam's overlay again")));
+    }
+
+    /// <summary>In a key of its own, never couch mode's: the real mark stays as the user's PC has it.</summary>
+    [Fact]
+    public void TheSteamNoticesMark_IsReadBackOnceSet_AndOnlyAsTheNumberOne()
+    {
+        var path = @"Software\TheKOS-test-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Assert.False(CouchSettings.SteamNoticed(path)); // no key: not said yet
+            CouchSettings.MarkSteamNoticed(path);
+            Assert.True(CouchSettings.SteamNoticed(path));
+            using var key = Registry.CurrentUser.OpenSubKey(path, writable: true)!;
+            Assert.Equal(RegistryValueKind.DWord, key.GetValueKind("SteamNoticed"));
+            key.SetValue("SteamNoticed", "1"); // a text is not the mark
+            Assert.False(CouchSettings.SteamNoticed(path));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
     }
 
     [Theory]
@@ -264,6 +332,7 @@ public sealed class CouchLogicTests
     [InlineData(CouchVerbKind.Profile, CouchPace.HeavyMs)]
     [InlineData(CouchVerbKind.Power, CouchPace.HeavyMs)]
     [InlineData(CouchVerbKind.GameBarClose, CouchPace.HeavyMs)]
+    [InlineData(CouchVerbKind.Frames, CouchPace.HeavyMs)] // a line in the log: no more than two a second, whoever sends them
     public void HowOftenEachKindIsDone(CouchVerbKind kind, int everyMs)
     {
         Assert.Equal((50, 500), (CouchPace.LightMs, CouchPace.HeavyMs));

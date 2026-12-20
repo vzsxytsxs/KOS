@@ -10,6 +10,8 @@ namespace KosGovernor.Core;
 /// The engine side of the quick panel: its hotkey and window on a thread of their own (made hidden at start: a key shows it at once),
 /// the data read off that thread (the phone API's readers: sound, readings, the Stream Deck, screenshots), and what its rows do. Closed,
 /// it holds no sensor, timer or read: the thread waits in GetMessage. Over a game in exclusive full screen it doesn't open and says why.
+/// Couch mode opens it too, as its overlay, when the controller's logo button is held over a game (<see cref="OpenByPad"/>): whether or
+/// not the panel's own key is on, with the focus taken from the game and the controller's buttons as its keys (<see cref="Pad"/>).
 /// </summary>
 internal sealed class QuickPanelHost : IDisposable
 {
@@ -34,6 +36,8 @@ internal sealed class QuickPanelHost : IDisposable
     }
 
     public bool IsOpen => _window?.IsOpen == true;
+    /// <summary>Open, and by the controller: the controller's buttons are the panel's until it closes.</summary>
+    public bool PadOpen => _window?.ByPad == true;
     public double LastOpenMs => _window?.LastOpenMs ?? 0;
     /// <summary>The status window's line.</summary>
     public string State => _engine.Config.Panel is not { Enabled: true } ? KosToolbox.Core.Text.Txt.Off : _window is null ? KosToolbox.Core.Text.Txt.EngPanelNoWindow
@@ -45,17 +49,46 @@ internal sealed class QuickPanelHost : IDisposable
     public void Sync()
     {
         var p = _engine.Config.Panel;
-        _thread.Set(HotkeyPanel, p is { Enabled: true } ? p.Hotkey : null, "quick panel", Pressed);
-        if (p is not { Enabled: true }) _thread.Post(() => _window?.Close());
+        _thread.Set(HotkeyPanel, p is { Enabled: true } ? p.Hotkey : null, "quick panel", () => Toggle(byPad: false));
+        // Turned off: closed, unless couch mode opened it (its overlay doesn't depend on the panel's key, and what it changes saves the settings)
+        if (p is not { Enabled: true }) _thread.Post(() => { if (_window is { ByPad: false }) _window.Close(); });
     }
 
-    /// <summary>The key (panel thread): opens it over the window in front, or closes it.</summary>
-    void Pressed()
+    /// <summary>Couch mode's hold of the logo button over a game (any thread): opens it over the window in front with the focus and the
+    /// controller's hints; open already by the controller, it closes; open by its key, it opens again as the overlay.</summary>
+    public void OpenByPad() => _thread.Post(() => Toggle(byPad: true));
+
+    volatile bool _playStation;
+    /// <summary>Whose signs the overlay's hints show, a PlayStation controller's or Xbox's: couch mode says so when the controller in
+    /// use is another (any thread).</summary>
+    public void PadSigns(bool playStation)
+    {
+        _playStation = playStation;
+        _thread.Post(() => _window?.PadSigns(playStation));
+    }
+
+    /// <summary>Closes it (any thread).</summary>
+    public void Close() => _thread.Post(() => _window?.Close());
+
+    /// <summary>The controller's buttons, in order, while it is open by the controller (any thread).</summary>
+    public void Pad(IReadOnlyList<PadKey> keys)
+    {
+        PadKey[] pressed = [.. keys];
+        _thread.Post(() => { foreach (var key in pressed) _window?.Pad(key); });
+    }
+
+    /// <summary>The key, or the controller (panel thread): opens it over the window in front, or closes it.</summary>
+    void Toggle(bool byPad)
     {
         var since = Stopwatch.StartNew();
         if (_window is null) return;
         KosToolbox.Core.Text.UiLanguage.Reload(); // the panel's texts follow a language chosen while the engine runs
-        if (_window.IsOpen) { _window.Close(); return; }
+        if (_window.IsOpen)
+        {
+            var takenOver = QuickPanelModel.OpensAgain(byPad, _window.ByPad); // open by its key, held by the controller: the overlay
+            _window.Close();
+            if (!takenOver) return;
+        }
         var game = GetForegroundWindow();
         var path = GetWindowThreadProcessId(game, out var pid) != 0 && pid != 0 ? ProcessControl.ImagePath(pid) : null;
         var name = path is null ? "" : Path.GetFileName(path);
@@ -69,12 +102,42 @@ internal sealed class QuickPanelHost : IDisposable
         _game = game;
         var p = _engine.Config.Panel;
         _last = Quick(_last);
-        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since);
-        Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the key{(label.Length > 0 ? $", over {label}" : "")}.");
+        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since, byPad, _playStation);
+        Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the {(byPad ? "controller" : "key")}{(label.Length > 0 ? $", over {label}" : "")}.");
+        if (byPad) ThreadPool.QueueUserWorkItem(_ => SteamNotice());
         Refresh();
     }
 
-    void Closed() => ThreadPool.QueueUserWorkItem(_ => { lock (_phone) { _phone.Sampling(false); _sampling = false; } }); // sensors close with the panel
+    /// <summary>
+    /// Steam answers the logo button too, by its own setting: in a game it started, its overlay can open on the same press. Said once
+    /// ever (<see cref="CouchSettings.SteamNoticed"/>), the first time the controller opens the panel while Steam's overlay program
+    /// runs in the user's session (whichever game it is on for: its command line isn't read). Nothing of Steam's is read or changed.
+    /// The notice shows at once: the panel only opens where Windows reports no game in exclusive full screen
+    /// (<see cref="QuickPanelModel.Blocked"/>), the one state in which a notice is held back (<see cref="NoticePopup.Skip"/>).
+    /// </summary>
+    void SteamNotice()
+    {
+        try
+        {
+            if (!CouchLogic.SteamNotice(CouchSettings.SteamNoticed(), () => UserLaunch.ShellSession() is { } session && CouchLogic.SteamOverlay(Snapshot.Take(), session))) return;
+            CouchSettings.MarkSteamNoticed();
+            Log.Info("Couch mode: Steam's overlay is on for a game; said, once, that Steam answers the logo button too.");
+            _notice(KosToolbox.Core.Text.Txt.CouchSteamTitle, KosToolbox.Core.Text.Txt.CouchSteamText, true); // a text to read: it stays as long as a warning does
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the look for Steam's overlay failed ({ex.Message})."); }
+    }
+
+    /// <summary>The sensors close with the panel, unless it is open again by then (the controller's hold over one opened by its key
+    /// closes and opens it in one go): turned off after that opening's reading began, they would be off under an open panel until its next one.</summary>
+    void Closed() => ThreadPool.QueueUserWorkItem(_ =>
+    {
+        lock (_phone)
+        {
+            if (IsOpen) return;
+            _phone.Sampling(false);
+            _sampling = false;
+        }
+    });
 
     /// <summary>Reads everything off the panel's thread (sound and sensors can take a moment) and hands it to the window.</summary>
     void Refresh()

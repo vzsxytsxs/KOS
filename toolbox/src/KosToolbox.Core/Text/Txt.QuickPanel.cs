@@ -39,6 +39,17 @@ public static partial class Txt
     public static string PanelKeyChange => L("change", "mudar");
     public static string PanelKeyPress => L("press", "apertar");
     public static string PanelKeyClose => L("close", "fechar");
+    // The hints when the controller opened it (couch mode's hold of the logo button): what A does on the selected row (a slider or a
+    // choice is taken, adjusted with Left and Right, and let go), B, Y on a slider, the shoulder buttons, the logo button
+    public static string PanelPadDo => L("Do", "Fazer");
+    public static string PanelPadChange => L("Change", "Mudar");
+    public static string PanelPadAdjust => L("Adjust", "Ajustar");
+    public static string PanelPadDone => L("Done", "Pronto");
+    public static string PanelPadBack => L("Back", "Voltar");
+    public static string PanelPadMute => L("Mute", "Mudo");
+    public static string PanelPadBlocks => L("Blocks", "Blocos");
+    public static string PanelPadClose => L("Close", "Fechar");
+    public static string PanelPadCloseOverlay => L("Close the overlay", "Fechar o overlay");
     public static string PanelSoundRefused => L("Windows refused the sound change (see the engine's log).", "O Windows recusou a mudança de som (veja o log do Engine).");
 
     public static string PanelFps(int fps) => $"{fps} FPS";

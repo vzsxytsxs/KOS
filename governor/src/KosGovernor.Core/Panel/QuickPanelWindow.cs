@@ -8,10 +8,13 @@ namespace KosGovernor.Core;
 /// The quick panel's window: plain Windows API and GDI on the panel's own thread (<see cref="HotkeyThread"/>), made hidden in advance so
 /// a key shows it at once. It covers the game's monitor: the game dimmed, the readings in big numbers, the blocks Game, Sound and Capture
 /// (<see cref="QuickPanelModel.Layout"/>, drawn by <see cref="QuickPanelPaint"/> into a 32-bit surface with per-pixel alpha). It fades in
-/// only while KOS's animations are on. It never takes the focus (as the engine's notices): a game in full screen loses it when another
-/// window is activated, so the game stays the active window and the panel's keys (arrows, Enter, Space, Tab, Shift+Tab, Home, End, Esc)
-/// are registered as hotkeys only while it is open. Mouse: click, wheel, and a click off the blocks closes it. Esc, its key again or
-/// another window in front closes it. What it does goes to <see cref="QuickPanelHost"/> as a <see cref="PanelCommand"/>.
+/// only while KOS's animations are on. Opened by its key it never takes the focus (as the engine's notices): a game in full screen
+/// loses it when another window is activated, so the game stays the active window and the panel's keys (arrows, Enter, Space, Tab,
+/// Shift+Tab, Home, End, Esc) are registered as hotkeys only while it is open. Mouse: click, wheel, and a click off the blocks closes it.
+/// Esc, its key again or another window in front closes it. What it does goes to <see cref="QuickPanelHost"/> as a <see cref="PanelCommand"/>.
+/// Opened by the controller (couch mode's hold of the logo button) it does take the focus, since many games stop reading the
+/// controller without it, and gives it back to the game when it closes; the controller's buttons come through <see cref="Pad"/> and
+/// the hints are theirs.
 /// </summary>
 internal sealed unsafe class QuickPanelWindow : IDisposable
 {
@@ -35,7 +38,12 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     byte _alpha = 255;
     (int X, int Y, int W, int H) _screen; // the monitor, in pixels
     IntPtr _game;
-    bool _keyWarned;
+    int _gamePid; // whose window _game was when the panel opened
+    bool _keyWarned, _byPad, _playStation;
+    /// <summary>The controller took the selected row (a slider or a choice): Left and Right change it until it is let go.</summary>
+    bool _held;
+    /// <summary>The controller's hints as last drawn (null: the keys' hints): they are on the part drawn only whole.</summary>
+    PadFoot? _hint;
     const int KeyId = 0x100;
     const uint ModShift = 0x0004;
     /// <summary>The panel's keys while it is open (no MOD_NOREPEAT: a held arrow repeats).</summary>
@@ -45,6 +53,8 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     /// <summary>The time from the key to the first frame painted, in ms (logged at each open).</summary>
     public double LastOpenMs { get; private set; }
     public bool IsOpen { get; private set; }
+    /// <summary>Open by the controller: it has the focus, and the controller's buttons are its own.</summary>
+    public bool ByPad => IsOpen && _byPad;
     public IntPtr Handle => _hwnd;
 
     public QuickPanelWindow(Action<PanelCommand> run, Action refresh, Action closed)
@@ -63,10 +73,12 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         if (_hwnd == IntPtr.Zero) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
     }
 
-    /// <summary>Shows it over <paramref name="game"/>'s monitor with the data it has (fresh data follows through <see cref="Update"/>).</summary>
-    public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey)
+    /// <summary>Shows it over <paramref name="game"/>'s monitor with the data it has (fresh data follows through <see cref="Update"/>).
+    /// <paramref name="byPad"/>: opened by the controller, so it takes the focus from the game; its hints show a PlayStation controller's signs
+    /// when <paramref name="playStation"/>.</summary>
+    public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey, bool byPad = false, bool playStation = false)
     {
-        (_title, _data, _items) = (title, data, items);
+        (_title, _data, _items, _byPad, _playStation, _held) = (title, data, items, byPad, playStation, false);
         _rows = QuickPanelModel.Rows(data, items);
         _hover = -1;
         SetWindowDisplayAffinity(_hwnd, inCaptures ? 0u : 0x11u); // WDA_EXCLUDEFROMCAPTURE: not in screenshots or the replay
@@ -80,11 +92,14 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         _selected = QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home);
         IsOpen = true;
         _game = game;
+        GetWindowThreadProcessId(game, out _gamePid);
         _motion = animate ? Stopwatch.StartNew() : null;
         _alpha = animate ? (byte)0 : (byte)255;
         Render(all: true);
         SetWindowPos(_hwnd, (IntPtr)(-1), r.Left, r.Top, _screen.W, _screen.H, 0x0040 | 0x0010); // HWND_TOPMOST, SWP_SHOWWINDOW | SWP_NOACTIVATE
         if (animate) SetTimer(_hwnd, TimerMotion, 15, IntPtr.Zero);
+        // Without the focus the panel still works, but the game goes on reading the controller too
+        if (byPad && !CouchHost.ToFront(_hwnd)) Log.Warn("Quick panel: Windows didn't give it the focus; the game may still read the controller.");
         for (var i = 0; i < Keys.Length; i++)
             if (!RegisterHotKey(_hwnd, KeyId + i, Keys[i].Mods, Keys[i].Vk) && !_keyWarned)
             {
@@ -105,12 +120,13 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         var before = Shape(_layout);
         Relayout();
         _selected = was is null ? -1 : QuickPanelModel.Find(_rows, was);
-        if (_selected < 0 || !_rows[_selected].Interactive) _selected = QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home);
+        // a taken row that is gone or can't be used any more is let go: the selection is another row's now
+        if (_selected < 0 || !_rows[_selected].Interactive) (_selected, _held) = (QuickPanelModel.Move(_layout, _rows, -1, PanelKey.Home), false);
         if (_hover >= _rows.Count) _hover = -1;
         Render(all: Shape(_layout) != before); // the same places: only the cards are drawn again
     }
 
-    /// <summary>Hides it and gives its keys back to the game.</summary>
+    /// <summary>Hides it and gives its keys back to the game; the focus too, when it took it and still has it.</summary>
     public void Close()
     {
         if (!IsOpen) return;
@@ -118,6 +134,9 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         for (var i = 0; i < Keys.Length; i++) UnregisterHotKey(_hwnd, KeyId + i);
         KillTimer(_hwnd, TimerMotion);
         KillTimer(_hwnd, TimerRefresh);
+        // Before it hides: the game gets the focus from this window, not whichever window Windows would pick next
+        GetWindowThreadProcessId(_game, out var pid);
+        if (QuickPanelModel.GivesFocusBack(_byPad, GetForegroundWindow() == _hwnd, _gamePid, pid)) CouchHost.ToFront(_game);
         ShowWindow(_hwnd, 0); // SW_HIDE
         Free();
         _closed();
@@ -137,7 +156,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     void Select(int row)
     {
         if (row == _selected) return;
-        _selected = row;
+        (_selected, _held) = (row, false); // another row (a key, the mouse): the one the controller took is let go
         Render(all: false);
     }
 
@@ -145,6 +164,29 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     {
         if (_selected < 0 || _selected >= _rows.Count) return;
         if (QuickPanelModel.Key(_rows[_selected], key, _data) is { } command) Do(command);
+    }
+
+    /// <summary>A controller button (on the panel's thread), while it is open by the controller.</summary>
+    public void Pad(PadKey key)
+    {
+        if (!ByPad) return;
+        var step = QuickPanelModel.Pad(_layout, _rows, _selected, key, _data, _held);
+        if (step.Close) { Close(); return; }
+        if ((step.Selected, step.Held) != (_selected, _held))
+        {
+            // moved, taken or let go: the row's look and the foot's hints change with it (Render draws the whole when the hints differ)
+            (_selected, _held) = (step.Selected, step.Held);
+            Render(all: false);
+        }
+        if (step.Command is { } command) Do(command);
+    }
+
+    /// <summary>The controller in use is another (on the panel's thread): the hints show a PlayStation controller's signs, or Xbox's.</summary>
+    public void PadSigns(bool playStation)
+    {
+        if (playStation == _playStation) return;
+        _playStation = playStation;
+        if (ByPad) Render(all: true);
     }
 
     void Do(PanelCommand command)
@@ -170,6 +212,9 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
                 return (IntPtr)1;
             case 0x0021: // WM_MOUSEACTIVATE: a click works without taking the focus from the game
                 return (IntPtr)3; // MA_NOACTIVATE
+            case 0x0010: // WM_CLOSE (Alt+F4 while it has the focus): it closes as Esc does; left to Windows the window would be destroyed, and the panel gone until the engine starts again
+                Close();
+                return IntPtr.Zero;
             case 0x0312 when (int)w >= KeyId && (int)w < KeyId + Keys.Length: // WM_HOTKEY: one of the panel's keys
                 Key((int)Keys[(int)w - KeyId].Vk, Keys[(int)w - KeyId].Mods == ModShift);
                 return IntPtr.Zero;
@@ -220,7 +265,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
                 }
                 return IntPtr.Zero;
             case 0x0113 when w == TimerRefresh:
-                if (GetForegroundWindow() != _game) { Close(); return IntPtr.Zero; } // the user went to another window
+                if (QuickPanelModel.ClosesFor(GetForegroundWindow(), _game, _hwnd, _byPad)) { Close(); return IntPtr.Zero; } // the user went to another window
                 _refresh();
                 return IntPtr.Zero;
             case 0x02E0: // WM_DPICHANGED
@@ -292,12 +337,14 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
             all = true;
         }
         if (_fonts is null) { _fonts = new QuickPanelPaint.Fonts(_layout.Scale, _dpi); _fontsDpi = _dpi; }
+        var hint = _byPad ? QuickPanelModel.Foot(_layout, _rows, _selected, _held) : (PadFoot?)null;
+        if (hint != _hint) { _hint = hint; all = true; } // what A and Y do follows the selected row, and whether it is taken
         var px = new Span<uint>((void*)_bits, w * h);
         var cards = QuickPanelPaint.Cards(_layout, _dpi).ToList();
         if (all)
         {
             px.Clear();
-            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: false);
+            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: false, _hint, _playStation);
             QuickPanelPaint.Alpha(px, w, new Rect { Right = w, Bottom = h }, cards);
         }
         else
@@ -308,7 +355,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
                     int left = Math.Clamp(c.Left, 0, w), right = Math.Clamp(c.Right, 0, w);
                     px.Slice(y * w + left, right - left).Clear();
                 }
-            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: true);
+            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: true, _hint); // a taken row keeps its look
             foreach (var c in cards) QuickPanelPaint.Alpha(px, w, c, [c]);
         }
         var at = new Point { X = _screen.X, Y = _screen.Y };
@@ -342,6 +389,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
     [DllImport("shcore.dll")] static extern int GetDpiForMonitor(IntPtr monitor, int type, out uint x, out uint y);
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
     [DllImport("user32.dll", SetLastError = true)] static extern bool RegisterHotKey(IntPtr hwnd, int id, uint modifiers, uint vk);
     [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr hwnd, int id);
     [DllImport("user32.dll")] static extern bool ScreenToClient(IntPtr hwnd, ref Point point);

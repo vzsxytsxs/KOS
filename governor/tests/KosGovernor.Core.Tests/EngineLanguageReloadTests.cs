@@ -20,7 +20,7 @@ public class EngineLanguageReloadTests
         ("Engine/EngineHost.cs", "void ShowMenu()", 2), // the tray menu
         ("Firewall/FirewallPopup.cs", "public void Add(FirewallAsk ask)", 2),
         ("Engine/HotkeyThread.cs", "$\"The {what} hotkey couldn't be registered", 1),
-        ("Panel/QuickPanelHost.cs", "void Pressed()", 4),
+        ("Panel/QuickPanelHost.cs", "void Toggle(bool byPad)", 4), // its key, or the controller's hold
         ("Screenshot/ScreenshotHost.cs", "if (!_overlay.IsOpen && _settings().IsOn) {", 0), // the overlay opens on its key
         ("Screenshot/ScreenshotHost.cs", "screenshot hotkey couldn't be registered", 1),
         ("Ui/StatusWindow.cs", "public void Show()", 2),
