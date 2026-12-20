@@ -9,7 +9,7 @@ namespace KosToolbox.Core.Setup;
 public static class WhatsNew
 {
     /// <summary>The release this content describes. Raise it together with the content: every user who saw an older one sees it once more.</summary>
-    public const string Release = "2026.12.15";
+    public const string Release = "2026.12.17";
 
     /// <summary>One area: its screenshot's name, a Segoe Fluent Icons glyph for the list, a title, one sentence and the changes.</summary>
     public sealed record Area(string Key, string Glyph, string Title, string Text, IReadOnlyList<string> Items);
@@ -29,6 +29,7 @@ public static class WhatsNew
         new("safety", "", Txt.WhatsNewSafetyTitle, Txt.WhatsNewSafetyText, Lines(Txt.WhatsNewSafetyItems)),
         new("photos", "", Txt.WhatsNewPhotosTitle, Txt.WhatsNewPhotosText, Lines(Txt.WhatsNewPhotosItems)),
         new("video", "", Txt.WhatsNewVideoTitle, Txt.WhatsNewVideoText, Lines(Txt.WhatsNewVideoItems)),
+        new("couch", "", Txt.WhatsNewCouchTitle, Txt.WhatsNewCouchText, Lines(Txt.WhatsNewCouchItems)),
     ];
 
     /// <summary>The changes of an area, one per line in its Txt.</summary>

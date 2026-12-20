@@ -6198,6 +6198,183 @@ tweak xbox-services
   ]
   Tab = "Gaming"
   WindowsDefault = null
+tweak kos-couch
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. It is also in the Start menu, as KOS Couch. While this is on, KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once; turned off, both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Couch mode"
+  Id = "kos-couch"
+  Kind = Toggle
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "Couch mode (KOS Couch)"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Couch mode (KOS Couch) A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. It is also in the Start menu, as KOS Couch. While this is on, KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once; turned off, both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running. Gaming Couch mode"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "KOS Engine (CouchHost) and shell\\couch (KosCouch.exe)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Couch \u2192 Enabled"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Couch\\Enabled"
+            Kind = DWord
+            MachineWide = False
+            Name = "Enabled"
+            Path = "Software\\TheKOS\\Couch"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Gaming"
+  WindowsDefault = null
+tweak kos-couch-hold
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding is kept for a menu over the game that comes in a later version: for now a hold does nothing."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Couch mode"
+  Id = "kos-couch-hold"
+  Kind = Choice
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "Couch mode: holding the logo button"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = 300, Label = 0.3 s }
+    TweakOption { Key = 500, Label = 0.5 s }
+    TweakOption { Key = 750, Label = 0.75 s }
+    TweakOption { Key = 1000, Label = 1 s }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Couch mode: holding the logo button How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding is kept for a menu over the game that comes in a later version: for now a hold does nothing. Gaming Couch mode"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "KOS Engine (CouchSettings, GuideButton)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Couch \u2192 HoldMs"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Couch\\HoldMs"
+            Kind = DWord
+            MachineWide = False
+            Name = "HoldMs"
+            Path = "Software\\TheKOS\\Couch"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          1000: Target { Ignore = False, Value = 1000, AbsentAlsoMatches = False }
+          300: Target { Ignore = False, Value = 300, AbsentAlsoMatches = False }
+          500: Target { Ignore = False, Value = 500, AbsentAlsoMatches = True }
+          750: Target { Ignore = False, Value = 750, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Gaming"
+  WindowsDefault = null
+tweak kos-couch-combo
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "For a controller whose logo button can\u0027t be read, or that has none: holding this combination for 1 second does what a tap of the logo button does. View and Menu are the two small buttons in the middle of the controller; the other choice is pressing both sticks in at the same time. Off leaves only the logo button."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Couch mode"
+  Id = "kos-couch-combo"
+  Kind = Choice
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "Couch mode: button combination"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = view-menu, Label = View + Menu }
+    TweakOption { Key = sticks, Label = Both sticks pressed }
+    TweakOption { Key = off, Label = Off }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Couch mode: button combination For a controller whose logo button can\u0027t be read, or that has none: holding this combination for 1 second does what a tap of the logo button does. View and Menu are the two small buttons in the middle of the controller; the other choice is pressing both sticks in at the same time. Off leaves only the logo button. Gaming Couch mode"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "KOS Engine (CouchSettings, GuideButton)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Couch \u2192 Combo"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Couch\\Combo"
+            Kind = DWord
+            MachineWide = False
+            Name = "Combo"
+            Path = "Software\\TheKOS\\Couch"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
+          sticks: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          view-menu: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+        }
+      }
+  ]
+  Tab = "Gaming"
+  WindowsDefault = null
 tweak gpu-tdr
   Compatibility = null
   ConfirmationNote = null

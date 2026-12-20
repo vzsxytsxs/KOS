@@ -61,6 +61,8 @@ public sealed record EngineFacts
     public bool PanelOn { get; init; }
     /// <summary>The taskbar widget's state as BarHost gives it (off, on, starting, waiting for the desktop, or why it gave up); its process is KosBar.exe.</summary>
     public string Bar { get; init; } = Txt.Off;
+    /// <summary>Couch mode's state as CouchHost gives it (off, on, starting, or why it gave up); its process is KosCouch.exe.</summary>
+    public string Couch { get; init; } = Txt.Off;
 }
 
 public static class EngineStatus
@@ -94,6 +96,7 @@ public static class EngineStatus
             new(Txt.GameReplayLabel, f.ReplayRecording ? f.Replay + Txt.EngStReplayOwnProcess : f.Replay, f.ReplayRecording),
             new(Txt.PanelNoticeTitle, f.PanelOn ? Txt.EngStPanelOn : f.Panel, f.PanelOn),
             new(Txt.BarTitle, f.Bar, f.Bar == Txt.On), // its process is KosBar.exe
+            new(Txt.CouchTitle, f.Couch, f.Couch.StartsWith(Txt.On, StringComparison.Ordinal)), // its process is KosCouch.exe
             Line(Txt.EngStTray, Txt.EngStOpen, true, EngineTask.Tray),
         };
         // What no task accounts for: the runtime, the configuration in memory, threads waiting.

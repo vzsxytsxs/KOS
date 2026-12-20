@@ -26,6 +26,7 @@ public static partial class Txt
         "Game Bar and Xbox" => "Game Bar e Xbox",
         "Graphics" => "Gráficos",
         "Game servers" => "Servidores de jogos",
+        "Couch mode" => "Modo sofá",
         "Taskbar" => "Barra de tarefas",
         "Taskbar widget" => "Widget da barra de tarefas",
         "Dark mode" => "Modo escuro",

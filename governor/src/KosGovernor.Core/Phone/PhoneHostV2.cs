@@ -37,7 +37,10 @@ internal sealed partial class EnginePhoneHost
         return null;
     }
 
-    public string? Power(string action, string deviceName)
+    public string? Power(string action, string deviceName) => Power(action, deviceName, "Phone API");
+
+    /// <summary>The same for another part of the engine (couch mode), which the log names (<paramref name="who"/>).</summary>
+    internal string? Power(string action, string deviceName, string who)
     {
         bool ok;
         switch (action)
@@ -54,13 +57,13 @@ internal sealed partial class EnginePhoneHost
                 // Windows' own shutdown: programs with unsaved work can still hold it (nothing is forced)
                 var code = InitiateShutdown(null, null, 0, action == "restart" ? ShutdownRestart : ShutdownPowerOff, ReasonPlannedOther);
                 ok = code == 0;
-                if (!ok) Log.Warn($"Phone API: {action} failed: {Native.Win32Message((int)code)}");
+                if (!ok) Log.Warn($"{who}: {action} failed: {Native.Win32Message((int)code)}");
                 break;
             default:
                 return "power-failed";
         }
-        if (!ok) { Log.Warn($"Phone API: {action} from \"{deviceName}\" failed: {Native.Win32Message(Marshal.GetLastWin32Error())}"); return "power-failed"; }
-        Log.Info($"Phone API: {action} done for \"{deviceName}\".");
+        if (!ok) { Log.Warn($"{who}: {action} from \"{deviceName}\" failed: {Native.Win32Message(Marshal.GetLastWin32Error())}"); return "power-failed"; }
+        Log.Info($"{who}: {action} done for \"{deviceName}\".");
         return null;
     }
 

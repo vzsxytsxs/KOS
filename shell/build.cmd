@@ -42,6 +42,14 @@ if not exist "%OUT%\bar" mkdir "%OUT%\bar"
 if not exist "%OUT%\barcore" mkdir "%OUT%\barcore"
 cl /nologo %CXXFLAGS% "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\KosBar.exe" /Fo"%OUT%\bar\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0bar\KosBar.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib advapi32.lib || exit /b 1
 cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
+rem KOS Couch (couch\): couch mode, a full-screen app for a controller (the library's games, the PC's basics). The engine starts it hidden while
+rem couch mode is on and talks to it over two pipes; it asks for no elevation (its manifest). KosCouchCore.dll: its model, layout, engine lines
+rem and the drawing of a scene to a PNG (CouchTest.cpp) for the xUnit tests. No network library is linked.
+if not exist "%OUT%\couch" mkdir "%OUT%\couch"
+if not exist "%OUT%\couchcore" mkdir "%OUT%\couchcore"
+rc /nologo /fo "%OUT%\couch\KosCouch.res" "%~dp0couch\KosCouch.rc" || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0couch\KosCouch.cpp" "%~dp0couch\CouchCore.cpp" "%~dp0couch\CouchDraw.cpp" "%~dp0start\StartCore.cpp" "%OUT%\couch\KosCouch.res" /Fe"%OUT%\KosCouch.exe" /Fo"%OUT%\couch\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0couch\KosCouch.manifest" windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib advapi32.lib || exit /b 1
+cl /nologo %CXXFLAGS% /LD "%~dp0couch\CouchCore.cpp" "%~dp0couch\CouchDraw.cpp" "%~dp0couch\CouchTest.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosCouchCore.dll" /Fo"%OUT%\couchcore\\" %CFGLINK% windowsapp.lib user32.lib advapi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib || exit /b 1
 rem KOS Photos and KOS Video (photos\, video\) share media\: saving (a copy beside the original, or a checked replace of it), the notice
 rem inside the window, the theme's colors and the option to open without administrator rights (Token.cpp). KosMediaCore.dll: the saving
 rem and that option, for the xUnit tests (their functions are exported by the DLL alone: KOS_MEDIA_EXPORTS).

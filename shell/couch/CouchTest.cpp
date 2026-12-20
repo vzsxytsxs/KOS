@@ -1,0 +1,165 @@
+// Test only, built into KosCouchCore.dll and never into KosCouch.exe: the model driven by a script, and the scene a script leaves
+// drawn to a PNG with the boxes of what can be pressed, for the xUnit tests and for the captures put beside the preview.
+#include <windows.h>
+#include <objbase.h>
+#include "CouchCore.h"
+#include "CouchDraw.h"
+#include "Text.h"
+
+using namespace KosCouch;
+
+namespace
+{
+    int Copy(const std::wstring& text, wchar_t* out, int outLength)
+    {
+        if (!out || static_cast<int>(text.size()) >= outLength) return -1;
+        wmemcpy(out, text.c_str(), text.size() + 1);
+        return static_cast<int>(text.size());
+    }
+
+    std::wstring Said(const Action& a)
+    {
+        static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
+            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove" };
+        std::wstring text = names[static_cast<int>(a.What)];
+        if (!a.Text.empty()) text += L" " + a.Text;
+        if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile) text += L" " + std::to_wstring(a.Value);
+        return text;
+    }
+
+    std::wstring Dump(const State& s)
+    {
+        static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
+            * const notes[] = { L"None", L"GameBar", L"Stuck" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" };
+        std::wstring filters, list, hints;
+        for (const auto& f : Filters(s)) filters += (filters.empty() ? L"" : L",") + (f.empty() ? std::wstring(L"all") : f);
+        for (const int i : List(s)) list += (list.empty() ? L"" : L",") + s.Games[i].Id;
+        for (const auto& h : Hints(s)) hints += (hints.empty() ? L"" : L",") + std::wstring(glyphs[static_cast<int>(h.What)]) + L":" + h.Text;
+        const auto last = Continue(s);
+        const auto n = [](long long v) { return std::to_wstring(v); };
+        return L"screen=" + std::wstring(screens[static_cast<int>(s.On)]) + L" zone=" + zones[static_cast<int>(s.In)] + L" gi=" + n(s.Gi) + L" fi=" + n(s.Fi) + L" hi=" + n(s.Hi)
+            + L" di=" + n(s.Di) + L" ci=" + n(s.Ci) + L" ni=" + n(s.Ni) + L" filter=" + (s.Filter.empty() ? L"all" : s.Filter) + L" detail=" + s.Detail
+            + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
+            + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
+            + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
+    }
+
+    /// One command a line: "feed <a line from the engine>", "press <button>", "cols <n>", "favorites <id>,<id>", "pt", "en", "dump".
+    /// Each feed, press and dump adds a line to the answer.
+    std::wstring Run(State& state, const std::wstring& script)
+    {
+        std::wstring out;
+        Text::Portuguese = false;
+        for (size_t at = 0; at <= script.size();)
+        {
+            auto end = script.find(L'\n', at);
+            if (end == std::wstring::npos) end = script.size();
+            const auto line = script.substr(at, end - at);
+            at = end + 1;
+            const auto space = line.find(L' ');
+            const auto command = line.substr(0, space), rest = space == std::wstring::npos ? std::wstring() : line.substr(space + 1);
+            if (command == L"feed")
+            {
+                const auto step = Feed(state, rest);
+                out += L"feed changed=" + std::to_wstring(step.Changed) + L" show=" + std::to_wstring(step.Show) + L" hide=" + std::to_wstring(step.Hide) + L" quit=" + std::to_wstring(step.Quit)
+                    + L" do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L" toast=" + (step.Toast ? step.Toast : L"") + L"\n";
+            }
+            else if (command == L"press")
+            {
+                const auto step = Feed(state, L"pad\t" + rest);
+                out += L"press do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L"\n";
+            }
+            else if (command == L"cols") state.Cols = _wtoi(rest.c_str());
+            else if (command == L"favorites")
+            {
+                state.Favorites.clear();
+                for (size_t from = 0; from < rest.size();)
+                {
+                    auto comma = rest.find(L',', from);
+                    if (comma == std::wstring::npos) comma = rest.size();
+                    state.Favorites.push_back(rest.substr(from, comma - from));
+                    from = comma + 1;
+                }
+            }
+            else if (command == L"pt") Text::Portuguese = true;
+            else if (command == L"en") Text::Portuguese = false;
+            else if (command == L"dump") { Clamp(state); out += Dump(state) + L"\n"; }
+        }
+        return out;
+    }
+}
+
+extern "C"
+{
+    /// Tests: runs a script over a new state; returns the answer's length, -1 when out is too small.
+    __declspec(dllexport) int KosCouchRun(const wchar_t* script, wchar_t* out, int outLength)
+    {
+        State state;
+        return Copy(Run(state, script), out, outLength);
+    }
+
+    /// Tests and captures: the scene a script leaves on a screen of width x height (the columns are that screen's), drawn to a PNG.
+    /// boxes receives a line per pressable part: "part index left top right bottom focus", in pixels (part: 0 tab, 1 hero button,
+    /// 2 filter, 3 cover, 4 page button, 5 control, 6 notice button). Returns its length, -1 when boxes is too small, -2 when the
+    /// drawing failed.
+    __declspec(dllexport) int KosCouchRender(const wchar_t* script, int width, int height, const wchar_t* png, const wchar_t* clock, long long now, int offsetMinutes,
+                                             const wchar_t* toast, wchar_t* boxes, int boxesLength)
+    {
+        State state;
+        state.Cols = Columns(static_cast<float>(width), static_cast<float>(height));
+        Run(state, script);
+        Clamp(state);
+        Scene scene;
+        scene.S = &state;
+        scene.Width = static_cast<float>(width);
+        scene.Height = static_cast<float>(height);
+        scene.Scroll = ScrollY(state);
+        scene.Clock = clock ? clock : L"";
+        scene.Toast = toast ? toast : L"";
+        scene.Now = now;
+        scene.Offset = offsetMinutes;
+        std::vector<Box> drawn;
+        const auto com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        bool ok = false;
+        {
+            Painter painter;
+            ok = painter.Png(scene, png, &drawn);
+        }
+        if (SUCCEEDED(com)) CoUninitialize();
+        if (!ok) return -2;
+        std::wstring text;
+        for (const auto& b : drawn)
+            text += std::to_wstring(static_cast<int>(b.What)) + L" " + std::to_wstring(b.Index) + L" " + std::to_wstring(b.Left) + L" " + std::to_wstring(b.Top) + L" "
+                + std::to_wstring(b.Right) + L" " + std::to_wstring(b.Bottom) + L" " + std::to_wstring(b.Focus) + L"\n";
+        return Copy(text, boxes, boxesLength);
+    }
+
+    /// Tests: Columns.
+    __declspec(dllexport) int KosCouchColumns(int width, int height) { return Columns(static_cast<float>(width), static_cast<float>(height)); }
+
+    /// Tests: the favorites of KOS Start's config, one id a line; returns the length, -1 when out is too small.
+    __declspec(dllexport) int KosCouchFavoriteIds(const wchar_t* startConfig, wchar_t* out, int outLength)
+    {
+        std::wstring text;
+        for (const auto& id : FavoriteIds(startConfig)) text += id + L"\n";
+        return Copy(text, out, outLength);
+    }
+
+    /// Tests: ToggleFavorite; result receives 1 (pinned), 0 (unpinned) or -1 (refused); out the config after it. Returns the length,
+    /// -1 when out is too small.
+    __declspec(dllexport) int KosCouchToggleFavorite(const wchar_t* startConfig, const wchar_t* id, int* result, wchar_t* out, int outLength)
+    {
+        std::wstring config = startConfig;
+        *result = ToggleFavorite(config, id);
+        return Copy(config, out, outLength);
+    }
+
+    /// Tests: When and (played < 0) Duration of -played minutes, in English or Portuguese; returns the length, -1 when out is too small.
+    __declspec(dllexport) int KosCouchTime(long long played, long long now, int offsetMinutes, int portuguese, wchar_t* out, int outLength)
+    {
+        Text::Portuguese = portuguese != 0;
+        const auto text = played < 0 ? Duration(static_cast<int>(-played)) : When(played, now, offsetMinutes);
+        Text::Portuguese = false;
+        return Copy(text, out, outLength);
+    }
+}
