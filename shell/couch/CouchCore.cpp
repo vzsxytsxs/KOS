@@ -167,14 +167,15 @@ namespace KosCouch
             /* Output   */ { Control::Mute, Control::Sounds, Control::Output, Control::Profile },
             /* Gamemode */ { Control::Gamemode, Control::Profile, Control::Volume, Control::Gamemode },
             /* Profile  */ { Control::Gamemode, Control::Sleep, Control::Mute, Control::Profile },
-            /* Where    */ { Control::Sounds, Control::Hdr, Control::Where, Control::Sleep },
+            /* Where    */ { Control::OpenSound, Control::Hdr, Control::Where, Control::Sleep },
             /* Hdr      */ { Control::Where, Control::Hdr, Control::Hdr, Control::Sleep },
             /* Sleep    */ { Control::Profile, Control::Desktop, Control::Where, Control::Restart },
             /* Restart  */ { Control::Profile, Control::Desktop, Control::Sleep, Control::Shutdown },
             /* Shutdown */ { Control::Profile, Control::Desktop, Control::Restart, Control::Lock },
             /* Lock     */ { Control::Profile, Control::Desktop, Control::Shutdown, Control::Lock },
             /* Desktop  */ { Control::Sleep, Control::Desktop, Control::Hdr, Control::Desktop },
-            /* Sounds   */ { Control::Output, Control::Where, Control::Sounds, Control::Profile },
+            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Profile },
+            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Sleep }, // nearer the first tile than the profile's row
         };
 
         /// A value (Steps) one step down (-1) or up (1): the volume by five, a choice to the one before or after, round and round.
@@ -198,6 +199,11 @@ namespace KosCouch
                 if (n < 1) return {};
                 s.Profile = (s.Profile + d + n) % n;
                 return { Act::Profile, {}, s.Profile };
+            }
+            if (at == Control::OpenSound) // one of two: either side is the other one
+            {
+                s.OpenDeep = !s.OpenDeep;
+                return { Act::OpenSound, {}, s.OpenDeep ? 1 : 0 };
             }
             // Asked for, not shown yet: the engine says where the picture is once Windows took the switch (and counts it back).
             return { Act::Where, {}, (s.Where + d + 3) % 3 };
@@ -331,7 +337,7 @@ namespace KosCouch
 
     bool Steps(const State& s, Control control)
     {
-        return control == Control::Volume || (control == Control::Output && s.Outputs.size() > 1) || (control == Control::Profile && s.Profiles.size() > 1)
+        return control == Control::Volume || control == Control::OpenSound || (control == Control::Output && s.Outputs.size() > 1) || (control == Control::Profile && s.Profiles.size() > 1)
             || (control == Control::Where && s.Screens > 1);
     }
 
@@ -349,6 +355,7 @@ namespace KosCouch
         Cue Heard(Button b, const Place& before, const State& after, const Action& action)
         {
             if (action.What == Act::Exit || action.What == Act::Back) return Cue::Close; // couch mode leaves the front
+            if (action.What == Act::OpenSound) return Cue::Open; // the opening sound just chosen is heard (Audible says which)
             const auto now = PlaceOf(after);
             if (action.What == Act::None && now == before) return Cue::Deny;
             if (now.Note != Notice::None && before.Note == Notice::None) return Cue::Notice;
@@ -391,7 +398,7 @@ namespace KosCouch
         const auto at = static_cast<Control>(control);
         const auto action = Steps(state, at) ? Nudge(state, at, right ? 1 : -1) : PressControls(state, Button::A);
         Clamp(state);
-        state.Sound = action.What == Act::Exit ? Cue::Close : action.What != Act::None ? Cue::Select : Cue::None;
+        state.Sound = action.What == Act::Exit ? Cue::Close : action.What == Act::OpenSound ? Cue::Open : action.What != Act::None ? Cue::Select : Cue::None;
         return action;
     }
 
