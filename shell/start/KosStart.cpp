@@ -2704,7 +2704,7 @@ namespace
 
         const auto togglePin = [id, name = app.Name] { TogglePin(g_config, id, name); SaveConfig(); };
         const auto taskbar = g_taskbarPins.find(id);
-        for (const int row : BarMenuRows(canOpen && !app.Name.empty(), RunAsAdminFor(id, app.Exe, KosFolder()), PinFor(g_config, id, app.Name, app.Known), taskbar == g_taskbarPins.end() ? 0 : taskbar->second, windows.size(), refusals))
+        for (const int row : BarMenuRows(canOpen && !app.Name.empty(), !app.Explorer && RunAsAdminFor(id, app.Exe, KosFolder()), PinFor(g_config, id, app.Name, app.Known), taskbar == g_taskbarPins.end() ? 0 : taskbar->second, windows.size(), refusals))
             switch (row)
             {
             case static_cast<int>(BarHead::AppName):
