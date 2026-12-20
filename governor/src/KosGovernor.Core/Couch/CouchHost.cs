@@ -167,6 +167,7 @@ internal sealed class CouchHost : IDisposable
         }
         var padOnly = _settings.PadOnly;
         // Only with a controller connected, and closed: it stays closed until one is, or until the Start menu shortcut asks.
+        if (padOnly) ClearEnded(); // one that ended by itself is started again only while it is still wanted
         if (padOnly && _app is null && !_presence.Wanted(now, Watch(now) | Asked(now)))
         {
             if (_gaveUp is null) _state = () => Txt.CouchWaitingController;
@@ -224,14 +225,17 @@ internal sealed class CouchHost : IDisposable
     }
 
     // ---------- the app's process ----------
+    void ClearEnded()
+    {
+        if (_app is not { Ended: true } gone) return;
+        Log.Warn("Couch mode: KosCouch.exe ended.");
+        Abandon(gone);
+        Forget();
+    }
+
     bool EnsureApp()
     {
-        if (_app is { Ended: true } gone)
-        {
-            Log.Warn("Couch mode: KosCouch.exe ended.");
-            Abandon(gone);
-            Forget();
-        }
+        ClearEnded();
         if (_app is not null) return true;
         if (_gaveUp is { } why) { _state = () => why; return false; }
         var exe = ExePath;
