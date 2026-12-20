@@ -49,7 +49,7 @@ namespace KosStart::Text
     inline const Pair BarClose{ L"Close window", L"Fechar janela" };
     inline const Pair BarCloseAllFormat{ L"Close all windows (%d)", L"Fechar todas as janelas (%d)" };
     inline const Pair BarEndTask{ L"End task", L"Finalizar tarefa" };
-    inline const Pair BarEndDenied{ L"Can't end task: the app runs as administrator", L"Não dá para finalizar: o app está aberto como administrador" };
+    inline const Pair BarEndDenied{ L"Can't end task: the app runs as administrator", L"N\u00E3o d\u00E1 para finalizar: o app est\u00E1 aberto como administrador" };
 
     inline const Pair Wifi{ L"Wi-Fi", L"Wi-Fi" };
     inline const Pair Bluetooth{ L"Bluetooth", L"Bluetooth" };
