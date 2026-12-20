@@ -208,7 +208,7 @@ internal sealed class CouchHost : IDisposable
         if (padOnly && !_presence.Wanted(now, pads || _inCouch))
         {
             StopApp();
-            _starts.Clear(); // closed on purpose: not one of the starts that count toward giving up
+            _starts.Clear(); // closed on purpose: the count of starts toward giving up begins afresh
             Log.Info(_presence.Waited
                 ? $"Couch mode: no controller for {CouchPresence.LingerMs / 60_000} minutes, KosCouch.exe closed."
                 : "Couch mode: on only with a controller connected and none is, KosCouch.exe closed.");
