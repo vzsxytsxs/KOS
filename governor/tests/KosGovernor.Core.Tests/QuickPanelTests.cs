@@ -516,6 +516,79 @@ public sealed class QuickPanelTests
         Assert.True(Drawn(alone, w - 300, w - 72, InBand));
     }
 
+    /// <summary>Phase 26c: with a PlayStation controller in use the overlay's hints show its signs as couch mode draws them, Cross for
+    /// A, Circle for B and "PS" for the logo button. Nothing else of the picture changes, and the keys' hints never do.</summary>
+    [Fact]
+    public void WithAPlayStationController_TheHintsSignsAreCrossCircleAndPS()
+    {
+        const int w = 1920, h = 1080;
+        var items = QuickPanelSettings.AllItems;
+        var xbox = QuickPanelPaint.Picture(w, h, Data, items, "Game", byPad: true);
+        var ps = QuickPanelPaint.Picture(w, h, Data, items, "Game", byPad: true, playStation: true);
+        Assert.Equal(xbox, QuickPanelPaint.Picture(w, h, Data, items, "Game", byPad: true, playStation: false)); // Xbox's are the default
+        Assert.Equal(QuickPanelPaint.Picture(w, h, Data, items, "Game"), QuickPanelPaint.Picture(w, h, Data, items, "Game", playStation: true)); // opened by its key: the keys
+        static uint At(byte[] b, int x, int y) => BitConverter.ToUInt32(b, (y * w + x) * 4);
+        var l = Layout(All(Data));
+        Assert.Equal(1, l.Scale);
+        int mid = l.Keys.Y + l.Keys.H / 2;
+        var differ = new List<(int X, int Y)>();
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+                if (At(xbox, x, y) != At(ps, x, y)) differ.Add((x, y));
+        Assert.All(differ, p => Assert.InRange(p.Y, mid - 12, mid + 12)); // inside the 34 px rings, on the hints' line
+        // three signs, left to right: A's, B's and the logo button's; each one's pixels lie within a ring's inside
+        var signs = new List<List<(int X, int Y)>>();
+        foreach (var p in differ.OrderBy(p => p.X))
+            if (signs.Count > 0 && p.X - signs[^1].Max(q => q.X) <= 12) signs[^1].Add(p);
+            else signs.Add([p]);
+        Assert.Equal(3, signs.Count);
+        Assert.All(signs, s => Assert.InRange(s.Max(p => p.X) - s.Min(p => p.X), 6, 26));
+        Assert.InRange(signs[0].Min(p => p.X), 72 + 4, 72 + 16); // A's ring starts 72 px in
+        // what the PlayStation picture has drawn in each sign's place (the box of what differs: well inside the ring)
+        (int Left, int Top, int Right, int Bottom, Func<int, int, int, int, bool> Ink) Drawn(List<(int X, int Y)> sign)
+        {
+            var mine = new HashSet<(int X, int Y)>();
+            for (var y = sign.Min(p => p.Y); y <= sign.Max(p => p.Y); y++)
+                for (var x = sign.Min(p => p.X); x <= sign.Max(p => p.X); x++)
+                    if (At(ps, x, y) != QuickPanelPaint.DimPixel) mine.Add((x, y));
+            Assert.NotEmpty(mine);
+            return (mine.Min(p => p.X), mine.Min(p => p.Y), mine.Max(p => p.X), mine.Max(p => p.Y),
+                (x0, y0, x1, y1) => mine.Any(p => p.X >= x0 && p.X <= x1 && p.Y >= y0 && p.Y <= y1));
+        }
+        // Cross: two diagonals of 5 px arms, so its middle and its corners are drawn and the middles of its sides aren't
+        var cross = Drawn(signs[0]);
+        int cx = (cross.Left + cross.Right) / 2, cy = (cross.Top + cross.Bottom) / 2;
+        Assert.InRange(cross.Right - cross.Left, 9, 13);
+        Assert.InRange(cross.Bottom - cross.Top, 9, 13);
+        Assert.InRange(cy, mid - 2, mid + 2);
+        Assert.True(cross.Ink(cx - 1, cy - 1, cx + 1, cy + 1));
+        Assert.True(cross.Ink(cross.Left, cross.Top, cross.Left + 2, cross.Top + 2) && cross.Ink(cross.Right - 2, cross.Top, cross.Right, cross.Top + 2));
+        Assert.True(cross.Ink(cross.Left, cross.Bottom - 2, cross.Left + 2, cross.Bottom) && cross.Ink(cross.Right - 2, cross.Bottom - 2, cross.Right, cross.Bottom));
+        Assert.False(cross.Ink(cx - 1, cross.Top, cx + 1, cross.Top + 2) || cross.Ink(cross.Left, cy - 1, cross.Left + 2, cy + 1));
+        // Circle: a ring of 6 px radius, so the middles of its sides are drawn and its middle and its corners aren't
+        var circle = Drawn(signs[1]);
+        (cx, cy) = ((circle.Left + circle.Right) / 2, (circle.Top + circle.Bottom) / 2);
+        Assert.InRange(circle.Right - circle.Left, 11, 15);
+        Assert.InRange(circle.Bottom - circle.Top, 11, 15);
+        Assert.InRange(cy, mid - 2, mid + 2);
+        Assert.True(circle.Ink(circle.Left, cy - 1, circle.Left + 2, cy + 1) && circle.Ink(circle.Right - 2, cy - 1, circle.Right, cy + 1));
+        Assert.True(circle.Ink(cx - 1, circle.Top, cx + 1, circle.Top + 2) && circle.Ink(cx - 1, circle.Bottom - 2, cx + 1, circle.Bottom));
+        Assert.False(circle.Ink(cx - 2, cy - 2, cx + 2, cy + 2));
+        Assert.False(circle.Ink(circle.Left, circle.Top, circle.Left + 1, circle.Top + 1) || circle.Ink(circle.Right - 1, circle.Bottom - 1, circle.Right, circle.Bottom));
+        // "PS": two letters side by side, wider than tall, at the right end; an Xbox controller's picture has one glyph there, the logo
+        var logo = Drawn(signs[2]);
+        Assert.True(logo.Right - logo.Left > logo.Bottom - logo.Top, "PS is two letters");
+        Assert.InRange(logo.Left, w - 400, w - 72);
+        int left = signs[2].Min(p => p.X), right = signs[2].Max(p => p.X), top = signs[2].Min(p => p.Y), bottom = signs[2].Max(p => p.Y);
+        int Glyphs(byte[] picture) // the runs of columns with something drawn in the sign's place
+        {
+            var drawn = Enumerable.Range(left, right - left + 1).Select(x => Enumerable.Range(top, bottom - top + 1).Any(y => At(picture, x, y) != QuickPanelPaint.DimPixel)).ToList();
+            return drawn.Where((d, i) => d && (i == 0 || !drawn[i - 1])).Count();
+        }
+        Assert.Equal(2, Glyphs(ps));
+        Assert.Equal(1, Glyphs(xbox));
+    }
+
     [Fact]
     public void ASavedListInTheOldDefaultOrderTakesTheNewOneAndTheUsersOwnStays()
     {

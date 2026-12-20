@@ -3,12 +3,16 @@
 #include <d2d1helper.h>
 #include <dwrite_1.h>
 #include <wincodec.h>
+#include <shobjidl_core.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <algorithm>
 #include <cmath>
+#include <condition_variable>
 #include <cwctype>
 #include <map>
+#include <mutex>
+#include <thread>
 #include <tuple>
 #include "CouchDraw.h"
 #include "Text.h"
@@ -28,6 +32,16 @@ namespace KosCouch
         enum class Face { Text, Display, Icon };
 
         D2D1_COLOR_F C(unsigned rgb, float alpha = 1) { return D2D1::ColorF(rgb, alpha); }
+        /// A color part of the way from one to another: the first at 0, the second at 1.
+        unsigned Mix(unsigned from, unsigned to, float part)
+        {
+            const auto channel = [&](int shift)
+            {
+                const float a = static_cast<float>(from >> shift & 0xFF), b = static_cast<float>(to >> shift & 0xFF);
+                return static_cast<unsigned>(a + (b - a) * part + 0.5f) << shift;
+            };
+            return channel(16) | channel(8) | channel(0);
+        }
 
         bool HasFont(IDWriteFactory* dw, const wchar_t* family)
         {
@@ -36,18 +50,115 @@ namespace KosCouch
             return SUCCEEDED(dw->GetSystemFontCollection(fonts.put())) && SUCCEEDED(fonts->FindFamilyName(family, &index, &exists)) && exists;
         }
 
-        /// A picture couch mode may open, as KOS Start checks a cover: a full local path (never a network one), a picture's extension,
-        /// under the engine's 4 MB cap.
-        bool LocalPicture(const std::wstring& path)
+        /// A file couch mode may open for its picture: a full local path (never a network one), one of these extensions, under this size.
+        bool LocalFile(const std::wstring& path, std::initializer_list<const wchar_t*> extensions, unsigned long long under)
         {
             if (path.empty() || KosStart::LocalPath(path) != path || GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return false;
             const auto dot = path.find_last_of(L'.');
-            if (dot == std::wstring::npos) return false;
-            const auto ext = path.c_str() + dot;
-            if (_wcsicmp(ext, L".jpg") != 0 && _wcsicmp(ext, L".jpeg") != 0 && _wcsicmp(ext, L".png") != 0) return false;
+            if (dot == std::wstring::npos || std::none_of(extensions.begin(), extensions.end(), [&](const wchar_t* e) { return _wcsicmp(path.c_str() + dot, e) == 0; })) return false;
             WIN32_FILE_ATTRIBUTE_DATA a{};
             return GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < (4u << 20);
+                && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < under;
+        }
+        /// A picture couch mode may open, as KOS Start checks a cover: a picture's extension, under the engine's 4 MB cap.
+        bool LocalPicture(const std::wstring& path) { return LocalFile(path, { L".jpg", L".jpeg", L".png" }, 4ull << 20); }
+
+        /// The middle of a picture in the shape of w x h: what fills a box of that shape without being stretched. Null when it failed.
+        com_ptr<IWICBitmapSource> Middle(IWICImagingFactory* wic, IWICBitmapSource* source, UINT sw, UINT sh, int w, int h)
+        {
+            UINT cw = sw, ch = static_cast<UINT>(static_cast<unsigned long long>(sw) * h / w);
+            if (ch > sh) { ch = sh; cw = static_cast<UINT>(static_cast<unsigned long long>(sh) * w / h); }
+            cw = (std::max)(1u, cw); ch = (std::max)(1u, ch);
+            const WICRect middle{ static_cast<INT>((sw - cw) / 2), static_cast<INT>((sh - ch) / 2), static_cast<INT>(cw), static_cast<INT>(ch) };
+            com_ptr<IWICBitmapClipper> clipper;
+            com_ptr<IWICBitmapSource> cut;
+            if (SUCCEEDED(wic->CreateBitmapClipper(clipper.put())) && SUCCEEDED(clipper->Initialize(source, &middle))) cut = clipper;
+            return cut;
+        }
+
+        /// A capture's thumbnail, w x h pixels of premultiplied BGRA; empty when the file gives none. From the file alone, on any
+        /// thread (wic is that thread's): a screenshot's own middle (a full-screen PNG or BMP is far over a cover's 4 MB); a clip's from
+        /// the picture Windows keeps for the file (the one Explorer shows), so no video is opened here.
+        std::vector<BYTE> Thumbnail(IWICImagingFactory* wic, const std::wstring& path, bool clip, int w, int h)
+        {
+            std::vector<BYTE> pixels;
+            com_ptr<IWICBitmapSource> source;
+            if (!wic || w <= 0 || h <= 0 || w > 4096 || h > 4096) return pixels;
+            if (clip)
+            {
+                com_ptr<IShellItemImageFactory> item;
+                com_ptr<IWICBitmap> bitmap;
+                HBITMAP picture = nullptr;
+                const int side = (std::max)(w, h);
+                if (!LocalFile(path, { L".mp4" }, ~0ull) || FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())))
+                    || FAILED(item->GetImage({ side, side }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &picture))) return pixels;
+                const auto made = wic->CreateBitmapFromHBITMAP(picture, nullptr, WICBitmapIgnoreAlpha, bitmap.put());
+                DeleteObject(picture);
+                if (FAILED(made)) return pixels;
+                source = bitmap;
+            }
+            else
+            {
+                com_ptr<IWICBitmapDecoder> decoder;
+                com_ptr<IWICBitmapFrameDecode> frame;
+                if (!LocalFile(path, { L".png", L".bmp" }, 64ull << 20)
+                    || FAILED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.put()))
+                    || FAILED(decoder->GetFrame(0, frame.put()))) return pixels;
+                source = frame;
+            }
+            UINT sw = 0, sh = 0;
+            com_ptr<IWICBitmapScaler> scaler;
+            com_ptr<IWICFormatConverter> converter;
+            if (FAILED(source->GetSize(&sw, &sh)) || !sw || !sh || sw > 16384 || sh > 16384) return pixels;
+            const auto middle = Middle(wic, source.get(), sw, sh, w, h);
+            if (!middle || FAILED(wic->CreateBitmapScaler(scaler.put())) || FAILED(scaler->Initialize(middle.get(), w, h, WICBitmapInterpolationModeFant))
+                || FAILED(wic->CreateFormatConverter(converter.put()))
+                || FAILED(converter->Initialize(scaler.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return pixels;
+            pixels.resize(static_cast<size_t>(w) * h * 4);
+            if (FAILED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(pixels.size()), pixels.data()))) pixels.clear();
+            return pixels;
+        }
+
+        /// The thumbnails made away from the window's thread (a full-screen PNG takes a moment, and Windows may have to read a clip):
+        /// what the screen wants now, the one being made, and those made and not yet collected (empty: the file gave none).
+        struct Shelf
+        {
+            struct Want { std::wstring Key, Path; bool Clip; int W, H; };
+            std::mutex Lock;
+            std::condition_variable Wake;
+            std::vector<Want> Wanted;
+            std::wstring Doing;
+            std::map<std::wstring, std::vector<BYTE>> Made;
+            /// Called on the thumbnails' thread, with Lock held, when one is made.
+            std::function<void()> Ready;
+            bool Stop = false;
+        };
+
+        /// The thumbnails' thread. It holds the shelf itself: the painter lets go of it without waiting (Windows may be slow with a file).
+        void Work(std::shared_ptr<Shelf> shelf)
+        {
+            const auto com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+            {
+                com_ptr<IWICImagingFactory> wic;
+                CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.put()));
+                std::unique_lock held(shelf->Lock);
+                for (;;)
+                {
+                    shelf->Wake.wait(held, [&] { return shelf->Stop || !shelf->Wanted.empty(); });
+                    if (shelf->Stop) break;
+                    const auto want = shelf->Wanted.front();
+                    shelf->Wanted.erase(shelf->Wanted.begin());
+                    shelf->Doing = want.Key;
+                    held.unlock();
+                    auto pixels = Thumbnail(wic.get(), want.Path, want.Clip, want.W, want.H);
+                    held.lock();
+                    shelf->Doing.clear();
+                    if (shelf->Made.size() >= 32) shelf->Made.clear(); // nobody came for them (the tab was left): the next look asks again
+                    shelf->Made[want.Key] = std::move(pixels);
+                    if (shelf->Ready) shelf->Ready();
+                }
+            }
+            if (SUCCEEDED(com)) CoUninitialize();
         }
 
         /// A game's own color when it has no picture: from its id, always the same, dark enough for light text.
@@ -87,16 +198,25 @@ namespace KosCouch
         /// The target the brush and the pictures belong to.
         ID2D1RenderTarget* rt = nullptr;
         com_ptr<ID2D1SolidColorBrush> brush;
+        /// Lines with round ends and corners (the PlayStation buttons' shapes).
+        com_ptr<ID2D1StrokeStyle> round;
         std::map<std::tuple<int, int, int>, com_ptr<IDWriteTextFormat>> formats;
         std::map<IDWriteTextFormat*, com_ptr<IDWriteInlineObject>> ellipses;
         std::map<std::wstring, com_ptr<ID2D1Bitmap>> bitmaps;
         std::map<std::wstring, bool> portrait;
         std::map<std::wstring, std::wstring> wides;
+        /// The captures' thumbnails of this target (a null one: the file gave none) and the drawing each was last in.
+        struct Kept { com_ptr<ID2D1Bitmap> Bitmap; unsigned Frame = 0; };
+        std::map<std::wstring, Kept> thumbs;
+        unsigned drawing = 0;
+        /// Null: the thumbnails are made as they are drawn (the tests' PNG), not on their own thread.
+        std::shared_ptr<Shelf> shelf;
         const Scene* scene = nullptr;
         std::vector<Box>* boxes = nullptr;
         /// Pixels per unit, and the screen's width in units (1920 on a 16:9 screen).
         float scale = 1, width = 1920;
-        D2D1::Matrix3x2F base;
+        /// The scene's own transform, and the one in use: the same, but for what is sliding in (Coming).
+        D2D1::Matrix3x2F whole, base;
 
         // ---------- primitives ----------
         ID2D1SolidColorBrush* Brush(unsigned rgb, float alpha = 1)
@@ -156,6 +276,31 @@ namespace KosCouch
             if (boxes) boxes->push_back({ part, index, r.left * scale, r.top * scale, r.right * scale, r.bottom * scale, focus });
         }
         int Px(float units) const { return (std::max)(1, static_cast<int>(units * scale + 0.5f)); }
+
+        // ---------- what moves ----------
+        float At(Moved move) const { return scene->Moves[static_cast<int>(move)]; }
+        /// How far the mark of a thing in focus has come in. Only what has the focus now follows the move: with a notice open that
+        /// is the notice's button, and what the notice covers keeps its mark whole.
+        float Lit(Part part) const { return (scene->S->Note != Notice::None) == (part == Part::NoticeButton) ? At(Moved::Focus) : 1; }
+        /// Draws what comes in with a move: fading in, from that many units below its place (above it, with a negative number),
+        /// fast first. What the mouse can press is marked where it will be (Mark doesn't follow the slide).
+        template <class Draw> void Coming(Moved move, float from, Draw draw)
+        {
+            const float at = At(move), left = 1 - at;
+            if (at < 1)
+            {
+                base = D2D1::Matrix3x2F::Translation(0, from * left * left * left) * whole;
+                rt->SetTransform(base);
+                rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), at), nullptr);
+            }
+            draw();
+            if (at < 1)
+            {
+                rt->PopLayer();
+                base = whole;
+                rt->SetTransform(base);
+            }
+        }
 
         // ---------- text ----------
         IDWriteTextFormat* Format(Face face, float size, DWRITE_FONT_WEIGHT weight)
@@ -229,16 +374,7 @@ namespace KosCouch
                 || FAILED(decoder->GetFrame(0, frame.put())) || FAILED(frame->GetSize(&sw, &sh)) || !sw || !sh || sw > 8192 || sh > 8192) return bitmap;
             portrait[path] = sh * 4ull >= sw * 5ull;
             source.copy_from(frame.get());
-            if (!soft)
-            {
-                UINT cw = sw, ch = static_cast<UINT>(static_cast<unsigned long long>(sw) * h / w);
-                if (ch > sh) { ch = sh; cw = static_cast<UINT>(static_cast<unsigned long long>(sh) * w / h); }
-                cw = (std::max)(1u, cw); ch = (std::max)(1u, ch);
-                const WICRect middle{ static_cast<INT>((sw - cw) / 2), static_cast<INT>((sh - ch) / 2), static_cast<INT>(cw), static_cast<INT>(ch) };
-                com_ptr<IWICBitmapClipper> clipper;
-                if (FAILED(wic->CreateBitmapClipper(clipper.put())) || FAILED(clipper->Initialize(source.get(), &middle))) return bitmap;
-                source.copy_from(clipper.get());
-            }
+            if (!soft && !(source = Middle(wic.get(), frame.get(), sw, sh, w, h))) return bitmap;
             // soft: down to 16 x 9 (what a wide blur leaves of a picture), then up smoothly so stretching it shows no squares
             const UINT sizes[2][2] = { { soft ? 16u : static_cast<UINT>(w), soft ? 9u : static_cast<UINT>(h) }, { 320, 180 } };
             for (int i = 0; i < (soft ? 2 : 1); i++)
@@ -257,6 +393,34 @@ namespace KosCouch
                 && SUCCEEDED(converter->Initialize(source.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
                 rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
             return bitmap;
+        }
+        /// A capture's thumbnail of w x h pixels; null while it is being made, and when the file gives none.
+        ID2D1Bitmap* Thumb(const Capture& c, int w, int h)
+        {
+            const auto key = c.Path + L"|" + std::to_wstring(w) + L"x" + std::to_wstring(h);
+            auto it = thumbs.find(key);
+            if (it == thumbs.end())
+            {
+                std::vector<BYTE> pixels;
+                if (!shelf) pixels = Thumbnail(wic.get(), c.Path, c.Clip, w, h);
+                else
+                {
+                    std::lock_guard held(shelf->Lock);
+                    const auto made = shelf->Made.find(key);
+                    if (made == shelf->Made.end())
+                    {
+                        if (shelf->Doing != key) shelf->Wanted.push_back({ key, c.Path, c.Clip, w, h });
+                        return nullptr;
+                    }
+                    pixels = std::move(made->second);
+                    shelf->Made.erase(made);
+                }
+                it = thumbs.emplace(key, Kept{}).first;
+                if (!pixels.empty())
+                    rt->CreateBitmap(D2D1::SizeU(w, h), pixels.data(), w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), it->second.Bitmap.put());
+            }
+            it->second.Frame = drawing;
+            return it->second.Bitmap.get();
         }
         /// A bitmap filling a box, rounded when asked.
         void Picture(ID2D1Bitmap* bitmap, const D2D1_RECT_F& r, float radius, float alpha = 1)
@@ -330,9 +494,10 @@ namespace KosCouch
             const auto label = Lay(text, Face::Text, 22, SemiBold);
             const float w = 30 + 22 + 12 + label.Width + 30;
             const D2D1_RECT_F r{ x, y, x + w, y + 62 };
-            if (focus) Ring(r, White, primary ? 0.333f : 0.188f, 8, 4);
+            const float lit = Lit(part);
+            if (focus) Ring(r, White, (primary ? 0.333f : 0.188f) * lit, 8, 4);
             Fill(r, primary ? Light : White, primary ? 1 : 0.102f, 8);
-            if (focus) Border(r, Light, 1, 8, 2);
+            if (focus) Border(r, Light, lit, 8, 2);
             Icon(icon, x + 30 + 11, y + 31, 22, primary ? Black : Light);
             Put(label, x + 30 + 22 + 12, y + (62 - label.Height) / 2, primary ? Black : Light);
             Mark(part, index, r, focus);
@@ -349,13 +514,30 @@ namespace KosCouch
             Put(label, x + (w - label.Width) / 2, mid - label.Height / 2, Light);
             return w;
         }
-        /// A round button's sign: a letter, or the logo button's icon.
-        void Round(const wchar_t* letter, float x, float mid)
+        bool PlayStation() const { return scene->S->Icons == Pad::PlayStation; }
+        /// A round button's sign: its letter and the logo button's icon, or a PlayStation controller's own (Cross, Circle, Square,
+        /// Triangle, drawn: no font has to have them; "PS").
+        void Round(Glyph what, float x, float mid)
         {
-            rt->DrawEllipse(D2D1::Ellipse({ x + 17, mid }, 16, 16), Brush(S3), 2);
-            if (!letter) { Icon(0xE7FC, x + 17, mid, 16, Light); return; }
-            const auto label = Lay(letter, Face::Text, 16, Bold);
-            Put(label, x + 17 - label.Width / 2, mid - label.Height / 2, Light);
+            const float cx = x + 17;
+            rt->DrawEllipse(D2D1::Ellipse({ cx, mid }, 16, 16), Brush(S3), 2);
+            const bool ps = PlayStation();
+            if (what == Glyph::Logo && !ps) { Icon(0xE7FC, cx, mid, 16, Light); return; }
+            if (ps && what != Glyph::Logo)
+            {
+                const auto line = [&](float x0, float y0, float x1, float y1) { rt->DrawLine({ cx + x0, mid + y0 }, { cx + x1, mid + y1 }, Brush(Light), 2, round.get()); };
+                switch (what)
+                {
+                case Glyph::A: line(-5, -5, 5, 5); line(-5, 5, 5, -5); break;
+                case Glyph::B: rt->DrawEllipse(D2D1::Ellipse({ cx, mid }, 6, 6), Brush(Light), 2); break;
+                case Glyph::X: rt->DrawRectangle({ cx - 5.5f, mid - 5.5f, cx + 5.5f, mid + 5.5f }, Brush(Light), 2); break;
+                default: line(0, -6.5f, 6.5f, 4.5f); line(6.5f, 4.5f, -6.5f, 4.5f); line(-6.5f, 4.5f, 0, -6.5f); break;
+                }
+                return;
+            }
+            const auto label = Lay(what == Glyph::Logo ? L"PS" : what == Glyph::A ? L"A" : what == Glyph::B ? L"B" : what == Glyph::X ? L"X" : L"Y", Face::Text,
+                what == Glyph::Logo ? 12.0f : 16.0f, Bold);
+            Put(label, cx - label.Width / 2, mid - label.Height / 2, Light);
         }
         /// One hint of the foot; returns its width.
         float HintAt(const Hint& hint, float x, float mid, bool draw)
@@ -364,34 +546,27 @@ namespace KosCouch
             float w = 34;
             if (hint.What == Glyph::Tabs)
             {
-                const float lb = Shoulder(L"LB", x, mid, draw);
-                w = lb + 10 + Shoulder(L"RB", x + lb + 10, mid, draw);
+                const float lb = Shoulder(PlayStation() ? L"L1" : L"LB", x, mid, draw);
+                w = lb + 10 + Shoulder(PlayStation() ? L"R1" : L"RB", x + lb + 10, mid, draw);
             }
-            else if (draw) Round(hint.What == Glyph::A ? L"A" : hint.What == Glyph::B ? L"B" : hint.What == Glyph::X ? L"X" : hint.What == Glyph::Y ? L"Y" : nullptr, x, mid);
+            else if (draw) Round(hint.What, x, mid);
             if (draw) Put(label, x + w + 10, mid - label.Height / 2, Soft);
             return w + 10 + label.Width;
         }
 
-        const Game* HeroGame(const State& s)
-        {
-            if (!s.Running) return Continue(s);
-            const auto known = Find(s, s.Now.Id);
-            return known ? known : &s.Now;
-        }
         std::wstring ProfileOf(const State& s, const Game& g)
         {
             return !g.Profile.empty() ? g.Profile : s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile];
         }
 
-        /// The glow behind the games and the controls: the picture of the game in focus, under the preview's shade.
+        /// The glow behind the games and the controls: the picture of the game in focus (Behind), under the preview's shade. While
+        /// it changes, the one it was goes as the new one comes.
         void Backdrop(const State& s)
         {
-            const Game* g = nullptr;
-            const auto list = List(s);
-            if (s.On == Screen::Games && s.In == Zone::Grid && !list.empty()) g = &s.Games[list[s.Gi]];
-            if (!g) g = HeroGame(s);
-            if (!g && !s.Games.empty()) g = &s.Games[0];
-            if (g) Wash(*g, { -0.1f * width, -200, 1.1f * width, 800 }, s.On == Screen::Controls ? 0.2f : 0.42f);
+            const float came = At(Moved::Tint);
+            const D2D1_RECT_F glow{ -0.1f * width, -200, 1.1f * width, 800 };
+            if (const auto was = came < 1 && scene->GlowFrom > 0 ? Find(s, scene->BehindFrom) : nullptr) Wash(*was, glow, scene->GlowFrom * (1 - came));
+            if (const auto g = Behind(s)) Wash(*g, glow, Glow(s) * came);
             Down({ 0, 0, width, 1080 }, { { 0, C(Dark, 0) }, { 420.0f / 1080, C(Dark, 0.6f) }, { 820.0f / 1080, C(Dark, 1) }, { 1, C(Dark, 1) } });
         }
 
@@ -402,11 +577,11 @@ namespace KosCouch
             const auto brand = Lay(L"KOS", Face::Display, 30, Bold, 0, 0, 1, 1.2f);
             Put(brand, x, mid - brand.Height / 2, Light);
             x += brand.Width + 18 + 22;
-            x += Shoulder(L"LB", x, mid) + 22;
-            const wchar_t* const tabs[] = { Text::TabGames(), Text::TabControls() };
-            for (int i = 0; i < 2; i++)
+            x += Shoulder(PlayStation() ? L"L1" : L"LB", x, mid) + 22;
+            const wchar_t* const tabs[] = { Text::TabGames(), Text::TabControls(), Text::TabCaptures() };
+            for (int i = 0; i < 3; i++)
             {
-                const bool on = (s.On == Screen::Controls) == (i == 1);
+                const bool on = i == (s.On == Screen::Controls ? 1 : s.On == Screen::Captures ? 2 : 0);
                 const auto label = Lay(tabs[i], Face::Display, 26, SemiBold);
                 const D2D1_RECT_F r{ x, mid - 26.9f, x + label.Width + 32, mid + 26.9f };
                 Put(label, x + 16, mid - label.Height / 2, on ? Light : S3);
@@ -414,7 +589,7 @@ namespace KosCouch
                 Mark(Part::Tab, i, r, on);
                 x = r.right + 22;
             }
-            Shoulder(L"RB", x, mid);
+            Shoulder(PlayStation() ? L"R1" : L"RB", x, mid);
             const auto status = [&](wchar_t icon, const std::wstring& text, float right)
             {
                 const auto label = Lay(text, Face::Text, 20, Normal);
@@ -427,7 +602,13 @@ namespace KosCouch
             right = status(0xE7FC, s.Gamemode ? Text::GamemodeOn() : Text::GamemodeOff(), right) - 30;
             static const wchar_t levels[] = { 0xE850, 0xE853, 0xE856, 0xE83F };
             const wchar_t* const names[] = { Text::BatteryEmpty(), Text::BatteryLow(), Text::BatteryMedium(), Text::BatteryFull() };
-            if (s.Battery >= 0 && s.Battery <= 3) status(levels[s.Battery], names[s.Battery], right);
+            if (s.Percent >= 0)
+            {
+                wchar_t text[48];
+                swprintf_s(text, Text::BatteryPercent(), s.Percent);
+                status(s.Percent >= 100 ? levels[3] : static_cast<wchar_t>(0xE850 + s.Percent / 10), text, right); // the icons' ten steps
+            }
+            else if (s.Battery >= 0 && s.Battery <= 3) status(levels[s.Battery], names[s.Battery], right);
         }
 
         void Foot(const State& s)
@@ -505,8 +686,8 @@ namespace KosCouch
                 const float w = 24 + (star ? 30 : 0) + label.Width + 24;
                 const D2D1_RECT_F r{ x, top, x + w, top + FilterHeight };
                 Fill(r, on ? Light : S1, 1, 8);
-                if (focus) Border(r, Light, 1, 8, 2);
-                if (focus && on) Ring(r, White, 0.333f, 8, 4); // the light border can't be seen on the chosen filter's light box
+                if (focus) Border(r, Light, Lit(Part::Filter), 8, 2);
+                if (focus && on) Ring(r, White, 0.333f * Lit(Part::Filter), 8, 4); // the light border can't be seen on the chosen filter's light box
                 if (star) Icon(0xE734, x + 24 + 10, top + FilterHeight / 2, 20, on ? Black : Soft);
                 Put(label, x + 24 + (star ? 30 : 0), top + (FilterHeight - label.Height) / 2, on ? Black : Soft);
                 Mark(Part::Filter, i, r, focus);
@@ -517,7 +698,7 @@ namespace KosCouch
         void Cell(const State& s, const Game& g, int index, float x, float y, bool focus)
         {
             const D2D1_RECT_F r{ x, y, x + CoverWidth, y + CoverHeight };
-            const float grown = focus ? scene->Focus : 0;
+            const float grown = focus ? Lit(Part::Cover) : 0;
             if (grown > 0)
             {
                 const float k = 1 + 0.07f * grown;
@@ -571,7 +752,8 @@ namespace KosCouch
             const auto g = Find(s, s.Detail);
             if (!g) return;
             Wash(*g, { -60, -60, width + 60, 1140 }, 0.55f);
-            Across({ 0, 0, width, 1080 }, { { 0, C(Dark, 1) }, { 0.45f, C(Dark, 0.85f) }, { 1, C(Dark, 0.5f) } });
+            // from above the screen: while the page slides in from a little lower, the shade still reaches the top
+            Across({ 0, -20, width, 1080 }, { { 0, C(Dark, 1) }, { 0.45f, C(Dark, 0.85f) }, { 1, C(Dark, 0.5f) } });
             const D2D1_RECT_F cover{ 120, 170, 540, 800 };
             Shadow(cover, 14, 30, 80, 0.8f);
             Cover(*g, cover, 14, 48, 28, 0.094f);
@@ -604,13 +786,15 @@ namespace KosCouch
             if (!on) Border(r, Line2, 1, 15, 1);
             rt->FillEllipse(D2D1::Ellipse({ r.left + (on ? 42.0f : 14.0f), mid }, 10, 10), Brush(on ? Dark : S3));
         }
-        /// A value changed with left and right: its name between two arrows, ending at `right`.
-        void Pick(float right, float mid, const std::wstring& value, float room)
+        /// A value changed with left and right: its name between two arrows, ending at `right`. Without the arrows: nothing to
+        /// choose from (the name stays where it is with them).
+        void Pick(float right, float mid, const std::wstring& value, float room, bool arrows = true)
         {
             const auto label = Lay(value, Face::Text, 23, Normal, 0, (std::max)(40.0f, room - 60));
-            Icon(0xE76C, right - 8, mid, 16, S3);
             const float x = right - 16 - 14 - label.Width;
             Put(label, x, mid - label.Height / 2, Soft);
+            if (!arrows) return;
+            Icon(0xE76C, right - 8, mid, 16, S3);
             Icon(0xE76B, x - 14 - 8, mid, 16, S3);
         }
         void ControlRow(const State& s, Control control, const wchar_t* name, float x, float y, float w)
@@ -620,8 +804,8 @@ namespace KosCouch
             const float mid = y + 34, right = r.right - 20, room = w - 40 - 270 - 18;
             if (focus)
             {
-                Fill(r, S2, 1, 9);
-                Border(r, Light, 1, 9, 2);
+                Fill(r, S2, Lit(Part::Control), 9);
+                Border(r, Light, Lit(Part::Control), 9, 2);
             }
             const auto label = Lay(name, Face::Text, 23, Normal, 0, 270);
             Put(label, x + 20, mid - label.Height / 2, Light);
@@ -637,15 +821,21 @@ namespace KosCouch
             else if (control == Control::Mute) Switch(right, mid, s.Muted);
             else if (control == Control::Gamemode) Switch(right, mid, s.Gamemode);
             else if (control == Control::Output) Pick(right, mid, s.Outputs.empty() ? std::wstring() : s.Outputs[s.Out].Name, room);
-            else Pick(right, mid, s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile], room);
+            else if (control == Control::Profile) Pick(right, mid, s.Profiles.empty() ? std::wstring() : s.Profiles[s.Profile], room);
+            // With one screen connected there is nowhere else to show the picture: no arrows.
+            else if (control == Control::Where)
+                Pick(right, mid, s.Where == 1 ? Text::WhereExtend() : s.Where == 2 ? Text::WhereDuplicate() : Text::WhereOne(), room, s.Screens > 1);
+            else if (s.Hdr >= 0) Switch(right, mid, s.Hdr == 1);
+            else Pick(right, mid, Text::NotAvailable(), room, false); // this screen has no HDR
             Mark(Part::Control, static_cast<int>(control), r, focus);
         }
         void Tile(const State& s, Control control, wchar_t icon, const wchar_t* name, const D2D1_RECT_F& r, bool wide)
         {
             const bool focus = s.Ci == static_cast<int>(control);
             const float cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
-            Fill(r, focus ? S2 : S1, 1, 10);
-            if (focus) Border(r, Light, 1, 10, 2);
+            const float lit = focus ? Lit(Part::Control) : 0;
+            Fill(r, Mix(S1, S2, lit), 1, 10); // one fill of the color between: two, one over the other, would change the round corners' edge
+            if (focus) Border(r, Light, lit, 10, 2);
             const auto label = Lay(name, Face::Text, 21, Normal, 0, r.right - r.left - (wide ? 80 : 16));
             if (wide)
             {
@@ -681,25 +871,70 @@ namespace KosCouch
             ControlRow(s, Control::Output, Text::Output(), Margin + 19, y + 136, inner);
             ControlRow(s, Control::Gamemode, Text::Gamemode(), second + 19, y, inner);
             ControlRow(s, Control::Profile, Text::Profile(), second + 19, y + 68, inner);
+            // The second row, as the preview's grid lays its four blocks: Display at the left, as tall as Power beside it.
             const float below = top + rowsHigh + 26, tile = (inner - 36) / 4;
-            BlockAt({ Margin, below, Margin + column, below + tilesHigh }, 0xE7E8, Text::BlockPower());
+            BlockAt({ Margin, below, Margin + column, below + tilesHigh }, 0xE7F4, Text::BlockDisplay());
+            BlockAt({ second, below, second + column, below + tilesHigh }, 0xE7E8, Text::BlockPower());
             y = below + 19 + head;
+            ControlRow(s, Control::Where, Text::Where(), Margin + 19, y, inner);
+            ControlRow(s, Control::Hdr, Text::Hdr(), Margin + 19, y + 68, inner);
             const struct { Control What; wchar_t Icon; const wchar_t* Name; } tiles[] = { { Control::Sleep, 0xE708, Text::Sleep() },
                 { Control::Restart, 0xE72C, Text::Restart() }, { Control::Shutdown, 0xE7E8, Text::Shutdown() }, { Control::Lock, 0xE72E, Text::Lock() } };
             for (int i = 0; i < 4; i++)
             {
-                const float x = Margin + 19 + i * (tile + 12);
+                const float x = second + 19 + i * (tile + 12);
                 Tile(s, tiles[i].What, tiles[i].Icon, tiles[i].Name, { x, y, x + tile, y + 120 }, false);
             }
-            Tile(s, Control::Desktop, 0xE737, Text::Desktop(), { Margin + 19, y + 132, Margin + 19 + inner, y + 202 }, true);
+            Tile(s, Control::Desktop, 0xE737, Text::Desktop(), { second + 19, y + 132, second + 19 + inner, y + 202 }, true);
+        }
+
+        /// The clips and the screenshots, the newest first: each one's picture (its middle, in the tile's shape), what it is at the
+        /// bottom left and a clip's length at the bottom right. The tiles share the screen's width, CaptureCols a row.
+        void Captures(const State& s)
+        {
+            const int count = static_cast<int>(s.Captures.size()), cols = (std::max)(1, s.CaptureCols);
+            const float y = MainTop - scene->Scroll, tile = (width - 2 * Margin - (cols - 1) * CaptureGap) / cols;
+            drawing++;
+            if (shelf) { std::lock_guard held(shelf->Lock); shelf->Wanted.clear(); } // what the screen showed before isn't wanted now
+            // Nothing of the page is drawn behind the top bar; from the third row on, nor the cut row above the one before the focus.
+            const float clip = s.Ki / cols >= 2 ? 180.0f : 108.0f;
+            rt->PushAxisAlignedClip({ 0, clip, width, 1080 }, D2D1_ANTIALIAS_MODE_ALIASED);
+            Put(Lay(count ? Text::CapturesNote() : Text::NoCaptures(), Face::Text, 21, Normal), Margin, y, S3);
+            for (int k = 0; k < count; k++)
+            {
+                const float left = Margin + (k % cols) * (tile + CaptureGap), top = y + CaptureTop - MainTop + (k / cols) * (CaptureHeight + CaptureGap);
+                if (top + CaptureHeight <= clip || top >= 1080) continue;
+                const auto& c = s.Captures[k];
+                const D2D1_RECT_F r{ left, top, left + tile, top + CaptureHeight };
+                const bool focus = k == s.Ki;
+                if (focus) Ring(r, White, 0.188f * Lit(Part::Capture), 10, 4);
+                Fill(r, Block, 1, 10);
+                if (const auto picture = Thumb(c, Px(tile), Px(CaptureHeight))) Picture(picture, r, 10);
+                if (focus) Border(r, Light, Lit(Part::Capture), 10, 2);
+                Icon(c.Clip ? 0xE714 : 0xEB9F, r.left + 14 + 11, r.bottom - 14 - 11 + 1, 22, Black, 0.6f); // a shade: the picture may be light
+                Icon(c.Clip ? 0xE714 : 0xEB9F, r.left + 14 + 11, r.bottom - 14 - 11, 22, Light);
+                if (const auto length = ClipLength(c.Seconds); c.Clip && !length.empty())
+                {
+                    const auto label = Lay(length, Face::Text, 18, Normal);
+                    const D2D1_RECT_F box{ r.right - 14 - label.Width - 18, r.bottom - 14 - label.Height - 6, r.right - 14, r.bottom - 14 };
+                    Fill(box, Black, 0.733f, 6);
+                    Put(label, box.left + 9, box.top + 3, Light);
+                }
+                Mark(Part::Capture, k, r, focus);
+            }
+            rt->PopAxisAlignedClip();
+            if (thumbs.size() > 48) std::erase_if(thumbs, [&](const auto& kept) { return kept.second.Frame != drawing; }); // those of rows scrolled away
+            if (shelf) shelf->Wake.notify_one();
         }
 
         void Note(const State& s)
         {
-            const bool bar = s.Note == Notice::GameBar;
+            const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display;
             const float w = 900, x = (width - w) / 2, left = x + 35;
-            const auto title = Lay(bar ? Text::GameBarTitle() : Text::StuckTitle(), Face::Display, 30, Bold);
-            const auto body = Lay(bar ? Text::GameBarText() : Text::StuckText(), Face::Text, 22, Normal, 28.6f, w - 70, 6);
+            wchar_t count[200]{}; // the Display notice's text says the seconds left
+            if (display) swprintf_s(count, Text::DisplayText(), s.Seconds);
+            const auto title = Lay(display ? Text::DisplayTitle() : bar ? Text::GameBarTitle() : Text::StuckTitle(), Face::Display, 30, Bold);
+            const auto body = Lay(display ? count : bar ? Text::GameBarText() : Text::StuckText(), Face::Text, 22, Normal, 28.6f, w - 70, 6);
             const float h = 31 + title.Height + 8 + body.Height + 24 + 62 + 31;
             float y = 1080 - 120 - h;
             const D2D1_RECT_F r{ x, y, x + w, y + h };
@@ -707,14 +942,17 @@ namespace KosCouch
             Fill(r, Card, 1, 14);
             Border(r, Line2, 1, 14, 1);
             y += 31;
-            Icon(0xE7BA, left + 14, y + title.Height / 2, 28, Light);
+            Icon(display ? 0xE7F4 : 0xE7BA, left + 14, y + title.Height / 2, 28, Light);
             Put(title, left + 28 + 14, y, Light);
             y += title.Height + 8;
             Put(body, left, y, Soft);
             y += body.Height + 24;
-            // The Game Bar's: the recommended button is the light one. The game that didn't close: waiting is, never "Force".
-            const float first = Button(left, y, bar ? 0xE711 : 0xE823, bar ? Text::GameBarClose() : Text::StuckWait(), !bar, s.Ni == 0, Part::NoticeButton, 0);
-            Button(left + first + 16, y, bar ? 0xE74D : 0xE711, bar ? Text::GameBarRemove() : Text::StuckForce(), bar, s.Ni == 1, Part::NoticeButton, 1);
+            // The Game Bar's: the recommended button is the light one. The game that didn't close: waiting is, never "Force". The
+            // switch of screens: keeping is (what A answers), and going back needs no press at all.
+            const float first = Button(left, y, display ? 0xE73E : bar ? 0xE711 : 0xE823,
+                display ? Text::DisplayKeep() : bar ? Text::GameBarClose() : Text::StuckWait(), !bar, s.Ni == 0, Part::NoticeButton, 0);
+            Button(left + first + 16, y, display ? 0xE72B : bar ? 0xE74D : 0xE711,
+                display ? Text::DisplayBackNow() : bar ? Text::GameBarRemove() : Text::StuckForce(), bar, s.Ni == 1, Part::NoticeButton, 1);
         }
 
         void Toast(const std::wstring& text)
@@ -736,20 +974,29 @@ namespace KosCouch
             const State& s = *sc.S;
             scale = sc.Height / 1080;
             width = sc.Width / scale;
-            base = D2D1::Matrix3x2F::Scale(scale, scale);
+            whole = D2D1::Matrix3x2F::Scale(scale, scale);
+            // Play was pressed: the scene comes a little closer as it goes dark.
+            if (sc.Leaving > 0) whole = whole * D2D1::Matrix3x2F::Scale(1 + 0.04f * sc.Leaving, 1 + 0.04f * sc.Leaving, { sc.Width / 2, sc.Height / 2 });
+            base = whole;
             rt->SetTransform(base);
             rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             rt->Clear(C(Dark));
-            if (s.On == Screen::Detail) Detail(s);
-            else
+            // A page comes in under the top bar and the foot, which stay; the glow behind the tabs changes by itself (Backdrop).
+            const bool page = s.On == Screen::Detail;
+            if (!page) Backdrop(s);
+            Coming(Moved::Page, 18, [&]
             {
-                Backdrop(s);
-                if (s.On == Screen::Games) Games(s); else Controls(s);
-                TopBar(s);
-            }
+                if (page) Detail(s);
+                else if (s.On == Screen::Games) Games(s);
+                else if (s.On == Screen::Captures) Captures(s);
+                else Controls(s);
+            });
+            if (!page) TopBar(s);
             Foot(s);
-            if (s.Note != Notice::None) Note(s);
-            if (!sc.Toast.empty()) Toast(sc.Toast);
+            if (s.Note != Notice::None) Coming(Moved::Note, 24, [&] { Note(s); });
+            if (!sc.Toast.empty()) Coming(Moved::Toast, -12, [&] { Toast(sc.Toast); });
+            // Couch mode opening comes out of the dark; after Play the scene goes into it.
+            if (const float dark = (std::max)(1 - At(Moved::Open), sc.Leaving); dark > 0) Fill({ 0, 0, width, 1080 }, Dark, dark);
             rt->SetTransform(D2D1::Matrix3x2F::Identity());
         }
     };
@@ -758,6 +1005,7 @@ namespace KosCouch
     {
         auto& i = *impl_;
         D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, i.d2d.put());
+        if (i.d2d) i.d2d->CreateStrokeStyle(D2D1::StrokeStyleProperties(D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_CAP_STYLE_ROUND, D2D1_LINE_JOIN_ROUND), nullptr, 0, i.round.put());
         DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(i.dw.put()));
         CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(i.wic.put()));
         if (!i.dw) return;
@@ -766,7 +1014,22 @@ namespace KosCouch
         if (HasFont(i.dw.get(), L"Segoe Fluent Icons")) i.families[2] = L"Segoe Fluent Icons";
     }
 
-    Painter::~Painter() = default;
+    Painter::~Painter()
+    {
+        if (!impl_->shelf) return;
+        std::lock_guard held(impl_->shelf->Lock);
+        impl_->shelf->Stop = true;
+        impl_->shelf->Ready = nullptr;
+        impl_->shelf->Wake.notify_one();
+    }
+
+    void Painter::Loaded(std::function<void()> ready)
+    {
+        if (impl_->shelf) return;
+        impl_->shelf = std::make_shared<Shelf>();
+        impl_->shelf->Ready = std::move(ready);
+        std::thread(Work, impl_->shelf).detach();
+    }
 
     ID2D1Factory* Painter::Factory() const { return impl_->d2d.get(); }
 
@@ -786,6 +1049,7 @@ namespace KosCouch
     void Painter::Drop()
     {
         impl_->bitmaps.clear();
+        impl_->thumbs.clear();
         impl_->brush = nullptr;
         impl_->rt = nullptr;
     }

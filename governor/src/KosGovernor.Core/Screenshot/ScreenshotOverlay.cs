@@ -272,10 +272,13 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         }
     }
 
+    /// <summary>Where screenshots go when no folder was chosen: the user's Pictures\Screenshots (read as the user).</summary>
+    internal static string DefaultFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+
     /// <summary>Writes the file in the folder (created if needed), under the first free name. Runs as the user.</summary>
     internal static string Write(string? folder, string format, byte[] bytes, DateTime at)
     {
-        var dir = folder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Screenshots");
+        var dir = folder ?? DefaultFolder;
         if (ScreenshotSettings.FolderProblem(dir) is { } problem) throw new InvalidOperationException(problem);
         Directory.CreateDirectory(dir);
         for (var attempt = 1; attempt <= 100; attempt++)

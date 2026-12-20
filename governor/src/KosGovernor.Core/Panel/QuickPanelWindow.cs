@@ -39,7 +39,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     (int X, int Y, int W, int H) _screen; // the monitor, in pixels
     IntPtr _game;
     int _gamePid; // whose window _game was when the panel opened
-    bool _keyWarned, _byPad;
+    bool _keyWarned, _byPad, _playStation;
     /// <summary>The controller's hint as last drawn (null: the keys' hints): it is on the part drawn only whole.</summary>
     PadHint? _hint;
     const int KeyId = 0x100;
@@ -72,10 +72,11 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
     }
 
     /// <summary>Shows it over <paramref name="game"/>'s monitor with the data it has (fresh data follows through <see cref="Update"/>).
-    /// <paramref name="byPad"/>: opened by the controller, so it takes the focus from the game.</summary>
-    public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey, bool byPad = false)
+    /// <paramref name="byPad"/>: opened by the controller, so it takes the focus from the game; its hints show a PlayStation controller's signs
+    /// when <paramref name="playStation"/>.</summary>
+    public void Open(IntPtr game, string title, PanelData data, IReadOnlyList<string> items, bool animate, bool inCaptures, Stopwatch sinceKey, bool byPad = false, bool playStation = false)
     {
-        (_title, _data, _items, _byPad) = (title, data, items, byPad);
+        (_title, _data, _items, _byPad, _playStation) = (title, data, items, byPad, playStation);
         _rows = QuickPanelModel.Rows(data, items);
         _hover = -1;
         SetWindowDisplayAffinity(_hwnd, inCaptures ? 0u : 0x11u); // WDA_EXCLUDEFROMCAPTURE: not in screenshots or the replay
@@ -170,6 +171,14 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         if (step.Close) { Close(); return; }
         Select(step.Selected);
         if (step.Command is { } command) Do(command);
+    }
+
+    /// <summary>The controller in use is another (on the panel's thread): the hints show a PlayStation controller's signs, or Xbox's.</summary>
+    public void PadSigns(bool playStation)
+    {
+        if (playStation == _playStation) return;
+        _playStation = playStation;
+        if (ByPad) Render(all: true);
     }
 
     void Do(PanelCommand command)
@@ -327,7 +336,7 @@ internal sealed unsafe class QuickPanelWindow : IDisposable
         if (all)
         {
             px.Clear();
-            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: false, _hint);
+            QuickPanelPaint.Paint(_dc, _layout, _dpi, _title, _rows, _selected, _hover, _fonts, partsOnly: false, _hint, _playStation);
             QuickPanelPaint.Alpha(px, w, new Rect { Right = w, Bottom = h }, cards);
         }
         else

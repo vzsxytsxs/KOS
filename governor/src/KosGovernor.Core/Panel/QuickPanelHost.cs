@@ -58,6 +58,15 @@ internal sealed class QuickPanelHost : IDisposable
     /// controller's hints; open already by the controller, it closes; open by its key, it opens again as the overlay.</summary>
     public void OpenByPad() => _thread.Post(() => Toggle(byPad: true));
 
+    volatile bool _playStation;
+    /// <summary>Whose signs the overlay's hints show, a PlayStation controller's or Xbox's: couch mode says so when the controller in
+    /// use is another (any thread).</summary>
+    public void PadSigns(bool playStation)
+    {
+        _playStation = playStation;
+        _thread.Post(() => _window?.PadSigns(playStation));
+    }
+
     /// <summary>Closes it (any thread).</summary>
     public void Close() => _thread.Post(() => _window?.Close());
 
@@ -93,7 +102,7 @@ internal sealed class QuickPanelHost : IDisposable
         _game = game;
         var p = _engine.Config.Panel;
         _last = Quick(_last);
-        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since, byPad);
+        _window.Open(game, label.Length > 0 ? label : _engine.Gamemode ? KosToolbox.Core.Text.Txt.PanelGamemodeOnTitle : "", _last, p.Items, Animations(), p.ShowInCaptures, since, byPad, _playStation);
         Log.Info($"Quick panel: open in {_window.LastOpenMs:0.0} ms from the {(byPad ? "controller" : "key")}{(label.Length > 0 ? $", over {label}" : "")}.");
         if (byPad) ThreadPool.QueueUserWorkItem(_ => SteamNotice());
         Refresh();

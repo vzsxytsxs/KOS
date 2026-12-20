@@ -53,6 +53,23 @@ namespace KosCouch
             if (s.Running) { s.In = Zone::Hero; s.Hi = 0; }
         }
 
+        /// A tab opened, in the top bar's order. Captures asks the engine for the list: it is read when the tab is opened.
+        Action ToTab(State& s, int tab)
+        {
+            if (tab == 1) { s.On = Screen::Controls; s.Ci = 0; return {}; }
+            if (tab != 2) { ToGames(s); return {}; }
+            s.On = Screen::Captures;
+            s.Ki = 0;
+            return { Act::Captures };
+        }
+
+        /// LB and RB go round the tabs, as the preview's do.
+        Action Turn(State& s, Button b)
+        {
+            const int at = s.On == Screen::Controls ? 1 : s.On == Screen::Captures ? 2 : 0;
+            return ToTab(s, (at + (b == Button::RB ? 1 : 2)) % 3);
+        }
+
         Action PressNotice(State& s, Button b)
         {
             Action a;
@@ -61,11 +78,15 @@ namespace KosCouch
             case Button::Left: s.Ni = 0; break;
             case Button::Right: s.Ni = 1; break;
             case Button::A:
-                if (s.Note == Notice::GameBar) a.What = s.Ni == 0 ? Act::GameBarClose : Act::GameBarRemove;
+                if (s.Note == Notice::Display) a.What = s.Ni == 0 ? Act::DisplayKeep : Act::DisplayBack;
+                else if (s.Note == Notice::GameBar) a.What = s.Ni == 0 ? Act::GameBarClose : Act::GameBarRemove;
                 else if (s.Ni == 1) a.What = Act::ForceClose; // the other button keeps waiting
                 s.Note = Notice::None;
                 break;
-            case Button::B: case Button::Logo: s.Note = Notice::None; break;
+            case Button::B: case Button::Logo:
+                if (s.Note == Notice::Display) a.What = Act::DisplayBack; // leaving the question is "as it was": only A on "Keep" keeps
+                s.Note = Notice::None;
+                break;
             default: break;
             }
             return a;
@@ -77,7 +98,7 @@ namespace KosCouch
             const int count = Count(list.size()), cols = s.Cols;
             switch (b)
             {
-            case Button::LB: case Button::RB: s.On = Screen::Controls; s.Ci = 0; return {};
+            case Button::LB: case Button::RB: return Turn(s, b);
             case Button::X: s.In = Zone::Filters; return {};
             case Button::Y: return s.In == Zone::Grid ? Action{ Act::Favorite, s.Games[list[s.Gi]].Id } : Action{};
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
@@ -163,16 +184,39 @@ namespace KosCouch
                     s.Profile = (s.Profile + d + n) % n;
                     return { Act::Profile, {}, s.Profile };
                 }
+                // Asked for, not shown yet: the engine says where the picture is once Windows took the switch (and counts it back).
+                if (at == Control::Where && s.Screens > 1) return { Act::Where, {}, (s.Where + d + 3) % 3 };
                 if (tile) s.Ci = std::clamp(s.Ci + d, 0, ControlCount - 1);
                 break;
             }
             case Button::A:
                 if (at == Control::Mute) { s.Muted = !s.Muted; return { Act::Mute, {}, s.Muted ? 1 : 0 }; }
                 if (at == Control::Gamemode) { s.Gamemode = !s.Gamemode; return { Act::Gamemode, {}, s.Gamemode ? 1 : 0 }; }
+                if (at == Control::Hdr && s.Hdr >= 0) { s.Hdr = 1 - s.Hdr; return { Act::Hdr, {}, s.Hdr }; } // a screen without HDR: nothing to turn on
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
-            case Button::B: case Button::LB: case Button::RB: ToGames(s); break;
+            case Button::B: ToGames(s); break;
+            case Button::LB: case Button::RB: return Turn(s, b);
+            case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
+            default: break;
+            }
+            return {};
+        }
+
+        /// The captures' grid, as the preview moves in it: left and right go through every capture in order, up and down by a row
+        /// (from the row before the last, down goes to the last capture when none is right below).
+        Action PressCaptures(State& s, Button b)
+        {
+            switch (b)
+            {
+            case Button::Left: s.Ki--; break; // Clamp keeps it inside
+            case Button::Right: s.Ki++; break;
+            case Button::Up: s.Ki -= s.CaptureCols; break;
+            case Button::Down: s.Ki += s.CaptureCols; break;
+            case Button::A: if (!s.Captures.empty()) return { Act::OpenCapture, CaptureName(s.Captures[s.Ki]) }; break;
+            case Button::B: ToGames(s); break;
+            case Button::LB: case Button::RB: return Turn(s, b);
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
             default: break;
             }
@@ -244,6 +288,8 @@ namespace KosCouch
         s.Di = std::clamp(s.Di, 0, 1);
         s.Ni = std::clamp(s.Ni, 0, 1);
         s.Ci = std::clamp(s.Ci, 0, ControlCount - 1);
+        s.CaptureCols = (std::max)(1, s.CaptureCols);
+        s.Ki = std::clamp(s.Ki, 0, (std::max)(0, Count(s.Captures.size()) - 1));
         s.Volume = std::clamp(s.Volume, 0, 100);
         s.Profile = std::clamp(s.Profile, 0, (std::max)(0, Count(s.Profiles.size()) - 1));
         s.Out = std::clamp(s.Out, 0, (std::max)(0, Count(s.Outputs.size()) - 1));
@@ -254,9 +300,33 @@ namespace KosCouch
         Clamp(state);
         const auto action = state.Note != Notice::None ? PressNotice(state, button)
             : state.On == Screen::Detail ? PressDetail(state, button)
-            : state.On == Screen::Controls ? PressControls(state, button) : PressGames(state, button);
+            : state.On == Screen::Controls ? PressControls(state, button)
+            : state.On == Screen::Captures ? PressCaptures(state, button) : PressGames(state, button);
         Clamp(state);
         return action;
+    }
+
+    Action OpenTab(State& state, int tab)
+    {
+        Clamp(state);
+        const auto action = state.Note != Notice::None ? Action{} : ToTab(state, tab); // an open notice takes every press
+        Clamp(state);
+        return action;
+    }
+
+    std::wstring CaptureName(const Capture& capture)
+    {
+        const auto slash = capture.Path.find_last_of(L"\\/");
+        return slash == std::wstring::npos ? capture.Path : capture.Path.substr(slash + 1);
+    }
+
+    std::wstring ClipLength(int seconds)
+    {
+        if (seconds < 0) return {};
+        wchar_t text[32]{};
+        if (seconds < 3600) swprintf_s(text, L"%d:%02d", seconds / 60, seconds % 60);
+        else swprintf_s(text, L"%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60);
+        return text;
     }
 
     std::vector<Hint> Hints(const State& s)
@@ -271,9 +341,11 @@ namespace KosCouch
         if (s.On == Screen::Controls)
         {
             const auto at = static_cast<Control>(s.Ci);
-            const auto what = at >= Control::Sleep ? Text::HintChoose() : at == Control::Mute || at == Control::Gamemode ? Text::HintOnOff() : Text::HintChange();
+            const auto what = at >= Control::Sleep ? Text::HintChoose()
+                : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr ? Text::HintOnOff() : Text::HintChange();
             return { { Glyph::A, what }, back, gap, tabs, logo };
         }
+        if (s.On == Screen::Captures) return { { Glyph::A, Text::HintOpen() }, back, gap, tabs, logo };
         const auto a = s.In == Zone::Filters ? Text::HintFilter() : s.In == Zone::Grid ? Text::HintOpen()
             : !s.Running ? Text::Play() : s.Hi == 1 ? Text::CloseGame() : Text::BackToGame();
         return { { Glyph::A, a }, back, { Glyph::X, Text::HintFilters() }, { Glyph::Y, Text::HintFavorite() }, gap, tabs, logo };
@@ -288,11 +360,127 @@ namespace KosCouch
 
     float GridTop(const State& state) { return MainTop + (HeroOn(state) ? HeroHeight + BlockGap : 0) + FilterHeight + BlockGap; }
 
+    int CaptureColumns(float width, float height)
+    {
+        if (width <= 0 || height <= 0) return 4;
+        const float units = width * 1080 / height;
+        return (std::max)(1, static_cast<int>(std::floor((units - 2 * Margin + CaptureGap) / (370 + CaptureGap))));
+    }
+
     float ScrollY(const State& state)
     {
+        if (state.On == Screen::Captures) return (std::max)(0, state.Ki / (std::max)(1, state.CaptureCols) - 1) * (CaptureHeight + CaptureGap);
         if (state.On != Screen::Games || state.In != Zone::Grid) return 0;
         const int row = state.Gi / (std::max)(1, state.Cols);
         return row >= 1 ? (std::max)(0.0f, GridTop(state) + row * RowPitch - FocusRow) : 0;
+    }
+
+    const Game* HeroGame(const State& state)
+    {
+        if (!state.Running) return Continue(state);
+        const auto known = Find(state, state.Now.Id);
+        return known ? known : &state.Now;
+    }
+
+    const Game* Behind(const State& state)
+    {
+        if (state.On == Screen::Games && state.In == Zone::Grid)
+            if (const auto list = List(state); state.Gi >= 0 && state.Gi < Count(list.size())) return &state.Games[list[state.Gi]];
+        if (const auto hero = HeroGame(state)) return hero;
+        return state.Games.empty() ? nullptr : &state.Games[0];
+    }
+
+    float Glow(const State& state) { return state.On == Screen::Detail ? 0 : state.On == Screen::Games ? 0.42f : 0.2f; }
+
+    Look Seen(const State& state)
+    {
+        const auto of = [](int part, int index) { return part * 10000 + index; }; // a part holds fewer things than that (MaxGames)
+        Look look;
+        look.Focus = state.Note != Notice::None ? of(0, state.Ni) // a notice takes every press
+            : state.On == Screen::Detail ? of(1, state.Di) : state.On == Screen::Controls ? of(2, state.Ci) : state.On == Screen::Captures ? of(3, state.Ki)
+            : state.In == Zone::Hero ? of(4, state.Hi) : state.In == Zone::Filters ? of(5, state.Fi) : of(6, state.Gi);
+        look.Scroll = ScrollY(state);
+        look.Glow = Glow(state);
+        look.On = state.On;
+        if (const auto behind = Behind(state)) look.Behind = behind->Id;
+        look.Note = state.Note;
+        return look;
+    }
+
+    void Rest(Motion& motion, const State& state)
+    {
+        for (auto& at : motion.At) at = Never; // long over on any clock
+        motion.Waits = motion.Left = Never;
+        motion.Was = Seen(state);
+        motion.ScrollFrom = motion.ScrollTo = motion.Was.Scroll;
+    }
+
+    void Begin(Motion& motion, Moved move, double now) { motion.At[static_cast<int>(move)] = now; }
+
+    void Opening(Motion& motion, double now) { motion.Waits = now; }
+
+    void Fronted(Motion& motion, double now)
+    {
+        if (now < motion.Waits + WaitMs) Begin(motion, Moved::Open, now);
+        motion.Waits = Never;
+    }
+
+    void Leave(Motion& motion, double now) { motion.Left = now; }
+
+    float Leaving(const Motion& motion, double now)
+    {
+        return motion.Left <= Never ? 0 : static_cast<float>((std::min)(1.0, (std::max)(0.0, (now - motion.Left) / LeaveMs)));
+    }
+
+    float Progress(const Motion& motion, Moved move, double now, bool animate)
+    {
+        if (move == Moved::Open && now < motion.Waits + WaitMs) return 0; // in the dark until the window is in front
+        if (!animate) return 1;
+        const int i = static_cast<int>(move);
+        return static_cast<float>((std::min)(1.0, (std::max)(0.0, (now - motion.At[i]) / MoveMs[i])));
+    }
+
+    float ScrollAt(const Motion& motion, double now, bool animate)
+    {
+        const float left = 1 - Progress(motion, Moved::Scroll, now, animate);
+        return motion.ScrollFrom + (motion.ScrollTo - motion.ScrollFrom) * (1 - left * left * left); // ease out
+    }
+
+    void Follow(Motion& motion, const State& state, double now, bool animate)
+    {
+        const auto look = Seen(state);
+        const auto& was = motion.Was;
+        if (look.On != was.On)
+        {
+            motion.ScrollFrom = motion.ScrollTo = look.Scroll; // another page comes in at its own place, not pushed there from the last one's
+            Begin(motion, Moved::Page, now);
+        }
+        else if (look.Scroll != motion.ScrollTo)
+        {
+            motion.ScrollFrom = ScrollAt(motion, now, animate); // from where the page is, also in the middle of a push
+            motion.ScrollTo = look.Scroll;
+            Begin(motion, Moved::Scroll, now);
+        }
+        if (look.Focus != was.Focus && (look.Note == Notice::None) == (was.Note == Notice::None)) Begin(motion, Moved::Focus, now);
+        if (look.Behind != was.Behind || look.Glow != was.Glow)
+        {
+            // shortcut: a change in the middle of another starts from the picture that one was going to, whole (what was left of the
+            // first is jumped); keep a third picture if holding a direction over the covers shows it
+            motion.BehindFrom = was.Behind;
+            motion.GlowFrom = was.Glow;
+            Begin(motion, Moved::Tint, now);
+        }
+        if (look.Note != was.Note && look.Note != Notice::None) Begin(motion, Moved::Note, now);
+        motion.Was = look;
+    }
+
+    bool Moving(const Motion& motion, double now, bool animate, bool front)
+    {
+        if (!animate || !front) return false;
+        if (now < motion.Left + LeaveMs) return true;
+        for (int i = 0; i < static_cast<int>(Moved::Count); i++)
+            if (now < motion.At[i] + MoveMs[i]) return true;
+        return false;
     }
 
     Step Feed(State& s, const std::wstring& line)
@@ -367,16 +555,49 @@ namespace KosCouch
             for (size_t i = 2; i + 1 < n; i += 2) s.Outputs.push_back({ f[i], f[i + 1] });
             s.Out = static_cast<int>(v);
         }
-        else if (what == L"battery" && n == 2 && Number(f[1], -1, 3, v)) s.Battery = static_cast<int>(v);
+        else if (what == L"battery" && (n == 2 || n == 3) && Number(f[1], -1, 3, v))
+        {
+            long long percent = -1;
+            if (n == 3 && !Number(f[2], 0, 100, percent)) return step;
+            s.Battery = static_cast<int>(v);
+            s.Percent = static_cast<int>(percent);
+        }
+        else if (what == L"controller" && n == 2 && (f[1] == L"ps" || f[1] == L"xbox")) s.Icons = f[1] == L"ps" ? Pad::PlayStation : Pad::Xbox;
+        else if (what == L"captures-begin") { s.Arriving.clear(); return step; }
+        else if (what == L"capture" && n == 4)
+        {
+            if ((f[1] == L"c" || f[1] == L"s") && !f[3].empty() && s.Arriving.size() < MaxCaptures && Number(f[2], -1, 359999, v))
+                s.Arriving.push_back({ f[3], f[1] == L"c", static_cast<int>(v) });
+            return step;
+        }
+        else if (what == L"captures-end") { s.Captures = std::move(s.Arriving); s.Arriving.clear(); }
+        else if (what == L"display" && n == 4 && Number(f[1], 0, 2, v))
+        {
+            long long screens = 0, hdr = 0;
+            if (!Number(f[2], 1, 99, screens) || !Number(f[3], -1, 1, hdr)) return step;
+            s.Where = static_cast<int>(v);
+            s.Screens = static_cast<int>(screens);
+            s.Hdr = static_cast<int>(hdr);
+        }
         else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
         {
+            if (s.Note == Notice::Display) return step; // the count's question stays up: its time is running
             s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;
             s.Ni = s.Note == Notice::GameBar ? 1 : 0; // on the recommended button; never on "Force"
+        }
+        else if (what == L"note" && n == 3 && f[1] == L"display" && Number(f[2], 0, 15, v))
+        {
+            // The seconds left of a switch of where the picture is shown; 0: it is over (kept, or put back).
+            if (s.Note != Notice::None && s.Note != Notice::Display) return step;
+            if (v > 0 && s.Note == Notice::None) s.Ni = 0; // on "Keep": A keeps it, as the question says
+            s.Note = v > 0 ? Notice::Display : Notice::None;
+            s.Seconds = static_cast<int>(v);
         }
         else if (what == L"done" && n == 2)
         {
             step.Toast = f[1] == L"closed" ? Text::GameClosed() : f[1] == L"force-refused" ? Text::ForceRefused() : f[1] == L"gamebar-closed" ? Text::GameBarClosed()
-                : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"hold-needs-game" ? Text::HoldNeedsGame() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
+                : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"capture-failed" ? Text::CaptureFailed() : f[1] == L"display-back" ? Text::DisplayWentBack()
+                : f[1] == L"hold-needs-game" ? Text::HoldNeedsGame() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
             if (!step.Toast) return step;
         }
         else return step;
@@ -400,6 +621,12 @@ namespace KosCouch
         case Act::Profile: return L"profile\t" + std::to_wstring(a.Value);
         case Act::Power: return L"power\t" + a.Text;
         case Act::GameBarClose: return L"gamebar-close";
+        case Act::Captures: return L"captures";
+        case Act::OpenCapture: return L"capture\t" + a.Text;
+        case Act::Where: return L"display\t" + std::to_wstring(a.Value);
+        case Act::Hdr: return L"hdr\t" + std::to_wstring(a.Value);
+        case Act::DisplayKeep: return L"display-keep";
+        case Act::DisplayBack: return L"display-back";
         default: return {};
         }
     }

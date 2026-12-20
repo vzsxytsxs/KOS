@@ -30,6 +30,9 @@ public sealed class CouchProtocolTests
     [InlineData("power\trestart", CouchVerbKind.Power, "restart", 0)]
     [InlineData("power\tshutdown", CouchVerbKind.Power, "shutdown", 0)]
     [InlineData("power\tlock", CouchVerbKind.Power, "lock", 0)]
+    [InlineData("frames\t120,833,190", CouchVerbKind.Frames, "120,833,190", 0)]
+    [InlineData("frames\t0,0,0", CouchVerbKind.Frames, "0,0,0", 0)]
+    [InlineData("frames\t12345678,12345678,12345678", CouchVerbKind.Frames, "12345678,12345678,12345678", 0)] // eight digits each, no more
     public void AVerbFromTheList(string line, CouchVerbKind kind, string text, int value) =>
         Assert.Equal(new CouchVerb(kind, text, value), CouchVerb.Parse(line));
 
@@ -65,7 +68,26 @@ public sealed class CouchProtocolTests
     [InlineData("power\thibernate")]
     [InlineData("power\tSleep")]
     [InlineData("power\t")]
+    [InlineData("frames")]
+    [InlineData("frames\t120,833")]            // three numbers, no fewer
+    [InlineData("frames\t120,833,190,1")]      // and no more
+    [InlineData("frames\t-120,833,190")]       // digits only
+    [InlineData("frames\t120, 833,190")]
+    [InlineData("frames\t120,,190")]
+    [InlineData("frames\t123456789,833,190")]  // eight digits at most
+    [InlineData("frames\tmany,833,190")]
     public void AnythingElseIsDroppedWhole(string line) => Assert.Null(CouchVerb.Parse(line));
+
+    /// <summary>What the app counted while something moved on screen becomes one line of the engine's log: the frames a second are
+    /// what the screen's refresh rate should be.</summary>
+    [Fact]
+    public void TheFramesCount_BecomesOneLineOfTheLog_AndNoneWhenNothingMoved()
+    {
+        Assert.Equal("Couch mode: 120 frames while something moved, 144 a second, 1.6 ms to draw each.", CouchVerb.FramesLine("120,833,190"));
+        Assert.Null(CouchVerb.FramesLine("0,833,190"));
+        Assert.Null(CouchVerb.FramesLine("120,0,190"));
+        Assert.Null(CouchVerb.FramesLine("120,833"));
+    }
 
     [Fact]
     public void AnIdOrALineHasALimit()
@@ -76,14 +98,15 @@ public sealed class CouchProtocolTests
     }
 
     /// <summary>While the couch isn't open the engine takes only "ready" and "open": no game is started or closed, and the sound and the
-    /// power aren't touched, for an app the user doesn't have in front of them.</summary>
+    /// power aren't touched, for an app the user doesn't have in front of them. The frames count, which the app sends as it leaves
+    /// the front, is a line for the log and changes nothing.</summary>
     [Fact]
     public void WhileTheCouchIsntOpen_OnlyReadyAndOpenAreTaken()
     {
         foreach (var kind in Enum.GetValues<CouchVerbKind>())
         {
             Assert.True(new CouchVerb(kind).AllowedWhen(couchOpen: true), kind.ToString());
-            Assert.True(new CouchVerb(kind).AllowedWhen(couchOpen: false) == (kind is CouchVerbKind.Ready or CouchVerbKind.Open), kind.ToString());
+            Assert.True(new CouchVerb(kind).AllowedWhen(couchOpen: false) == (kind is CouchVerbKind.Ready or CouchVerbKind.Open or CouchVerbKind.Frames), kind.ToString());
         }
     }
 
