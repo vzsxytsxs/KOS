@@ -3,6 +3,14 @@ using Xunit;
 
 namespace KosToolbox.Core.Tests;
 
+/// <summary>
+/// The real run asks this process whether it holds a timer-resolution request, so it runs alone: on the CI runner Media Foundation
+/// holds one while the KOS Video tests encode, cut or play (KosVideoEditTests, VideoNetworkTests), and a test beside it saw 0.
+/// </summary>
+[CollectionDefinition(nameof(ProcessTimerResolution), DisableParallelization = true)]
+public sealed class ProcessTimerResolution;
+
+[Collection(nameof(ProcessTimerResolution))]
 public class WakeLatencyTests
 {
     [Fact]

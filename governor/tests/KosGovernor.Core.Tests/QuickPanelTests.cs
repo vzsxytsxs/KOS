@@ -318,6 +318,204 @@ public sealed class QuickPanelTests
         Assert.Contains(Enumerable.Range(0, w * h), i => bytes[i * 4 + 3] is > 0xA6 and < 0xFF); // text over the dim (the title, the key hints)
     }
 
+    // ---- the controller (couch mode's hold of the logo button opens the panel as the overlay) ----
+
+    [Fact]
+    public void TheControllersDirectionsWalkEveryBlock_AndReachEveryUsableRow()
+    {
+        var rows = All(Data);
+        var l = Layout(rows);
+        int Move(string item, PanelKey key, string? id = null) => QuickPanelModel.PadMove(l, rows, R(rows, item, id), key);
+        // inside a block, as the arrow keys
+        Assert.Equal(R(rows, "profile"), Move("gpu", PanelKey.Down));
+        Assert.Equal(R(rows, "gamemode"), Move("profile", PanelKey.Up));
+        Assert.Equal(R(rows, "gpu"), Move("gamemode", PanelKey.Right));
+        // past a block's last line: the next block's first; past its first: the last of the block before
+        Assert.Equal(R(rows, "volume"), Move("fps-limit", PanelKey.Down));
+        Assert.Equal(R(rows, "fps-limit"), Move("volume", PanelKey.Up));
+        Assert.Equal(R(rows, "clip"), Move("output", PanelKey.Down));
+        Assert.Equal(R(rows, "output"), Move("clip", PanelKey.Up));
+        Assert.Equal(R(rows, "output"), Move("screenshot", PanelKey.Up));
+        // the panel's two ends: it stays
+        Assert.Equal(R(rows, "gamemode"), Move("gamemode", PanelKey.Up));
+        Assert.Equal(R(rows, "gpu"), Move("gpu", PanelKey.Up));
+        Assert.Equal(R(rows, "deck", "d5"), Move("deck", PanelKey.Down, "d5"));
+        // Left and Right never leave the block
+        Assert.Equal(R(rows, "gpu"), Move("gpu", PanelKey.Right));
+        Assert.Equal(R(rows, "clip"), Move("clip", PanelKey.Left));
+        // nothing selected: the first; nothing usable: none
+        Assert.Equal(R(rows, "gamemode"), QuickPanelModel.PadMove(l, rows, -1, PanelKey.Down));
+        Assert.Equal(-1, QuickPanelModel.PadMove(Layout([]), [], -1, PanelKey.Down));
+
+        // a block with nothing usable is passed over
+        var quiet = Data with { Volume = -1, Apps = [], Outputs = [] };
+        var some = All(quiet);
+        var sl = Layout(some, quiet);
+        Assert.Equal(R(some, "clip"), QuickPanelModel.PadMove(sl, some, R(some, "fps-limit"), PanelKey.Down));
+        Assert.Equal(R(some, "fps-limit"), QuickPanelModel.PadMove(sl, some, R(some, "clip"), PanelKey.Up));
+
+        // every usable row is reached with the controller alone, from the first one
+        var reached = new HashSet<int>();
+        var todo = new Queue<int>([QuickPanelModel.Pad(l, rows, -1, PadKey.Down, Data).Selected]);
+        while (todo.TryDequeue(out var at))
+            if (reached.Add(at))
+                foreach (var key in new[] { PadKey.Up, PadKey.Down, PadKey.Left, PadKey.Right }) todo.Enqueue(QuickPanelModel.Pad(l, rows, at, key, Data).Selected);
+        Assert.Equal(Enumerable.Range(0, rows.Count).Where(i => rows[i].Interactive), reached.Order());
+    }
+
+    [Fact]
+    public void EachButtonOfTheControllerDoesInThePanelWhatItsKeyDoes()
+    {
+        var rows = All(Data);
+        var l = Layout(rows);
+        PadStep On(string item, PadKey key, string? id = null) => QuickPanelModel.Pad(l, rows, R(rows, item, id), key, Data);
+        // A is Enter, on every kind of row
+        foreach (var (item, id) in new (string, string?)[] { ("gamemode", null), ("gpu", null), ("profile", null), ("fps-limit", null), ("volume", null), ("apps", "a2"),
+            ("output", null), ("clip", null), ("screenshot", null), ("deck", "d3") })
+        {
+            var row = R(rows, item, id);
+            var command = QuickPanelModel.Key(rows[row], PanelKey.Enter, Data);
+            Assert.NotNull(command);
+            Assert.Equal(new PadStep(row, command), On(item, PadKey.A, id));
+        }
+        Assert.Equal(new PanelCommand(PanelAction.Gamemode, 0), On("gamemode", PadKey.A).Command);
+        Assert.Equal(new PanelCommand(PanelAction.Mute, 1), On("volume", PadKey.A).Command);
+        Assert.Equal(new PanelCommand(PanelAction.Screenshot), On("screenshot", PadKey.A).Command);
+        // Left and Right change a slider or a choice, and the selection stays on it
+        Assert.Equal(new PadStep(R(rows, "volume"), new PanelCommand(PanelAction.Volume, 35)), On("volume", PadKey.Left));
+        Assert.Equal(new PadStep(R(rows, "volume"), new PanelCommand(PanelAction.Volume, 45)), On("volume", PadKey.Right));
+        Assert.Equal(new PadStep(R(rows, "apps", "a2"), new PanelCommand(PanelAction.AppVolume, 45, "a2")), On("apps", PadKey.Left, "a2"));
+        Assert.Equal(new PadStep(R(rows, "profile"), new PanelCommand(PanelAction.Profile, 1)), On("profile", PadKey.Right));
+        Assert.Equal(new PadStep(R(rows, "output"), new PanelCommand(PanelAction.Output, 0, "o1")), On("output", PadKey.Right));
+        // on a switch or a button they go to the tile beside it and ask nothing
+        Assert.Equal(new PadStep(R(rows, "gpu")), On("gamemode", PadKey.Right));
+        Assert.Equal(new PadStep(R(rows, "gamemode")), On("gpu", PadKey.Left));
+        Assert.Equal(new PadStep(R(rows, "screenshot")), On("clip", PadKey.Right));
+        // Up and Down move, past a block's edge too, and ask nothing
+        Assert.Equal(new PadStep(R(rows, "volume")), On("fps-limit", PadKey.Down));
+        Assert.Equal(new PadStep(R(rows, "fps-limit")), On("volume", PadKey.Up));
+        Assert.Equal(new PadStep(R(rows, "profile")), On("fps-limit", PadKey.Up));
+        // B closes from anywhere; no other button does
+        Assert.Equal(new PadStep(R(rows, "volume"), null, Close: true), On("volume", PadKey.B));
+        Assert.Equal(new PadStep(-1, null, Close: true), QuickPanelModel.Pad(l, rows, -1, PadKey.B, Data));
+        foreach (var key in Enum.GetValues<PadKey>().Where(k => k != PadKey.B)) Assert.False(On("clip", key).Close);
+        // the buttons the panel has no use for change nothing
+        foreach (var key in new[] { PadKey.X, PadKey.Y, PadKey.LB, PadKey.RB }) Assert.Equal(new PadStep(R(rows, "clip")), On("clip", key));
+        // nothing to select: A asks nothing
+        Assert.Equal(new PadStep(-1), QuickPanelModel.Pad(Layout([]), [], -1, PadKey.A, Data));
+        // a row that can't be used asks nothing
+        var off = Data with { Recording = false };
+        var offRows = All(off);
+        Assert.Equal(new PadStep(R(offRows, "clip")), QuickPanelModel.Pad(Layout(offRows, off), offRows, R(offRows, "clip"), PadKey.A, off));
+    }
+
+    [Fact]
+    public void TheHintBesideA_SaysWhatItDoesOnTheSelectedRow()
+    {
+        var rows = All(Data);
+        PadHint Hint(string item) => QuickPanelModel.Hint(rows[R(rows, item)]);
+        foreach (var item in new[] { "clip", "screenshot", "deck" }) Assert.Equal(PadHint.Do, Hint(item));
+        foreach (var item in new[] { "volume", "apps" }) Assert.Equal(PadHint.ChangeWithArrows, Hint(item));
+        foreach (var item in new[] { "gamemode", "gpu", "profile", "fps-limit", "output" }) Assert.Equal(PadHint.Change, Hint(item));
+        // no row, the readings, a row that can't be used: no hint for A
+        Assert.Equal(PadHint.None, QuickPanelModel.Hint(null));
+        Assert.Equal(PadHint.None, Hint("readings"));
+        Assert.Equal(PadHint.None, QuickPanelModel.Hint(rows[R(rows, "clip")] with { Enabled = false }));
+        Assert.Equal(("Do", "Change", "Change with ← →", null),
+            (QuickPanelPaint.HintText(PadHint.Do), QuickPanelPaint.HintText(PadHint.Change), QuickPanelPaint.HintText(PadHint.ChangeWithArrows), QuickPanelPaint.HintText(PadHint.None)));
+    }
+
+    [Fact]
+    public void OpenedByItsKey_ItClosesForAnyWindowButTheGames_AndByTheControllerItStaysWhileItHasTheFocus()
+    {
+        IntPtr game = 10, panel = 20, other = 30;
+        // by its key (as before the controller): it never has the focus, so only the game in front keeps it
+        Assert.False(QuickPanelModel.ClosesFor(game, game, panel, byPad: false));
+        Assert.True(QuickPanelModel.ClosesFor(other, game, panel, byPad: false));
+        Assert.True(QuickPanelModel.ClosesFor(panel, game, panel, byPad: false));
+        Assert.True(QuickPanelModel.ClosesFor(IntPtr.Zero, game, panel, byPad: false));
+        // by the controller: it took the focus; the game still in front (Windows refused it the focus) keeps it too
+        Assert.False(QuickPanelModel.ClosesFor(panel, game, panel, byPad: true));
+        Assert.False(QuickPanelModel.ClosesFor(game, game, panel, byPad: true));
+        Assert.True(QuickPanelModel.ClosesFor(other, game, panel, byPad: true));
+        Assert.True(QuickPanelModel.ClosesFor(IntPtr.Zero, game, panel, byPad: true));
+    }
+
+    [Fact]
+    public void AskedForAgainItCloses_AndOnlyTheControllersHoldOverOneOpenedByItsKeyOpensItAgain()
+    {
+        Assert.True(QuickPanelModel.OpensAgain(byPad: true, openByPad: false)); // the hold is always the overlay
+        Assert.False(QuickPanelModel.OpensAgain(byPad: true, openByPad: true)); // holding again closes the overlay
+        Assert.False(QuickPanelModel.OpensAgain(byPad: false, openByPad: false)); // the key again closes it, as before the controller
+        Assert.False(QuickPanelModel.OpensAgain(byPad: false, openByPad: true)); // the key closes the overlay too
+    }
+
+    [Fact]
+    public void ClosingItGivesTheFocusBack_OnlyByTheController_WithTheFocus_ToTheSameProgramsWindow()
+    {
+        Assert.True(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 40, pidNow: 40));
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: false, hasFocus: true, openedOverPid: 40, pidNow: 40)); // by its key it never took the focus
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: false, openedOverPid: 40, pidNow: 40)); // the user went elsewhere: left there
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 40, pidNow: 52)); // the handle is another program's window now
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 40, pidNow: 0)); // the game's window is gone
+        Assert.False(QuickPanelModel.GivesFocusBack(byPad: true, hasFocus: true, openedOverPid: 0, pidNow: 0)); // it never knew whose window it was
+    }
+
+    /// <summary>The real window, made hidden as the engine makes it and never shown.</summary>
+    [Fact]
+    public void AskedToCloseByWindows_ItsWindowIsKept()
+    {
+        using var window = new QuickPanelWindow(_ => { }, () => { }, () => { });
+        SendMessage(window.Handle, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE, what Alt+F4 sends the window with the focus
+        Assert.True(IsWindow(window.Handle)); // left to Windows it is destroyed, and the panel is gone until the engine starts again
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+
+    [Fact]
+    public void ThePictureByTheController_DiffersFromTheKeysOnlyInTheHintsAndTheEscKey()
+    {
+        const int w = 1920, h = 1080;
+        var keys = QuickPanelPaint.Picture(w, h, Data, QuickPanelSettings.AllItems, "Game");
+        var pad = QuickPanelPaint.Picture(w, h, Data, QuickPanelSettings.AllItems, "Game", byPad: true);
+        Assert.Equal(keys, QuickPanelPaint.Picture(w, h, Data, QuickPanelSettings.AllItems, "Game", byPad: false)); // the keys' picture is the default
+        var l = Layout(All(Data));
+        Assert.Equal(1, l.Scale);
+        static uint At(byte[] b, int x, int y) => BitConverter.ToUInt32(b, (y * w + x) * 4);
+        // the hints' line: the controller's 34 px signs are centered on the keys' 20 px line
+        int mid = l.Keys.Y + l.Keys.H / 2, bandTop = mid - 20, bandBottom = mid + 20;
+        bool InBand(int y) => y >= bandTop && y < bandBottom;
+        bool InTop(int y) => y >= l.Top.Y && y < l.Top.Bottom;
+        var differ = new List<(int X, int Y)>();
+        for (var y = 0; y < h; y++)
+            for (var x = 0; x < w; x++)
+                if (At(keys, x, y) != At(pad, x, y)) differ.Add((x, y));
+        // the readings, the blocks and the title are the same picture; only the hints' line and the Esc key at the top right differ
+        Assert.DoesNotContain(differ, p => !(InBand(p.Y) || InTop(p.Y) && p.X > w / 2));
+        Assert.Contains(differ, p => InTop(p.Y));
+        bool Drawn(byte[] b, int x0, int x1, Func<int, bool> rows) =>
+            Enumerable.Range(0, h).Where(rows).Any(y => Enumerable.Range(x0, x1 - x0).Any(x => At(b, x, y) != QuickPanelPaint.DimPixel));
+        // by the key, as it always was: the Esc key at the top right, the keys' hints centered at the foot and nothing at its two ends
+        Assert.True(Drawn(keys, w - QuickPanelModel.Side - 60, w - QuickPanelModel.Side, InTop));
+        Assert.True(Drawn(keys, w / 2 - 100, w / 2 + 100, InBand));
+        Assert.False(Drawn(keys, 0, 400, InBand));
+        Assert.False(Drawn(keys, w - 400, w, InBand));
+        // by the controller: no Esc key; A and B from the left (A's ring starts 72 px in), the logo button at the right end, nothing between
+        Assert.False(Drawn(pad, w - QuickPanelModel.Side - 60, w - QuickPanelModel.Side, InTop));
+        Assert.True(Drawn(pad, 70, 110, InBand));
+        Assert.False(Drawn(pad, 0, 68, InBand));
+        Assert.True(Drawn(pad, w - 300, w - 72, InBand));
+        Assert.False(Drawn(pad, w - 70, w, InBand));
+        Assert.False(Drawn(pad, w / 2 - 100, w / 2 + 100, InBand));
+        // A's hint comes first and B's after it; with no row to act on (only the readings chosen) B's is alone, where A's was
+        var alone = QuickPanelPaint.Picture(w, h, Data, ["readings"], "Game", byPad: true);
+        Assert.True(Drawn(pad, 215, 330, InBand));
+        Assert.True(Drawn(alone, 70, 110, InBand));
+        Assert.False(Drawn(alone, 215, 330, InBand));
+        Assert.True(Drawn(alone, w - 300, w - 72, InBand));
+    }
+
     [Fact]
     public void ASavedListInTheOldDefaultOrderTakesTheNewOneAndTheUsersOwnStays()
     {

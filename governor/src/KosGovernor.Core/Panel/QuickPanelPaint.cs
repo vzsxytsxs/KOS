@@ -20,7 +20,7 @@ public static unsafe class QuickPanelPaint
     /// <summary>The fonts for one scale and DPI (made at open, freed at close: none is made per frame).</summary>
     internal sealed class Fonts : IDisposable
     {
-        public readonly IntPtr Title, StatName, StatBig, StatSmall, BlockTitle, Label, Bold, Small, Deck, Key, Icon, IconSmall;
+        public readonly IntPtr Title, StatName, StatBig, StatSmall, BlockTitle, Label, Bold, Small, Deck, Key, Icon, IconSmall, Hint, Sign, SignIcon;
         public Fonts(double scale, int dpi)
         {
             IntPtr F(double size, int weight, uint quality, string face = "Segoe UI") =>
@@ -30,8 +30,10 @@ public static unsafe class QuickPanelPaint
             (StatName, StatBig, StatSmall, BlockTitle) = (F(13, 400, 5), F(40, 600, 5), F(14, 400, 5), F(13, 600, 5));
             (Label, Bold, Small, Deck) = (F(14, 400, 5), F(14, 600, 5), F(12, 400, 5), F(13, 400, 5));
             (Icon, IconSmall) = (F(16, 400, 5, "Segoe MDL2 Assets"), F(14, 400, 5, "Segoe MDL2 Assets"));
+            // the controller's hints, in couch mode's sizes (over the dim)
+            (Hint, Sign, SignIcon) = (F(20, 400, 4), F(16, 700, 4), F(16, 400, 4, "Segoe MDL2 Assets"));
         }
-        public void Dispose() { foreach (var f in new[] { Title, StatName, StatBig, StatSmall, BlockTitle, Label, Bold, Small, Deck, Key, Icon, IconSmall }) DeleteObject(f); }
+        public void Dispose() { foreach (var f in new[] { Title, StatName, StatBig, StatSmall, BlockTitle, Label, Bold, Small, Deck, Key, Icon, IconSmall, Hint, Sign, SignIcon }) DeleteObject(f); }
     }
 
     /// <summary>Segoe MDL2 Assets glyphs, as the mockup's.</summary>
@@ -46,8 +48,10 @@ public static unsafe class QuickPanelPaint
     /// <summary>
     /// Draws the panel. <paramref name="partsOnly"/>: only the reading cards and the blocks (what a selection, a hover or new data changes);
     /// the title and the key hints stay as drawn at open. Pixels are in the monitor's (logical × <paramref name="dpi"/> / 96).
+    /// <paramref name="pad"/>: opened by the controller, with what A does on the selected row; the hints are then the controller's
+    /// buttons and the Esc key isn't shown.
     /// </summary>
-    internal static void Paint(IntPtr hdc, PanelLayout l, int dpi, string title, IReadOnlyList<PanelRow> rows, int selected, int hover, Fonts f, bool partsOnly)
+    internal static void Paint(IntPtr hdc, PanelLayout l, int dpi, string title, IReadOnlyList<PanelRow> rows, int selected, int hover, Fonts f, bool partsOnly, PadHint? pad = null)
     {
         int P(double v) => (int)Math.Round(v * dpi / 96);
         int D(double design) => P(design * l.Scale); // a size from the mockup
@@ -61,10 +65,11 @@ public static unsafe class QuickPanelPaint
             Card(hdc, icon, S2, S2, D(8));
             SelectObject(hdc, f.Icon); Text(hdc, "", icon, Light, Single | VCenter | Center);
             SelectObject(hdc, f.Key);
-            var esc = Kbd(hdc, Txt.PanelEscHint, top.Right, top.Top + (top.Bottom - top.Top - D(24)) / 2, D(24), D(8), rightAligned: true);
+            var esc = pad is null ? Kbd(hdc, Txt.PanelEscHint, top.Right, top.Top + (top.Bottom - top.Top - D(24)) / 2, D(24), D(8), rightAligned: true) : top.Right + D(12);
             SelectObject(hdc, f.Title);
             Text(hdc, title.Length > 0 ? title : Txt.PanelHeader, top with { Left = icon.Right + D(12), Right = esc - D(12) }, Light, Single | VCenter | Ellipsis);
-            Keys(hdc, R(l.Keys), f, D);
+            if (pad is { } a) PadHints(hdc, R(l.Keys), f, D, a);
+            else Keys(hdc, R(l.Keys), f, D);
         }
         foreach (var s in l.Stats)
         {
@@ -194,6 +199,45 @@ public static unsafe class QuickPanelPaint
         }
     }
 
+    /// <summary>The logo button's glyph (Segoe MDL2 Assets), as couch mode draws it.</summary>
+    const string LogoGlyph = "";
+
+    /// <summary>What the hint beside A says for each <see cref="PadHint"/> (None: no hint).</summary>
+    internal static string? HintText(PadHint a) => a switch
+    {
+        PadHint.Do => Txt.PanelPadDo, PadHint.Change => Txt.PanelPadChange, PadHint.ChangeWithArrows => Txt.PanelPadChangeWith, _ => null,
+    };
+
+    /// <summary>
+    /// The controller's hints in couch mode's way, on the key hints' line: A with what it does on the selected row and B from the left,
+    /// the logo button at the right end; each button's round sign, then its text.
+    /// </summary>
+    static void PadHints(IntPtr hdc, Rect r, Fonts f, Func<double, int> D, PadHint a)
+    {
+        int size = D(34), top = (r.Top + r.Bottom - size) / 2, x = r.Left + D(32);
+        int Hint(string sign, bool glyph, string what, int at)
+        {
+            var ring = new Rect { Left = at, Top = top, Right = at + size, Bottom = top + size };
+            var pen = CreatePen(0, Math.Max(1, D(2)), S3);
+            var oldPen = SelectObject(hdc, pen);
+            var oldBrush = SelectObject(hdc, GetStockObject(5)); // NULL_BRUSH: the dim shows through the ring
+            Ellipse(hdc, ring.Left, ring.Top, ring.Right, ring.Bottom);
+            SelectObject(hdc, oldBrush);
+            SelectObject(hdc, oldPen);
+            DeleteObject(pen);
+            SelectObject(hdc, glyph ? f.SignIcon : f.Sign);
+            Text(hdc, sign, ring, Light, Single | VCenter | Center);
+            SelectObject(hdc, f.Hint);
+            var w = Measure(hdc, what);
+            Text(hdc, what, new Rect { Left = ring.Right + D(10), Top = top, Right = ring.Right + D(10) + w + 1, Bottom = top + size }, KeyText, Single | VCenter);
+            return ring.Right + D(10) + w;
+        }
+        if (HintText(a) is { } does) x = Hint("A", false, does, x) + D(34);
+        Hint("B", false, Txt.PanelPadClose, x);
+        SelectObject(hdc, f.Hint);
+        Hint(LogoGlyph, true, Txt.PanelPadCloseOverlay, r.Right - D(32) - size - D(10) - Measure(hdc, Txt.PanelPadCloseOverlay));
+    }
+
     /// <summary>A key in its box at <paramref name="x"/> (its left, or its right when <paramref name="rightAligned"/>); returns the other edge.</summary>
     static int Kbd(IntPtr hdc, string key, int x, int top, int h, int pad, bool rightAligned)
     {
@@ -264,12 +308,14 @@ public static unsafe class QuickPanelPaint
 
     /// <summary>
     /// The panel as a picture (the Governor's Quick panel page shows it): <paramref name="width"/> × <paramref name="height"/> pixels at 96 DPI,
-    /// premultiplied BGRA, the first usable part selected. The same layout and drawing as the window.
+    /// premultiplied BGRA, the first usable part selected. The same layout and drawing as the window. <paramref name="byPad"/>: as opened
+    /// by the controller.
     /// </summary>
-    public static byte[] Picture(int width, int height, PanelData data, IReadOnlyList<string> items, string title)
+    public static byte[] Picture(int width, int height, PanelData data, IReadOnlyList<string> items, string title, bool byPad = false)
     {
         var rows = QuickPanelModel.Rows(data, items);
         var l = QuickPanelModel.Layout(rows, data, width, height);
+        var selected = QuickPanelModel.Move(l, rows, -1, PanelKey.Home);
         var info = new BitmapInfoHeader { biSize = 40, biWidth = width, biHeight = -height, biPlanes = 1, biBitCount = 32 };
         var dc = CreateCompatibleDC(IntPtr.Zero);
         var bitmap = CreateDIBSection(dc, ref info, 0, out var bits, IntPtr.Zero, 0);
@@ -280,7 +326,7 @@ public static unsafe class QuickPanelPaint
             var px = new Span<uint>((void*)bits, width * height);
             px.Clear();
             using (var f = new Fonts(l.Scale, 96))
-                Paint(dc, l, 96, title, rows, QuickPanelModel.Move(l, rows, -1, PanelKey.Home), -1, f, partsOnly: false);
+                Paint(dc, l, 96, title, rows, selected, -1, f, partsOnly: false, byPad ? QuickPanelModel.Hint(selected < 0 ? null : rows[selected]) : null);
             Alpha(px, width, new Rect { Right = width, Bottom = height }, Cards(l, 96));
             return MemoryMarshal.AsBytes(px).ToArray();
         }
