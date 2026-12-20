@@ -114,7 +114,7 @@ public sealed class VideoNetworkTests(ITestOutputHelper output)
     (int Result, string Text) Probe(string path, int how)
     {
         var buffer = new char[64];
-        var result = KosVideoOpenProbe(path, how, 5000, buffer, buffer.Length);
+        var result = KosVideoOpenProbe(path, how, int.Parse(Environment.GetEnvironmentVariable("ZZ_WAIT") ?? "5000"), buffer, buffer.Length);
         return (result, new string(buffer, 0, Math.Max(0, Array.IndexOf(buffer, '\0'))));
     }
 
@@ -124,7 +124,10 @@ public sealed class VideoNetworkTests(ITestOutputHelper output)
         var s = Made.Value;
         Assert.True(s.Error == 0, $"Windows couldn't write the test video: 0x{s.Error:X8}");
         var before = s.Count;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
         var (result, text) = Probe(path, how);
+        output.WriteLine($"ZZ probe {clock.ElapsedMilliseconds} ms");
+        ZzTracker.Write($"VIDEO {Path.GetFileName(path)} how {how}: {result} {text} in {clock.ElapsedMilliseconds} ms");
         Thread.Sleep(500);
         var connections = s.Count - before;
         string asked;
