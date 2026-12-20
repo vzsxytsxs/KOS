@@ -23,8 +23,10 @@ if "%input%"=="1" (
 )
 
 :e
-%SystemRoot%\superUser64.exe /ws Reg.exe del "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TextInputHost.exe" /f
-%SystemRoot%\superUser64.exe /ws Reg.exe del "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe" /f
+:: Reg.exe's verb is "delete" ("del" is refused). Only the Debugger value disable wrote goes: other values in the key (exploit protection's
+:: mitigations) stay. A value that isn't there (never disabled) is skipped instead of printing an error.
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TextInputHost.exe" /v Debugger >nul 2>&1 && %SystemRoot%\superUser64.exe /ws Reg.exe delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TextInputHost.exe" /v Debugger /f
+reg query "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe" /v Debugger >nul 2>&1 && %SystemRoot%\superUser64.exe /ws Reg.exe delete "HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\WindowsInternal.ComposableShell.Experiences.TextInput.InputApp.exe" /v Debugger /f
 exit
 
 :d

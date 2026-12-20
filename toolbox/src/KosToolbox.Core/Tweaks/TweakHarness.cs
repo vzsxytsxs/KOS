@@ -54,7 +54,7 @@ public static class TweakHarness
     internal static IReadOnlyDictionary<string, string?> ReadRawFrom(Tweak tweak)
     {
         var map = new SortedDictionary<string, string?>(StringComparer.Ordinal);
-        foreach (var spec in tweak.Specs)
+        foreach (var spec in tweak.Specs.Where(s => !s.Setting.OnlyRepairs)) // a repair stays after the restore, by design
         {
             try { map[spec.Setting.Key] = spec.Setting.Unavailable() is { } why ? $"<unavailable: {why}>" : spec.Setting.Read(); }
             catch (Exception ex) { map[spec.Setting.Key] = $"<read error: {ex.GetType().Name}: {ex.Message}>"; }
