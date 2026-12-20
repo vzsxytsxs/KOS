@@ -55,6 +55,12 @@ public sealed class PadSet(IPadSource playStation, IPadSource xinput)
     /// <summary>The percentage of the controller in use, when it says one (<see cref="IPadSource.Percent"/>).</summary>
     public int Percent => InUse is >= 0 and var slot ? Source(slot).Percent(slot % PlayStationSlots) : -1;
 
+    /// <summary>The controller test is open: every button is under test, so no key is handed on (the logo button still is).</summary>
+    public bool Testing { get; set; }
+
+    /// <summary>The whole last reading of the controller in use (<see cref="IPadSource.Sample"/>).</summary>
+    public KosToolbox.Core.Latency.PadSample? Sample => InUse is >= 0 and var slot ? Source(slot).Sample(slot % PlayStationSlots) : null;
+
     IPadSource Source(int slot) => slot < PlayStationSlots ? playStation : xinput;
 
     /// <summary>
@@ -83,7 +89,7 @@ public sealed class PadSet(IPadSource playStation, IPadSource xinput)
             (_connected[slot], Any) = (true, true);
             if (_guide[slot]?.Update(nowMs, state.Buttons) is { } did and not GuideEvent.None && Take(nowMs, slot, did == GuideEvent.Tap ? Logo : Held)) logo = did;
             if (slot < PlayStationSlots && _capture[slot]?.Update(nowMs, state.Buttons) is { } shot and not GuideEvent.None) Captured = shot;
-            if (!forward) { _nav[slot].Reset(); continue; } // what is held when the app or the overlay comes to the front is not a press
+            if (!forward || Testing) { _nav[slot].Reset(); continue; } // what is held when the app or the overlay comes to the front is not a press
             _one.Clear();
             _nav[slot].Update(nowMs, state, _one);
             foreach (var key in _one) if (Take(nowMs, slot, (int)key)) keys.Add(key);

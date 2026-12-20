@@ -15,7 +15,7 @@ namespace KosToolbox.ViewModels;
 public sealed class ControllerTestViewModel : ObservableObject
 {
     enum Mode { Idle, Rest, Test }
-    internal const double RestMs = 3000;
+    internal const double RestMs = ControllerTest.RestMs;
 
     readonly ILatencyService _svc;
     readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };

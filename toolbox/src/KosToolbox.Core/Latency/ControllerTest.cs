@@ -58,6 +58,9 @@ public static class ControllerTest
     /// <summary>Points closer to the centre than this are the stick on its way out, not its edge.</summary>
     const double EdgeFrom = 0.5;
 
+    /// <summary>How long the resting sticks are measured, in the toolbox's test and in couch mode's.</summary>
+    public const int RestMs = 3000;
+
     public static StickRest Rest(IReadOnlyList<(double X, double Y)> points)
     {
         if (points.Count == 0) return new StickRest(0, 0, 0, 0);

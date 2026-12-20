@@ -96,12 +96,31 @@ public static class PlayStationCodec
     /// [0]'s high nibble (Linux counts it up on every report), the tag 0x10 at [1], the same common part as USB from [2], zeros up to 73,
     /// and at [73..76] the CRC32 (little endian) of 0xA2, the report id and everything before it.
     /// </summary>
-    public static byte[] DsLightBarBluetooth(int rgb, int sequence, bool setup = false)
+    public static byte[] DsLightBarBluetooth(int rgb, int sequence, bool setup = false) => DsBluetooth(DsLightBar(rgb, setup), sequence);
+
+    /// <summary>
+    /// DualSense: the light bar given back to the controller, the opposite of the setup sent before a colour: valid_flag2 at [38] =
+    /// 0x02 (light bar setup) and lightbar_setup at [41] = 0x01 (light on, Linux's DS_OUTPUT_LIGHTBAR_SETUP_LIGHT_ON).
+    /// </summary>
+    public static byte[] DsLightBarOwn()
+    {
+        var p = new byte[47];
+        (p[38], p[41]) = (0x02, 0x01);
+        return p;
+    }
+
+    public static byte[] DsLightBarOwnBluetooth(int sequence) => DsBluetooth(DsLightBarOwn(), sequence);
+
+    /// <summary>The blue a DualShock 4 shows as the first controller: what it is sent to "give its light back" (it has no report
+    /// that hands the light bar back to the controller).</summary>
+    public const int Ds4Own = 0x000040;
+
+    static byte[] DsBluetooth(byte[] common, int sequence)
     {
         var p = new byte[77];
         p[0] = (byte)((sequence & 0x0F) << 4);
         p[1] = 0x10;
-        DsLightBar(rgb, setup).CopyTo(p, 2);
+        common.CopyTo(p, 2);
         var crc = Crc32(0xA2, 0x31, p.AsSpan(0, 73));
         p[73] = (byte)crc;
         p[74] = (byte)(crc >> 8);
@@ -220,21 +239,38 @@ public sealed class PlayStationDriver : PeripheralDriver
         var sent = PlayStationCodec.Scale(rgb, percent);
         With(_gamepad, true, t =>
         {
-            if (Device.Bluetooth) FullReports(t);
-            if (PlayStationCodec.IsDualShock4(Device.ProductId))
-            {
-                if (Device.Bluetooth) t.Write(0x11, PlayStationCodec.Ds4LightBarBluetooth(sent));
-                else t.Write(0x05, PlayStationCodec.Ds4LightBar(sent));
-                return 0;
-            }
-            // The DualSense keeps its own colour until the light bar is set up (each time: a reconnected controller has its own again)
-            foreach (var setup in new[] { true, false })
-                if (Device.Bluetooth) t.Write(0x31, PlayStationCodec.DsLightBarBluetooth(sent, Interlocked.Increment(ref _sequence), setup));
-                else t.Write(0x02, PlayStationCodec.DsLightBar(sent, setup));
+            WriteLightBar(t, Device.ProductId, Device.Bluetooth, sent);
             return 0;
         });
         Sent[Device.Key] = (rgb, Math.Clamp(percent, 0, 100));
         return Read();
+    }
+
+    /// <summary>
+    /// The light bar's output reports on an open controller: what <see cref="SetLightBar"/> sends, also for KOS Engine's couch mode,
+    /// which has the controller open already. <paramref name="rgb"/> null: the controller's own light back (a DualSense is told
+    /// so; a DualShock 4 is sent <see cref="PlayStationCodec.Ds4Own"/>). Output reports only: nothing is kept in the controller.
+    /// </summary>
+    public static void WriteLightBar(IHidTransport t, ushort productId, bool bluetooth, int? rgb, int timeoutMs = HidHandle.DefaultTimeout)
+    {
+        if (bluetooth) FullReports(t);
+        if (PlayStationCodec.IsDualShock4(productId))
+        {
+            var colour = rgb ?? PlayStationCodec.Ds4Own;
+            if (bluetooth) t.Write(0x11, PlayStationCodec.Ds4LightBarBluetooth(colour), timeoutMs);
+            else t.Write(0x05, PlayStationCodec.Ds4LightBar(colour), timeoutMs);
+            return;
+        }
+        if (rgb is not { } sent)
+        {
+            if (bluetooth) t.Write(0x31, PlayStationCodec.DsLightBarOwnBluetooth(Interlocked.Increment(ref _sequence)), timeoutMs);
+            else t.Write(0x02, PlayStationCodec.DsLightBarOwn(), timeoutMs);
+            return;
+        }
+        // The DualSense keeps its own colour until the light bar is set up (each time: a reconnected controller has its own again)
+        foreach (var setup in new[] { true, false })
+            if (bluetooth) t.Write(0x31, PlayStationCodec.DsLightBarBluetooth(sent, Interlocked.Increment(ref _sequence), setup), timeoutMs);
+            else t.Write(0x02, PlayStationCodec.DsLightBar(sent, setup), timeoutMs);
     }
 
     public override PeripheralBattery? ReadBattery() => With(_gamepad, true, t =>
