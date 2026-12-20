@@ -66,7 +66,7 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9, WmBarPin = WM_APP + 16;
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15;
     DWORD g_hookThread;
@@ -1641,6 +1641,7 @@ namespace
     // The taskbar apps' right-click menu (further down) is this same right-click menu shown alone (g_bar): the window is then only as
     // large as it and stands over the clicked button (g_barClick), and closing it hides the window.
     bool g_bar;
+    bool g_barWhole; // the menu on screen is ShowBarMenu's (not an item's two rows or a line saying something failed)
     BarClick g_barClick{};
     void Hide();
 
@@ -2168,6 +2169,8 @@ namespace
     std::atomic<bool> g_barReady;             // the resolver is there: the hook thread takes a taskbar click
     std::mutex g_barLock;
     BarClick g_barSlot{};                     // the last click the hook thread took, for WmBarMenu
+    BarPin g_pinSlot{};                       // KosShell.dll's last pin answer, for WmBarPin
+    struct PinAsk { long long At; int Change; } g_pinAsk{}; // the pin row clicked, until KosShell.dll asks for it (BarAskTag)
 
     std::wstring WindowAppId(HWND window)
     {
@@ -2289,6 +2292,7 @@ namespace
         HideThumbnail();
         SetTimer(g_menu, ThumbTimer, 30, nullptr);
         g_bar = true;
+        g_barWhole = false;
         g_barClick = click;
         g_pop = { true, 0, 0, std::move(rows), -1 };
         g_hover = -1; g_hoverAt = g_focusAt = {};
@@ -2497,9 +2501,9 @@ namespace
         });
     }
 
-    void ShowBarMenu(const BarClick& click);
+    void ShowBarMenu(const BarClick& click, bool again = false);
 
-    /// "Pin to taskbar" / "Unpin from taskbar": asks KosShell.dll in Explorer (see BarPinState); only Explorer may change its pins.
+    /// "Pin to taskbar" / "Unpin from taskbar": asks KosShell.dll in Explorer (BarClick.h); only Explorer may change its pins.
     void TaskbarPinChange(const BarClick& click, bool pin);
 
     /// "Remove from this list": Windows' own (documented) removal for the app's id; the item leaves the menu at once.
@@ -2565,14 +2569,47 @@ namespace
         if (click.AppId[0]) ShowBarMenu(click);
     }
 
-    std::map<std::wstring, int> g_taskbarPins; // by app id: 1 Explorer offers "pin to taskbar", 2 "unpin" (KosShell.dll says, see BarPinState)
+    std::map<std::wstring, int> g_taskbarPins; // by app id: BarPin.State as KosShell.dll last said (the row until its answer for a press)
 
-    void TaskbarPinChange(const BarClick& click, bool pin) { Log(std::wstring(L"taskbar menu: ") + (pin ? L"pin " : L"unpin ") + click.AppId + L": not asked yet"); }
+    void TaskbarPinChange(const BarClick& click, bool pin)
+    {
+        { std::lock_guard g(g_barLock); g_pinAsk = { click.At, pin ? 1 : 2 }; }
+        // Explorer's window of KosShell.dll's pin thread (Explorer's process, the taskbar's): it then asks the hook thread what to do.
+        static const UINT ask = RegisterWindowMessageW(L"KosShell.Pin");
+        DWORD shell = 0, pid = 0;
+        GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", nullptr), &shell);
+        const HWND pins = FindWindowExW(HWND_MESSAGE, nullptr, L"KosShell.Pin", nullptr);
+        if (shell && pins && GetWindowThreadProcessId(pins, &pid) && pid == shell && PostMessageW(pins, ask, 0, 0)) return;
+        Log(std::wstring(L"taskbar menu: no KosShell.dll to change the taskbar's pins for ") + click.AppId);
+        BarShow(click, { { Text::TaskbarFailed(), false, true, nullptr } });
+        TakeForeground(2);
+    }
 
-    void ShowBarMenu(const BarClick& click)
+    /// WmBarPin: KosShell.dll's answer for the press of the menu on screen (another press's is dropped). After the press, the row
+    /// changes in place if it isn't what the menu showed; after a change, a pin that didn't change brings the menu back saying so.
+    void BarPinDone()
+    {
+        BarPin pin;
+        { std::lock_guard g(g_barLock); pin = g_pinSlot; g_pinSlot = {}; }
+        if (!pin.At || pin.At != g_barClick.At || pin.State < 0 || pin.State > 2) return;
+        const std::wstring id = g_barClick.AppId;
+        const auto known = g_taskbarPins.find(id);
+        const int shown = known == g_taskbarPins.end() ? 0 : known->second;
+        g_taskbarPins[id] = pin.State;
+        if (pin.Result == 2)
+        {
+            Log(L"taskbar menu: the taskbar's pins didn't change for " + id);
+            BarShow(g_barClick, { { Text::TaskbarFailed(), false, true, nullptr } });
+            TakeForeground(2);
+        }
+        else if (pin.Result == 0 && pin.State != shown && g_barWhole && IsWindowVisible(g_menu)) ShowBarMenu(g_barClick, true);
+    }
+
+    /// again: the same menu, its rows made again in place (no animation, no new foreground, no time logged).
+    void ShowBarMenu(const BarClick& click, bool again)
     {
         if (!EnsureTarget()) { Log(L"taskbar menu: it can't be drawn"); return; }
-        if (IsWindowVisible(g_menu)) Hide(); // the Start menu, or this menu for another button
+        if (!again && IsWindowVisible(g_menu)) Hide(); // the Start menu, or this menu for another button
         ReadLanguage();
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
         const std::wstring id = click.AppId;
@@ -2683,7 +2720,18 @@ namespace
             case static_cast<int>(BarRow::EndDenied): rows.push_back({ Text::BarEndDenied(), false, true, nullptr }); break;
             }
         if (rows.empty()) { Log(L"taskbar menu: nothing to show for " + id); return; }
+        if (again)
+        {
+            g_pop.Rows = std::move(rows);
+            g_pop.Focus = -1;
+            g_hover = -1;
+            PlaceMenu();
+            Paint();
+            PostMessageW(g_menu, WmBarIcons, 0, 0);
+            return;
+        }
         BarShow(click, std::move(rows));
+        g_barWhole = true;
         LARGE_INTEGER now; QueryPerformanceCounter(&now);
         if (!TakeForeground(2)) Log(L"taskbar menu: it didn't get the foreground");
         PostMessageW(g_menu, WmBarIcons, 0, 0); // the icons after the menu is on screen
@@ -2827,6 +2875,7 @@ namespace
             return 0;
         case WmBarMenu: OpenBar(); return 0; // carries nothing: the click is in the hook thread's slot
         case WmBarIcons: MakeBarIcons(); return 0;
+        case WmBarPin: BarPinDone(); return 0; // carries nothing: the answer is in the hook thread's slot
         case WmFilesDone:
             if (static_cast<unsigned>(w) == g_searchAsked && IsWindowVisible(hwnd))
             {
@@ -3134,6 +3183,21 @@ namespace
             // A right click on a taskbar app's button, from KosShell.dll: Explorer waits for this answer, so the click is only copied
             // for the menu's thread. 0 (Windows' own menu opens) when it isn't one, or the menu can't show it.
             const auto data = reinterpret_cast<const COPYDATASTRUCT*>(l);
+            // KosShell.dll's pin thread (BarClick.h): what the pin row of its press is to do (once), and its answers.
+            if (data && data->dwData == BarAskTag && data->cbData == sizeof(long long) && data->lpData)
+            {
+                long long at;
+                memcpy(&at, data->lpData, sizeof at);
+                std::lock_guard g(g_barLock);
+                const int change = at && g_pinAsk.At == at ? g_pinAsk.Change : 0;
+                g_pinAsk = {};
+                return change;
+            }
+            if (data && data->dwData == BarPinTag && data->cbData == sizeof(BarPin) && data->lpData)
+            {
+                { std::lock_guard g(g_barLock); memcpy(&g_pinSlot, data->lpData, sizeof g_pinSlot); }
+                return PostMessageW(g_menu, WmBarPin, 0, 0) ? 1 : 0;
+            }
             if (!data || data->dwData != BarClickTag || data->cbData != sizeof(BarClick) || !data->lpData || !g_barReady || !MenuThere()) return 0;
             BarClick click;
             memcpy(&click, data->lpData, sizeof click);

@@ -11,6 +11,7 @@
 #include <utility>
 #include <cmath>
 #include "StartCore.h"
+#include "TaskbarPin.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -1080,6 +1081,8 @@ extern "C" int KosStartBarMenuRows(int open, int admin, int pin, int taskbar, in
 extern "C" int KosStartRunAsAdmin(const wchar_t* appId, const wchar_t* exe, const wchar_t* kos) { return KosStart::RunAsAdminFor(appId ? appId : L"", exe ? exe : L"", kos ? kos : L"") ? 1 : 0; }
 
 extern "C" unsigned long long KosStartJumpHash(const wchar_t* appId) { return KosStart::JumpListHash(appId ? appId : L""); }
+
+extern "C" int KosStartTaskbarIdPath(const wchar_t* appId) { return KosStart::TaskbarIdPath(appId ? appId : L""); }
 
 namespace
 {

@@ -30,6 +30,9 @@ public partial class KosStartCoreTests
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartRunAsAdmin(string appId, string exe, string kos);
 
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartTaskbarIdPath(string appId);
+
     const int AppName = 8, RunAdmin = 9, TaskbarPin = 10, TaskbarUnpin = 11; // BarMenuRows' own rows (with BarRows' ones)
 
     static string[] Lines(Func<char[], int, int> call, out int result)
@@ -459,6 +462,26 @@ public partial class KosStartCoreTests
         Assert.Equal(1, KosStartRunAsAdmin(@"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe", @"C:\Windows\System32\notepad.exe", @"C:\Program Files\KOS"));
         Assert.Equal(1, KosStartRunAsAdmin("Some.App", @"C:\Program Files\KOSMOS\App.EXE", @"C:\Program Files\KOS")); // a folder only named alike
         Assert.Equal([AppName, Unpin, Close], MenuRows(true, false, UnpinRow, 0, 1, Kos));
+    }
+
+    /// <summary>Pin to the taskbar: an id that isn't the Start menu's item is pinned as a program only when the id itself is the
+    /// program's path; an app id that names no program is never pinned through one of its windows' program (another button).</summary>
+    [Theory]
+    [InlineData(@"C:\Users\Someone\AppData\Roaming\Spotify\Spotify.exe", 1)]
+    [InlineData(@"\\server\share\Tool.EXE", 1)]
+    [InlineData(@"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe", 2)]
+    [InlineData(@"{6D809377-6AF0-444B-8957-A3773F02200E}\obs-studio\bin\64bit\obs64.exe", 2)]
+    [InlineData("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", 0)]
+    [InlineData("com.squirrel.Discord.Discord", 0)]
+    [InlineData("Some.App.exe", 0)]                   // ends like a program, names none
+    [InlineData(@"C:\Apps\readme.txt", 0)]
+    [InlineData(@"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}notepad.exe", 0)] // no separator after the folder
+    [InlineData(@"C:notepad.exe", 0)]                 // relative to a drive's current folder
+    [InlineData("", 0)]
+    public void TaskbarIdPath_OnlyAnIdThatIsAProgramsPath(string appId, int expected)
+    {
+        Assert.Equal(expected, KosStartTaskbarIdPath(appId));
+        Assert.Equal(0, KosStartTaskbarIdPath(@"C:\" + new string('a', 300) + ".exe")); // longer than a path can be
     }
 
     [Fact]

@@ -283,6 +283,8 @@ extern "C"
     __declspec(dllexport) int KosStartRunAsAdmin(const wchar_t* appId, const wchar_t* exe, const wchar_t* kos);
     /// Tests: JumpListHash.
     __declspec(dllexport) unsigned long long KosStartJumpHash(const wchar_t* appId);
+    /// Tests: TaskbarIdPath (TaskbarPin.h).
+    __declspec(dllexport) int KosStartTaskbarIdPath(const wchar_t* appId);
     /// Tests: ParseAutomaticDestinations as "pin\ttime\tuses\tpath" lines; returns how many, -2 when out is too small.
     __declspec(dllexport) int KosStartParseAutomatic(const unsigned char* data, int size, wchar_t* out, int outLength);
     /// Tests: ParseCustomDestinations as "C\tkind\tname\tknown" lines, each followed by its links' "L\toffset\tsize\ttitle\ttarget\targuments\ticon\
