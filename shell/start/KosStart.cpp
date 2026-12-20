@@ -2319,19 +2319,19 @@ namespace
             case BarRow::PinFull: rows.push_back({ Text::Pin(), false, true, nullptr, PinIcon }); break;
             case BarRow::Unpin: rows.push_back({ Text::Unpin(), false, false, togglePin, UnpinIcon }); break;
             case BarRow::NoWindows: rows.push_back({ Text::BarNoWindows(), false, true, nullptr }); break;
-            case BarRow::Close: rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); }, 0xE8BB }); break;
+            case BarRow::Close: rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); }, 0xE711 }); break;
             case BarRow::CloseAll:
             {
                 wchar_t label[96];
                 swprintf_s(label, Text::BarCloseAllFormat(), static_cast<int>(windows.size()));
-                rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); }, 0xE8BB });
+                rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); }, 0xE711 });
                 break;
             }
             case BarRow::EndTask:
             {
                 std::vector<EndTarget> allowed; // the ones nothing refused: the others are left alone
                 for (size_t i = 0; i < targets.size(); i++) if (refusals[i] == EndRefusal::None) allowed.push_back(targets[i]);
-                rows.push_back({ Text::BarEndTask(), false, false, [click, allowed] { BarEnd(click, allowed); }, 0xE71A });
+                rows.push_back({ Text::BarEndTask(), false, false, [click, allowed] { BarEnd(click, allowed); }, 0xE733 });
                 break;
             }
             case BarRow::EndDenied: rows.push_back({ Text::BarEndDenied(), false, true, nullptr }); break;
