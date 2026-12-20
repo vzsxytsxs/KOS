@@ -189,6 +189,10 @@ public sealed class PendingChanges
                 break;
             case PartitionOpKind.Format:
                 (part!.FileSystem, part.Label, part.SizeRemaining) = (op.FileSystem, op.Label ?? "", part.Size);
+                // On an MBR disk Windows sets the type id from the file system when it formats (test VM, from 0x07 and 0x0C): FAT32 0x0C,
+                // NTFS and exFAT 0x07. Only FAT/NTFS ids are rewritten; any other id is kept, and if Windows changes it the next step stops.
+                if (d.PartitionStyle == "MBR" && part.MbrType is 0x06 or 0x07 or 0x0B or 0x0C or 0x0E)
+                    (part.MbrType, part.Type) = op.FileSystem == "FAT32" ? (0x0C, "FAT32 XINT13") : (0x07, "IFS");
                 layout = false;
                 break;
             case PartitionOpKind.Resize:

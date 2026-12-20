@@ -224,6 +224,44 @@ public class PendingChangesTests
         Assert.Equal(new[] { 2, 3 }, win.Now[0].Partitions.Select(x => x.PartitionNumber));
     }
 
+    /// <summary>What Windows did in the test VM on an MBR disk: formatting sets the partition's type id from the file system
+    /// (NTFS 0x07 → FAT32 0x0C "FAT32 XINT13", FAT32 → NTFS 0x07 "IFS", NTFS → exFAT stays 0x07). A rename after the format, in the same
+    /// list, still runs; had Windows chosen another type id than the plan expects, it wouldn't.</summary>
+    [Theory]
+    [InlineData("NTFS", 0x07, "IFS", "FAT32", 0x0C, "FAT32 XINT13")]
+    [InlineData("FAT32", 0x0C, "FAT32 XINT13", "NTFS", 0x07, "IFS")]
+    [InlineData("NTFS", 0x07, "IFS", "exFAT", 0x07, "IFS")]
+    [InlineData("NTFS", 0x27, "Recovery", "FAT32", 0x27, "Recovery")] // not a FAT/NTFS id: the plan keeps it (not seen in the VM)
+    public async Task On_an_MBR_disk_a_format_then_a_rename_run_together(string fs, int id, string type, string toFs, int toId, string toType)
+    {
+        var disks = Disks();
+        var stick = disks[1];
+        stick.PartitionStyle = "MBR";
+        (stick.Partitions[0].GptType, stick.Partitions[0].MbrType, stick.Partitions[0].Type, stick.Partitions[0].FileSystem) = (null, id, type, fs);
+        var p = Pending(disks);
+        Added(p, Format(2, 1, toFs));
+        Added(p, Label(2, 1, "X"));
+
+        Task<PendingRun> Run(int windowsId)
+        {
+            var win = new FakeWindows(Copy(disks));
+            win.Answer = j =>
+            {
+                if (j.Op.Kind != PartitionOpKind.Format) return null;
+                var x = win.Now[1].Partitions[0];
+                (x.FileSystem, x.Label, x.MbrType, x.Type) = (j.Op.FileSystem, j.Op.Label ?? "", windowsId, toType);
+                return new PartitionResult { RunId = j.RunId, Ok = true };
+            };
+            return win.Run(p);
+        }
+
+        var run = await Run(toId);
+        Assert.True(run.Ok, run.Error);
+        Assert.Equal((toId, toType), (p.Predicted[1].Partitions[0].MbrType, p.Predicted[1].Partitions[0].Type));
+        var other = await Run(0x0B); // FAT32 without LBA: same name in this fake, another id
+        Assert.Equal((Txt.PartsPendingDiskChanged(2), 1), (other.Error, other.Done.Count));
+    }
+
     [Fact]
     public async Task Apply_stops_at_the_first_failure_and_says_what_ran_and_what_did_not()
     {
