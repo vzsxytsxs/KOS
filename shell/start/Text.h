@@ -50,6 +50,15 @@ namespace KosStart::Text
     inline const Pair BarCloseAllFormat{ L"Close all windows (%d)", L"Fechar todas as janelas (%d)" };
     inline const Pair BarEndTask{ L"End task", L"Finalizar tarefa" };
     inline const Pair BarEndDenied{ L"Can't end task: the app runs as administrator", L"N\u00E3o d\u00E1 para finalizar: o app est\u00E1 aberto como administrador" };
+    inline const Pair JumpPinned{ L"Pinned", L"Fixados" };
+    inline const Pair JumpRecent{ L"Recent", L"Recentes" };
+    inline const Pair JumpFrequent{ L"Frequent", L"Frequentes" };
+    inline const Pair JumpTasks{ L"Tasks", L"Tarefas" };
+    inline const Pair JumpOpen{ L"Open", L"Abrir" };
+    inline const Pair JumpRemove{ L"Remove from this list", L"Remover desta lista" };
+    inline const Pair TaskbarPin{ L"Pin to taskbar", L"Fixar na barra de tarefas" };
+    inline const Pair TaskbarUnpin{ L"Unpin from taskbar", L"Desafixar da barra de tarefas" };
+    inline const Pair TaskbarFailed{ L"Couldn't change the taskbar's pins", L"N\u00E3o deu para mudar os fixados da barra" };
 
     inline const Pair Wifi{ L"Wi-Fi", L"Wi-Fi" };
     inline const Pair Bluetooth{ L"Bluetooth", L"Bluetooth" };

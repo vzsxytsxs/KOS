@@ -37,6 +37,8 @@
 #include <wtsapi32.h>
 #define SECURITY_WIN32
 #include <security.h>
+#include <shlwapi.h>
+#pragma comment(lib, "shlwapi.lib") // SHLoadIndirectString and SHCreateMemStream (the jump lists' texts and tasks); here, so shell\build.cmd stays as it is
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -64,7 +66,7 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9;
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15;
     DWORD g_hookThread;
@@ -1619,7 +1621,14 @@ namespace
     // so they win under the mouse. Where it doesn't fit inside the menu (B5c is a single row), the window grows past the menu's edge
     // (g_padTop, g_padBottom: transparent, clicks go through) and it is drawn there. Up and down, Enter and Esc work on it; a click
     // anywhere else closes it.
-    struct PopRow { std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; wchar_t Icon = 0; }; // Icon: a glyph of the icon font, in the check mark's column
+    // Icon: a glyph of the icon font, in the check mark's column; Image: what the shell gives an icon for there instead (an app's
+    // id or a path; drawn once it is made, see WmBarIcons). Header: a list's name (grey, can't be chosen); Line: a separator.
+    // Remove: the Delete key or a right click on the row (an item of a jump list).
+    struct PopRow
+    {
+        std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; wchar_t Icon = 0;
+        std::wstring Image; bool Header = false, Line = false; std::function<void()> Remove;
+    };
     struct Popup { bool Open = false; float X = 0, Y = 0; std::vector<PopRow> Rows; int Focus = -1; };
     Popup g_pop;
     bool PopupOpen() { return g_pop.Open; }
@@ -1637,11 +1646,12 @@ namespace
 
     void ClosePopup() { if (g_bar) Hide(); else if (g_pop.Open) { g_pop = {}; RedrawNow(); } }
 
+    float RowH(const PopRow& r) { return r.Line ? 9.0f : r.Header ? 30.0f : PopRowH; }
+
     D2D1_RECT_F PopRect()
     {
-        float w = 180;
-        for (const auto& r : g_pop.Rows) w = (std::max)(w, Width(r.Label, Size::Normal, false) + 64);
-        const float h = g_pop.Rows.size() * PopRowH + 8;
+        float w = 180, h = 8;
+        for (const auto& r : g_pop.Rows) { w = (std::max)(w, (std::min)(Width(r.Label, Size::Normal, false), 420.0f) + 64); h += RowH(r); } // a long file name is cut
         if (g_bar) return { 0, 0, w, h };
         const float x = std::clamp(g_pop.X, 8.0f, (std::max)(8.0f, MenuWidth() - w - 8));
         const float y = PopupTop(g_pop.Y, h, g_menuHeight, g_bottomTaskbar);
@@ -1655,14 +1665,24 @@ namespace
         if (!g_dry) Shadow(box);
         Fill(box, S1, 10);
         float y = box.top + 4;
-        for (int i = 0; i < static_cast<int>(g_pop.Rows.size()); i++, y += PopRowH)
+        for (int i = 0; i < static_cast<int>(g_pop.Rows.size()); y += RowH(g_pop.Rows[i]), i++)
         {
             const auto& r = g_pop.Rows[i];
-            const D2D1_RECT_F row{ box.left + 4, y, box.right - 4, y + PopRowH };
+            const float h = RowH(r);
+            const D2D1_RECT_F row{ box.left + 4, y, box.right - 4, y + h };
+            if (r.Line) { Fill({ row.left + 8, y + 4, row.right - 8, y + 5 }, S2, 0); continue; }
+            if (r.Header) { Write(r.Label, { row.left + 12, y + 4, row.right - 8, y + h }, Size::Small, true, S3); continue; }
             if (!r.Disabled && i == g_pop.Focus) Fill(row, S2, 8);
             else if (!r.Disabled && Hovered(Act::PopRow, i)) HoverFill(row, 8);
-            if (r.Checked || r.Icon) Glyph(r.Checked ? 0xE73E : r.Icon, { row.left + 6, y, row.left + 30, y + PopRowH }, r.Disabled ? S3 : Light);
-            Write(r.Label, { row.left + 36, y, row.right - 8, y + PopRowH }, Size::Normal, false, r.Disabled ? S3 : Light);
+            const D2D1_RECT_F mark{ row.left + 6, y, row.left + 30, y + h };
+            if (!r.Image.empty())
+            {
+                const int px = static_cast<int>(16 * g_scale + 0.5f);
+                if (auto it = g_icons.find(r.Image + L"|" + std::to_wstring(px)); it != g_icons.end() && it->second && !g_dry)
+                    g_rt->DrawBitmap(it->second.get(), { mark.left + 4, y + (h - 16) / 2, mark.left + 20, y + (h + 16) / 2 });
+            }
+            else if (r.Checked || r.Icon) Glyph(r.Checked ? 0xE73E : r.Icon, mark, r.Disabled ? S3 : Light);
+            Write(r.Label, { row.left + 36, y, row.right - 8, y + h }, Size::Normal, false, r.Disabled ? S3 : Light);
             AddHit(row, Act::PopRow, i);
         }
     }
@@ -2278,12 +2298,279 @@ namespace
         ShowWindow(g_menu, SW_SHOW);
     }
 
+    // ---------- the app's jump list (StartCore reads Windows' files for it; this part finds them, keeps them and acts) ----------
+    struct JumpFiles
+    {
+        FILETIME AutoTime{}, CustomTime{}; unsigned long long AutoSize = ~0ull, CustomSize = ~0ull; size_t Max = 0; bool Recent = true;
+        JumpMenu Menu; std::shared_ptr<const std::vector<unsigned char>> Custom; // the tasks run from these bytes
+    };
+    std::map<std::wstring, JumpFiles> g_jumps; // by app id, the menu's thread only: read again only when a file changed
+
+    /// How many items a list shows (Windows' own setting, 10 when it isn't set), and whether Windows keeps recent items at all.
+    size_t JumpMax()
+    {
+        DWORD value = 10, size = sizeof value;
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"JumpListItems_Maximum", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) value = 10;
+        return (std::min)(static_cast<size_t>(value), size_t{ 60 });
+    }
+    bool RecentOn()
+    {
+        DWORD value = 1, size = sizeof value;
+        return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"Start_TrackDocs", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS || value != 0;
+    }
+
+    /// A list file (at most 4 MB; a bigger one is no list), its time and size.
+    bool ReadJumpFile(const std::wstring& path, std::vector<unsigned char>& data)
+    {
+        data.clear();
+        HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+        LARGE_INTEGER size{};
+        if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart <= 4 * 1024 * 1024)
+        {
+            data.resize(static_cast<size_t>(size.QuadPart));
+            DWORD read = 0;
+            if (!ReadFile(f, data.data(), static_cast<DWORD>(data.size()), &read, nullptr)) read = 0;
+            data.resize(read);
+        }
+        CloseHandle(f);
+        return true;
+    }
+
+    /// The app's jump list as the menu shows it: read when its files changed (time or size), else kept.
+    const JumpFiles& JumpsFor(const std::wstring& appId)
+    {
+        static std::wstring folder;
+        if (folder.empty())
+        {
+            wchar_t* recent = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Recent, 0, nullptr, &recent))) folder = recent;
+            CoTaskMemFree(recent);
+        }
+        wchar_t hash[17];
+        swprintf_s(hash, L"%llx", JumpListHash(appId));
+        const auto autoPath = folder + L"\\AutomaticDestinations\\" + hash + L".automaticDestinations-ms";
+        const auto customPath = folder + L"\\CustomDestinations\\" + hash + L".customDestinations-ms";
+        WIN32_FILE_ATTRIBUTE_DATA a{}, c{};
+        const bool hasAuto = GetFileAttributesExW(autoPath.c_str(), GetFileExInfoStandard, &a), hasCustom = GetFileAttributesExW(customPath.c_str(), GetFileExInfoStandard, &c);
+        const auto size = [](const WIN32_FILE_ATTRIBUTE_DATA& d, bool there) { return there ? (static_cast<unsigned long long>(d.nFileSizeHigh) << 32 | d.nFileSizeLow) : ~0ull; };
+        const size_t max = JumpMax();
+        const bool recent = RecentOn();
+        auto& j = g_jumps[appId];
+        if (j.Max == max && j.Recent == recent && j.AutoSize == size(a, hasAuto) && j.CustomSize == size(c, hasCustom)
+            && CompareFileTime(&j.AutoTime, &a.ftLastWriteTime) == 0 && CompareFileTime(&j.CustomTime, &c.ftLastWriteTime) == 0) return j;
+        std::vector<unsigned char> autoData, customData;
+        if (hasAuto) ReadJumpFile(autoPath, autoData);
+        if (hasCustom) ReadJumpFile(customPath, customData);
+        auto entries = ParseAutomaticDestinations(autoData.data(), autoData.size());
+        if (!recent) std::erase_if(entries, [](const JumpEntry& e) { return e.Pin < 0; }); // Windows keeps no recent items: only the pinned ones show
+        j = { a.ftLastWriteTime, c.ftLastWriteTime, size(a, hasAuto), size(c, hasCustom), max, recent,
+            JumpListMenu(entries, ParseCustomDestinations(customData.data(), customData.size()), max, CompareStringOrdinal(appId.c_str(), -1, L"Microsoft.Windows.Explorer", -1, TRUE) == CSTR_EQUAL),
+            std::make_shared<const std::vector<unsigned char>>(std::move(customData)) };
+        return j;
+    }
+
+    /// A recorded item's file system path ("knownfolder:{id}" items are a known folder's); empty for one the menu doesn't open.
+    std::wstring JumpPath(const std::wstring& path)
+    {
+        if (path.rfind(L"knownfolder:", 0) == 0)
+        {
+            GUID id{};
+            wchar_t* folder = nullptr;
+            std::wstring result;
+            if (SUCCEEDED(CLSIDFromString(path.c_str() + 12, &id)) && SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &folder))) result = folder;
+            CoTaskMemFree(folder);
+            return result;
+        }
+        const bool drive = path.size() > 2 && path[1] == L':' && path[2] == L'\\', share = path.rfind(L"\\\\", 0) == 0 && path.size() > 2;
+        return drive || share ? path : L"";
+    }
+
+    /// What the menu shows for a path: its last part (a drive's root as itself).
+    std::wstring Leaf(const std::wstring& path)
+    {
+        auto end = path.size();
+        while (end > 3 && path[end - 1] == L'\\') end--;
+        const auto slash = path.find_last_of(L'\\', end - 1);
+        return slash == std::wstring::npos || end <= 3 ? path.substr(0, end) : path.substr(slash + 1, end - slash - 1);
+    }
+
+    /// The icon key of a path's file type ("type:.txt", "type:\" a folder): never read from the disk (a network path never waits).
+    std::wstring TypeKey(const std::wstring& path)
+    {
+        const auto leaf = Leaf(path);
+        const auto dot = leaf.find_last_of(L'.');
+        return dot == std::wstring::npos || leaf.size() == 3 ? L"type:\\" : L"type:" + leaf.substr(dot);
+    }
+
+    /// A text the app wrote as "@resource" (a DLL's or a package's string): Windows' own string for it.
+    std::wstring Resolve(const std::wstring& text)
+    {
+        if (text.empty() || text[0] != L'@') return text;
+        wchar_t out[JumpMaxText + 1] = {};
+        return SUCCEEDED(SHLoadIndirectString(text.c_str(), out, JumpMaxText, nullptr)) ? out : L"";
+    }
+
+    /// The clicked app as the menu acts on it. Exe: its program (empty: packaged, or not found), from the id when it is a path (with
+    /// a known folder for its start: "{guid}\Notepad.exe"), else from one of its windows' process, else from its Start shortcut.
+    struct BarApp { std::wstring Id, Exe, Name; bool Packaged = false, Explorer = false, Known = false; };
+    std::wstring AppExe(const std::wstring& id, const std::vector<HWND>& windows)
+    {
+        if (id.find(L'!') != std::wstring::npos) return L"";
+        std::wstring exe;
+        if (id.size() > 2 && id[1] == L':' && id[2] == L'\\') exe = id;
+        else if (id.size() > 39 && id[0] == L'{' && id[37] == L'}' && id[38] == L'\\')
+        {
+            GUID folder{};
+            wchar_t* base = nullptr;
+            if (SUCCEEDED(CLSIDFromString(id.substr(0, 38).c_str(), &folder)) && SUCCEEDED(SHGetKnownFolderPath(folder, 0, nullptr, &base))) exe = base + id.substr(38);
+            CoTaskMemFree(base);
+        }
+        else if (!windows.empty())
+        {
+            if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, WindowPid(windows[0])))
+            {
+                wchar_t image[1024];
+                DWORD size = 1024;
+                if (QueryFullProcessImageNameW(p, 0, image, &size)) exe = image;
+                CloseHandle(p);
+            }
+        }
+        else
+        {
+            com_ptr<IShellItem2> item;
+            wchar_t* target = nullptr;
+            if (SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + id).c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(item->GetString(PKEY_Link_TargetParsingPath, &target))) exe = target;
+            CoTaskMemFree(target);
+        }
+        return exe.size() > 4 && _wcsicmp(exe.c_str() + exe.size() - 4, L".exe") == 0 ? exe : L"";
+    }
+
+    /// A recorded item opened with the clicked app, as Windows does (never with whatever else the file type opens with): a packaged
+    /// app is activated for the file, a program is started with the file as its argument, File Explorer opens its folders.
+    void OpenJumpItem(const BarApp& app, const std::wstring& path)
+    {
+        Launch([app, path]
+        {
+            if (app.Explorer) { ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
+            if (app.Packaged)
+            {
+                com_ptr<IApplicationActivationManager> manager;
+                com_ptr<IShellItem> item;
+                com_ptr<IShellItemArray> items;
+                DWORD pid = 0;
+                if (SUCCEEDED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put())))
+                    && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(SHCreateShellItemArrayFromShellItem(item.get(), IID_PPV_ARGS(items.put()))))
+                    if (FAILED(manager->ActivateForFile(app.Id.c_str(), items.get(), L"open", &pid))) Log(L"taskbar menu: " + app.Id + L" didn't open the item");
+                return;
+            }
+            if (!app.Exe.empty()) ShellExecuteW(nullptr, L"open", app.Exe.c_str(), (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+        });
+    }
+
+    /// A task (or an item of the app's own category): the shell link the app registered, loaded from the file's bytes as Windows
+    /// loads it, and started with its own target, arguments and folder.
+    void RunJumpLink(std::shared_ptr<const std::vector<unsigned char>> file, JumpLink link)
+    {
+        Launch([file, link]
+        {
+            if (!file || link.Offset > file->size() || link.Size > file->size() - link.Offset || link.Size > UINT_MAX) return;
+            com_ptr<IShellLinkW> shortcut;
+            com_ptr<IStream> stream;
+            stream.attach(SHCreateMemStream(file->data() + link.Offset, static_cast<UINT>(link.Size)));
+            if (!stream || FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(shortcut.put()))) || FAILED(shortcut.as<IPersistStream>()->Load(stream.get()))) { Log(L"taskbar menu: a task didn't load"); return; }
+            PIDLIST_ABSOLUTE target = nullptr;
+            wchar_t arguments[INFOTIPSIZE] = {}, folder[MAX_PATH] = {};
+            int show = SW_SHOWNORMAL;
+            if (FAILED(shortcut->GetIDList(&target)) || !target) { Log(L"taskbar menu: a task has no target"); return; }
+            shortcut->GetArguments(arguments, INFOTIPSIZE);
+            shortcut->GetWorkingDirectory(folder, MAX_PATH);
+            shortcut->GetShowCmd(&show);
+            SHELLEXECUTEINFOW info{ sizeof info };
+            info.fMask = SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+            info.lpIDList = target;
+            info.lpParameters = arguments[0] ? arguments : nullptr;
+            info.lpDirectory = folder[0] ? folder : nullptr;
+            info.nShow = show ? show : SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&info)) Log(L"taskbar menu: a task didn't start (" + std::to_wstring(GetLastError()) + L")");
+            CoTaskMemFree(target);
+        });
+    }
+
+    void ShowBarMenu(const BarClick& click);
+
+    /// "Pin to taskbar" / "Unpin from taskbar": asks KosShell.dll in Explorer (see BarPinState); only Explorer may change its pins.
+    void TaskbarPinChange(const BarClick& click, bool pin);
+
+    /// "Remove from this list": Windows' own (documented) removal for the app's id; the item leaves the menu at once.
+    void RemoveJumpItem(const BarClick& click, const std::wstring& path)
+    {
+        const std::wstring id = click.AppId;
+        com_ptr<IApplicationDestinations> destinations;
+        com_ptr<IShellItem> item;
+        HRESULT hr = CoCreateInstance(CLSID_ApplicationDestinations, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(destinations.put()));
+        if (SUCCEEDED(hr)) hr = destinations->SetAppID(id.c_str());
+        if (SUCCEEDED(hr) && FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())))) // a file that is gone: by its path alone
+            if (PIDLIST_ABSOLUTE pidl = SHSimpleIDListFromPath(path.c_str())) { SHCreateItemFromIDList(pidl, IID_PPV_ARGS(item.put())); CoTaskMemFree(pidl); }
+        if (SUCCEEDED(hr)) hr = item ? destinations->RemoveDestination(item.get()) : E_FAIL;
+        Log(L"taskbar menu: removed an item from " + id + L"'s list: 0x" + [&] { wchar_t h[12]; swprintf_s(h, L"%08lx", static_cast<unsigned long>(hr)); return std::wstring(h); }());
+        if (auto it = g_jumps.find(id); it != g_jumps.end())
+            std::erase_if(it->second.Menu.Listed, [&](const JumpEntry& e) { return JumpPath(e.Path) == path; });
+        ShowBarMenu(click);
+    }
+
+    /// A right click (or the menu key) on a row of the taskbar menu: an item of a list gets its own two rows.
+    void ItemMenu(int i)
+    {
+        if (!g_bar || i < 0 || i >= static_cast<int>(g_pop.Rows.size()) || !g_pop.Rows[i].Remove) return;
+        const auto row = g_pop.Rows[i];
+        BarShow(g_barClick, { { Text::JumpOpen(), false, false, row.Run, 0, row.Image }, { Text::JumpRemove(), false, false, row.Remove, 0xE738 } });
+        g_pop.Focus = 0;
+        TakeForeground(2);
+    }
+
+    /// WmBarIcons: the rows' icons that aren't made yet (file types, apps, tasks), after the menu is on screen.
+    void MakeBarIcons()
+    {
+        if (!g_bar || !g_pop.Open) return;
+        const int px = static_cast<int>(16 * g_scale + 0.5f);
+        bool made = false;
+        for (const auto& r : g_pop.Rows)
+        {
+            if (r.Image.empty() || g_icons.count(r.Image + L"|" + std::to_wstring(px))) continue;
+            made = true;
+            if (r.Image.rfind(L"type:", 0) != 0) { Icon(r.Image, px); continue; }
+            SHFILEINFOW info{};
+            const bool folder = r.Image == L"type:\\";
+            com_ptr<ID2D1Bitmap> bitmap;
+            if (SHGetFileInfoW(folder ? L"folder" : (L"file" + r.Image.substr(5)).c_str(), folder ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &info, sizeof info, SHGFI_USEFILEATTRIBUTES | SHGFI_ICON | SHGFI_SMALLICON) && info.hIcon)
+            {
+                com_ptr<IWICBitmap> wic;
+                com_ptr<IWICFormatConverter> converter;
+                if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHICON(info.hIcon, wic.put())) && SUCCEEDED(g_wic->CreateFormatConverter(converter.put()))
+                    && SUCCEEDED(converter->Initialize(wic.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeMedianCut)))
+                    g_rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
+                DestroyIcon(info.hIcon);
+            }
+            g_icons[r.Image + L"|" + std::to_wstring(px)] = bitmap;
+        }
+        if (made) RedrawNow();
+    }
+
     /// WmBarMenu: the menu for the click in the slot, shown over its button.
     void OpenBar()
     {
         BarClick click;
         { std::lock_guard g(g_barLock); click = g_barSlot; g_barSlot = {}; }
-        if (!click.AppId[0]) return;
+        if (click.AppId[0]) ShowBarMenu(click);
+    }
+
+    std::map<std::wstring, int> g_taskbarPins; // by app id: 1 Explorer offers "pin to taskbar", 2 "unpin" (KosShell.dll says, see BarPinState)
+
+    void TaskbarPinChange(const BarClick& click, bool pin) { Log(std::wstring(L"taskbar menu: ") + (pin ? L"pin " : L"unpin ") + click.AppId + L": not asked yet"); }
+
+    void ShowBarMenu(const BarClick& click)
+    {
         if (!EnsureTarget()) { Log(L"taskbar menu: it can't be drawn"); return; }
         if (IsWindowVisible(g_menu)) Hide(); // the Start menu, or this menu for another button
         ReadLanguage();
@@ -2305,43 +2592,105 @@ namespace
         // Pinning to KOS Start: the app as the Apps list has it (the taskbar's id is the list's own id of the app); one that isn't
         // there couldn't be shown as a pin, so it gets no row.
         LoadConfig();
-        std::wstring name;
-        bool known = false;
+        BarApp app{ id };
         const auto apps = Apps();
         for (const auto& a : *apps)
-            if (CompareStringOrdinal(a.Id.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL) { name = a.Name; known = true; break; }
-        const auto togglePin = [id, name] { TogglePin(g_config, id, name); SaveConfig(); };
+            if (CompareStringOrdinal(a.Id.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL) { app.Name = a.Name; app.Known = true; break; }
+        app.Packaged = id.find(L'!') != std::wstring::npos;
+        app.Explorer = CompareStringOrdinal(id.c_str(), -1, L"Microsoft.Windows.Explorer", -1, TRUE) == CSTR_EQUAL;
+        app.Exe = AppExe(id, windows);
+        if (app.Name.empty() && !app.Exe.empty()) // not in the Apps list: its program's description, else its file name
+        {
+            com_ptr<IShellItem2> item;
+            wchar_t* description = nullptr;
+            if (SUCCEEDED(SHCreateItemFromParsingName(app.Exe.c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(item->GetString(PKEY_FileDescription, &description)) && description && *description) app.Name = description;
+            CoTaskMemFree(description);
+            if (app.Name.empty()) app.Name = Leaf(app.Exe).substr(0, Leaf(app.Exe).size() - 4);
+        }
+        const bool canOpen = app.Packaged || app.Explorer || !app.Exe.empty(); // an item opens only with this app: unknown, no lists
+
         std::vector<PopRow> rows;
-        for (const BarRow row : BarRows(windows.size(), refusals, PinFor(g_config, id, name, known)))
+        LARGE_INTEGER listsFrom; QueryPerformanceCounter(&listsFrom);
+        const auto& jumps = JumpsFor(id);
+        const float listsMs = Since(listsFrom);
+        const auto item = [&](const JumpEntry& e, bool removable)
+        {
+            const auto path = JumpPath(e.Path);
+            if (path.empty()) return;
+            PopRow r{ Leaf(path), false, false, [app, path] { OpenJumpItem(app, path); }, 0, TypeKey(path) };
+            if (removable) r.Remove = [click, path] { RemoveJumpItem(click, path); };
+            rows.push_back(std::move(r));
+        };
+        const auto header = [&](const std::wstring& label) { PopRow h{ label, false, true }; h.Header = true; rows.push_back(std::move(h)); };
+        const auto link = [&](const JumpLink& l)
+        {
+            if (l.Separator) { PopRow line{ L"", false, true }; line.Line = true; rows.push_back(std::move(line)); return; }
+            const auto title = Resolve(l.Title);
+            if (title.empty()) return;
+            rows.push_back({ title, false, false, [file = jumps.Custom, l] { RunJumpLink(file, l); }, 0, !l.Icon.empty() ? l.Icon : l.Target });
+        };
+        if (canOpen && !jumps.Menu.Pinned.empty()) { header(Text::JumpPinned()); for (const auto& e : jumps.Menu.Pinned) item(e, false); }
+        for (const auto& c : jumps.Menu.Custom) { header(Resolve(c.Name)); for (const auto& l : c.Links) link(l); }
+        if (canOpen && !jumps.Menu.Listed.empty()) { header(jumps.Menu.Frequent ? Text::JumpFrequent() : Text::JumpRecent()); for (const auto& e : jumps.Menu.Listed) item(e, true); }
+        if (!jumps.Menu.Tasks.empty()) { header(Text::JumpTasks()); for (const auto& t : jumps.Menu.Tasks) link(t); }
+        while (!rows.empty() && rows.back().Header) rows.pop_back(); // a list whose items couldn't be shown
+
+        const auto togglePin = [id, name = app.Name] { TogglePin(g_config, id, name); SaveConfig(); };
+        const auto taskbar = g_taskbarPins.find(id);
+        for (const int row : BarMenuRows(canOpen && !app.Name.empty(), RunAsAdminFor(id, app.Exe, KosFolder()), PinFor(g_config, id, app.Name, app.Known), taskbar == g_taskbarPins.end() ? 0 : taskbar->second, windows.size(), refusals))
             switch (row)
             {
-            case BarRow::Pin: rows.push_back({ Text::Pin(), false, false, togglePin, PinIcon }); break;
-            case BarRow::PinFull: rows.push_back({ Text::Pin(), false, true, nullptr, PinIcon }); break;
-            case BarRow::Unpin: rows.push_back({ Text::Unpin(), false, false, togglePin, UnpinIcon }); break;
-            case BarRow::NoWindows: rows.push_back({ Text::BarNoWindows(), false, true, nullptr }); break;
-            case BarRow::Close: rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); }, 0xE711 }); break;
-            case BarRow::CloseAll:
+            case static_cast<int>(BarHead::AppName):
+                rows.push_back({ app.Name, false, false, [app]
+                {
+                    Launch([app]
+                    {
+                        if (app.Packaged)
+                        {
+                            com_ptr<IApplicationActivationManager> manager;
+                            DWORD pid = 0;
+                            if (FAILED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put()))) || FAILED(manager->ActivateApplication(app.Id.c_str(), nullptr, AO_NONE, &pid)))
+                                Log(L"taskbar menu: " + app.Id + L" didn't start");
+                        }
+                        else if (app.Known) OpenParsingNow(app.Id, true);
+                        else ShellExecuteW(nullptr, L"open", app.Exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    });
+                }, 0, app.Known || app.Packaged ? id : app.Exe });
+                break;
+            case static_cast<int>(BarHead::RunAdmin):
+                rows.push_back({ Text::RunAdmin(), false, false, [app] { if (app.Known) OpenParsing(app.Id, true, true); else Launch([exe = app.Exe] { ShellExecuteW(nullptr, L"runas", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); }, 0xE7EF });
+                break;
+            case static_cast<int>(BarRow::Pin): rows.push_back({ Text::Pin(), false, false, togglePin, PinIcon }); break;
+            case static_cast<int>(BarRow::PinFull): rows.push_back({ Text::Pin(), false, true, nullptr, PinIcon }); break;
+            case static_cast<int>(BarRow::Unpin): rows.push_back({ Text::Unpin(), false, false, togglePin, UnpinIcon }); break;
+            case static_cast<int>(BarHead::TaskbarPin): rows.push_back({ Text::TaskbarPin(), false, false, [click] { TaskbarPinChange(click, true); }, PinIcon }); break;
+            case static_cast<int>(BarHead::TaskbarUnpin): rows.push_back({ Text::TaskbarUnpin(), false, false, [click] { TaskbarPinChange(click, false); }, UnpinIcon }); break;
+            case static_cast<int>(BarRow::Close): rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); }, 0xE711 }); break;
+            case static_cast<int>(BarRow::CloseAll):
             {
                 wchar_t label[96];
                 swprintf_s(label, Text::BarCloseAllFormat(), static_cast<int>(windows.size()));
                 rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); }, 0xE711 });
                 break;
             }
-            case BarRow::EndTask:
+            case static_cast<int>(BarRow::EndTask):
             {
                 std::vector<EndTarget> allowed; // the ones nothing refused: the others are left alone
                 for (size_t i = 0; i < targets.size(); i++) if (refusals[i] == EndRefusal::None) allowed.push_back(targets[i]);
                 rows.push_back({ Text::BarEndTask(), false, false, [click, allowed] { BarEnd(click, allowed); }, 0xE733 });
                 break;
             }
-            case BarRow::EndDenied: rows.push_back({ Text::BarEndDenied(), false, true, nullptr }); break;
+            case static_cast<int>(BarRow::EndDenied): rows.push_back({ Text::BarEndDenied(), false, true, nullptr }); break;
             }
+        if (rows.empty()) { Log(L"taskbar menu: nothing to show for " + id); return; }
         BarShow(click, std::move(rows));
         LARGE_INTEGER now; QueryPerformanceCounter(&now);
         if (!TakeForeground(2)) Log(L"taskbar menu: it didn't get the foreground");
-        // Always logged (one line per right click): the prototype's number, the click in Explorer to the menu on screen.
-        wchar_t line[128];
-        swprintf_s(line, L": %.1f ms from the click to the menu shown (%d windows, found in %.1f ms)", (now.QuadPart - click.At) * 1000.0 / g_freq.QuadPart, static_cast<int>(windows.size()), windowsMs);
+        PostMessageW(g_menu, WmBarIcons, 0, 0); // the icons after the menu is on screen
+        // Always logged (one line per right click): the click in Explorer to the menu on screen.
+        wchar_t line[200];
+        swprintf_s(line, L": %.1f ms from the click to the menu shown (%d windows, found in %.1f ms; lists in %.1f ms, %d rows)", (now.QuadPart - click.At) * 1000.0 / g_freq.QuadPart,
+            static_cast<int>(windows.size()), windowsMs, listsMs, static_cast<int>(g_pop.Rows.size()));
         Log(L"perf: taskbar menu for " + id + line);
     }
 
@@ -2477,6 +2826,7 @@ namespace
             if (!Open(w)) WindowsStart();
             return 0;
         case WmBarMenu: OpenBar(); return 0; // carries nothing: the click is in the hook thread's slot
+        case WmBarIcons: MakeBarIcons(); return 0;
         case WmFilesDone:
             if (static_cast<unsigned>(w) == g_searchAsked && IsWindowVisible(hwnd))
             {
@@ -2585,7 +2935,7 @@ namespace
             const int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
             if (g_pop.Open) // a row runs; a click anywhere else only closes the right-click menu
             {
-                if (hit >= 0 && g_hits[hit].What == Act::PopRow) { if (msg == WM_LBUTTONUP) RunPopRow(g_hits[hit].Arg); }
+                if (hit >= 0 && g_hits[hit].What == Act::PopRow) { if (msg == WM_LBUTTONUP) RunPopRow(g_hits[hit].Arg); else ItemMenu(g_hits[hit].Arg); }
                 else ClosePopup();
                 return 0;
             }
@@ -2633,6 +2983,12 @@ namespace
                 if (w == VK_ESCAPE) ClosePopup();
                 else if (w == VK_UP || w == VK_DOWN) PopFocus(w == VK_UP ? -1 : 1);
                 else if (w == VK_RETURN || w == VK_SPACE) RunPopRow(g_pop.Focus);
+                else if (w == VK_DELETE && g_pop.Focus >= 0 && g_pop.Focus < static_cast<int>(g_pop.Rows.size()) && g_pop.Rows[g_pop.Focus].Remove)
+                {
+                    const auto remove = g_pop.Rows[g_pop.Focus].Remove;
+                    remove();
+                }
+                else if (w == VK_APPS || (w == VK_F10 && GetKeyState(VK_SHIFT) < 0)) ItemMenu(g_pop.Focus);
                 return 0; // any other key does nothing while it is open
             }
             if (w == VK_APPS || (w == VK_F10 && GetKeyState(VK_SHIFT) < 0)) // the menu key: the right-click menu of the focused part
