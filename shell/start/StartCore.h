@@ -158,6 +158,23 @@ namespace KosStart
     /// The row the keyboard focus goes to from row `from` (-1: none), one step up (-1) or down (1), round the ends, past the rows that
     /// can't be chosen; `from` when no row can.
     int PopupNext(const std::vector<bool>& disabled, int from, int step);
+
+    // ---------- the taskbar apps' right-click menu ----------
+    /// What the menu needs of a top-level window. AppId: the shell's own id of the window, the one the taskbar groups its buttons by
+    /// (KosStart.exe asks the shell for it; the clicked button carries the same id).
+    struct BarWindow { std::wstring AppId; bool Visible = false, Tool = false, AppWindow = false, Owned = false, Cloaked = false; };
+    /// A window the taskbar shows a button for: visible and not cloaked (another desktop's, a suspended app's), and either marked as
+    /// an app window or neither a tool window nor owned by another window.
+    bool OnTaskbar(const BarWindow& window);
+    /// The clicked app's windows (indexes): on the taskbar, with exactly that id (ignoring case). An empty id is no app's.
+    std::vector<int> AppWindows(const std::wstring& appId, const std::vector<BarWindow>& windows);
+    /// The menu's rows for an app with that many windows, top to bottom: one window is "Close window", several "Close all windows
+    /// (N)"; none is a line saying so (it can't be chosen).
+    enum class BarRow { NoWindows = 0, Close = 1, CloseAll = 2 };
+    std::vector<BarRow> BarRows(size_t windows);
+    /// Where the menu goes (its top-left, pixels): centered on the button and gap above it; below it when there is no room above
+    /// (a taskbar at the top); kept gap inside the monitor's left and right.
+    Spot BarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap);
 }
 
 extern "C"
@@ -187,6 +204,13 @@ extern "C"
     /// Tests: PopupTop, and PopupNext over count rows (1: can't be chosen).
     __declspec(dllexport) float KosStartPopupTop(float pointY, float height, float menuHeight, int bottomTaskbar);
     __declspec(dllexport) int KosStartPopupNext(const int* disabled, int count, int from, int step);
+    /// Tests: AppWindows over count windows (flags: 1 visible, 2 tool window, 4 app window, 8 owned, 16 cloaked); writes the indexes
+    /// and returns how many.
+    __declspec(dllexport) int KosStartBarWindows(const wchar_t* appId, const wchar_t* const* ids, const int* flags, int count, int* out);
+    /// Tests: BarRows; writes the rows (at most 8) and returns how many.
+    __declspec(dllexport) int KosStartBarRows(int windows, int* out);
+    /// Tests: BarSpot; writes x and y.
+    __declspec(dllexport) void KosStartBarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap, int* x, int* y);
     /// Tests: AnimationsOn for a config's JSON and KOS Toolbox's settings JSON.
     __declspec(dllexport) int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings);
     /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a

@@ -20,11 +20,13 @@
 #include <winrt/Windows.UI.Xaml.Input.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Automation.h>
+#include <winrt/Windows.UI.Xaml.Automation.Peers.h>
 #include <string>
 #include <memory>
 #include <mutex>
 #include <vector>
 #include "KosStartHook.h"
+#include "start/BarClick.h"
 
 using namespace winrt::Windows::UI::Xaml;
 
@@ -91,14 +93,13 @@ namespace
 #endif
     }
 
-    /// Handlers on the button's template root: routed pointer events reach it before the button's own handling, and a handled press
-    /// never becomes a click. Released and Tapped of a taken press are handled too.
-    void Attach(const FrameworkElement& button)
+    /// The button's template root, the first time it is seen (null after that, or with no template yet). Once per root: two sets of
+    /// handlers would toggle twice per press (open and close at once).
+    UIElement NewRoot(const FrameworkElement& button)
     {
-        if (Media::VisualTreeHelper::GetChildrenCount(button) == 0) return;
+        if (Media::VisualTreeHelper::GetChildrenCount(button) == 0) return nullptr;
         const auto root = Media::VisualTreeHelper::GetChild(button, 0).try_as<UIElement>();
-        if (!root) return;
-        // Once per root: two sets of handlers would toggle twice per press (open and close at once).
+        if (!root) return nullptr;
         bool seen = false;
         std::lock_guard lock(g_attachedLock);
         std::erase_if(g_attached, [&](const winrt::weak_ref<UIElement>& w)
@@ -107,8 +108,82 @@ namespace
             if (alive && alive == root) seen = true;
             return !alive;
         });
-        if (seen) return;
+        if (seen) return nullptr;
         g_attached.push_back(winrt::make_weak(root));
+        return root;
+    }
+
+    /// Hands a right click on a taskbar app's button to KosStart.exe (a BarClick, sent: the answer says whether its menu will show).
+    /// The app is the one the button itself names: its automation id, "Appid: " and the id the taskbar groups its windows by. A button
+    /// without one isn't taken (Windows' own menu opens), nor is any press KosStart.exe doesn't answer for within 100 ms.
+    bool ForwardApp(const FrameworkElement& button, const Input::PointerRoutedEventArgs& e)
+    {
+#ifdef KOS_START_TEST_NOFORWARD
+        StartLog(L"test build: app button not forwarded");
+        return false;
+#else
+        static const std::wstring prefix = L"Appid: ";
+        const auto peer = Automation::Peers::FrameworkElementAutomationPeer::CreatePeerForElement(button);
+        const std::wstring id = peer ? std::wstring(peer.GetAutomationId()) : std::wstring();
+        KosStart::BarClick click{};
+        if (id.rfind(prefix, 0) != 0 || id.size() == prefix.size() || id.size() - prefix.size() >= std::size(click.AppId)) { StartLog(L"app button without an app id: Windows' menu"); return false; }
+        wcscpy_s(click.AppId, id.c_str() + prefix.size());
+        // The button on screen, from the pointer: where it is on screen and where it is inside the button.
+        POINT cursor;
+        const auto root = button.XamlRoot();
+        if (!GetCursorPos(&cursor) || !root) return false;
+        const auto at = e.GetCurrentPoint(button).Position();
+        const double scale = root.RasterizationScale();
+        click.X = cursor.x + static_cast<int>((button.ActualWidth() / 2 - at.X) * scale);
+        click.Top = cursor.y - static_cast<int>(at.Y * scale);
+        click.Bottom = click.Top + static_cast<int>(button.ActualHeight() * scale);
+        LARGE_INTEGER now;
+        QueryPerformanceCounter(&now);
+        click.At = now.QuadPart;
+        const auto claim = FindWindowExW(HWND_MESSAGE, nullptr, L"KosStart.Claim", nullptr);
+        DWORD pid = 0;
+        if (!claim || !GetWindowThreadProcessId(claim, &pid) || !Trusted(pid) || IsHungAppWindow(claim)) { StartLog(L"no KOS Start for an app button: Windows' menu"); return false; }
+        AllowSetForegroundWindow(pid); // Explorer just got the input: the menu may take the foreground
+        COPYDATASTRUCT data{ KosStart::BarClickTag, sizeof click, &click };
+        DWORD_PTR taken = 0;
+        // SMTO_BLOCK: nothing else runs on the taskbar's thread inside this handler while it waits.
+        if (!SendMessageTimeoutW(claim, WM_COPYDATA, 0, reinterpret_cast<LPARAM>(&data), SMTO_ABORTIFHUNG | SMTO_BLOCK, 100, &taken) || taken != 1) { StartLog(L"KOS Start didn't take the app button: Windows' menu"); return false; }
+        StartLog(L"app button forwarded");
+        return true;
+#endif
+    }
+
+    /// A taskbar app's button (Taskbar.TaskListButton): the mouse's right press, without Shift (Shift + right click stays Windows'
+    /// window menu), goes to KosStart.exe; taken, it and what follows from it (the release, the right tap, the context request) are
+    /// handled here, so Windows' own menu doesn't open as well. The buttons are reused for other apps: the app is read at each press.
+    void AttachApp(const FrameworkElement& button)
+    {
+        const auto root = NewRoot(button);
+        if (!root) return;
+        auto taken = std::make_shared<bool>(false);
+        root.PointerPressed([taken, weak = winrt::make_weak(button)](auto&&, const Input::PointerRoutedEventArgs& e)
+        {
+            *taken = false;
+            try
+            {
+                const auto b = weak.get();
+                if (!b || e.Pointer().PointerDeviceType() != winrt::Windows::Devices::Input::PointerDeviceType::Mouse
+                    || !e.GetCurrentPoint(nullptr).Properties().IsRightButtonPressed() || GetKeyState(VK_SHIFT) < 0) return;
+                if (ForwardApp(b, e)) { *taken = true; e.Handled(true); }
+            }
+            catch (...) { /* inside Explorer: never throw out of a handler; the press goes on to Windows' menu */ }
+        });
+        root.PointerReleased([taken](auto&&, const Input::PointerRoutedEventArgs& e) { if (*taken) e.Handled(true); });
+        root.RightTapped([taken](auto&&, const Input::RightTappedRoutedEventArgs& e) { if (*taken) e.Handled(true); });
+        root.ContextRequested([taken](auto&&, const Input::ContextRequestedEventArgs& e) { if (*taken) e.Handled(true); });
+    }
+
+    /// Handlers on the button's template root: routed pointer events reach it before the button's own handling, and a handled press
+    /// never becomes a click. Released and Tapped of a taken press are handled too.
+    void Attach(const FrameworkElement& button)
+    {
+        const auto root = NewRoot(button);
+        if (!root) return;
         auto taken = std::make_shared<bool>(false);
         root.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(Input::PointerEventHandler([taken](auto&&, const Input::PointerRoutedEventArgs& e)
         {
@@ -180,6 +255,27 @@ bool KosStartClassic()
     const bool ok = SetWindowsHookExW(WH_GETMESSAGE, ClassicProc, nullptr, GetCurrentThreadId()) != nullptr;
     StartLog(ok ? L"Win32 Start button hook on" : L"Win32 Start button hook failed");
     return ok;
+}
+
+/// Called by the Tap for each Taskbar.TaskListButton (on that element's UI thread): the handlers go on now, or once its template is there.
+void KosStartAppButton(const FrameworkElement& element)
+{
+#ifdef KOS_START_TEST_UNKNOWN // VM failure build: an unknown Explorer is left alone
+    return;
+#else
+    if (Media::VisualTreeHelper::GetChildrenCount(element) > 0) { AttachApp(element); return; }
+    auto token = std::make_shared<winrt::event_token>();
+    *token = element.Loaded([token](const winrt::Windows::Foundation::IInspectable& sender, const RoutedEventArgs&)
+    {
+        try
+        {
+            const auto button = sender.as<FrameworkElement>();
+            button.Loaded(*token);
+            AttachApp(button);
+        }
+        catch (...) { /* inside Explorer: never throw out of a handler */ }
+    });
+#endif
 }
 
 /// Called by the Tap for the elements named LaunchListButton (on that element's UI thread). Until the Start button is found nothing is

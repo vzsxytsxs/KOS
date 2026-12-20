@@ -44,6 +44,11 @@ namespace KosStart::Text
     inline const Pair Games{ L"Games", L"Jogos" };
     inline const Pair GameDetail{ L"Game \u00B7 ", L"Jogo \u00B7 " }; // the detail is followed by the launcher's name
 
+    // The taskbar apps' right-click menu.
+    inline const Pair BarNoWindows{ L"No open windows", L"Nenhuma janela aberta" };
+    inline const Pair BarClose{ L"Close window", L"Fechar janela" };
+    inline const Pair BarCloseAllFormat{ L"Close all windows (%d)", L"Fechar todas as janelas (%d)" };
+
     inline const Pair Wifi{ L"Wi-Fi", L"Wi-Fi" };
     inline const Pair Bluetooth{ L"Bluetooth", L"Bluetooth" };
     inline const Pair Volume{ L"Volume", L"Volume" };

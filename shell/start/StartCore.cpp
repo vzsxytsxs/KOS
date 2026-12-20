@@ -362,6 +362,32 @@ namespace KosStart
         return from;
     }
 
+    // ---------- the taskbar apps' right-click menu ----------
+    bool OnTaskbar(const BarWindow& w) { return w.Visible && !w.Cloaked && (w.AppWindow || (!w.Tool && !w.Owned)); }
+
+    std::vector<int> AppWindows(const std::wstring& appId, const std::vector<BarWindow>& windows)
+    {
+        std::vector<int> mine;
+        if (appId.empty()) return mine;
+        for (int i = 0; i < static_cast<int>(windows.size()); i++)
+            if (OnTaskbar(windows[i]) && CompareStringOrdinal(windows[i].AppId.c_str(), -1, appId.c_str(), -1, TRUE) == CSTR_EQUAL) mine.push_back(i);
+        return mine;
+    }
+
+    std::vector<BarRow> BarRows(size_t windows)
+    {
+        std::vector<BarRow> rows;
+        rows.push_back(windows == 0 ? BarRow::NoWindows : windows == 1 ? BarRow::Close : BarRow::CloseAll);
+        return rows;
+    }
+
+    Spot BarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap)
+    {
+        const int x = (std::max)(left + gap, (std::min)(centerX - width / 2, right - gap - width));
+        const int above = top - gap - height;
+        return { x, above >= monitorTop + gap ? above : bottom + gap };
+    }
+
     // ---------- games (KOS Engine's library cache) ----------
     const wchar_t* const GameLaunchers[] = { L"steam:", L"epic:", L"ea:", L"ubisoft:", L"riot:", L"gog:", L"added:" };
 
@@ -572,6 +598,29 @@ extern "C" int KosStartPopupNext(const int* disabled, int count, int from, int s
     std::vector<bool> rows;
     for (int i = 0; i < count; i++) rows.push_back(disabled[i] != 0);
     return KosStart::PopupNext(rows, from, step);
+}
+
+extern "C" int KosStartBarWindows(const wchar_t* appId, const wchar_t* const* ids, const int* flags, int count, int* out)
+{
+    std::vector<KosStart::BarWindow> windows;
+    for (int i = 0; i < count; i++)
+        windows.push_back({ ids[i] ? ids[i] : L"", (flags[i] & 1) != 0, (flags[i] & 2) != 0, (flags[i] & 4) != 0, (flags[i] & 8) != 0, (flags[i] & 16) != 0 });
+    const auto mine = KosStart::AppWindows(appId ? appId : L"", windows);
+    std::copy(mine.begin(), mine.end(), out);
+    return static_cast<int>(mine.size());
+}
+
+extern "C" int KosStartBarRows(int windows, int* out)
+{
+    const auto rows = KosStart::BarRows(static_cast<size_t>(windows));
+    for (size_t i = 0; i < rows.size() && i < 8; i++) out[i] = static_cast<int>(rows[i]);
+    return static_cast<int>(rows.size());
+}
+
+extern "C" void KosStartBarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap, int* x, int* y)
+{
+    const auto spot = KosStart::BarSpot(centerX, top, bottom, width, height, left, monitorTop, right, gap);
+    *x = spot.X; *y = spot.Y;
 }
 
 extern "C" int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings)

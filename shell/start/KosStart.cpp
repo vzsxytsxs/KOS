@@ -54,6 +54,7 @@
 #include <algorithm>
 #include <functional>
 #include "StartCore.h"
+#include "BarClick.h"
 #include "Text.h"
 
 using namespace KosStart;
@@ -63,7 +64,7 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8;
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15;
     DWORD g_hookThread;
@@ -90,6 +91,7 @@ namespace
     bool g_testNoForeground; // --test-noforeground: the first SetForegroundWindow is skipped, as when Windows refuses it (the fallback runs)
     bool g_testNoHook; // --test-nohook: no low-level keyboard hook at all (a hook Windows dropped): the Windows key must still work
     bool g_testDropHook; // --test-drophook: the hook is removed behind KosStart's back once, right after it is installed (as Windows drops one)
+    bool g_testBar; // --test-bar: a second KosStart beside the installed one, for the taskbar menu alone (no single-instance check, no keyboard hook or raw input)
 #endif
     LARGE_INTEGER g_freq, g_keyAt;
 
@@ -1626,13 +1628,20 @@ namespace
     float g_padTop, g_padBottom; // room in the window above and below the menu for an open right-click menu (DIPs)
     bool g_bottomTaskbar = true; // the menu stands on a bottom taskbar: what doesn't fit goes above it (StartCore's PopupTop)
 
-    void ClosePopup() { if (g_pop.Open) { g_pop = {}; RedrawNow(); } }
+    // The taskbar apps' right-click menu (further down) is this same right-click menu shown alone (g_bar): the window is then only as
+    // large as it and stands over the clicked button (g_barClick), and closing it hides the window.
+    bool g_bar;
+    BarClick g_barClick{};
+    void Hide();
+
+    void ClosePopup() { if (g_bar) Hide(); else if (g_pop.Open) { g_pop = {}; RedrawNow(); } }
 
     D2D1_RECT_F PopRect()
     {
         float w = 180;
         for (const auto& r : g_pop.Rows) w = (std::max)(w, Width(r.Label, Size::Normal, false) + 64);
         const float h = g_pop.Rows.size() * PopRowH + 8;
+        if (g_bar) return { 0, 0, w, h };
         const float x = std::clamp(g_pop.X, 8.0f, (std::max)(8.0f, MenuWidth() - w - 8));
         const float y = PopupTop(g_pop.Y, h, g_menuHeight, g_bottomTaskbar);
         return { x, y, x + w, y + h };
@@ -1802,17 +1811,21 @@ namespace
         g_rt->SetDpi(dpi, dpi);
         g_rt->BeginDraw();
         g_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
-        const D2D1_RECT_F body{ Margin, Margin + g_padTop, Margin + MenuWidth(), Margin + g_padTop + g_menuHeight };
-        Shadow(body);
-        com_ptr<ID2D1RoundedRectangleGeometry> shape;
-        g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
-        g_brush->SetColor(Color(Dark));
-        if (shape) g_rt->FillGeometry(shape.get(), g_brush.get());
-        // Everything inside is clipped to the rounded shape (the foot's band, a hover at an edge).
-        if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
-        g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin + g_padTop));
-        Layout(MenuWidth());
-        if (shape) g_rt->PopLayer();
+        if (g_bar) { g_hits.clear(); g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin)); } // the right-click menu alone
+        else
+        {
+            const D2D1_RECT_F body{ Margin, Margin + g_padTop, Margin + MenuWidth(), Margin + g_padTop + g_menuHeight };
+            Shadow(body);
+            com_ptr<ID2D1RoundedRectangleGeometry> shape;
+            g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
+            g_brush->SetColor(Color(Dark));
+            if (shape) g_rt->FillGeometry(shape.get(), g_brush.get());
+            // Everything inside is clipped to the rounded shape (the foot's band, a hover at an edge).
+            if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
+            g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin + g_padTop));
+            Layout(MenuWidth());
+            if (shape) g_rt->PopLayer();
+        }
         DrawPopup(); // not clipped to the menu's shape: it may reach past it
         g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
         if (g_rt->EndDraw() == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; g_clip = nullptr; return; }
@@ -1834,6 +1847,24 @@ namespace
     void PlaceMenu()
     {
         if (!EnsureTarget()) return;
+        if (g_bar)
+        {
+            // The taskbar apps' menu: over the clicked button (StartCore's BarSpot). The window goes to the button's monitor first:
+            // its scale is that monitor's.
+            if (!IsWindowVisible(g_menu)) SetWindowPos(g_menu, nullptr, g_barClick.X, g_barClick.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            g_scale = GetDpiForWindow(g_menu) / 96.0f;
+            g_padTop = g_padBottom = 0;
+            const auto box = PopRect();
+            MONITORINFO on{ sizeof on };
+            GetMonitorInfoW(MonitorFromPoint({ g_barClick.X, g_barClick.Top }, MONITOR_DEFAULTTONEAREST), &on);
+            const int bw = static_cast<int>(box.right * g_scale), bh = static_cast<int>(box.bottom * g_scale), edge = static_cast<int>(Margin * g_scale);
+            const auto at = BarSpot(g_barClick.X, g_barClick.Top, g_barClick.Bottom, bw, bh, on.rcMonitor.left, on.rcMonitor.top, on.rcMonitor.right, static_cast<int>(8 * g_scale));
+            g_bottomTaskbar = at.Y < g_barClick.Top; // above the button: it slides in from below
+            g_winPos = { at.X - edge, at.Y - edge };
+            g_winSize = { bw + 2 * edge, bh + 2 * edge };
+            SetWindowPos(g_menu, HWND_TOPMOST, g_winPos.x, g_winPos.y, g_winSize.cx, g_winSize.cy, SWP_NOACTIVATE);
+            return;
+        }
         g_scale = GetDpiForWindow(g_menu) / 96.0f;
         g_dry = true;
         g_menuHeight = Layout(MenuWidth());
@@ -1879,6 +1910,7 @@ namespace
     {
         if (!IsWindowVisible(g_menu)) return;
         g_pop = {};
+        g_bar = false;
         GhostStart();
         ShowWindow(g_menu, SW_HIDE);
         KillTimer(g_menu, CaretTimer); // nothing of the menu runs while it is closed (the closing fade ends itself)
@@ -1945,6 +1977,7 @@ namespace
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
         g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
         g_gamesChecked = false;
+        g_bar = false; g_pop = {};
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
         const int queuedMs = reason == 1 && g_keyAt.QuadPart ? static_cast<int>(Since(g_keyAt)) : -1; // the key to this message
         Refresh();
@@ -2106,6 +2139,107 @@ namespace
         OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
     }
 
+    // ---------- the taskbar apps' right-click menu ----------
+    // A right click on an app's button of the Windows 11 taskbar: KosShell.dll (KosStartHook.cpp) sends the button's app id and place
+    // to the hook thread's window (a BarClick), and this thread shows the right-click menu alone over the button (g_bar). The app's
+    // windows are the ones the shell itself gives that same id (IApplicationResolver, what the taskbar groups its buttons by: a
+    // window's own id, its process's, its package's or its program's path, whichever applies), so a button is never matched to
+    // another app's windows. Without that interface (another Windows) the click isn't taken and Windows' own menu opens.
+    MIDL_INTERFACE("DE25675A-72DE-44b4-9373-05170450C140") // undocumented; Windows 8 and later
+    IApplicationResolver : public IUnknown
+    {
+        virtual HRESULT STDMETHODCALLTYPE GetAppIDForShortcut(IShellItem*, LPWSTR*) = 0;
+        virtual HRESULT STDMETHODCALLTYPE GetAppIDForShortcutObject(IShellLinkW*, IShellItem*, LPWSTR*) = 0;
+        virtual HRESULT STDMETHODCALLTYPE GetAppIDForWindow(HWND, LPWSTR*, BOOL*, BOOL*, BOOL*) = 0;
+    };
+    const CLSID CLSID_StartMenuCacheAndAppResolver{ 0x660b90c8, 0x73a9, 0x4b58, { 0x8c, 0xae, 0x35, 0x5b, 0x7f, 0x55, 0x34, 0x1b } };
+    com_ptr<IApplicationResolver> g_resolver; // the menu's thread only
+    std::atomic<bool> g_barReady;             // the resolver is there: the hook thread takes a taskbar click
+    std::mutex g_barLock;
+    BarClick g_barSlot{};                     // the last click the hook thread took, for WmBarMenu
+
+    std::wstring WindowAppId(HWND window)
+    {
+        wchar_t* id = nullptr;
+        BOOL a = FALSE, b = FALSE, c = FALSE;
+        std::wstring result;
+        if (g_resolver && SUCCEEDED(g_resolver->GetAppIDForWindow(window, &id, &a, &b, &c)) && id) result = id;
+        CoTaskMemFree(id);
+        return result;
+    }
+
+    /// The app's windows among the ones the taskbar shows (StartCore's OnTaskbar and AppWindows); the shell is asked only about those.
+    std::vector<HWND> BarAppWindows(const std::wstring& appId)
+    {
+        std::vector<HWND> all, shown, mine;
+        EnumWindows([](HWND w, LPARAM l) -> BOOL { reinterpret_cast<std::vector<HWND>*>(l)->push_back(w); return TRUE; }, reinterpret_cast<LPARAM>(&all));
+        std::vector<BarWindow> infos;
+        for (HWND w : all)
+        {
+            const auto ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
+            int cloaked = 0;
+            DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked);
+            BarWindow info{ L"", IsWindowVisible(w) != FALSE, (ex & WS_EX_TOOLWINDOW) != 0, (ex & WS_EX_APPWINDOW) != 0, GetWindow(w, GW_OWNER) != nullptr, cloaked != 0 };
+            if (!OnTaskbar(info)) continue;
+            info.AppId = WindowAppId(w);
+            shown.push_back(w); infos.push_back(std::move(info));
+        }
+        for (int i : AppWindows(appId, infos)) mine.push_back(shown[i]);
+        return mine;
+    }
+
+    /// "Close window" / "Close all windows": each window is asked to close, as its own close button does (the app may ask to save).
+    /// Never a window that isn't the app's any more (closed since the menu opened, its handle now another window's).
+    void BarClose(const std::wstring& appId, const std::vector<HWND>& windows)
+    {
+        for (HWND w : windows)
+            if (!IsWindow(w) || CompareStringOrdinal(WindowAppId(w).c_str(), -1, appId.c_str(), -1, TRUE) != CSTR_EQUAL) Log(L"taskbar menu: a window of " + appId + L" is gone: not closed");
+            else if (!PostMessageW(w, WM_SYSCOMMAND, SC_CLOSE, 0)) Log(L"taskbar menu: a window of " + appId + L" refused the close (" + std::to_wstring(GetLastError()) + L")");
+    }
+
+    /// WmBarMenu: the menu for the click in the slot, shown over its button.
+    void OpenBar()
+    {
+        BarClick click;
+        { std::lock_guard g(g_barLock); click = g_barSlot; g_barSlot = {}; }
+        if (!click.AppId[0]) return;
+        if (!EnsureTarget()) { Log(L"taskbar menu: it can't be drawn"); return; }
+        if (IsWindowVisible(g_menu)) Hide(); // the Start menu, or this menu for another button
+        ReadLanguage();
+        LARGE_INTEGER from; QueryPerformanceCounter(&from);
+        const std::wstring id = click.AppId;
+        const auto windows = BarAppWindows(id);
+        const float windowsMs = Since(from);
+        std::vector<PopRow> rows;
+        for (const BarRow row : BarRows(windows.size()))
+            switch (row)
+            {
+            case BarRow::NoWindows: rows.push_back({ Text::BarNoWindows(), false, true, nullptr }); break;
+            case BarRow::Close: rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); } }); break;
+            case BarRow::CloseAll:
+            {
+                wchar_t label[96];
+                swprintf_s(label, Text::BarCloseAllFormat(), static_cast<int>(windows.size()));
+                rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); } });
+                break;
+            }
+            }
+        g_bar = true;
+        g_barClick = click;
+        g_pop = { true, 0, 0, std::move(rows), -1 };
+        g_hover = -1; g_hoverAt = g_focusAt = {};
+        PlaceMenu();
+        MotionStart(1);
+        Paint(); // the layered window shows what was presented last: drawn before it is shown
+        ShowWindow(g_menu, SW_SHOW);
+        LARGE_INTEGER now; QueryPerformanceCounter(&now);
+        if (!TakeForeground(2)) Log(L"taskbar menu: it didn't get the foreground");
+        // Always logged (one line per right click): the prototype's number, the click in Explorer to the menu on screen.
+        wchar_t line[128];
+        swprintf_s(line, L": %.1f ms from the click to the menu shown (%d windows, found in %.1f ms)", (now.QuadPart - click.At) * 1000.0 / g_freq.QuadPart, static_cast<int>(windows.size()), windowsMs);
+        Log(L"perf: taskbar menu for " + id + line);
+    }
+
     /// admin (Ctrl+Shift+Enter): an app or a command is started as administrator.
     void Activate(int index, bool right, bool admin = false)
     {
@@ -2237,6 +2371,7 @@ namespace
             if (w == 2 && GetTickCount64() - g_hiddenAt <= 300) return 0; // the click that closed it by taking the focus away isn't a reopen
             if (!Open(w)) WindowsStart();
             return 0;
+        case WmBarMenu: OpenBar(); return 0; // carries nothing: the click is in the hook thread's slot
         case WmFilesDone:
             if (static_cast<unsigned>(w) == g_searchAsked && IsWindowVisible(hwnd))
             {
@@ -2518,7 +2653,7 @@ namespace
     {
         Unhook(g_keyboard);
 #ifdef KOS_START_PROBE
-        if (g_testNoHook) return;
+        if (g_testNoHook || g_testBar) return;
 #endif
         g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
         if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
@@ -2532,6 +2667,19 @@ namespace
     LRESULT CALLBACK ClaimProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, 2, 0); return 1; }
+        if (msg == WM_COPYDATA)
+        {
+            // A right click on a taskbar app's button, from KosShell.dll: Explorer waits for this answer, so the click is only copied
+            // for the menu's thread. 0 (Windows' own menu opens) when it isn't one, or the menu can't show it.
+            const auto data = reinterpret_cast<const COPYDATASTRUCT*>(l);
+            if (!data || data->dwData != BarClickTag || data->cbData != sizeof(BarClick) || !data->lpData || !g_barReady || !MenuThere()) return 0;
+            BarClick click;
+            memcpy(&click, data->lpData, sizeof click);
+            click.AppId[std::size(click.AppId) - 1] = 0;
+            if (!click.AppId[0]) return 0;
+            { std::lock_guard g(g_barLock); g_barSlot = click; }
+            return PostMessageW(g_menu, WmBarMenu, 0, 0) ? 1 : 0;
+        }
         if (msg == WM_INPUT) // every key, physical or injected by another program (hDevice 0): the Windows key's steps, and the hook's watchdog
         {
             RAWINPUT r{};
@@ -2571,10 +2719,16 @@ namespace
         PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE); // the queue exists before the first post
         InstallKeyHook();
         WNDCLASSW claimClass{ 0, ClaimProc, 0, 0, GetModuleHandleW(nullptr), nullptr, nullptr, nullptr, nullptr, L"KosStart.Claim" };
+#ifdef KOS_START_PROBE
+        if (g_testBar) claimClass.lpszClassName = L"KosStart.Claim.Test"; // Explorer's clicks stay with the installed KosStart
+#endif
         RegisterClassW(&claimClass);
         const HWND claim = CreateWindowExW(0, claimClass.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, claimClass.hInstance, nullptr);
         if (!claim) Log(L"no click window: the Start button opens Windows' Start menu (" + std::to_wstring(GetLastError()) + L")");
         const RAWINPUTDEVICE keyboards{ 0x01, 0x06, RIDEV_INPUTSINK, claim }; // generic desktop, keyboard
+#ifdef KOS_START_PROBE
+        if (g_testBar) Log(L"test: no keyboard input (--test-bar)"); else
+#endif
         if (!claim || !RegisterRawInputDevices(&keyboards, 1, sizeof keyboards)) Log(L"no raw input (" + std::to_wstring(GetLastError()) + L"): the Windows key opens Windows' Start menu");
         UINT_PTR claimTimer = 0;
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
@@ -2635,8 +2789,12 @@ namespace
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
 {
     // One per user session.
-    const auto mutex = CreateMutexW(nullptr, TRUE, L"Local\\KosStart");
-    if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    bool second = false;
+#ifdef KOS_START_PROBE
+    second = g_testBar = commandLine && wcsstr(commandLine, L"--test-bar");
+#endif
+    const auto mutex = second ? nullptr : CreateMutexW(nullptr, TRUE, L"Local\\KosStart");
+    if (!second && (!mutex || GetLastError() == ERROR_ALREADY_EXISTS)) return 0;
     g_perf = commandLine && wcsstr(commandLine, L"--perf");
 #ifdef KOS_START_PROBE
     g_perf = true; // probe builds always log their timings (the first use after logon has no command line of ours)
@@ -2682,6 +2840,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
         Paint();
         if (g_perf) Log(L"perf: started, first hidden draw " + std::to_wstring(static_cast<int>(Since(from))) + L" ms");
     }
+    // The taskbar apps' menu: the shell's app ids, asked once for every window now so a first right click doesn't pay for it.
+    g_animate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
+    if (SUCCEEDED(CoCreateInstance(CLSID_StartMenuCacheAndAppResolver, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(g_resolver.put()))))
+    {
+        BarAppWindows(L"");
+        g_barReady = true;
+    }
+    else Log(L"taskbar menu: no app id resolver on this Windows: the taskbar keeps Windows' own menu");
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     return 0;
