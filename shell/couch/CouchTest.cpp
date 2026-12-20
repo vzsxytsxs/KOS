@@ -23,12 +23,12 @@ namespace
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
             L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
-            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures" };
-        static_assert(std::size(names) == static_cast<size_t>(Act::GameCaptures) + 1, "a name for each thing asked"); // read by the number
+            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures", L"Light", L"PadTest", L"Pair", L"Forget" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::Forget) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
-            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv)
+            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv || a.What == Act::Light || a.What == Act::PadTest)
             text += L" " + std::to_wstring(a.Value);
         return text;
     }
@@ -53,9 +53,9 @@ namespace
     std::wstring Dump(const State& s)
     {
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures", L"Viewer" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
-            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display", L"TvSetup", L"Alerts" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
+            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display", L"TvSetup", L"Alerts", L"Pads", L"Pair", L"PadTest" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
             * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds", L"OpenSound",
-                L"Tv", L"TvSetup", L"Alerts" },
+                L"Tv", L"TvSetup", L"Alerts", L"Pads" },
             * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close", L"OpenDeep" };
         static_assert(std::size(controls) == ControlCount && std::size(cues) == CueCount, "a name for each control and each sound"); // read by the number
         std::wstring filters, list, hints, captures;
@@ -67,11 +67,21 @@ namespace
         std::wstring sets, rows;
         if (PageOn(s))
         {
-            for (int i = 0; i < 4; i++) sets += (i ? L"|" : L"") + SettingText(s, i) + (SettingGrey(s, i) ? L"(grey)" : L"");
+            for (int i = 0; i < SheetSettings; i++) sets += (i ? L"|" : L"") + SettingText(s, i) + (SettingGrey(s, i) ? L"(grey)" : L"");
             for (const auto& one : s.Page.Sessions) rows += (rows.empty() ? L"" : L"|") + SessionText(one, 0);
         }
         const auto last = Continue(s);
         const auto n = [](long long v) { return std::to_wstring(v); };
+        // the controllers: each on the pairing list as its name and p (paired) or n; the test as the six axes, the buttons down, the
+        // buttons seen and, once measured, the rest's eight numbers after a semicolon
+        std::wstring pairs, test;
+        for (const auto& p : s.Pairs) pairs += (pairs.empty() ? L"" : L",") + p.Name + (p.Paired ? L"|p" : L"|n");
+        if (s.Test.Live)
+        {
+            const auto& t = s.Test;
+            test = n(t.Lx) + L"," + n(t.Ly) + L"," + n(t.Rx) + L"," + n(t.Ry) + L"," + n(t.L2) + L"," + n(t.R2) + L"," + n(t.Buttons) + L"," + n(t.Seen);
+            for (int i = 0; t.Rested && i < 8; i++) test += (i ? L"," : L";") + n(t.Rest[i]);
+        }
         return L"screen=" + std::wstring(screens[static_cast<int>(s.On)]) + L" zone=" + zones[static_cast<int>(s.In)] + L" gi=" + n(s.Gi) + L" fi=" + n(s.Fi) + L" hi=" + n(s.Hi)
             + L" di=" + n(s.Di) + L" ci=" + n(s.Ci) + L" control=" + controls[s.Ci] + L" held=" + n(s.Held) + L" ni=" + n(s.Ni) + L" filter=" + (s.Filter.empty() ? L"all" : s.Filter) + L" detail=" + s.Detail
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
@@ -84,6 +94,8 @@ namespace
             + L" tv=" + n(s.Tv) + L" tvconf=" + n(s.TvConfigured) + L" tvstart=" + n(s.TvAtStart) + L" tvthen=" + n(s.TvThen) + L" ti=" + n(s.Ti)
             + L" tvscreen=" + n(s.TvScreen) + L" tvscreens=" + n(static_cast<long long>(s.TvScreens.size())) + L" tvoutput=" + n(s.TvOutput) + L" tvhdr=" + n(s.TvHdr)
             + L" alerts=" + n(static_cast<long long>(s.Alerts.size())) + L" dim=" + n(s.Dim)
+            + L" light=" + n(s.Light) + L"," + n(s.LightColor) + L" pi=" + n(s.Pi) + L" radio=" + n(s.Radio) + L" pairs=" + pairs + L" busy=" + s.PairBusy + L" ask=" + s.PairAsk
+            + L" test=" + test
             // the game's page: whose rows arrived, its settings as shown (and which are grey), its sessions' lines, a game's captures shown
             + L" page=" + (PageOn(s) ? s.Page.Id : L"") + L" sets=" + sets + L" rows=" + rows + L" frompage=" + (s.FromPage ? n(s.PageSession) : L"")
             + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
@@ -284,6 +296,9 @@ extern "C"
 
     /// Tests: DimAfterMs (phase 26d).
     __declspec(dllexport) long long KosCouchDimAfter(int minutes, long long windowsSeconds) { return DimAfterMs(minutes, windowsSeconds); }
+
+    /// Tests: PairListed (phase 26d).
+    __declspec(dllexport) int KosCouchPairListed(int major, int minor, int appearance, const wchar_t* name) { return PairListed(major, minor, appearance, name); }
 
     /// Tests: Columns.
     __declspec(dllexport) int KosCouchColumns(int width, int height) { return Columns(static_cast<float>(width), static_cast<float>(height)); }

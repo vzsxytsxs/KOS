@@ -81,7 +81,8 @@ public sealed partial class CouchAppTests
 
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
         "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "opensound", "cue", "ki", "viewing", "captures", "scroll",
-        "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
+        "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim",
+        "light", "pi", "radio", "pairs", "busy", "ask", "test", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -429,7 +430,7 @@ public sealed partial class CouchAppTests
 
     /// <summary>The controls, in CouchCore.h's order: a control's number is its place here.</summary>
     static readonly string[] Controls = ["Volume", "Mute", "Output", "Gamemode", "Profile", "Where", "Hdr", "Sleep", "Restart", "Shutdown", "Lock", "Desktop", "Sounds", "OpenSound",
-        "Tv", "TvSetup", "Alerts"];
+        "Tv", "TvSetup", "Alerts", "Pads"];
 
     /// <summary>The presses that take the focus from the tab's first control (the volume) to another, as the tab is drawn (phase
     /// 26d: each direction goes to the control drawn at that side): the Sound block's rows and the Display block's under them, the
@@ -439,7 +440,7 @@ public sealed partial class CouchAppTests
     {
         "Volume" => "", "Mute" => Press("Down"), "Output" => Press("Down", "Down"), "Sounds" => Times("Down", 3), "OpenSound" => Times("Down", 4),
         "Where" => Times("Down", 5), "Hdr" => Times("Down", 6),
-        "Gamemode" => Press("Right"), "Profile" => Press("Right", "Down"), "Alerts" => Press("Right", "Down", "Down"), "Sleep" => To("Alerts") + Press("Down"),
+        "Gamemode" => Press("Right"), "Profile" => Press("Right", "Down"), "Alerts" => Press("Right", "Down", "Down"), "Pads" => Press("Right") + Times("Down", 3), "Sleep" => To("Pads") + Press("Down"),
         "Restart" => To("Sleep") + Press("Right"), "Shutdown" => To("Sleep") + Times("Right", 2), "Lock" => To("Sleep") + Times("Right", 3),
         "Desktop" => To("Sleep") + Press("Down"), "Tv" => Times("Down", 7), "TvSetup" => Times("Down", 8),
         _ => throw new ArgumentException(control),
@@ -459,14 +460,16 @@ public sealed partial class CouchAppTests
             ["Volume"] = ["Volume", "Mute", "Volume", "Gamemode"], ["Mute"] = ["Volume", "Output", "Mute", "Profile"], ["Output"] = ["Mute", "Sounds", "Output", "Alerts"],
             ["Gamemode"] = ["Gamemode", "Profile", "Volume", "Gamemode"], ["Profile"] = ["Gamemode", "Alerts", "Mute", "Profile"],
             ["Where"] = ["OpenSound", "Hdr", "Where", "Sleep"], ["Hdr"] = ["Where", "Tv", "Hdr", "Sleep"],
-            ["Sleep"] = ["Alerts", "Desktop", "Where", "Restart"], ["Restart"] = ["Alerts", "Desktop", "Sleep", "Shutdown"],
-            ["Shutdown"] = ["Alerts", "Desktop", "Restart", "Lock"], ["Lock"] = ["Alerts", "Desktop", "Shutdown", "Lock"],
+            ["Sleep"] = ["Pads", "Desktop", "Where", "Restart"], ["Restart"] = ["Pads", "Desktop", "Sleep", "Shutdown"],
+            ["Shutdown"] = ["Pads", "Desktop", "Restart", "Lock"], ["Lock"] = ["Pads", "Desktop", "Shutdown", "Lock"],
             ["Desktop"] = ["Sleep", "TvSetup", "Tv", "Desktop"],
-            // the Sound block's fourth and fifth rows; beside them is the notices' row, the Game block's last
-            ["Sounds"] = ["Output", "OpenSound", "Sounds", "Alerts"], ["OpenSound"] = ["Sounds", "Where", "OpenSound", "Alerts"],
+            // the Sound block's fourth and fifth rows; beside them is the controllers' row, the Game block's last
+            ["Sounds"] = ["Output", "OpenSound", "Sounds", "Pads"], ["OpenSound"] = ["Sounds", "Where", "OpenSound", "Pads"],
             // phase 26d: TV mode's two rows under the Display block's, the notices' row under the Game block's
             ["Tv"] = ["Hdr", "TvSetup", "Tv", "Desktop"], ["TvSetup"] = ["Tv", "TvSetup", "TvSetup", "Desktop"],
-            ["Alerts"] = ["Profile", "Sleep", "Output", "Alerts"],
+            ["Alerts"] = ["Profile", "Pads", "Output", "Alerts"],
+            // the controllers' row (the light bar, the test, pairing), the Game block's fourth
+            ["Pads"] = ["Alerts", "Sleep", "Sounds", "Pads"],
         };
         Assert.Equal(Controls, beside.Keys);
         foreach (var (control, to) in beside)
@@ -476,7 +479,7 @@ public sealed partial class CouchAppTests
                 Assert.True(to[i] == At(after, "control"), $"{direction} from {control} goes to {At(after, "control")}, not to {to[i]}");
                 Assert.Equal("None", Did(Last(after))); // a direction only moves: nothing is asked of the engine, whatever the control
             }
-        // so no control is more than eight presses from the tab's first (TV's setup, the left column's ninth row), where a list of seventeen would take sixteen
+        // so no control is more than eight presses from the tab's first (TV's setup, the left column's ninth row), where a list of eighteen would take seventeen
         Assert.Equal(8, Controls.Max(c => To(c).Split("press").Length - 1));
     }
 
@@ -706,7 +709,7 @@ public sealed partial class CouchAppTests
         }
         // not taken, a direction only moves (or, with nothing at that side, does nothing)
         Assert.Equal(("None", "OpenSound 0"), (Did(Last(row + Press("Left"))), At(row + Press("Left"), "control opensound")));
-        Assert.Equal(("None", "Alerts 0"), (Did(Last(row + Press("Right"))), At(row + Press("Right"), "control opensound"))); // the notices' row, the Game block's last
+        Assert.Equal(("None", "Pads 0"), (Did(Last(row + Press("Right"))), At(row + Press("Right"), "control opensound"))); // the controllers' row, the Game block's last
         // the mouse changes it at once, whatever the side, and that is heard too
         Assert.Equal("press do=OpenSound 1 verb=", Last(Base + Press("RB") + "\nclick 13 left"));
         Assert.Equal(("1", "OpenDeep"), (At(Base + Press("RB") + "\nclick 13 right", "opensound"), Cue(Base + Press("RB") + "\nclick 13 right")));

@@ -71,6 +71,55 @@ namespace KosCouch::Text
     inline const Pair SessionGpu{ L"GPU up to %d \u00B0C", L"GPU at\u00E9 %d \u00B0C" };
     inline const Pair NoCapturesHere{ L"no clip or screenshot was saved then", L"nenhum clipe ou print foi salvo a\u00ED" };
 
+    // the controllers (phase 26d): the light bar, the test, pairing
+    inline const Pair PadsRow{ L"Controllers", L"Controles" };
+    inline const Pair PadsTitle{ L"Controllers", L"Controles" };
+    inline const Pair PadsText{ L"The light bar is a DualSense's and a DualShock 4's, and follows this choice while couch mode is on. By game: each game's color is on its page.",
+        L"A barra de luz \u00E9 do DualSense e do DualShock 4, e segue esta escolha enquanto o modo sof\u00E1 est\u00E1 ligado. Por jogo: a cor de cada jogo fica na ficha dele." };
+    inline const Pair LightBar{ L"Light bar", L"Barra de luz" };
+    inline const Pair LightColor{ L"Color", L"Cor" };
+    inline const Pair LightOff{ L"Off", L"Desligada" };
+    inline const Pair LightFixed{ L"One color", L"Uma cor" };
+    inline const Pair LightBattery{ L"By battery", L"Pela bateria" };
+    inline const Pair LightGame{ L"By game", L"Por jogo" };
+    inline const Pair ColorBlue{ L"Blue", L"Azul" };
+    inline const Pair ColorRed{ L"Red", L"Vermelho" };
+    inline const Pair ColorGreen{ L"Green", L"Verde" };
+    inline const Pair ColorYellow{ L"Yellow", L"Amarelo" };
+    inline const Pair ColorPink{ L"Pink", L"Rosa" };
+    inline const Pair ColorCyan{ L"Cyan", L"Ciano" };
+    inline const Pair ColorOrange{ L"Orange", L"Laranja" };
+    inline const Pair ColorWhite{ L"White", L"Branco" };
+    inline const Pair PadTestRow{ L"Test the controller", L"Testar o controle" };
+    inline const Pair PairRow{ L"Pair a new controller", L"Parear novo controle" };
+    inline const Pair RowLight{ L"Light bar color", L"Cor da barra de luz" };
+    inline const Pair GreyNoLight{ L"Only with the light bar set to By game (Controls)", L"S\u00F3 com a barra de luz em Por jogo (Controles)" };
+    inline const Pair PairTitle{ L"Pair a controller", L"Parear controle" };
+    inline const Pair PairText{ L"Put the controller in pairing mode: it shows up here. A pairs it; on one already paired, A twice forgets it.",
+        L"Coloque o controle em modo de pareamento: ele aparece aqui. A pareia; em um j\u00E1 pareado, A duas vezes esquece." };
+    inline const Pair PairNoRadio{ L"This PC has no Bluetooth. A controller still works on its cable, or with its own USB adapter.",
+        L"Este PC n\u00E3o tem Bluetooth. O controle ainda funciona com o cabo, ou com o adaptador USB dele." };
+    inline const Pair PairRadioOff{ L"Bluetooth is off. Turn it on in Windows (KOS Start's quick settings have the switch) and open this again.",
+        L"O Bluetooth est\u00E1 desligado. Ligue no Windows (os ajustes r\u00E1pidos do KOS Start t\u00EAm a chave) e abra isto de novo." };
+    inline const Pair PairSearchFailed{ L"Windows didn't let the search for controllers start.", L"O Windows n\u00E3o deixou a busca por controles come\u00E7ar." };
+    inline const Pair PairSearching{ L"Searching\u2026", L"Procurando\u2026" };
+    inline const Pair PairPair{ L"Pair", L"Parear" };
+    inline const Pair PairPairing{ L"Pairing\u2026", L"Pareando\u2026" };
+    inline const Pair PairForget{ L"Paired  \u00B7  Forget", L"Pareado  \u00B7  Esquecer" };
+    inline const Pair PairForgetAsk{ L"Press again to forget", L"Aperte de novo para esquecer" };
+    inline const Pair PairForgetting{ L"Forgetting\u2026", L"Esquecendo\u2026" };
+    inline const Pair PairDone{ L"Controller paired.", L"Controle pareado." };
+    inline const Pair PairForgot{ L"Controller forgotten.", L"Controle esquecido." };
+    inline const Pair PairFailed{ L"That didn't work. Windows may be asking to confirm it on the desktop.", L"N\u00E3o deu certo. O Windows pode estar pedindo para confirmar na \u00E1rea de trabalho." };
+    inline const Pair PadTestTitle{ L"Controller test", L"Teste do controle" };
+    inline const Pair PadTestText{ L"Leave both sticks alone for three seconds to measure their rest. Hold B (Circle) for a moment to leave.",
+        L"Solte os dois anal\u00F3gicos por tr\u00EAs segundos para medir o repouso. Segure B (C\u00EDrculo) um instante para sair." };
+    inline const Pair PadTestWaiting{ L"Press any button on the controller to begin. Esc leaves.", L"Aperte qualquer bot\u00E3o do controle para come\u00E7ar. Esc sai." };
+    inline const Pair PadLeftStick{ L"Left stick", L"Anal\u00F3gico esquerdo" };
+    inline const Pair PadRightStick{ L"Right stick", L"Anal\u00F3gico direito" };
+    inline const Pair PadRest{ L"Drift %.3f  \u00B7  dead zone %.2f", L"Drift %.3f  \u00B7  zona morta %.2f" };
+    inline const Pair PadMeasuring{ L"Measuring the rest\u2026", L"Medindo o repouso\u2026" };
+
     // what a button did
     inline const Pair TvSaved{ L"TV mode's choice was saved.", L"A escolha do Modo TV foi salva." };
     inline const Pair TvMissed{ L"Not put back as before TV mode (changed meanwhile, or refused): %s.", L"N\u00E3o voltou ao que era antes do Modo TV (mudou nesse meio-tempo, ou foi recusado): %s." };
