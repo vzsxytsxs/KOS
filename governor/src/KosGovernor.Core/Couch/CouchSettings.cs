@@ -6,9 +6,10 @@ namespace KosGovernor.Core;
 public enum CouchCombo { ViewMenu = 0, Sticks = 1, Off = 2 }
 
 /// <summary>
-/// The couch mode's switches, as the toolbox writes them to <c>HKCU\Software\TheKOS\Couch</c>: off by default, the logo button's hold
-/// time (only one of <see cref="HoldChoices"/>) and the fallback combination. The couch app keeps one of its own in that key too
-/// (<c>Sounds</c>, its menu's sounds), which the engine never reads.
+/// The couch mode's switches, as the toolbox writes them to <c>HKCU\Software\TheKOS\Couch</c>: off by default (<c>Enabled</c> 1: on;
+/// 2: on only while a controller is connected, <see cref="PadOnly"/>), the logo button's hold time (only one of
+/// <see cref="HoldChoices"/>) and the fallback combination. The couch app keeps two of its own in that key too (<c>Sounds</c>, its
+/// menu's sounds, and <c>OpenSound</c>, which of its two opening sounds), which the engine never reads.
 /// </summary>
 public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
 {
@@ -16,11 +17,15 @@ public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
     public const int DefaultHoldMs = 500;
     public static readonly int[] HoldChoices = [300, 500, 750, 1000];
 
+    /// <summary>On, with KosCouch.exe running only while a controller is connected (<see cref="CouchPresence"/>). Set from the same
+    /// number as <see cref="Enabled"/>, so it is never true with couch mode off.</summary>
+    public bool PadOnly { get; init; }
+
     /// <summary>Pure: anything the toolbox wouldn't write (absent, another number) reads as the default.</summary>
     public static CouchSettings From(int? enabled, int? holdMs, int? combo) =>
-        new(enabled == 1,
+        new(enabled is 1 or 2,
             holdMs is { } h && HoldChoices.Contains(h) ? h : DefaultHoldMs,
-            combo is >= 0 and <= 2 ? (CouchCombo)combo.Value : CouchCombo.ViewMenu);
+            combo is >= 0 and <= 2 ? (CouchCombo)combo.Value : CouchCombo.ViewMenu) { PadOnly = enabled == 2 };
 
     /// <summary>A missing key, or a value of another type, is "absent"; never throws (the engine reads it at every change).</summary>
     public static CouchSettings Read()

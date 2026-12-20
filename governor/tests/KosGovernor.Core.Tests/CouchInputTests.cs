@@ -14,13 +14,26 @@ public sealed class CouchInputTests
     [InlineData(1, 750, 1, true, 750, CouchCombo.Sticks)]
     [InlineData(1, 1000, 2, true, 1000, CouchCombo.Off)]
     [InlineData(0, 500, 1, false, 500, CouchCombo.Sticks)]
-    [InlineData(2, 0, 3, false, 500, CouchCombo.ViewMenu)]
+    [InlineData(3, 0, 3, false, 500, CouchCombo.ViewMenu)]
     [InlineData(-1, 499, -1, false, 500, CouchCombo.ViewMenu)]
     [InlineData(1, -300, 99, true, 500, CouchCombo.ViewMenu)]
     [InlineData(1, int.MaxValue, int.MinValue, true, 500, CouchCombo.ViewMenu)]
     [InlineData(1, 301, null, true, 500, CouchCombo.ViewMenu)]
     public void SettingsTakeOnlyWhatTheToolboxWrites(int? enabled, int? hold, int? combo, bool isOn, int holdMs, CouchCombo c) =>
         Assert.Equal(new CouchSettings(isOn, holdMs, c), CouchSettings.From(enabled, hold, combo));
+
+    /// <summary>The switch's third choice (<c>Enabled</c> 2): on, with the app only while a controller is connected. The engine sees
+    /// a move between the second and the third choice as a change, though both are on.</summary>
+    [Fact]
+    public void TheSwitchsThirdChoice_IsOn_OnlyWithAControllerConnected()
+    {
+        static (bool, bool) Of(int? enabled) => (CouchSettings.From(enabled, null, null).Enabled, CouchSettings.From(enabled, null, null).PadOnly);
+        Assert.Equal((true, true), Of(2));
+        Assert.Equal((true, false), Of(1));
+        foreach (var off in new int?[] { null, 0, 3, -2 }) Assert.Equal((false, false), Of(off));
+        Assert.NotEqual(CouchSettings.From(1, 500, 0), CouchSettings.From(2, 500, 0));
+        Assert.Equal(CouchSettings.From(2, 500, 0), CouchSettings.From(2, 500, 0));
+    }
 
     [Fact]
     public void ReadingTheSettingsNeverThrows() => Assert.Contains(CouchSettings.Read().HoldMs, CouchSettings.HoldChoices);
@@ -47,8 +60,10 @@ public sealed class CouchInputTests
         static string NeverWritten(IReadOnlyDictionary<string, KosToolbox.Core.Tweaks.Target> targets) => targets.Single(t => t.Value.AbsentAlsoMatches).Key;
         var none = CouchSettings.From(null, null, null);
 
-        var (_, on) = Of("kos-couch", "Enabled");
-        Assert.True(CouchSettings.From(Written(on["on"]), null, null).Enabled);
+        var (onEntry, on) = Of("kos-couch", "Enabled");
+        Assert.Equal(new[] { "off", "on", "controller" }, onEntry.Options.Select(o => o.Key)); // "off" and "on" are what the switch wrote as two
+        Assert.Equal((true, false), (CouchSettings.From(Written(on["on"]), null, null).Enabled, CouchSettings.From(Written(on["on"]), null, null).PadOnly));
+        Assert.Equal((true, true), (CouchSettings.From(Written(on["controller"]), null, null).Enabled, CouchSettings.From(Written(on["controller"]), null, null).PadOnly));
         Assert.False(CouchSettings.From(Written(on["off"]), null, null).Enabled);
         Assert.Equal(none.Enabled ? "on" : "off", NeverWritten(on));
 
