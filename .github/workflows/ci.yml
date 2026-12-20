@@ -1,128 +1,34 @@
 name: CI
 
-# DIAGNOSTIC BRANCH ONLY (never merged): which test holds a timer-resolution request on the runner, and how long the KOS Video
-# probes take there. Runs the toolbox Core tests three times as CI does and prints the tracker's log.
+# DIAGNOSTIC BRANCH ONLY (never merged): the stress loop for the CI-reliability PR. Runs the whole toolbox Core suite 8 times as CI
+# does, with main's VideoNetworkTests and WakeLatencyTests (before) and with the fixed ones (after), and counts their failures.
 on:
   pull_request:
 
 permissions:
   contents: read
 
-# One command per step: in a pwsh step only the exit code of the LAST native command decides, so a red step followed by a green one
-# in the same step would pass. Actions are pinned by commit SHA (the tag is in the comment).
-# Timeouts: a hang ends in minutes, not GitHub's 6 h (build-test takes 15-20 min, each test step 1.5-3.5 min, phone 3-4 min).
-# (dotnet test --blame-hang-timeout would name the hung test, but with --collect:"XPlat Code Coverage" it never ends the test host.)
 jobs:
-  build-test:
+  stress:
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: false # test code in this job must not find the token in .git/config
-
-      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
-        with:
-          dotnet-version: 8.0.x
-
-      # No third-party binary in Git, manifest well formed, THIRD-PARTY.md complete (only the Git-side checks can run in a clone).
-      - name: Repository checks
-        run: ./scripts/check-repo.ps1
-
-      - name: Broken links in README and docs
-        run: ./scripts/check-links.ps1
-
-      - name: Empty catch blocks need a reason
-        run: ./scripts/check-empty-catch.ps1
-
-      - name: VM channel server rules
-        run: python -I -B scripts/vm/test_server.py -v
-
-      # NU1903 (a known high-severity package) fails the build: the Native AOT engine's compiler is pinned to a patched version.
-      - name: Build toolbox (Release)
-        run: dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q -p:WarningsAsErrors=NU1903
-
-      - name: Build governor (Release)
-        run: dotnet build governor/KosGovernor.sln -c Release --nologo -v q -p:WarningsAsErrors=NU1903
-
-      - name: Build builder (Release)
-        run: dotnet build builder/KosBuilder.sln -c Release --nologo -v q -p:WarningsAsErrors=NU1903
-
-      - name: Build vmallow (Release)
-        run: dotnet build scripts/vm/vmallow -c Release --nologo -v q -p:WarningsAsErrors=NU1903
-
-      - name: Build phone-web-l4 (Release)
-        run: dotnet build scripts/phone-web-l4 -c Release --nologo -v q -p:WarningsAsErrors=NU1903
-
-      # The regular build does not run the AOT compiler: compile the engine once so a bad pin or a missing linker shows up here.
-      - name: Engine Native AOT compile check
-        run: dotnet publish governor/src/KosGovernor.Engine -c Release -r win-x64 -o engine-aot --nologo -v q -p:WarningsAsErrors=NU1903
-
-      - name: Build KOS Shell (C++)
-        shell: cmd
-        run: shell\build.cmd
-
-      # KOS Mic's tests load toolbox\apo\bin\KosMicCore.dll; the same build fetches RNNoise's pinned release (SHA-256 checked) and
-      # compiles KosEqApo.dll, so a change to the effect is compiled on every push.
-      - name: Build the Equalizer APO (C++)
-        shell: cmd
-        run: toolbox\apo\build.cmd
-
-      # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
-      # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).
-      - name: Test toolbox
-        timeout-minutes: 20
-        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox
-
-      # View models of the WPF app (they get a fake confirmation and a fake engine: nothing is shown or changed).
-      - name: Test toolbox app (view models)
-        timeout-minutes: 20
-        run: dotnet test toolbox/tests/KosToolbox.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox-app
-
-      - name: Test governor
-        timeout-minutes: 20
-        run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor
-
-      # The Governor's WPF app: its navigation and drawers (no system state), and its views checked from their source.
-      - name: Test governor app
-        timeout-minutes: 20
-        run: dotnet test governor/tests/KosGovernor.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor-app
-
-      # KOS Builder: its Core (L1 with a fake engine, L2 with the real preflight.ps1 on temp folders; it only reads) and its view models.
-      - name: Test builder
-        timeout-minutes: 20
-        run: dotnet test builder/tests/KosBuilder.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/builder
-
-      - name: Test builder app (view models)
-        timeout-minutes: 20
-        run: dotnet test builder/tests/KosBuilder.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/builder-app
-
-      # Coverage is measured and published, not enforced: no target is set.
-      - name: Coverage summary
-        if: always()
-        run: ./scripts/coverage-summary.ps1 -Root coverage -SummaryFile $env:GITHUB_STEP_SUMMARY
-
-      - name: Upload coverage reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: coverage
-          path: coverage/**/coverage.cobertura.xml
-          if-no-files-found: warn
-
-  # The KOS phone app (phone/, docs/phone-app.md): its JVM tests and the APK (release build, R8, signed with the runner's debug key: a test build).
-  # Gradle is pinned here (no wrapper jar in the repository).
-  phone:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
           persist-credentials: false
+          fetch-depth: 0
 
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 8.0.x
+
+      - name: Main's test files (before)
+        if: matrix.variant == 'before'
+        run: git checkout origin/main -- toolbox/tests/KosToolbox.Core.Tests/VideoNetworkTests.cs toolbox/tests/KosToolbox.Core.Tests/WakeLatencyTests.cs
 
       - name: Build toolbox (Release)
         run: dotnet build toolbox/KosToolbox.sln -c Release --nologo -v q
@@ -135,35 +41,12 @@ jobs:
         shell: cmd
         run: toolbox\apo\build.cmd
 
-      - name: Test toolbox 1
-        continue-on-error: true
-        timeout-minutes: 20
-        env:
-          ZZ_LOG: ${{ runner.temp }}\zz-1.log
-        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --no-build --logger "console;verbosity=minimal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox
-
-      - name: Log 1
-        if: always()
-        run: Get-Content $env:RUNNER_TEMP\zz-1.log
-
-      - name: Test toolbox 2
-        continue-on-error: true
-        timeout-minutes: 20
-        env:
-          ZZ_LOG: ${{ runner.temp }}\zz-2.log
-        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --no-build --logger "console;verbosity=minimal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox
-
-      - name: Log 2
-        if: always()
-        run: Get-Content $env:RUNNER_TEMP\zz-2.log
-
-      - name: Test toolbox 3
-        continue-on-error: true
-        timeout-minutes: 20
-        env:
-          ZZ_LOG: ${{ runner.temp }}\zz-3.log
-        run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --no-build --logger "console;verbosity=minimal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox
-
-      - name: Log 3
-        if: always()
-        run: Get-Content $env:RUNNER_TEMP\zz-3.log
+      - name: Core suite 8 times
+        run: |
+          foreach ($i in 1..8) {
+            $o = dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --no-build --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox 2>&1
+            $failed = $o | Select-String -Pattern '^\s+Failed KosToolbox' | ForEach-Object { $_.Line.Trim() }
+            "pass $i : $(($o | Select-String 'Total tests|^\s+Passed: |^\s+Failed: ') -join ' ')"
+            $failed | ForEach-Object { "  $_" }
+          }
+          exit 0

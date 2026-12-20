@@ -128,10 +128,7 @@ public sealed class VideoNetworkTests(ITestOutputHelper output)
         var s = Made.Value;
         Assert.True(s.Error == 0, $"Windows couldn't write the test video: 0x{s.Error:X8}");
         var before = s.Count;
-        var clock = System.Diagnostics.Stopwatch.StartNew();
         var (result, text) = Probe(path, how);
-        output.WriteLine($"ZZ probe {clock.ElapsedMilliseconds} ms");
-        ZzTracker.Write($"VIDEO {Path.GetFileName(path)} how {how}: {result} {text} in {clock.ElapsedMilliseconds} ms");
         Thread.Sleep(500);
         var connections = s.Count - before;
         string asked;
