@@ -22,12 +22,13 @@ namespace
     std::wstring Said(const Action& a)
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
-            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"ClipPlay", L"ClipSeek",
-            L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures" };
+            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
+            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::GameCaptures) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
-            || a.What == Act::ClipSeek || a.What == Act::Tv)
+            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv)
             text += L" " + std::to_wstring(a.Value);
         return text;
     }
@@ -53,9 +54,10 @@ namespace
     {
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures", L"Viewer" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
             * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display", L"TvSetup", L"Alerts" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
-            * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds",
+            * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds", L"OpenSound",
                 L"Tv", L"TvSetup", L"Alerts" },
-            * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close" };
+            * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close", L"OpenDeep" };
+        static_assert(std::size(controls) == ControlCount && std::size(cues) == CueCount, "a name for each control and each sound"); // read by the number
         std::wstring filters, list, hints, captures;
         // each capture as its file name, c or s, and a clip's length as shown
         for (const auto& c : s.Captures) captures += (captures.empty() ? L"" : L",") + CaptureName(c) + (c.Clip ? L"|c|" : L"|s|") + ClipLength(c.Seconds);
@@ -75,7 +77,7 @@ namespace
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
             + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
             + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox") + L" where=" + n(s.Where) + L" screens=" + n(s.Screens)
-            + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" sounds=" + n(s.Sounds) + L" cue=" + cues[static_cast<int>(Audible(s))] + L" ki=" + n(s.Ki)
+            + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" sounds=" + n(s.Sounds) + L" opensound=" + n(s.OpenDeep) + L" cue=" + cues[static_cast<int>(Audible(s))] + L" ki=" + n(s.Ki)
             + L" viewing=" + (s.On == Screen::Viewer ? CaptureName({ s.Viewing }) : L"") + L" captures=" + captures
             + L" scroll=" + n(static_cast<long long>(ScrollY(s)))
             // phase 26d: TV mode and its setup, how many notices (the newest's text is the step's corner=)

@@ -224,14 +224,15 @@ namespace KosCouch
             /* Output   */ { Control::Mute, Control::Sounds, Control::Output, Control::Alerts },
             /* Gamemode */ { Control::Gamemode, Control::Profile, Control::Volume, Control::Gamemode },
             /* Profile  */ { Control::Gamemode, Control::Alerts, Control::Mute, Control::Profile },
-            /* Where    */ { Control::Sounds, Control::Hdr, Control::Where, Control::Sleep },
+            /* Where    */ { Control::OpenSound, Control::Hdr, Control::Where, Control::Sleep },
             /* Hdr      */ { Control::Where, Control::Tv, Control::Hdr, Control::Sleep },
             /* Sleep    */ { Control::Alerts, Control::Desktop, Control::Where, Control::Restart },
             /* Restart  */ { Control::Alerts, Control::Desktop, Control::Sleep, Control::Shutdown },
             /* Shutdown */ { Control::Alerts, Control::Desktop, Control::Restart, Control::Lock },
             /* Lock     */ { Control::Alerts, Control::Desktop, Control::Shutdown, Control::Lock },
             /* Desktop  */ { Control::Sleep, Control::TvSetup, Control::Tv, Control::Desktop },
-            /* Sounds   */ { Control::Output, Control::Where, Control::Sounds, Control::Alerts },
+            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Alerts },
+            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Alerts },
             /* Tv       */ { Control::Hdr, Control::TvSetup, Control::Tv, Control::Desktop },
             /* TvSetup  */ { Control::Tv, Control::TvSetup, Control::TvSetup, Control::Desktop },
             /* Alerts   */ { Control::Profile, Control::Sleep, Control::Output, Control::Alerts },
@@ -266,6 +267,11 @@ namespace KosCouch
                 if (n < 1) return {};
                 s.Profile = (s.Profile + d + n) % n;
                 return { Act::Profile, {}, s.Profile };
+            }
+            if (at == Control::OpenSound) // one of two: either side is the other one
+            {
+                s.OpenDeep = !s.OpenDeep;
+                return { Act::OpenSound, {}, s.OpenDeep ? 1 : 0 };
             }
             // Asked for, not shown yet: the engine says where the picture is once Windows took the switch (and counts it back).
             return { Act::Where, {}, (s.Where + d + 3) % 3 };
@@ -450,7 +456,7 @@ namespace KosCouch
 
     bool Steps(const State& s, Control control)
     {
-        return control == Control::Volume || (control == Control::Output && s.Outputs.size() > 1) || (control == Control::Profile && s.Profiles.size() > 1)
+        return control == Control::Volume || control == Control::OpenSound || (control == Control::Output && s.Outputs.size() > 1) || (control == Control::Profile && s.Profiles.size() > 1)
             || (control == Control::Where && s.Screens > 1);
     }
 
@@ -469,6 +475,7 @@ namespace KosCouch
         {
             if (action.What == Act::Exit || action.What == Act::Back) return Cue::Close; // couch mode leaves the front
             if (action.What == Act::ClipPlay || action.What == Act::ClipSeek) return Cue::None; // nothing sounds over the clip's own sound
+            if (action.What == Act::OpenSound) return Cue::Open; // the opening sound just chosen is heard (Audible says which)
             const auto now = PlaceOf(after);
             if (action.What == Act::None && now == before) return Cue::Deny;
             if (now.Note != Notice::None && before.Note == Notice::None) return Cue::Notice;
@@ -514,52 +521,145 @@ namespace KosCouch
         const auto at = static_cast<Control>(control);
         const auto action = Steps(state, at) ? Nudge(state, at, right ? 1 : -1) : PressControls(state, Button::A);
         Clamp(state);
-        state.Sound = action.What == Act::Exit ? Cue::Close : action.What != Act::None ? Cue::Select : Cue::None;
+        state.Sound = action.What == Act::Exit ? Cue::Close : action.What == Act::OpenSound ? Cue::Open : action.What != Act::None ? Cue::Select : Cue::None;
         return action;
     }
 
     namespace
     {
-        /// A note of a menu sound: a sine of Hz that starts At milliseconds in, lasts Ms and is as loud as Gain (of full scale).
-        struct Note { float Hz, At, Ms, Gain; };
-        /// The menu's sounds, in Cue's order (None has no note): one to three notes each, short and quiet, so that a walk across
-        /// the screen isn't tiring. Going in rises (Select, Open, Notice) and going out falls (Back, Close); a move is one high
-        /// tick, a tab two notes at once, and what can't be done is one low, dull note.
-        constexpr Note Notes[CueCount][3] =
+        // The menu's sounds are the ones the user chose by ear among candidates made by a small generator (a script that isn't
+        // shipped). What follows makes the same samples: the same arithmetic in the same order, in doubles, at the same rate.
+        constexpr double Rate = WaveRate, Pi = 3.141592653589793;
+        /// A note's pitch by its number (69 is the A of 440 Hz, twelve to an octave).
+        double Key(int number) { return 440.0 * std::pow(2.0, (number - 69) / 12.0); }
+
+        /// One layer of a sound. A tone: one to three sines at once (Hz; a share of the layer each), each gliding to To Hz over
+        /// the layer's Secs (0: it stays) with a slow Vibrato (a part of its pitch). Hz all 0: noise instead, through a low-pass
+        /// that sweeps from Low to LowTo Hz; Skip is how much noise the generator had made before this one. Either comes in over
+        /// Attack seconds and dies away after (the higher Curve, the faster), starts At seconds in and is mixed in at Gain.
+        struct Layer { double Hz[3], To, Secs, Attack, Curve, Vibrato, At, Gain, Low, LowTo; int Skip; };
+
+        /// The sounds, in Cue's order (None has no layer). A move is one short high tick, since it repeats a lot; what can't be
+        /// done is two low ticks; a tab is a short rush of noise; opening is a rush into a chord, or (the other one a user can
+        /// choose) a low thump with two high notes over it, and closing is a falling thump.
+        const std::vector<Layer>& Layers(Cue cue)
         {
-            {},
-            /* Move   */ { { 1046.5f, 0, 30, 0.10f } },
-            /* Select */ { { 784.0f, 0, 60, 0.15f }, { 1174.7f, 45, 95, 0.15f } },
-            /* Back   */ { { 784.0f, 0, 60, 0.14f }, { 523.25f, 45, 95, 0.14f } },
-            /* Tab    */ { { 880.0f, 0, 50, 0.11f }, { 1318.5f, 0, 50, 0.06f } },
-            /* Deny   */ { { 196.0f, 0, 80, 0.13f }, { 185.0f, 0, 80, 0.07f } },
-            /* Notice */ { { 659.25f, 0, 110, 0.15f }, { 987.77f, 90, 170, 0.15f } },
-            /* Open   */ { { 523.25f, 0, 70, 0.13f }, { 783.99f, 55, 70, 0.13f }, { 1046.5f, 110, 150, 0.13f } },
-            /* Close  */ { { 1046.5f, 0, 70, 0.13f }, { 783.99f, 55, 70, 0.13f }, { 523.25f, 110, 150, 0.13f } },
+            static const std::vector<Layer> sounds[CueCount] =
+            {
+                {},
+                /* Move     */ { { { 1500 }, 0, 0.035, 0.001, 8, 0, 0, 1 } },
+                /* Select   */ { { { 180 }, 0, 0.06, 0.001, 8, 0, 0, 0.6 }, { { Key(86) }, 0, 0.15, 0.004, 7, 0, 0.01, 0.35 } },
+                /* Back     */ { { { 1000 }, 450, 0.08, 0.001, 6, 0, 0, 1 } },
+                // its noise comes after that of three candidates made before it (0.45, 0.4 and 0.025 s)
+                /* Tab      */ { { {}, 0, 0.12, 0.04, 4, 0, 0, 1, 1200, 7000, static_cast<int>(Rate * 0.45) + static_cast<int>(Rate * 0.4) + static_cast<int>(Rate * 0.025) } },
+                /* Deny     */ { { { 300 }, 0, 0.04, 0.001, 8, 0, 0, 0.5 }, { { 250 }, 0, 0.05, 0.001, 8, 0, 0.07, 0.5 } },
+                /* Notice   */ { { { Key(84), Key(91) }, 0, 0.35, 0.06, 4, 0.006, 0, 1 } },
+                /* Open     */ { { {}, 0, 0.45, 0.25, 2, 0, 0, 0.5, 300, 6000, 0 }, { { Key(72), Key(79), Key(88) }, 0, 0.7, 0.05, 3, 0, 0.25, 0.6 } },
+                /* Close    */ { { { 220 }, 70, 0.3, 0.002, 5, 0, 0, 0.8 }, { { Key(88) }, 0, 0.15, 0.002, 7, 0, 0, 0.15 } },
+                /* OpenDeep */ { { { 110 }, 55, 0.35, 0.002, 6, 0, 0, 0.8 }, { { Key(96) }, 0, 0.5, 0.01, 6, 0.004, 0.05, 0.25 }, { { Key(91) }, 0, 0.5, 0.01, 6, 0, 0.1, 0.2 } },
+            };
+            return sounds[static_cast<int>(cue)];
+        }
+
+        /// The generator's noise: the Mersenne Twister, seeded with 7 and read as Python's random does, so that a sound made of
+        /// noise is sample for sample the one that was chosen.
+        struct Dice
+        {
+            unsigned State[624];
+            int At = 624;
+
+            Dice()
+            {
+                State[0] = 19650218u;
+                for (int i = 1; i < 624; i++) State[i] = 1812433253u * (State[i - 1] ^ (State[i - 1] >> 30)) + i;
+                int i = 1;
+                const auto next = [&] { if (++i >= 624) { State[0] = State[623]; i = 1; } };
+                for (int k = 0; k < 624; k++, next()) State[i] = (State[i] ^ ((State[i - 1] ^ (State[i - 1] >> 30)) * 1664525u)) + 7u; // the seed, a key of one word
+                for (int k = 0; k < 623; k++, next()) State[i] = (State[i] ^ ((State[i - 1] ^ (State[i - 1] >> 30)) * 1566083941u)) - i;
+                State[0] = 0x80000000u;
+            }
+
+            unsigned Word()
+            {
+                if (At >= 624)
+                {
+                    for (int k = 0; k < 624; k++)
+                    {
+                        const unsigned y = (State[k] & 0x80000000u) | (State[(k + 1) % 624] & 0x7fffffffu);
+                        State[k] = State[(k + 397) % 624] ^ (y >> 1) ^ (y & 1 ? 0x9908b0dfu : 0u);
+                    }
+                    At = 0;
+                }
+                unsigned y = State[At++];
+                y ^= y >> 11;
+                y ^= (y << 7) & 0x9d2c5680u;
+                y ^= (y << 15) & 0xefc60000u;
+                return y ^ (y >> 18);
+            }
+
+            /// One number from 0 up to 1: two words a number.
+            double Unit() { const unsigned a = Word() >> 5, b = Word() >> 6; return (a * 67108864.0 + b) * (1.0 / 9007199254740992.0); }
         };
+
+        std::vector<double> Voice(const Layer& l)
+        {
+            const size_t n = static_cast<size_t>(Rate * l.Secs), rise = (std::max<size_t>)(1, static_cast<size_t>(Rate * l.Attack));
+            // how loud at sample i: up in a line while it comes in, then dying away to nothing at its end
+            const auto loud = [&](size_t i)
+            {
+                if (i < rise) return static_cast<double>(i) / rise;
+                const double t = static_cast<double>(i - rise) / (std::max<size_t>)(1, n - rise);
+                return std::exp(-l.Curve * t) * std::pow(1 - t, 0.5);
+            };
+            std::vector<double> out(n);
+            if (l.Hz[0] == 0)
+            {
+                Dice dice;
+                for (int i = 0; i < l.Skip; i++) dice.Unit();
+                double last = 0;
+                for (size_t i = 0; i < n; i++)
+                {
+                    const double cut = l.Low * std::pow(l.LowTo / l.Low, static_cast<double>(i) / (std::max<size_t>)(1, n));
+                    last += (1 - std::exp(-2 * Pi * cut / Rate)) * ((dice.Unit() * 2 - 1) * loud(i) - last);
+                    out[i] = last;
+                }
+                return out;
+            }
+            const double share = 1.0 / std::count_if(std::begin(l.Hz), std::end(l.Hz), [](double hz) { return hz > 0; });
+            for (const double hz : l.Hz)
+            {
+                if (hz <= 0) continue;
+                double phase = 0;
+                for (size_t i = 0; i < n; i++)
+                {
+                    double now = l.To > 0 ? hz * std::pow(l.To / hz, static_cast<double>(i) / n) : hz;
+                    if (l.Vibrato != 0) now *= 1 + l.Vibrato * std::sin(2 * Pi * 5.5 * i / Rate);
+                    phase += 2 * Pi * now / Rate;
+                    out[i] += std::sin(phase) * loud(i) * share;
+                }
+            }
+            return out;
+        }
 
         std::vector<short> Wave(Cue cue)
         {
             const int which = static_cast<int>(cue);
             if (which <= 0 || which >= CueCount) return {};
-            const auto& notes = Notes[which];
-            const auto samples = [](float ms) { return static_cast<size_t>(ms * WaveRate / 1000); };
-            size_t length = 0;
-            for (const auto& n : notes) length = (std::max)(length, samples(n.At + n.Ms));
-            std::vector<float> sum(length + 1); // one more than the notes need: the last sample is silence
-            for (const auto& n : notes)
+            std::vector<double> sum;
+            for (const auto& l : Layers(cue))
             {
-                const size_t first = samples(n.At), count = samples(n.Ms);
-                for (size_t i = 0; i < count; i++)
-                {
-                    // 3 ms to come in and 5 ms to go out, so that neither end clicks; between them it dies away as a struck note does
-                    const float t = static_cast<float>(i) / WaveRate, left = static_cast<float>(count - i) / WaveRate;
-                    const float loud = (std::min)(1.0f, t / 0.003f) * std::exp(-t * 3000 / n.Ms) * (std::min)(1.0f, left / 0.005f);
-                    sum[first + i] += n.Gain * loud * std::sin(6.2831853f * n.Hz * t);
-                }
+                const auto voice = Voice(l);
+                const size_t first = static_cast<size_t>(Rate * l.At);
+                if (sum.size() < first + voice.size()) sum.resize(first + voice.size());
+                for (size_t i = 0; i < voice.size(); i++) sum[first + i] += voice[i] * l.Gain;
             }
+            // Every sound peaks at the same level, a little over half of full scale, and its last 5 ms fade to silence (no click).
+            double most = 1e-9;
+            for (const double v : sum) most = (std::max)(most, std::abs(v));
+            const size_t fade = static_cast<size_t>(Rate * 0.005);
+            for (size_t i = 0; i < fade && i < sum.size(); i++) sum[sum.size() - 1 - i] *= static_cast<double>(i) / fade;
             std::vector<short> wave(sum.size());
-            for (size_t i = 0; i < sum.size(); i++) wave[i] = static_cast<short>(std::lround(std::clamp(sum[i], -1.0f, 1.0f) * 32767));
+            for (size_t i = 0; i < sum.size(); i++) wave[i] = static_cast<short>(sum[i] / most * 0.55 * 32767);
             return wave;
         }
     }
