@@ -998,8 +998,13 @@ internal sealed class CouchHost : IDisposable
                 ConfigStore.Save(config);
                 var own = config.AutoGamemode.SettingsFor(sheet.Game.Program!);
                 // A GPU file that can't be read now is left alone (never written from nothing: that would drop its on and off
-                // profiles), and it is saved only when the game's copy really changed.
-                if (which == SheetSetting.Gpu && KosToolbox.Core.Gpu.GamemodeGpu.Load() is { } gpu && gpu.SetGame(sheet.Game.Program!, own?.GpuProfile)) gpu.Save();
+                // profiles), and it is saved only when the game's copy really changed. Left alone with a profile to give: the
+                // entry names a copy the game doesn't have, so the app is told it failed (the row is grey from then on).
+                if (which == SheetSetting.Gpu)
+                {
+                    if (KosToolbox.Core.Gpu.GamemodeGpu.Load() is { } gpu) { if (gpu.SetGame(sheet.Game.Program!, own?.GpuProfile)) gpu.Save(); }
+                    else if (own?.GpuProfile is not null) Send("done\tfailed");
+                }
                 Log.Info($"{Who}: {sheet.Game.Name}'s own settings changed on its page ({which}): FPS limit {own?.FpsLimit?.ToString() ?? "none"}, GPU profile {own?.GpuProfile ?? "none"}, HDR {own?.Hdr?.ToString() ?? "none"}, vibrance {own?.Vibrance?.ToString() ?? "none"}.");
             }
             Send(CouchSheet.Line(SheetNow(sheet.Game, config)));
