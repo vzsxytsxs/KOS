@@ -1703,7 +1703,7 @@ namespace
     float g_alpha = 1, g_slide = 0; // the menu's opacity, and its offset towards the taskbar (DIPs)
     int g_motion;          // 0 none, 1 opening, 2 a change of view
     LARGE_INTEGER g_motionAt, g_hoverAt0, g_ghostAt;
-    const UINT_PTR MotionTimer = 2, GhostTimer = 3, HoverTimer = 4;
+    const UINT_PTR MotionTimer = 2, GhostTimer = 3, HoverTimer = 4, ThumbTimer = 5;
     HWND g_ghost; HDC g_ghostDc; HBITMAP g_ghostBmp; POINT g_ghostPos; SIZE g_ghostSize;
 
     float Since(const LARGE_INTEGER& from)
@@ -1914,7 +1914,7 @@ namespace
         GhostStart();
         ShowWindow(g_menu, SW_HIDE);
         KillTimer(g_menu, CaretTimer); // nothing of the menu runs while it is closed (the closing fade ends itself)
-        KillTimer(g_menu, MotionTimer); KillTimer(g_menu, HoverTimer);
+        KillTimer(g_menu, MotionTimer); KillTimer(g_menu, HoverTimer); KillTimer(g_menu, ThumbTimer);
         g_motion = 0; g_alpha = 1; g_slide = 0; g_hoverT = 1;
         g_hiddenAt = GetTickCount64();
         PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
@@ -2247,9 +2247,26 @@ namespace
         if (denied) { BarShow(click, { { Text::BarEndDenied(), false, true, nullptr } }); TakeForeground(2); }
     }
 
+    /// Hides Windows' window preview (the one a taskbar button shows on hover): its window is in a band above every topmost window, so
+    /// it would cover the menu. Called when the menu shows and on ThumbTimer while it stays (the preview may come after the click).
+    // shortcut: Explorer isn't told its preview was hidden (it may skip the next one once), upgrade to closing it from KosShell.dll if that is seen.
+    void HideThumbnail()
+    {
+        DWORD shell = 0;
+        GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", nullptr), &shell);
+        for (HWND h = nullptr; shell && (h = FindWindowExW(nullptr, h, L"XamlExplorerHostIslandWindow", nullptr)) != nullptr;)
+        {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(h, &pid);
+            if (pid == shell && IsWindowVisible(h)) ShowWindowAsync(h, SW_HIDE);
+        }
+    }
+
     /// The menu alone over the clicked button, with these rows.
     void BarShow(const BarClick& click, std::vector<PopRow> rows)
     {
+        HideThumbnail();
+        SetTimer(g_menu, ThumbTimer, 30, nullptr);
         g_bar = true;
         g_barClick = click;
         g_pop = { true, 0, 0, std::move(rows), -1 };
@@ -2594,6 +2611,7 @@ namespace
             if (w == CaretTimer) { g_caretOn = !g_caretOn; if (!g_pop.Open && (g_focusAt.What == Act::None || g_focusAt.What == Act::Search)) Invalidate(); }
             else if (w == MotionTimer) MotionStep();
             else if (w == GhostTimer) GhostStep();
+            else if (w == ThumbTimer) { if (g_bar && GetForegroundWindow() == hwnd) HideThumbnail(); } // only while the menu is in front: never Alt+Tab's window
             else if (w == HoverTimer)
             {
                 g_hoverT = std::min(1.0f, Since(g_hoverAt0) / 80.0f);
