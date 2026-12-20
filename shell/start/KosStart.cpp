@@ -2455,14 +2455,16 @@ namespace
     /// app is activated for the file, a program is started with the file as its argument, File Explorer opens its folders.
     void OpenJumpItem(const BarApp& app, const std::wstring& path)
     {
-        Launch([app, path]
+        // Quoted on a command line, a trailing '\' would escape the closing quote: "C:\dir\." names the same folder.
+        const std::wstring quoted = L"\"" + path + (!path.empty() && path.back() == L'\\' ? L"." : L"") + L"\"";
+        Launch([app, path, quoted]
         {
             if (app.Explorer) // File Explorer's list is folders: a file there would open with whatever its type opens with
             {
                 wchar_t explorer[MAX_PATH];
                 const UINT n = GetWindowsDirectoryW(explorer, MAX_PATH);
                 if (n && n < MAX_PATH - 14 && wcscat_s(explorer, L"\\explorer.exe") == 0 && PathIsDirectoryW(path.c_str()))
-                    ShellExecuteW(nullptr, L"open", explorer, (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+                    ShellExecuteW(nullptr, L"open", explorer, quoted.c_str(), nullptr, SW_SHOWNORMAL);
                 else Log(L"taskbar menu: File Explorer's item isn't a folder: not opened");
                 return;
             }
@@ -2477,7 +2479,7 @@ namespace
                     if (FAILED(manager->ActivateForFile(app.Id.c_str(), items.get(), L"open", &pid))) Log(L"taskbar menu: " + app.Id + L" didn't open the item");
                 return;
             }
-            if (!app.Exe.empty()) ShellExecuteW(nullptr, L"open", app.Exe.c_str(), (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+            if (!app.Exe.empty()) ShellExecuteW(nullptr, L"open", app.Exe.c_str(), quoted.c_str(), nullptr, SW_SHOWNORMAL);
         });
     }
 
