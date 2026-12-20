@@ -4,7 +4,7 @@ public static partial class Txt
 {
     // ---------- Partitions page (partitioner v1 and Windows install) ----------
     public static string PagePartitions => L("Partitions", "Partições");
-    public static string PagePartitionsSubtitle => L("Disks and partitions through Windows' own storage API: create, delete, format, shrink, extend, letter, label, MBR/GPT and EFI partition; install Windows to a partition or prepare a USB stick. Every change shows its plan first and asks you to type the disk to confirm.", "Discos e partições pela API de armazenamento do próprio Windows: criar, excluir, formatar, diminuir, estender, letra, rótulo, MBR/GPT e partição EFI; instalar o Windows numa partição ou preparar um pendrive. Cada mudança mostra antes o plano e pede para digitar o disco para confirmar.");
+    public static string PagePartitionsSubtitle => L("Disks and partitions through Windows' own storage API: create, delete, format, shrink, extend, letter, label, MBR/GPT and EFI partition; install Windows to a partition or prepare a USB stick. Every change waits in a pending list with its plan; Apply runs the list in order once you type each disk.", "Discos e partições pela API de armazenamento do próprio Windows: criar, excluir, formatar, diminuir, estender, letra, rótulo, MBR/GPT e partição EFI; instalar o Windows numa partição ou preparar um pendrive. Cada mudança espera numa lista de pendentes com o seu plano; Aplicar roda a lista em ordem depois que você digita cada disco.");
     public static string PartsDisks => L("Disks", "Discos");
     public static string PartsInstall => L("Install Windows", "Instalar o Windows");
     public static string PartsReading => L("Reading the disks…", "Lendo os discos…");
@@ -77,5 +77,52 @@ public static partial class Txt
     public static string BuilderPartitionsNote => L("Prepare a disk, apply the built image's install.wim/esd to a partition, or copy the ISO to a USB stick. The disks are read only when you ask.", "Prepare um disco, aplique o install.wim/esd da imagem criada numa partição, ou copie a ISO para um pendrive. Os discos só são lidos quando você pede.");
     public static string InstallDone => L("Windows was applied and bcdboot wrote its boot files to the chosen boot partition (the default doesn't change). On a disk of its own, start it from the firmware's boot menu by choosing that disk; whether the firmware also lists a named entry depends on the firmware.", "O Windows foi aplicado e o bcdboot gravou os arquivos de boot na partição de boot escolhida (o padrão não muda). Num disco próprio, inicie-o pelo menu de boot do firmware escolhendo esse disco; se o firmware também lista uma entrada com nome depende do firmware.");
     public static string UsbDone => L("The USB stick is ready.", "O pendrive está pronto.");
+    // ---------- The table, the map, the actions beside the selection and the pending list ----------
+    public static string PartsColDevice => L("Device", "Dispositivo");
+    public static string PartsColFileSystem => L("File system", "Sist. de arquivos");
+    public static string PartsColUsed => L("Used", "Usado");
+    public static string PartsColCapacity => L("Capacity", "Capacidade");
+    public static string PartsColInfo => L("Information", "Informação");
+    public static string PartsTable => L("Disks and partitions", "Discos e partições");
+    public static string PartsDiskShort(int n) => L($"Disk {n}", $"Disco {n}");
+    public static string PartsUnallocated => L("Unallocated", "Não alocado");
+    public static string PartsInfoEsp => L("EFI system partition", "Partição de sistema EFI");
+    public static string PartsInfoReserved => L("Reserved", "Reservada");
+    public static string PartsInfoRecovery => L("Recovery", "Recuperação");
+    public static string PartsInfoData => L("Data", "Dados");
+    public static string PartsInfoSystem => L("System", "Sistema");
+    public static string PartsInfoBoot => L("Boot", "Inicialização");
+    public static string PartsInfoActive => L("Active", "Ativa");
+    public static string PartsAlmostFull => L("almost full", "quase cheia");
+    public static string PartsInfoPending => L("pending", "pendente");
+    public static string PartsUsedOf(string used, string size) => L($"{used} used of {size}", $"{used} usados de {size}");
+    public static string PartsActions => L("Actions", "Ações");
+    public static string PartsPickAction => L("Select a disk, a partition or unallocated space in the table or on the map to see what can be done to it.", "Selecione um disco, uma partição ou um espaço não alocado na tabela ou no mapa para ver o que dá para fazer.");
+    public static string PartsAddPending => L("Add to pending", "Adicionar aos pendentes");
+    public static string PartsCancel => L("Cancel", "Cancelar");
+    public static string PartsPendingHeader => L("Pending changes", "Mudanças pendentes");
+    public static string PartsNoPending => L("Nothing pending. An action adds a line here; nothing changes on a disk until Apply.", "Nada pendente. Uma ação adiciona uma linha aqui; nada muda num disco antes de Aplicar.");
+    public static string PartsPendingShown => L("The table and the map show the disks as they will be after the pending changes.", "A tabela e o mapa mostram os discos como vão ficar depois das mudanças pendentes.");
+    public static string PartsUndo => L("Undo", "Desfazer");
+    public static string PartsUndoTip => L("Remove the last pending change", "Remover a última mudança pendente");
+    public static string PartsHidePlan => L("Hide plan", "Ocultar plano");
+    public static string PartsTypeEachDisk => L("Apply needs each disk typed:", "Aplicar precisa de cada disco digitado:");
+    public static string PartsPendingOnDisk(string what, int disk) => L($"{what} (disk {disk})", $"{what} (disco {disk})");
+    public static string PartsPendingOnPartition(string what, int disk, int partition) => L($"{what} (disk {disk}, partition {partition})", $"{what} (disco {disk}, partição {partition})");
+    public static string PartsAllFree => L("all free space", "todo o espaço livre");
+    public static string PartsNoSuchDisk(int disk) => L($"There is no disk {disk}.", $"Não há disco {disk}.");
+    public static string PartsPendingAfterStyle(int disk) => L($"A pending change initializes or converts disk {disk}, and Windows may add its own reserved partition when it does: apply it first, then change the disk.",
+        $"Uma mudança pendente inicializa ou converte o disco {disk}, e o Windows pode criar uma partição reservada dele ao fazer isso: aplique-a primeiro e depois mude o disco.");
+    public static string PartsRefusePlanned => L("A pending change creates this partition: apply it first, then change the new partition.", "Uma mudança pendente cria esta partição: aplique-a primeiro e depois mude a nova partição.");
+    public static string PartsPendingNotThatDisk(int disk) => L($"Disk {disk} is no longer the disk this change was planned for.", $"O disco {disk} não é mais o disco para o qual esta mudança foi planejada.");
+    public static string PartsPendingDiskChanged(int disk) => L($"Disk {disk} isn't as the plan expected it at this step: read the disks again and add the change again.", $"O disco {disk} não está como o plano esperava neste passo: leia os discos de novo e adicione a mudança de novo.");
+    public static string PartsPendingTargetGone => L("The partition isn't where the plan put it any more.", "A partição não está mais onde o plano a colocou.");
+    public static string PartsApplyingStep(int step, int count, string title) => L($"Applying {step} of {count}: {title}…", $"Aplicando {step} de {count}: {title}…");
+    public static string PartsRunDone(int count) => L(count == 1 ? "The change was applied; the disks were read again." : $"All {count} changes were applied; the disks were read again.", count == 1 ? "A mudança foi aplicada; os discos foram lidos de novo." : $"As {count} mudanças foram aplicadas; os discos foram lidos de novo.");
+    public static string PartsRunStopped(string failed, string why, string done, string notRun) => L($"Stopped at “{failed}”: {why} Applied before it: {done}. Not run: {notRun}.", $"Parou em “{failed}”: {why} Aplicadas antes: {done}. Não rodaram: {notRun}.");
+    public static string PartsNone => L("none", "nenhuma");
+    public static string PartsInstallPendingFirst => L("Apply or discard the pending changes first: Install Windows works on the disks as they are.", "Aplique ou descarte as mudanças pendentes primeiro: Instalar o Windows trabalha com os discos como estão.");
+    public static string PartsPendingDropped => L("The disks changed since the pending changes were added: the list was emptied.", "Os discos mudaram desde que as mudanças pendentes foram adicionadas: a lista foi esvaziada.");
+
     public static string InstallLimits => L("Limits: BitLocker volumes are refused (decrypt first); Secure Boot needs the image's own signed boot files (bcdboot copies them); the EFI system partition needs about 100 MB free per Windows; a USB stick is FAT32 (up to 32 GB used, install.wim over 4 GB is split).", "Limites: volumes com BitLocker são recusados (descriptografe antes); o Secure Boot precisa dos arquivos de boot assinados da própria imagem (o bcdboot os copia); a partição de sistema EFI precisa de cerca de 100 MB livres por Windows; um pendrive fica em FAT32 (até 32 GB usados, install.wim acima de 4 GB é dividido).");
 }
