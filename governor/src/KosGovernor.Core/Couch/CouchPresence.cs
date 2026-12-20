@@ -15,12 +15,20 @@ public sealed class CouchPresence
     long? _neededAt, _tapAt;
     bool _tapByButton;
 
-    /// <summary>True: the app runs. <paramref name="needed"/>: a controller is connected, or couch mode is open.</summary>
+    /// <summary>The rule both of the round's questions share. True: the app runs, needed now or within the time after it was.</summary>
     public bool Wanted(long nowMs, bool needed)
     {
         if (needed) _neededAt = nowMs;
         return _neededAt is { } at && nowMs - at < LingerMs;
     }
+
+    /// <summary>The round's question with no app running (closed, or one that ended by itself): true starts it. For a controller
+    /// connected or the Start menu shortcut's request, and for neither while it is still kept.</summary>
+    public bool Starts(long nowMs, bool connected, bool asked) => Wanted(nowMs, connected || asked);
+
+    /// <summary>The round's question with the app running and ready: false closes it. It stays while a controller is connected or
+    /// couch mode is open (it is used with the keyboard and the mouse too), and for the time it is kept after the last of them.</summary>
+    public bool Stays(long nowMs, bool connected, bool couchOpen) => Wanted(nowMs, connected || couchOpen);
 
     /// <summary>For the log, when the app isn't wanted. True: it was needed and the time after that ran out. False: nothing has
     /// needed it since the switch was moved to this choice.</summary>

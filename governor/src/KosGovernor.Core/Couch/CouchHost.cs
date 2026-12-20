@@ -168,7 +168,7 @@ internal sealed class CouchHost : IDisposable
         var padOnly = _settings.PadOnly;
         // Only with a controller connected, and closed: it stays closed until one is, or until the Start menu shortcut asks.
         if (padOnly) ClearEnded(); // one that ended by itself is started again only while it is still wanted
-        if (padOnly && _app is null && !_presence.Wanted(now, Watch(now) | Asked(now)))
+        if (padOnly && _app is null && !_presence.Starts(now, Watch(now), Asked(now)))
         {
             if (_gaveUp is null) _state = () => Txt.CouchWaitingController;
             return SettingsMs;
@@ -205,7 +205,7 @@ internal sealed class CouchHost : IDisposable
         var overlay = _panel.PadOpen; // the quick panel, opened by the hold: the controller is its own until it closes
         var pads = PollPads(now, forward, overlay);
         // Only with a controller connected: closed once none was connected, with couch mode not open, for the time it is kept.
-        if (padOnly && !_presence.Wanted(now, pads || _inCouch))
+        if (padOnly && !_presence.Stays(now, pads, _inCouch))
         {
             StopApp();
             _starts.Clear(); // closed on purpose: the count of starts toward giving up begins afresh

@@ -63,6 +63,43 @@ public sealed class CouchPresenceTests
         Assert.False(p.Waited);
     }
 
+    // ---- the round's two questions, as the host asks them ----
+
+    [Theory]
+    [InlineData(false, false, false)] // nothing: it stays closed
+    [InlineData(true, false, true)]   // a controller
+    [InlineData(false, true, true)]   // the Start menu shortcut's request, with no controller
+    [InlineData(true, true, true)]
+    public void Closed_ItStartsForAController_OrForTheShortcutsRequest(bool connected, bool asked, bool starts)
+    {
+        var p = new CouchPresence();
+        Assert.Equal(starts, p.Starts(T, connected, asked));
+        Assert.Equal(starts, p.Starts(T + CouchPresence.LingerMs - 1, false, false)); // one that ended by itself: started again while it is still kept
+        Assert.False(p.Starts(T + CouchPresence.LingerMs, false, false));             // and not after that
+    }
+
+    [Theory]
+    [InlineData(false, false, false)] // neither, and nothing needed it before: closed at once
+    [InlineData(true, false, true)]   // a controller
+    [InlineData(false, true, true)]   // couch mode open, used with the keyboard or the mouse
+    [InlineData(true, true, true)]
+    public void Running_ItStaysForAController_OrWhileCouchModeIsOpen(bool connected, bool couchOpen, bool stays)
+    {
+        var p = new CouchPresence();
+        Assert.Equal(stays, p.Stays(T, connected, couchOpen));
+        Assert.Equal(stays, p.Stays(T + CouchPresence.LingerMs - 1, false, false)); // kept ten minutes after the last of them
+        Assert.False(p.Stays(T + CouchPresence.LingerMs, false, false));
+    }
+
+    [Fact]
+    public void TheShortcutsRequest_KeepsTheAppItStarted_UntilCouchModeOpens()
+    {
+        var p = new CouchPresence();
+        Assert.True(p.Starts(T, connected: false, asked: true));
+        Assert.True(p.Stays(T + 1_000, connected: false, couchOpen: false)); // ready, couch mode not open yet: not closed under the request
+        Assert.False(p.Stays(T + CouchPresence.LingerMs, connected: false, couchOpen: false));
+    }
+
     [Fact]
     public void ATapWhileTheAppStarts_IsKeptOnce_AndOnlyWhileItIsRecent()
     {
