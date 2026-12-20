@@ -1619,11 +1619,12 @@ namespace
     // so they win under the mouse. Where it doesn't fit inside the menu (B5c is a single row), the window grows past the menu's edge
     // (g_padTop, g_padBottom: transparent, clicks go through) and it is drawn there. Up and down, Enter and Esc work on it; a click
     // anywhere else closes it.
-    struct PopRow { std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; };
+    struct PopRow { std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; wchar_t Icon = 0; }; // Icon: a glyph of the icon font, in the check mark's column
     struct Popup { bool Open = false; float X = 0, Y = 0; std::vector<PopRow> Rows; int Focus = -1; };
     Popup g_pop;
     bool PopupOpen() { return g_pop.Open; }
     const float PopRowH = 36;
+    const wchar_t PinIcon = 0xE718, UnpinIcon = 0xE77A;
 
     float g_padTop, g_padBottom; // room in the window above and below the menu for an open right-click menu (DIPs)
     bool g_bottomTaskbar = true; // the menu stands on a bottom taskbar: what doesn't fit goes above it (StartCore's PopupTop)
@@ -1660,7 +1661,7 @@ namespace
             const D2D1_RECT_F row{ box.left + 4, y, box.right - 4, y + PopRowH };
             if (!r.Disabled && i == g_pop.Focus) Fill(row, S2, 8);
             else if (!r.Disabled && Hovered(Act::PopRow, i)) HoverFill(row, 8);
-            if (r.Checked) Glyph(0xE73E, { row.left + 6, y, row.left + 30, y + PopRowH }, Light);
+            if (r.Checked || r.Icon) Glyph(r.Checked ? 0xE73E : r.Icon, { row.left + 6, y, row.left + 30, y + PopRowH }, r.Disabled ? S3 : Light);
             Write(r.Label, { row.left + 36, y, row.right - 8, y + PopRowH }, Size::Normal, false, r.Disabled ? S3 : Light);
             AddHit(row, Act::PopRow, i);
         }
@@ -2112,7 +2113,7 @@ namespace
             if (h.What == Act::Result && g_results[h.Arg].What == Kind::Command)
             {
                 const auto r = g_results[h.Arg];
-                rows.push_back({ Text::RunAdmin(), false, false, [r] { Hide(); RunCommand(r.Target, r.Arguments, true); } });
+                rows.push_back({ Text::RunAdmin(), false, false, [r] { Hide(); RunCommand(r.Target, r.Arguments, true); }, 0xE7EF });
                 OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
                 return;
             }
@@ -2121,10 +2122,10 @@ namespace
             // named like a pinned app ("Settings") never unpins the app.
             const bool game = IsGamePin(id);
             if (!game && id.find(L'!') == std::wstring::npos) // a packaged app (its id has a '!') can't be started as administrator
-                rows.push_back({ Text::RunAdmin(), false, false, [id] { Hide(); OpenParsing(id, true, true); } });
+                rows.push_back({ Text::RunAdmin(), false, false, [id] { Hide(); OpenParsing(id, true, true); }, 0xE7EF });
             // StartCore's PinFor and TogglePin, as the taskbar apps' menu.
             const PinRow pin = PinFor(g_config, id, name, true);
-            rows.push_back({ pin == PinRow::Unpin ? Text::Unpin() : Text::Pin(), false, pin == PinRow::Full, [id, name] { TogglePin(g_config, id, name); SaveConfig(); } });
+            rows.push_back({ pin == PinRow::Unpin ? Text::Unpin() : Text::Pin(), false, pin == PinRow::Full, [id, name] { TogglePin(g_config, id, name); SaveConfig(); }, pin == PinRow::Unpin ? UnpinIcon : PinIcon });
         }
         OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
     }
@@ -2314,23 +2315,23 @@ namespace
         for (const BarRow row : BarRows(windows.size(), refusals, PinFor(g_config, id, name, known)))
             switch (row)
             {
-            case BarRow::Pin: rows.push_back({ Text::Pin(), false, false, togglePin }); break;
-            case BarRow::PinFull: rows.push_back({ Text::Pin(), false, true, nullptr }); break;
-            case BarRow::Unpin: rows.push_back({ Text::Unpin(), false, false, togglePin }); break;
+            case BarRow::Pin: rows.push_back({ Text::Pin(), false, false, togglePin, PinIcon }); break;
+            case BarRow::PinFull: rows.push_back({ Text::Pin(), false, true, nullptr, PinIcon }); break;
+            case BarRow::Unpin: rows.push_back({ Text::Unpin(), false, false, togglePin, UnpinIcon }); break;
             case BarRow::NoWindows: rows.push_back({ Text::BarNoWindows(), false, true, nullptr }); break;
-            case BarRow::Close: rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); } }); break;
+            case BarRow::Close: rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); }, 0xE8BB }); break;
             case BarRow::CloseAll:
             {
                 wchar_t label[96];
                 swprintf_s(label, Text::BarCloseAllFormat(), static_cast<int>(windows.size()));
-                rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); } });
+                rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); }, 0xE8BB });
                 break;
             }
             case BarRow::EndTask:
             {
                 std::vector<EndTarget> allowed; // the ones nothing refused: the others are left alone
                 for (size_t i = 0; i < targets.size(); i++) if (refusals[i] == EndRefusal::None) allowed.push_back(targets[i]);
-                rows.push_back({ Text::BarEndTask(), false, false, [click, allowed] { BarEnd(click, allowed); } });
+                rows.push_back({ Text::BarEndTask(), false, false, [click, allowed] { BarEnd(click, allowed); }, 0xE71A });
                 break;
             }
             case BarRow::EndDenied: rows.push_back({ Text::BarEndDenied(), false, true, nullptr }); break;
