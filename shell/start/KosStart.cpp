@@ -2453,6 +2453,15 @@ namespace
 
     /// A recorded item opened with the clicked app, as Windows does (never with whatever else the file type opens with): a packaged
     /// app is activated for the file, a program is started with the file as its argument, File Explorer opens its folders.
+    /// Windows' activation manager for packaged apps, allowed to bring the app to the front (as Microsoft's sample does): started from
+    /// a worker after the menu closed, a new window would otherwise open behind the one in front.
+    HRESULT NewActivator(com_ptr<IApplicationActivationManager>& manager)
+    {
+        const HRESULT hr = CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put()));
+        if (SUCCEEDED(hr)) CoAllowSetForegroundWindow(manager.get(), nullptr);
+        return hr;
+    }
+
     void OpenJumpItem(const BarApp& app, const std::wstring& path)
     {
         // Quoted on a command line, a trailing '\' would escape the closing quote: "C:\dir\." names the same folder.
@@ -2474,7 +2483,7 @@ namespace
                 com_ptr<IShellItem> item;
                 com_ptr<IShellItemArray> items;
                 DWORD pid = 0;
-                if (SUCCEEDED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put())))
+                if (SUCCEEDED(NewActivator(manager))
                     && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(SHCreateShellItemArrayFromShellItem(item.get(), IID_PPV_ARGS(items.put()))))
                     if (FAILED(manager->ActivateForFile(app.Id.c_str(), items.get(), L"open", &pid))) Log(L"taskbar menu: " + app.Id + L" didn't open the item");
                 return;
@@ -2513,7 +2522,7 @@ namespace
                     com_ptr<IApplicationActivationManager> manager;
                     DWORD pid = 0;
                     if (!same) Log(L"taskbar menu: a task of " + appId + L" names another app: not started");
-                    else if (FAILED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put())))
+                    else if (FAILED(NewActivator(manager))
                         || FAILED(manager->ActivateApplication(appId.c_str(), arguments.empty() ? nullptr : arguments.c_str(), AO_NONE, &pid))) Log(L"taskbar menu: a task of " + appId + L" didn't start");
                     return;
                 }
@@ -2721,7 +2730,7 @@ namespace
                         {
                             com_ptr<IApplicationActivationManager> manager;
                             DWORD pid = 0;
-                            if (FAILED(CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put()))) || FAILED(manager->ActivateApplication(app.Id.c_str(), nullptr, AO_NONE, &pid)))
+                            if (FAILED(NewActivator(manager)) || FAILED(manager->ActivateApplication(app.Id.c_str(), nullptr, AO_NONE, &pid)))
                                 Log(L"taskbar menu: " + app.Id + L" didn't start");
                         }
                         else if (app.Known) OpenParsingNow(app.Id, true);
