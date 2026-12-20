@@ -895,6 +895,7 @@ namespace KosCouch
             else if (control == Control::Where)
                 Pick(right, mid, s.Where == 1 ? Text::WhereExtend() : s.Where == 2 ? Text::WhereDuplicate() : Text::WhereOne(), room, steps, held);
             else if (control == Control::Sounds) Switch(right, mid, s.Sounds);
+            else if (control == Control::OpenSound) Pick(right, mid, s.OpenDeep ? Text::OpenSoundOther() : Text::OpenSoundDefault(), room, steps, held);
             else if (s.Hdr >= 0) Switch(right, mid, s.Hdr == 1);
             else Pick(right, mid, Text::NotAvailable(), room, false, false); // this screen has no HDR
             Mark(Part::Control, static_cast<int>(control), r, focus);
@@ -932,7 +933,7 @@ namespace KosCouch
         void Controls(const State& s)
         {
             const float column = (width - 2 * Margin - 26) / 2, head = 24.7f + 12, top = MainTop, second = Margin + column + 26;
-            const float rowsHigh = 19 + head + 4 * 68 + 15, tilesHigh = 19 + head + 120 + 12 + 70 + 15, inner = column - 38;
+            const float rowsHigh = 19 + head + 5 * 68 + 15, tilesHigh = 19 + head + 120 + 12 + 70 + 15, inner = column - 38;
             BlockAt({ Margin, top, Margin + column, top + rowsHigh }, 0xE767, Text::BlockSound());
             BlockAt({ second, top, second + column, top + rowsHigh }, 0xE7FC, Text::BlockGame()); // as tall as its neighbour, as a grid row is
             float y = top + 19 + head;
@@ -940,6 +941,7 @@ namespace KosCouch
             ControlRow(s, Control::Mute, Text::Mute(), Margin + 19, y + 68, inner);
             ControlRow(s, Control::Output, Text::Output(), Margin + 19, y + 136, inner);
             ControlRow(s, Control::Sounds, Text::MenuSounds(), Margin + 19, y + 204, inner);
+            ControlRow(s, Control::OpenSound, Text::OpenSound(), Margin + 19, y + 272, inner);
             ControlRow(s, Control::Gamemode, Text::Gamemode(), second + 19, y, inner);
             ControlRow(s, Control::Profile, Text::Profile(), second + 19, y + 68, inner);
             // The second row, as the preview's grid lays its four blocks: Display at the left, as tall as Power beside it.
