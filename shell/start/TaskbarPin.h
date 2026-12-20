@@ -10,13 +10,14 @@
 
 namespace KosStart
 {
-    /// The taskbar's app id as a program's path, for an app the Start menu has no item for: 1 a full path ("C:\...\x.exe",
-    /// "\\server\...\x.exe"), 2 a known folder and the path in it ("{GUID}\...\x.exe"), 0 anything else (an app id that names no
-    /// program: only its Start menu item can be pinned, never the program of one of its windows, which would be another button).
+    /// The taskbar's app id as a program's path, for an app the Start menu has no item for: 1 a full path on a drive ("C:\...\x.exe"),
+    /// 2 a known folder and the path in it ("{GUID}\...\x.exe"), 0 anything else: an app id that names no program (only its Start menu
+    /// item can be pinned, never the program of one of its windows, which would be another button), or a network path (an app picks
+    /// its own id: Explorer would reach that server at each right click).
     inline int TaskbarIdPath(const std::wstring& id)
     {
         if (id.size() < 8 || id.size() >= MAX_PATH || CompareStringOrdinal(id.c_str() + id.size() - 4, 4, L".exe", 4, TRUE) != CSTR_EQUAL) return 0;
-        if (((id[0] | 0x20) >= L'a' && (id[0] | 0x20) <= L'z' && id[1] == L':' && id[2] == L'\\') || (id[0] == L'\\' && id[1] == L'\\')) return 1;
+        if ((id[0] | 0x20) >= L'a' && (id[0] | 0x20) <= L'z' && id[1] == L':' && id[2] == L'\\') return 1;
         if (id.size() > 39 && id[0] == L'{' && id[37] == L'}' && id[38] == L'\\') return 2;
         return 0;
     }

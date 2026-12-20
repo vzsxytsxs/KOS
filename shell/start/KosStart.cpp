@@ -2411,6 +2411,7 @@ namespace
     std::wstring Resolve(const std::wstring& text)
     {
         if (text.empty() || text[0] != L'@') return text;
+        if (text.rfind(L"@\\\\", 0) == 0 || text.rfind(L"@//", 0) == 0) return L""; // a resource on a network path: not fetched for a title
         wchar_t out[JumpMaxText + 1] = {};
         return SUCCEEDED(SHLoadIndirectString(text.c_str(), out, JumpMaxText, nullptr)) ? out : L"";
     }
@@ -2456,7 +2457,12 @@ namespace
     {
         Launch([app, path]
         {
-            if (app.Explorer) { ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); return; }
+            if (app.Explorer) // File Explorer's list is folders: a file there would open with whatever its type opens with
+            {
+                if (PathIsDirectoryW(path.c_str())) ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+                else Log(L"taskbar menu: File Explorer's item isn't a folder: not opened");
+                return;
+            }
             if (app.Packaged)
             {
                 com_ptr<IApplicationActivationManager> manager;

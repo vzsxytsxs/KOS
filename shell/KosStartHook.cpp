@@ -8,8 +8,9 @@
 // doesn't pass through Explorer's message queues, so a message hook can't see it.) A Win32 (Windows 10-style) taskbar has no XAML: its
 // Start button is a window of class Start inside Shell_TrayWnd (or Shell_SecondaryTrayWnd) and its mouse input is posted to the taskbar's
 // thread, so KosStartClassic's message hook on that thread sees the press before the button and, taken the same way, turns it (and its
-// release) into WM_NULL. The Windows key is KosStart.exe's own (a low-level keyboard hook there). Nothing here draws, reads files or
-// parses anything; messages only go out to KosStart.exe. The one thing done for it: its taskbar menu's "Pin to taskbar" row, through
+// release) into WM_NULL. The Windows key is KosStart.exe's own (a low-level keyboard hook there). A right press (no Shift) on a taskbar
+// app's button goes to KosStart.exe the same way, with the app id the button names. Nothing here draws, reads files or parses what
+// another program wrote; data goes out only to KosStart.exe. The one thing done for it: its taskbar menu's "Pin to taskbar" row, through
 // Explorer's own pin handler (start/TaskbarPin.h) for the app of the button this DLL itself saw pressed, on a thread of its own.
 #include <windows.h>
 #undef GetCurrentTime
@@ -149,11 +150,12 @@ namespace
     constexpr UINT PinQuery = WM_APP + 1;
 
     __declspec(noinline) int PinCall(const wchar_t* id, int change) { return KosStart::TaskbarPin(id, change); }
-    /// TaskbarPin inside Explorer: a fault in the shell's handler ends here (-1), not in Explorer's crash (catch (...) can't see it with /EHsc).
+    /// TaskbarPin inside Explorer: an access violation in the shell's handler ends here (-1) and pinning goes off for this Explorer
+    /// (catch (...) can't see it with /EHsc), like KosDark's guard; any other fault goes on to Explorer's own crash and restart.
     int PinGuarded(const wchar_t* id, int change)
     {
         __try { return PinCall(id, change); }
-        __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) { return -1; }
     }
 
     void PinReport(long long at, int state, int result)
@@ -193,7 +195,7 @@ namespace
                     { std::lock_guard g(g_pressLock); if (g_press.At == at) { button = g_press.Button.get(); id = g_press.Id; } }
                     check->Same = button && !id.empty() && ButtonAppId(button) == id;
                 }
-                catch (...) {}
+                catch (...) { /* inside Explorer: never throw out of a handler; Same stays false, so nothing is changed */ }
                 SetEvent(check->Done);
             })) return false;
         }

@@ -237,6 +237,14 @@ public partial class KosStartCoreTests
     }
 
     [Fact]
+    public void Automatic_APathWithAQuoteOrAControlCharacterIsLeftOut()
+    {
+        // The path goes quoted on the app's command line: a quote in it would add arguments of the file's choosing.
+        var lines = Automatic(AutomaticFile(new Dest(@"C:\x"" --flag ""\report.docx"), new Dest("C:\\Docs\\a\tb.txt"), new Dest(@"C:\Docs\ok.txt")));
+        Assert.Equal([@"-1	1000	1	C:\Docs\ok.txt"], lines);
+    }
+
+    [Fact]
     public void Automatic_ReadsALongListFromRegularSectors()
     {
         var entries = Enumerable.Range(0, 40).Select(i => new Dest($@"C:\Some\Longer\Folder\Name\document number {i:00}.txt", -1, 1000 + i)).ToArray();
@@ -468,7 +476,9 @@ public partial class KosStartCoreTests
     /// program's path; an app id that names no program is never pinned through one of its windows' program (another button).</summary>
     [Theory]
     [InlineData(@"C:\Users\Someone\AppData\Roaming\Spotify\Spotify.exe", 1)]
-    [InlineData(@"\\server\share\Tool.EXE", 1)]
+    [InlineData(@"C:\Tools\Tool.EXE", 1)]
+    [InlineData(@"\\server\share\Tool.exe", 0)]      // a network path: never reached from Explorer
+    [InlineData(@"\\?\C:\Tools\Tool.exe", 0)]
     [InlineData(@"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\notepad.exe", 2)]
     [InlineData(@"{6D809377-6AF0-444B-8957-A3773F02200E}\obs-studio\bin\64bit\obs64.exe", 2)]
     [InlineData("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App", 0)]

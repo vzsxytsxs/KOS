@@ -738,7 +738,8 @@ namespace KosStart
             if (!Text16(d, n, o + fixed, length, e.Path) || n - (o + fixed + size_t{ length } * 2) < tail) return {};
             if (e.Pin < -1) e.Pin = -1;
             o += fixed + size_t{ length } * 2 + tail;
-            entries.push_back(std::move(e));
+            // A path goes quoted on the app's command line: one with a quote or a control character (no file name has them) is left out.
+            if (std::none_of(e.Path.begin(), e.Path.end(), [](wchar_t c) { return c == L'"' || c < 0x20; })) entries.push_back(std::move(e));
         }
         return entries;
     }
