@@ -2411,7 +2411,7 @@ namespace
     std::wstring Resolve(const std::wstring& text)
     {
         if (text.empty() || text[0] != L'@') return text;
-        if (text.rfind(L"@\\\\", 0) == 0 || text.rfind(L"@//", 0) == 0) return L""; // a resource on a network path: not fetched for a title
+        if (!ResourceTitleAllowed(text)) return L""; // never fetched from a network path
         wchar_t out[JumpMaxText + 1] = {};
         return SUCCEEDED(SHLoadIndirectString(text.c_str(), out, JumpMaxText, nullptr)) ? out : L"";
     }
@@ -2459,7 +2459,10 @@ namespace
         {
             if (app.Explorer) // File Explorer's list is folders: a file there would open with whatever its type opens with
             {
-                if (PathIsDirectoryW(path.c_str())) ShellExecuteW(nullptr, L"open", L"explorer.exe", (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
+                wchar_t explorer[MAX_PATH];
+                const UINT n = GetWindowsDirectoryW(explorer, MAX_PATH);
+                if (n && n < MAX_PATH - 14 && wcscat_s(explorer, L"\\explorer.exe") == 0 && PathIsDirectoryW(path.c_str()))
+                    ShellExecuteW(nullptr, L"open", explorer, (L"\"" + path + L"\"").c_str(), nullptr, SW_SHOWNORMAL);
                 else Log(L"taskbar menu: File Explorer's item isn't a folder: not opened");
                 return;
             }

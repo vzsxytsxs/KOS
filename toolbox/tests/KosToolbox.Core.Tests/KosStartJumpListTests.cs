@@ -33,6 +33,28 @@ public partial class KosStartCoreTests
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartTaskbarIdPath(string appId);
 
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartResourceTitle(string text);
+
+    /// <summary>A title that names a resource file is read from a package, a bare name or a local fixed drive only; every way of
+    /// writing a network path (as Windows reads it: mixed slashes, variables) is refused.</summary>
+    [Fact]
+    public void ResourceTitle_NeverFromANetworkPath()
+    {
+        Environment.SetEnvironmentVariable("KOS_TEST_SHARE", @"\\server\share");
+        Assert.Equal(1, KosStartResourceTitle("@{Microsoft.WindowsCalculator_11.2502.2.0_x64__8wekyb3d8bbwe?ms-resource:///Resources/ScientificModeText}"));
+        Assert.Equal(1, KosStartResourceTitle(@"@%SystemRoot%\system32\shell32.dll,-21787"));
+        Assert.Equal(1, KosStartResourceTitle("@shell32.dll,-21787"));
+        Assert.Equal(0, KosStartResourceTitle(@"@\\server\share\x.dll,-1"));
+        Assert.Equal(0, KosStartResourceTitle(@"@\/server\share\x.dll,-1"));
+        Assert.Equal(0, KosStartResourceTitle(@"@/\server\share\x.dll,-1"));
+        Assert.Equal(0, KosStartResourceTitle("@//server/share/x.dll,-1"));
+        Assert.Equal(0, KosStartResourceTitle(@"@%KOS_TEST_SHARE%\x.dll,-1"));
+        Assert.Equal(0, KosStartResourceTitle(@"@\\?\UNC\server\share\x.dll,-1"));
+        Assert.Equal(0, KosStartResourceTitle(@"@Q:\x.dll,-1"));   // no such drive here: not a local fixed one
+        Assert.Equal(0, KosStartResourceTitle("Plain title"));
+    }
+
     const int AppName = 8, RunAdmin = 9, TaskbarPin = 10, TaskbarUnpin = 11; // BarMenuRows' own rows (with BarRows' ones)
 
     static string[] Lines(Func<char[], int, int> call, out int result)

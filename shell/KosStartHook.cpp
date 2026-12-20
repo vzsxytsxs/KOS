@@ -204,25 +204,32 @@ namespace
     }
 
     /// The pin thread's window: PinQuery after each press (the state for the menu), KosShell.Pin when KosStart.exe's row was clicked.
+    void PinMessage(UINT msg);
     LRESULT CALLBACK PinProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         if (msg != PinQuery && msg != g_pinMessage) return DefWindowProcW(hwnd, msg, w, l);
+        try { PinMessage(msg); }
+        catch (...) { /* inside Explorer: never throw out of a window procedure; this press gets no pin row */ }
+        return 0;
+    }
+
+    void PinMessage(UINT msg)
+    {
         long long at;
         std::wstring id;
         winrt::Windows::System::DispatcherQueue queue{ nullptr };
         { std::lock_guard g(g_pressLock); at = g_press.At; id = g_press.Id; queue = g_press.Queue; }
-        if (!at || g_pinOff) return 0;
+        if (!at || g_pinOff) return;
         int change = 0;
         if (msg == g_pinMessage)
         {
-            if ((change = PinAsked(at)) == 0) return 0; // nothing asked for this press (or not by the trusted KosStart.exe)
-            if (!SameApp(at, queue)) { StartLog(L"pin: the button doesn't name that app any more"); PinReport(at, 0, 2); return 0; }
+            if ((change = PinAsked(at)) == 0) return; // nothing asked for this press (or not by the trusted KosStart.exe)
+            if (!SameApp(at, queue)) { StartLog(L"pin: the button doesn't name that app any more"); PinReport(at, 0, 2); return; }
         }
         const int state = PinGuarded(id.c_str(), change);
         if (state < 0) { g_pinOff = true; StartLog(L"pin: Explorer's pin handler faulted: no pin rows any more"); }
         if (change) StartLog(std::wstring(change == 1 ? L"pin " : L"unpin ") + id + (state == 3 - change ? L": done" : L": not changed"));
         PinReport(at, state < 0 ? 0 : state, change == 0 ? 0 : state == 3 - change ? 1 : 2);
-        return 0;
     }
 
     DWORD WINAPI PinThread(void*)

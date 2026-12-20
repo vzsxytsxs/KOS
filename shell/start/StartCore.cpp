@@ -1083,6 +1083,22 @@ extern "C" int KosStartRunAsAdmin(const wchar_t* appId, const wchar_t* exe, cons
 
 extern "C" unsigned long long KosStartJumpHash(const wchar_t* appId) { return KosStart::JumpListHash(appId ? appId : L""); }
 
+bool KosStart::ResourceTitleAllowed(const std::wstring& text)
+{
+    if (text.rfind(L"@{", 0) == 0) return true; // a package's resource
+    if (text.empty() || text[0] != L'@') return false;
+    const auto comma = text.find(L',');
+    const auto raw = text.substr(1, comma == std::wstring::npos ? std::wstring::npos : comma - 1);
+    wchar_t file[MAX_PATH] = {};
+    const DWORD n = ExpandEnvironmentStringsW(raw.c_str(), file, MAX_PATH);
+    if (!n || n > MAX_PATH) return false;
+    for (auto& c : file) if (c == L'/') c = L'\\';
+    if (file[0] && file[1] == L':' && file[2] == L'\\') return GetDriveTypeW(std::wstring(file, 3).c_str()) == DRIVE_FIXED;
+    return !wcschr(file, L'\\') && !wcschr(file, L':'); // a bare file name (Windows' own search)
+}
+
+extern "C" int KosStartResourceTitle(const wchar_t* text) { return KosStart::ResourceTitleAllowed(text ? text : L"") ? 1 : 0; }
+
 extern "C" int KosStartTaskbarIdPath(const wchar_t* appId) { return KosStart::TaskbarIdPath(appId ? appId : L""); }
 
 namespace

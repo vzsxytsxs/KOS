@@ -227,6 +227,11 @@ namespace KosStart
     struct JumpMenu { std::vector<JumpEntry> Pinned, Listed; bool Frequent = false; std::vector<JumpCategory> Custom; std::vector<JumpLink> Tasks; };
     JumpMenu JumpListMenu(const std::vector<JumpEntry>& entries, const std::vector<JumpCategory>& categories, size_t max, bool explorer);
 
+    /// A jump list title or category name that names a resource ("@file,-id", read by SHLoadIndirectString) may be read: a package's
+    /// ("@{...}"), a bare file name, or a file on a local fixed drive, checked as Windows reads the name (variables expanded, '/' as
+    /// '\'). Never a network path or a mapped drive: that server would be reached each time the menu opens.
+    bool ResourceTitleAllowed(const std::wstring& text);
+
     /// The rest of the menu, under the lists, top to bottom as Windows' own: the app's name (a new window), "Run as administrator",
     /// pin to KOS Start, pin to the taskbar, then close and end task (BarRows' part, only when the app has windows).
     /// open: KOS Start knows how to start the app. admin: it is a program file (not a packaged app, not KOS). taskbar: 0 no row
@@ -285,6 +290,8 @@ extern "C"
     __declspec(dllexport) unsigned long long KosStartJumpHash(const wchar_t* appId);
     /// Tests: TaskbarIdPath (TaskbarPin.h).
     __declspec(dllexport) int KosStartTaskbarIdPath(const wchar_t* appId);
+    /// Tests: ResourceTitleAllowed (1 allowed).
+    __declspec(dllexport) int KosStartResourceTitle(const wchar_t* text);
     /// Tests: ParseAutomaticDestinations as "pin\ttime\tuses\tpath" lines; returns how many, -2 when out is too small.
     __declspec(dllexport) int KosStartParseAutomatic(const unsigned char* data, int size, wchar_t* out, int outLength);
     /// Tests: ParseCustomDestinations as "C\tkind\tname\tknown" lines, each followed by its links' "L\toffset\tsize\ttitle\ttarget\targuments\ticon\

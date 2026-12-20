@@ -43,7 +43,9 @@ namespace KosStart
                     path = std::wstring(root) + id.substr(38); // "\...\x.exe"
                 CoTaskMemFree(root);
             }
-            if (path.empty() || FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item)))) item.Reset();
+            // Only on a local fixed drive: a drive letter mapped to a share, or a known folder moved to one, would reach that server.
+            if (path.size() < 3 || path[1] != L':' || GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_FIXED
+                || FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(&item)))) item.Reset();
             return item;
         }
 
