@@ -779,7 +779,9 @@ internal sealed class CouchHost : IDisposable
     // ---------- what the app asks ----------
     /// <summary>
     /// A line of the app. It runs as the signed-in user, so every line counts as sent by any program of that user (keys posted to its
-    /// window, its memory): the list holds only what such a program could do by itself or through the quick panel, each kind is done
+    /// window, its memory): the list holds only what such a program could do by itself or through the quick panel (and, since the
+    /// game's page, one step of a library game's own FPS limit, HDR, vibrance, or a GPU profile the toolbox already built for this
+    /// card: the README says so), each kind is done
     /// at most once per its interval (<see cref="CouchPace"/>), and a game is closed with that user's rights (<see cref="UserProcesses"/>).
     /// </summary>
     internal void Handle(string line, long now)
@@ -894,6 +896,7 @@ internal sealed class CouchHost : IDisposable
                 break;
             case CouchVerbKind.GameCaptures:
                 if (_sheet is not null) ListCaptures(verb.Value);
+                else Send(CouchCaptures.Lines([])); // no page was asked for: the app emptied its list for this, and is told it stays empty
                 break;
             case CouchVerbKind.Display: // the count starts: Step tells the app the seconds left
                 if (_display.Pending) break; // its question is up: a press that was on its way is no new switch, and no failure
@@ -990,13 +993,13 @@ internal sealed class CouchHost : IDisposable
             var config = ConfigStore.Load();
             if (CouchSheet.Press(config, sheet.Game.Program, SheetNow(sheet.Game, config), which, up))
             {
+                // The configuration first: its own limits (how many games have an entry) are what bounds the GPU file's list too.
+                // If the GPU file then can't be written, the app is told it failed and the next press writes both again.
                 ConfigStore.Save(config);
                 var own = config.AutoGamemode.SettingsFor(sheet.Game.Program!);
-                if (which == SheetSetting.Gpu)
-                {
-                    var gpu = KosToolbox.Core.Gpu.GamemodeGpu.Load() ?? new();
-                    if (gpu.SetGame(sheet.Game.Program!, own?.GpuProfile)) gpu.Save();
-                }
+                // A GPU file that can't be read now is left alone (never written from nothing: that would drop its on and off
+                // profiles), and it is saved only when the game's copy really changed.
+                if (which == SheetSetting.Gpu && KosToolbox.Core.Gpu.GamemodeGpu.Load() is { } gpu && gpu.SetGame(sheet.Game.Program!, own?.GpuProfile)) gpu.Save();
                 Log.Info($"{Who}: {sheet.Game.Name}'s own settings changed on its page ({which}): FPS limit {own?.FpsLimit?.ToString() ?? "none"}, GPU profile {own?.GpuProfile ?? "none"}, HDR {own?.Hdr?.ToString() ?? "none"}, vibrance {own?.Vibrance?.ToString() ?? "none"}.");
             }
             Send(CouchSheet.Line(SheetNow(sheet.Game, config)));

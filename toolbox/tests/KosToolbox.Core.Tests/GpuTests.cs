@@ -263,6 +263,8 @@ public class GpuTests
         Assert.True(config.SetGame("valorant", null));           // none of its own: the "on" profile again
         Assert.Equal("Quiet", config.OnFor("valorant")!.Name);
         Assert.Equal(2, config.Games.Count);
+        Assert.False(config.SetGame("valorant", null));          // it has none now: nothing changed, nothing to save
+        Assert.False(new GamemodeGpu().SetGame("cs2", null));    // nor in a file with no game at all (one that couldn't be read is never written from this)
         var one = new GamemodeGpu { On = new GamemodeGpuProfile { Name = "Quiet" } };
         Assert.True(one.SetGame("cs2", "Quiet"));
         Assert.True(one.SetGame("cs2", null));

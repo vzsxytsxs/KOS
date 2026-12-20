@@ -34,7 +34,7 @@ public sealed class GamemodeGpu
     public IReadOnlyList<string> Built() => [.. Copies.Select(p => p.Name).Where(n => n.Length > 0).Distinct().Order(StringComparer.OrdinalIgnoreCase)];
 
     /// <summary>Gives the game the built copy by that name, or none of its own (null). False, and nothing changed, when no copy has
-    /// that name.</summary>
+    /// that name, or when it had none of its own to take away (so nothing is to be saved).</summary>
     // shortcut: only a copy the toolbox already built is given; move the GPU page's Build to Core and build here if couch mode
     // should offer every GPU profile.
     public bool SetGame(string program, string? name)
@@ -42,7 +42,8 @@ public sealed class GamemodeGpu
         var key = GameKey(program);
         if (name is null)
         {
-            if (Games?.Remove(key) == true && Games.Count == 0) Games = null;
+            if (Games?.Remove(key) != true) return false;
+            if (Games.Count == 0) Games = null;
             return true;
         }
         if (Copies.FirstOrDefault(p => p.Name == name) is not { } built) return false;
