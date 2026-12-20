@@ -556,10 +556,10 @@ namespace
         wchar_t language[8] = L"";
         DWORD size = sizeof language;
         Text::Portuguese = RegGetValueW(HKEY_CURRENT_USER, L"Software\\TheKOS", L"Language", RRF_RT_REG_SZ, nullptr, language, &size) == ERROR_SUCCESS && wcscmp(language, L"pt-BR") == 0;
-        DWORD sounds = 1, soundsSize = sizeof sounds;
-        g_state.Sounds = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"Sounds", RRF_RT_REG_DWORD, nullptr, &sounds, &soundsSize) != ERROR_SUCCESS || sounds != 0;
-        DWORD opening = 0, openingSize = sizeof opening;
-        g_state.OpenDeep = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"OpenSound", RRF_RT_REG_DWORD, nullptr, &opening, &openingSize) == ERROR_SUCCESS && opening == 1;
+        DWORD sounds = 0, soundsSize = sizeof sounds, opening = 0, openingSize = sizeof opening;
+        const bool soundsFound = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"Sounds", RRF_RT_REG_DWORD, nullptr, &sounds, &soundsSize) == ERROR_SUCCESS;
+        const bool openingFound = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"OpenSound", RRF_RT_REG_DWORD, nullptr, &opening, &openingSize) == ERROR_SUCCESS;
+        Kept(g_state, soundsFound, sounds, openingFound, opening); // the rule is the model's, where the tests reach it
         g_animate = KosStart::AnimationsOn(KosStart::Config{}, ReadText(Local(L"\\KOS\\Toolbox\\settings.json")));
         g_state.Favorites = FavoriteIds(ReadText(StartConfig()));
         MONITORINFO monitor{ sizeof monitor };
