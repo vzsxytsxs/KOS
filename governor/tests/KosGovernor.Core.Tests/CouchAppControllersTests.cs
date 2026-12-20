@@ -73,6 +73,9 @@ public sealed partial class CouchAppTests
         var (bidi, hidden) = ((char)0x202E, (char)0x200B);
         Assert.Equal("Pad|n", At(Pairing + $"\nfeed pair-device\tBT#1\t0\tP{bidi}a{hidden}d", "pairs"));
         Assert.Equal("", At(Pairing + $"\nfeed pair-device\tBT#1\t0\t{bidi}{hidden}", "pairs"));
+        Assert.Equal("Pad|n", At(Pairing + $"\nfeed pair-device\tBT#1\t0\tP{(char)0x61C}a{(char)0x2028}{(char)0xAD}d", "pairs")); // an Arabic letter mark, a line separator, a soft hyphen
+        // the cut never leaves half of a pair: 59 letters and an emoji are cut to the 59
+        Assert.Equal(59, At(Pairing + "\nfeed pair-device\tBT#1\t0\t" + new string('n', 59) + char.ConvertFromUtf32(0x1F3AE) + "tail", "pairs").Length - 2);
         // Close and B go back to the card, on its pairing row
         Assert.Equal("Pads 3", At(Found + Press("B"), "note pi"));
         Assert.Equal("Pads 3", At(Found + Press("Down", "Down", "A"), "note pi"));

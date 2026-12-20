@@ -1137,9 +1137,10 @@ namespace KosCouch
             if (s.Note != Notice::Pair) return step;
             // The name came over the air: nothing in it may hide or reorder the letters beside it (controls, zero-width, bidi marks).
             std::wstring name = f[3];
-            std::erase_if(name, [](wchar_t c) { return c < 0x20 || (c >= 0x7F && c < 0xA0) || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) || c == 0xFEFF; });
+            std::erase_if(name, [](wchar_t c) { return c < 0x20 || (c >= 0x7F && c < 0xA0) || c == 0xAD || c == 0x61C || c == 0x180E || (c >= 0x200B && c <= 0x200F) || (c >= 0x2028 && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) || c == 0xFEFF; });
             if (name.empty()) return step;
-            const PairDevice device{ f[1], name.substr(0, 60), f[2] == L"1" };
+            if (name.size() > 60) name.resize(name[59] >= 0xD800 && name[59] <= 0xDBFF ? 59 : 60); // never half of a pair
+            const PairDevice device{ f[1], name, f[2] == L"1" };
             const auto known = std::find_if(s.Pairs.begin(), s.Pairs.end(), [&](const PairDevice& p) { return p.Id == device.Id; });
             if (known != s.Pairs.end()) *known = device;
             else if (s.Pairs.size() < MaxPairs) s.Pairs.push_back(device);
