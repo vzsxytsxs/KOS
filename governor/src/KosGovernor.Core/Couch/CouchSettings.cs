@@ -41,6 +41,32 @@ public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
         }
     }
 
+    /// <summary>How old the shortcut's request (<see cref="TakeOpenAsked"/>) may be and still be meant.</summary>
+    public const int AskedMs = 10_000;
+
+    /// <summary>
+    /// The Start menu shortcut's request to open couch mode, for when it is on only with a controller connected and KosCouch.exe is
+    /// closed (no window of it to ask): <c>OpenAsked</c> in that key, a QWORD with the time of asking as Windows counts it (a
+    /// FILETIME), written by KosCouch.exe as the user. The value is removed whatever it holds, so one request opens couch mode once;
+    /// true only for a time no older than <see cref="AskedMs"/>, so a request left while nobody looked isn't answered later.
+    /// <paramref name="path"/> is another key only in the tests.
+    /// </summary>
+    public static bool TakeOpenAsked(DateTime utcNow, string path = Path)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(path, writable: true);
+            if (key?.GetValue("OpenAsked") is not { } asked) return false;
+            key.DeleteValue("OpenAsked", throwOnMissingValue: false);
+            return asked is long time && Recent(time, utcNow.ToFileTimeUtc());
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return false; }
+    }
+
+    /// <summary>Pure: asked at most <see cref="AskedMs"/> ago and not in the future, both in FILETIME's 100 ns. A time so far in
+    /// the past that the difference wraps around comes out negative: not recent either.</summary>
+    public static bool Recent(long askedTime, long nowTime) => nowTime - askedTime is >= 0 and <= AskedMs * 10_000L;
+
     /// <summary>
     /// The engine's own mark in that key (<c>SteamNoticed</c> = 1; the toolbox never writes it): the notice that Steam answers the logo
     /// button too was shown. It only keeps that notice from showing twice, so a value it can't read or write just lets it show again.

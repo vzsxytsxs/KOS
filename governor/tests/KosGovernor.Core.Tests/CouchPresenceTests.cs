@@ -1,8 +1,10 @@
+using Microsoft.Win32;
 using Xunit;
 
 namespace KosGovernor.Core.Tests;
 
-/// <summary>Couch mode on only with a controller connected: when KosCouch.exe runs, and the logo button's tap kept while it starts.</summary>
+/// <summary>Couch mode on only with a controller connected: when KosCouch.exe runs, the logo button's tap kept while it starts, and
+/// the Start menu shortcut's request to the engine.</summary>
 public sealed class CouchPresenceTests
 {
     const long T = 1_000_000; // the engine's clock: the time since Windows started
@@ -52,17 +54,85 @@ public sealed class CouchPresenceTests
     public void ATapWhileTheAppStarts_IsKeptOnce_AndOnlyWhileItIsRecent()
     {
         var p = new CouchPresence();
-        Assert.False(p.TakeTap(T)); // none
+        Assert.False(p.TakeTap(T, out _)); // none
         p.Tapped(T);
-        Assert.True(p.TakeTap(T + CouchPresence.TapMs));  // ready within the time: that press opens couch mode
-        Assert.False(p.TakeTap(T + CouchPresence.TapMs)); // once
+        Assert.True(p.TakeTap(T + CouchPresence.TapMs, out var byButton)); // ready within the time: that press opens couch mode
+        Assert.True(byButton);
+        Assert.False(p.TakeTap(T + CouchPresence.TapMs, out _));           // once
 
         p.Tapped(T);
-        Assert.False(p.TakeTap(T + CouchPresence.TapMs + 1)); // the app took too long: a press that old isn't meant any more
-        Assert.False(p.TakeTap(T + 1));                       // and it isn't kept for a later start
+        Assert.False(p.TakeTap(T + CouchPresence.TapMs + 1, out _)); // the app took too long: a press that old isn't meant any more
+        Assert.False(p.TakeTap(T + 1, out _));                       // and it isn't kept for a later start
 
         p.Tapped(T);
         p.Reset();
-        Assert.False(p.TakeTap(T + 1));
+        Assert.False(p.TakeTap(T + 1, out _));
+    }
+
+    [Fact]
+    public void TheShortcutsRequest_IsKeptLikeATap_ThatIsNotTheButtons()
+    {
+        var p = new CouchPresence();
+        p.Tapped(T, byButton: false);
+        Assert.True(p.TakeTap(T + 1, out var byButton));
+        Assert.False(byButton); // so that the notice about the Game Bar, which answers the logo button, isn't looked for
+        p.Tapped(T + 2);        // the button, after it
+        Assert.True(p.TakeTap(T + 3, out byButton));
+        Assert.True(byButton);
+    }
+
+    // ---- the shortcut's request (CouchSettings.TakeOpenAsked) ----
+
+    static readonly DateTime Now = new(2026, 12, 19, 22, 0, 0, DateTimeKind.Utc);
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    [InlineData(CouchSettings.AskedMs * 10_000L, true)]      // ten seconds, in FILETIME's 100 ns
+    [InlineData(CouchSettings.AskedMs * 10_000L + 1, false)] // older: left while nobody looked
+    [InlineData(-1, false)]                                  // from the future
+    [InlineData(long.MaxValue, false)]
+    public void ARequestCounts_OnlyWhileItIsRecent(long age, bool recent) =>
+        Assert.Equal(recent, CouchSettings.Recent(Now.ToFileTimeUtc() - age, Now.ToFileTimeUtc()));
+
+    [Fact]
+    public void ATimeTooFarOffToSubtract_IsNotRecent()
+    {
+        Assert.Equal(10_000, CouchSettings.AskedMs);
+        Assert.False(CouchSettings.Recent(long.MinValue, Now.ToFileTimeUtc())); // the difference wraps around
+        Assert.False(CouchSettings.Recent(long.MaxValue, Now.ToFileTimeUtc()));
+        Assert.False(CouchSettings.Recent(0, Now.ToFileTimeUtc()));
+    }
+
+    /// <summary>In a key of its own, never couch mode's: the user's own key is not touched.</summary>
+    [Fact]
+    public void TheShortcutsRequest_IsTakenOnce_AndRemovedWhateverItHolds()
+    {
+        var path = @"Software\TheKOS-test-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            Assert.False(CouchSettings.TakeOpenAsked(Now, path)); // no key
+            using var key = Registry.CurrentUser.CreateSubKey(path);
+            Assert.False(CouchSettings.TakeOpenAsked(Now, path)); // no value
+            key.SetValue("Enabled", 2, RegistryValueKind.DWord);
+
+            key.SetValue("OpenAsked", Now.AddSeconds(-2).ToFileTimeUtc(), RegistryValueKind.QWord);
+            Assert.True(CouchSettings.TakeOpenAsked(Now, path));
+            Assert.Null(key.GetValue("OpenAsked"));                // removed: one request opens couch mode once
+            Assert.False(CouchSettings.TakeOpenAsked(Now, path));
+
+            key.SetValue("OpenAsked", Now.AddSeconds(-11).ToFileTimeUtc(), RegistryValueKind.QWord);
+            Assert.False(CouchSettings.TakeOpenAsked(Now, path)); // too old
+            Assert.Null(key.GetValue("OpenAsked"));                // and removed all the same
+
+            foreach (var (other, kind) in new (object, RegistryValueKind)[] { (1, RegistryValueKind.DWord), (Now.ToFileTimeUtc().ToString(), RegistryValueKind.String), (new byte[8], RegistryValueKind.Binary) })
+            {
+                key.SetValue("OpenAsked", other, kind);
+                Assert.False(CouchSettings.TakeOpenAsked(Now, path)); // not a time: no request
+                Assert.Null(key.GetValue("OpenAsked"));
+            }
+            Assert.Equal(2, key.GetValue("Enabled")); // nothing else of the key is touched
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, throwOnMissingSubKey: false); }
     }
 }

@@ -2,8 +2,9 @@
 // starts it (without administrator rights, in a job, hidden) while couch mode is on and keeps it open, so the logo button shows it at
 // once. It talks to the engine through two named pipes the engine made (their names on the command line), a line each way
 // (CouchCore.h's Feed and Verb). It never reads a controller: the engine does, and sends the buttons; keyboard and mouse are read here.
-// No network library is linked. "KosCouch.exe" alone (the Start menu shortcut) only asks that instance to open couch mode;
-// "--register" and "--unregister" make and remove that shortcut.
+// No network library is linked. "KosCouch.exe" alone (the Start menu shortcut) only asks that instance to open couch mode, or the
+// engine when couch mode is on only with a controller connected and no instance runs; "--register" and "--unregister" make and
+// remove that shortcut.
 #include <windows.h>
 #include <windowsx.h>
 #include <shlobj.h>
@@ -498,7 +499,8 @@ namespace
     // Windows' own volume. Asked from a thread of its own: the window never waits for the sound device. One at a time: a newer
     // sound cuts the one still playing, as it should when the focus moves fast.
     // The user's own key. The switch "Menu sounds" is DWORD Sounds there (absent: on), and the choice "Opening sound" DWORD
-    // OpenSound (1: the other one; absent or anything else: the default).
+    // OpenSound (1: the other one; absent or anything else: the default). The shortcut's request to the engine is QWORD OpenAsked
+    // (wWinMain).
     const wchar_t* const CouchKey = L"Software\\TheKOS\\Couch";
     std::vector<unsigned char>* g_waves; // never freed: Windows may still be playing one as the process ends
     std::atomic<int> g_cue;
@@ -914,7 +916,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     if (in.empty() || out.empty())
     {
         // The shortcut: the one couch mode window is the instance the engine started. This asks it to open (it asks the engine) and
-        // lends it this process's right to come to the front. Couch mode off: no such window, nothing happens. Every window of the
+        // lends it this process's right to come to the front. Couch mode off: no such window, nothing happens (on only with a
+        // controller connected, and closed: see below). Every window of the
         // class whose process runs this same program file is asked, and no other: a window another program made under that name
         // neither hides the engine's instance nor is lent the right to come to the front.
         wchar_t self[MAX_PATH]{};
@@ -933,6 +936,20 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
             if (!same) continue;
             AllowSetForegroundWindow(pid);
             asked |= PostMessageW(found, WmOpen, 0, 0) != 0;
+        }
+        if (!asked)
+        {
+            // No window to ask. On only with a controller connected, the engine keeps this program closed until one is: it is asked
+            // instead, through the couch's registry key (the time of asking; the engine looks every two seconds, removes the value
+            // and starts the app). Couch mode off, or on in the plain way: nothing is written.
+            DWORD mode = 0, size = sizeof mode;
+            if (RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"Enabled", RRF_RT_REG_DWORD, nullptr, &mode, &size) == ERROR_SUCCESS && mode == 2)
+            {
+                FILETIME now{};
+                GetSystemTimeAsFileTime(&now);
+                const ULONGLONG time = (static_cast<ULONGLONG>(now.dwHighDateTime) << 32) | now.dwLowDateTime;
+                asked = RegSetKeyValueW(HKEY_CURRENT_USER, CouchKey, L"OpenAsked", REG_QWORD, &time, sizeof time) == ERROR_SUCCESS;
+            }
         }
         return asked ? 0 : 1;
     }

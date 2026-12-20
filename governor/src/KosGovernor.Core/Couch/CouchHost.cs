@@ -166,8 +166,8 @@ internal sealed class CouchHost : IDisposable
             return SettingsMs;
         }
         var padOnly = _settings.PadOnly;
-        // Only with a controller connected, and closed: it stays closed until one is.
-        if (padOnly && _app is null && !_presence.Wanted(now, Watch(now)))
+        // Only with a controller connected, and closed: it stays closed until one is, or until the Start menu shortcut asks.
+        if (padOnly && _app is null && !_presence.Wanted(now, Watch(now) | Asked(now)))
         {
             if (_gaveUp is null) _state = () => Txt.CouchWaitingController;
             return SettingsMs;
@@ -410,6 +410,17 @@ internal sealed class CouchHost : IDisposable
         return _pads.Any;
     }
 
+    /// <summary>Only with a controller connected, and closed: the Start menu shortcut found no window to ask and left its request
+    /// (<see cref="CouchSettings.TakeOpenAsked"/>). The app starts, and couch mode opens once it is ready, as for a kept tap that
+    /// isn't the button's.</summary>
+    bool Asked(long now)
+    {
+        if (!CouchSettings.TakeOpenAsked(DateTime.UtcNow)) return false;
+        Log.Info("Couch mode: asked for by its Start menu shortcut with KosCouch.exe closed; it starts.");
+        _presence.Tapped(now, byButton: false);
+        return true;
+    }
+
     /// <summary>Reads the connected controllers (and, every two seconds, the empty slots); true when one is connected. The buttons go
     /// to the quick panel while it is open as the overlay (<paramref name="overlay"/>), to the app while it is in front
     /// (<paramref name="forward"/>), and nowhere otherwise.</summary>
@@ -650,7 +661,7 @@ internal sealed class CouchHost : IDisposable
         {
             case CouchVerbKind.Ready:
                 _app!.Ready = true;
-                if (_presence.TakeTap(now)) Tap(now, byButton: true); // only with a controller connected: the press that came while it started
+                if (_presence.TakeTap(now, out var byButton)) Tap(now, byButton); // only with a controller connected: the press, or the shortcut's request, that came before it was ready
                 break;
             case CouchVerbKind.Open:
                 if (_app!.Ready) Tap(now, byButton: false);
