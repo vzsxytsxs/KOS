@@ -3,7 +3,7 @@ using System.Globalization;
 namespace KosGovernor.Core;
 
 public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose, Captures, CaptureOpen,
-    Display, DisplayKeep, DisplayBack, Hdr, Frames, Tv, TvScreens, TvSetup }
+    Display, DisplayKeep, DisplayBack, Hdr, Frames, Tv, TvScreens, TvSetup, Sheet, GameSet, GameCaptures }
 
 /// <summary>
 /// One line from the couch app (KosCouch.exe), checked: only this closed list, each value in its range. The app runs without
@@ -47,6 +47,11 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             "tv" when Number(arg, 1, out var v) => new(CouchVerbKind.Tv, "", v), // TV mode on (1) or off (0)
             "tv-screens" when arg is null => new(CouchVerbKind.TvScreens), // TV mode's setup opened: the screens to choose from
             "tv-setup" when TvSetup(arg) is not null => new(CouchVerbKind.TvSetup, arg!),
+            "sheet" when Id(arg) => new(CouchVerbKind.Sheet, arg!), // a game's page opened: its sessions and its own settings
+            // a setting of the game whose page was last asked for: which (a SheetSetting, 0 to 3) twice, plus 1 for a step up
+            "game-set" when Number(arg, 7, out var v) => new(CouchVerbKind.GameSet, "", v),
+            // that game's captures: of the session at that place of the list it was sent, or of any (CouchSheet.AllSessions)
+            "game-captures" when Number(arg, CouchSheet.AllSessions, out var v) && (v < CouchSheet.MaxSessions || v == CouchSheet.AllSessions) => new(CouchVerbKind.GameCaptures, "", v),
             _ => null,
         };
     }

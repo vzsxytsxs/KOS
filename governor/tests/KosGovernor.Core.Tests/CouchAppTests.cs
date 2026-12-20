@@ -81,7 +81,7 @@ public sealed partial class CouchAppTests
 
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
         "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "cue", "ki", "viewing", "captures", "scroll",
-        "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim", "filters", "list", "hints"];
+        "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)

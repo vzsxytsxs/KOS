@@ -825,7 +825,7 @@ namespace KosCouch
             Shadow(cover, 14, 30, 80, 0.8f);
             Cover(*g, cover, 14, 48, 28, 0.094f);
             const float x = 620, w = width - x - 120;
-            float y = 190;
+            float y = 190 - scene->Scroll;
             const auto title = Lay(g->Name, Face::Display, 80, Bold, 81.6f, w, 2, -0.8f);
             Put(title, x, y, Light);
             y += title.Height + 18;
@@ -846,6 +846,40 @@ namespace KosCouch
             const float second = Button(x + first + 18, y, favorite ? 0xE735 : 0xE734, favorite ? Text::Unfavorite() : Text::Favorite(), false, s.Di == 1, Part::PageButton, 1);
             const bool hidden = IsHidden(s, g->Id);
             Button(x + first + 18 + second + 18, y, hidden ? 0xE7B3 : 0xED1A, hidden ? Text::Unhide() : Text::Hide(), false, s.Di == 2, Part::PageButton, 2);
+            if (!PageOn(s)) return; // its rows come when the engine has said them
+            y += 62 + 34;
+            const float rw = (std::min)(w, 940.0f);
+            const wchar_t* const names[] = { Text::RowFpsLimit(), Text::RowGpuProfile(), Text::RowHdr(), Text::RowVibrance() };
+            for (int i = 0; i < 4; i++, y += SheetRow) PageRow(s, SheetFps + i, names[i], SettingText(s, i), x, y, rw, SettingGrey(s, i));
+            PageRow(s, SheetCaptures, Text::RowCaptures(), {}, x, y, rw, false);
+            y += SheetRow + 20;
+            Put(Lay(s.Page.Sessions.empty() ? Text::NoSessions() : Text::SessionsTitle(), Face::Text, 21, Normal, 0, rw - 40), x + 20, y, S3);
+            y += 40;
+            for (int i = 0; i < static_cast<int>(s.Page.Sessions.size()); i++, y += SheetRow)
+                if (y < 1080 && y + SheetRow > 0) PageRow(s, SheetSessions + i, SessionText(s.Page.Sessions[i], scene->Offset), {}, x, y, rw, false);
+        }
+
+        /// A row of the game's page: its name, and a setting's value at its right, between the arrows that change it; a grey one
+        /// says why instead, with no arrows.
+        void PageRow(const State& s, int index, const std::wstring& name, const std::wstring& value, float x, float y, float w, bool grey)
+        {
+            const bool focus = s.Di == index;
+            const D2D1_RECT_F r{ x, y, x + w, y + SheetRow - 6 };
+            const float mid = y + (SheetRow - 6) / 2, room = value.empty() ? w - 40 : 250;
+            if (focus)
+            {
+                Fill(r, S2, Lit(Part::PageButton), 9);
+                Border(r, Light, Lit(Part::PageButton), 9, 2);
+            }
+            const auto label = Lay(name, Face::Text, 22, Normal, 0, room);
+            Put(label, x + 20, mid - label.Height / 2, Light);
+            if (grey)
+            {
+                const auto why = Lay(value, Face::Text, 20, Normal, 0, w - 40 - room - 18);
+                Put(why, r.right - 20 - why.Width, mid - why.Height / 2, S3);
+            }
+            else if (!value.empty()) Pick(r.right - 20, mid, value, w - 40 - room - 18, true, false);
+            Mark(Part::PageButton, index, r, focus);
         }
 
         void Switch(float right, float mid, bool on)
@@ -988,7 +1022,15 @@ namespace KosCouch
             // Nothing of the page is drawn behind the top bar; from the third row on, nor the cut row above the one before the focus.
             const float clip = s.Ki / cols >= 2 ? 180.0f : 108.0f;
             rt->PushAxisAlignedClip({ 0, clip, width, 1080 }, D2D1_ANTIALIAS_MODE_ALIASED);
-            Put(Lay(count ? Text::CapturesNote() : Text::NoCaptures(), Face::Text, 21, Normal), Margin, y, S3);
+            std::wstring note = count ? Text::CapturesNote() : Text::NoCaptures();
+            if (s.FromPage) // a game's, from its page: whose they are, and which session's
+            {
+                const auto game = Find(s, s.Detail);
+                note = game ? game->Name : std::wstring();
+                if (s.PageSession >= 0 && s.PageSession < static_cast<int>(s.Page.Sessions.size())) note += L"  \u00B7  " + SessionText(s.Page.Sessions[s.PageSession], scene->Offset);
+                if (!count) note += std::wstring(L"  \u00B7  ") + Text::NoCapturesHere();
+            }
+            Put(Lay(note, Face::Text, 21, Normal, 0, width - 2 * Margin), Margin, y, S3);
             for (int k = 0; k < count; k++)
             {
                 const float left = Margin + (k % cols) * (tile + CaptureGap), top = y + CaptureTop - MainTop + (k / cols) * (CaptureHeight + CaptureGap);

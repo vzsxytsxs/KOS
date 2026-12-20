@@ -150,7 +150,7 @@ namespace KosCouch
                 else if (b == Button::Down && r < (count - 1) / cols) s.Gi = count - 1; // a short last row: its last game
                 else if (b == Button::Up && r > 0) s.Gi -= cols;
                 else if (b == Button::Up) s.In = Zone::Filters;
-                else if (b == Button::A) { s.Detail = s.Games[list[s.Gi]].Id; s.Di = 0; s.On = Screen::Detail; }
+                else if (b == Button::A) { s.Detail = s.Games[list[s.Gi]].Id; s.Di = 0; s.On = Screen::Detail; s.Page = {}; return { Act::Sheet, s.Detail }; }
             }
             else if (s.In == Zone::Filters)
             {
@@ -179,9 +179,24 @@ namespace KosCouch
         {
             switch (b)
             {
-            case Button::Left: s.Di = (std::max)(0, s.Di - 1); break;
-            case Button::Right: s.Di = (std::min)(2, s.Di + 1); break;
+            // Under the three buttons, the page's rows: up and down go through them, left and right change a setting's value.
+            case Button::Up: if (s.Di >= SheetFps) s.Di = s.Di == SheetFps ? 0 : s.Di - 1; break;
+            case Button::Down: s.Di = s.Di < SheetFps ? (PageOn(s) ? SheetFps : s.Di) : s.Di + 1; break; // Clamp keeps it on the last row
+            case Button::Left: case Button::Right:
+                if (s.Di < SheetFps) s.Di = b == Button::Left ? (std::max)(0, s.Di - 1) : (std::min)(2, s.Di + 1);
+                else if (s.Di < SheetCaptures && !SettingGrey(s, s.Di - SheetFps)) return { Act::GameSet, {}, (s.Di - SheetFps) * 2 + (b == Button::Right ? 1 : 0) };
+                break;
             case Button::A:
+                if (s.Di >= SheetCaptures) // the game's captures, or one session's: the Captures tab's grid, with those alone
+                {
+                    s.PageSession = s.Di == SheetCaptures ? AllSessions : s.Di - SheetSessions;
+                    s.FromPage = true;
+                    s.Captures.clear();
+                    s.Ki = 0;
+                    s.On = Screen::Captures;
+                    return { Act::GameCaptures, {}, s.PageSession };
+                }
+                if (s.Di >= SheetFps) break; // a setting: left and right change it
                 if (s.Di == 1) return { Act::Favorite, s.Detail };
                 if (s.Di == 2) // hidden, or shown again: back to the grid, where that is seen
                 {
@@ -306,7 +321,7 @@ namespace KosCouch
             // A shows it here (the viewer); X has the engine open it in its own app, by its name alone.
             case Button::A: if (!s.Captures.empty()) { s.Viewing = s.Captures[s.Ki].Path; s.Clip = {}; s.On = Screen::Viewer; } break;
             case Button::X: if (!s.Captures.empty()) return { Act::OpenCapture, CaptureName(s.Captures[s.Ki]) }; break;
-            case Button::B: ToGames(s); break;
+            case Button::B: if (s.FromPage) s.On = Screen::Detail; else ToGames(s); break; // a game's captures: back to its page
             case Button::LB: case Button::RB: return Turn(s, b);
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
             default: break;
@@ -409,7 +424,8 @@ namespace KosCouch
         if (s.In == Zone::Hero && !HeroOn(s)) s.In = Zone::Grid;
         if (s.In == Zone::Grid && count == 0) s.In = Zone::Filters;
         if (s.On == Screen::Detail && !Find(s, s.Detail)) s.On = Screen::Games;
-        s.Di = std::clamp(s.Di, 0, 2);
+        s.Di = std::clamp(s.Di, 0, PageOn(s) ? SheetSessions - 1 + Count(s.Page.Sessions.size()) : 2);
+        if (s.On != Screen::Captures && s.On != Screen::Viewer) s.FromPage = false;
         s.Ni = std::clamp(s.Ni, 0, 1);
         s.Ci = std::clamp(s.Ci, 0, ControlCount - 1);
         s.CaptureCols = (std::max)(1, s.CaptureCols);
@@ -593,6 +609,8 @@ namespace KosCouch
         if (s.On == Screen::Detail)
         {
             const bool now = s.Running && Same(s.Now.Id, s.Detail);
+            if (s.Di >= SheetCaptures) return { { Glyph::A, Text::HintSee() }, back, gap, logo };
+            if (s.Di >= SheetFps) return { back, gap, logo }; // a setting: its row shows the arrows that change it
             const auto a = s.Di == 2 ? (IsHidden(s, s.Detail) ? Text::HintUnhide() : Text::HintHide()) : s.Di == 1 ? Text::HintFavorite() : now ? Text::BackToGame() : Text::Play();
             return { { Glyph::A, a }, back, { Glyph::Y, Text::HintFavorite() }, gap, logo };
         }
@@ -642,6 +660,7 @@ namespace KosCouch
     float ScrollY(const State& state)
     {
         // (the viewer keeps the tab's push: back from it the tiles are where they were, the one that was shown among them)
+        if (state.On == Screen::Detail) return state.Di >= SheetSessions ? (state.Di - SheetSessions + 1) * SheetRow + SheetPush : 0;
         if (state.On == Screen::Captures || state.On == Screen::Viewer) return (std::max)(0, state.Ki / (std::max)(1, state.CaptureCols) - 1) * (CaptureHeight + CaptureGap);
         if (state.On != Screen::Games || state.In != Zone::Grid) return 0;
         const int row = state.Gi / (std::max)(1, state.Cols);
@@ -786,6 +805,39 @@ namespace KosCouch
             Button button;
             if (!ButtonOf(f[1], button)) return step;
             step.Do = Press(s, button);
+        }
+        else if (what == L"sheet-begin" && n == 2) { s.PageIncoming = {}; s.PageIncoming.Id = f[1]; s.PageArriving = true; return step; }
+        else if (what == L"session" && n == 7)
+        {
+            Session one;
+            long long minutes = 0, fps = 0, low = 0, cpu = 0, gpu = 0;
+            if (s.PageArriving && s.PageIncoming.Sessions.size() < MaxSessions && Number(f[1], 0, LLONG_MAX / 2, one.Start) && Number(f[2], 0, 99999, minutes)
+                && Number(f[3], -1, 9999, fps) && Number(f[4], -1, 9999, low) && Number(f[5], -1, 200, cpu) && Number(f[6], -1, 200, gpu))
+            {
+                one.Minutes = static_cast<int>(minutes); one.Fps = static_cast<int>(fps); one.Low = static_cast<int>(low);
+                one.Cpu = static_cast<int>(cpu); one.Gpu = static_cast<int>(gpu);
+                s.PageIncoming.Sessions.push_back(one);
+            }
+            return step;
+        }
+        else if (what == L"sheet-settings" && n >= 6 && n <= 6 + MaxGpus)
+        {
+            // inside a block: the arriving page's; alone: the answer to a change, for the page that is open
+            auto& page = s.PageArriving ? s.PageIncoming : s.Page;
+            long long grey = 0, fps = 0, gpu = 0, hdr = 0, vibrance = 0;
+            if (!Number(f[1], 0, 31, grey) || !Number(f[2], 0, 1000, fps) || !Number(f[3], -1, static_cast<long long>(n) - 7, gpu) || !Number(f[4], -1, 1, hdr)
+                || !Number(f[5], -1, 100, vibrance)) return step;
+            page.Grey = static_cast<int>(grey); page.Fps = static_cast<int>(fps); page.Gpu = static_cast<int>(gpu);
+            page.Hdr = static_cast<int>(hdr); page.Vibrance = static_cast<int>(vibrance);
+            page.Gpus.assign(f.begin() + 6, f.end());
+            if (s.PageArriving) return step;
+        }
+        else if (what == L"sheet-end")
+        {
+            if (!s.PageArriving) return step;
+            s.Page = std::move(s.PageIncoming);
+            s.PageIncoming = {};
+            s.PageArriving = false;
         }
         else if (what == L"games-begin") { s.Incoming.clear(); return step; }
         else if (what == L"game" && n == 10)
@@ -958,6 +1010,9 @@ namespace KosCouch
         case Act::Tv: return L"tv\t" + std::to_wstring(a.Value);
         case Act::TvScreens: return L"tv-screens";
         case Act::TvSetup: return L"tv-setup\t" + a.Text;
+        case Act::Sheet: return L"sheet\t" + a.Text;
+        case Act::GameSet: return L"game-set\t" + std::to_wstring(a.Value);
+        case Act::GameCaptures: return L"game-captures\t" + std::to_wstring(a.Value);
         default: return {};
         }
     }
@@ -1003,6 +1058,63 @@ namespace KosCouch
         for (const auto& pin : KosStart::ParseConfig(startConfig).Pins)
             if (pin.rfind(KosStart::GamePrefix, 0) == 0) ids.push_back(pin.substr(prefix));
         return ids;
+    }
+
+    bool PageOn(const State& s) { return !s.Page.Id.empty() && Same(s.Page.Id, s.Detail); }
+
+    bool SettingGrey(const State& s, int setting)
+    {
+        constexpr int own[] = { GreyFpsHeld, GreyNoGpu, GreyNoHdr, GreyNoVibrance };
+        return setting < 0 || setting > 3 || (s.Page.Grey & (GreyNoProgram | own[setting])) != 0;
+    }
+
+    std::wstring SettingText(const State& s, int setting)
+    {
+        const auto& p = s.Page;
+        if (p.Grey & GreyNoProgram) return Text::GreyNoProgram();
+        wchar_t text[64]{};
+        switch (setting)
+        {
+        case 0:
+            if (p.Grey & GreyFpsHeld) return Text::GreyFpsHeld();
+            if (p.Fps <= 0) return Text::SettingDefault();
+            swprintf_s(text, Text::SettingFps(), p.Fps);
+            return text;
+        case 1:
+            if (p.Grey & GreyNoGpu) return Text::GreyNoGpu();
+            return p.Gpu >= 0 && p.Gpu < Count(p.Gpus.size()) ? p.Gpus[p.Gpu] : std::wstring(Text::SettingDefault());
+        case 2:
+            if (p.Grey & GreyNoHdr) return Text::GreyNoHdr();
+            return p.Hdr < 0 ? Text::SettingDefault() : p.Hdr ? Text::TvHdrOn() : Text::TvHdrOff();
+        default:
+            if (p.Grey & GreyNoVibrance) return Text::GreyNoVibrance();
+            if (p.Vibrance < 0) return Text::SettingDefault();
+            swprintf_s(text, L"%d%%", p.Vibrance);
+            return text;
+        }
+    }
+
+    std::wstring SessionText(const Session& one, int offsetMinutes)
+    {
+        // the local day and time from the seconds: the days since 1970 as a date of the calendar
+        const long long local = one.Start + offsetMinutes * 60LL, z = local / 86400 + 719468, era = z / 146097, doe = z - era * 146097;
+        const long long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+        const int day = static_cast<int>(doy - (153 * mp + 2) / 5 + 1), month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9), minute = static_cast<int>(local % 86400 / 60);
+        wchar_t text[96]{};
+        swprintf_s(text, Text::SessionWhen(), Text::Portuguese ? day : month, Text::Portuguese ? month : day, minute / 60, minute % 60);
+        const std::wstring dot = L"  \u00B7  ";
+        std::wstring line = text + dot + Duration(one.Minutes);
+        const auto add = [&](const wchar_t* format, int value)
+        {
+            if (value < 0) return; // not measured: not said
+            swprintf_s(text, format, value);
+            line += dot + text;
+        };
+        add(Text::SessionFps(), one.Fps);
+        add(Text::SessionLow(), one.Low);
+        add(Text::SessionCpu(), one.Cpu);
+        add(Text::SessionGpu(), one.Gpu);
+        return line;
     }
 
     std::vector<std::wstring> HiddenIds(const std::wstring& startConfig) { return KosStart::ParseConfig(startConfig).Hidden; }

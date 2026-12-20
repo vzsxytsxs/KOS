@@ -75,4 +75,79 @@ public sealed partial class CouchAppTests
         Assert.Equal(-1, Hide("", "steam:1\n").Result);
         Assert.Equal(new[] { "steam:2" }, Hide("""{"version":1,"hidden":["steam:2","steam:2","bad","steam:\u0007", 5]}""", "").Hidden);
     }
+
+    // ---- the page's rows: the game's settings, captures and sessions ----
+
+    /// Final Route's page as the engine says it: a session on 18 December at 21:03 UTC with everything measured, one the day
+    /// before at 20:00 with nothing; the FPS limit held off (anti-cheat), the second of two GPU profiles, no HDR of its own, vibrance 62.
+    const string SheetLines = "\nfeed sheet-begin\tsteam:1\nfeed session\t1797627780\t72\t143\t98\t71\t68\nfeed session\t1797537600\t10\t-1\t-1\t-1\t-1"
+        + "\nfeed sheet-settings\t2\t75\t1\t-1\t62\tCool\tQuiet\nfeed sheet-end";
+    static string Page => Base + Press("A") + SheetLines; // not a field: Base is another file's, and may not be set yet
+
+    [Fact]
+    public void OpeningAGamesPage_AsksTheEngineForIt_AndItsRowsComeWhenTheyArrive()
+    {
+        Assert.Equal("press do=Sheet steam:1 verb=sheet\tsteam:1", Last(Base + Press("A")));
+        Assert.Equal(("", "0"), (At(Base + Press("A"), "page"), At(Base + Press("A", "Down"), "di"))); // nothing arrived yet: the buttons alone
+        var s = State(Page);
+        Assert.Equal(("steam:1", "Held off (anti-cheat mode)(grey)|Quiet|Default|62%"), (s["page"], s["sets"]));
+        Assert.Equal("12/18 21:03  ·  1 h 12 min  ·  143 FPS  ·  1% low 98  ·  CPU up to 71 °C  ·  GPU up to 68 °C|12/17 20:00  ·  10 min", s["rows"]);
+        Assert.StartsWith("18/12 21:03  ·  1 h 12 min  ·  143 FPS  ·  1% mín. 98  ·  CPU até 71 °C", At(Page + "\npt", "rows"));
+        // another game's block isn't this page's; nor is a line out of its ranges taken
+        Assert.Equal("", At(Page + "\nfeed sheet-begin\tepic:2\nfeed sheet-settings\t0\t0\t-1\t-1\t-1\nfeed sheet-end", "page"));
+        foreach (var bad in new[] { "sheet-settings\t2\t75\t2\t-1\t62\tCool\tQuiet", "sheet-settings\t32\t75\t1\t-1\t62\tCool\tQuiet", "sheet-settings\t2\t75\t1\t2\t62", "sheet-settings\t2\t75\t-1\t-1\t101" })
+            Assert.Equal("Held off (anti-cheat mode)(grey)|Quiet|Default|62%", At(Page + "\nfeed " + bad, "sets"));
+        var many = Base + Press("A") + "\nfeed sheet-begin\tsteam:1" + string.Concat(Enumerable.Range(0, 30).Select(i => $"\nfeed session\t{1797537600 + i}\t10\t-1\t-1\t-1\t-1"))
+            + "\nfeed session\tx\t10\t-1\t-1\t-1\t-1\nfeed sheet-settings\t4\t0\t-1\t-1\t-1\nfeed sheet-end";
+        Assert.Equal(20, At(many, "rows").Split('|').Length);
+        Assert.Equal("Default|No profile to choose: the toolbox's Games page gives one first|Default|Default", At(many, "sets").Replace("(grey)", "")); // no names: nothing to choose
+    }
+
+    [Fact]
+    public void OnThePagesRows_UpAndDownMove_AndLeftAndRightChangeASetting_UnlessItIsGrey()
+    {
+        Assert.Equal("3", At(Page + Press("Right", "Down"), "di")); // from any button, down to the first row
+        Assert.Equal("0", At(Page + Press("Down", "Up"), "di"));
+        Assert.Equal("9", At(Page + Times("Down", 12), "di"));      // the last session
+        Assert.Equal("7", At(Page + Times("Down", 12) + Press("Up", "Up"), "di"));
+        // the FPS limit is held off by anti-cheat compatibility: nothing is asked, and the press is denied
+        Assert.Equal(("None", "Deny"), (Did(Last(Page + Press("Down", "Right"))), At(Page + Press("Down", "Right"), "cue")));
+        Assert.Equal("None", Did(Last(Page + Press("Down", "A")))); // A changes no setting
+        Assert.Equal("press do=GameSet verb=game-set\t3", Last(Page + Press("Down", "Down", "Right"))); // the GPU profile, up
+        Assert.Equal("press do=GameSet verb=game-set\t2", Last(Page + Press("Down", "Down", "Left")));
+        Assert.Equal("press do=GameSet verb=game-set\t6", Last(Page + Times("Down", 4) + Press("Left")));  // the vibrance, down
+        Assert.Equal("4", At(Page + Press("Down", "Down", "Right"), "di")); // the focus stays on its row
+        // the page shows what the engine answers, not what was asked
+        Assert.Equal("Held off (anti-cheat mode)(grey)|Cool|On|Default", At(Page + Press("Down", "Down", "Left") + "\nfeed sheet-settings\t2\t75\t0\t1\t-1\tCool\tQuiet", "sets"));
+        // a game whose program isn't known: every setting is grey, and says why
+        var unknown = Base + Press("A") + "\nfeed sheet-begin\tsteam:1\nfeed sheet-settings\t1\t0\t-1\t-1\t-1\nfeed sheet-end";
+        Assert.Equal(string.Join('|', Enumerable.Repeat("Run the game once first(grey)", 4)), At(unknown, "sets"));
+        foreach (var row in new[] { 1, 2, 3, 4 }) Assert.Equal("None", Did(Last(unknown + Times("Down", row) + Press("Right"))));
+        // the sessions push the page up, so the one in focus is on the screen
+        Assert.Equal(("0", "146", "202"), (At(Page + Times("Down", 5), "scroll"), At(Page + Times("Down", 6), "scroll"), At(Page + Times("Down", 7), "scroll")));
+    }
+
+    [Fact]
+    public void TheGamesCaptures_AndASessions_OpenInTheCapturesGrid_AndBGoesBackToThePage()
+    {
+        var all = Page + Times("Down", 5) + Press("A");
+        Assert.Equal("press do=GameCaptures verb=game-captures\t99", Last(all));
+        Assert.Equal(("Captures", "99", ""), (At(all, "screen"), At(all, "frompage"), At(all, "captures"))); // emptied until the game's arrive
+        var listed = all + "\nfeed captures-begin\nfeed capture\tc\t30\tC:\\Clips\\KOS Replay 2026-12-18 21-10-00.mp4\nfeed capture\ts\t-1\tC:\\Shots\\Screenshot 2026-12-18 21-05-00.png\nfeed captures-end";
+        Assert.Equal("KOS Replay 2026-12-18 21-10-00.mp4|c|0:30,Screenshot 2026-12-18 21-05-00.png|s|", At(listed, "captures"));
+        // the same viewer and the same "open in its app" as the tab's
+        Assert.Equal(("Viewer", "Screenshot 2026-12-18 21-05-00.png"), (At(listed + Press("Right", "A"), "screen"), At(listed + Press("Right", "A"), "viewing")));
+        Assert.Equal("press do=OpenCapture KOS Replay 2026-12-18 21-10-00.mp4 verb=capture\tKOS Replay 2026-12-18 21-10-00.mp4", Last(listed + Press("X")));
+        Assert.Equal(("Captures", "99"), (At(listed + Press("A", "B"), "screen"), At(listed + Press("A", "B"), "frompage")));
+        Assert.Equal(("Detail", "7", "", "steam:1"), (At(listed + Press("B"), "screen"), At(listed + Press("B"), "di"), At(listed + Press("B"), "frompage"), At(listed + Press("B"), "detail")));
+        // a session's: its place in the list the engine sent
+        var second = Page + Times("Down", 7) + Press("A");
+        Assert.Equal("press do=GameCaptures verb=game-captures\t1", Last(second));
+        Assert.Equal(("Captures", "1"), (At(second, "screen"), At(second, "frompage")));
+        Assert.Equal(("Detail", "9"), (At(second + Press("B"), "screen"), At(second + Press("B"), "di")));
+        // another tab from there is the tab itself: the Captures tab asks for every capture again
+        Assert.Equal(("Controls", ""), (At(all + Press("LB"), "screen"), At(all + Press("LB"), "frompage")));
+        Assert.Equal("press do=Captures verb=captures", Last(all + Press("LB", "RB")));
+        Assert.Equal("", At(all + Press("LB", "RB"), "frompage"));
+    }
 }

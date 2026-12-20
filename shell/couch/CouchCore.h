@@ -39,6 +39,26 @@ namespace KosCouch
     /// A clip of the replay or a screenshot as the engine lists it: its file, and a clip's length in seconds (-1 when it isn't known).
     struct Capture { std::wstring Path; bool Clip = false; int Seconds = -1; };
     constexpr size_t MaxGames = 2000, MaxCaptures = 200, MaxLine = 4096;
+    /// A session of the game whose page is open, as the engine says it (phase 26d): when it began (Unix seconds), its minutes, and
+    /// what was measured, -1 when it wasn't: the average FPS, the 1 % low, the CPU's and the GPU's highest temperature.
+    struct Session { long long Start = 0; int Minutes = 0, Fps = -1, Low = -1, Cpu = -1, Gpu = -1; };
+    /// The game's page beyond its buttons: its newest sessions and its own settings (the ones the toolbox's Games page keeps). Fps:
+    /// 0 none of its own; Gpu: a place in Gpus, -1 none of its own; Hdr: -1 none of its own, 0 off, 1 on; Vibrance: -1 none of its
+    /// own, else 0 to 100. Grey: what can't be changed and why, as bits (GreyNoProgram and the rest).
+    struct Sheet
+    {
+        std::wstring Id;
+        std::vector<Session> Sessions;
+        int Grey = 0, Fps = 0, Gpu = -1, Hdr = -1, Vibrance = -1;
+        std::vector<std::wstring> Gpus;
+    };
+    constexpr int GreyNoProgram = 1, GreyFpsHeld = 2, GreyNoGpu = 4, GreyNoHdr = 8, GreyNoVibrance = 16;
+    constexpr size_t MaxSessions = 20, MaxGpus = 16;
+    /// The page's focus (State::Di): its three buttons, then its rows: the four settings (FPS limit, GPU profile, HDR, vibrance),
+    /// the game's captures, and its sessions from SheetSessions on. AllSessions: the captures of any of the game's sessions.
+    constexpr int SheetFps = 3, SheetCaptures = 7, SheetSessions = 8, AllSessions = 99;
+    /// A row's height on the page, and how far the page is pushed up beyond a row for each session below the first.
+    constexpr float SheetRow = 56, SheetPush = 90;
     /// The filter that shows the favorites (a launcher's name shows that store, an empty one every game).
     constexpr const wchar_t* FavoritesFilter = L"*";
     /// The filter that shows the hidden games (phase 26d): listed only while a game is hidden, and the only place they show.
@@ -65,6 +85,13 @@ namespace KosCouch
         std::vector<std::wstring> Favorites;
         /// The games hidden from the grid (their ids), kept in KOS Start's config beside the pins.
         std::vector<std::wstring> Hidden;
+        /// The open page's sessions and settings (Page.Id says whose: until they arrive for the game in Detail, the page has its
+        /// buttons alone), and a block still arriving.
+        Sheet Page, PageIncoming;
+        bool PageArriving = false;
+        /// The captures shown are one game's (asked from its page): which session's (AllSessions: any), and B goes back to the page.
+        bool FromPage = false;
+        int PageSession = AllSessions;
         /// The clips and screenshots, the newest first (the engine's order), and how many fit a row on this screen (CaptureColumns).
         /// Arriving: a list still coming in.
         std::vector<Capture> Captures, Arriving;
@@ -111,13 +138,16 @@ namespace KosCouch
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
-        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide };
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide, Sheet, GameSet, GameCaptures };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek). Captures
     /// asks the engine for the list (the tab was opened). DisplayKeep and DisplayBack answer the Display notice: the picture stays
     /// where it was switched to, or goes back now. Sounds, ClipPlay (the viewer's clip plays or pauses) and ClipSeek are the app's
     /// own: the engine is asked nothing. Hide (the game's id): the app hides the game from the grid, or shows it again.
+    /// Sheet (the game's id): its page opened, the engine is asked for its sessions and settings. GameSet: a setting of that game a
+    /// step down or up (Value: the setting, 0 to 3, twice, plus 1 for up). GameCaptures: the captures of one of its sessions (Value:
+    /// its place) or of all (AllSessions).
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -126,6 +156,14 @@ namespace KosCouch
     std::vector<int> List(const State& state);
     bool IsFavorite(const State& state, const std::wstring& id);
     bool IsHidden(const State& state, const std::wstring& id);
+    /// The game page's rows are there: its sessions and settings arrived for the game it shows.
+    bool PageOn(const State& state);
+    /// A setting of the page (0 the FPS limit, 1 the GPU profile, 2 HDR, 3 the vibrance) can't be changed.
+    bool SettingGrey(const State& state, int setting);
+    /// A setting's value as the page shows it (why not, when it is grey), and a session's line: the day and time it began, how
+    /// long it was, and what was measured.
+    std::wstring SettingText(const State& state, int setting);
+    std::wstring SessionText(const Session& session, int offsetMinutes);
     const Game* Find(const State& state, const std::wstring& id);
     /// "Continue": the game played last; none when nothing was ever played.
     const Game* Continue(const State& state);

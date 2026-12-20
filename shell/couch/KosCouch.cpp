@@ -802,7 +802,11 @@ namespace
             case Part::HeroButton: g_state.In = Zone::Hero; g_state.Hi = box->Index; break;
             case Part::Filter: g_state.In = Zone::Filters; g_state.Fi = box->Index; break;
             case Part::Cover: g_state.In = Zone::Grid; g_state.Gi = box->Index; break;
-            case Part::PageButton: g_state.Di = box->Index; break;
+            case Part::PageButton:
+                g_state.Di = box->Index;
+                // a setting's row: the side clicked, as a control's value (down on the left, up on the right)
+                if (box->Index >= SheetFps && box->Index < SheetCaptures) button = x >= box->Left + (box->Right - box->Left) * 0.75f ? Button::Right : Button::Left;
+                break;
             case Part::NoticeButton: (g_state.Note == Notice::TvSetup ? g_state.Ti : g_state.Ni) = box->Index; break;
             case Part::Control:
                 Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));

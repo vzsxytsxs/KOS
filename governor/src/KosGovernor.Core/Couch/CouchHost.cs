@@ -80,6 +80,12 @@ internal sealed class CouchHost : IDisposable
     List<CouchGame> _games = [];
     /// <summary>The captures the app was last sent: what it may ask to open. Null: it never asked for the list.</summary>
     List<CouchCapture>? _captures;
+    /// <summary>The game whose page the app last opened, and the sessions it was sent: what game-set and game-captures are about.</summary>
+    (LibraryGame Game, List<GameSessionSummary> Sessions)? _sheet;
+    /// <summary>What the main screen can't do (HDR, digital vibrance), asked once for each start of the app.</summary>
+    SheetGrey? _screenGrey;
+    /// <summary>The captures last asked for were one game's: the list is sent again whatever it holds.</summary>
+    bool _capturesOfGame;
     IReadOnlyList<LibraryGame>? _libraryUsed;
     GovernorConfig? _configUsed;
     DateTime _historyUsed;
@@ -374,6 +380,7 @@ internal sealed class CouchHost : IDisposable
         _pace.Reset();
         (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
         _captures = null;
+        (_sheet, _screenGrey, _capturesOfGame) = (null, null, false);
         _pads.Release();
         _display.Back(); // nobody is left to answer a switch of screens: as they were, now
         TvLeft(); // nor to be in TV mode
@@ -879,6 +886,15 @@ internal sealed class CouchHost : IDisposable
             case CouchVerbKind.CaptureOpen:
                 OpenCapture(verb.Text);
                 break;
+            case CouchVerbKind.Sheet:
+                SendSheet(verb.Text);
+                break;
+            case CouchVerbKind.GameSet:
+                SetOfGame((SheetSetting)(verb.Value / 2), verb.Value % 2 == 1);
+                break;
+            case CouchVerbKind.GameCaptures:
+                if (_sheet is not null) ListCaptures(verb.Value);
+                break;
             case CouchVerbKind.Display: // the count starts: Step tells the app the seconds left
                 if (_display.Pending) break; // its question is up: a press that was on its way is no new switch, and no failure
                 if (!_display.Switch((KosToolbox.Core.Gpu.DisplayWhere)verb.Value, now)) Send("done\tfailed");
@@ -911,11 +927,85 @@ internal sealed class CouchHost : IDisposable
     /// </summary>
     // shortcut: every listing opens each clip listed for its length (at most 200 short reads); keep the lengths by path, size and
     // time if a slow disk makes the tab wait.
-    void ListCaptures()
+    /// <param name="ofGame">The game page's: only the captures made during that session of its game (<see cref="CouchSheet.Of"/>).</param>
+    void ListCaptures(int? ofGame = null)
     {
         var config = _engine.Config;
         string clips = config.Replay.FolderPath, shots = config.Screenshots.Folder ?? ScreenshotOverlay.DefaultFolder; // as KOS names them
-        _listing.Ask(_app!, () => UserLaunch.AsStandardUser(() => CouchCaptures.List(clips, shots)));
+        Func<CouchCapture, bool>? only = null;
+        if (ofGame is { } which && _sheet is { } sheet) only = capture => CouchSheet.Of(capture, sheet.Sessions, which);
+        // The app empties its list when a game's captures are asked for, and shows every capture again after: either way the
+        // list is sent even when it is the one sent last.
+        if (only is not null || _capturesOfGame) _sent.Remove("captures-begin");
+        _capturesOfGame = only is not null;
+        _listing.Ask(_app!, () => UserLaunch.AsStandardUser(() => CouchCaptures.List(clips, shots, only: only)));
+    }
+
+    /// <summary>
+    /// The game page's block (phase 26d): the game's newest sessions from the gamemode history and its own settings, as the entry
+    /// the toolbox's Games page keeps has them. Only for a game of the library the app was sent.
+    /// </summary>
+    void SendSheet(string id)
+    {
+        _sheet = null;
+        if (_libraryUsed?.FirstOrDefault(g => g.Id.Equals(id, StringComparison.OrdinalIgnoreCase)) is not { } game) return;
+        var sessions = GameHistory.For(GameHistory.Load(), game.Program is { } p ? game.Programs.Append(p) : game.Programs); // as the toolbox's page lists them
+        _sheet = (game, sessions);
+        Send(CouchSheet.Lines(game.Id, sessions, SheetNow(game, _engine.Config)));
+    }
+
+    /// <summary>The game's settings in that configuration, and what of them is grey here and now.</summary>
+    SheetSettings SheetNow(LibraryGame game, GovernorConfig config)
+    {
+        IReadOnlyList<string> gpus = [];
+        try { gpus = KosToolbox.Core.Gpu.GamemodeGpu.Load()?.Built() ?? []; }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the GPU profiles weren't read: {ex.Message}"); }
+        _screenGrey ??= ScreenGrey();
+        var grey = (game.Program is null ? SheetGrey.NoProgram : 0) | (_engine.AntiCheatOn ? SheetGrey.FpsHeld : 0) | (gpus.Count == 0 ? SheetGrey.NoGpu : 0) | _screenGrey.Value;
+        return CouchSheet.Read(game.Program is { } p ? config.AutoGamemode.SettingsFor(p) : null, gpus, grey);
+    }
+
+    /// <summary>What gamemode couldn't set on the main screen, asked the way gamemode itself asks when a game starts.</summary>
+    static SheetGrey ScreenGrey()
+    {
+        try
+        {
+            var screen = new GamemodeDisplayHost.WindowsDisplay();
+            if (screen.Primary() is not { } gdi) return SheetGrey.NoHdr | SheetGrey.NoVibrance;
+            return (screen.Hdr(gdi) is null ? SheetGrey.NoHdr : 0) | (screen.Vibrance(gdi) is null ? SheetGrey.NoVibrance : 0);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the main screen wasn't read: {ex.Message}"); return SheetGrey.NoHdr | SheetGrey.NoVibrance; }
+    }
+
+    /// <summary>
+    /// One press on a setting of the game's page: a step down or up, kept where the toolbox's Games page keeps it (the game's
+    /// entry in the configuration, saved and checked as any save; a GPU profile's copy in gamemode-gpu.json after it, as the
+    /// toolbox does). The app is told what the settings are now, changed or not.
+    /// </summary>
+    void SetOfGame(SheetSetting which, bool up)
+    {
+        if (_sheet is not { } sheet) return;
+        try
+        {
+            var config = ConfigStore.Load();
+            if (CouchSheet.Press(config, sheet.Game.Program, SheetNow(sheet.Game, config), which, up))
+            {
+                ConfigStore.Save(config);
+                var own = config.AutoGamemode.SettingsFor(sheet.Game.Program!);
+                if (which == SheetSetting.Gpu)
+                {
+                    var gpu = KosToolbox.Core.Gpu.GamemodeGpu.Load() ?? new();
+                    if (gpu.SetGame(sheet.Game.Program!, own?.GpuProfile)) gpu.Save();
+                }
+                Log.Info($"{Who}: {sheet.Game.Name}'s own settings changed on its page ({which}): FPS limit {own?.FpsLimit?.ToString() ?? "none"}, GPU profile {own?.GpuProfile ?? "none"}, HDR {own?.Hdr?.ToString() ?? "none"}, vibrance {own?.Vibrance?.ToString() ?? "none"}.");
+            }
+            Send(CouchSheet.Line(SheetNow(sheet.Game, config)));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Log.Warn($"{Who}: {sheet.Game.Name}'s setting wasn't changed: {ex.Message}");
+            Send("done\tfailed");
+        }
     }
 
     /// <summary>Opens a capture of the list the app was sent, as the user: in KOS Video or KOS Photos when installed, else in the
