@@ -2122,19 +2122,9 @@ namespace
             const bool game = IsGamePin(id);
             if (!game && id.find(L'!') == std::wstring::npos) // a packaged app (its id has a '!') can't be started as administrator
                 rows.push_back({ Text::RunAdmin(), false, false, [id] { Hide(); OpenParsing(id, true, true); } });
-            const auto same = [id, name, game](const std::wstring& p)
-            {
-                return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || (!game && CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL);
-            };
-            const auto& pins = g_config.Pins;
-            const bool pinned = std::any_of(pins.begin(), pins.end(), same);
-            rows.push_back({ pinned ? Text::Unpin() : Text::Pin(), false, !pinned && pins.size() >= 24, [id, same]
-            {
-                auto& pins = g_config.Pins;
-                const auto it = std::find_if(pins.begin(), pins.end(), same);
-                if (it != pins.end()) pins.erase(it); else if (pins.size() < 24) pins.push_back(id);
-                SaveConfig();
-            } });
+            // StartCore's PinFor and TogglePin, as the taskbar apps' menu.
+            const PinRow pin = PinFor(g_config, id, name, true);
+            rows.push_back({ pin == PinRow::Unpin ? Text::Unpin() : Text::Pin(), false, pin == PinRow::Full, [id, name] { TogglePin(g_config, id, name); SaveConfig(); } });
         }
         OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
     }
@@ -2294,10 +2284,22 @@ namespace
             refusals.push_back(EndProcess(pid, created, false));
             targets.push_back({ pid, created });
         }
+        // Pinning to KOS Start: the app as the Apps list has it (the taskbar's id is the list's own id of the app); one that isn't
+        // there couldn't be shown as a pin, so it gets no row.
+        LoadConfig();
+        std::wstring name;
+        bool known = false;
+        const auto apps = Apps();
+        for (const auto& a : *apps)
+            if (CompareStringOrdinal(a.Id.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL) { name = a.Name; known = true; break; }
+        const auto togglePin = [id, name] { TogglePin(g_config, id, name); SaveConfig(); };
         std::vector<PopRow> rows;
-        for (const BarRow row : BarRows(windows.size(), refusals))
+        for (const BarRow row : BarRows(windows.size(), refusals, PinFor(g_config, id, name, known)))
             switch (row)
             {
+            case BarRow::Pin: rows.push_back({ Text::Pin(), false, false, togglePin }); break;
+            case BarRow::PinFull: rows.push_back({ Text::Pin(), false, true, nullptr }); break;
+            case BarRow::Unpin: rows.push_back({ Text::Unpin(), false, false, togglePin }); break;
             case BarRow::NoWindows: rows.push_back({ Text::BarNoWindows(), false, true, nullptr }); break;
             case BarRow::Close: rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); } }); break;
             case BarRow::CloseAll:

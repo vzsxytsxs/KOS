@@ -384,7 +384,30 @@ namespace KosStart
         return opened ? EndRefusal::None : EndRefusal::Denied;
     }
 
-    std::vector<BarRow> BarRows(size_t windows, const std::vector<EndRefusal>& processes)
+    int PinIndex(const Config& config, const std::wstring& id, const std::wstring& name)
+    {
+        const bool game = id.rfind(GamePrefix, 0) == 0;
+        const auto same = [](const std::wstring& a, const std::wstring& b) { return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL; };
+        for (size_t i = 0; i < config.Pins.size(); i++)
+            if (same(config.Pins[i], id) || (!game && !name.empty() && same(config.Pins[i], name))) return static_cast<int>(i);
+        return -1;
+    }
+
+    PinChange TogglePin(Config& config, const std::wstring& id, const std::wstring& name)
+    {
+        if (const int at = PinIndex(config, id, name); at >= 0) { config.Pins.erase(config.Pins.begin() + at); return PinChange::Unpinned; }
+        if (id.empty() || config.Pins.size() >= MaxPins) return PinChange::Full;
+        config.Pins.push_back(id);
+        return PinChange::Pinned;
+    }
+
+    PinRow PinFor(const Config& config, const std::wstring& id, const std::wstring& name, bool known)
+    {
+        if (PinIndex(config, id, name) >= 0) return PinRow::Unpin;
+        return !known || id.empty() ? PinRow::None : config.Pins.size() >= MaxPins ? PinRow::Full : PinRow::Pin;
+    }
+
+    std::vector<BarRow> BarRows(size_t windows, const std::vector<EndRefusal>& processes, PinRow pin)
     {
         std::vector<BarRow> rows;
         rows.push_back(windows == 0 ? BarRow::NoWindows : windows == 1 ? BarRow::Close : BarRow::CloseAll);
@@ -394,6 +417,7 @@ namespace KosStart
             if (any(EndRefusal::None)) rows.push_back(BarRow::EndTask);
             else if (any(EndRefusal::Denied)) rows.push_back(BarRow::EndDenied);
         }
+        if (pin != PinRow::None) rows.push_back(pin == PinRow::Unpin ? BarRow::Unpin : pin == PinRow::Full ? BarRow::PinFull : BarRow::Pin);
         return rows;
     }
 
@@ -631,11 +655,26 @@ extern "C" int KosStartEndCheck(int opened, unsigned long long created, unsigned
     return static_cast<int>(KosStart::EndCheck(opened != 0, created, createdNow, critical != 0, image ? image : L"", windows ? windows : L"", kos ? kos : L""));
 }
 
-extern "C" int KosStartBarRows(int windows, const int* processes, int count, int* out)
+extern "C" int KosStartTogglePin(const wchar_t* json, const wchar_t* id, const wchar_t* name, int known, int* change, wchar_t* out, int outLength)
+{
+    try
+    {
+        auto config = KosStart::ParseConfig(json ? json : L"");
+        const auto row = KosStart::PinFor(config, id ? id : L"", name ? name : L"", known != 0);
+        *change = static_cast<int>(KosStart::TogglePin(config, id ? id : L"", name ? name : L""));
+        const auto text = KosStart::WriteConfig(config);
+        if (static_cast<int>(text.size()) >= outLength) return -1;
+        wcscpy_s(out, outLength, text.c_str());
+        return static_cast<int>(row);
+    }
+    catch (...) { return -1; }
+}
+
+extern "C" int KosStartBarRows(int windows, const int* processes, int count, int pin, int* out)
 {
     std::vector<KosStart::EndRefusal> refusals;
     for (int i = 0; i < count; i++) refusals.push_back(static_cast<KosStart::EndRefusal>(processes[i]));
-    const auto rows = KosStart::BarRows(static_cast<size_t>(windows), refusals);
+    const auto rows = KosStart::BarRows(static_cast<size_t>(windows), refusals, static_cast<KosStart::PinRow>(pin));
     for (size_t i = 0; i < rows.size() && i < 8; i++) out[i] = static_cast<int>(rows[i]);
     return static_cast<int>(rows.size());
 }

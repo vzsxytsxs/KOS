@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Xunit;
 
 namespace KosToolbox.Core.Tests;
@@ -13,7 +14,10 @@ public partial class KosStartCoreTests
     static extern int KosStartBarWindows(string? appId, string?[] ids, int[] flags, int count, int[] output);
 
     [DllImport("KosStartCore.dll")]
-    static extern int KosStartBarRows(int windows, int[] processes, int count, int[] output);
+    static extern int KosStartBarRows(int windows, int[] processes, int count, int pin, int[] output);
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartTogglePin(string json, string id, string name, int known, out int change, char[] output, int length);
 
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartEndCheck(int opened, ulong created, ulong createdNow, int critical, string? image, string windows, string kos);
@@ -24,6 +28,9 @@ public partial class KosStartCoreTests
     const int Visible = 1, Tool = 2, AppWindow = 4, Owned = 8, Cloaked = 16;
     const int NoWindows = 0, Close = 1, CloseAll = 2, EndTask = 3, EndDenied = 4;
     const int Allowed = 0, Denied = 1, Gone = 2, Critical = 3, Explorer = 4, Kos = 5;
+    const int Pin = 5, Unpin = 6, PinFull = 7;                   // rows
+    const int NoPinRow = 0, PinRow = 1, UnpinRow = 2, FullRow = 3; // what PinFor says
+    const int Pinned = 0, Unpinned = 1, Full = 2;                // what TogglePin did
 
     static int[] BarWindows(string? appId, params (string? Id, int Flags)[] windows)
     {
@@ -32,10 +39,21 @@ public partial class KosStartCoreTests
         return output[..n];
     }
 
-    static int[] BarRows(int windows, params int[] processes)
+    static int[] BarRows(int windows, params int[] processes) => BarRowsPin(windows, NoPinRow, processes);
+
+    static int[] BarRowsPin(int windows, int pin, params int[] processes)
     {
         var output = new int[8];
-        return output[..KosStartBarRows(windows, processes, processes.Length, output)];
+        return output[..KosStartBarRows(windows, processes, processes.Length, pin, output)];
+    }
+
+    static (int Row, int Change, string[] Pins) TogglePin(string[] pins, string id, string name, bool known = true)
+    {
+        var json = JsonSerializer.Serialize(new { version = 1, pins });
+        var buffer = new char[64 * 1024];
+        var row = KosStartTogglePin(json, id, name, known ? 1 : 0, out var change, buffer, buffer.Length);
+        using var doc = JsonDocument.Parse(new string(buffer, 0, Array.IndexOf(buffer, '\0')));
+        return (row, change, doc.RootElement.GetProperty("pins").EnumerateArray().Select(e => e.GetString()!).ToArray());
     }
 
     static int EndCheck(bool opened = true, ulong created = 1000, ulong createdNow = 1000, bool critical = false, string? image = @"C:\Apps\App.exe") =>
@@ -149,6 +167,66 @@ public partial class KosStartCoreTests
         Assert.Equal([Close], BarRows(1, Gone));
         Assert.Equal([Close], BarRows(1));                             // a packaged app's frame with no process of its own now
         Assert.Equal([NoWindows], BarRows(0, Allowed));                // no windows: nothing to end
+    }
+
+    // ---------- pin to Start, unpin from Start ----------
+    const string Spotify = @"C:\Users\me\AppData\Roaming\Spotify\Spotify.exe";
+
+    [Fact]
+    public void Pin_AnAppThatIsntPinnedIsPinnedByItsId_AtTheEnd()
+    {
+        var (row, change, pins) = TogglePin(["KOS Toolbox", "Settings"], Spotify, "Spotify");
+        Assert.Equal((PinRow, Pinned), (row, change));
+        Assert.Equal(["KOS Toolbox", "Settings", Spotify], pins);
+    }
+
+    [Fact]
+    public void Pin_APinnedAppIsUnpinned_ByItsIdOrItsName()
+    {
+        var (row, change, pins) = TogglePin(["KOS Toolbox", Spotify.ToUpperInvariant(), "Settings"], Spotify, "Spotify");
+        Assert.Equal((UnpinRow, Unpinned), (row, change));
+        Assert.Equal(["KOS Toolbox", "Settings"], pins);
+        // The default pins are names: the app whose name it is unpins it.
+        (row, change, pins) = TogglePin(["KOS Toolbox", "Settings"], "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel", "settings");
+        Assert.Equal((UnpinRow, Unpinned), (row, change));
+        Assert.Equal(["KOS Toolbox"], pins);
+        // A game matches by its id only: one named like a pinned app doesn't unpin the app.
+        (row, change, pins) = TogglePin(["Settings"], "game:steam:730", "Settings");
+        Assert.Equal((PinRow, Pinned), (row, change));
+        Assert.Equal(["Settings", "game:steam:730"], pins);
+    }
+
+    [Fact]
+    public void Pin_At24TheRowIsGreyed_AndNothingIsPinned_ButUnpinStillWorks()
+    {
+        var full = Enumerable.Range(0, 24).Select(i => $"app{i}").ToArray();
+        var (row, change, pins) = TogglePin(full, Spotify, "Spotify");
+        Assert.Equal((FullRow, Full), (row, change));
+        Assert.Equal(full, pins);
+        (row, change, pins) = TogglePin(full, "app5", "Five");
+        Assert.Equal((UnpinRow, Unpinned), (row, change));
+        Assert.Equal(23, pins.Length);
+        // One below the limit still pins, and that fills it.
+        (row, change, pins) = TogglePin(full[..23], Spotify, "Spotify");
+        Assert.Equal((PinRow, Pinned), (row, change));
+        Assert.Equal(24, pins.Length);
+    }
+
+    [Fact]
+    public void Pin_AnAppKosStartCantShowGetsNoRow_UnlessItIsPinned()
+    {
+        Assert.Equal(NoPinRow, TogglePin(["Settings"], "*PID000022c4", "", known: false).Row); // a window with no app behind it
+        Assert.Equal(UnpinRow, TogglePin(["Settings", Spotify], Spotify, "", known: false).Row);
+    }
+
+    [Fact]
+    public void BarRows_ThePinRowComesLast_AlsoForAnAppWithNoWindows()
+    {
+        Assert.Equal([Close, EndTask, Pin], BarRowsPin(1, PinRow, Allowed));
+        Assert.Equal([CloseAll, EndTask, Unpin], BarRowsPin(2, UnpinRow, Allowed));
+        Assert.Equal([Close, PinFull], BarRowsPin(1, FullRow, Explorer));
+        Assert.Equal([NoWindows, Pin], BarRowsPin(0, PinRow));
+        Assert.Equal([NoWindows], BarRowsPin(0, NoPinRow));
     }
 
     // ---------- where the menu goes ----------

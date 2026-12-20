@@ -159,6 +159,19 @@ namespace KosStart
     /// can't be chosen; `from` when no row can.
     int PopupNext(const std::vector<bool>& disabled, int from, int step);
 
+    // ---------- pinning (the menu's own right-click menu and the taskbar apps' one) ----------
+    constexpr size_t MaxPins = 24;
+    /// The app's pin in the config (-1: not pinned): a pin is its id or, for an app, its name (the default pins are names), ignoring
+    /// case. A game ("game:<id>") matches by its id only: a game named like a pinned app never unpins the app.
+    int PinIndex(const Config& config, const std::wstring& id, const std::wstring& name);
+    /// "Pin to Start" / "Unpin from Start": unpins a pinned app, else pins it by its id at the end; Full (nothing changed) at MaxPins.
+    enum class PinChange { Pinned = 0, Unpinned = 1, Full = 2 };
+    PinChange TogglePin(Config& config, const std::wstring& id, const std::wstring& name);
+    /// The row a menu shows for an app: Unpin when pinned; else Pin, Full (greyed) at MaxPins, or None when KOS Start doesn't know
+    /// the app (known: it is in the Apps list, so a pin of it would show).
+    enum class PinRow { None = 0, Pin = 1, Unpin = 2, Full = 3 };
+    PinRow PinFor(const Config& config, const std::wstring& id, const std::wstring& name, bool known);
+
     // ---------- the taskbar apps' right-click menu ----------
     /// What the menu needs of a top-level window. AppId: the shell's own id of the window, the one the taskbar groups its buttons by
     /// (KosStart.exe asks the shell for it; the clicked button carries the same id).
@@ -178,8 +191,10 @@ namespace KosStart
     /// The menu's rows, top to bottom. One window is "Close window", several "Close all windows (N)"; none is a line saying so (it
     /// can't be chosen). With windows, "End task" when a process of theirs may be ended (processes: EndCheck of each); when none may
     /// and Windows refused one, a line saying it runs as administrator (it can't be chosen); nothing for Explorer, KOS or critical ones.
-    enum class BarRow { NoWindows = 0, Close = 1, CloseAll = 2, EndTask = 3, EndDenied = 4 };
-    std::vector<BarRow> BarRows(size_t windows, const std::vector<EndRefusal>& processes);
+    /// Last, "Pin to Start" or "Unpin from Start" as PinFor says (Pin greyed when the pins are full; no row for an app KOS Start
+    /// can't show).
+    enum class BarRow { NoWindows = 0, Close = 1, CloseAll = 2, EndTask = 3, EndDenied = 4, Pin = 5, Unpin = 6, PinFull = 7 };
+    std::vector<BarRow> BarRows(size_t windows, const std::vector<EndRefusal>& processes, PinRow pin);
     /// Where the menu goes (its top-left, pixels): centered on the button and gap above it; below it when there is no room above
     /// (a taskbar at the top); kept gap inside the monitor's left and right.
     Spot BarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap);
@@ -215,8 +230,11 @@ extern "C"
     /// Tests: AppWindows over count windows (flags: 1 visible, 2 tool window, 4 app window, 8 owned, 16 cloaked); writes the indexes
     /// and returns how many.
     __declspec(dllexport) int KosStartBarWindows(const wchar_t* appId, const wchar_t* const* ids, const int* flags, int count, int* out);
-    /// Tests: BarRows with count processes (each an EndRefusal); writes the rows (at most 8) and returns how many.
-    __declspec(dllexport) int KosStartBarRows(int windows, const int* processes, int count, int* out);
+    /// Tests: BarRows with count processes (each an EndRefusal) and a PinRow; writes the rows (at most 8) and returns how many.
+    __declspec(dllexport) int KosStartBarRows(int windows, const int* processes, int count, int pin, int* out);
+    /// Tests: PinFor for the config's JSON (the PinRow), then TogglePin: out gets the config after it; change gets the PinChange.
+    /// Returns the PinRow, -1 when out is too small.
+    __declspec(dllexport) int KosStartTogglePin(const wchar_t* json, const wchar_t* id, const wchar_t* name, int known, int* change, wchar_t* out, int outLength);
     /// Tests: EndCheck; returns the EndRefusal.
     __declspec(dllexport) int KosStartEndCheck(int opened, unsigned long long created, unsigned long long createdNow, int critical, const wchar_t* image, const wchar_t* windows, const wchar_t* kos);
     /// Tests: BarSpot; writes x and y.
