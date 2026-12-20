@@ -721,9 +721,12 @@ public sealed class CouchAppTests
     }
 
     /// <summary>Phase 26d: the menu's sounds are made by the app itself (no audio file is shipped or read). Each is a WAV file in
-    /// memory that Windows plays as it is: one channel, 16 bits, 48 kHz; short, quiet, and silent at both ends (no click).</summary>
+    /// memory that Windows plays as it is: one channel, 16 bits, 44.1 kHz, silent at both ends (no click). They are the ones the
+    /// user chose by ear among candidates: each file is held against what the chosen candidate's file holds (how many samples,
+    /// its peak, how often it crosses zero, how much sound there is in all), near enough to tell it from any other and loose
+    /// enough for another processor's last bit.</summary>
     [Fact]
-    public void TheMenuSounds_AreShortQuietWaveFiles_SilentAtBothEnds()
+    public void TheMenuSounds_AreTheOnesChosen_AsWaveFilesSilentAtBothEnds()
     {
         static byte[] Wave(int cue)
         {
@@ -731,32 +734,39 @@ public sealed class CouchAppTests
             Assert.Equal(file.Length, KosCouchWave(cue, file, file.Length));
             return file;
         }
-        string[] cues = ["None", "Move", "Select", "Back", "Tab", "Deny", "Notice", "Open", "Close"];
-        foreach (var none in new[] { 0, -1, 9 }) Assert.Empty(Wave(none)); // nothing for None, nor for a number that names no sound
-        var files = Enumerable.Range(1, 8).Select(Wave).ToList();
-        var crossings = new Dictionary<string, double>(); // of zero, a second: how high it sounds
-        foreach (var (file, name) in files.Select((f, i) => (f, cues[i + 1])))
+        // The chosen candidates' files, in Cue's order: samples, zero crossings, the sum of every sample's size.
+        (string Name, int Samples, int Crossings, long Sum)[] chosen =
+        [
+            ("Move", 1543, 98, 2344655), ("Select", 7056, 346, 9783827), ("Back", 3528, 108, 6420580), ("Tab", 5292, 1534, 9752365), ("Deny", 5292, 48, 5817345),
+            ("Notice", 15434, 1070, 30011647), ("Open", 41894, 3298, 62239477), ("Close", 13230, 78, 24241877), ("OpenDeep", 26460, 1734, 36929019),
+        ];
+        foreach (var none in new[] { 0, -1, 10 }) Assert.Empty(Wave(none)); // nothing for None, nor for a number that names no sound
+        var files = Enumerable.Range(1, 9).Select(Wave).ToList();
+        var pitch = new Dictionary<string, double>(); // zero crossings a second: how high it sounds
+        foreach (var (file, (name, count, crossings, sum)) in files.Zip(chosen))
         {
             int Int(int at) => BinaryPrimitives.ReadInt32LittleEndian(file.AsSpan(at));
             int Short(int at) => BinaryPrimitives.ReadInt16LittleEndian(file.AsSpan(at));
             string Tag(int at) => System.Text.Encoding.ASCII.GetString(file, at, 4);
-            // a PCM WAV file's header, field by field: one channel, 48000 samples a second, 96000 bytes a second, 2 bytes and 16 bits a sample
+            // a PCM WAV file's header, field by field: one channel, 44100 samples a second, 88200 bytes a second, 2 bytes and 16 bits a sample
             Assert.Equal(("RIFF", file.Length - 8, "WAVE", "fmt ", 16), (Tag(0), Int(4), Tag(8), Tag(12), Int(16)));
-            Assert.Equal((1, 1, 48000, 96000, 2, 16), (Short(20), Short(22), Int(24), Int(28), Short(32), Short(34)));
+            Assert.Equal((1, 1, 44100, 88200, 2, 16), (Short(20), Short(22), Int(24), Int(28), Short(32), Short(34)));
             Assert.Equal(("data", file.Length - 44), (Tag(36), Int(40)));
             var samples = Enumerable.Range(0, (file.Length - 44) / 2).Select(i => Short(44 + 2 * i)).ToArray();
-            var ms = samples.Length / 48.0;
-            Assert.True(ms is >= 20 and <= 400, $"{name} lasts {ms:0} ms");
-            var peak = samples.Max(Math.Abs) / 32767.0;
-            Assert.True(peak is >= 0.03 and <= 0.2, $"{name} peaks at {peak:0.000} of full scale"); // heard, and far under a game's own sound
+            Assert.True(samples.Length == count, $"{name} has {samples.Length} samples, not the chosen sound's {count}");
+            Assert.Equal(18021, samples.Max(Math.Abs)); // 55 % of full scale, as loud as the candidates were heard
             // no click: it starts and ends at silence, and its last millisecond has faded already
             Assert.Equal((0, 0), (samples[0], samples[^1]));
-            Assert.True(samples[^48..].Max(Math.Abs) <= 100, $"{name} ends at {samples[^48..].Max(Math.Abs)} of 32767: it isn't faded out");
-            crossings[name] = Enumerable.Range(1, samples.Length - 1).Count(i => (samples[i - 1] < 0) != (samples[i] < 0)) * 1000 / ms;
+            Assert.True(samples[^44..].Max(Math.Abs) <= 100, $"{name} ends at {samples[^44..].Max(Math.Abs)} of 32767: it isn't faded out");
+            var crossed = Enumerable.Range(1, samples.Length - 1).Count(i => (samples[i - 1] < 0) != (samples[i] < 0));
+            var total = samples.Sum(s => (long)Math.Abs(s));
+            Assert.True(Math.Abs(crossed - crossings) <= 4, $"{name} crosses zero {crossed} times, the chosen sound {crossings}");
+            Assert.True(Math.Abs(total - sum) <= sum / 10000, $"{name}'s samples sum to {total}, the chosen sound's to {sum}");
+            pitch[name] = crossed * 44100.0 / samples.Length;
         }
-        Assert.Equal(8, files.Select(Convert.ToHexString).Distinct().Count()); // each sound is its own
+        Assert.Equal(9, files.Select(Convert.ToHexString).Distinct().Count()); // each sound is its own
         // what can't be done is low and dull, and a move is a high tick
-        Assert.True(crossings["Deny"] < 600 && crossings["Move"] > 1500, $"Deny crosses zero {crossings["Deny"]:0} times a second and Move {crossings["Move"]:0}");
+        Assert.True(pitch["Deny"] < 600 && pitch["Move"] > 1500, $"Deny crosses zero {pitch["Deny"]:0} times a second and Move {pitch["Move"]:0}");
     }
 
     /// <summary>The menu sounds' switch as drawn: a named row under the output, its switch light when on and dark when off, and

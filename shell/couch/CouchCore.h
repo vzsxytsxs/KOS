@@ -20,9 +20,10 @@ namespace KosCouch
     constexpr int ControlCount = 13;
     /// A menu sound (phase 26d): what a press, or a line from the engine, asks to be heard. Move: the focus moved, or a taken value
     /// changed. Select: A (or X, Y) did something. Back: B did. Tab: another tab. Deny: the button did nothing here. Notice: a
-    /// notice opened. Open and Close: couch mode came to the front, or leaves it.
-    enum class Cue { None, Move, Select, Back, Tab, Deny, Notice, Open, Close };
-    constexpr int CueCount = 9;
+    /// notice opened. Open and Close: couch mode came to the front, or leaves it. OpenDeep: the other opening sound, which the
+    /// user can choose instead of Open.
+    enum class Cue { None, Move, Select, Back, Tab, Deny, Notice, Open, Close, OpenDeep };
+    constexpr int CueCount = 10;
 
     /// A game as the engine lists it: last played (Unix seconds, 0 never) and the minutes played are already worked out there.
     struct Game { std::wstring Id, Name, Launcher, Cover, Exe, Icon, Profile; long long LastPlayed = 0; int Minutes = 0; };
@@ -114,8 +115,9 @@ namespace KosCouch
     /// (the mouse takes nothing); any other control is pressed.
     Action ClickControl(State& state, int control, bool right);
     /// A menu sound as a WAV file in memory (what Windows' PlaySound takes): one channel, 16 bits, WaveRate samples a second. A
-    /// few sines that come in and die away, made here: no audio file is shipped or read. Empty for None.
-    constexpr int WaveRate = 48000;
+    /// few sines or a rush of noise that come in and die away, made here: no audio file is shipped or read. Empty for None and
+    /// for a number that names no sound.
+    constexpr int WaveRate = 44100;
     std::vector<unsigned char> WaveFile(Cue cue);
     /// The sound to play now: the one the state names, and none while the menu's sounds are off.
     inline Cue Audible(const State& state) { return state.Sounds ? state.Sound : Cue::None; }

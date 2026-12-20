@@ -51,7 +51,8 @@ namespace
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
             * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
             * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds" },
-            * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close" };
+            * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close", L"OpenDeep" };
+        static_assert(std::size(controls) == ControlCount && std::size(cues) == CueCount, "a name for each control and each sound"); // read by the number
         std::wstring filters, list, hints, captures;
         // each capture as its file name, c or s, and a clip's length as shown
         for (const auto& c : s.Captures) captures += (captures.empty() ? L"" : L",") + CaptureName(c) + (c.Clip ? L"|c|" : L"|s|") + ClipLength(c.Seconds);
