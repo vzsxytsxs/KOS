@@ -374,10 +374,26 @@ namespace KosStart
         return mine;
     }
 
-    std::vector<BarRow> BarRows(size_t windows)
+    EndRefusal EndCheck(bool opened, unsigned long long created, unsigned long long createdNow, bool critical, const std::wstring& image, const std::wstring& windows, const std::wstring& kos)
+    {
+        if (!createdNow || createdNow != created) return EndRefusal::Gone;
+        if (critical) return EndRefusal::Critical;
+        if (image.empty()) return EndRefusal::Denied; // unreadable: it can't be told from Explorer or a KOS program
+        if (CompareStringOrdinal(image.c_str(), -1, (windows + L"\\explorer.exe").c_str(), -1, TRUE) == CSTR_EQUAL) return EndRefusal::Explorer;
+        if (!kos.empty() && InFolder(image, kos)) return EndRefusal::Kos;
+        return opened ? EndRefusal::None : EndRefusal::Denied;
+    }
+
+    std::vector<BarRow> BarRows(size_t windows, const std::vector<EndRefusal>& processes)
     {
         std::vector<BarRow> rows;
         rows.push_back(windows == 0 ? BarRow::NoWindows : windows == 1 ? BarRow::Close : BarRow::CloseAll);
+        if (windows > 0)
+        {
+            const auto any = [&](EndRefusal r) { return std::find(processes.begin(), processes.end(), r) != processes.end(); };
+            if (any(EndRefusal::None)) rows.push_back(BarRow::EndTask);
+            else if (any(EndRefusal::Denied)) rows.push_back(BarRow::EndDenied);
+        }
         return rows;
     }
 
@@ -610,9 +626,16 @@ extern "C" int KosStartBarWindows(const wchar_t* appId, const wchar_t* const* id
     return static_cast<int>(mine.size());
 }
 
-extern "C" int KosStartBarRows(int windows, int* out)
+extern "C" int KosStartEndCheck(int opened, unsigned long long created, unsigned long long createdNow, int critical, const wchar_t* image, const wchar_t* windows, const wchar_t* kos)
 {
-    const auto rows = KosStart::BarRows(static_cast<size_t>(windows));
+    return static_cast<int>(KosStart::EndCheck(opened != 0, created, createdNow, critical != 0, image ? image : L"", windows ? windows : L"", kos ? kos : L""));
+}
+
+extern "C" int KosStartBarRows(int windows, const int* processes, int count, int* out)
+{
+    std::vector<KosStart::EndRefusal> refusals;
+    for (int i = 0; i < count; i++) refusals.push_back(static_cast<KosStart::EndRefusal>(processes[i]));
+    const auto rows = KosStart::BarRows(static_cast<size_t>(windows), refusals);
     for (size_t i = 0; i < rows.size() && i < 8; i++) out[i] = static_cast<int>(rows[i]);
     return static_cast<int>(rows.size());
 }

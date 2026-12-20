@@ -13,13 +13,17 @@ public partial class KosStartCoreTests
     static extern int KosStartBarWindows(string? appId, string?[] ids, int[] flags, int count, int[] output);
 
     [DllImport("KosStartCore.dll")]
-    static extern int KosStartBarRows(int windows, int[] output);
+    static extern int KosStartBarRows(int windows, int[] processes, int count, int[] output);
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartEndCheck(int opened, ulong created, ulong createdNow, int critical, string? image, string windows, string kos);
 
     [DllImport("KosStartCore.dll")]
     static extern void KosStartBarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap, out int x, out int y);
 
     const int Visible = 1, Tool = 2, AppWindow = 4, Owned = 8, Cloaked = 16;
-    const int NoWindows = 0, Close = 1, CloseAll = 2;
+    const int NoWindows = 0, Close = 1, CloseAll = 2, EndTask = 3, EndDenied = 4;
+    const int Allowed = 0, Denied = 1, Gone = 2, Critical = 3, Explorer = 4, Kos = 5;
 
     static int[] BarWindows(string? appId, params (string? Id, int Flags)[] windows)
     {
@@ -28,11 +32,14 @@ public partial class KosStartCoreTests
         return output[..n];
     }
 
-    static int[] BarRows(int windows)
+    static int[] BarRows(int windows, params int[] processes)
     {
         var output = new int[8];
-        return output[..KosStartBarRows(windows, output)];
+        return output[..KosStartBarRows(windows, processes, processes.Length, output)];
     }
+
+    static int EndCheck(bool opened = true, ulong created = 1000, ulong createdNow = 1000, bool critical = false, string? image = @"C:\Apps\App.exe") =>
+        KosStartEndCheck(opened ? 1 : 0, created, createdNow, critical ? 1 : 0, image, @"C:\Windows", @"C:\Program Files\KOS");
 
     // ---------- which windows are the clicked app's ----------
     [Fact]
@@ -80,6 +87,68 @@ public partial class KosStartCoreTests
         Assert.Equal(Close, BarRows(1)[0]);
         Assert.Equal(CloseAll, BarRows(2)[0]);
         Assert.Equal(CloseAll, BarRows(7)[0]);
+    }
+
+    // ---------- end task ----------
+    [Fact]
+    public void EndTask_AnOrdinaryAppIsEnded()
+    {
+        Assert.Equal(Allowed, EndCheck());
+    }
+
+    [Fact]
+    public void EndTask_NeverACriticalWindowsProcess()
+    {
+        Assert.Equal(Critical, EndCheck(critical: true));
+        Assert.Equal(Critical, EndCheck(critical: true, opened: false));
+    }
+
+    [Fact]
+    public void EndTask_NeverAProcessThatTookThePid()
+    {
+        Assert.Equal(Gone, EndCheck(created: 1000, createdNow: 1001)); // another process started since with the same pid
+        Assert.Equal(Gone, EndCheck(created: 1000, createdNow: 0));    // its start time can't be read
+        Assert.Equal(Gone, EndCheck(created: 0, createdNow: 0));
+    }
+
+    [Theory]
+    [InlineData(@"C:\Windows\explorer.exe", Explorer)]
+    [InlineData(@"c:\windows\EXPLORER.EXE", Explorer)]
+    [InlineData(@"C:\Program Files\KOS\toolbox\KosToolbox.exe", Kos)]
+    [InlineData(@"C:\Program Files\KOS\engine\KosStart.exe", Kos)]
+    [InlineData(@"c:\program files\kos\photos\KosPhotos.exe", Kos)]
+    [InlineData(@"C:\Program Files\KOSMOS\app.exe", Allowed)]   // a folder that only starts like KOS's
+    [InlineData(@"C:\Apps\explorer.exe", Allowed)]              // another program of that name isn't Windows' Explorer
+    [InlineData(@"C:\Windows\System32\notepad.exe", Allowed)]
+    [InlineData("", Denied)]                                    // unreadable: it can't be told from Explorer or a KOS program
+    public void EndTask_NeverExplorerOrAKosProgram(string image, int expected)
+    {
+        Assert.Equal(expected, EndCheck(image: image));
+    }
+
+    [Fact]
+    public void EndTask_AnAppRunningAsAdministratorIsRefused_AndSaysSo()
+    {
+        Assert.Equal(Denied, EndCheck(opened: false));
+        // What Windows refuses never hides the stronger refusals.
+        Assert.Equal(Explorer, EndCheck(opened: false, image: @"C:\Windows\explorer.exe"));
+        Assert.Equal(Gone, EndCheck(opened: false, createdNow: 7));
+    }
+
+    [Fact]
+    public void BarRows_EndTask_WhenAProcessMayBeEnded_ALineWhenWindowsRefuses_NothingForProtectedOnes()
+    {
+        Assert.Equal([Close, EndTask], BarRows(1, Allowed));
+        Assert.Equal([CloseAll, EndTask], BarRows(3, Allowed, Allowed));
+        Assert.Equal([CloseAll, EndTask], BarRows(2, Denied, Allowed)); // one of them may be ended
+        Assert.Equal([Close, EndDenied], BarRows(1, Denied));
+        Assert.Equal([Close, EndDenied], BarRows(1, Explorer, Denied));
+        Assert.Equal([Close], BarRows(1, Explorer));                   // a File Explorer window: closed, never ended
+        Assert.Equal([Close], BarRows(1, Kos));
+        Assert.Equal([Close], BarRows(1, Critical));
+        Assert.Equal([Close], BarRows(1, Gone));
+        Assert.Equal([Close], BarRows(1));                             // a packaged app's frame with no process of its own now
+        Assert.Equal([NoWindows], BarRows(0, Allowed));                // no windows: nothing to end
     }
 
     // ---------- where the menu goes ----------

@@ -168,10 +168,18 @@ namespace KosStart
     bool OnTaskbar(const BarWindow& window);
     /// The clicked app's windows (indexes): on the taskbar, with exactly that id (ignoring case). An empty id is no app's.
     std::vector<int> AppWindows(const std::wstring& appId, const std::vector<BarWindow>& windows);
-    /// The menu's rows for an app with that many windows, top to bottom: one window is "Close window", several "Close all windows
-    /// (N)"; none is a line saying so (it can't be chosen).
-    enum class BarRow { NoWindows = 0, Close = 1, CloseAll = 2 };
-    std::vector<BarRow> BarRows(size_t windows);
+    /// "End task": why a process isn't ended, with KOS Governor's own refusals (ProcessControl): never a process Windows marks as
+    /// critical, never one whose pid now belongs to another process, and never Explorer or a KOS program.
+    enum class EndRefusal { None = 0, Denied = 1, Gone = 2, Critical = 3, Explorer = 4, Kos = 5 };
+    /// opened: Windows let KOS Start open it to end it (it doesn't for an app running as administrator when KOS Start isn't).
+    /// created: its start time when the menu listed it; createdNow: now (0: it can't be read). image: its program's full path (empty:
+    /// unreadable, refused as Denied). windows: the Windows folder; kos: the folder KOS is installed in.
+    EndRefusal EndCheck(bool opened, unsigned long long created, unsigned long long createdNow, bool critical, const std::wstring& image, const std::wstring& windows, const std::wstring& kos);
+    /// The menu's rows, top to bottom. One window is "Close window", several "Close all windows (N)"; none is a line saying so (it
+    /// can't be chosen). With windows, "End task" when a process of theirs may be ended (processes: EndCheck of each); when none may
+    /// and Windows refused one, a line saying it runs as administrator (it can't be chosen); nothing for Explorer, KOS or critical ones.
+    enum class BarRow { NoWindows = 0, Close = 1, CloseAll = 2, EndTask = 3, EndDenied = 4 };
+    std::vector<BarRow> BarRows(size_t windows, const std::vector<EndRefusal>& processes);
     /// Where the menu goes (its top-left, pixels): centered on the button and gap above it; below it when there is no room above
     /// (a taskbar at the top); kept gap inside the monitor's left and right.
     Spot BarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap);
@@ -207,8 +215,10 @@ extern "C"
     /// Tests: AppWindows over count windows (flags: 1 visible, 2 tool window, 4 app window, 8 owned, 16 cloaked); writes the indexes
     /// and returns how many.
     __declspec(dllexport) int KosStartBarWindows(const wchar_t* appId, const wchar_t* const* ids, const int* flags, int count, int* out);
-    /// Tests: BarRows; writes the rows (at most 8) and returns how many.
-    __declspec(dllexport) int KosStartBarRows(int windows, int* out);
+    /// Tests: BarRows with count processes (each an EndRefusal); writes the rows (at most 8) and returns how many.
+    __declspec(dllexport) int KosStartBarRows(int windows, const int* processes, int count, int* out);
+    /// Tests: EndCheck; returns the EndRefusal.
+    __declspec(dllexport) int KosStartEndCheck(int opened, unsigned long long created, unsigned long long createdNow, int critical, const wchar_t* image, const wchar_t* windows, const wchar_t* kos);
     /// Tests: BarSpot; writes x and y.
     __declspec(dllexport) void KosStartBarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap, int* x, int* y);
     /// Tests: AnimationsOn for a config's JSON and KOS Toolbox's settings JSON.

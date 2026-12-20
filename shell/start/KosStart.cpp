@@ -2197,6 +2197,79 @@ namespace
             else if (!PostMessageW(w, WM_SYSCOMMAND, SC_CLOSE, 0)) Log(L"taskbar menu: a window of " + appId + L" refused the close (" + std::to_wstring(GetLastError()) + L")");
     }
 
+    /// The process "End task" ends for a window: the window's own, except a packaged app's frame, which is ApplicationFrameHost's (one
+    /// process for all of them): there the app is the process of the window inside (0 when it has none now: nothing is ended).
+    DWORD WindowPid(HWND window)
+    {
+        wchar_t name[64];
+        if (GetClassNameW(window, name, 64) && wcscmp(name, L"ApplicationFrameWindow") == 0) window = FindWindowExW(window, nullptr, L"Windows.UI.Core.CoreWindow", nullptr);
+        DWORD pid = 0;
+        if (window) GetWindowThreadProcessId(window, &pid);
+        return pid;
+    }
+
+    /// The folder KOS is installed in (Program Files\KOS): "End task" never ends a program of it.
+    std::wstring KosFolder()
+    {
+        static std::wstring folder;
+        wchar_t* pf = nullptr;
+        if (folder.empty() && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFilesX64, 0, nullptr, &pf))) folder = std::wstring(pf) + L"\\KOS";
+        CoTaskMemFree(pf);
+        return folder;
+    }
+
+    /// StartCore's EndCheck for the process as it is now, and with `end` its end when nothing refuses it: checked and ended through
+    /// one handle, so what is ended is what was checked. created 0: the first look (its start time is written there).
+    EndRefusal EndProcess(DWORD pid, unsigned long long& created, bool end)
+    {
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, pid);
+        const bool opened = process != nullptr;
+        if (!process) process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!process) return GetLastError() == ERROR_ACCESS_DENIED ? EndRefusal::Denied : EndRefusal::Gone;
+        FILETIME c{}, e, k, u;
+        const unsigned long long now = GetProcessTimes(process, &c, &e, &k, &u) ? (static_cast<unsigned long long>(c.dwHighDateTime) << 32) | c.dwLowDateTime : 0;
+        if (!created) created = now;
+        BOOL critical = TRUE; // unreadable: as if it were
+        if (!IsProcessCritical(process, &critical)) critical = TRUE;
+        wchar_t image[1024], windows[MAX_PATH];
+        DWORD size = 1024;
+        if (!QueryFullProcessImageNameW(process, 0, image, &size)) image[0] = 0;
+        if (!GetWindowsDirectoryW(windows, MAX_PATH)) windows[0] = 0;
+        auto refusal = pid == GetCurrentProcessId() ? EndRefusal::Kos : EndCheck(opened, created, now, critical != FALSE, image, windows, KosFolder());
+        if (refusal == EndRefusal::None && end && !TerminateProcess(process, 1)) refusal = EndRefusal::Denied;
+        CloseHandle(process);
+        return refusal;
+    }
+
+    void BarShow(const BarClick& click, std::vector<PopRow> rows);
+
+    struct EndTarget { DWORD Pid; unsigned long long Created; };
+    /// "End task": each process is checked again and ended. One that Windows refuses now brings the menu back with the line saying so.
+    void BarEnd(const BarClick& click, const std::vector<EndTarget>& targets)
+    {
+        bool denied = false;
+        for (auto t : targets)
+        {
+            const auto refusal = EndProcess(t.Pid, t.Created, true);
+            if (refusal != EndRefusal::None) Log(L"taskbar menu: process " + std::to_wstring(t.Pid) + L" of " + click.AppId + L" not ended (" + std::to_wstring(static_cast<int>(refusal)) + L")");
+            denied |= refusal == EndRefusal::Denied;
+        }
+        if (denied) { BarShow(click, { { Text::BarEndDenied(), false, true, nullptr } }); TakeForeground(2); }
+    }
+
+    /// The menu alone over the clicked button, with these rows.
+    void BarShow(const BarClick& click, std::vector<PopRow> rows)
+    {
+        g_bar = true;
+        g_barClick = click;
+        g_pop = { true, 0, 0, std::move(rows), -1 };
+        g_hover = -1; g_hoverAt = g_focusAt = {};
+        PlaceMenu();
+        MotionStart(1);
+        Paint(); // the layered window shows what was presented last: drawn before it is shown
+        ShowWindow(g_menu, SW_SHOW);
+    }
+
     /// WmBarMenu: the menu for the click in the slot, shown over its button.
     void OpenBar()
     {
@@ -2210,8 +2283,19 @@ namespace
         const std::wstring id = click.AppId;
         const auto windows = BarAppWindows(id);
         const float windowsMs = Since(from);
+        // The windows' processes, each once, as "End task" sees them now.
+        std::vector<EndTarget> targets;
+        std::vector<EndRefusal> refusals;
+        for (HWND w : windows)
+        {
+            const DWORD pid = WindowPid(w);
+            if (!pid || std::any_of(targets.begin(), targets.end(), [pid](const EndTarget& t) { return t.Pid == pid; })) continue;
+            unsigned long long created = 0;
+            refusals.push_back(EndProcess(pid, created, false));
+            targets.push_back({ pid, created });
+        }
         std::vector<PopRow> rows;
-        for (const BarRow row : BarRows(windows.size()))
+        for (const BarRow row : BarRows(windows.size(), refusals))
             switch (row)
             {
             case BarRow::NoWindows: rows.push_back({ Text::BarNoWindows(), false, true, nullptr }); break;
@@ -2223,15 +2307,16 @@ namespace
                 rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); } });
                 break;
             }
+            case BarRow::EndTask:
+            {
+                std::vector<EndTarget> allowed; // the ones nothing refused: the others are left alone
+                for (size_t i = 0; i < targets.size(); i++) if (refusals[i] == EndRefusal::None) allowed.push_back(targets[i]);
+                rows.push_back({ Text::BarEndTask(), false, false, [click, allowed] { BarEnd(click, allowed); } });
+                break;
             }
-        g_bar = true;
-        g_barClick = click;
-        g_pop = { true, 0, 0, std::move(rows), -1 };
-        g_hover = -1; g_hoverAt = g_focusAt = {};
-        PlaceMenu();
-        MotionStart(1);
-        Paint(); // the layered window shows what was presented last: drawn before it is shown
-        ShowWindow(g_menu, SW_SHOW);
+            case BarRow::EndDenied: rows.push_back({ Text::BarEndDenied(), false, true, nullptr }); break;
+            }
+        BarShow(click, std::move(rows));
         LARGE_INTEGER now; QueryPerformanceCounter(&now);
         if (!TakeForeground(2)) Log(L"taskbar menu: it didn't get the foreground");
         // Always logged (one line per right click): the prototype's number, the click in Explorer to the menu on screen.
