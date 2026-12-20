@@ -6,6 +6,7 @@
 #include "CouchCore.h"
 #include "CouchDraw.h"
 #include "Text.h"
+#include "../start/StartCore.h"
 
 using namespace KosCouch;
 
@@ -22,7 +23,7 @@ namespace
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
             L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"ClipPlay", L"ClipSeek",
-            L"Tv", L"TvScreens", L"TvSetup" };
+            L"Tv", L"TvScreens", L"TvSetup", L"Hide" };
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
@@ -139,6 +140,17 @@ namespace
                     auto comma = rest.find(L',', from);
                     if (comma == std::wstring::npos) comma = rest.size();
                     state.Favorites.push_back(rest.substr(from, comma - from));
+                    from = comma + 1;
+                }
+            }
+            else if (command == L"hidden") // "hidden <id>,<id>": the games hidden from the grid
+            {
+                state.Hidden.clear();
+                for (size_t from = 0; from < rest.size();)
+                {
+                    auto comma = rest.find(L',', from);
+                    if (comma == std::wstring::npos) comma = rest.size();
+                    state.Hidden.push_back(rest.substr(from, comma - from));
                     from = comma + 1;
                 }
             }
@@ -292,6 +304,20 @@ extern "C"
         std::wstring config = startConfig;
         *result = ToggleFavorite(config, id);
         return Copy(config, out, outLength);
+    }
+
+    /// Tests: ToggleHidden, then the hidden games of the config after it, one id a line; result receives 1 (hidden), 0 (shown again)
+    /// or -1 (refused); config receives the config after it. Returns the ids' length, -1 when either is too small.
+    __declspec(dllexport) int KosCouchToggleHidden(const wchar_t* startConfig, const wchar_t* id, int* result, wchar_t* config, int configLength, wchar_t* out, int outLength)
+    {
+        std::wstring after = startConfig;
+        *result = *id ? ToggleHidden(after, id) : 0; // no id: only read
+        // through KOS Start's own read and write too: what it keeps when it saves its pins
+        after = KosStart::WriteConfig(KosStart::ParseConfig(after));
+        if (Copy(after, config, configLength) < 0) return -1;
+        std::wstring text;
+        for (const auto& h : HiddenIds(after)) text += h + L"\n";
+        return Copy(text, out, outLength);
     }
 
     /// Tests: When and (played < 0) Duration of -played minutes, in English or Portuguese; returns the length, -1 when out is too small.

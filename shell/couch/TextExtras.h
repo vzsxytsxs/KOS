@@ -39,6 +39,16 @@ namespace KosCouch::Text
     inline const Pair AlertCrash{ L"%s closed with an error.", L"%s fechou com erro." };
     inline const Pair AlertDownload{ L"Steam finished downloading %s.", L"A Steam terminou de baixar %s." };
 
+    // a game hidden from the grid
+    inline const Pair FilterHidden{ L"Hidden", L"Escondidos" };
+    inline const Pair Hide{ L"Hide", L"Esconder" };
+    inline const Pair Unhide{ L"Show again", L"Mostrar de novo" };
+    inline const Pair HintHide{ L"Hide", L"Esconder" };
+    inline const Pair HintUnhide{ L"Show again", L"Mostrar de novo" };
+    inline const Pair HiddenNow{ L"Hidden. The Hidden filter shows it, and brings it back.", L"Escondido. O filtro Escondidos mostra o jogo e o traz de volta." };
+    inline const Pair ShownAgain{ L"Back in the grid.", L"De volta \u00E0 grade." };
+    inline const Pair HiddenFull{ L"This game can't be hidden.", L"Este jogo n\u00E3o pode ser escondido." };
+
     // what a button did
     inline const Pair TvSaved{ L"TV mode's choice was saved.", L"A escolha do Modo TV foi salva." };
     inline const Pair TvMissed{ L"Not put back as before TV mode (changed meanwhile, or refused): %s.", L"N\u00E3o voltou ao que era antes do Modo TV (mudou nesse meio-tempo, ou foi recusado): %s." };

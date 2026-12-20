@@ -179,10 +179,16 @@ namespace KosCouch
         {
             switch (b)
             {
-            case Button::Left: s.Di = 0; break;
-            case Button::Right: s.Di = 1; break;
+            case Button::Left: s.Di = (std::max)(0, s.Di - 1); break;
+            case Button::Right: s.Di = (std::min)(2, s.Di + 1); break;
             case Button::A:
                 if (s.Di == 1) return { Act::Favorite, s.Detail };
+                if (s.Di == 2) // hidden, or shown again: back to the grid, where that is seen
+                {
+                    const Action hide{ Act::Hide, s.Detail };
+                    ToGames(s);
+                    return hide;
+                }
                 return s.Running && Same(s.Now.Id, s.Detail) ? Action{ Act::Back } : Action{ Act::Play, s.Detail };
             case Button::Y: return { Act::Favorite, s.Detail };
             case Button::B: ToGames(s); break;
@@ -349,6 +355,7 @@ namespace KosCouch
         for (const auto store : Stores)
             if (std::any_of(state.Games.begin(), state.Games.end(), [&](const Game& g) { return g.Launcher == store; })) filters.push_back(store);
         filters.push_back(FavoritesFilter);
+        if (std::any_of(state.Games.begin(), state.Games.end(), [&](const Game& g) { return IsHidden(state, g.Id); })) filters.push_back(HiddenFilter);
         return filters;
     }
 
@@ -357,14 +364,20 @@ namespace KosCouch
         return std::any_of(state.Favorites.begin(), state.Favorites.end(), [&](const std::wstring& f) { return Same(f, id); });
     }
 
+    bool IsHidden(const State& state, const std::wstring& id)
+    {
+        return std::any_of(state.Hidden.begin(), state.Hidden.end(), [&](const std::wstring& h) { return Same(h, id); });
+    }
+
     std::vector<int> List(const State& state)
     {
         std::vector<int> list;
-        const bool favorites = state.Filter == FavoritesFilter;
+        const bool favorites = state.Filter == FavoritesFilter, hidden = state.Filter == HiddenFilter;
         for (int i = 0; i < Count(state.Games.size()); i++)
         {
             const auto& g = state.Games[i];
-            if (state.Filter.empty() || (favorites ? IsFavorite(state, g.Id) : g.Launcher == state.Filter)) list.push_back(i);
+            if (IsHidden(state, g.Id) != hidden) continue; // a hidden game shows under its own filter alone
+            if (hidden || state.Filter.empty() || (favorites ? IsFavorite(state, g.Id) : g.Launcher == state.Filter)) list.push_back(i);
         }
         return list;
     }
@@ -378,7 +391,7 @@ namespace KosCouch
     const Game* Continue(const State& state)
     {
         const Game* last = nullptr;
-        for (const auto& g : state.Games) if (g.LastPlayed > 0 && (!last || g.LastPlayed > last->LastPlayed)) last = &g;
+        for (const auto& g : state.Games) if (g.LastPlayed > 0 && (!last || g.LastPlayed > last->LastPlayed) && !IsHidden(state, g.Id)) last = &g;
         return last;
     }
 
@@ -396,7 +409,7 @@ namespace KosCouch
         if (s.In == Zone::Hero && !HeroOn(s)) s.In = Zone::Grid;
         if (s.In == Zone::Grid && count == 0) s.In = Zone::Filters;
         if (s.On == Screen::Detail && !Find(s, s.Detail)) s.On = Screen::Games;
-        s.Di = std::clamp(s.Di, 0, 1);
+        s.Di = std::clamp(s.Di, 0, 2);
         s.Ni = std::clamp(s.Ni, 0, 1);
         s.Ci = std::clamp(s.Ci, 0, ControlCount - 1);
         s.CaptureCols = (std::max)(1, s.CaptureCols);
@@ -580,7 +593,8 @@ namespace KosCouch
         if (s.On == Screen::Detail)
         {
             const bool now = s.Running && Same(s.Now.Id, s.Detail);
-            return { { Glyph::A, s.Di == 1 ? Text::HintFavorite() : now ? Text::BackToGame() : Text::Play() }, back, { Glyph::Y, Text::HintFavorite() }, gap, logo };
+            const auto a = s.Di == 2 ? (IsHidden(s, s.Detail) ? Text::HintUnhide() : Text::HintHide()) : s.Di == 1 ? Text::HintFavorite() : now ? Text::BackToGame() : Text::Play();
+            return { { Glyph::A, a }, back, { Glyph::Y, Text::HintFavorite() }, gap, logo };
         }
         if (s.On == Screen::Controls)
         {
@@ -989,6 +1003,21 @@ namespace KosCouch
         for (const auto& pin : KosStart::ParseConfig(startConfig).Pins)
             if (pin.rfind(KosStart::GamePrefix, 0) == 0) ids.push_back(pin.substr(prefix));
         return ids;
+    }
+
+    std::vector<std::wstring> HiddenIds(const std::wstring& startConfig) { return KosStart::ParseConfig(startConfig).Hidden; }
+
+    int ToggleHidden(std::wstring& startConfig, const std::wstring& id)
+    {
+        auto config = KosStart::ParseConfig(startConfig);
+        auto& hidden = config.Hidden;
+        const auto it = std::find_if(hidden.begin(), hidden.end(), [&](const std::wstring& h) { return Same(h, id); });
+        const bool was = it != hidden.end();
+        if (was) hidden.erase(it);
+        else if (hidden.size() >= KosStart::MaxHidden || id.size() >= 1024 || !KosStart::GamePinOk(KosStart::GamePrefix + id)) return -1;
+        else hidden.push_back(id);
+        startConfig = KosStart::WriteConfig(config);
+        return was ? 0 : 1;
     }
 
     int ToggleFavorite(std::wstring& startConfig, const std::wstring& id)

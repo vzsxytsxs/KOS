@@ -41,6 +41,8 @@ namespace KosCouch
     constexpr size_t MaxGames = 2000, MaxCaptures = 200, MaxLine = 4096;
     /// The filter that shows the favorites (a launcher's name shows that store, an empty one every game).
     constexpr const wchar_t* FavoritesFilter = L"*";
+    /// The filter that shows the hidden games (phase 26d): listed only while a game is hidden, and the only place they show.
+    constexpr const wchar_t* HiddenFilter = L"#";
 
     struct State
     {
@@ -61,6 +63,8 @@ namespace KosCouch
         /// The engine's order: last played first. Incoming: a list still arriving.
         std::vector<Game> Games, Incoming;
         std::vector<std::wstring> Favorites;
+        /// The games hidden from the grid (their ids), kept in KOS Start's config beside the pins.
+        std::vector<std::wstring> Hidden;
         /// The clips and screenshots, the newest first (the engine's order), and how many fit a row on this screen (CaptureColumns).
         /// Arriving: a list still coming in.
         std::vector<Capture> Captures, Arriving;
@@ -107,13 +111,13 @@ namespace KosCouch
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
-        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup };
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek). Captures
     /// asks the engine for the list (the tab was opened). DisplayKeep and DisplayBack answer the Display notice: the picture stays
     /// where it was switched to, or goes back now. Sounds, ClipPlay (the viewer's clip plays or pauses) and ClipSeek are the app's
-    /// own: the engine is asked nothing.
+    /// own: the engine is asked nothing. Hide (the game's id): the app hides the game from the grid, or shows it again.
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -121,6 +125,7 @@ namespace KosCouch
     /// The games the grid shows (indexes into Games) under the filter.
     std::vector<int> List(const State& state);
     bool IsFavorite(const State& state, const std::wstring& id);
+    bool IsHidden(const State& state, const std::wstring& id);
     const Game* Find(const State& state, const std::wstring& id);
     /// "Continue": the game played last; none when nothing was ever played.
     const Game* Continue(const State& state);
@@ -260,6 +265,10 @@ namespace KosCouch
     std::vector<std::wstring> FavoriteIds(const std::wstring& startConfig);
     /// Pins or unpins the game in KOS Start's config: 1 pinned, 0 unpinned, -1 refused (KOS Start's pins are full, or the id can't be a pin).
     int ToggleFavorite(std::wstring& startConfig, const std::wstring& id);
+    /// The hidden games in KOS Start's config.
+    std::vector<std::wstring> HiddenIds(const std::wstring& startConfig);
+    /// Hides the game or shows it again in KOS Start's config: 1 hidden, 0 shown again, -1 refused (the list is full, or the id can't be a game's).
+    int ToggleHidden(std::wstring& startConfig, const std::wstring& id);
 
     /// "Today, 14:02", "Yesterday, 23:10", "3 days ago", "1 week ago"...: by the days between the two dates on the local calendar
     /// (offsetMinutes east of UTC).

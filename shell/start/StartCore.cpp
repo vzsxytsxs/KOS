@@ -74,6 +74,11 @@ namespace KosStart
                 c.Pins = pins;
                 c.PinsFromFile = true;
             }
+            if (root.HasKey(L"hidden") && root.GetNamedValue(L"hidden").ValueType() == JsonValueType::Array)
+                for (const auto& v : root.GetNamedArray(L"hidden"))
+                    if (v.ValueType() == JsonValueType::String)
+                        if (std::wstring id{ v.GetString() }; id.size() < 1024 && GamePinOk(GamePrefix + id)
+                            && std::find(c.Hidden.begin(), c.Hidden.end(), id) == c.Hidden.end() && c.Hidden.size() < MaxHidden) c.Hidden.push_back(id);
         }
         catch (...) { Config d; d.Pins = DefaultPins(); return d; } // a value of a type the checks above missed
         return c;
@@ -95,6 +100,12 @@ namespace KosStart
             JsonArray folders;
             for (auto& f : config.Folders) folders.Append(JsonValue::CreateStringValue(f));
             root.SetNamedValue(L"folders", folders);
+        }
+        if (!config.Hidden.empty()) // unwritten while couch mode hid nothing
+        {
+            JsonArray hidden;
+            for (auto& h : config.Hidden) hidden.Append(JsonValue::CreateStringValue(h));
+            root.SetNamedValue(L"hidden", hidden);
         }
         return std::wstring(root.Stringify());
     }

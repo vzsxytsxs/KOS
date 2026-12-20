@@ -748,7 +748,8 @@ namespace KosCouch
             {
                 const auto& key = filters[i];
                 const bool star = key == FavoritesFilter, on = key == s.Filter, focus = s.In == Zone::Filters && s.Fi == i;
-                const auto label = Lay(key.empty() ? std::wstring(Text::FilterAll()) : star ? std::wstring(Text::FilterFavorites()) : key, Face::Text, 20, SemiBold);
+                const auto label = Lay(key.empty() ? std::wstring(Text::FilterAll()) : star ? std::wstring(Text::FilterFavorites())
+                    : key == HiddenFilter ? std::wstring(Text::FilterHidden()) : key, Face::Text, 20, SemiBold);
                 const float w = 24 + (star ? 30 : 0) + label.Width + 24;
                 const D2D1_RECT_F r{ x, top, x + w, top + FilterHeight };
                 Fill(r, on ? Light : S1, 1, 8);
@@ -842,7 +843,9 @@ namespace KosCouch
             y += 50 - 14;
             const bool now = s.Running && Find(s, s.Now.Id) == g, favorite = IsFavorite(s, g->Id);
             const float first = Button(x, y, 0xE768, now ? Text::BackToGame() : Text::Play(), true, s.Di == 0, Part::PageButton, 0);
-            Button(x + first + 18, y, favorite ? 0xE735 : 0xE734, favorite ? Text::Unfavorite() : Text::Favorite(), false, s.Di == 1, Part::PageButton, 1);
+            const float second = Button(x + first + 18, y, favorite ? 0xE735 : 0xE734, favorite ? Text::Unfavorite() : Text::Favorite(), false, s.Di == 1, Part::PageButton, 1);
+            const bool hidden = IsHidden(s, g->Id);
+            Button(x + first + 18 + second + 18, y, hidden ? 0xE7B3 : 0xED1A, hidden ? Text::Unhide() : Text::Hide(), false, s.Di == 2, Part::PageButton, 2);
         }
 
         void Switch(float right, float mid, bool on)
