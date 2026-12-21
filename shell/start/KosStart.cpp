@@ -998,7 +998,10 @@ namespace
     {
         com_ptr<IWICBitmap> wic;
         com_ptr<ID2D1Bitmap> bitmap;
-        if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHBITMAP(hbm, nullptr, WICBitmapUsePremultipliedAlpha, wic.put())))
+        DIBSECTION dib{};
+        const bool straight = GetObjectW(hbm, sizeof dib, &dib) == sizeof dib && dib.dsBm.bmBitsPixel == 32 && dib.dsBm.bmBits
+            && StraightAlpha(static_cast<const unsigned char*>(dib.dsBm.bmBits), static_cast<size_t>(dib.dsBm.bmWidth) * std::abs(dib.dsBm.bmHeight));
+        if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHBITMAP(hbm, nullptr, straight ? WICBitmapUseAlpha : WICBitmapUsePremultipliedAlpha, wic.put())))
         {
             com_ptr<IWICFormatConverter> converter;
             if (SUCCEEDED(g_wic->CreateFormatConverter(converter.put()))

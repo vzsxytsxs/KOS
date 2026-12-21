@@ -55,6 +55,23 @@ public partial class KosStartCoreTests
         Assert.Equal(0, KosStartResourceTitle("Plain title"));
     }
 
+    [DllImport("KosStartCore.dll")]
+    static extern int KosStartStraightAlpha(byte[] bgra, int pixels);
+
+    /// <summary>An app icon's bitmap is read as straight alpha when a color is above its alpha (a soft edge pixel as the shell gives
+    /// it), else as premultiplied (every pixel valid that way); only the pixels given are looked at.</summary>
+    [Fact]
+    public void StraightAlpha_OnlyWhenAColorIsAboveItsAlpha()
+    {
+        byte[] premultiplied = [0, 0, 0, 0, 10, 20, 30, 30, 255, 255, 255, 255];
+        Assert.Equal(0, KosStartStraightAlpha(premultiplied, 3));
+        byte[] edge = [0, 0, 0, 0, 200, 200, 200, 40, 255, 255, 255, 255]; // light pixel, alpha 40
+        Assert.Equal(1, KosStartStraightAlpha(edge, 3));
+        Assert.Equal(0, KosStartStraightAlpha(edge, 1));
+        byte[] onlyRed = [0, 0, 41, 40];
+        Assert.Equal(1, KosStartStraightAlpha(onlyRed, 1));
+    }
+
     const int AppName = 8, RunAdmin = 9, TaskbarPin = 10, TaskbarUnpin = 11; // BarMenuRows' own rows (with BarRows' ones)
 
     static string[] Lines(Func<char[], int, int> call, out int result)

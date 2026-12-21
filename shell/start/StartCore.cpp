@@ -1099,6 +1099,15 @@ bool KosStart::ResourceTitleAllowed(const std::wstring& text)
 
 extern "C" int KosStartResourceTitle(const wchar_t* text) { return KosStart::ResourceTitleAllowed(text ? text : L"") ? 1 : 0; }
 
+bool KosStart::StraightAlpha(const unsigned char* bgra, size_t pixels)
+{
+    for (size_t i = 0; i < pixels; i++, bgra += 4)
+        if (bgra[0] > bgra[3] || bgra[1] > bgra[3] || bgra[2] > bgra[3]) return true;
+    return false;
+}
+
+extern "C" int KosStartStraightAlpha(const unsigned char* bgra, int pixels) { return bgra && pixels > 0 && KosStart::StraightAlpha(bgra, pixels) ? 1 : 0; }
+
 extern "C" int KosStartTaskbarIdPath(const wchar_t* appId) { return KosStart::TaskbarIdPath(appId ? appId : L""); }
 
 namespace
