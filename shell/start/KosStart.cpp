@@ -1128,6 +1128,7 @@ namespace
     struct Target { Act What = Act::None; int Arg = -1; bool operator==(const Target&) const = default; };
     Target g_hoverAt, g_focusAt;
     std::wstring g_query;
+    bool g_queryAll; // the whole query selected (Ctrl+A)
     bool g_powerOpen, g_allApps;
     float g_scroll;
     std::vector<App> g_pins;
@@ -1250,9 +1251,14 @@ namespace
         const D2D1_RECT_F t{ x + 40, y, right - 4, y + 44 };
         AddHit(t, Act::Search); // first, so the buttons inside it win
         std::rotate(g_hits.begin(), g_hits.end() - 1, g_hits.end());
+        const bool all = g_queryAll && !g_query.empty(); // Ctrl+A: drawn as Windows does, inverted
         if (g_query.empty()) Write(shortPlaceholder ? Text::SearchShort() : Text::SearchLong(), { t.left + 4, t.top, t.right, t.bottom }, Size::Normal, false, S3);
-        else Write(g_query, t, Size::Normal, false, Light);
-        if (focused && g_caretOn)
+        else
+        {
+            if (all) Fill({ t.left - 2, y + 11, std::min(t.left + Width(g_query, Size::Normal, false) + 2, t.right), y + 33 }, Light, 4);
+            Write(g_query, t, Size::Normal, false, all ? Dark : Light);
+        }
+        if (focused && g_caretOn && !all)
         {
             const float caret = std::min(t.left + (g_query.empty() ? 0 : Width(g_query, Size::Normal, false) + 1), t.right);
             Fill({ caret, y + 13, caret + 1.5f, y + 31 }, Light, 0);
@@ -3068,7 +3074,8 @@ namespace
             return 0;
         case WM_CHAR:
             if (g_pop.Open) return 0; // its keys were handled at WM_KEYDOWN
-            if (w >= 32 && w != 127 && g_query.size() < 100) { g_query += static_cast<wchar_t>(w); Typed(); }
+            if (SearchEdit(g_query, g_queryAll, w == 1 ? SearchKey::SelectAll : SearchKey::Char, static_cast<wchar_t>(w))) Typed(); // 1: Ctrl+A
+            else if (w == 1) Invalidate();
             return 0;
         case WM_SYSKEYDOWN: // F10 comes as a system key
             if (w != VK_F10) break;
@@ -3100,17 +3107,11 @@ namespace
                 else if (g_allApps) { g_allApps = false; Redraw(); }
                 else Hide();
                 return 0;
-            case VK_BACK:
-                if (g_query.empty()) return 0;
-                if (GetKeyState(VK_CONTROL) & 0x8000)
-                {
-                    while (!g_query.empty() && g_query.back() == L' ') g_query.pop_back();
-                    while (!g_query.empty() && g_query.back() != L' ') g_query.pop_back();
-                }
-                else g_query.pop_back();
-                Typed();
+            case VK_BACK: case VK_DELETE:
+                if (SearchEdit(g_query, g_queryAll, w == VK_DELETE ? SearchKey::Delete : GetKeyState(VK_CONTROL) & 0x8000 ? SearchKey::WordBack : SearchKey::Back)) Typed();
                 return 0;
             case VK_LEFT: case VK_UP: case VK_RIGHT: case VK_DOWN:
+                SearchEdit(g_query, g_queryAll, SearchKey::Other);
                 if (!g_query.empty()) // searching: up and down go through the results (the selected one is what Enter opens)
                 {
                     if (w == VK_DOWN && !g_results.empty()) g_selected = std::min(g_selected + 1, static_cast<int>(g_results.size()) - 1);

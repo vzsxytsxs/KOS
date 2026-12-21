@@ -236,6 +236,12 @@ namespace KosStart
     /// (impossible when premultiplied). An app icon usually comes so; read as premultiplied, its soft edges light up (a light fringe).
     bool StraightAlpha(const unsigned char* bgra, size_t pixels);
 
+    /// The search box's edits. It has no caret position, only "the whole query selected" (Ctrl+A, never with an empty query): a
+    /// typed character replaces it, Backspace / Ctrl+Backspace / Delete clear it, Other (arrows) drops it. A control character
+    /// (WM_CHAR after a key already handled) changes nothing. At most 100 characters. Returns true when the query changed.
+    enum class SearchKey { Char, SelectAll, Back, WordBack, Delete, Other };
+    bool SearchEdit(std::wstring& query, bool& all, SearchKey key, wchar_t ch = 0);
+
     /// The rest of the menu, under the lists, top to bottom as Windows' own: the app's name (a new window), "Run as administrator",
     /// pin to KOS Start, pin to the taskbar, then close and end task (BarRows' part, only when the app has windows).
     /// open: KOS Start knows how to start the app. admin: it is a program file (not a packaged app, not KOS). taskbar: 0 no row
@@ -298,6 +304,8 @@ extern "C"
     __declspec(dllexport) int KosStartResourceTitle(const wchar_t* text);
     /// Tests: StraightAlpha (1 straight).
     __declspec(dllexport) int KosStartStraightAlpha(const unsigned char* bgra, int pixels);
+    /// Tests: SearchEdit on query (a buffer of length characters, edited in place) and *all; key is SearchKey's number.
+    __declspec(dllexport) int KosStartSearchEdit(wchar_t* query, int length, int* all, int key, wchar_t ch);
     /// Tests: ParseAutomaticDestinations as "pin\ttime\tuses\tpath" lines; returns how many, -2 when out is too small.
     __declspec(dllexport) int KosStartParseAutomatic(const unsigned char* data, int size, wchar_t* out, int outLength);
     /// Tests: ParseCustomDestinations as "C\tkind\tname\tknown" lines, each followed by its links' "L\toffset\tsize\ttitle\ttarget\targuments\ticon\

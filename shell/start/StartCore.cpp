@@ -1106,6 +1106,46 @@ bool KosStart::StraightAlpha(const unsigned char* bgra, size_t pixels)
     return false;
 }
 
+bool KosStart::SearchEdit(std::wstring& query, bool& all, SearchKey key, wchar_t ch)
+{
+    if (key == SearchKey::Char && (ch < 32 || ch == 127)) return false;
+    const bool selected = all && !query.empty();
+    all = key == SearchKey::SelectAll && !query.empty();
+    if (selected && key != SearchKey::SelectAll && key != SearchKey::Other) query.clear();
+    switch (key)
+    {
+    case SearchKey::Char:
+        if (query.size() >= 100) return selected;
+        query += ch;
+        return true;
+    case SearchKey::Back:
+        if (selected) return true;
+        if (query.empty()) return false;
+        query.pop_back();
+        return true;
+    case SearchKey::WordBack:
+        if (selected) return true;
+        if (query.empty()) return false;
+        while (!query.empty() && query.back() == L' ') query.pop_back();
+        while (!query.empty() && query.back() != L' ') query.pop_back();
+        return true;
+    case SearchKey::Delete: return selected;
+    default: return false;
+    }
+}
+
+extern "C" int KosStartSearchEdit(wchar_t* query, int length, int* all, int key, wchar_t ch)
+{
+    if (!query || !all || length <= 0) return -1;
+    std::wstring q(query, wcsnlen(query, length));
+    bool a = *all != 0;
+    const bool changed = KosStart::SearchEdit(q, a, static_cast<KosStart::SearchKey>(key), ch);
+    if (q.size() >= static_cast<size_t>(length)) return -1;
+    wcscpy_s(query, length, q.c_str());
+    *all = a ? 1 : 0;
+    return changed ? 1 : 0;
+}
+
 extern "C" int KosStartStraightAlpha(const unsigned char* bgra, int pixels) { return bgra && pixels > 0 && KosStart::StraightAlpha(bgra, pixels) ? 1 : 0; }
 
 extern "C" int KosStartTaskbarIdPath(const wchar_t* appId) { return KosStart::TaskbarIdPath(appId ? appId : L""); }

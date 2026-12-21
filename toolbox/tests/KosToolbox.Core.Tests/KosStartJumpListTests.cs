@@ -72,6 +72,44 @@ public partial class KosStartCoreTests
         Assert.Equal(1, KosStartStraightAlpha(onlyRed, 1));
     }
 
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartSearchEdit(char[] query, int length, ref int all, int key, char ch);
+
+    const int Char = 0, SelectAll = 1, Back = 2, WordBack = 3, Delete = 4, Other = 5; // SearchKey
+
+    /// <summary>Runs keys on the search box from query and selected; returns "query|selected after|what each key returned".</summary>
+    static string Search(string query, bool all, params (int Key, char Ch)[] keys)
+    {
+        var buffer = new char[128];
+        query.CopyTo(0, buffer, 0, query.Length);
+        int a = all ? 1 : 0;
+        var changed = keys.Select(k => KosStartSearchEdit(buffer, buffer.Length, ref a, k.Key, k.Ch)).ToArray();
+        return $"{new string(buffer, 0, Array.IndexOf(buffer, '\0'))}|{a}|{string.Join(",", changed)}";
+    }
+
+    /// <summary>Ctrl+A in the search box selects the whole query (never an empty one); a typed character replaces it, Backspace,
+    /// Ctrl+Backspace and Delete clear it, an arrow drops it, a control character (a key already handled) keeps it.</summary>
+    [Fact]
+    public void SearchEdit_CtrlA_SelectsTheWholeQuery()
+    {
+        Assert.Equal("|0|0", Search("", false, (SelectAll, '\x1')));
+        Assert.Equal("ste|1|0", Search("ste", false, (SelectAll, '\x1')));
+        Assert.Equal("x|0|0,1", Search("ste", false, (SelectAll, '\x1'), (Char, 'x')));
+        Assert.Equal("|0|1", Search("ste", true, (Back, '\0')));
+        Assert.Equal("|0|1", Search("two words", true, (WordBack, '\0')));
+        Assert.Equal("|0|1", Search("ste", true, (Delete, '\0')));
+        Assert.Equal("stex|0|0,1", Search("ste", true, (Other, '\0'), (Char, 'x')));
+        Assert.Equal("ste|1|0", Search("ste", true, (Char, '\b')));
+        Assert.Equal("x|0|1", Search("", true, (Char, 'x'))); // a selection left from a query cleared another way (Esc)
+        // without a selection: as before Ctrl+A existed
+        Assert.Equal("st|0|1", Search("ste", false, (Back, '\0')));
+        Assert.Equal("two |0|1", Search("two words", false, (WordBack, '\0')));
+        Assert.Equal("ste|0|0", Search("ste", false, (Delete, '\0')));
+        Assert.Equal("|0|0,0", Search("", false, (Back, '\0'), (Char, '\x7f')));
+        Assert.Equal(new string('a', 100) + "|0|0", Search(new string('a', 100), false, (Char, 'b')));
+        Assert.Equal("b|0|1", Search(new string('a', 100), true, (Char, 'b')));
+    }
+
     const int AppName = 8, RunAdmin = 9, TaskbarPin = 10, TaskbarUnpin = 11; // BarMenuRows' own rows (with BarRows' ones)
 
     static string[] Lines(Func<char[], int, int> call, out int result)
