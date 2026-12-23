@@ -301,7 +301,15 @@ namespace
 
         HRESULT STDMETHODCALLTYPE OnVisualTreeChange(ParentChildRelation, VisualElement element, VisualMutationType mutation) override try
         {
-            if (mutation != Add || !element.Name || !element.Type) return S_OK;
+            if (mutation != Add || !element.Type) return S_OK;
+            if (wcscmp(element.Type, L"Taskbar.TaskListButton") == 0) // a taskbar app's button (it has no name): KOS Start's right-click menu
+            {
+                winrt::Windows::Foundation::IInspectable app;
+                winrt::check_hresult(m_diagnostics->GetIInspectableFromHandle(element.Handle, reinterpret_cast<::IInspectable**>(winrt::put_abi(app))));
+                if (auto e = app.try_as<FrameworkElement>()) KosStartAppButton(e);
+                return S_OK;
+            }
+            if (!element.Name) return S_OK;
             const std::wstring name = element.Name, type = element.Type;
             if (name == L"LaunchListButton" || name == L"LaunchListButton-unknown")
             {

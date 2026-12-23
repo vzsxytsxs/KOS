@@ -11,9 +11,12 @@ permissions:
 
 # One command per step: in a pwsh step only the exit code of the LAST native command decides, so a red step followed by a green one
 # in the same step would pass. Actions are pinned by commit SHA (the tag is in the comment).
+# Timeouts: a hang ends in minutes, not GitHub's 6 h (build-test takes 15-20 min, each test step 1.5-3.5 min, phone 3-4 min).
+# (dotnet test --blame-hang-timeout would name the hung test, but with --collect:"XPlat Code Coverage" it never ends the test host.)
 jobs:
   build-test:
     runs-on: windows-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -69,24 +72,30 @@ jobs:
       # ImageImportTests read the checkout itself (pinned script hashes, CRLF, BOMs, kos-expected copy).
       # The console logger prints the assertion message of a failure (quiet verbosity prints only its name).
       - name: Test toolbox
+        timeout-minutes: 20
         run: dotnet test toolbox/tests/KosToolbox.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox
 
       # View models of the WPF app (they get a fake confirmation and a fake engine: nothing is shown or changed).
       - name: Test toolbox app (view models)
+        timeout-minutes: 20
         run: dotnet test toolbox/tests/KosToolbox.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/toolbox-app
 
       - name: Test governor
+        timeout-minutes: 20
         run: dotnet test governor/tests/KosGovernor.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor
 
       # The Governor's WPF app: its navigation and drawers (no system state), and its views checked from their source.
       - name: Test governor app
+        timeout-minutes: 20
         run: dotnet test governor/tests/KosGovernor.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/governor-app
 
       # KOS Builder: its Core (L1 with a fake engine, L2 with the real preflight.ps1 on temp folders; it only reads) and its view models.
       - name: Test builder
+        timeout-minutes: 20
         run: dotnet test builder/tests/KosBuilder.Core.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/builder
 
       - name: Test builder app (view models)
+        timeout-minutes: 20
         run: dotnet test builder/tests/KosBuilder.App.Tests -c Release --nologo -v q --logger "console;verbosity=normal" --collect:"XPlat Code Coverage" --results-directory coverage/builder-app
 
       # Coverage is measured and published, not enforced: no target is set.
@@ -106,6 +115,7 @@ jobs:
   # Gradle is pinned here (no wrapper jar in the repository).
   phone:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

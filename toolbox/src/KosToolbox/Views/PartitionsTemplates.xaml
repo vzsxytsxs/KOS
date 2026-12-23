@@ -4,64 +4,105 @@
                     xmlns:t="clr-namespace:KosToolbox.Core.Text;assembly=KosToolbox.Core"
                     xmlns:w="clr-namespace:KosToolbox.Wpf;assembly=KosToolbox.Wpf">
 
-    <!-- ===================== Partitions (partitioner v1, Windows install) ===================== -->
+    <!-- ===================== Partitions (partitioner, pending list, Windows install) ===================== -->
     <!-- Uses Theme.xaml and Templates.xaml (NoteIcon): an app merging this one merges those before it (KOS Builder does). -->
-    <!-- A disk of the page's list. -->
-    <DataTemplate x:Key="PartsDiskTile">
-        <DockPanel>
-            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="20" Width="24" Margin="0,0,12,0" VerticalAlignment="Center" />
-            <StackPanel VerticalAlignment="Center">
-                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Title}" />
-                <TextBlock Style="{StaticResource OneLine}" FontSize="12" Text="{Binding Details}" ToolTip="{Binding Details}" />
-            </StackPanel>
-        </DockPanel>
+
+    <!-- The usage bar: used against free, thin; 90 % or more used is drawn in the strongest shade (the information says "almost full"). -->
+    <Style x:Key="PartsUsage" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+        <Setter Property="Maximum" Value="1" />
+        <Setter Property="Value" Value="{Binding Used, Mode=OneWay}" />
+        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+        <Setter Property="Visibility" Value="{Binding HasBar, Converter={StaticResource BoolToVis}}" />
+        <Setter Property="Focusable" Value="False" />
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding AlmostFull}" Value="True"><Setter Property="Foreground" Value="{StaticResource TextBrush}" /></DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- A line of the table (its columns are the header's): a disk (bold, its style and bus as information) or, indented under it, a partition or unallocated space. -->
+    <DataTemplate x:Key="PartsTableRow">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2.4*" MinWidth="120" />
+                <ColumnDefinition Width="1.25*" MinWidth="56" />
+                <ColumnDefinition Width="0.95*" MinWidth="60" />
+                <ColumnDefinition Width="0.85*" MinWidth="64" />
+                <ColumnDefinition Width="2.1*" MinWidth="80" />
+            </Grid.ColumnDefinitions>
+            <DockPanel x:Name="name" Margin="18,0,10,0">
+                <Ellipse DockPanel.Dock="Left" Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" ToolTip="{x:Static t:Txt.PartsInfoPending}"
+                         Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}" />
+                <TextBlock x:Name="nameText" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Grid.Column="1" Style="{StaticResource OneLine}" Text="{Binding FileSystem}" VerticalAlignment="Center" Margin="0,0,10,0" />
+            <ProgressBar Grid.Column="2" Style="{StaticResource PartsUsage}" ToolTip="{Binding UsedText}" VerticalAlignment="Center" Margin="0,0,14,0" />
+            <TextBlock Grid.Column="3" Text="{Binding Capacity}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,14,0" />
+            <TextBlock Grid.Column="4" Style="{StaticResource OneLine}" Text="{Binding Info}" ToolTip="{Binding Info}" VerticalAlignment="Center" />
+        </Grid>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                <Setter TargetName="name" Property="Margin" Value="0,0,10,0" />
+                <Setter TargetName="nameText" Property="FontWeight" Value="SemiBold" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- A button of an operation, beside what it acts on (the disk, or the piece chosen on the map): it opens the operation's form, nothing more. -->
+    <!-- A block of the map: as wide as its size allows (never under the minimum), the usage bar on top, its name and size inside. -->
+    <DataTemplate x:Key="PartsMapBlock">
+        <Button Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ItemsControl, AncestorLevel=2}}" CommandParameter="{Binding}"
+                ToolTip="{Binding}" AutomationProperties.Name="{Binding}" Cursor="Hand" Height="58" Margin="0,0,4,0" FocusVisualStyle="{StaticResource FocusVisual}">
+            <Button.Template>
+                <ControlTemplate TargetType="Button">
+                    <Grid>
+                        <Border x:Name="b" CornerRadius="{StaticResource ControlRadius}" BorderThickness="1" BorderBrush="{StaticResource BorderStrongBrush}" Background="{StaticResource PressedBrush}" />
+                        <Border CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource HoverBrush}" Margin="1" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                        <StackPanel Margin="8,7,8,6">
+                            <ProgressBar Style="{StaticResource PartsUsage}" Margin="0,0,0,7" />
+                            <Border Height="3" Margin="0,0,0,7" Visibility="{Binding HasBar, Converter={StaticResource InverseBoolToVis}}" />
+                            <DockPanel>
+                                <Ellipse DockPanel.Dock="Left" Style="{StaticResource StateDot}" Fill="{StaticResource WarningBrush}" Visibility="{Binding IsPending, Converter={StaticResource BoolToVis}}" />
+                                <TextBlock x:Name="title" Text="{Binding MapTitle}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" />
+                            </DockPanel>
+                            <TextBlock Style="{StaticResource OneLine}" FontSize="12" Text="{Binding Capacity}" />
+                        </StackPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <DataTrigger Binding="{Binding IsFree}" Value="True">
+                            <Setter TargetName="b" Property="Background" Value="Transparent" />
+                            <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource BorderBrush}" />
+                            <Setter TargetName="title" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                            <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextBrush}" />
+                            <Setter TargetName="b" Property="BorderThickness" Value="2" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Button.Template>
+        </Button>
+    </DataTemplate>
+
+    <!-- A line of the action column: what PartitionOps refuses for the selection is greyed out, its refusal in the tooltip (also when disabled). -->
     <DataTemplate x:Key="PartsAction">
-        <Button Content="{Binding Short}" ToolTip="{Binding Label}" Margin="8,0,0,0"
+        <Button Content="{Binding Short}" ToolTip="{Binding ToolTip}" ToolTipService.ShowOnDisabled="True" AutomationProperties.HelpText="{Binding ToolTip}"
+                IsEnabled="{Binding IsEnabled}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Margin="0,0,0,6"
                 Command="{Binding DataContext.ChooseCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
     </DataTemplate>
-    <ItemsPanelTemplate x:Key="PartsActionsPanel">
-        <StackPanel Orientation="Horizontal" />
-    </ItemsPanelTemplate>
 
-    <!-- The dry run, the refusal and the typed confirmation, drawn where the plan was asked for (the operation's form, or Install Windows):
-         Apply runs the change only for a change's plan, and the install only for an install's plan. -->
-    <DataTemplate x:Key="PartsConfirm">
-        <StackPanel Margin="0,12,0,0">
-            <StackPanel Visibility="{Binding HasPlan, Converter={StaticResource BoolToVis}}">
-                <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.PartsPlanTitle}" />
-                <ItemsControl ItemsSource="{Binding Plan}" Focusable="False" Margin="0,4,0,0">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </StackPanel>
-            <TextBlock Text="{Binding Refusal}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
-                       Visibility="{Binding Refusal, Converter={StaticResource NotEmptyToVis}}" />
-            <StackPanel Margin="0,10,0,0" Visibility="{Binding HasPlan, Converter={StaticResource BoolToVis}}">
-                <TextBlock Style="{StaticResource Secondary}" Text="{Binding ConfirmPrompt}" />
-                <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                    <TextBox Width="260" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ConfirmPrompt}" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.PartsApply}" Command="{Binding ApplyCommand}" Margin="8,0,0,0"
-                            Visibility="{Binding ChangePlanned, Converter={StaticResource BoolToVis}}" />
-                    <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.PartsApply}" Command="{Binding InstallCommand}" Margin="8,0,0,0"
-                            Visibility="{Binding InstallPlanned, Converter={StaticResource BoolToVis}}" />
-                </StackPanel>
-            </StackPanel>
-        </StackPanel>
-    </DataTemplate>
-
-    <!-- The label column of a form's rows: as wide as the widest label in sight, so no label is cut or wrapped. -->
+    <!-- A field of the action's form: its label above it (the column is narrow). -->
     <Style x:Key="PartsFieldLabel" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
+        <Setter Property="Margin" Value="0,0,0,4" />
+    </Style>
+
+    <!-- The label column of Install Windows' rows: as wide as the widest label in sight, so no label is cut or wrapped. -->
+    <Style x:Key="PartsInstallLabel" TargetType="TextBlock" BasedOn="{StaticResource Secondary}">
         <Setter Property="VerticalAlignment" Value="Center" />
         <Setter Property="Margin" Value="0,0,18,0" />
     </Style>
 
-    <!-- The disks as tiles; the chosen disk as a map (its partitions and the free space, by size); what can be done to the chosen piece under
-         the map; the operation's form with its plan and the typed confirmation; Install Windows in a closed group. Nothing changes a disk
-         before its plan was shown and the disk was typed. -->
+    <!-- Every disk in a table with its partitions and unallocated space under it; the disks as a map under the table, one selection for
+         both; the actions for the selection on the right, greyed out with the reason when refused; the pending list under them, applied
+         from the page's pending bar (Apply, Discard, Undo) once each disk is typed. Install Windows in a closed group. -->
     <DataTemplate DataType="{x:Type vm:PartitionsPageViewModel}">
         <StackPanel>
             <Border Style="{StaticResource StateCard}" Visibility="{Binding StorageOff, Converter={StaticResource BoolToVis}}">
@@ -85,152 +126,236 @@
                 <TextBlock Style="{StaticResource OneLine}" Text="{x:Static t:Txt.PartsAdvanced}" HorizontalAlignment="Right" VerticalAlignment="Center" />
             </DockPanel>
 
-            <ListBox Style="{StaticResource DeviceList}" ItemsSource="{Binding Disks}" SelectedItem="{Binding SelectedDisk, Mode=TwoWay}" ItemTemplate="{StaticResource PartsDiskTile}"
-                     Margin="0,0,0,2" AutomationProperties.Name="{x:Static t:Txt.PartsDisks}" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="236" />
+                </Grid.ColumnDefinitions>
 
-            <Border>
-                <Border.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding SelectedDisk}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
                 <StackPanel>
-                    <!-- The disk's own line: what is done to the whole disk. -->
-                    <DockPanel>
-                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding DiskActions}" ItemTemplate="{StaticResource PartsAction}" ItemsPanel="{StaticResource PartsActionsPanel}"
-                                      Focusable="False" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding SelectedDisk.Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectedDisk.Title}" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <!-- The map: one piece per partition and per stretch of free space, in the order they lie on the disk; a piece's share of the
-                         width follows its size, and none is narrower than its minimum. -->
-                    <ListBox ItemsSource="{Binding Map}" SelectedItem="{Binding SelectedPart, Mode=TwoWay}" Margin="0,12,-4,0" Background="Transparent" BorderThickness="0"
-                             AutomationProperties.Name="{x:Static t:Txt.PartsMap}">
-                        <ListBox.Template>
-                            <ControlTemplate TargetType="ListBox"><ItemsPresenter /></ControlTemplate>
-                        </ListBox.Template>
-                        <ListBox.ItemsPanel>
-                            <ItemsPanelTemplate><w:WeightedRow MinItemWidth="88" /></ItemsPanelTemplate>
-                        </ListBox.ItemsPanel>
-                        <ListBox.ItemContainerStyle>
-                            <Style TargetType="ListBoxItem">
-                                <Setter Property="w:WeightedRow.Weight" Value="{Binding Weight}" />
-                                <Setter Property="FocusVisualStyle" Value="{StaticResource FocusVisual}" />
-                                <Setter Property="Cursor" Value="Hand" />
-                                <Setter Property="Height" Value="54" />
-                                <Setter Property="ToolTip" Value="{Binding}" />
-                                <Setter Property="Template">
-                                    <Setter.Value>
-                                        <ControlTemplate TargetType="ListBoxItem">
-                                            <Grid Margin="0,0,4,0">
-                                                <Border x:Name="b" CornerRadius="{StaticResource ControlRadius}" BorderThickness="1" BorderBrush="{StaticResource BorderStrongBrush}" Background="{StaticResource PressedBrush}" />
-                                                <Border CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource HoverBrush}" Margin="1" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
-                                                <ContentPresenter Margin="10,6" VerticalAlignment="Center" />
-                                            </Grid>
-                                            <ControlTemplate.Triggers>
-                                                <DataTrigger Binding="{Binding IsFree}" Value="True">
-                                                    <Setter TargetName="b" Property="Background" Value="Transparent" />
-                                                    <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource BorderBrush}" />
-                                                </DataTrigger>
-                                                <Trigger Property="IsSelected" Value="True">
-                                                    <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextBrush}" />
-                                                    <Setter TargetName="b" Property="BorderThickness" Value="2" />
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </Setter.Value>
-                                </Setter>
+                    <!-- The table. -->
+                    <Border Style="{StaticResource Card}" Padding="8,10">
+                        <StackPanel>
+                            <Grid Margin="10,0,10,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="2.4*" MinWidth="120" />
+                                    <ColumnDefinition Width="1.25*" MinWidth="56" />
+                                    <ColumnDefinition Width="0.95*" MinWidth="60" />
+                                    <ColumnDefinition Width="0.85*" MinWidth="64" />
+                                    <ColumnDefinition Width="2.1*" MinWidth="80" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.PartsColDevice}" />
+                                <TextBlock Grid.Column="1" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.PartsColFileSystem}" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
+                                <TextBlock Grid.Column="2" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.PartsColUsed}" />
+                                <TextBlock Grid.Column="3" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.PartsColCapacity}" HorizontalAlignment="Right" Margin="0,0,14,0" />
+                                <TextBlock Grid.Column="4" Style="{StaticResource SectionTitle}" FontSize="12" Text="{x:Static t:Txt.PartsColInfo}" />
+                            </Grid>
+                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,4,0,0">
+                                <ListBox ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected, Mode=TwoWay}" ItemTemplate="{StaticResource PartsTableRow}" SelectionMode="Single"
+                                         Background="Transparent" BorderThickness="0" Foreground="{StaticResource TextBrush}" AutomationProperties.Name="{x:Static t:Txt.PartsTable}">
+                                    <ListBox.Template>
+                                        <ControlTemplate TargetType="ListBox"><ItemsPresenter /></ControlTemplate>
+                                    </ListBox.Template>
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                                            <Setter Property="Foreground" Value="{StaticResource TextBrush}" />
+                                            <Setter Property="Padding" Value="10,6" />
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <Grid Background="Transparent">
+                                                            <Border CornerRadius="{StaticResource InnerRadius}" Background="{StaticResource HoverBrush}" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                                                            <Border x:Name="sel" CornerRadius="{StaticResource InnerRadius}" Background="{StaticResource PressedBrush}" BorderBrush="{StaticResource BorderStrongBrush}"
+                                                                    BorderThickness="1" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsSelected}" />
+                                                            <ContentPresenter Margin="{TemplateBinding Padding}" />
+                                                        </Grid>
+                                                        <ControlTemplate.Triggers>
+                                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                                <Setter TargetName="sel" Property="BorderBrush" Value="{StaticResource TextSecondaryBrush}" />
+                                                            </Trigger>
+                                                        </ControlTemplate.Triggers>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                </ListBox>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- The map: one line per disk; a block per partition and per stretch of unallocated space, as wide as its size allows. -->
+                    <Border Padding="12,10">
+                        <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Disks.Count}" Value="0"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                                </Style.Triggers>
                             </Style>
-                        </ListBox.ItemContainerStyle>
-                        <ListBox.ItemTemplate>
-                            <DataTemplate>
+                        </Border.Style>
+                        <ItemsControl ItemsSource="{Binding Disks}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.PartsMap}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,4">
+                                        <Button DockPanel.Dock="Left" Width="124" Height="58" Margin="0,0,6,0" Cursor="Hand" ToolTip="{Binding Title}" AutomationProperties.Name="{Binding}"
+                                                Command="{Binding DataContext.SelectCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}"
+                                                FocusVisualStyle="{StaticResource FocusVisual}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Grid>
+                                                        <Border x:Name="b" CornerRadius="{StaticResource ControlRadius}" BorderThickness="1" BorderBrush="Transparent" Background="Transparent" />
+                                                        <Border CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource HoverBrush}" Margin="1" Opacity="0" w:Motion.ShowWhen="{TemplateBinding IsMouseOver}" />
+                                                        <DockPanel Margin="8,0" VerticalAlignment="Center">
+                                                            <TextBlock DockPanel.Dock="Left" Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="18" Margin="0,0,8,0" />
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding MapName}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Style="{StaticResource OneLine}" FontSize="11" Text="{Binding MapDetails}" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelected}" Value="True">
+                                                            <Setter TargetName="b" Property="BorderBrush" Value="{StaticResource TextBrush}" />
+                                                            <Setter TargetName="b" Property="BorderThickness" Value="2" />
+                                                        </DataTrigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                        <ItemsControl ItemsSource="{Binding Map}" ItemTemplate="{StaticResource PartsMapBlock}" Focusable="False">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate><w:WeightedRow MinItemWidth="{x:Static vm:PartitionsPageViewModel.MapMinWidth}" /></ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemContainerStyle>
+                                                <Style TargetType="ContentPresenter">
+                                                    <Setter Property="w:WeightedRow.Weight" Value="{Binding Weight}" />
+                                                </Style>
+                                            </ItemsControl.ItemContainerStyle>
+                                        </ItemsControl>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </StackPanel>
+
+                <!-- The action column: the selection, what can be done to it, the action's form; then the pending list. -->
+                <StackPanel Grid.Column="2">
+                    <Border Style="{StaticResource Card}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.PartsActions}" Margin="0,0,0,6" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsPickAction}"
+                                       Visibility="{Binding HasSelection, Converter={StaticResource InverseBoolToVis}}" />
+                            <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{Binding SelectionTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding SelectionTitle}" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding SelectionDetails}" Margin="0,2,0,10" />
+                                <ItemsControl ItemsSource="{Binding Actions}" ItemTemplate="{StaticResource PartsAction}" Focusable="False" />
+                            </StackPanel>
+
+                            <!-- The chosen action's form: its fields, then Add (to the pending list) or Cancel. -->
+                            <Border BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0" Margin="0,4,0,0"
+                                    Visibility="{Binding FormOpen, Converter={StaticResource BoolToVis}}">
                                 <StackPanel>
-                                    <TextBlock x:Name="title" Text="{Binding Title}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextBrush}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Style="{StaticResource OneLine}" FontSize="12" Text="{Binding Details}" />
+                                    <DockPanel Margin="0,0,0,8" LastChildFill="True">
+                                        <!-- The map shows where the free space is, but Windows chooses where a new partition goes. -->
+                                        <ContentControl DockPanel.Dock="Right" Content="{x:Static t:Txt.PartsCreateWhere}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Top" Margin="8,2,0,0"
+                                                        Visibility="{Binding ShowWhere, Converter={StaticResource BoolToVis}}" />
+                                        <TextBlock Style="{StaticResource CardTitle}" Text="{Binding Operation.Label}" />
+                                    </DockPanel>
+                                    <StackPanel Margin="0,0,0,8" ToolTip="{x:Static t:Txt.PartsResizeHint}" Visibility="{Binding ShowSize, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{Binding SizeCaption}" />
+                                        <TextBox Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding SizeCaption}" AutomationProperties.HelpText="{x:Static t:Txt.PartsResizeHint}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,8" Visibility="{Binding ShowFileSystem, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsFileSystem}" />
+                                        <ComboBox ItemsSource="{Binding FileSystems}" SelectedItem="{Binding FileSystem}" AutomationProperties.Name="{x:Static t:Txt.PartsFileSystem}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,8" Visibility="{Binding ShowLabel, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsLabel}" />
+                                        <TextBox Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="32" AutomationProperties.Name="{x:Static t:Txt.PartsLabel}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,8" Visibility="{Binding ShowLetter, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsLetter}" />
+                                        <ComboBox ItemsSource="{Binding Letters}" SelectedItem="{Binding Letter}" AutomationProperties.Name="{x:Static t:Txt.PartsLetter}" />
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,0,8" Visibility="{Binding ShowStyle, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsStyle}" />
+                                        <ComboBox ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" AutomationProperties.Name="{x:Static t:Txt.PartsStyle}" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding FormRefusal}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,0,0,8"
+                                               Visibility="{Binding FormRefusal, Converter={StaticResource NotEmptyToVis}}" />
+                                    <WrapPanel>
+                                        <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.PartsAddPending}" Command="{Binding AddCommand}" Margin="0,0,8,0" />
+                                        <Button Content="{x:Static t:Txt.PartsCancel}" Command="{Binding CancelCommand}" />
+                                    </WrapPanel>
                                 </StackPanel>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsFree}" Value="True">
-                                        <Setter TargetName="title" Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsNoPartitions}" Margin="0,10,0,0"
-                               Visibility="{Binding HasNoPartitions, Converter={StaticResource BoolToVis}}" />
-                    <!-- The chosen piece: its name, one line, and what can be done to it. -->
-                    <DockPanel Margin="0,12,0,0" Visibility="{Binding HasSelection, Converter={StaticResource BoolToVis}}">
-                        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding PartActions}" ItemTemplate="{StaticResource PartsAction}" ItemsPanel="{StaticResource PartsActionsPanel}"
-                                      Focusable="False" VerticalAlignment="Center" />
-                        <TextBlock DockPanel.Dock="Left" Text="{Binding SelectionTitle}" FontWeight="SemiBold" ToolTip="{Binding SelectionTitle}" VerticalAlignment="Center" Margin="0,0,10,0" />
-                        <TextBlock Style="{StaticResource OneLine}" Text="{Binding SelectionDetails}" ToolTip="{Binding SelectionDetails}" VerticalAlignment="Center" />
-                    </DockPanel>
-                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsPickHint}" TextWrapping="Wrap" Margin="0,12,0,0"
-                               Visibility="{Binding HasSelection, Converter={StaticResource InverseBoolToVis}}" />
-                </StackPanel>
-            </Border>
+                            </Border>
+                        </StackPanel>
+                    </Border>
 
-            <!-- The chosen operation: its fields, Show plan, then the plan and the typed confirmation. One operation at a time. -->
-            <Border Style="{StaticResource Card}" Visibility="{Binding FormOpen, Converter={StaticResource BoolToVis}}">
-                <StackPanel Grid.IsSharedSizeScope="True">
-                    <DockPanel Margin="0,0,0,10" LastChildFill="False">
-                        <TextBlock DockPanel.Dock="Left" Style="{StaticResource CardTitle}" Text="{Binding Operation.Label}" VerticalAlignment="Center" />
-                        <!-- The map shows where the free space is, but Windows chooses where a new partition goes. -->
-                        <ContentControl DockPanel.Dock="Left" Content="{x:Static t:Txt.PartsCreateWhere}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" Margin="10,0,0,0"
-                                        Visibility="{Binding ShowWhere, Converter={StaticResource BoolToVis}}" />
-                    </DockPanel>
-                    <Border Style="{StaticResource FieldRow}" ToolTip="{x:Static t:Txt.PartsResizeHint}" Visibility="{Binding ShowSize, Converter={StaticResource BoolToVis}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{Binding SizeCaption}" />
-                            <TextBox Grid.Column="1" Width="160" HorizontalAlignment="Left" Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}"
-                                     AutomationProperties.Name="{Binding SizeCaption}" AutomationProperties.HelpText="{x:Static t:Txt.PartsResizeHint}" />
-                        </Grid>
+                    <!-- The pending list: in the order Apply runs it; its plan on demand; each disk typed. Apply, Discard and Undo are on the page's pending bar. -->
+                    <Border Style="{StaticResource Card}" Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.PartsPendingHeader}" Margin="0,0,0,6" />
+                            <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsNoPending}" Visibility="{Binding HasPending, Converter={StaticResource InverseBoolToVis}}" />
+                            <StackPanel Visibility="{Binding HasPending, Converter={StaticResource BoolToVis}}">
+                                <ItemsControl ItemsSource="{Binding PendingLines}" Focusable="False" AutomationProperties.Name="{x:Static t:Txt.PartsPendingHeader}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,4" /></DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button HorizontalAlignment="Left" Margin="0,4,0,0" Command="{Binding TogglePlanCommand}">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                            <Setter Property="Content" Value="{x:Static t:Txt.PartsShowPlan}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding ShowPlan}" Value="True"><Setter Property="Content" Value="{x:Static t:Txt.PartsHidePlan}" /></DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+                                <!-- The plan: every step's dry run, nothing changed yet. -->
+                                <StackPanel Margin="0,10,0,0" Visibility="{Binding ShowPlan, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.PartsPlanTitle}" TextWrapping="Wrap" />
+                                    <ItemsControl ItemsSource="{Binding PendingSteps}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <ItemsControl ItemsSource="{Binding Plan}" Focusable="False" Margin="0,4,0,0">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate><TextBlock Style="{StaticResource Secondary}" Text="{Binding StringFormat='• {0}'}" Margin="0,1" /></DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.PartsTypeEachDisk}" Margin="0,12,0,4" />
+                                <ItemsControl ItemsSource="{Binding Confirms}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,0,0,8">
+                                                <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{Binding Prompt}" />
+                                                <TextBox Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding Prompt}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </StackPanel>
                     </Border>
-                    <Border Style="{StaticResource FieldRow}" Visibility="{Binding ShowFileSystem, Converter={StaticResource BoolToVis}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsFileSystem}" />
-                            <ComboBox Grid.Column="1" Width="160" HorizontalAlignment="Left" ItemsSource="{Binding FileSystems}" SelectedItem="{Binding FileSystem}" AutomationProperties.Name="{x:Static t:Txt.PartsFileSystem}" />
-                        </Grid>
-                    </Border>
-                    <Border Style="{StaticResource FieldRow}" Visibility="{Binding ShowLabel, Converter={StaticResource BoolToVis}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsLabel}" />
-                            <TextBox Grid.Column="1" Width="240" HorizontalAlignment="Left" Text="{Binding Label, UpdateSourceTrigger=PropertyChanged}" MaxLength="32" AutomationProperties.Name="{x:Static t:Txt.PartsLabel}" />
-                        </Grid>
-                    </Border>
-                    <Border Style="{StaticResource FieldRow}" Visibility="{Binding ShowLetter, Converter={StaticResource BoolToVis}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsLetter}" />
-                            <ComboBox Grid.Column="1" Width="160" HorizontalAlignment="Left" ItemsSource="{Binding Letters}" SelectedItem="{Binding Letter}" AutomationProperties.Name="{x:Static t:Txt.PartsLetter}" />
-                        </Grid>
-                    </Border>
-                    <Border Style="{StaticResource FieldRow}" Visibility="{Binding ShowStyle, Converter={StaticResource BoolToVis}}">
-                        <Grid>
-                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.PartsStyle}" />
-                            <ComboBox Grid.Column="1" Width="160" HorizontalAlignment="Left" ItemsSource="{Binding Styles}" SelectedItem="{Binding Style}" AutomationProperties.Name="{x:Static t:Txt.PartsStyle}" />
-                        </Grid>
-                    </Border>
-                    <Border Style="{StaticResource FieldRow}" Padding="0,11,0,0">
-                        <Button Content="{x:Static t:Txt.PartsShowPlan}" Command="{Binding ShowPlanCommand}" HorizontalAlignment="Left" Padding="14,5" />
-                    </Border>
-                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PartsConfirm}" Focusable="False"
-                                    Visibility="{Binding ShowsChangePlan, Converter={StaticResource BoolToVis}}" />
                 </StackPanel>
-            </Border>
+            </Grid>
 
-            <!-- Install Windows: to a partition (DISM apply + bcdboot) or a USB stick. Closed until asked for. -->
+            <!-- Install Windows: to a partition (DISM apply + bcdboot) or a USB stick, on the disks as they are. Closed until asked for. -->
             <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.PartsInstall}" Tag="{x:Static t:Txt.InstallFrom}" Padding="14,0,14,14" Margin="0,0,0,10">
                 <StackPanel Grid.IsSharedSizeScope="True">
                     <Border Style="{StaticResource FieldRow}" BorderThickness="0">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.InstallTo}" />
+                            <TextBlock Style="{StaticResource PartsInstallLabel}" Text="{x:Static t:Txt.InstallTo}" />
                             <ComboBox Grid.Column="1" Width="300" HorizontalAlignment="Left" ItemsSource="{Binding InstallModes}" SelectedIndex="{Binding InstallMode}" AutomationProperties.Name="{x:Static t:Txt.InstallTo}" />
                         </Grid>
                     </Border>
@@ -239,7 +364,7 @@
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" MaxWidth="520" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                             <TextBlock>
                                 <TextBlock.Style>
-                                    <Style TargetType="TextBlock" BasedOn="{StaticResource PartsFieldLabel}">
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource PartsInstallLabel}">
                                         <Setter Property="Text" Value="{x:Static t:Txt.InstallImage}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding ToUsb}" Value="True"><Setter Property="Text" Value="{x:Static t:Txt.InstallIso}" /></DataTrigger>
@@ -254,18 +379,18 @@
                     <Border Style="{StaticResource FieldRow}" Visibility="{Binding ToPartition, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.InstallIndex}" />
+                            <TextBlock Style="{StaticResource PartsInstallLabel}" Text="{x:Static t:Txt.InstallIndex}" />
                             <TextBox Grid.Column="1" Width="80" HorizontalAlignment="Left" Text="{Binding Index, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{x:Static t:Txt.InstallIndex}" />
                         </Grid>
                     </Border>
                     <Border Style="{StaticResource FieldRow}" Visibility="{Binding ToPartition, Converter={StaticResource BoolToVis}}">
                         <Grid>
                             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="PartsLabel" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                            <TextBlock Style="{StaticResource PartsFieldLabel}" Text="{x:Static t:Txt.InstallBoot}" />
+                            <TextBlock Style="{StaticResource PartsInstallLabel}" Text="{x:Static t:Txt.InstallBoot}" />
                             <ComboBox Grid.Column="1" Width="300" HorizontalAlignment="Left" ItemsSource="{Binding Partitions}" SelectedItem="{Binding BootPartition}" DisplayMemberPath="Title" AutomationProperties.Name="{x:Static t:Txt.InstallBoot}" />
                         </Grid>
                     </Border>
-                    <!-- Where it would go is state: the map it is chosen on may be out of sight from here. -->
+                    <!-- Where it would go is state: the table it is chosen in may be out of sight from here. -->
                     <Border Style="{StaticResource FieldRow}" Visibility="{Binding ToPartition, Converter={StaticResource BoolToVis}}">
                         <TextBlock Style="{StaticResource Secondary}" Text="{Binding InstallTargetText}" TextWrapping="Wrap" />
                     </Border>
@@ -277,8 +402,27 @@
                             <ContentControl DockPanel.Dock="Left" Content="{x:Static t:Txt.InstallLimits}" ContentTemplate="{StaticResource NoteIcon}" Focusable="False" VerticalAlignment="Center" Margin="12,0,0,0" />
                         </DockPanel>
                     </Border>
-                    <ContentControl Content="{Binding}" ContentTemplate="{StaticResource PartsConfirm}" Focusable="False"
-                                    Visibility="{Binding ShowsInstallPlan, Converter={StaticResource BoolToVis}}" />
+                    <!-- The install's dry run, its refusal and the typed confirmation. -->
+                    <StackPanel Margin="0,12,0,0" Visibility="{Binding ShowsInstallPlan, Converter={StaticResource BoolToVis}}">
+                        <StackPanel Visibility="{Binding HasPlan, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource SectionTitle}" Text="{x:Static t:Txt.PartsPlanTitle}" />
+                            <ItemsControl ItemsSource="{Binding Plan}" Focusable="False" Margin="0,4,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate><TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap" Margin="0,1" /></DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                        <TextBlock Text="{Binding Refusal}" Foreground="{StaticResource ErrorBrush}" TextWrapping="Wrap" Margin="0,8,0,0"
+                                   Visibility="{Binding Refusal, Converter={StaticResource NotEmptyToVis}}" />
+                        <StackPanel Margin="0,10,0,0" Visibility="{Binding HasPlan, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding ConfirmPrompt}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <TextBox Width="260" Text="{Binding Typed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="{Binding ConfirmPrompt}" />
+                                <Button Style="{StaticResource PrimaryButton}" Content="{x:Static t:Txt.PartsApply}" Command="{Binding InstallCommand}" Margin="8,0,0,0"
+                                        Visibility="{Binding InstallPlanned, Converter={StaticResource BoolToVis}}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </StackPanel>
                 </StackPanel>
             </Expander>
         </StackPanel>
