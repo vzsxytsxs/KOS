@@ -398,7 +398,9 @@ internal sealed class GamemodePeripheralHost(
 /// device is asleep or the dock shows the battery. Getters only, except the dock: with <see cref="GamemodePeripheral.DockBattery"/> on, a
 /// Razer charging dock gets the Razer mouse's battery as its live color (red to green, breathing while charging; nothing stored).
 /// Notices (<see cref="BatteryAlerts"/>): low battery at the device's warning level, once until it charges or climbs back; full charge if
-/// asked (an information, dropped over an exclusive full-screen game; low battery waits for the game, decision 0059). Plugging in a HID device or the PC waking reads at once (<see cref="Poke"/>, from the tray window). Each reading with a
+/// asked (an information, dropped over an exclusive full-screen game; low battery waits for the game, decision 0059). A HID device plugged in
+/// or removed, or the PC waking, reads at once (<see cref="Poke"/>, from the tray window). A controller that gives no reading leaves the tray
+/// and KosBar until it answers again: one that is on always answers. Each reading with a
 /// percent goes to the <see cref="BatteryHistory"/> when a point is due, unless <see cref="GamemodePeripheral.KeepBatteryHistory"/> is off.
 /// </summary>
 internal sealed class PeripheralBatteryMonitor
@@ -416,8 +418,12 @@ internal sealed class PeripheralBatteryMonitor
     readonly ManualResetEvent _stop = new(false);
     readonly AutoResetEvent _poke = new(false);
     Thread? _thread;
+    // The machine, replaced by tests
+    internal Func<List<HidDevice>> Present = HidDevices.List;
+    internal Func<HidDevice, PeripheralDriver?> Claim = PeripheralRegistry.Claim;
+    internal Func<GamemodePeripheral?> Options = GamemodePeripheral.Load;
 
-    /// <summary>A config change (the toolbox saved), a HID device plugged in, the PC woke: scan now rather than at the next interval.</summary>
+    /// <summary>A config change (the toolbox saved), a HID device plugged in or removed, the PC woke: scan now rather than at the next interval.</summary>
     public void Poke() => _poke.Set();
 
     /// <param name="notice">Title, text, warning, whether it still holds once a full-screen game ends (null: dropped then).</param>
@@ -454,12 +460,12 @@ internal sealed class PeripheralBatteryMonitor
         }
     }
 
-    bool Scan()
+    internal bool Scan()
     {
-        var present = HidDevices.List();
+        var present = Present();
         foreach (var gone in _drivers.Keys.Except(present.Select(d => d.Key)).ToList()) { _drivers.Remove(gone); _shown.Remove(gone); _low.TryRemove(gone, out _); }
         // A file that can't be read now (the toolbox writing it) keeps the last options: a warned device isn't re-armed, a hidden one stays hidden
-        try { _options = GamemodePeripheral.Load() ?? new(); }
+        try { _options = Options() ?? new(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { } // the last options stay
         var options = _options;
         IReadOnlyCollection<uint> hidden = options.TrayHidden ?? new List<uint>();
@@ -471,15 +477,20 @@ internal sealed class PeripheralBatteryMonitor
         {
             if (!_drivers.TryGetValue(device.Key, out var driver))
             {
-                if (PeripheralRegistry.Claim(device) is not { } claimed) continue;
+                if (Claim(device) is not { } claimed) continue;
                 _drivers[device.Key] = driver = claimed; // kept: a Razer driver remembers the transaction id that answered
             }
             if (driver is RazerDriver { IsDock: true } d) { dock = d; continue; }
             PeripheralBattery? b;
             var readAt = DateTime.UtcNow;
             try { b = driver.ReadBattery(); }
-            catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or IOException or TimeoutException or InvalidOperationException) { continue; }
-            if (b is null) continue;
+            catch (Exception ex) when (ex is PeripheralException or System.ComponentModel.Win32Exception or IOException or TimeoutException or InvalidOperationException) { b = null; }
+            if (b is null)
+            {
+                // A controller turned off can stay in the HID list: its last reading would stay forever
+                if (driver.Kind == PeripheralKind.Controller) { _shown.Remove(device.Key); _low.TryRemove(device.Key, out _); }
+                continue;
+            }
             var id = (uint)device.VendorId << 16 | device.ProductId;
             var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon and no notice (the tooltip line stays)
             if (hide) _shown.Remove(device.Key);
