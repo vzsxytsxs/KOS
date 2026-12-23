@@ -81,8 +81,8 @@ public static partial class KosCatalog
             .AddSpec(RegistrySetting.ServiceStart("bttflt"), true, ("on", S("0")), ("off", Any))
             .AddSpec(RegistrySetting.ServiceStart("vpci"), true, ("on", S("0")), ("off", Any))
             .Add(new BcdSetting("hypervisorlaunchtype"), ("on", S("Auto")), ("off", Any))
-            .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "6C96F48917A29AB09C0C4A0DCEE142443B915D5F146A7F54D1247C6D1652D42B") { Args = "on", Timeout = TimeSpan.FromSeconds(1200) })
-            .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "6C96F48917A29AB09C0C4A0DCEE142443B915D5F146A7F54D1247C6D1652D42B") { Args = "off", Timeout = TimeSpan.FromSeconds(1200) })
+            .Script("on", new ScriptRef("Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "7820CC6D065F5B76C89E0F2515AAB153FCB463DDA9460B7D05D0AD34DD7B9A0F") { Args = "on", Timeout = TimeSpan.FromSeconds(1200) })
+            .Script("off", new ScriptRef("Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd", "7820CC6D065F5B76C89E0F2515AAB153FCB463DDA9460B7D05D0AD34DD7B9A0F") { Args = "off", Timeout = TimeSpan.FromSeconds(1200) })
             .With(t => { t.RequiresReboot = true; t.KosDefault = "off"; t.WindowsDefault = "off"; t.Source = "Setup\\3-Support\\Windows Features\\HyperV Enable-Disable.cmd; RunOnce.cmd (gencounter, storflt, hvservice, HvHost)"; }),
         Toggle("dma-remapping", UiLanguage.Pick("Driver DMA remapping", "Remapeamento de DMA dos drivers"), UiLanguage.Pick("Hardware DMA protection declared by drivers. Advanced saves each original value and writes zero; Basic restores the saved values.", "Prote\u00e7\u00e3o de DMA por hardware declarada pelos drivers. Avan\u00e7ado salva cada valor original e grava zero; B\u00e1sico restaura os valores salvos."), "windows", "Security", "Virtualization")
             .Add(new DmaRemappingSetting(), ("on", S("on")), ("off", S("off")))
