@@ -98,6 +98,8 @@ namespace KosCouch::Text
     // captures
     inline const Pair CapturesNote{ L"Clips from the replay and screenshots, the newest first.", L"Clipes do replay e capturas de tela, os mais novos primeiro." };
     inline const Pair NoCaptures{ L"No clips or screenshots yet.", L"Nenhum clipe ou captura de tela ainda." };
+    // the viewer: a capture that gave no picture, or a clip Windows can't play here (the hint beside it names the app that may)
+    inline const Pair ViewerFailed{ L"This one can't be shown here.", L"N\u00E3o d\u00E1 para mostrar este aqui." };
 
     // the hints at the foot
     inline const Pair HintOpen{ L"Open", L"Abrir" };
@@ -112,6 +114,10 @@ namespace KosCouch::Text
     inline const Pair HintDone{ L"Done", L"Pronto" };
     inline const Pair HintOnOff{ L"Turn on or off", L"Ligar ou desligar" };
     inline const Pair HintChoose{ L"Choose", L"Escolher" };
+    inline const Pair HintOpenApp{ L"Open in an app", L"Abrir em um app" }; // X on a capture: KOS Video or KOS Photos when installed, else Windows' own
+    inline const Pair HintOther{ L"Previous or next", L"Anterior ou pr\u00F3ximo" }; // the shoulder buttons, in the viewer
+    inline const Pair HintPlayClip{ L"Play", L"Reproduzir" };
+    inline const Pair HintPause{ L"Pause", L"Pausar" };
 
     // the notices
     inline const Pair GameBarTitle{ L"The Game Bar opened too", L"A Game Bar abriu junto" };

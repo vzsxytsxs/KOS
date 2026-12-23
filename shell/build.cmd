@@ -44,11 +44,13 @@ cl /nologo %CXXFLAGS% "%~dp0bar\KosBar.cpp" "%~dp0bar\BarCore.cpp" /Fe"%OUT%\Kos
 cl /nologo %CXXFLAGS% /LD "%~dp0bar\BarCore.cpp" "%~dp0bar\BarDrawTest.cpp" /Fe"%OUT%\KosBarCore.dll" /Fo"%OUT%\barcore\\" %CFGLINK% windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib advapi32.lib || exit /b 1
 rem KOS Couch (couch\): couch mode, a full-screen app for a controller (the library's games, the PC's basics). The engine starts it hidden while
 rem couch mode is on and talks to it over two pipes; it asks for no elevation (its manifest). KosCouchCore.dll: its model, layout, engine lines
-rem and the drawing of a scene to a PNG (CouchTest.cpp) for the xUnit tests. No network library is linked.
+rem and the drawing of a scene to a PNG (CouchTest.cpp) for the xUnit tests. No network library is linked. KosCouch.exe alone has KOS Video's
+rem playing (video\Player.cpp, Windows' Media Engine) for a clip in the viewer; Media Foundation is loaded late, when a clip is opened, and
+rem then Windows brings its own modules into that process, ws2_32.dll among them (governor\README.md, Captures): none is linked here.
 if not exist "%OUT%\couch" mkdir "%OUT%\couch"
 if not exist "%OUT%\couchcore" mkdir "%OUT%\couchcore"
 rc /nologo /fo "%OUT%\couch\KosCouch.res" "%~dp0couch\KosCouch.rc" || exit /b 1
-cl /nologo %CXXFLAGS% "%~dp0couch\KosCouch.cpp" "%~dp0couch\CouchCore.cpp" "%~dp0couch\CouchDraw.cpp" "%~dp0start\StartCore.cpp" "%OUT%\couch\KosCouch.res" /Fe"%OUT%\KosCouch.exe" /Fo"%OUT%\couch\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0couch\KosCouch.manifest" windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib advapi32.lib winmm.lib || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0couch\KosCouch.cpp" "%~dp0couch\CouchCore.cpp" "%~dp0couch\CouchDraw.cpp" "%~dp0start\StartCore.cpp" "%~dp0video\Player.cpp" "%OUT%\couch\KosCouch.res" /Fe"%OUT%\KosCouch.exe" /Fo"%OUT%\couch\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0couch\KosCouch.manifest" /DELAYLOAD:mfplat.dll windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib d3d11.lib dwrite.lib windowscodecs.lib mfplat.lib mfuuid.lib ole32.lib oleaut32.lib shell32.lib advapi32.lib winmm.lib delayimp.lib || exit /b 1
 cl /nologo %CXXFLAGS% /LD "%~dp0couch\CouchCore.cpp" "%~dp0couch\CouchDraw.cpp" "%~dp0couch\CouchTest.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosCouchCore.dll" /Fo"%OUT%\couchcore\\" %CFGLINK% windowsapp.lib user32.lib advapi32.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib shell32.lib gdi32.lib || exit /b 1
 rem KOS Photos and KOS Video (photos\, video\) share media\: saving (a copy beside the original, or a checked replace of it), the notice
 rem inside the window, the theme's colors and the option to open without administrator rights (Token.cpp). KosMediaCore.dll: the saving
