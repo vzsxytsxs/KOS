@@ -72,6 +72,15 @@ public class FirstBootImageTests
         Assert.Contains("-AtSignIn", Bin3("first-boot.ps1"));
     }
 
+    [Theory]
+    [InlineData("vc14-x64", "Microsoft Visual C++ v14 Redistributable (x64) - 14.52.37025", true)]
+    [InlineData("vc14-x64", "Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810", true)]
+    [InlineData("vc14-x64", "Microsoft Visual C++ v14 Redistributable (x86) - 14.52.37025", false)]
+    [InlineData("vc14-x86", "Microsoft Visual C++ 2015-2022 Redistributable (x86) - 14.40.33810", true)]
+    [InlineData("vc14-x86", "Microsoft Visual C++ v14 Redistributable (x64) - 14.52.37025", false)]
+    public void TheVersion14RuntimeOfOneArchitectureIsNotTakenForTheOther(string id, string installed, bool same) =>
+        Assert.Equal(same, Regex.IsMatch(installed, SetupCatalog.Find(id)!.Detect[0]));
+
     [Fact]
     public void TheRuntimeScriptDownloadsTheManifestsPinnedFile_AndNothingElse()
     {

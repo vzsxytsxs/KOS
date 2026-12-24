@@ -176,7 +176,10 @@ Invoke-Check 'KOS apps' {
     }
     $vc = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -match '^Microsoft Visual C\+\+ .*Redistributable')
     foreach ($year in '2005', '2008', '2010', '2012', '2013', '(2015|v14)') {
-        Test-Item 'KOS apps' ([bool]($vc | Where-Object DisplayName -match "Visual C\+\+ $year")) "Visual C++ $year runtime (downloaded at first boot)"
+        $found = @($vc | Where-Object DisplayName -match "Visual C\+\+ $year")
+        # 2005's 32-bit entry names no architecture
+        Test-Item 'KOS apps' ([bool]($found | Where-Object DisplayName -match 'x64')) "Visual C++ $year x64 runtime (downloaded at first boot)"
+        Test-Item 'KOS apps' ([bool]($found | Where-Object DisplayName -notmatch 'x64')) "Visual C++ $year x86 runtime (downloaded at first boot)"
     }
     Test-Item 'KOS apps' (Test-Path "$env:windir\System32\d3dx9_43.dll") 'DirectX June 2010 runtime (downloaded at first boot)'
     # The equalizer's audio effect beside KOS Toolbox (KOS Equalizer, its own app before Phase 17, is gone).
