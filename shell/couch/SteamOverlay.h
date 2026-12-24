@@ -105,7 +105,7 @@ namespace KosCouch
 
     /// Writes the switch: the file as it was before this change is copied to "file.kos-backup", the new one is written beside
     /// it, moved over it and read back. Both names are made anew (what was at them, a link too, goes). False leaves the file as
-    /// it was.
+    /// it was; a new one that reads back wrong is replaced by the copy, and should that fail too the copy stays beside it.
     inline bool WriteOverlay(const std::wstring& path, bool on)
     {
         const auto before = ReadBytes(path);

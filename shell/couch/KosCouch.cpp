@@ -600,13 +600,13 @@ namespace
     }
 
     /// A steam.exe of this session runs. One that can be asked for its image must be the one in Steam's folder; one that can't
-    /// (run with administrator rights, as with UAC off) is taken by its name.
-    bool SteamRuns(const std::wstring& exe)
+    /// (run with administrator rights, as with UAC off) is taken by its name. ifUnknown: said when the processes can't be listed.
+    bool SteamRuns(const std::wstring& exe, bool ifUnknown = false)
     {
         DWORD mine = 0;
         ProcessIdToSessionId(GetCurrentProcessId(), &mine);
         const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if (snapshot == INVALID_HANDLE_VALUE) return false;
+        if (snapshot == INVALID_HANDLE_VALUE) return ifUnknown;
         bool found = false;
         PROCESSENTRY32W entry{ sizeof entry };
         for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry))
@@ -618,7 +618,7 @@ namespace
             if (!process) continue;
             wchar_t image[MAX_PATH]{};
             DWORD length = MAX_PATH;
-            if (QueryFullProcessImageNameW(process, 0, image, &length)) found = _wcsicmp(image, exe.c_str()) == 0;
+            if (QueryFullProcessImageNameW(process, 0, image, &length)) found = CompareStringOrdinal(image, -1, exe.c_str(), -1, TRUE) == CSTR_EQUAL;
             CloseHandle(process);
         }
         CloseHandle(snapshot);
@@ -671,8 +671,8 @@ namespace
             // through Explorer too: "-shutdown" then runs as Steam itself does (with UAC off, with administrator rights, which
             // this process hasn't)
             if (!StartFromExplorer(exe, L"-shutdown")) return false;
-            for (int i = 0; i < 240 && SteamRuns(exe); i++) Sleep(250);
-            return !SteamRuns(exe);
+            for (int i = 0; i < 240 && SteamRuns(exe, true); i++) Sleep(250);
+            return !SteamRuns(exe, true); // not known to have ended: nothing is written
         };
         steam.Start = [exe] { return StartFromExplorer(exe, L"-silent"); };
         return steam;
