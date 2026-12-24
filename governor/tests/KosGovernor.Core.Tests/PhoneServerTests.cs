@@ -68,6 +68,9 @@ public sealed partial class PhoneServerTests : IDisposable
         }
         public string? Press(DeckButton button, bool hold) { lock (Pressed) Pressed.Add((button.Path, button.Arguments, hold)); return button.Name == "Broken" ? "deck-failed" : null; }
 
+        public volatile string? TypeError;
+        public string? Type(string text, bool enter) { Ask($"type {text} {enter}"); return TypeError; }
+
         // ---------- version 2 ----------
         /// <summary>What the v2 actions were asked, in order.</summary>
         public readonly List<string> Asked = new();
@@ -929,14 +932,38 @@ public sealed partial class PhoneServerTests : IDisposable
     string Error(Client c) => c.Expect("error").GetProperty("error").GetString()!;
 
     [Fact]
-    public void Hello_says_version_2_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
+    public void A_text_goes_to_the_PC_and_a_closed_field_is_said_without_closing_the_connection()
+    {
+        using var c = SignedIn();
+        c.Send("""{"t":"type","n":2,"text":"half life","enter":true}""");
+        Assert.Equal(2, c.Expect("ok").GetProperty("n").GetInt32());
+        _host.TypeError = "type-closed";
+        c.Send("""{"t":"type","n":3,"text":"","enter":false}""");
+        Assert.Equal("type-closed", Error(c));
+        c.Send("""{"t":"ping","n":4}""");
+        c.Expect("pong");
+        lock (_host.Asked) Assert.Equal(["type half life True", "type  False"], _host.Asked);
+    }
+
+    [Fact]
+    public void A_text_over_200_units_closes_the_connection()
+    {
+        using var c = SignedIn();
+        c.Send($$"""{"t":"type","n":2,"text":"{{new string('a', 201)}}","enter":false}""");
+        Assert.Equal("unknown-action", Error(c));
+        Assert.True(c.Closed());
+        lock (_host.Asked) Assert.Empty(_host.Asked);
+    }
+
+    [Fact]
+    public void Hello_says_version_3_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
     {
         _host.Now = _host.Now with { GameId = "steam:730" };
         using var c = new Client(_server.Port);
         c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
         c.Expect("paired");
         var hello = c.Expect("hello");
-        Assert.Equal(2, hello.GetProperty("v").GetInt32());
+        Assert.Equal(3, hello.GetProperty("v").GetInt32());
         Assert.Equal("AA:BB:CC:DD:EE:FF", hello.GetProperty("mac").GetString());
         Assert.False(hello.GetProperty("power").GetBoolean());
         Assert.Equal("steam:730", c.Expect("state").GetProperty("gameId").GetString());
@@ -1078,6 +1105,11 @@ public sealed partial class PhoneServerTests : IDisposable
     [InlineData("""{"t":"media","n":2,"key":"stop"}""")]
     [InlineData("""{"t":"cover","n":2}""")]
     [InlineData("""{"t":"volume","n":2,"app":"0123456789012345678901234567890123","value":5}""")]
+    [InlineData("""{"t":"type","n":2,"text":"a"}""")]
+    [InlineData("""{"t":"type","n":2,"enter":false}""")]
+    [InlineData("""{"t":"type","n":2,"text":"a\tb","enter":false}""")]
+    [InlineData("""{"t":"type","n":2,"text":"a\nb","enter":true}""")]
+    [InlineData("""{"t":"type","n":2,"text":"a\u2028","enter":false}""")]
     public void A_v2_request_outside_its_limits_closes_the_connection(string line)
     {
         using var c = SignedIn();

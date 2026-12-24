@@ -82,7 +82,7 @@ public sealed partial class CouchAppTests
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
         "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "opensound", "cue", "ki", "viewing", "captures", "scroll",
         "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim",
-        "light", "pi", "test", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
+        "light", "pi", "typing", "query", "test", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -210,12 +210,12 @@ public sealed partial class CouchAppTests
     [Fact]
     public void TheFilters_AreAllGames_TheStoresThatHaveGames_AndTheFavorites()
     {
-        Assert.Equal("all,Steam,Epic,GOG,EA,Ubisoft,Riot,*", At(Base, "filters"));
+        Assert.Equal("all,Steam,Epic,GOG,EA,Ubisoft,Riot,*,?", At(Base, "filters")); // the last is the search
         var two = "feed games-begin\n" + G("steam:1", "One", "Steam", 5) + "\n" + G(@"added:C:\a.exe", "Mine", "Added", 4) + "\nfeed games-end" + Open;
-        Assert.Equal("all,Steam,*", At(two, "filters")); // no button for a store without a game, none for the user's own programs
+        Assert.Equal("all,Steam,*,?", At(two, "filters")); // no button for a store without a game, none for the user's own programs
         var riot = "feed games-begin\n" + G("riot:9", "Only", "Riot", 5) + "\nfeed games-end" + Open;
-        Assert.Equal("all,Riot,*", At(riot, "filters"));
-        Assert.Equal("all,*", At("feed games-begin\nfeed games-end" + Open, "filters"));
+        Assert.Equal("all,Riot,*,?", At(riot, "filters"));
+        Assert.Equal("all,*,?", At("feed games-begin\nfeed games-end" + Open, "filters"));
     }
 
     [Fact]
@@ -228,7 +228,7 @@ public sealed partial class CouchAppTests
         Assert.Equal("gog:4,gog:13", At(Base + Press("X", "Right", "Right", "Right", "A"), "list"));
         Assert.Equal(16, At(steam + Press("Left", "A"), "list").Split(',').Length); // back to every game
         Assert.StartsWith("A:Filter,", At(Base + Press("X"), "hints"));
-        Assert.Equal("7", At(Base + Press("X") + Times("Right", 12), "fi")); // the row ends at the favorites
+        Assert.Equal("8", At(Base + Press("X") + Times("Right", 12), "fi")); // the row ends at the search
     }
 
     [Fact]
@@ -250,7 +250,7 @@ public sealed partial class CouchAppTests
         var riot = Base + Press("X") + Times("Right", 6) + Press("A", "Down");
         Assert.Equal("Riot riot:9,riot:16 Grid", At(riot, "filter list zone"));
         var gone = riot + "\nfeed games-begin\n" + G("steam:1", "Final Route", "Steam", 1797473400) + "\n" + G("epic:2", "Echoes of Mars", "Epic", 1797300000) + "\nfeed games-end";
-        Assert.Equal("all steam:1,epic:2 all,Steam,Epic,* 3", At(gone, "filter list filters fi"));
+        Assert.Equal("all steam:1,epic:2 all,Steam,Epic,*,? 4", At(gone, "filter list filters fi"));
     }
 
     // ---- a game's page ----
@@ -2288,7 +2288,7 @@ public sealed partial class CouchAppTests
         var focused = Assert.Single(boxes, b => b.Focus && b.Part != Tab);
         Assert.Equal((Cover, 0), (focused.Part, focused.Index));
         Assert.Equal(new[] { (0, true), (1, false), (2, false) }, boxes.Where(b => b.Part == Tab).Select(b => (b.Index, b.Focus))); // a tab's mark: the one that is open
-        Assert.Equal(Enumerable.Range(0, 8), boxes.Where(b => b.Part == Filter).Select(b => b.Index));
+        Assert.Equal(Enumerable.Range(0, 9), boxes.Where(b => b.Part == Filter).Select(b => b.Index));
         Assert.Equal(new[] { 0 }, boxes.Where(b => b.Part == HeroButton).Select(b => b.Index)); // Continue has "Play" alone
         foreach (var b in boxes.Where(b => b.Part is Tab or Filter or HeroButton)) Inside(b, width, height);
 

@@ -5,7 +5,7 @@ namespace KosGovernor.Core;
 
 /// <summary>
 /// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "option", "devices", "device", "term-open", "term-in", "term-close", "ping";
-/// version 2 adds "games", "cover", "play", "power", "audio", "volume", "mute", "output", "media", "shot".
+/// version 2 adds "games", "cover", "play", "power", "audio", "volume", "mute", "output", "media", "shot"; version 3 adds "type".
 /// Every field is checked by <see cref="PhoneServer"/> as untrusted input; anything else is refused and the connection closed.
 /// </summary>
 public sealed class PhoneRequest
@@ -34,6 +34,8 @@ public sealed class PhoneRequest
     public string? Action { get; set; }
     /// <summary>"volume"/"mute": a program's audio id (null = the default output).</summary>
     public string? App { get; set; }
+    /// <summary>"type": the phone confirmed its field (Enter).</summary>
+    public bool? Enter { get; set; }
 }
 
 /// <summary>
@@ -97,6 +99,9 @@ public sealed class PhoneMessage
     public string? GameId { get; set; }
     /// <summary>"state": whether KOS Engine's instant replay is recording now (the phone's "Save clip" button).</summary>
     public bool? Replay { get; set; }
+    /// <summary>"state", version 3: couch mode has a text field open and waits for text, and what it is for ("" closed).</summary>
+    public bool? Typing { get; set; }
+    public string? TypingLabel { get; set; }
     /// <summary>"games": the library.</summary>
     public PhoneGame[]? Games { get; set; }
     /// <summary>"cover"/"shot": a JPEG, base64; "shot": its size and the saved file's name.</summary>
@@ -227,7 +232,8 @@ public sealed class PhoneDeckItem
 /// <summary>What the engine reads for the phone once a second while a phone is connected.</summary>
 public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, int RamUsedMb, int RamTotalMb, int Fps, bool Gamemode,
     int Profile, string[] Profiles, string Game, bool Hung, string[] Running, PhoneDirector Director, Dictionary<string, int> Options, string[] Held,
-    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1, string GameProfile = "", string GameId = "", bool Replay = false)
+    int FrameTimeUs = -1, int VramUsedMb = -1, int VramTotalMb = -1, int GpuClockMhz = -1, string GameProfile = "", string GameId = "", bool Replay = false,
+    bool Typing = false, string TypingLabel = "")
 {
     public static readonly PhoneSnapshot Empty = new(-1, -1, -1, -1, -1, -1, -1, false, -1, [], "", false, [], new PhoneDirector(), new(), []);
 
@@ -252,6 +258,8 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
         m.Profile = D(Profile, last?.Profile);
         m.Hung = D(Hung, last?.Hung);
         m.Replay = D(Replay, last?.Replay);
+        m.Typing = D(Typing, last?.Typing);
+        if (last is null || TypingLabel != last.TypingLabel) { m.TypingLabel = TypingLabel; changed = true; }
         if (last is null || !Profiles.SequenceEqual(last.Profiles)) { m.Profiles = Profiles; changed = true; }
         if (last is null || Game != last.Game) { m.Game = Game; changed = true; }
         if (last is null || GameProfile != last.GameProfile) { m.GameProfile = GameProfile; changed = true; }

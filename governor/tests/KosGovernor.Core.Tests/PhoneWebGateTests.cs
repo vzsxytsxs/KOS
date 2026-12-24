@@ -199,6 +199,7 @@ public sealed class PhoneWebGateTests
         public string? Media(string key) => null;
         public PhoneShot? Shot(out string error) { error = ""; return null; }
         public string? SaveClip() => null;
+        public string? Type(string text, bool enter) => null;
         public string Mac(IPAddress local) => "";
     }
 }

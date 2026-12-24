@@ -157,7 +157,11 @@ internal sealed class CouchHost : IDisposable
     /// <summary>The couch is open: set when the app is told to show itself. The tests, with no app to tell, say so themselves.</summary>
     internal bool InCouch { get => _inCouch; set => _inCouch = value; }
 
-    public void Start() => _thread.Start();
+    public void Start()
+    {
+        CouchTyping.Shared.Arrived = () => _wake.Set();
+        _thread.Start();
+    }
 
     /// <summary>Something the app shows may have changed (gamemode, the configuration): looked at now rather than at the next second.</summary>
     public void Poke()
@@ -229,6 +233,7 @@ internal sealed class CouchHost : IDisposable
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
         while (_toApp.TryDequeue(out var result)) Send(result);
+        while (CouchTyping.Shared.Take(out var typed)) Send(CouchLines.Typed(typed.Text, typed.Enter));
         // Steam's downloads, from its own files: a notice for each that finished. Off this thread, one look at a time: a look over
         // many libraries (which any program of the user can list) never holds up the couch, nor the count that puts the screens back.
         if (now >= _steamAt && Interlocked.CompareExchange(ref _steamLooking, 1, 0) == 0)
@@ -415,6 +420,7 @@ internal sealed class CouchHost : IDisposable
         _sent.Clear();
         _outputs.Clear();
         _inCouch = false;
+        CouchTyping.Shared.Set(false);
         _watch.Forget();
         _close.Reset();
         _pace.Reset();
@@ -870,6 +876,9 @@ internal sealed class CouchHost : IDisposable
         if (!verb.AllowedWhen(_inCouch)) { Refused(); return; } // asked while the couch isn't open, or it was left while this waited
         switch (verb.Kind)
         {
+            case CouchVerbKind.Field:
+                CouchTyping.Shared.Set(verb.Value == 1);
+                break;
             case CouchVerbKind.Ready:
                 _app!.Ready = true;
                 if (_presence.TakeTap(now, out var byButton)) Tap(now, byButton); // only with a controller connected: the press, or the shortcut's request, that came before it was ready
@@ -884,6 +893,7 @@ internal sealed class CouchHost : IDisposable
             case CouchVerbKind.Left:
                 foreach (var waiting in _pace.Due(now, all: true)) Do(waiting, now); // what was last chosen (a profile, the volume) is done before it closes
                 _inCouch = false;
+                CouchTyping.Shared.Set(false);
                 _watch.Forget();
                 Log.Info("Couch mode: closed by the user.");
                 if (_display.Pending) { _display.Back(); ScreensChanged(); } // left with a switch of screens unanswered: as they were

@@ -79,6 +79,11 @@ namespace KosCouch
     /// The filter that shows the hidden games (phase 26d): listed only while a game is hidden, and the only place they show.
     constexpr const wchar_t* HiddenFilter = L"#";
 
+    /// The name search (phase 26d): the filter row's last chip opens it, and the grid shows the games whose names hold its text. It
+    /// takes the keyboard, a paste (Ctrl+V) and what a paired phone types; MaxQuery UTF-16 units, as the engine takes from a phone.
+    constexpr const wchar_t* SearchFilter = L"?";
+    constexpr size_t MaxQuery = 200;
+
     struct State
     {
         Screen On = Screen::Games;
@@ -90,6 +95,9 @@ namespace KosCouch
         /// then the four directions only move.
         bool Held = false;
         std::wstring Filter;
+        /// The search field is open (Typing), and its text: the grid keeps to it until B or another filter clears it.
+        bool Typing = false;
+        std::wstring Query;
         /// The id of the game whose page is open.
         std::wstring Detail;
         Notice Note = Notice::None;
@@ -176,6 +184,13 @@ namespace KosCouch
     /// left from the keyboard (0).
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
+    /// A text as the field keeps it: one line (no control character or line separator), at most MaxQuery units, a pair never cut.
+    std::wstring CleanQuery(const std::wstring& text);
+    /// The field is open and in sight: the window tells the engine, and only then is a phone's text taken.
+    bool FieldOpen(const State& state);
+    void SetQuery(State& state, const std::wstring& text);
+    /// A character typed on a keyboard into the open field (8: the last one erased, a pair whole). False: the field isn't open.
+    bool TypeChar(State& state, wchar_t c);
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
     std::vector<std::wstring> Filters(const State& state);
     /// The games the grid shows (indexes into Games) under the filter.

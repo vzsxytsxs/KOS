@@ -22,10 +22,10 @@ public sealed partial class CouchAppTests
     public void AHiddenGame_LeavesTheGrid_AndShowsOnlyUnderItsOwnFilter()
     {
         // nothing hidden: no such filter
-        Assert.Equal("all,Steam,Epic,GOG,EA,Ubisoft,Riot,*", At(Base, "filters"));
+        Assert.Equal("all,Steam,Epic,GOG,EA,Ubisoft,Riot,*,?", At(Base, "filters"));
         var hidden = Base + "\nhidden epic:2,STEAM:1";
         var s = State(hidden);
-        Assert.Equal("all,Steam,Epic,GOG,EA,Ubisoft,Riot,*,#", s["filters"]);
+        Assert.Equal("all,Steam,Epic,GOG,EA,Ubisoft,Riot,*,#,?", s["filters"]);
         Assert.StartsWith("ea:3,gog:4,", s["list"]);
         Assert.Equal(14, s["list"].Split(',').Length);
         Assert.Equal("ea:3", s["continue"]); // nor is a hidden game the one to continue

@@ -3,7 +3,7 @@ using System.Globalization;
 namespace KosGovernor.Core;
 
 public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose, Captures, CaptureOpen,
-    Display, DisplayKeep, DisplayBack, Hdr, Frames, Tv, TvScreens, TvSetup, Sheet, GameSet, GameCaptures, Light, PadTest }
+    Display, DisplayKeep, DisplayBack, Hdr, Frames, Tv, TvScreens, TvSetup, Sheet, GameSet, GameCaptures, Light, PadTest, Field }
 
 /// <summary>
 /// One line from the couch app (KosCouch.exe), checked: only this closed list, each value in its range. The app runs without
@@ -55,6 +55,7 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             // the light bar option: a LightMode (0 to 4) times 8, plus the colour's place in CouchLight.Colors (0 to 7)
             "light" when Number(arg, 39, out var v) => new(CouchVerbKind.Light, "", v),
             "padtest" when Number(arg, 1, out var v) => new(CouchVerbKind.PadTest, "", v), // the controller test opened (1) or was left (0)
+            "field" when Number(arg, 1, out var v) => new(CouchVerbKind.Field, "", v), // the text field (the games' search) is open (1) or not (0)
             _ => null,
         };
     }
@@ -167,5 +168,7 @@ public static class CouchLines
     public static string Controller(bool playStation) => playStation ? "controller\tps" : "controller\txbox";
 
     /// <summary>The light bar option: its mode (0 to 4) and its colour's place (0 to 7).</summary>
+    /// <summary>What a phone typed, for the app's open field (<see cref="CouchTyping.Valid"/>: no tab nor line break in it).</summary>
+    public static string Typed(string text, bool enter) => $"typed\t{(enter ? "1" : "0")}\t{text}";
     public static string Light(CouchLight light) => $"light\t{((int)light.Mode).ToString(CultureInfo.InvariantCulture)}\t{light.Color.ToString(CultureInfo.InvariantCulture)}";
 }
