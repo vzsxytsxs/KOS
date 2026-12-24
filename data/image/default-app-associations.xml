@@ -27,5 +27,19 @@
   <Association Identifier=".xml" ProgId="txtfilelegacy" ApplicationName="Notepad" />
   <Association Identifier=".yml" ProgId="txtfilelegacy" ApplicationName="Notepad" />
   <Association Identifier=".yaml" ProgId="txtfilelegacy" ApplicationName="Notepad" />
+  <Association Identifier=".mp4" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".m4v" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".mov" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".3gp" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".3g2" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".mkv" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".webm" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".avi" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".wmv" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".ts" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".m2ts" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".mts" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".mpg" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
+  <Association Identifier=".mpeg" ProgId="KOS.Video.File" ApplicationName="KOS Video" />
   <Association Identifier=".zip" ProgId="7-Zip.zip" ApplicationName="7-Zip" />
 </DefaultAssociations>

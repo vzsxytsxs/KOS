@@ -9,7 +9,7 @@ library and asks for no elevation.
 
 It is installed by default (a part of KOS Setup of its own, `video`) and listed in **Open with** and in Settings › Apps › Default apps. A file it opens keeps Windows' own look in Explorer: its
 thumbnail where Windows makes one, else Windows' video file icon (not KOS's logo).
-**It never makes itself the default app**: what opens a video on a double click stays what it was.
+**It never makes itself the default app** on an existing Windows: what opens a video on a double click stays what it was. A new KOS image opens its video types with KOS Video (the image's default app associations, `data\image\default-app-associations.xml`; no `UserChoice` is written).
 
 ## Playing
 

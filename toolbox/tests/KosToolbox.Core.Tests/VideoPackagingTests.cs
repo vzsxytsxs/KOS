@@ -136,11 +136,37 @@ public class VideoPackagingTests
     }
 
     [Fact]
-    public void NothingMakesItTheDefaultApp()
+    public void OnANewImageItOpensTheVideoTypesItRegisters_AndItsProgIdIsThereBeforeTheFirstSignIn()
     {
-        // the image's default apps don't know KOS Video
-        Assert.DoesNotContain("KOS.Video", Read("data", "image", "default-app-associations.xml"), StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("KosVideo", Read("data", "image", "default-app-associations.xml"), StringComparison.OrdinalIgnoreCase);
+        var register = Read("shell", "video", "Register.cpp");
+        var types = System.Text.RegularExpressions.Regex.Matches(System.Text.RegularExpressions.Regex.Match(register, @"list\{ (.*?) \};").Groups[1].Value, "L\"(\\.\\w+)\"")
+            .Select(m => m.Groups[1].Value).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(14, types.Length);
+        var xml = System.Xml.Linq.XDocument.Parse(Read("data", "image", "default-app-associations.xml"));
+        var video = xml.Root!.Elements("Association").Where(e => (string?)e.Attribute("ProgId") == "KOS.Video.File")
+            .Select(e => (string)e.Attribute("Identifier")!).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(types, video);
+        // the build writes the ProgId's command into the image, as the app itself writes it
+        var step = Read("image", "building", "steps", "install", "14-kos-apps.ps1");
+        Assert.Contains("""'"C:\Program Files\KOS\video\KosVideo.exe" "%1"'""", step);
+        Assert.Contains(@"Classes\KOS.Video.File\shell\open\command", step);
+        Assert.Contains("Edit-ImageRegistry $Mount 'SOFTWARE'", step);
+        Assert.Contains("KOS.Video.File", Read("image", "tests", "verify-iso.ps1"));
+    }
+
+    [Fact]
+    public void TheTwoToolsTheImageCarriesGetStartMenuShortcuts_AtTheFirstSignIn()
+    {
+        Assert.Contains(@"bin\3\tool-shortcuts.ps1", Read("image", "src", "ProgramData", "TheKOS", "bin", "2", "RunOnce", "84-first-boot.cmd"));
+        var script = Read("image", "src", "ProgramData", "TheKOS", "bin", "3", "tool-shortcuts.ps1");
+        Assert.Contains(@"nvidiaProfileInspector\nvidiaProfileInspector.exe", script);
+        Assert.Contains(@"RadeonSoftwareSlimmer\RadeonSoftwareSlimmer.exe", script);
+        Assert.Contains("GetFolderPath('CommonPrograms')) 'Tools'", script);
+    }
+
+    [Fact]
+    public void ItWritesNoUsersChoiceAnywhere()
+    {
         // the app's registration writes no type's default value and no UserChoice (KosVideoRegisterTests runs it; this holds the source)
         var register = Read("shell", "video", "Register.cpp");
         Assert.DoesNotContain("UserChoice", register);

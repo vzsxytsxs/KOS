@@ -16,11 +16,17 @@ echo [K?] KOS Photos in "Open with"
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "photos-register" "!KOS_RC!" "219" "KOS Photos in Open with and the Start menu"
 
-:: KOS Video, the same way: it doesn't become the app that opens any type either.
+:: KOS Video, the same way. On this image it opens video files by default (the build's default app associations), not by anything written here.
 echo [K?] KOS Video in "Open with"
 "%ProgramFiles%\KOS\video\KosVideo.exe" --register >nul 2>&1
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "video-register" "!KOS_RC!" "220" "KOS Video in Open with and the Start menu"
+
+:: Start menu shortcuts for the two tools the image carries (the Toolbox makes them for the ones it downloads).
+echo [K?] Start menu shortcuts for the tools
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\tool-shortcuts.ps1" >"!KOS_LOG_DIR!\tool-shortcuts.log" 2>&1
+set "KOS_RC=!errorlevel!"
+call "%KOS_LIB%" --lib :KOSResult "tool-shortcuts" "!KOS_RC!" "221" "Start menu shortcuts for the tools"
 
 :: Microsoft's .NET 8 Desktop Runtime, which the other KOS apps need: its license keeps it out of the image, so it is downloaded here (pinned
 :: link and SHA-256). Without a network now, first-boot.ps1 offers it again at the next sign-in.
