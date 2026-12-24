@@ -927,10 +927,10 @@ namespace
         }
         case WM_CHAR:
             if (!FieldOpen(g_state) || Leaves()) break;
+            if (wParam != 22 && wParam != 8 && wParam < 32) return 0; // another Ctrl shortcut: nothing changes
             g_state.Keys = false;
             if (wParam == 22) Paste();
-            else if (wParam == 8 || wParam >= 32) TypeChar(g_state, static_cast<wchar_t>(wParam));
-            else return 0;
+            else TypeChar(g_state, static_cast<wchar_t>(wParam));
             Touched(false);
             Changed();
             return 0;
