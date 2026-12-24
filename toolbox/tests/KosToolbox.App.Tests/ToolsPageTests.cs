@@ -122,7 +122,18 @@ public sealed class ToolsPageTests
         offer.IsPresent = true;
         Assert.Equal(Txt.ToolInstalledBadge, offer.Status);
         Assert.Contains(nameof(offer.Status), raised);
-        Assert.True(offer.ShowAction);
+        Assert.Equal(Txt.ToolOfficialPage, offer.ActionText); // nothing of ours to remove
+        // a downloaded pinned tool offers Remove; one its developer didn't sign says so once clicked
+        var pinned = new ToolOfferViewModel(new DownloadEntry("y", "Y tool", "https://example.com/y-1.zip", "1", new string('0', 64), null, null, null, "Draws things")
+            { Tool = new ToolSpec("Y", "https://example.com/", "Y.exe") { Unsigned = true } });
+        Assert.Equal((Txt.ToolDownload, "Draws things"), (pinned.ActionText, pinned.Status));
+        pinned.Clicked();
+        Assert.Equal(Txt.ToolNotSigned, pinned.Status);
+        pinned.IsPresent = true;
+        Assert.Equal(Txt.ToolRemove, pinned.ActionText);
+        Assert.False(pinned.ShowAction); // a folder KOS Toolbox didn't download is not offered for removal
+        pinned.IsRemovable = true;
+        Assert.True(pinned.ShowAction);
         Assert.True(page.OfferCommand.CanExecute(offer));
         offer.IsBusy = true;
         Assert.False(page.OfferCommand.CanExecute(offer));
