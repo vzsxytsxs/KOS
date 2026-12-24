@@ -977,7 +977,7 @@ namespace
         else g_rt->FillRectangle(r, g_brush.get());
         g_brush->SetOpacity(1);
     }
-    float g_hoverT = 1; // how far the hover background has faded in (1: there; animated by HoverTimer)
+    float g_hoverT = 1; // how far the hover background has faded in (1: there; animated by MenuFrame)
     /// The hover (or keyboard focus) background: it fades in over what is drawn under it.
     void HoverFill(const D2D1_RECT_F& r, float radius, UINT32 color = 0x222226) { Fill(r, color, radius, g_hoverT); }
     void Write(const std::wstring& text, const D2D1_RECT_F& r, Size size, bool bold, UINT32 color, DWRITE_TEXT_ALIGNMENT align = DWRITE_TEXT_ALIGNMENT_LEADING)
@@ -1759,7 +1759,7 @@ namespace
     float g_alpha = 1, g_slide = 0; // the menu's opacity, and its offset towards the taskbar (DIPs)
     int g_motion;          // 0 none, 1 opening, 2 a change of view
     LARGE_INTEGER g_motionAt, g_hoverAt0, g_ghostAt;
-    const UINT_PTR MotionTimer = 2, HoverTimer = 4, ThumbTimer = 5;
+    const UINT_PTR ThumbTimer = 5;
     HWND g_ghost; HDC g_ghostDc; HBITMAP g_ghostBmp; POINT g_ghostPos; SIZE g_ghostSize; float g_ghostScale; bool g_ghostDown;
 
     float Since(const LARGE_INTEGER& from)
@@ -1777,6 +1777,7 @@ namespace
         UpdateLayeredWindow(g_menu, nullptr, &pos, &g_winSize, g_memDc, &src, 0, &blend, ULW_ALPHA);
     }
 
+    void MenuFrames();
     void MotionStart(int kind)
     {
         if (!g_animate) { g_motion = 0; g_alpha = 1; g_slide = 0; return; }
@@ -1784,20 +1785,19 @@ namespace
         QueryPerformanceCounter(&g_motionAt);
         g_alpha = kind == 1 ? 0.35f : 0.7f; // seen from the first frame
         g_slide = kind == 1 ? 10.0f : 0.0f;
-        SetTimer(g_menu, MotionTimer, USER_TIMER_MINIMUM, nullptr);
+        MenuFrames();
     }
 
+#ifdef KOS_START_PROBE
+    void FrameSeen(const wchar_t* what, bool more);
+#endif
+    /// Where the opening (or a change of view) is now.
     void MotionStep()
     {
         const float e = EaseOut(Since(g_motionAt) / (g_motion == 1 ? 120.0f : 100.0f));
         if (g_motion == 1) { g_alpha = 0.35f + 0.65f * e; g_slide = 10 * (1 - e); }
         else g_alpha = 0.7f + 0.3f * e;
-#ifdef KOS_START_PROBE
-        static int frames; frames++;
-        if (e >= 1) { Log(L"motion " + std::to_wstring(g_motion) + L" done in " + std::to_wstring(static_cast<int>(Since(g_motionAt))) + L" ms, " + std::to_wstring(frames) + L" frames"); frames = 0; }
-#endif
-        if (e >= 1 || !g_motion) { g_motion = 0; g_alpha = 1; g_slide = 0; KillTimer(g_menu, MotionTimer); }
-        if (IsWindowVisible(g_menu)) Present();
+        if (e >= 1) { g_motion = 0; g_alpha = 1; g_slide = 0; }
     }
 
     /// A frame message for a window at each refresh of a monitor while something moves there (a timer gives about 64 a second whatever
@@ -1857,6 +1857,27 @@ namespace
     FramePacer& g_ghostPacer = *new FramePacer(WmGhostFrame); // never destroyed: its thread outlives wWinMain
 
     FramePacer& g_menuPacer = *new FramePacer(WmMenuFrame);
+    bool g_powerMoving; // until its last frame is drawn
+    /// The menu's own frames, while its opening, a change of view, the hover background or the power options move.
+    void MenuFrames() { g_menuPacer.Start(g_menu, MonitorFromWindow(g_menu, MONITOR_DEFAULTTONEAREST)); }
+    void Paint();
+    void MenuFrame()
+    {
+        const bool draw = g_powerMoving || g_hoverT < 1; // the opening alone only moves the picture
+#ifdef KOS_START_PROBE
+        const wchar_t* what = g_powerMoving ? L"power options" : g_hoverT < 1 ? L"menu hover" : g_motion == 1 ? L"menu open" : L"menu view";
+#endif
+        if (g_motion) MotionStep();
+        if (g_hoverT < 1) g_hoverT = std::min(1.0f, Since(g_hoverAt0) / 80.0f);
+        if (!GlideBusy(g_powerGlide, Now())) g_powerMoving = false;
+        const bool more = g_motion || g_hoverT < 1 || g_powerMoving;
+        if (!more) g_menuPacer.Stop();
+        if (!IsWindowVisible(g_menu)) return;
+        if (draw) Paint(); else Present();
+#ifdef KOS_START_PROBE
+        FrameSeen(what, more);
+#endif
+    }
     /// Opens or closes the power options, from where they are now.
     void PowerShow(bool open)
     {
@@ -1864,7 +1885,7 @@ namespace
         g_powerOpen = open;
         GlideTo(g_powerGlide, open ? 1.0f : 0.0f, Now(), g_animate ? 120.0f : 0.0f);
         if (!open && g_focusAt.What == Act::PowerDo) g_focusAt = { Act::PowerMenu, 0 };
-        if (g_animate) g_menuPacer.Start(g_menu, MonitorFromWindow(g_menu, MONITOR_DEFAULTTONEAREST));
+        if (g_animate) { g_powerMoving = true; MenuFrames(); }
         Invalidate();
     }
 
@@ -1924,7 +1945,7 @@ namespace
         if (!g_animate) { g_hoverT = 1; return; }
         g_hoverT = 0;
         QueryPerformanceCounter(&g_hoverAt0);
-        SetTimer(g_menu, HoverTimer, USER_TIMER_MINIMUM, nullptr);
+        MenuFrames();
     }
 
     void Paint()
@@ -2040,8 +2061,8 @@ namespace
         GhostStart(g_memDc, g_winPos, g_winSize, g_scale, g_bottomTaskbar, g_animate, g_alpha);
         ShowWindow(g_menu, SW_HIDE);
         KillTimer(g_menu, CaretTimer); // nothing of the menu runs while it is closed (the closing fade ends itself)
-        g_menuPacer.Stop();
-        KillTimer(g_menu, MotionTimer); KillTimer(g_menu, HoverTimer); KillTimer(g_menu, ThumbTimer);
+        g_menuPacer.Stop(); g_powerMoving = false;
+        KillTimer(g_menu, ThumbTimer);
         g_motion = 0; g_alpha = 1; g_slide = 0; g_hoverT = 1;
         g_hiddenAt = GetTickCount64();
         PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
@@ -3031,12 +3052,7 @@ namespace
             return 0;
         case WmMenuFrame:
             g_menuPacer.Taken();
-            if (!g_menuPacer.On) return 0;
-            if (!GlideBusy(g_powerGlide, Now())) g_menuPacer.Stop(); // this one is the last
-            Paint();
-#ifdef KOS_START_PROBE
-            FrameSeen(L"power options", g_menuPacer.On);
-#endif
+            if (g_menuPacer.On) MenuFrame();
             return 0;
         case WmGhostFrame: g_ghostPacer.Taken(); if (g_ghostPacer.On) GhostStep(); return 0;
         case WmBarMenu: OpenBar(); return 0; // carries nothing: the click is in the hook thread's slot
@@ -3175,14 +3191,7 @@ namespace
         }
         case WM_TIMER:
             if (w == CaretTimer) { g_caretOn = !g_caretOn; if (!g_pop.Open && (g_focusAt.What == Act::None || g_focusAt.What == Act::Search)) Invalidate(); }
-            else if (w == MotionTimer) MotionStep();
             else if (w == ThumbTimer) { if (g_bar && GetForegroundWindow() == hwnd) HideThumbnail(); } // only while the menu is in front: never Alt+Tab's window
-            else if (w == HoverTimer)
-            {
-                g_hoverT = std::min(1.0f, Since(g_hoverAt0) / 80.0f);
-                if (g_hoverT >= 1) KillTimer(hwnd, HoverTimer);
-                Invalidate();
-            }
             return 0;
         case WM_CHAR:
             if (g_pop.Open) return 0; // its keys were handled at WM_KEYDOWN
