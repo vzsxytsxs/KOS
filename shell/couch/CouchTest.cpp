@@ -6,6 +6,7 @@
 #include "CouchCore.h"
 #include "CouchDraw.h"
 #include "Text.h"
+#include "../start/StartCore.h"
 
 using namespace KosCouch;
 
@@ -22,8 +23,8 @@ namespace
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
             L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
-            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup" };
-        static_assert(std::size(names) == static_cast<size_t>(Act::TvSetup) + 1, "a name for each thing asked"); // read by the number
+            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::GameCaptures) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
@@ -63,6 +64,12 @@ namespace
         for (const auto& f : Filters(s)) filters += (filters.empty() ? L"" : L",") + (f.empty() ? std::wstring(L"all") : f);
         for (const int i : List(s)) list += (list.empty() ? L"" : L",") + s.Games[i].Id;
         for (const auto& h : Hints(s)) hints += (hints.empty() ? L"" : L",") + std::wstring(glyphs[static_cast<int>(h.What)]) + L":" + h.Text;
+        std::wstring sets, rows;
+        if (PageOn(s))
+        {
+            for (int i = 0; i < 4; i++) sets += (i ? L"|" : L"") + SettingText(s, i) + (SettingGrey(s, i) ? L"(grey)" : L"");
+            for (const auto& one : s.Page.Sessions) rows += (rows.empty() ? L"" : L"|") + SessionText(one, 0);
+        }
         const auto last = Continue(s);
         const auto n = [](long long v) { return std::to_wstring(v); };
         return L"screen=" + std::wstring(screens[static_cast<int>(s.On)]) + L" zone=" + zones[static_cast<int>(s.In)] + L" gi=" + n(s.Gi) + L" fi=" + n(s.Fi) + L" hi=" + n(s.Hi)
@@ -77,6 +84,8 @@ namespace
             + L" tv=" + n(s.Tv) + L" tvconf=" + n(s.TvConfigured) + L" tvstart=" + n(s.TvAtStart) + L" tvthen=" + n(s.TvThen) + L" ti=" + n(s.Ti)
             + L" tvscreen=" + n(s.TvScreen) + L" tvscreens=" + n(static_cast<long long>(s.TvScreens.size())) + L" tvoutput=" + n(s.TvOutput) + L" tvhdr=" + n(s.TvHdr)
             + L" alerts=" + n(static_cast<long long>(s.Alerts.size())) + L" dim=" + n(s.Dim)
+            // the game's page: whose rows arrived, its settings as shown (and which are grey), its sessions' lines, a game's captures shown
+            + L" page=" + (PageOn(s) ? s.Page.Id : L"") + L" sets=" + sets + L" rows=" + rows + L" frompage=" + (s.FromPage ? n(s.PageSession) : L"")
             + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
@@ -149,6 +158,17 @@ namespace
                     auto comma = rest.find(L',', from);
                     if (comma == std::wstring::npos) comma = rest.size();
                     state.Favorites.push_back(rest.substr(from, comma - from));
+                    from = comma + 1;
+                }
+            }
+            else if (command == L"hidden") // "hidden <id>,<id>": the games hidden from the grid
+            {
+                state.Hidden.clear();
+                for (size_t from = 0; from < rest.size();)
+                {
+                    auto comma = rest.find(L',', from);
+                    if (comma == std::wstring::npos) comma = rest.size();
+                    state.Hidden.push_back(rest.substr(from, comma - from));
                     from = comma + 1;
                 }
             }
@@ -302,6 +322,20 @@ extern "C"
         std::wstring config = startConfig;
         *result = ToggleFavorite(config, id);
         return Copy(config, out, outLength);
+    }
+
+    /// Tests: ToggleHidden, then the hidden games of the config after it, one id a line; result receives 1 (hidden), 0 (shown again)
+    /// or -1 (refused); config receives the config after it. Returns the ids' length, -1 when either is too small.
+    __declspec(dllexport) int KosCouchToggleHidden(const wchar_t* startConfig, const wchar_t* id, int* result, wchar_t* config, int configLength, wchar_t* out, int outLength)
+    {
+        std::wstring after = startConfig;
+        *result = *id ? ToggleHidden(after, id) : 0; // no id: only read
+        // through KOS Start's own read and write too: what it keeps when it saves its pins
+        after = KosStart::WriteConfig(KosStart::ParseConfig(after));
+        if (Copy(after, config, configLength) < 0) return -1;
+        std::wstring text;
+        for (const auto& h : HiddenIds(after)) text += h + L"\n";
+        return Copy(text, out, outLength);
     }
 
     /// Tests: When and (played < 0) Duration of -played minutes, in English or Portuguese; returns the length, -1 when out is too small.

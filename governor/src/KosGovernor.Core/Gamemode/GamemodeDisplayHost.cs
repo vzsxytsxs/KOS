@@ -157,7 +157,7 @@ public sealed class GamemodeDisplayHost(IDisplayControl? control = null, string?
     }
 
     /// <summary>The real screen: the primary display (Windows), vibrance through NVAPI, HDR through Windows' advanced color.</summary>
-    sealed class WindowsDisplay : IDisplayControl
+    internal sealed class WindowsDisplay : IDisplayControl
     {
         public string? Primary() => WindowsDisplays.List().FirstOrDefault(d => d.Primary)?.GdiName;
 

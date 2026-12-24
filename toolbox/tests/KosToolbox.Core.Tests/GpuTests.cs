@@ -250,6 +250,28 @@ public class GpuTests
     }
 
     [Fact]
+    public void CouchModeGivesAGameOnlyACopyAlreadyBuilt_AndTakesItAway()
+    {
+        var config = new GamemodeGpu { On = new GamemodeGpuProfile { Name = "Quiet" }, Off = new GamemodeGpuProfile { Name = "Stock" } };
+        config.Games = new() { ["cs2"] = new GamemodeGpuProfile { Name = "Cool" }, ["dota2"] = new GamemodeGpuProfile { Name = "Quiet" } };
+        Assert.Equal(["Cool", "Quiet", "Stock"], config.Built()); // each name once, in order
+        Assert.Empty(new GamemodeGpu().Built());
+        Assert.True(config.SetGame("Valorant.exe", "Cool"));
+        Assert.Equal("Cool", config.OnFor("valorant")!.Name);
+        Assert.False(config.SetGame("valorant", "Never built")); // no copy by that name: nothing changes
+        Assert.Equal("Cool", config.OnFor("valorant")!.Name);
+        Assert.True(config.SetGame("valorant", null));           // none of its own: the "on" profile again
+        Assert.Equal("Quiet", config.OnFor("valorant")!.Name);
+        Assert.Equal(2, config.Games.Count);
+        Assert.False(config.SetGame("valorant", null));          // it has none now: nothing changed, nothing to save
+        Assert.False(new GamemodeGpu().SetGame("cs2", null));    // nor in a file with no game at all (one that couldn't be read is never written from this)
+        var one = new GamemodeGpu { On = new GamemodeGpuProfile { Name = "Quiet" } };
+        Assert.True(one.SetGame("cs2", "Quiet"));
+        Assert.True(one.SetGame("cs2", null));
+        Assert.Null(one.Games); // the last one taken away: no empty list is kept
+    }
+
+    [Fact]
     public void AGamemodeProfileCantPairItsFanCurveWithThermalSlowdownOff()
     {
         var curve = new GovernorFanCurve { Enabled = true, BusId = Bus, Points = { new(40, 40), new(80, 100) } };
