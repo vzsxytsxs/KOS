@@ -127,6 +127,47 @@ class KosClientTest {
         }
     }
 
+    /** The background connection: it signs in as such, answers the PC's "still there?", passes on only what the PC may ask, sends no ping. */
+    @Test fun the_background_connection_answers_the_PC_and_sets_no_timer() {
+        FakePc { m ->
+            when (m.getString("t")) {
+                "auth" -> listOf("""{"t":"hello","n":${m.getInt("n")},"v":4,"pc":"PC","panel":true}""", """{"t":"ping"}""", """{"t":"l-install","n":1}""", """{"t":"l-ring","n":2,"on":true}""", """{"t":"panel","panel":false}""")
+                else -> emptyList()
+            }
+        }.use { pc ->
+            val heard = LinkedBlockingQueue<String>()
+            val client = KosClient(fingerprint, object : KosClient.Listener {
+                override fun onPcInfo(info: PcInfo) { heard.add("panel ${info.panel}") }
+                override fun onPing() { heard.add("ping") }
+                override fun onAsk(ask: PanelAsk) { heard.add("${ask.what} ${ask.n} ${ask.on}") }
+                override fun onPanel(on: Boolean) { heard.add("panel $on") }
+            }, pingMs = 50, link = true)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals(listOf("panel true", "ping", "l-ring 2 true", "panel false"), (1..4).map { heard.poll(5, TimeUnit.SECONDS) })
+            assertTrue(pc.received.poll(5, TimeUnit.SECONDS)!!.getBoolean("link"))
+            assertEquals("pong", pc.received.poll(5, TimeUnit.SECONDS)!!.getString("t"))
+            assertNull(pc.received.poll(400, TimeUnit.MILLISECONDS)) // eight pings' time: none
+            client.close()
+        }
+    }
+
+    /** The app's own connection to a PC with the panel: what isn't for it is ignored. */
+    @Test fun the_app_s_connection_ignores_the_panel_s_lines() {
+        FakePc { m ->
+            if (m.getString("t") == "auth") listOf("""{"t":"hello","n":${m.getInt("n")},"v":4,"pc":"PC"}""", """{"t":"l-ring","n":2,"on":true}""", """{"t":"ping"}""", """{"t":"state","cpu":7}""") else emptyList()
+        }.use { pc ->
+            val r = Recorder()
+            val client = KosClient(fingerprint, r)
+            client.connect(listOf("127.0.0.1"), pc.port)
+            client.auth("dev1", "tok1")
+            assertEquals(listOf("hello PC", "state"), listOf(r.next(), r.next()))
+            assertFalse(pc.received.poll(5, TimeUnit.SECONDS)!!.has("link"))
+            assertNull(pc.received.poll(200, TimeUnit.MILLISECONDS))
+            client.close()
+        }
+    }
+
     @Test fun signs_in_and_times_the_gamemode_answer() {
         FakePc { m ->
             when (m.getString("t")) {

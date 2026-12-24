@@ -54,7 +54,7 @@ const val TERMINAL_IDLE_MS = 5 * 60_000L
 
 /**
  * The connection while the app is in front: connects on start (pairing with a QR link, or signing in with the saved token), reconnects
- * after a drop, looks for the PC on the phone's local network when its saved addresses don't answer, closes on stop. No background work: nothing runs when the app isn't open.
+ * after a drop, looks for the PC on the phone's local network when its saved addresses don't answer, closes on stop. Its background work is only "Show on the PC" ([PhonePanelService]), off by default, with a connection of its own.
  */
 class PcSession(private val context: Context) {
     /** The app's texts in its language ([context] is wrapped with it). */
@@ -96,6 +96,9 @@ class PcSession(private val context: Context) {
     var power by mutableStateOf(false); private set
     var shotAllowed by mutableStateOf(false); private set
     var clipAllowed by mutableStateOf(false); private set
+    /** The PC's phone panel is on in its toolbox; and "Show on the PC" is on here. */
+    var panel by mutableStateOf(false); private set
+    var panelOn by mutableStateOf(PanelChoice.on(context)); private set
     /** The library (null: not asked yet) and the covers answered so far (null: none), decoded once, kept for this run of the app. */
     var games by mutableStateOf<List<Game>?>(null); private set
     val covers = mutableStateMapOf<String, ImageBitmap?>()
@@ -114,6 +117,7 @@ class PcSession(private val context: Context) {
 
     fun start() {
         started = true
+        panelOn = PanelChoice.on(context) // it may have been turned off in its notification
         finding.again()
         finding.network(lans.now())
         lans.start()
@@ -155,8 +159,12 @@ class PcSession(private val context: Context) {
         connect(l.hosts, l.port, l.fingerprint, l)
     }
 
+    fun showOnPc(on: Boolean) { PanelChoice.set(context.applicationContext ?: context, on); panelOn = on }
+
     fun forget() {
         stop()
+        PanelChoice.forget(context)
+        panelOn = false
         Saved.forget(context)
         saved = null
         state = PcState()
@@ -425,10 +433,14 @@ class PcSession(private val context: Context) {
             power = info.power
             shotAllowed = info.shot
             clipAllowed = info.clip
+            panel = info.panel
+            PanelChoice.pcSays(context, info.panel)
             woke = null
             // kept with the pairing, for waking the PC when it doesn't answer; a PC that doesn't know it leaves the last one
             saved?.let { if (info.mac.isNotEmpty() && it.mac != info.mac) { val withMac = it.copy(mac = info.mac); Saved.save(context, withMac); saved = withMac } }
         }
+
+        override fun onPanel(on: Boolean) = mine { panel = on; PanelChoice.pcSays(context, on) }
 
         override fun onGames(games: List<Game>) = mine { this@PcSession.games = games }
 

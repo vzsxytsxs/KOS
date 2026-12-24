@@ -93,11 +93,13 @@ internal fun flag(m: JSONObject, name: String, default: Boolean = false): Boolea
 }
 
 /** What "hello" says besides the PC's name: the protocol version, the MAC for Wake-on-LAN ("" unknown) and whether power actions, screenshots and saving clips are on. */
-data class PcInfo(val version: Int = 1, val mac: String = "", val power: Boolean = false, val shot: Boolean = false, val clip: Boolean = false) {
+data class PcInfo(val version: Int = 1, val mac: String = "", val power: Boolean = false, val shot: Boolean = false, val clip: Boolean = false,
+    /** Its toolbox's phone panel is on (protocol version 4). */
+    val panel: Boolean = false) {
     companion object {
         fun parse(m: JSONObject) = PcInfo(
             version = m.optInt("v", 1), mac = m.optString("mac").takeIf { WakeOnLan.parseMac(it) != null }?.uppercase() ?: "", power = flag(m, "power"),
-            shot = flag(m, "shot"), clip = flag(m, "clip"),
+            shot = flag(m, "shot"), clip = flag(m, "clip"), panel = flag(m, "panel"),
         )
     }
 }
@@ -410,7 +412,7 @@ object Replies {
 /** The lines the app sends (the closed list KOS Engine takes). */
 object Requests {
     fun pair(n: Int, code: String, name: String) = JSONObject().put("t", "pair").put("n", n).put("code", code).put("name", name.take(40))
-    fun auth(n: Int, id: String, token: String) = JSONObject().put("t", "auth").put("n", n).put("id", id).put("token", token)
+    fun auth(n: Int, id: String, token: String, link: Boolean = false) = JSONObject().put("t", "auth").put("n", n).put("id", id).put("token", token).also { if (link) it.put("link", true) }
     fun gamemode(n: Int, on: Boolean) = JSONObject().put("t", "gamemode").put("n", n).put("on", on)
     fun profile(n: Int, index: Int) = JSONObject().put("t", "profile").put("n", n).put("index", index)
     fun ping(n: Int) = JSONObject().put("t", "ping").put("n", n)

@@ -240,4 +240,39 @@
     <string name="reply_replay_not_recording">O replay instantâneo não está gravando agora (ele grava enquanto o Gamemode está ligado).</string>
     <string name="reply_replay_unavailable">O replay instantâneo não pode gravar neste PC (veja KOS Governor › Replay instantâneo).</string>
     <string name="reply_other">O PC recusou: %1$s</string>
+
+    <!-- Show on the PC -->
+    <string name="panel_title">Mostrar no PC</string>
+    <string name="panel_card_off">A bateria, as notificações e os controles deste celular ao lado do painel rápido do PC.</string>
+    <string name="panel_card_on">Ligado: o PC mostra este celular ao lado do painel rápido enquanto os dois estão na mesma rede.</string>
+    <string name="panel_card_see">Ver como funciona</string>
+    <string name="panel_card_change">Mudar</string>
+    <string name="panel_what">O PC vai mostrar a bateria deste celular, as notificações e a música que está tocando. De lá você pode dispensar e responder notificações, fazer o celular tocar para achá-lo, silenciá-lo e controlar a música.</string>
+    <string name="panel_local">Tudo vai direto para o seu PC pela sua própria rede, e nada sai dela. O PC não guarda nada: quando o celular desconecta, ele esquece.</string>
+    <string name="panel_battery">Gasta um pouco de bateria: o app fica conectado em segundo plano.</string>
+    <string name="panel_fixed">Enquanto estiver ligado, uma notificação fixa do KOS fica no celular, com um botão para desligar.</string>
+    <string name="panel_pc_off">O PC está com o painel do celular desligado agora, então nada roda aqui. Quando for ligado lá, volta ao abrir este app.</string>
+    <string name="panel_turn_on">Ligar</string>
+    <string name="panel_turn_off">Desligar</string>
+    <string name="panel_access_help">Cada acesso é opcional: sem ele, só a parte dele falta no PC.</string>
+    <string name="panel_access_notifications">Acesso às notificações</string>
+    <string name="panel_access_notifications_why">Para mostrar, dispensar e responder no PC, e para ver e controlar a música.</string>
+    <string name="panel_access_post">Mostrar notificações</string>
+    <string name="panel_access_post_why">Para a notificação fixa, com o botão de desligar, e a que faz o toque parar.</string>
+    <string name="panel_access_dnd">Acesso ao Não perturbe</string>
+    <string name="panel_access_dnd_why">Para ligar e desligar o silêncio pelo PC.</string>
+    <string name="panel_given">Permitido</string>
+    <string name="panel_not_given">Não permitido</string>
+    <string name="panel_give">Permitir</string>
+    <string name="panel_change">Mudar no Android</string>
+    <string name="panel_restricted">O Android bloqueou?</string>
+    <string name="panel_restricted_how">Este app foi instalado fora da loja, então o Android pode dizer \"Configuração restrita\". Nesse caso, abra aqui a página do app, toque nos três pontos no alto, escolha \"Permitir configurações restritas\" e tente de novo. Os pontos só aparecem depois que o Android bloqueou uma vez.</string>
+    <string name="panel_restricted_open">Abrir a página do app</string>
+    <string name="panel_back">Voltar</string>
+    <string name="panel_note_title">KOS: mostrando no PC</string>
+    <string name="panel_note_online">Conectado ao PC</string>
+    <string name="panel_note_waiting">Esperando o PC nesta rede</string>
+    <string name="panel_ring_channel">Achar o celular</string>
+    <string name="panel_ring_title">O PC está procurando este celular</string>
+    <string name="panel_ring_stop">Parar de tocar</string>
 </resources>

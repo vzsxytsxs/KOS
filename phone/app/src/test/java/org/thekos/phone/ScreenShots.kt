@@ -186,6 +186,14 @@ class ScreenShots(private val device: String) {
         }
     }
 
+    @Test fun panel_card() = shot(0, "SKZ", "Connected") { PanelCard(true, true, {}) {}; PcScreen(state, true, null, {}, {}) }
+
+    @Test fun panel_before() = shot(null, "Show on the PC", "") { PanelContent(false, false, PanelAccess(false, false, false), true, true, {}, {}, {}, {}, {}) }
+
+    @Test fun panel_accesses() = shot(null, "Show on the PC", "") { PanelContent(true, false, PanelAccess(false, true, false), true, true, {}, {}, {}, {}, {}) }
+
+    @Test fun panel_all_given_pc_off() = shot(null, "Show on the PC", "") { PanelContent(true, true, PanelAccess(true, true, true), true, true, {}, {}, {}, {}, {}) }
+
     @Test fun pairing() =shot(null, "KOS", "Not connected", message = "That code was used or has expired: make a new QR code in the toolbox.") {
         PairContent(false, {}, {}, {}) {}
     }

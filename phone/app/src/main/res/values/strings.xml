@@ -240,4 +240,39 @@
     <string name="reply_replay_not_recording">Instant replay isn\'t recording right now (it records while gamemode is on).</string>
     <string name="reply_replay_unavailable">Instant replay can\'t record on this PC (see KOS Governor › Instant replay).</string>
     <string name="reply_other">The PC refused: %1$s</string>
+
+    <!-- Show on the PC -->
+    <string name="panel_title">Show on the PC</string>
+    <string name="panel_card_off">This phone\'s battery, notifications and controls beside the PC\'s quick panel.</string>
+    <string name="panel_card_on">On: the PC shows this phone beside its quick panel while both are on the same network.</string>
+    <string name="panel_card_see">See how it works</string>
+    <string name="panel_card_change">Change</string>
+    <string name="panel_what">The PC will show this phone\'s battery, its notifications and the music that plays. From there you can dismiss and answer notifications, make the phone ring to find it, silence it and control the music.</string>
+    <string name="panel_local">Everything goes straight to your PC over your own network, and nothing leaves it. The PC keeps nothing: when the phone disconnects, it forgets.</string>
+    <string name="panel_battery">It uses a little battery: the app stays connected in the background.</string>
+    <string name="panel_fixed">While it is on, a fixed KOS notification stays on the phone, with a button to turn it off.</string>
+    <string name="panel_pc_off">The PC has its phone panel turned off now, so nothing runs here. Turned on there, it comes back when you open this app.</string>
+    <string name="panel_turn_on">Turn on</string>
+    <string name="panel_turn_off">Turn off</string>
+    <string name="panel_access_help">Each access is optional: without one, only its part is missing on the PC.</string>
+    <string name="panel_access_notifications">Notification access</string>
+    <string name="panel_access_notifications_why">To show, dismiss and answer them on the PC, and to see and control the music.</string>
+    <string name="panel_access_post">Show notifications</string>
+    <string name="panel_access_post_why">For the fixed notification, with the button to turn this off, and the one that stops the ringing.</string>
+    <string name="panel_access_dnd">Do Not Disturb access</string>
+    <string name="panel_access_dnd_why">To turn silence on and off from the PC.</string>
+    <string name="panel_given">Allowed</string>
+    <string name="panel_not_given">Not allowed</string>
+    <string name="panel_give">Allow</string>
+    <string name="panel_change">Change in Android</string>
+    <string name="panel_restricted">Did Android block it?</string>
+    <string name="panel_restricted_how">This app was installed outside the store, so Android may say \"Restricted setting\". Then open the app\'s page here, tap the three dots at the top, choose \"Allow restricted settings\" and try again. The dots appear only after Android has blocked it once.</string>
+    <string name="panel_restricted_open">Open the app\'s page</string>
+    <string name="panel_back">Back</string>
+    <string name="panel_note_title">KOS: showing on the PC</string>
+    <string name="panel_note_online">Connected to the PC</string>
+    <string name="panel_note_waiting">Waiting for the PC on this network</string>
+    <string name="panel_ring_channel">Find my phone</string>
+    <string name="panel_ring_title">The PC is looking for this phone</string>
+    <string name="panel_ring_stop">Stop ringing</string>
 </resources>

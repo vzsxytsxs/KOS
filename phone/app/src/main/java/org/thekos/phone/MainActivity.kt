@@ -106,6 +106,7 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     var gamemodeTab by rememberSaveable { mutableStateOf(0) }
     var deckTabSaved by rememberSaveable { mutableStateOf(0) }
     var settings by remember { mutableStateOf(false) }
+    var panelSetup by rememberSaveable { mutableStateOf(false) }
     val s = session.state
     val online = session.link == Link.Online
     // a version 1 PC has only the Stream Deck: games and sound stay hidden (and are never asked for)
@@ -113,6 +114,10 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     val deckTab = if (v2) deckTabSaved else 0
     if (settings) SettingsSheet(session.pcName, footer(openedMs, session), { activity.assets.open("third-party.txt").bufferedReader().use { it.readText() } },
         onForget = { settings = false; session.forget() }, onClose = { settings = false }) { LanguageChoice(activity) }
+    if (panelSetup) {
+        Frame(null, {}, stringResource(R.string.panel_title), {}, null, {}) { PanelSetup(activity, session.panelOn, session::showOnPc) { panelSetup = false } }
+        return
+    }
     session.summary?.let { SessionSheet(it, session::dismissSummary) }
     // the terminal's time left, from when the PC last restarted its idle timer
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
@@ -139,6 +144,11 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
                 val pc = session.saved
                 if (pc != null && pc.mac.isNotEmpty() && session.link in setOf(Link.Off, Link.Retrying, Link.Searching)) WakeCard(session.woke, session::wake)
                 PcScreen(s, online, session.pendingGamemode, session::gamemode, session::profile)
+                if (session.panelOn || (online && session.panel)) {
+                    var ringing by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) { while (true) { ringing = PhonePanelService.running?.ringing() == true; delay(500) } }
+                    PanelCard(session.panelOn, ringing, { PhonePanelService.running?.stopRinging() }) { panelSetup = true }
+                }
                 if (online && session.power) PowerCard(online, session::powerAction)
                 if (v2 && s.replay && session.clipAllowed) ClipCard(online, session::saveClip)
                 if (v2 && session.shotAllowed) ShotCard(session.shot?.second, session.shotPending, online, Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q, session::takeShot, session::saveShot)
