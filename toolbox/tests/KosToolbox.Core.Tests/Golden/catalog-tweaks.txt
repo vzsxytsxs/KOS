@@ -6511,6 +6511,7 @@ tweak kos-couch-open-sound
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch-capture
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6568,6 +6569,7 @@ tweak kos-couch-capture
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch-dim
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6631,6 +6633,7 @@ tweak kos-couch-dim
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch-tv-start
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6688,6 +6691,7 @@ tweak kos-couch-tv-start
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch-tv-hdr
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
