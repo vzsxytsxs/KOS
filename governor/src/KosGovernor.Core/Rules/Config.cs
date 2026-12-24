@@ -195,12 +195,14 @@ public sealed class PerGameSettings
     /// <summary>Before Phase 17 (see <see cref="Dpi"/>): the lighting of every device whose gamemode entry sets its light, with <see cref="Color"/> for static and breathing.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public KosToolbox.Core.Peripherals.LightingEffect? Lighting { get; set; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? Color { get; set; }
+    /// <summary>The colour (0xRRGGBB) a DualSense's or DualShock 4's light bar shows while this game runs, when couch mode's light bar option is "by game" (the game's page in couch mode sets it).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public int? LightBar { get; set; }
     /// <summary>Instant replay while this game has gamemode on: true = always for this game (also with the replay off), false = never; null = as the replay settings say.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Replay { get; set; }
 
     /// <summary>Anything on top of the profile.</summary>
     [JsonIgnore] public bool HasExtras => HasOldDeviceValues || Devices is { Count: > 0 } || Equalizer is not null || FpsLimit is not null || DisplayMode is not null
-        || GpuProfile is not null || Vibrance is not null || Hdr is not null || Replay is not null;
+        || GpuProfile is not null || Vibrance is not null || Hdr is not null || Replay is not null || LightBar is not null;
 
     /// <summary>Values in the format from before Phase 17 (one for every device).</summary>
     [JsonIgnore] public bool HasOldDeviceValues => Dpi is not null || PollingHz is not null || Lighting is not null;

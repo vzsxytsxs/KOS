@@ -36,7 +36,7 @@ public sealed class CouchSheetTests
         Assert.StartsWith("sheet-settings\t", lines[21]);
         // a session from before the highest temperatures were kept has none to show
         Assert.Equal($"session\t{unix}\t5\t60\t-1\t-1\t-1", CouchSheet.Session(new GameSessionSummary { Start = Start, Minutes = 5, Fps = 60, CpuTemp = 70, GpuTemp = 65 }));
-        Assert.Equal(["sheet-begin\tepic:2", "sheet-settings\t0\t0\t-1\t-1\t-1", "sheet-end"], CouchSheet.Lines("epic:2", [], None).Split('\n')); // never played
+        Assert.Equal(["sheet-begin\tepic:2", "sheet-settings\t0\t0\t-1\t-1\t-1\t-1", "sheet-end"], CouchSheet.Lines("epic:2", [], None).Split('\n')); // never played
     }
 
     [Fact]
@@ -70,7 +70,7 @@ public sealed class CouchSheetTests
         string[] gpus = ["Cool", "Quiet"];
         var now = CouchSheet.Read(Saved(config).AutoGamemode.SettingsFor("Game.exe"), gpus, SheetGrey.None);
         Assert.Equal((75, 1, -1, 62), (now.Fps, now.Gpu, now.Hdr, now.Vibrance));
-        Assert.Equal("sheet-settings\t0\t75\t1\t-1\t62\tCool\tQuiet", CouchSheet.Line(now));
+        Assert.Equal("sheet-settings\t0\t75\t1\t-1\t62\t-1\tCool\tQuiet", CouchSheet.Line(now));
 
         // each press: one step, kept in the same entry, and nothing else of it touched
         Assert.True(CouchSheet.Press(config, "Game.exe", now, SheetSetting.Fps, up: true));
@@ -114,7 +114,7 @@ public sealed class CouchSheetTests
     [Theory]
     [InlineData("sheet\tsteam:1", CouchVerbKind.Sheet, 0)]
     [InlineData("game-set\t0", CouchVerbKind.GameSet, 0)]
-    [InlineData("game-set\t7", CouchVerbKind.GameSet, 7)]
+    [InlineData("game-set\t9", CouchVerbKind.GameSet, 9)]
     [InlineData("game-captures\t0", CouchVerbKind.GameCaptures, 0)]
     [InlineData("game-captures\t19", CouchVerbKind.GameCaptures, 19)]
     [InlineData("game-captures\t99", CouchVerbKind.GameCaptures, 99)]
@@ -131,7 +131,7 @@ public sealed class CouchSheetTests
     [InlineData("sheet\tsteam:1\tx")]
     [InlineData("sheet\tsteam:\u00071")]
     [InlineData("game-set")]
-    [InlineData("game-set\t8")]
+    [InlineData("game-set\t10")]
     [InlineData("game-set\t-1")]
     [InlineData("game-set\t1,1")]
     [InlineData("game-captures")]

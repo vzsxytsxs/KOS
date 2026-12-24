@@ -85,6 +85,15 @@ internal sealed class CouchHost : IDisposable
     List<CouchCapture>? _captures;
     /// <summary>The game whose page the app last opened, and the sessions it was sent: what game-set and game-captures are about.</summary>
     (LibraryGame Game, List<GameSessionSummary> Sessions)? _sheet;
+    /// <summary>The light bar option (phase 26d), and what each PlayStation controller was last sent (a colour,
+    /// <see cref="CouchLight.Own"/> or <see cref="CouchLight.Untouched"/>).</summary>
+    CouchLight _light = CouchLight.From(null, null);
+    readonly int[] _lightSent = [CouchLight.Untouched, CouchLight.Untouched, CouchLight.Untouched, CouchLight.Untouched];
+    long _lightReadAt, _lightAgainAt = long.MaxValue;
+    bool _lightGamemode;
+    const int LightAgainMs = 3000;
+    /// <summary>The controller test, while the app has it open.</summary>
+    CouchPadTest? _padTest;
     /// <summary>What the main screen can't do (HDR, digital vibrance), asked once for each start of the app.</summary>
     SheetGrey? _screenGrey;
     /// <summary>The captures last asked for were one game's: the list is sent again whatever it holds.</summary>
@@ -266,6 +275,8 @@ internal sealed class CouchHost : IDisposable
         _playStation.Shown = shown;
         var overlay = _panel.PadOpen; // the quick panel, opened by the hold: the controller is its own until it closes
         var pads = PollPads(now, forward, overlay);
+        Lights(now);
+        PadTested(forward, now);
         // Only with a controller connected: closed once none was connected, with couch mode not open, for the time it is kept.
         if (padOnly && !_presence.Stays(now, pads, _inCouch))
         {
@@ -410,6 +421,7 @@ internal sealed class CouchHost : IDisposable
         (_closing, _killedAt, _byButtonAt) = (null, -1, -1);
         _captures = null;
         (_sheet, _screenGrey, _capturesOfGame) = (null, null, false);
+        EndPadTest(tell: false);
         _pads.Release();
         _display.Back(); // nobody is left to answer a switch of screens: as they were, now
         TvLeft(); // nor to be in TV mode
@@ -754,6 +766,7 @@ internal sealed class CouchHost : IDisposable
         lines.AddRange(Controller());
         lines.Add(_display.Line());
         lines.Add(TvLine());
+        lines.Add(CouchLines.Light(_light));
         return lines;
     }
 
@@ -975,6 +988,19 @@ internal sealed class CouchHost : IDisposable
             case CouchVerbKind.Frames:
                 if (CouchVerb.FramesLine(verb.Text) is { } said) Log.Info(said);
                 break;
+            // The light bar option, chosen in the Controls tab: kept where the toolbox's controller card keeps it, and sent to the
+            // controllers from the next round on. The app is told what it is now, kept or not.
+            case CouchVerbKind.Light:
+                var light = new CouchLight((LightMode)(verb.Value / 8), verb.Value % 8);
+                if (light.Save()) _light = light;
+                else Send("done\tfailed");
+                _sent.Remove("light");
+                SendChanged([CouchLines.Light(_light)]);
+                break;
+            case CouchVerbKind.PadTest:
+                if (verb.Value == 0) EndPadTest(tell: false); // left from the keyboard: the app closed it already
+                else if (_padTest is null) (_padTest, _pads.Testing) = (new CouchPadTest(), true);
+                break;
         }
     }
 
@@ -1000,6 +1026,64 @@ internal sealed class CouchHost : IDisposable
     }
 
     /// <summary>
+    /// The light bar option (phase 26d), on every DualSense and DualShock 4 the couch reads: each is sent what
+    /// <see cref="CouchLight.Wanted"/> says for it (the one colour, its own battery's colour, the colour of the game that runs), and
+    /// only when that changed (<see cref="CouchLight.Changes"/>); going back to the controller's own light gives it back.
+    /// The option is read again every two seconds: the toolbox's controller card writes it too.
+    /// </summary>
+    void Lights(long now)
+    {
+        if (now >= _lightReadAt)
+        {
+            _lightReadAt = now + SettingsMs;
+            var read = CouchLight.Read();
+            if (read != _light)
+            {
+                _light = read;
+                SendChanged([CouchLines.Light(read)]);
+            }
+        }
+        // Gamemode writes its own light bar when it turns on or off (its profile's, when it has one): this option's colour is sent
+        // again a moment after.
+        // shortcut: by time, not by knowing gamemode's write is done; upgrade if a controller is seen keeping gamemode's colour.
+        if (_engine.Gamemode != _lightGamemode) (_lightGamemode, _lightAgainAt) = (_engine.Gamemode, now + LightAgainMs);
+        var again = now >= _lightAgainAt;
+        if (again) _lightAgainAt = long.MaxValue;
+        var game = _light.Mode == LightMode.Game && _running?.Game.Program is { } program ? _engine.Config.AutoGamemode.SettingsFor(program)?.LightBar : null;
+        for (var slot = 0; slot < PadSet.PlayStationSlots; slot++)
+        {
+            if (!_playStation.Connected(slot)) { _lightSent[slot] = CouchLight.Untouched; continue; }
+            if (again && _lightSent[slot] >= 0) _lightSent[slot] = CouchLight.Untouched;
+            var wanted = _light.Wanted(_playStation.Percent(slot), game);
+            if (!CouchLight.Changes(_lightSent[slot], wanted)) continue;
+            _playStation.Light(slot, wanted);
+            _lightSent[slot] = wanted ?? CouchLight.Own; // also when it wasn't taken: not tried again at every round
+        }
+    }
+
+    /// <summary>The controller test (phase 26d), while the app has it open: every reading of the controller in use goes through
+    /// <see cref="CouchPadTest"/>, and what it says goes to the app. It ends when B was held, and when the couch leaves the front.</summary>
+    void PadTested(bool forward, long now)
+    {
+        if (_padTest is null) return;
+        if (!forward) { EndPadTest(); return; }
+        if (_pads.Sample is not { } sample) return; // no controller yet: the app waits for one
+        var lines = _padTest.Step(sample, now, out var done);
+        if (lines.Count > 0) Send(string.Join('\n', lines));
+        if (done) EndPadTest();
+    }
+
+    void EndPadTest(bool tell = true)
+    {
+        if (_padTest is null) return;
+        _padTest = null;
+        _pads.Testing = false;
+        _pads.Release(); // B, held to leave it, is no press for the tab it goes back to
+        _pads.IgnoreHeld(); // nor the logo or capture button, still down from the test
+        if (tell) Send("padtest-end");
+    }
+
+    /// <summary>
     /// The game page's block (phase 26d): the game's newest sessions from the gamemode history and its own settings, as the entry
     /// the toolbox's Games page keeps has them. Only for a game of the library the app was sent.
     /// </summary>
@@ -1019,7 +1103,8 @@ internal sealed class CouchHost : IDisposable
         try { gpus = KosToolbox.Core.Gpu.GamemodeGpu.Load()?.Built() ?? []; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the GPU profiles weren't read: {ex.Message}"); }
         _screenGrey ??= ScreenGrey();
-        var grey = (game.Program is null ? SheetGrey.NoProgram : 0) | (_engine.AntiCheatOn ? SheetGrey.FpsHeld : 0) | (gpus.Count == 0 ? SheetGrey.NoGpu : 0) | _screenGrey.Value;
+        var grey = (game.Program is null ? SheetGrey.NoProgram : 0) | (_engine.AntiCheatOn ? SheetGrey.FpsHeld : 0) | (gpus.Count == 0 ? SheetGrey.NoGpu : 0) | _screenGrey.Value
+            | (_light.Mode != LightMode.Game ? SheetGrey.NoLight : 0);
         return CouchSheet.Read(game.Program is { } p ? config.AutoGamemode.SettingsFor(p) : null, gpus, grey);
     }
 
@@ -1060,7 +1145,7 @@ internal sealed class CouchHost : IDisposable
                     if (KosToolbox.Core.Gpu.GamemodeGpu.Load() is { } gpu) { if (gpu.SetGame(sheet.Game.Program!, own?.GpuProfile)) gpu.Save(); }
                     else if (own?.GpuProfile is not null) Send("done\tfailed");
                 }
-                Log.Info($"{Who}: {sheet.Game.Name}'s own settings changed on its page ({which}): FPS limit {own?.FpsLimit?.ToString() ?? "none"}, GPU profile {own?.GpuProfile ?? "none"}, HDR {own?.Hdr?.ToString() ?? "none"}, vibrance {own?.Vibrance?.ToString() ?? "none"}.");
+                Log.Info($"{Who}: {sheet.Game.Name}'s own settings changed on its page ({which}): FPS limit {own?.FpsLimit?.ToString() ?? "none"}, GPU profile {own?.GpuProfile ?? "none"}, light bar {own?.LightBar?.ToString("X6") ?? "none"}, HDR {own?.Hdr?.ToString() ?? "none"}, vibrance {own?.Vibrance?.ToString() ?? "none"}.");
             }
             Send(CouchSheet.Line(SheetNow(sheet.Game, config)));
         }

@@ -58,6 +58,9 @@ public static class ControllerTest
     /// <summary>Points closer to the centre than this are the stick on its way out, not its edge.</summary>
     const double EdgeFrom = 0.5;
 
+    /// <summary>How long the resting sticks are measured, in the toolbox's test and in couch mode's.</summary>
+    public const int RestMs = 3000;
+
     public static StickRest Rest(IReadOnlyList<(double X, double Y)> points)
     {
         if (points.Count == 0) return new StickRest(0, 0, 0, 0);
@@ -177,6 +180,7 @@ public static class ControllerTest
         Map(0x0010, PadButtons.Menu); Map(0x0020, PadButtons.View); Map(0x0040, PadButtons.LeftStick); Map(0x0080, PadButtons.RightStick);
         Map(0x0100, PadButtons.LeftShoulder); Map(0x0200, PadButtons.RightShoulder);
         Map(0x1000, PadButtons.A); Map(0x2000, PadButtons.B); Map(0x4000, PadButtons.X); Map(0x8000, PadButtons.Y);
+        Map(0x0400, PadButtons.Home); // the logo button: only KOS Engine's reading has it (XInputGetState never sets it)
         return new PadSample(ms, Axis(lx), Axis(ly), Axis(rx), Axis(ry), leftTrigger / 255.0, rightTrigger / 255.0, b);
     }
 

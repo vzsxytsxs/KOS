@@ -100,9 +100,38 @@ namespace KosCouch
             return {};
         }
 
+        /// The controllers' card: up and down go through its rows; left and right change the light bar's mode and, with one
+        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test or closes the card.
+        Action PressPads(State& s, Button b)
+        {
+            const int d = b == Button::Left ? -1 : 1;
+            switch (b)
+            {
+            case Button::Up: s.Pi = (std::max)(0, s.Pi - 1); break;
+            case Button::Down: s.Pi = (std::min)(3, s.Pi + 1); break;
+            case Button::Left: case Button::Right: case Button::A:
+                if (s.Pi == 0) s.Light = LightOrder[(std::find(std::begin(LightOrder), std::end(LightOrder), s.Light) - std::begin(LightOrder) + d + LightModeCount) % LightModeCount];
+                else if (s.Pi == 1 && s.Light == LightOneColor) s.LightColor = (s.LightColor + d + LightColorCount) % LightColorCount;
+                else if (b != Button::A || s.Pi < 2) break;
+                else if (s.Pi == 2) { s.Note = Notice::PadTest; s.Test = {}; return { Act::PadTest, {}, 1 }; }
+                else { s.Note = Notice::None; break; }
+                return { Act::Light, {}, s.Light * 8 + s.LightColor };
+            case Button::B: case Button::Logo: s.Note = Notice::None; break;
+            default: break;
+            }
+            return {};
+        }
+
         Action PressNotice(State& s, Button b)
         {
             if (s.Note == Notice::TvSetup) return PressTvSetup(s, b);
+            if (s.Note == Notice::Pads) return PressPads(s, b);
+            if (s.Note == Notice::PadTest) // only the keyboard gets here (the controller's buttons are the test's): B leaves it
+            {
+                if (b != Button::B && b != Button::Logo) return {};
+                s.Note = Notice::Pads;
+                return { Act::PadTest, {}, 0 };
+            }
             if (s.Note == Notice::Alerts) // a list to read: A or B closes it
             {
                 if (b == Button::A || b == Button::B || b == Button::Logo) s.Note = Notice::None;
@@ -226,16 +255,17 @@ namespace KosCouch
             /* Profile  */ { Control::Gamemode, Control::Alerts, Control::Mute, Control::Profile },
             /* Where    */ { Control::OpenSound, Control::Hdr, Control::Where, Control::Sleep },
             /* Hdr      */ { Control::Where, Control::Tv, Control::Hdr, Control::Sleep },
-            /* Sleep    */ { Control::Alerts, Control::Desktop, Control::Where, Control::Restart },
-            /* Restart  */ { Control::Alerts, Control::Desktop, Control::Sleep, Control::Shutdown },
-            /* Shutdown */ { Control::Alerts, Control::Desktop, Control::Restart, Control::Lock },
-            /* Lock     */ { Control::Alerts, Control::Desktop, Control::Shutdown, Control::Lock },
+            /* Sleep    */ { Control::Pads, Control::Desktop, Control::Where, Control::Restart },
+            /* Restart  */ { Control::Pads, Control::Desktop, Control::Sleep, Control::Shutdown },
+            /* Shutdown */ { Control::Pads, Control::Desktop, Control::Restart, Control::Lock },
+            /* Lock     */ { Control::Pads, Control::Desktop, Control::Shutdown, Control::Lock },
             /* Desktop  */ { Control::Sleep, Control::TvSetup, Control::Tv, Control::Desktop },
-            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Alerts },
-            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Alerts },
+            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Pads },
+            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Pads },
             /* Tv       */ { Control::Hdr, Control::TvSetup, Control::Tv, Control::Desktop },
             /* TvSetup  */ { Control::Tv, Control::TvSetup, Control::TvSetup, Control::Desktop },
-            /* Alerts   */ { Control::Profile, Control::Sleep, Control::Output, Control::Alerts },
+            /* Alerts   */ { Control::Profile, Control::Pads, Control::Output, Control::Alerts },
+            /* Pads     */ { Control::Alerts, Control::Sleep, Control::Sounds, Control::Pads },
         };
 
         /// TV mode's setup opens (on the TV row, or on Tv before a TV was chosen): the engine is asked for the screens.
@@ -300,6 +330,7 @@ namespace KosCouch
                 if (at == Control::Tv && s.TvConfigured) return { Act::Tv, {}, s.Tv ? 0 : 1 };
                 if (at == Control::Tv || at == Control::TvSetup) { const auto ask = OpenTvSetup(s); s.TvThen = at == Control::Tv; return ask; }
                 if (at == Control::Alerts) { s.Note = Notice::Alerts; break; }
+                if (at == Control::Pads) { s.Note = Notice::Pads; s.Pi = 0; break; }
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
@@ -450,6 +481,9 @@ namespace KosCouch
         s.TvScreen = std::clamp(s.TvScreen, -1, Count(s.TvScreens.size()) - 1);
         s.TvOutput = std::clamp(s.TvOutput, -1, Count(s.Outputs.size()) - 1);
         s.TvHdr = std::clamp(s.TvHdr, 0, 2);
+        s.Light = std::clamp(s.Light, 0, LightModeCount - 1);
+        s.LightColor = std::clamp(s.LightColor, 0, LightColorCount - 1);
+        s.Pi = std::clamp(s.Pi, 0, 3);
         // Nothing stays taken out of sight or with nothing to change: another tab, a notice over it, a choice that lost its others.
         if (s.On != Screen::Controls || s.Note != Notice::None || !Steps(s, static_cast<Control>(s.Ci))) s.Held = false;
     }
@@ -465,10 +499,13 @@ namespace KosCouch
         /// What a press changes by itself: where the focus is and what is open.
         struct Place
         {
-            Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr;
+            Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr, Pi;
             bool operator==(const Place&) const = default;
         };
-        Place PlaceOf(const State& s) { return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr }; }
+        Place PlaceOf(const State& s)
+        {
+            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi };
+        }
 
         /// The sound of a press: by what it did, then by the button. One that changed nothing and asked for nothing is denied.
         Cue Heard(Button b, const Place& before, const State& after, const Action& action)
@@ -720,7 +757,7 @@ namespace KosCouch
             const auto at = static_cast<Control>(s.Ci);
             const auto what = at >= Control::Sleep && at <= Control::Desktop ? Text::HintChoose()
                 : at == Control::Tv ? (s.TvConfigured ? Text::HintOnOff() : Text::HintSetUp()) : at == Control::TvSetup ? Text::HintSetUp()
-                : at == Control::Alerts ? Text::HintSee()
+                : at == Control::Alerts ? Text::HintSee() : at == Control::Pads ? Text::HintOpen()
                 : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr || at == Control::Sounds ? Text::HintOnOff()
                 : !Steps(s, at) ? nullptr : s.Held ? Text::HintDone() : Text::HintAdjust();
             if (!what) return { back, gap, tabs, logo };
@@ -788,7 +825,7 @@ namespace KosCouch
     {
         const auto of = [](int part, int index) { return part * 10000 + index; }; // a part holds fewer things than that (MaxGames)
         Look look;
-        look.Focus = state.Note != Notice::None ? of(0, state.Note == Notice::TvSetup ? state.Ti : state.Ni) // a notice takes every press
+        look.Focus = state.Note != Notice::None ? of(0, state.*NoteRow(state)) // a notice takes every press
             : state.On == Screen::Detail ? of(1, state.Di) : state.On == Screen::Controls ? of(2, state.Ci) : state.On == Screen::Captures ? of(3, state.Ki)
             : state.On == Screen::Viewer ? of(7, state.Ki)
             : state.In == Zone::Hero ? of(4, state.Hi) : state.In == Zone::Filters ? of(5, state.Fi) : of(6, state.Gi);
@@ -920,16 +957,16 @@ namespace KosCouch
             }
             return step;
         }
-        else if (what == L"sheet-settings" && n >= 6 && n <= 6 + MaxGpus)
+        else if (what == L"sheet-settings" && n >= 7 && n <= 7 + MaxGpus)
         {
             // inside a block: the arriving page's; alone: the answer to a change, for the page that is open
             auto& page = s.PageArriving ? s.PageIncoming : s.Page;
-            long long grey = 0, fps = 0, gpu = 0, hdr = 0, vibrance = 0;
-            if (!Number(f[1], 0, 31, grey) || !Number(f[2], 0, 1000, fps) || !Number(f[3], -1, static_cast<long long>(n) - 7, gpu) || !Number(f[4], -1, 1, hdr)
-                || !Number(f[5], -1, 100, vibrance)) return step;
+            long long grey = 0, fps = 0, gpu = 0, hdr = 0, vibrance = 0, light = 0;
+            if (!Number(f[1], 0, 63, grey) || !Number(f[2], 0, 1000, fps) || !Number(f[3], -1, static_cast<long long>(n) - 8, gpu) || !Number(f[4], -1, 1, hdr)
+                || !Number(f[5], -1, 100, vibrance) || !Number(f[6], -1, LightColorCount - 1, light)) return step;
             page.Grey = static_cast<int>(grey); page.Fps = static_cast<int>(fps); page.Gpu = static_cast<int>(gpu);
-            page.Hdr = static_cast<int>(hdr); page.Vibrance = static_cast<int>(vibrance);
-            page.Gpus.assign(f.begin() + 6, f.end());
+            page.Hdr = static_cast<int>(hdr); page.Vibrance = static_cast<int>(vibrance); page.Light = static_cast<int>(light);
+            page.Gpus.assign(f.begin() + 7, f.end());
             if (s.PageArriving) return step;
         }
         else if (what == L"sheet-end")
@@ -1026,6 +1063,39 @@ namespace KosCouch
             s.TvOutput = static_cast<int>(output);
             s.TvHdr = static_cast<int>(hdr);
         }
+        else if (what == L"light" && n == 3 && Number(f[1], 0, LightModeCount - 1, v))
+        {
+            long long color = 0;
+            if (!Number(f[2], 0, LightColorCount - 1, color)) return step;
+            s.Light = static_cast<int>(v);
+            s.LightColor = static_cast<int>(color);
+        }
+        // The controller test's lines count only while it is open: one that comes after it was left changes nothing.
+        else if (what == L"padtest" && n == 8)
+        {
+            long long a[7]{};
+            for (int i = 0; i < 7; i++) if (!Number(f[i + 1], i < 4 ? -1000 : 0, i < 6 ? 1000 : 0xFFFFFFFFLL, a[i])) return step;
+            if (s.Note != Notice::PadTest) return step;
+            auto& t = s.Test;
+            t.Lx = static_cast<int>(a[0]); t.Ly = static_cast<int>(a[1]); t.Rx = static_cast<int>(a[2]); t.Ry = static_cast<int>(a[3]);
+            t.L2 = static_cast<int>(a[4]); t.R2 = static_cast<int>(a[5]);
+            t.Buttons = static_cast<unsigned>(a[6]);
+            t.Seen |= t.Buttons;
+            t.Live = true;
+        }
+        else if (what == L"padrest" && n == 9)
+        {
+            long long a[8]{};
+            for (int i = 0; i < 8; i++) if (!Number(f[i + 1], -2000, 2000, a[i])) return step;
+            if (s.Note != Notice::PadTest) return step;
+            for (int i = 0; i < 8; i++) s.Test.Rest[i] = static_cast<int>(a[i]);
+            s.Test.Rested = true;
+        }
+        else if (what == L"padtest-end")
+        {
+            if (s.Note != Notice::PadTest) return step;
+            s.Note = Notice::Pads; // B was held on the controller, or couch mode left the front
+        }
         else if (what == L"notice" && n == 4 && (f[1] == L"battery" || f[1] == L"crash" || f[1] == L"download") && Number(f[3], -1, 100, v))
         {
             const Alert alert{ f[1] == L"battery" ? AlertKind::Battery : f[1] == L"crash" ? AlertKind::Crash : AlertKind::Download, f[2].substr(0, 120), static_cast<int>(v) };
@@ -1053,7 +1123,7 @@ namespace KosCouch
         else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
         {
             if (s.Note == Notice::Display) return step; // the count's question stays up: its time is running
-            if (s.Note == Notice::TvSetup || s.Note == Notice::Alerts) s.Note = Notice::None; // a question about the game comes first
+            if (s.Note == Notice::PadTest) step.Do = { Act::PadTest, {}, 0 }; // a question about the game comes first: the test ends
             s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;
             s.Ni = s.Note == Notice::GameBar ? 1 : 0; // on the recommended button; never on "Force"
         }
@@ -1113,6 +1183,8 @@ namespace KosCouch
         case Act::Sheet: return L"sheet\t" + a.Text;
         case Act::GameSet: return L"game-set\t" + std::to_wstring(a.Value);
         case Act::GameCaptures: return L"game-captures\t" + std::to_wstring(a.Value);
+        case Act::Light: return L"light\t" + std::to_wstring(a.Value);
+        case Act::PadTest: return L"padtest\t" + std::to_wstring(a.Value);
         default: return {};
         }
     }
@@ -1164,8 +1236,8 @@ namespace KosCouch
 
     bool SettingGrey(const State& s, int setting)
     {
-        constexpr int own[] = { GreyFpsHeld, GreyNoGpu, GreyNoHdr, GreyNoVibrance };
-        return setting < 0 || setting > 3 || (s.Page.Grey & (GreyNoProgram | own[setting])) != 0;
+        constexpr int own[SheetSettings] = { GreyFpsHeld, GreyNoGpu, GreyNoHdr, GreyNoVibrance, GreyNoLight };
+        return setting < 0 || setting >= SheetSettings || (s.Page.Grey & (GreyNoProgram | own[setting])) != 0;
     }
 
     std::wstring SettingText(const State& s, int setting)
@@ -1186,12 +1258,22 @@ namespace KosCouch
         case 2:
             if (p.Grey & GreyNoHdr) return Text::GreyNoHdr();
             return p.Hdr < 0 ? Text::SettingDefault() : p.Hdr ? Text::TvHdrOn() : Text::TvHdrOff();
-        default:
+        case 3:
             if (p.Grey & GreyNoVibrance) return Text::GreyNoVibrance();
             if (p.Vibrance < 0) return Text::SettingDefault();
             swprintf_s(text, L"%d%%", p.Vibrance);
             return text;
+        default:
+            if (p.Grey & GreyNoLight) return Text::GreyNoLight();
+            return p.Light < 0 ? Text::SettingDefault() : LightColorName(p.Light);
         }
+    }
+
+    const wchar_t* LightColorName(int color)
+    {
+        const wchar_t* const names[LightColorCount] = { Text::ColorBlue(), Text::ColorRed(), Text::ColorGreen(), Text::ColorYellow(), Text::ColorPink(), Text::ColorCyan(),
+            Text::ColorOrange(), Text::ColorWhite() };
+        return color >= 0 && color < LightColorCount ? names[color] : L"";
     }
 
     std::wstring SessionText(const Session& one, int offsetMinutes)

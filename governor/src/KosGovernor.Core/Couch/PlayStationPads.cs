@@ -32,15 +32,22 @@ public static class PlayStationPad
     /// </summary>
     public static (PadState State, int Percent)? Read(ushort productId, bool bluetooth, ReadOnlySpan<byte> report)
     {
+        if (Full(productId, bluetooth, report) is not { } s) return null;
+        var buttons = PadButtons.None;
+        foreach (var (from, to) in Buttons) if ((s.Buttons & from) != 0) buttons |= to;
+        return (new PadState(buttons, Axis(s.Lx), Axis(s.Ly)), PlayStationCodec.Decode(productId, report, bluetooth)?.Percent ?? -1);
+    }
+
+    /// <summary>The whole reading, as the toolbox's controller test takes it (both sticks, the triggers, every button); null: not
+    /// an input report of that controller.</summary>
+    public static PadSample? Full(ushort productId, bool bluetooth, ReadOnlySpan<byte> report)
+    {
         var kind = ControllerTest.KindOf(Sony, productId);
         if (kind is not (PadKind.DualShock4 or PadKind.DualSense) || report.Length == 0) return null;
         // Windows hands every report in a buffer as long as the collection's longest one, and a DualSense's short Bluetooth report 1
         // is told from the cable's report 1 by its length alone: over Bluetooth it is cut back to its own ten bytes.
         var r = bluetooth && kind == PadKind.DualSense && report[0] == 0x01 && report.Length > 10 ? report[..10] : report;
-        if (ControllerTest.ParsePlayStation(kind, r, 0) is not { } s) return null;
-        var buttons = PadButtons.None;
-        foreach (var (from, to) in Buttons) if ((s.Buttons & from) != 0) buttons |= to;
-        return (new PadState(buttons, Axis(s.Lx), Axis(s.Ly)), PlayStationCodec.Decode(productId, report, bluetooth)?.Percent ?? -1);
+        return ControllerTest.ParsePlayStation(kind, r, 0);
     }
 
     static short Axis(double v) => (short)Math.Round(Math.Clamp(v, -1, 1) * short.MaxValue);
@@ -49,7 +56,8 @@ public static class PlayStationPad
 /// <summary>
 /// The DualShock 4 and DualSense controllers connected, by cable or Bluetooth: XInput doesn't see them, so they are read by HID, on the
 /// couch's own thread. A read never waits: it takes the newest reports Windows kept for the handle (two) and keeps what they say.
-/// Nothing is written to a controller. Over Bluetooth a controller sends a short report without its battery until its calibration
+/// Nothing is written to a controller but its light bar's colour, when couch mode's light bar option is on (<see cref="Light"/>:
+/// an output report, nothing the controller keeps). Over Bluetooth a controller sends a short report without its battery until its calibration
 /// report is read (as the toolbox's battery reading does); that is asked once, and only while the couch is on screen.
 /// </summary>
 internal sealed class PlayStationPads : IPadSource
@@ -60,6 +68,7 @@ internal sealed class PlayStationPads : IPadSource
         public PadState State;
         public int Percent = -1;
         public bool AskedFull;
+        public byte[]? Report;
     }
 
     readonly Pad?[] _pads = new Pad?[4];
@@ -107,6 +116,7 @@ internal sealed class PlayStationPads : IPadSource
             {
                 if (PlayStationPad.Read(c.ProductId, c.Bluetooth, report) is not { } read) continue;
                 pad.State = read.State;
+                pad.Report = report;
                 if (read.Percent >= 0) pad.Percent = read.Percent;
                 else if (c.Bluetooth && Shown && !pad.AskedFull)
                 {
@@ -123,6 +133,25 @@ internal sealed class PlayStationPads : IPadSource
     public int Battery(int slot) => -1;
 
     public int Percent(int slot) => slot is >= 0 and <= 3 && _pads[slot] is { } pad ? pad.Percent : -1;
+
+    public bool Connected(int slot) => slot is >= 0 and <= 3 && _pads[slot] is not null;
+
+    public PadSample? Sample(int slot) =>
+        slot is >= 0 and <= 3 && _pads[slot] is { Report: { } report } pad ? PlayStationPad.Full(pad.Handle.Collection.ProductId, pad.Handle.Collection.Bluetooth, report) : null;
+
+    /// <summary>The light bar of the controller in that slot: a colour (0xRRGGBB), or null for its own light back. What the
+    /// toolbox's controller card sends, on the handle that is open already; a controller that doesn't take it is only logged.</summary>
+    public void Light(int slot, int? rgb)
+    {
+        if (slot is < 0 or > 3 || _pads[slot] is not { } pad) return;
+        var c = pad.Handle.Collection;
+        try { PlayStationDriver.WriteLightBar(pad.Handle, c.ProductId, c.Bluetooth, rgb, LightTimeoutMs); }
+        // ArgumentException, InvalidOperationException: a device with a PlayStation id whose output report isn't the controller's
+        catch (Exception ex) when (ex is Win32Exception or TimeoutException or IOException or ArgumentException or InvalidOperationException) { Log.Warn($"Couch mode: a controller's light bar wasn't set: {ex.Message}"); }
+    }
+
+    /// <summary>The couch's thread waits no longer for a controller to take the report.</summary>
+    const int LightTimeoutMs = 200;
 
     void Drop(int slot)
     {

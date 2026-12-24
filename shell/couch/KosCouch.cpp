@@ -770,6 +770,7 @@ namespace
     {
         if ((!Shown() || Leaves()) && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen, and is staying
         if (line.rfind(L"pad\t", 0) == 0) Touched(true); // the first button on a dark window only wakes it (Press)
+        if (line.rfind(L"padtest\t", 0) == 0) Touched(true); // a controller under test is one in use: the window doesn't darken over it
         const auto step = Feed(g_state, line);
         if (step.Quit) { DestroyWindow(g_window); return; }
         if (step.Hide) Hide(false);
@@ -813,7 +814,7 @@ namespace
                 // a setting's row: the side clicked, as a control's value (down on the left, up on the right)
                 if (box->Index >= SheetFps && box->Index < SheetCaptures) button = x >= box->Left + (box->Right - box->Left) * 0.75f ? Button::Right : Button::Left;
                 break;
-            case Part::NoticeButton: (g_state.Note == Notice::TvSetup ? g_state.Ti : g_state.Ni) = box->Index; break;
+            case Part::NoticeButton: g_state.*NoteRow(g_state) = box->Index; break;
             case Part::Control:
                 Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));
                 Changed();
