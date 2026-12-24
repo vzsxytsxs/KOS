@@ -83,9 +83,11 @@ public sealed class PhoneFileStore : IPhoneStore
 /// files and a WebSocket that carries the same messages (<see cref="PhoneWebFront"/>); only web devices sign in there, never on the app's port,
 /// and the terminal is never theirs. Attempts and blocks are counted per address across both.
 /// </summary>
-public sealed class PhoneServer : IDisposable
+public sealed class PhoneServer : IDisposable, IPanelPhones
 {
-    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 3, MaxGames = 300;
+    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 4, MaxGames = 300;
+    /// <summary>Background connections (one per phone), apart from <see cref="MaxConnections"/>.</summary>
+    public const int MaxLinks = 4;
     /// <summary>The web page's port: a browser fetches the page's files on connections of their own, a few at once.</summary>
     public const int MaxWebConnections = 8, MaxWebUnsignedPerAddress = 6;
     /// <summary>A phone may ask for a screenshot at most this often.</summary>
@@ -104,6 +106,17 @@ public sealed class PhoneServer : IDisposable
     internal static TimeSpan HandshakeTimeout = TimeSpan.FromSeconds(5), FirstLineTimeout = TimeSpan.FromSeconds(10), IdleTimeout = TimeSpan.FromSeconds(45),
         SignInTimeout = TimeSpan.FromSeconds(15);
     internal static int SampleMs = 1000;
+    /// <summary>
+    /// The background connection: the PC asks "still there?" this often and closes it after <see cref="LinkIdle"/> of silence. The PC asks, not
+    /// the phone: with its screen off the phone's processor sleeps and its timers stop, but a packet from the PC wakes it.
+    /// </summary>
+    internal static TimeSpan LinkPing = TimeSpan.FromSeconds(60), LinkIdle = TimeSpan.FromSeconds(150);
+    /// <summary>Lines a second taken from a background connection, after a first burst; the rest wait in the phone.</summary>
+    internal static int LinkBurst = 200, LinkPerSecond = 20;
+    /// <summary>The phone the panel shows, or gamemode's count of it, may have changed (any thread; must not block).</summary>
+    public Action? PanelChanged { get; set; }
+    /// <summary>A request of the panel was answered by the phone: what it was, and whether it was done.</summary>
+    public Action<string, bool>? PanelDone { get; set; }
     /// <summary>A terminal with no line typed this long closes (<see cref="PhoneTerminal.IdleTime"/>).</summary>
     internal static TimeSpan TerminalIdle = PhoneTerminal.IdleTime;
     int _terminals; // open (or starting) terminals, at most MaxTerminals
@@ -133,7 +146,7 @@ public sealed class PhoneServer : IDisposable
     public int Port => _listener is null ? 0 : ((IPEndPoint)_listener.LocalEndpoint).Port;
     public int WebPort => _webListener is null ? 0 : ((IPEndPoint)_webListener.LocalEndpoint).Port;
     /// <summary>Phones connected and signed in now (the status window).</summary>
-    public int Clients { get { lock (_lock) return _connections.Count(c => c.Device is not null); } }
+    public int Clients { get { lock (_lock) return _connections.Select(c => c.Device).OfType<string>().Distinct().Count(); } }
 
     /// <param name="cert">The app's certificate; null = the app's port stays closed (only the web page is on).</param>
     /// <param name="allowed">Whether a remote address may connect at all (this PC's local networks; any in the tests).</param>
@@ -169,16 +182,20 @@ public sealed class PhoneServer : IDisposable
     /// </summary>
     public void Update(PhoneApiState state)
     {
-        _state = state;
+        var panelChanged = _panelOn != state.PanelEnabled;
+        (_state, _panelOn) = (state, state.PanelEnabled);
         var deck = state.Deck.Where(b => !b.Unconfirmed).Select(Copy).ToList(); // an imported button runs only once the user saved it in the toolbox
         var changed = !SameDeck(_deck, deck);
         if (changed) _deck = deck;
-        List<Connection> revoked, signedIn;
+        List<Connection> revoked, signedIn, links;
         lock (_lock)
         {
             revoked = _connections.Where(c => c.Device is { } d && !state.Devices.Any(x => x.Id == d)).ToList();
-            signedIn = _connections.Where(c => c.Device is not null).Except(revoked).ToList();
+            links = _connections.Where(c => c.Link is not null).Except(revoked).ToList();
+            signedIn = _connections.Where(c => c.InFront).Except(revoked).ToList();
         }
+        if (!state.PanelEnabled) foreach (var c in links) c.EndLink();
+        if (panelChanged) foreach (var c in signedIn) c.SendPanel(state.PanelEnabled);
         foreach (var c in revoked) c.Close(); // outside _lock: closing waits for the connection's own locks
         foreach (var c in signedIn) if (c.HasTerminal && !c.StillOpenable(state)) c.CloseTerminal("off"); // turned off, phone no longer allowed, or a new PIN
         if (changed) foreach (var c in signedIn) c.SendDeck();
@@ -209,7 +226,7 @@ public sealed class PhoneServer : IDisposable
                 Connection? connection = null;
                 var allowed = _allowed(remote);
                 lock (_lock)
-                    if (allowed && !Blocked(remote) && _connections.Count(c => c.Web == web) < max
+                    if (allowed && !Blocked(remote) && _connections.Count(c => c.Web == web && c.Link is null) < max
                         && _connections.Count(c => c.Web == web && c.Device is null && c.Remote.Equals(remote)) < unsigned)
                         _connections.Add(connection = new Connection(this, client, remote, web));
                 if (connection is null)
@@ -248,7 +265,31 @@ public sealed class PhoneServer : IDisposable
     void Left(Connection connection)
     {
         lock (_lock) _connections.Remove(connection);
+        if (connection.Link is not null) LinkChanged();
     }
+
+    // ---------- the phone's panel ----------
+    Connection? CurrentLink() { lock (_lock) return _connections.Where(c => c.Link is not null).MaxBy(c => c.LinkOrder); }
+
+    /// <summary>A background connection came or went: the toolbox reads which phone it is, and the panel shows it.</summary>
+    void LinkChanged()
+    {
+        try { _store.Change(s => { s.PanelDevice = CurrentLink()?.Device; return 0; }); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or TimeoutException) { Log.Warn($"Phone panel: its state couldn't be saved ({ex.Message})."); }
+        PanelChanged?.Invoke();
+    }
+
+    PhoneLinkState? IPanelPhones.Current(out string name)
+    {
+        var c = CurrentLink();
+        name = c?.Name ?? "";
+        return c?.Link;
+    }
+
+    bool IPanelPhones.Ask(PanelAsk ask) => CurrentLink() is { } c && c.Ask(ask);
+
+    long _linkOrder;
+    bool _panelOn; // as the phones in front were last told
 
     /// <summary>A phone signed in: the readings start (one thread for every phone) if they aren't running.</summary>
     void SignedIn()
@@ -272,7 +313,7 @@ public sealed class PhoneServer : IDisposable
                 List<Connection> signedIn;
                 lock (_lock)
                 {
-                    signedIn = _connections.Where(c => c.Device is not null).ToList();
+                    signedIn = _connections.Where(c => c.InFront).ToList(); // a background connection alone reads no sensor
                     if (signedIn.Count == 0) { _sampler = null; break; }
                 }
                 using (TaskMeter.Measure(EngineTask.Phone))
@@ -297,7 +338,7 @@ public sealed class PhoneServer : IDisposable
     public void Session(PhoneMessage session)
     {
         List<Connection> signedIn;
-        lock (_lock) signedIn = _connections.Where(c => c.Device is not null).ToList();
+        lock (_lock) signedIn = _connections.Where(c => c.InFront).ToList();
         // each on the pool: this runs on the engine's loop, and a phone that stops reading would hold it for the send timeout
         foreach (var c in signedIn) ThreadPool.QueueUserWorkItem(_ => c.SendSession(session));
     }
@@ -326,6 +367,17 @@ public sealed class PhoneServer : IDisposable
         volatile bool _closed;
 
         public string? Device => _device;
+        public string Name => _deviceName;
+        /// <summary>Set: this is a phone's background connection (the panel), not the app in front.</summary>
+        public PhoneLinkState? Link => _link;
+        volatile PhoneLinkState? _link;
+        public long LinkOrder;
+        /// <summary>Signed in with the app open: gets the readings, the Stream Deck and the session summary.</summary>
+        public bool InFront => _device is not null && _link is null;
+        Timer? _ping;
+        readonly Allowance _pace = new(LinkBurst, LinkPerSecond);
+        readonly Dictionary<int, string> _asked = new(); // the panel's requests not answered yet
+        int _askNumber;
         public IPAddress Remote => remote;
 
         // On the web port only what the page's own WebSocket does counts (and a wrong Host, which no browser sends to a page it trusts):
@@ -364,7 +416,7 @@ public sealed class PhoneServer : IDisposable
                 while (!_closed && _channel.Next(timeout) is { } line)
                 {
                     if (!Handle(line)) break;
-                    timeout = IdleTimeout;
+                    timeout = _link is null ? IdleTimeout : LinkIdle;
                 }
             }
             catch (Exception ex)
@@ -386,6 +438,7 @@ public sealed class PhoneServer : IDisposable
         /// <summary>One request; false closes the connection.</summary>
         bool Handle(string line)
         {
+            if (_link is { } link) return HandleLink(link, line);
             var r = PhoneJson.Parse(line);
             if (r?.T is not { } t) return Refuse(r, "bad-request");
             if (_device is null)
@@ -601,6 +654,7 @@ public sealed class PhoneServer : IDisposable
                 Log.Warn($"Phone API: sign-in from {remote} refused ({result}).");
                 return Refuse(r, result == AuthResult.Expired ? "expired" : "auth");
             }
+            if (r.Link == true) return !web && StartLink(device!, r);
             return Welcome(device!, r);
         }
 
@@ -610,11 +664,91 @@ public sealed class PhoneServer : IDisposable
             string mac;
             try { mac = client.Client.LocalEndPoint is IPEndPoint local ? server._host.Mac(local.Address) : ""; }
             catch (Exception ex) when (ex is ObjectDisposedException or SocketException or System.Net.NetworkInformation.NetworkInformationException) { mac = ""; }
-            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts, Mac = mac, Power = server._state.PowerEnabled, Shot = server._state.ShotEnabled, Clip = server._state.ClipEnabled });
+            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, OptionTexts = PhoneOptions.Texts, Mac = mac, Power = server._state.PowerEnabled, Shot = server._state.ShotEnabled, Clip = server._state.ClipEnabled, Panel = !web && server._state.PanelEnabled });
             SendDeck();
             server.SignedIn();
             return true;
         }
+
+        // ---------- the background connection ----------
+        /// <summary>Signed in for the panel: off in the toolbox, the phone is told and the connection closes. One per phone: the newest stays.</summary>
+        bool StartLink(PhoneDevice device, PhoneRequest r)
+        {
+            _deviceName = device.Name;
+            var on = server._state.PanelEnabled;
+            List<Connection> old = [];
+            if (on)
+                lock (server._lock)
+                {
+                    old = server._connections.Where(c => c != this && c.Link is not null && c.Device == device.Id).ToList();
+                    if (server._connections.Count(c => c.Link is not null) - old.Count >= MaxLinks) on = false;
+                    else
+                    {
+                        LinkOrder = ++server._linkOrder;
+                        _link = new PhoneLinkState();
+                    }
+                }
+            _device = device.Id;
+            Send(new PhoneMessage { T = "hello", N = r.N, V = Version, Pc = Environment.MachineName, Panel = on });
+            if (!on) return false;
+            foreach (var c in old) c.Close(); // outside _lock, as in Update
+            if (!server._state.PanelEnabled) { EndLink(); return false; } // turned off meanwhile
+            (_channel as LineChannel)?.Allow(PhoneLinkState.MaxLine); // only now: a phone not signed in keeps the short limit
+            _ping = new Timer(_ => Send(new PhoneMessage { T = "ping" }), null, LinkPing, LinkPing);
+            Log.Info($"Phone panel: \"{device.Name}\" connected in the background.");
+            server.LinkChanged();
+            return true;
+        }
+
+        /// <summary>One line of the background connection; its content is never logged.</summary>
+        bool HandleLink(PhoneLinkState link, string line)
+        {
+            for (int wait; (wait = _pace.Take(Environment.TickCount64)) > 0 && !_closed;) Thread.Sleep(wait); // this phone's own thread: the rest waits in the phone
+            using (TaskMeter.Measure(EngineTask.Phone))
+            {
+                var l = PhoneJson.ParseLink(line);
+                switch (l?.T)
+                {
+                    case "pong": return true;
+                    case "ping": Send(new PhoneMessage { T = "pong", N = l.N }); return true;
+                    case "l-done" when l is { N: { } n, Ok: { } ok }:
+                        string? what;
+                        lock (_asked) _asked.Remove(n, out what);
+                        if (what is not null) server.PanelDone?.Invoke(what, ok);
+                        return true;
+                }
+                if (l is null || !link.Take(l))
+                {
+                    Log.Warn($"Phone panel: a line from \"{Name}\" refused; its background connection closed.");
+                    return Refuse(new PhoneRequest { N = l?.N }, "unknown-action");
+                }
+            }
+            server.PanelChanged?.Invoke();
+            return true;
+        }
+
+        /// <summary>A request of the panel, sent as the phone's line; false when it isn't one this phone may get.</summary>
+        public bool Ask(PanelAsk ask)
+        {
+            if (_link?.Ask(ask) is not { } message) return false;
+            message.N = Interlocked.Increment(ref _askNumber);
+            lock (_asked)
+            {
+                if (_asked.Count >= 32) _asked.Clear(); // a phone that answers nothing
+                _asked[message.N.Value] = ask.T!;
+            }
+            Send(message);
+            return true;
+        }
+
+        /// <summary>The panel was turned off in the toolbox: the phone stops its service, and the connection closes.</summary>
+        public void EndLink()
+        {
+            Send(new PhoneMessage { T = "panel", Panel = false });
+            Close();
+        }
+
+        public void SendPanel(bool on) { if (!web) Send(new PhoneMessage { T = "panel", Panel = on }); }
 
         public void SendDeck() => Send(server.DeckMessage());
 
@@ -794,6 +928,7 @@ public sealed class PhoneServer : IDisposable
                 try { _socket.Shutdown(SocketShutdown.Both); }
                 catch (Exception ex) when (ex is SocketException or ObjectDisposedException) { } // the phone already closed it
                 client.Dispose();
+                _ping?.Dispose();
             }
             CloseTerminal("disconnected");
         }
@@ -814,6 +949,7 @@ public sealed class PhoneServer : IDisposable
     sealed class LineChannel(SslStream ssl, TcpClient client) : IPhoneChannel
     {
         readonly LineReader _reader = new(ssl);
+        public void Allow(int max) => _reader.Allow(max);
 
         public string? Next(TimeSpan timeout)
         {
@@ -828,11 +964,18 @@ public sealed class PhoneServer : IDisposable
         }
     }
 
-    /// <summary>Lines of at most <see cref="MaxLine"/> bytes (UTF-8); a longer one ends the connection (IOException).</summary>
-    internal sealed class LineReader(Stream stream)
+    /// <summary>Lines of at most <paramref name="max"/> bytes (UTF-8); a longer one ends the connection (IOException).</summary>
+    internal sealed class LineReader(Stream stream, int max = MaxLine)
     {
-        readonly byte[] _buffer = new byte[MaxLine + 1];
+        byte[] _buffer = new byte[max + 1];
         int _length;
+
+        /// <summary>Longer lines from now on.</summary>
+        public void Allow(int longest)
+        {
+            max = longest;
+            Array.Resize(ref _buffer, longest + 1);
+        }
 
         public string? Next()
         {
@@ -846,7 +989,7 @@ public sealed class PhoneServer : IDisposable
                     _length -= newline + 1;
                     return line;
                 }
-                if (_length >= MaxLine) throw new IOException("A line longer than the phone API allows.");
+                if (_length >= max) throw new IOException("A line longer than the phone API allows.");
                 var read = stream.Read(_buffer, _length, _buffer.Length - _length);
                 if (read == 0) return null;
                 _length += read;

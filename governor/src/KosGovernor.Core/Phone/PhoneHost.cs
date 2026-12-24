@@ -150,7 +150,9 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
     public bool On => _server is not null;
     public int Clients => _server?.Clients ?? 0;
 
-    public void Poke() => _server?.Poke();
+    public void Poke() { _server?.Poke(); _panel?.Poke(); }
+
+    PhonePanelHost? _panel;
 
     /// <summary>Gamemode ended: the session's summary to the phones connected now.</summary>
     public void Session(KosToolbox.Core.SystemInfo.GamemodeSession report, (string Game, GameSessionSummary Summary)? game) => _server?.Session(SessionMessage(report, game));
@@ -198,6 +200,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         if (_server is not null && _port == (wanted.App ? state!.Port : 0) && _webPort == (wanted.Web ? state!.WebPort : 0) && _webFingerprint == webFingerprint)
         {
             _server.Update(state!);
+            SyncPanel(state!);
             return;
         }
         Stop();
@@ -219,10 +222,28 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
             }
             catch { cert?.Dispose(); webCert?.Dispose(); throw; }
             (_port, _webPort, _webFingerprint, _cert, _webCert) = (wanted.App ? state.Port : 0, wanted.Web ? state.WebPort : 0, webFingerprint, cert, webCert);
+            if (state.PanelDevice is not null) PhoneApi.Change(s => { s.PanelDevice = null; return 0; }); // an engine that was killed left it
             _server.Update(state);
+            SyncPanel(state);
             Log.Info($"Phone API on: {(wanted.App ? $"TCP {state.Port}" : "app port closed")}, {(wanted.Web ? $"web page on TCP {state.WebPort}" : "web page off")}, {state.Devices.Count} paired phone(s).");
         }
         catch (Exception ex) { Log.Error("Phone API: it couldn't start", ex); }
+    }
+
+    /// <summary>The channel to KOS Start only while the phone's panel is on: off, no pipe and no thread.</summary>
+    void SyncPanel(PhoneApiState state)
+    {
+        if (!state.PanelEnabled || _server is null || !state.Enabled) { ClosePanel(); return; }
+        if (_panel is not null) return;
+        _panel = new PhonePanelHost(_server, () => engine.Gamemode);
+        (_server.PanelChanged, _server.PanelDone) = (_panel.Poke, _panel.Done);
+    }
+
+    void ClosePanel()
+    {
+        if (_server is not null) (_server.PanelChanged, _server.PanelDone) = (null, null);
+        _panel?.Dispose();
+        _panel = null;
     }
 
     static string FileHash(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
@@ -258,6 +279,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
 
     void Stop()
     {
+        ClosePanel();
         _server?.Dispose();
         _server = null;
         _cert?.Dispose(); // its private key leaves the machine key store

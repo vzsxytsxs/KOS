@@ -5,7 +5,7 @@ namespace KosGovernor.Core;
 
 /// <summary>
 /// One line from the phone (docs/phone-api.md). The closed list of what it may ask: "pair", "auth", "gamemode", "profile", "deck", "option", "devices", "device", "term-open", "term-in", "term-close", "ping";
-/// version 2 adds "games", "cover", "play", "power", "audio", "volume", "mute", "output", "media", "shot"; version 3 adds "type".
+/// version 2 adds "games", "cover", "play", "power", "audio", "volume", "mute", "output", "media", "shot"; version 3 adds "type"; version 4 adds "auth" with "link" (the background connection, whose own list is <see cref="PhoneLinkLine"/>).
 /// Every field is checked by <see cref="PhoneServer"/> as untrusted input; anything else is refused and the connection closed.
 /// </summary>
 public sealed class PhoneRequest
@@ -36,6 +36,8 @@ public sealed class PhoneRequest
     public string? App { get; set; }
     /// <summary>"type": the phone confirmed its field (Enter).</summary>
     public bool? Enter { get; set; }
+    /// <summary>"auth": this is the app's background connection, for the phone's panel.</summary>
+    public bool? Link { get; set; }
 }
 
 /// <summary>
@@ -118,6 +120,13 @@ public sealed class PhoneMessage
     public int? Minutes { get; set; }
     public int? Low1 { get; set; }
     public string? Summary { get; set; }
+
+    // ---------- version 4: the phone's panel ----------
+    /// <summary>"hello", "panel": whether the toolbox's phone panel is on.</summary>
+    public bool? Panel { get; set; }
+    /// <summary>"l-ring", "l-dnd": on or off; "l-media": playpause or next.</summary>
+    public bool? On { get; set; }
+    public string? Key { get; set; }
 }
 
 /// <summary>A library game for the phone: its id (an added game's as a hash, never its path), name, launcher, last played (Unix seconds, 0
@@ -277,6 +286,9 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
 [JsonSerializable(typeof(PhoneRequest))]
 [JsonSerializable(typeof(PhoneMessage))]
 [JsonSerializable(typeof(PhoneDirector))]
+[JsonSerializable(typeof(PhoneLinkLine))]
+[JsonSerializable(typeof(PanelLine))]
+[JsonSerializable(typeof(PanelAsk))]
 public sealed partial class PhoneJson : JsonSerializerContext
 {
     /// <summary>A line as a request; null when it isn't one (bad JSON, wrong types).</summary>
@@ -287,5 +299,18 @@ public sealed partial class PhoneJson : JsonSerializerContext
     }
 
     public static string Write(PhoneMessage message) => JsonSerializer.Serialize(message, Default.PhoneMessage);
+    public static PhoneLinkLine? ParseLink(string line)
+    {
+        try { return JsonSerializer.Deserialize(line, Default.PhoneLinkLine); }
+        catch (JsonException) { return null; } // as Parse
+    }
+
+    public static PanelAsk? ParseAsk(string line)
+    {
+        try { return JsonSerializer.Deserialize(line, Default.PanelAsk); }
+        catch (JsonException) { return null; } // as Parse
+    }
+
+    public static string Write(PanelLine line) => JsonSerializer.Serialize(line, Default.PanelLine);
     public static string Write(PhoneDirector director) => JsonSerializer.Serialize(director, Default.PhoneDirector);
 }
