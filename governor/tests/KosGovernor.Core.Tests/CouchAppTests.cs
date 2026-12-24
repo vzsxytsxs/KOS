@@ -82,7 +82,7 @@ public sealed partial class CouchAppTests
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
         "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "opensound", "cue", "ki", "viewing", "captures", "scroll",
         "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim",
-        "light", "pi", "radio", "pairs", "busy", "ask", "test", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
+        "light", "pi", "test", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -468,7 +468,7 @@ public sealed partial class CouchAppTests
             // phase 26d: TV mode's two rows under the Display block's, the notices' row under the Game block's
             ["Tv"] = ["Hdr", "TvSetup", "Tv", "Desktop"], ["TvSetup"] = ["Tv", "TvSetup", "TvSetup", "Desktop"],
             ["Alerts"] = ["Profile", "Pads", "Output", "Alerts"],
-            // the controllers' row (the light bar, the test, pairing), the Game block's fourth
+            // the controllers' row (the light bar, the test), the Game block's fourth
             ["Pads"] = ["Alerts", "Sleep", "Sounds", "Pads"],
         };
         Assert.Equal(Controls, beside.Keys);

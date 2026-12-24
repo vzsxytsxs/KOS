@@ -53,7 +53,7 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             // that game's captures: of the session at that place of the list it was sent, or of any (CouchSheet.AllSessions)
             "game-captures" when Number(arg, CouchSheet.AllSessions, out var v) && (v < CouchSheet.MaxSessions || v == CouchSheet.AllSessions) => new(CouchVerbKind.GameCaptures, "", v),
             // the light bar option: a LightMode (0 to 3) times 8, plus the colour's place in CouchLight.Colors (0 to 7)
-            "light" when Number(arg, 31, out var v) => new(CouchVerbKind.Light, "", v),
+            "light" when Number(arg, 39, out var v) => new(CouchVerbKind.Light, "", v),
             "padtest" when Number(arg, 1, out var v) => new(CouchVerbKind.PadTest, "", v), // the controller test opened (1) or was left (0)
             _ => null,
         };

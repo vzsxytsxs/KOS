@@ -101,49 +101,22 @@ namespace KosCouch
         }
 
         /// The controllers' card: up and down go through its rows; left and right change the light bar's mode and, with one
-        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test or the pairing list.
+        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test or closes the card.
         Action PressPads(State& s, Button b)
         {
             const int d = b == Button::Left ? -1 : 1;
             switch (b)
             {
             case Button::Up: s.Pi = (std::max)(0, s.Pi - 1); break;
-            case Button::Down: s.Pi = (std::min)(4, s.Pi + 1); break;
+            case Button::Down: s.Pi = (std::min)(3, s.Pi + 1); break;
             case Button::Left: case Button::Right: case Button::A:
-                if (s.Pi == 0) s.Light = (s.Light + d + 4) % 4;
-                else if (s.Pi == 1 && s.Light == 1) s.LightColor = (s.LightColor + d + LightColorCount) % LightColorCount;
+                if (s.Pi == 0) s.Light = LightOrder[(std::find(std::begin(LightOrder), std::end(LightOrder), s.Light) - std::begin(LightOrder) + d + LightModeCount) % LightModeCount];
+                else if (s.Pi == 1 && s.Light == LightOneColor) s.LightColor = (s.LightColor + d + LightColorCount) % LightColorCount;
                 else if (b != Button::A || s.Pi < 2) break;
                 else if (s.Pi == 2) { s.Note = Notice::PadTest; s.Test = {}; return { Act::PadTest, {}, 1 }; }
-                else if (s.Pi == 3) { s.Note = Notice::Pair; s.Pi = 0; s.Radio = 0; s.Pairs.clear(); s.PairAsk.clear(); break; } // the window searches while it is open
                 else { s.Note = Notice::None; break; }
                 return { Act::Light, {}, s.Light * 8 + s.LightColor };
             case Button::B: case Button::Logo: s.Note = Notice::None; break;
-            default: break;
-            }
-            return {};
-        }
-
-        /// The pairing list: A pairs the controller in focus, or forgets a paired one when pressed twice on it; one at a time.
-        /// Close and B go back to the controllers' card.
-        Action PressPair(State& s, Button b)
-        {
-            const int count = Count(s.Pairs.size());
-            switch (b)
-            {
-            case Button::Up: s.Pi = (std::max)(0, s.Pi - 1); s.PairAsk.clear(); break;
-            case Button::Down: s.Pi = (std::min)(count, s.Pi + 1); s.PairAsk.clear(); break;
-            case Button::A:
-                if (s.Pi < count)
-                {
-                    const auto& device = s.Pairs[s.Pi];
-                    if (!s.PairBusy.empty()) break;
-                    if (device.Paired && s.PairAsk != device.Id) { s.PairAsk = device.Id; break; }
-                    s.PairAsk.clear();
-                    s.PairBusy = device.Id;
-                    return { device.Paired ? Act::Forget : Act::Pair, device.Id };
-                }
-                [[fallthrough]];
-            case Button::B: case Button::Logo: s.Note = Notice::Pads; s.Pi = 3; s.PairAsk.clear(); break;
             default: break;
             }
             return {};
@@ -153,7 +126,6 @@ namespace KosCouch
         {
             if (s.Note == Notice::TvSetup) return PressTvSetup(s, b);
             if (s.Note == Notice::Pads) return PressPads(s, b);
-            if (s.Note == Notice::Pair) return PressPair(s, b);
             if (s.Note == Notice::PadTest) // only the keyboard gets here (the controller's buttons are the test's): B leaves it
             {
                 if (b != Button::B && b != Button::Logo) return {};
@@ -509,10 +481,9 @@ namespace KosCouch
         s.TvScreen = std::clamp(s.TvScreen, -1, Count(s.TvScreens.size()) - 1);
         s.TvOutput = std::clamp(s.TvOutput, -1, Count(s.Outputs.size()) - 1);
         s.TvHdr = std::clamp(s.TvHdr, 0, 2);
-        s.Light = std::clamp(s.Light, 0, 3);
+        s.Light = std::clamp(s.Light, 0, LightModeCount - 1);
         s.LightColor = std::clamp(s.LightColor, 0, LightColorCount - 1);
-        s.Pi = std::clamp(s.Pi, 0, s.Note == Notice::Pair ? Count(s.Pairs.size()) : 4);
-        if (s.Note != Notice::Pair) s.PairAsk.clear();
+        s.Pi = std::clamp(s.Pi, 0, 3);
         // Nothing stays taken out of sight or with nothing to change: another tab, a notice over it, a choice that lost its others.
         if (s.On != Screen::Controls || s.Note != Notice::None || !Steps(s, static_cast<Control>(s.Ci))) s.Held = false;
     }
@@ -529,12 +500,11 @@ namespace KosCouch
         struct Place
         {
             Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr, Pi;
-            std::wstring PairAsk;
             bool operator==(const Place&) const = default;
         };
         Place PlaceOf(const State& s)
         {
-            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi, s.PairAsk };
+            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi };
         }
 
         /// The sound of a press: by what it did, then by the button. One that changed nothing and asked for nothing is denied.
@@ -1093,7 +1063,7 @@ namespace KosCouch
             s.TvOutput = static_cast<int>(output);
             s.TvHdr = static_cast<int>(hdr);
         }
-        else if (what == L"light" && n == 3 && Number(f[1], 0, 3, v))
+        else if (what == L"light" && n == 3 && Number(f[1], 0, LightModeCount - 1, v))
         {
             long long color = 0;
             if (!Number(f[2], 0, LightColorCount - 1, color)) return step;
@@ -1125,35 +1095,6 @@ namespace KosCouch
         {
             if (s.Note != Notice::PadTest) return step;
             s.Note = Notice::Pads; // B was held on the controller, or couch mode left the front
-        }
-        // The window's own, from its search for Bluetooth controllers: only while the pairing list is open.
-        else if (what == L"pair-radio" && n == 2 && Number(f[1], 0, 3, v))
-        {
-            if (s.Note != Notice::Pair) return step;
-            s.Radio = static_cast<int>(v);
-        }
-        else if (what == L"pair-device" && n == 4 && !f[1].empty() && (f[2] == L"0" || f[2] == L"1") && !f[3].empty())
-        {
-            if (s.Note != Notice::Pair) return step;
-            // The name came over the air: nothing in it may hide or reorder the letters beside it (controls, zero-width, bidi marks).
-            std::wstring name = f[3];
-            std::erase_if(name, [](wchar_t c) { return c < 0x20 || (c >= 0x7F && c < 0xA0) || c == 0xAD || c == 0x61C || c == 0x180E || (c >= 0x200B && c <= 0x200F) || (c >= 0x2028 && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) || c == 0xFEFF; });
-            if (name.empty()) return step;
-            if (name.size() > 60) name.resize(name[59] >= 0xD800 && name[59] <= 0xDBFF ? 59 : 60); // never half of a pair
-            const PairDevice device{ f[1], name, f[2] == L"1" };
-            const auto known = std::find_if(s.Pairs.begin(), s.Pairs.end(), [&](const PairDevice& p) { return p.Id == device.Id; });
-            if (known != s.Pairs.end()) *known = device;
-            else if (s.Pairs.size() < MaxPairs) s.Pairs.push_back(device);
-            else return step;
-        }
-        else if (what == L"pair-gone" && n == 2)
-        {
-            if (s.Note != Notice::Pair || !std::erase_if(s.Pairs, [&](const PairDevice& p) { return p.Id == f[1]; })) return step;
-        }
-        else if (what == L"pair-done" && n == 2 && (f[1] == L"paired" || f[1] == L"forgot" || f[1] == L"failed"))
-        {
-            s.PairBusy.clear();
-            step.Toast = f[1] == L"paired" ? Text::PairDone() : f[1] == L"forgot" ? Text::PairForgot() : Text::PairFailed();
         }
         else if (what == L"notice" && n == 4 && (f[1] == L"battery" || f[1] == L"crash" || f[1] == L"download") && Number(f[3], -1, 100, v))
         {
@@ -1333,12 +1274,6 @@ namespace KosCouch
         const wchar_t* const names[LightColorCount] = { Text::ColorBlue(), Text::ColorRed(), Text::ColorGreen(), Text::ColorYellow(), Text::ColorPink(), Text::ColorCyan(),
             Text::ColorOrange(), Text::ColorWhite() };
         return color >= 0 && color < LightColorCount ? names[color] : L"";
-    }
-
-    bool PairListed(int major, int minor, int appearance, const std::wstring& name)
-    {
-        const bool classic = major == 5 && ((minor & 15) == 1 || (minor & 15) == 2);
-        return !name.empty() && (classic || appearance == 0x03C3 || appearance == 0x03C4);
     }
 
     std::wstring SessionText(const Session& one, int offsetMinutes)

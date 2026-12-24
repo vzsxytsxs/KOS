@@ -13,9 +13,9 @@ namespace KosCouch
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
     /// Display: where the picture is shown was switched, and goes back by itself unless it is kept (State::Seconds counts down).
     /// TvSetup: TV mode's choices (the TV, its sound output, HDR). Alerts: the list of couch mode's notices (Alert).
-    /// Pads: the controllers' card (the light bar, the test, pairing). Pair: the Bluetooth controllers found and paired. PadTest: the
+    /// Pads: the controllers' card (the light bar, the test). PadTest: the
     /// controller test (the engine sends what the controller in use reads; its buttons do nothing else meanwhile).
-    enum class Notice { None, GameBar, Stuck, Display, TvSetup, Alerts, Pads, Pair, PadTest };
+    enum class Notice { None, GameBar, Stuck, Display, TvSetup, Alerts, Pads, PadTest };
     /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
     enum class Pad { Xbox, PlayStation };
     /// The controls, block by block as the tab draws them (the tiles from Sleep on). The four directions go from one to the one
@@ -27,9 +27,10 @@ namespace KosCouch
     /// The light bar option's colours, in the engine's order (CouchLight.Colors), as 0xRRGGBB: the app says a colour by its place.
     constexpr unsigned LightColors[] = { 0x0040FF, 0xFF0000, 0x00FF00, 0xFFC000, 0xFF00C0, 0x00FFFF, 0xFF6000, 0xFFFFFF };
     constexpr int LightColorCount = 8;
-    /// A Bluetooth controller on the pairing list, as the window's search says it: Windows' id for it, its name, already paired.
-    struct PairDevice { std::wstring Id, Name; bool Paired = false; };
-    constexpr size_t MaxPairs = 8;
+    /// The light bar option's modes, by the engine's numbers (LightMode): 0 the controller's own, 1 one colour, 2 by the battery, 3 by
+    /// game, 4 off. LightOrder is the order they are shown and stepped through in: off second.
+    constexpr int LightModeCount = 5, LightOneColor = 1;
+    constexpr int LightOrder[LightModeCount] = { 0, 4, 1, 2, 3 };
     /// The controller test, as the engine says it: the sticks (thousandths, -1000 to 1000, up and right positive), the triggers (0 to
     /// 1000), the buttons down now (the toolbox's test's bits) and every one seen down since it opened. Rest, once measured: each
     /// stick's place at rest (x, y), how far it wandered and the dead zone suggested, the left stick's four then the right's.
@@ -151,24 +152,16 @@ namespace KosCouch
         std::vector<Alert> Alerts;
         /// The window is dark (idle long enough, in front: Idle). The first button, key or click only brings it back (Wake).
         bool Dim = false;
-        /// The light bar option (phase 26d), as the engine says it: 0 off, 1 one colour, 2 by the battery, 3 by the game; and the
-        /// one colour's place in LightColors.
+        /// The light bar option (phase 26d), as the engine says it: a mode (LightModeCount) and the one colour's place in LightColors.
         int Light = 0, LightColor = 0;
-        /// The row in focus on the controllers' card (0 the light bar, 1 its colour, 2 the test, 3 pairing, 4 Close) and on the
-        /// pairing list (a controller, then Close).
+        /// The row in focus on the controllers' card (0 the light bar, 1 its colour, 2 the test, 3 Close).
         int Pi = 0;
-        /// The pairing list: Bluetooth as the window found it (0 on, 1 this PC has none, 2 off, 3 the search failed), the
-        /// controllers, the one being paired or forgotten (its id; one at a time) and the paired one A was pressed on once
-        /// (forgetting is asked twice).
-        int Radio = 0;
-        std::vector<PairDevice> Pairs;
-        std::wstring PairBusy, PairAsk;
         PadTest Test;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
         Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide, Sheet, GameSet, GameCaptures,
-        Light, PadTest, Pair, Forget };
+        Light, PadTest };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds, OpenSound), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek).
@@ -180,8 +173,7 @@ namespace KosCouch
     /// step down or up (Value: the setting, 0 to 4, twice, plus 1 for up). GameCaptures: the captures of one of its sessions (Value:
     /// its place) or of all (AllSessions).
     /// Light: the light bar option (Value: the mode times 8, plus the colour's place). PadTest: the controller test opens (1) or was
-    /// left from the keyboard (0). Pair and Forget (Windows' id of a controller on the pairing list) are the app's own: Windows is
-    /// asked, the engine nothing.
+    /// left from the keyboard (0).
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -315,14 +307,10 @@ namespace KosCouch
     std::wstring AlertText(const Alert& alert);
     /// A colour of the light bar's, by its place in LightColors, as shown.
     const wchar_t* LightColorName(int color);
-    /// A Bluetooth device goes on the pairing list: it has a name and says it is a game controller, by its class over classic
-    /// Bluetooth (major 5, a peripheral; minor's low four bits 1, a joystick, or 2, a gamepad) or its appearance over Bluetooth LE
-    /// (0x03C3 a joystick, 0x03C4 a gamepad); -1 for what Windows didn't say.
-    bool PairListed(int major, int minor, int appearance, const std::wstring& name);
     /// The focus of the notice that is open: which of its rows or buttons.
     inline int State::* NoteRow(const State& state)
     {
-        return state.Note == Notice::TvSetup ? &State::Ti : state.Note == Notice::Pads || state.Note == Notice::Pair ? &State::Pi : &State::Ni;
+        return state.Note == Notice::TvSetup ? &State::Ti : state.Note == Notice::Pads ? &State::Pi : &State::Ni;
     }
     /// When the window darkens after the last button, key or mouse (phase 26d), in milliseconds (0: never): the user's minutes (0:
     /// never), unless Windows turns the screen off sooner (windowsSeconds, the power plan's time; 0: never): then a little before
@@ -338,8 +326,6 @@ namespace KosCouch
     /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, display (where, screens, HDR), note (a notice;
     /// "note display" with the seconds left of a switch's count, 0 when it is over), done (a result, shown as a toast), light (the
     /// light bar option), padtest / padrest / padtest-end (the controller test). An unknown or malformed line changes nothing.
-    /// The window feeds four of its own, from its search for Bluetooth controllers: pair-radio (0 to 3), pair-device (the id, 0 or
-    /// 1 for paired, the name), pair-gone (the id) and pair-done (paired, forgot or failed).
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
     /// The window (KosCouch.cpp) sends five more: ready (its pipes are open), shown (it is on the screen: the engine then brings it

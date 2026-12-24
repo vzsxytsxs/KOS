@@ -1137,20 +1137,20 @@ namespace KosCouch
             return row;
         }
 
-        /// The controllers' card: the light bar's mode and its one color (changed with left and right), the test, pairing.
+        /// The controllers' card: the light bar's mode and its one color (changed with left and right) and the test.
         void PadsNote(const State& s)
         {
             float y = 0;
-            const auto r = CardAt(Text::PadsTitle(), 0xE7FC, Text::PadsText(), 4 * 68 + 20 + 62, y);
+            const auto r = CardAt(Text::PadsTitle(), 0xE7FC, Text::PadsText(), 3 * 68 + 20 + 62, y);
             const float x = r.left + 20, w = r.right - r.left - 40;
-            const wchar_t* const modes[] = { Text::LightOff(), Text::LightFixed(), Text::LightBattery(), Text::LightGame() };
-            const wchar_t* const names[] = { Text::LightBar(), Text::LightColor(), Text::PadTestRow(), Text::PairRow() };
-            for (int i = 0; i < 4; i++, y += 68)
+            const wchar_t* const modes[LightModeCount] = { Text::LightOwn(), Text::LightFixed(), Text::LightBattery(), Text::LightGame(), Text::LightOff() }; // by the mode's number
+            const wchar_t* const names[] = { Text::LightBar(), Text::LightColor(), Text::PadTestRow() };
+            for (int i = 0; i < 3; i++, y += 68)
             {
                 const auto row = CardRow(names[i], x, y, w, 68, s.Pi == i, i);
                 const float mid = y + 34;
-                if (i == 0) Pick(row.right - 20, mid, modes[s.Light & 3], 300, true, s.Pi == 0);
-                else if (i == 1 && s.Light == 1) // the one color: its name, and the color itself beside it
+                if (i == 0) Pick(row.right - 20, mid, modes[s.Light], 300, true, s.Pi == 0);
+                else if (i == 1 && s.Light == LightOneColor) // the one color: its name, and the color itself beside it
                 {
                     Pick(row.right - 20 - 44, mid, LightColorName(s.LightColor), 260, true, s.Pi == 1);
                     rt->FillEllipse(D2D1::Ellipse({ row.right - 20 - 14, mid }, 12, 12), Brush(LightColors[s.LightColor]));
@@ -1159,34 +1159,7 @@ namespace KosCouch
                 else Icon(0xE76C, row.right - 28, mid, 16, S3);
             }
             y += 20;
-            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, s.Pi == 4, Part::NoticeButton, 4);
-        }
-
-        /// The pairing list: each Bluetooth controller found, and what A does to it; why not, with no Bluetooth to search with.
-        void PairNote(const State& s)
-        {
-            const int rows = static_cast<int>(s.Pairs.size());
-            const bool searching = s.Radio == 0 && !rows;
-            float y = 0;
-            const auto r = CardAt(Text::PairTitle(), 0xE702, s.Radio == 1 ? Text::PairNoRadio() : s.Radio == 2 ? Text::PairRadioOff() : s.Radio == 3 ? Text::PairSearchFailed() : Text::PairText(),
-                rows * 56.0f + (rows ? 16 : 0) + (searching ? 44 : 0) + 62, y);
-            const float x = r.left + 20, w = r.right - r.left - 40;
-            if (searching)
-            {
-                Put(Lay(Text::PairSearching(), Face::Text, 22, Normal), r.left + 35, y, S3);
-                y += 44;
-            }
-            for (int i = 0; i < rows; i++, y += 56)
-            {
-                const auto& d = s.Pairs[i];
-                const auto row = CardRow(d.Name.c_str(), x, y, w, 50, s.Pi == i, i);
-                const bool busy = d.Id == s.PairBusy, ask = d.Id == s.PairAsk;
-                const auto what = Lay(busy ? (d.Paired ? Text::PairForgetting() : Text::PairPairing()) : ask ? Text::PairForgetAsk() : d.Paired ? Text::PairForget() : Text::PairPair(),
-                    Face::Text, 20, Normal, 0, 300);
-                Put(what, row.right - 20 - what.Width, y + 25 - what.Height / 2, d.Paired && !ask && !busy ? S3 : Soft);
-            }
-            if (rows) y += 16;
-            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, s.Pi == rows, Part::NoticeButton, rows);
+            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, s.Pi == 3, Part::NoticeButton, 3);
         }
 
         /// The controller test: where each stick is (and, once measured, the dead zone suggested for it as a ring and its rest in
@@ -1295,7 +1268,6 @@ namespace KosCouch
             if (s.Note == Notice::TvSetup) { TvSetupNote(s); return; }
             if (s.Note == Notice::Alerts) { AlertsNote(s); return; }
             if (s.Note == Notice::Pads) { PadsNote(s); return; }
-            if (s.Note == Notice::Pair) { PairNote(s); return; }
             if (s.Note == Notice::PadTest) { PadTestNote(s); return; }
             const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display;
             const float w = 900, x = (width - w) / 2, left = x + 35;

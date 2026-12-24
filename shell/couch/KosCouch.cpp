@@ -19,15 +19,11 @@
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.ApplicationModel.h>
 #include <winrt/Windows.Management.Deployment.h>
-#include <winrt/Windows.Devices.Enumeration.h>
-#include <winrt/Windows.Devices.Radios.h>
 #include <algorithm>
 #include <atomic>
 #include <cmath>
-#include <condition_variable>
 #include <ctime>
 #include <deque>
-#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -569,155 +565,6 @@ namespace
         }).detach();
     }
 
-    // ---------- pairing a Bluetooth controller (phase 26d) ----------
-    // The search runs while the pairing list is open, on a thread of its own (Windows' device watcher). What it finds comes to the
-    // window as lines of its own (pair-radio, pair-device, pair-gone, pair-done), through the queue the engine's lines come by. A
-    // controller is paired, or forgotten, only as the object Windows itself gave for it, kept here by its id once it was found to
-    // be a game controller: nothing is ever built from a line's text. No network is used: Bluetooth is Windows' own.
-    struct PairSeen { winrt::Windows::Devices::Enumeration::DeviceInformation Device{ nullptr }; bool Listed = false; };
-    std::mutex g_pairLock;
-    std::condition_variable g_pairWake;
-    unsigned g_pairRun = 0; // counts the searches begun and ended: a search that isn't the newest ends
-    bool g_pairOn = false;
-    std::map<std::wstring, PairSeen> g_pairSeen;
-
-    void PairSay(std::wstring line)
-    {
-        {
-            const std::lock_guard lock(g_linesLock);
-            g_lines.push_back(std::move(line));
-        }
-        PostMessageW(g_window, WmLine, 0, 0);
-    }
-
-    /// A device the search found or heard more of (with g_pairLock held): once it says it is a game controller, the list has it.
-    void PairTell(PairSeen& seen)
-    {
-        const auto properties = seen.Device.Properties();
-        const auto number = [&](const wchar_t* name)
-        {
-            const auto value = properties.TryLookup(name);
-            return value ? static_cast<int>(winrt::unbox_value_or<uint16_t>(value, 0xFFFF)) : -1;
-        };
-        const std::wstring id{ seen.Device.Id() }, name{ seen.Device.Name() };
-        const bool was = seen.Listed;
-        seen.Listed = PairListed(number(L"System.Devices.Aep.Bluetooth.Cod.Major"), number(L"System.Devices.Aep.Bluetooth.Cod.Minor"), number(L"System.Devices.Aep.Bluetooth.Le.Appearance"), name);
-        if (!seen.Listed) // one that stopped saying it is a game controller leaves the list, and can't be paired or forgotten from here
-        {
-            if (was) PairSay(L"pair-gone\t" + id);
-            return;
-        }
-        const bool paired = winrt::unbox_value_or<bool>(properties.TryLookup(L"System.Devices.Aep.IsPaired"), seen.Device.Pairing().IsPaired());
-        PairSay(L"pair-device\t" + id + (paired ? L"\t1\t" : L"\t0\t") + name); // a name with a tab in it makes a line the model drops
-    }
-
-    void PairSearch(unsigned run)
-    {
-        std::thread([run]
-        {
-            using namespace winrt::Windows::Devices::Enumeration;
-            using namespace winrt::Windows::Devices::Radios;
-            try
-            {
-                winrt::init_apartment();
-                int radio = 1; // this PC has none
-                for (const auto& one : Radio::GetRadiosAsync().get())
-                    if (one.Kind() == RadioKind::Bluetooth) radio = one.State() == RadioState::On || radio == 0 ? 0 : 2;
-                PairSay(L"pair-radio\t" + std::to_wstring(radio));
-                if (radio != 0) return;
-                // Every Bluetooth device Windows knows or hears, classic and LE, paired or not; the class and the appearance say which are controllers.
-                const std::vector<winrt::hstring> wanted{ L"System.Devices.Aep.IsPaired", L"System.Devices.Aep.Bluetooth.Cod.Major", L"System.Devices.Aep.Bluetooth.Cod.Minor",
-                    L"System.Devices.Aep.Bluetooth.Le.Appearance" };
-                const auto watcher = DeviceInformation::CreateWatcher(
-                    L"System.Devices.Aep.ProtocolId:=\"{e0cbf06c-cd8b-4647-bb8a-263b43f0f974}\" OR System.Devices.Aep.ProtocolId:=\"{bb7bb05e-5972-42b5-94fc-76eaa7084d49}\"",
-                    wanted, DeviceInformationKind::AssociationEndpoint);
-                watcher.Added([run](const DeviceWatcher&, const DeviceInformation& device)
-                {
-                    const std::lock_guard lock(g_pairLock);
-                    if (run != g_pairRun || g_pairSeen.size() >= 256) return;
-                    auto& seen = g_pairSeen[std::wstring(device.Id())];
-                    seen.Device = device;
-                    PairTell(seen);
-                });
-                watcher.Updated([run](const DeviceWatcher&, const DeviceInformationUpdate& update)
-                {
-                    const std::lock_guard lock(g_pairLock);
-                    const auto known = g_pairSeen.find(std::wstring(update.Id()));
-                    if (run != g_pairRun || known == g_pairSeen.end()) return;
-                    known->second.Device.Update(update);
-                    PairTell(known->second);
-                });
-                watcher.Removed([run](const DeviceWatcher&, const DeviceInformationUpdate& update)
-                {
-                    const std::lock_guard lock(g_pairLock);
-                    if (run != g_pairRun || !g_pairSeen.erase(std::wstring(update.Id()))) return;
-                    PairSay(L"pair-gone\t" + std::wstring(update.Id()));
-                });
-                watcher.Start();
-                {
-                    std::unique_lock lock(g_pairLock);
-                    g_pairWake.wait(lock, [run] { return run != g_pairRun; });
-                }
-                watcher.Stop();
-            }
-            catch (...) { PairSay(L"pair-radio\t3"); }
-        }).detach();
-    }
-
-    /// The search follows the screen: it runs while the pairing list is open on a window that is shown.
-    void PairFollow()
-    {
-        const bool on = g_state.Note == Notice::Pair && Shown();
-        if (on == g_pairOn) return;
-        g_pairOn = on;
-        unsigned run = 0;
-        {
-            const std::lock_guard lock(g_pairLock);
-            run = ++g_pairRun;
-            if (on) g_pairSeen.clear();
-        }
-        g_pairWake.notify_all();
-        if (on) PairSearch(run);
-    }
-
-    /// Pairs the controller the list has under this id, or forgets it; the result comes back as a line. Pairing asks Windows for
-    /// "confirm only" (what a controller pairs with) and accepts that alone: never a PIN, typed or shown.
-    void PairDo(const std::wstring& id, bool forget)
-    {
-        using namespace winrt::Windows::Devices::Enumeration;
-        DeviceInformation device{ nullptr };
-        {
-            const std::lock_guard lock(g_pairLock);
-            if (const auto known = g_pairSeen.find(id); known != g_pairSeen.end() && known->second.Listed) device = known->second.Device;
-        }
-        std::thread([device, forget]
-        {
-            const wchar_t* done = L"failed";
-            try
-            {
-                winrt::init_apartment();
-                if (!device) {}
-                else if (forget)
-                {
-                    const auto status = device.Pairing().UnpairAsync().get().Status();
-                    if (status == DeviceUnpairingResultStatus::Unpaired || status == DeviceUnpairingResultStatus::AlreadyUnpaired) done = L"forgot";
-                }
-                else
-                {
-                    const auto custom = device.Pairing().Custom();
-                    const auto asked = custom.PairingRequested(winrt::auto_revoke, [](const DeviceInformationCustomPairing&, const DevicePairingRequestedEventArgs& ask)
-                    {
-                        if (ask.PairingKind() == DevicePairingKinds::ConfirmOnly) ask.Accept();
-                    });
-                    const auto status = custom.PairAsync(DevicePairingKinds::ConfirmOnly).get().Status();
-                    if (status == DevicePairingResultStatus::Paired || status == DevicePairingResultStatus::AlreadyPaired) done = L"paired";
-                }
-            }
-            catch (...) {}
-            PairSay(std::wstring(L"pair-done\t") + done);
-        }).detach();
-    }
-
     /// Plays, once, the sound the last press or line asked for; nothing while the menu's sounds are off.
     void Hear()
     {
@@ -734,7 +581,6 @@ namespace
         Clamp(g_state);
         Follow(g_motion, g_state, Now(), g_animate && Front());
         ClipSync();
-        PairFollow();
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
@@ -803,7 +649,6 @@ namespace
         ShowWindow(g_window, SW_HIDE);
         Rest(g_motion, g_state); // no move is left half-way, and the going away after Play is over
         g_state.Note = Notice::None;
-        PairFollow(); // a hidden window searches for no controller
         g_toast.clear();
         g_painter->Drop(); // a hidden window keeps no covers
         ClipSync();        // and plays no clip
@@ -881,7 +726,6 @@ namespace
         case Act::Favorite: ToggleFavorite(action.Text); break;
         case Act::Hide: ToggleHidden(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
-        case Act::Pair: case Act::Forget: PairDo(action.Text, action.What == Act::Forget); break;
         case Act::Sounds: case Act::OpenSound: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
         {
             const DWORD on = action.Value != 0;

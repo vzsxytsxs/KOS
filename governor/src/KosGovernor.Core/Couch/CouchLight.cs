@@ -2,9 +2,10 @@ using Microsoft.Win32;
 
 namespace KosGovernor.Core;
 
-/// <summary>What the light bar of a DualSense or DualShock 4 shows in couch mode: left as the controller has it, one colour, the
-/// battery's colour, or the colour of the game that runs.</summary>
-public enum LightMode { Off, Fixed, Battery, Game }
+/// <summary>What the light bar of a DualSense or DualShock 4 shows in couch mode: left as the controller has it (the default), off
+/// (sent black), one colour, the battery's colour, or the colour of the game that runs. The numbers are what the registry keeps:
+/// Off came last and takes the last one (it is shown second).</summary>
+public enum LightMode { Own, Fixed, Battery, Game, Off }
 
 /// <summary>
 /// The light bar option of couch mode (phase 26d). Kept in <c>HKCU\Software\TheKOS\Couch</c> as <c>LightBar</c> (a
@@ -23,14 +24,15 @@ public sealed record CouchLight(LightMode Mode, int Color)
     /// own light given back.</summary>
     public const int Untouched = -2, Own = -1;
 
-    /// <summary>Pure: any other number reads as off, and as the first colour.</summary>
+    /// <summary>Pure: any other number reads as the controller's own light, and as the first colour.</summary>
     public static CouchLight From(int? mode, int? color) =>
-        new(mode is >= 0 and <= (int)LightMode.Game ? (LightMode)mode.Value : LightMode.Off, color is >= 0 && color < Colors.Length ? color.Value : 0);
+        new(mode is >= 0 and <= (int)LightMode.Off ? (LightMode)mode.Value : LightMode.Own, color is >= 0 && color < Colors.Length ? color.Value : 0);
 
     /// <summary>The colour a controller should show (0xRRGGBB), or null: its own light. <paramref name="percent"/>: its battery
     /// (-1 not known yet: nothing is sent until it is). <paramref name="game"/>: the colour of the game that runs, when it has one.</summary>
     public int? Wanted(int percent, int? game) => Mode switch
     {
+        LightMode.Off => 0,
         LightMode.Fixed => Colors[Color],
         LightMode.Battery => percent < 0 ? null : percent <= RedUpTo ? Red : percent <= YellowUpTo ? Yellow : Green,
         LightMode.Game => game & 0xFFFFFF,

@@ -9,7 +9,8 @@ namespace KosGovernor.Core;
 /// the same samples, the same resting-stick measure) with the engine reading and the app drawing. For the first
 /// <see cref="ControllerTest.RestMs"/> the sticks are left alone and their rest is measured (where they sit, how far they wander,
 /// the dead zone that would cover it); from then on, as before, the app is told where the sticks and triggers are and which buttons
-/// are down, <see cref="LiveMs"/> apart. Every button is under test, so none of them leaves it but B held for <see cref="LeaveMs"/>.
+/// are down, <see cref="LiveMs"/> apart. Every button is under test, so none of them leaves it but B held for <see cref="LeaveMs"/> and
+/// the logo button pressed twice: its first press only shows as tested.
 /// </summary>
 public sealed class CouchPadTest
 {
@@ -17,9 +18,12 @@ public sealed class CouchPadTest
 
     readonly List<(double X, double Y)> _left = [], _right = [];
     long _since = -1, _liveAt, _held = -1;
-    bool _rested;
+    bool _rested, _logo;
+    int _logoPresses;
+    Sample _down; // every button seen down since the last live line: a short press still lights up
 
-    /// <summary>One reading of the controller: the lines for the app. <paramref name="done"/>: B was held long enough, the test is over.</summary>
+    /// <summary>One reading of the controller: the lines for the app. <paramref name="done"/>: the test is over (B held long enough, or the
+    /// logo button let go a second time).</summary>
     public List<string> Step(PadSample s, long nowMs, out bool done)
     {
         var lines = new List<string>();
@@ -34,13 +38,19 @@ public sealed class CouchPadTest
                 lines.Add(Rest(ControllerTest.Rest(_left), ControllerTest.Rest(_right)));
             }
         }
+        _down |= s.Buttons;
         if (nowMs >= _liveAt)
         {
             _liveAt = nowMs + LiveMs;
-            lines.Add(Live(s));
+            lines.Add(Live(s with { Buttons = _down }));
+            _down = Sample.None;
         }
+        // counted on the release, so the test is still open when the engine sees the tap and drops it
+        var logo = (s.Buttons & Sample.Home) != 0;
+        if (_logo && !logo) _logoPresses++;
+        _logo = logo;
         _held = (s.Buttons & Sample.B) == 0 ? -1 : _held < 0 ? nowMs : _held;
-        done = _held >= 0 && nowMs - _held >= LeaveMs;
+        done = _held >= 0 && nowMs - _held >= LeaveMs || _logoPresses >= 2;
         return lines;
     }
 

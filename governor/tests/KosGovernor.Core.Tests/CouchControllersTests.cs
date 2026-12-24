@@ -16,7 +16,8 @@ public sealed class CouchControllersTests
     // ---- the light bar: which colour
 
     [Theory]
-    [InlineData(LightMode.Off, 3, 80, 0x112233, null)]
+    [InlineData(LightMode.Own, 3, 80, 0x112233, null)]
+    [InlineData(LightMode.Off, 3, 80, 0x112233, 0)]            // off is black, sent: not the controller's own
     [InlineData(LightMode.Fixed, 1, -1, null, 0xFF0000)]
     [InlineData(LightMode.Fixed, 7, 5, 0x112233, 0xFFFFFF)]   // neither the battery nor the game changes the one colour
     [InlineData(LightMode.Battery, 0, -1, null, null)]        // not known yet: nothing is sent
@@ -35,21 +36,23 @@ public sealed class CouchControllersTests
     [Fact]
     public void AReportIsSentOnlyWhenTheColourChanges_AndNeverToGiveBackALightTheControllerStillHas()
     {
-        Assert.False(CouchLight.Changes(CouchLight.Untouched, null)); // just connected, the option off: nothing is written to it
+        Assert.False(CouchLight.Changes(CouchLight.Untouched, null)); // just connected, the controller's own: nothing is written to it
         Assert.True(CouchLight.Changes(CouchLight.Untouched, 0xFF0000));
         Assert.False(CouchLight.Changes(0xFF0000, 0xFF0000));         // the same colour again: a DualSense would blink at each
         Assert.True(CouchLight.Changes(0xFF0000, 0x00FF00));
-        Assert.True(CouchLight.Changes(0xFF0000, null));              // the option turned off: its own light back
+        Assert.True(CouchLight.Changes(0xFF0000, null));              // back to the controller's own: its light is given back
         Assert.False(CouchLight.Changes(CouchLight.Own, null));
         Assert.True(CouchLight.Changes(CouchLight.Own, 0));           // black is a colour (the light off), not "its own"
     }
 
     [Theory]
-    [InlineData(null, null, LightMode.Off, 0)]
-    [InlineData(1, 0, LightMode.Fixed, 0)]
+    [InlineData(null, null, LightMode.Own, 0)]
+    [InlineData(1, 0, LightMode.Fixed, 0)]                     // the numbers already kept mean what they did
+    [InlineData(2, 0, LightMode.Battery, 0)]
     [InlineData(3, 7, LightMode.Game, 7)]
-    [InlineData(4, 8, LightMode.Off, 0)]
-    [InlineData(-1, -1, LightMode.Off, 0)]
+    [InlineData(4, 0, LightMode.Off, 0)]
+    [InlineData(5, 8, LightMode.Own, 0)]
+    [InlineData(-1, -1, LightMode.Own, 0)]
     public void TheOption_IsOnlyOneOfItsValues_WhateverTheRegistryHas(int? mode, int? color, LightMode isMode, int isColor) =>
         Assert.Equal(new CouchLight(isMode, isColor), CouchLight.From(mode, color));
 
@@ -59,7 +62,7 @@ public sealed class CouchControllersTests
         var path = @"Software\TheKOS\Tests\CouchLight-" + Guid.NewGuid().ToString("N");
         try
         {
-            Assert.Equal(new CouchLight(LightMode.Off, 0), CouchLight.Read(path)); // nothing chosen yet
+            Assert.Equal(new CouchLight(LightMode.Own, 0), CouchLight.Read(path)); // nothing chosen yet
             Assert.True(new CouchLight(LightMode.Battery, 5).Save(path));
             Assert.Equal(new CouchLight(LightMode.Battery, 5), CouchLight.Read(path));
             using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(path)!;
@@ -71,12 +74,12 @@ public sealed class CouchControllersTests
     [Theory]
     [InlineData("light\t0", 0)]
     [InlineData("light\t15", 15)]
-    [InlineData("light\t31", 31)]
+    [InlineData("light\t39", 39)]
     public void TheLightBarsLine_IsTaken_InItsRange(string line, int value) => Assert.Equal(new CouchVerb(CouchVerbKind.Light, "", value), CouchVerb.Parse(line));
 
     [Theory]
     [InlineData("light")]
-    [InlineData("light\t32")]
+    [InlineData("light\t40")]
     [InlineData("light\t-1")]
     [InlineData("light\t1\t2")]
     [InlineData("light\tff0000")] // never a colour of the app's: a place in the engine's own list
@@ -239,6 +242,25 @@ public sealed class CouchControllersTests
         var live = 0;
         for (long ms = 0; ms < 1000; ms += 4) live += test.Step(At(0, 0), ms, out _).Count(l => l.StartsWith("padtest\t"));
         Assert.Equal(1000 / CouchPadTest.LiveMs, live);
+    }
+
+    [Fact]
+    public void TheLogoButton_ShowsAsTestedOnItsFirstPress_AndLeavesTheTestOnTheSecond()
+    {
+        var test = new CouchPadTest();
+        test.Step(At(0, 0), 0, out var done);
+        // a press shorter than the lines' spacing still reaches the app
+        test.Step(At(0, 0, Sample.Home), 10, out done);
+        test.Step(At(0, 0), 20, out done);
+        Assert.False(done);                                                        // the first press
+        var line = Assert.Single(test.Step(At(0, 0), CouchPadTest.LiveMs, out done));
+        Assert.EndsWith("\t" + (uint)Sample.Home, line);
+        Assert.EndsWith("\t0", Assert.Single(test.Step(At(0, 0), 2 * CouchPadTest.LiveMs, out done))); // and it goes out again
+        test.Step(At(0, 0, Sample.Home), 3000, out done);
+        test.Step(At(0, 0, Sample.Home), 9000, out done);                          // held, however long: still one press
+        Assert.False(done);                                                        // the second one ends on its release
+        test.Step(At(0, 0), 9010, out done);
+        Assert.True(done);
     }
 
     [Fact]

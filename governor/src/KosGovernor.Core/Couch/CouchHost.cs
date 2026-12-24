@@ -482,7 +482,8 @@ internal sealed class CouchHost : IDisposable
             SendChanged(Controller()); // before its key: the icons are that controller's from this press on
             _panel.PadSigns(_pads.PlayStation); // and the signs in the overlay's hints
         }
-        if (_pads.Captured != GuideEvent.None) Capture(_pads.Captured == GuideEvent.Hold, forward);
+        if (_padTest is not null) logo = GuideEvent.None; // the test's own: it shows the button and leaves on its second press
+        else if (_pads.Captured != GuideEvent.None) Capture(_pads.Captured == GuideEvent.Hold, forward); // Share is under test too
         if (any && CouchNotices.BatteryLow(_pads.Percent, _pads.Battery, ref _batterySaid))
         {
             Log.Info("Couch mode: the controller's battery is low.");

@@ -109,8 +109,11 @@ public sealed partial class PeripheralRowViewModel
     // ---------- a PlayStation pad's light bar in couch mode (phase 26d): the option KOS Governor follows while couch mode is on ----------
     KosGovernor.Core.CouchLight? _couchLight;
     KosGovernor.Core.CouchLight CouchLight => _couchLight ??= KosGovernor.Core.CouchLight.Read();
-    public IReadOnlyList<OptionItem> CouchLights => new[] { Txt.PeripheralCouchLightOff, Txt.PeripheralCouchLightFixed, Txt.PeripheralCouchLightBattery, Txt.PeripheralCouchLightGame }
-        .Select((label, i) => new OptionItem($"m{i}", label) { IsSelected = i == (int)CouchLight.Mode }).ToList();
+    public IReadOnlyList<OptionItem> CouchLights => new[] // shown with Off second; the number is what is kept
+    {
+        (KosGovernor.Core.LightMode.Own, Txt.PeripheralCouchLightOwn), (KosGovernor.Core.LightMode.Off, Txt.PeripheralCouchLightOff), (KosGovernor.Core.LightMode.Fixed, Txt.PeripheralCouchLightFixed),
+        (KosGovernor.Core.LightMode.Battery, Txt.PeripheralCouchLightBattery), (KosGovernor.Core.LightMode.Game, Txt.PeripheralCouchLightGame),
+    }.Select(m => new OptionItem($"m{(int)m.Item1}", m.Item2) { IsSelected = m.Item1 == CouchLight.Mode }).ToList();
     public IReadOnlyList<OptionItem> CouchLightColors => Txt.PeripheralCouchLightColors.Select((label, i) => new OptionItem($"c{i}", label) { IsSelected = i == CouchLight.Color }).ToList();
     public bool CouchLightFixed => CouchLight.Mode == KosGovernor.Core.LightMode.Fixed;
     /// <summary>A mode ("m" and its number) or a color ("c" and its place) was chosen: kept where couch mode keeps it, and the engine
