@@ -1147,15 +1147,18 @@ namespace KosCouch
             return row;
         }
 
-        /// The controllers' card: the light bar's mode and its one color (changed with left and right) and the test.
+        /// The controllers' card: the light bar's mode and its one color (changed with left and right), the test and Steam's
+        /// overlay.
         void PadsNote(const State& s)
         {
             float y = 0;
-            const auto r = CardAt(Text::PadsTitle(), 0xE7FC, Text::PadsText(), 3 * 68 + 20 + 62, y);
+            const auto r = CardAt(Text::PadsTitle(), 0xE7FC, Text::PadsText(), 4 * 68 + 20 + 62, y);
             const float x = r.left + 20, w = r.right - r.left - 40;
             const wchar_t* const modes[LightModeCount] = { Text::LightOwn(), Text::LightFixed(), Text::LightBattery(), Text::LightGame(), Text::LightOff() }; // by the mode's number
-            const wchar_t* const names[] = { Text::LightBar(), Text::LightColor(), Text::PadTestRow() };
-            for (int i = 0; i < 3; i++, y += 68)
+            const wchar_t* const names[] = { Text::LightBar(), Text::LightColor(), Text::PadTestRow(), Text::OverlayRow() };
+            const wchar_t* const overlay = s.Overlay == 1 ? Text::OverlayOn() : s.Overlay == 0 ? Text::OverlayOff() : s.Overlay == OverlayClosed ? Text::OverlayClosedRow()
+                : s.Overlay == OverlayBusy ? Text::OverlayBusyRow() : Text::OverlayUnknownRow();
+            for (int i = 0; i < 4; i++, y += 68)
             {
                 const auto row = CardRow(names[i], x, y, w, 68, s.Pi == i, i);
                 const float mid = y + 34;
@@ -1166,10 +1169,11 @@ namespace KosCouch
                     rt->FillEllipse(D2D1::Ellipse({ row.right - 20 - 14, mid }, 12, 12), Brush(LightColors[s.LightColor]));
                 }
                 else if (i == 1) Pick(row.right - 20, mid, L"\u2014", 300, false, false); // no color to choose in the other modes
+                else if (i == 3) Pick(row.right - 20, mid, overlay, 300, false, false);
                 else Icon(0xE76C, row.right - 28, mid, 16, S3);
             }
             y += 20;
-            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, s.Pi == 3, Part::NoticeButton, 3);
+            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, s.Pi == 4, Part::NoticeButton, 4);
         }
 
         /// The controller test: where each stick is (and, once measured, the dead zone suggested for it as a ring and its rest in
@@ -1279,12 +1283,13 @@ namespace KosCouch
             if (s.Note == Notice::Alerts) { AlertsNote(s); return; }
             if (s.Note == Notice::Pads) { PadsNote(s); return; }
             if (s.Note == Notice::PadTest) { PadTestNote(s); return; }
-            const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display;
+            const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display, overlay = s.Note == Notice::SteamOverlay;
+            const bool turnOn = s.Overlay == 0; // the overlay's question is about the other state
             const float w = 900, x = (width - w) / 2, left = x + 35;
             wchar_t count[200]{}; // the Display notice's text says the seconds left
             if (display) swprintf_s(count, Text::DisplayText(), s.Seconds);
-            const auto title = Lay(display ? Text::DisplayTitle() : bar ? Text::GameBarTitle() : Text::StuckTitle(), Face::Display, 30, Bold);
-            const auto body = Lay(display ? count : bar ? Text::GameBarText() : Text::StuckText(), Face::Text, 22, Normal, 28.6f, w - 70, 6);
+            const auto title = Lay(overlay ? (turnOn ? Text::OverlayOnTitle() : Text::OverlayOffTitle()) : display ? Text::DisplayTitle() : bar ? Text::GameBarTitle() : Text::StuckTitle(), Face::Display, 30, Bold);
+            const auto body = Lay(overlay ? (turnOn ? Text::OverlayOnText() : Text::OverlayOffText()) : display ? count : bar ? Text::GameBarText() : Text::StuckText(), Face::Text, 22, Normal, 28.6f, w - 70, 6);
             const float h = 31 + title.Height + 8 + body.Height + 24 + 62 + 31;
             float y = 1080 - 120 - h;
             const D2D1_RECT_F r{ x, y, x + w, y + h };
@@ -1292,17 +1297,19 @@ namespace KosCouch
             Fill(r, Card, 1, 14);
             Border(r, Line2, 1, 14, 1);
             y += 31;
-            Icon(display ? 0xE7F4 : 0xE7BA, left + 14, y + title.Height / 2, 28, Light);
+            Icon(overlay ? 0xE7FC : display ? 0xE7F4 : 0xE7BA, left + 14, y + title.Height / 2, 28, Light);
             Put(title, left + 28 + 14, y, Light);
             y += title.Height + 8;
             Put(body, left, y, Soft);
             y += body.Height + 24;
             // The Game Bar's: the recommended button is the light one. The game that didn't close: waiting is, never "Force". The
-            // switch of screens: keeping is (what A answers), and going back needs no press at all.
-            const float first = Button(left, y, display ? 0xE73E : bar ? 0xE711 : 0xE823,
-                display ? Text::DisplayKeep() : bar ? Text::GameBarClose() : Text::StuckWait(), !bar, s.Ni == 0, Part::NoticeButton, 0);
-            Button(left + first + 16, y, display ? 0xE72B : bar ? 0xE74D : 0xE711,
-                display ? Text::DisplayBackNow() : bar ? Text::GameBarRemove() : Text::StuckForce(), bar, s.Ni == 1, Part::NoticeButton, 1);
+            // switch of screens: keeping is (what A answers), and going back needs no press at all. Steam's overlay: cancelling
+            // is (Steam isn't closed by a press made in a hurry).
+            const bool second = bar || overlay;
+            const float first = Button(left, y, display || overlay ? 0xE73E : bar ? 0xE711 : 0xE823,
+                overlay ? Text::OverlayYes() : display ? Text::DisplayKeep() : bar ? Text::GameBarClose() : Text::StuckWait(), !second, s.Ni == 0, Part::NoticeButton, 0);
+            Button(left + first + 16, y, overlay ? 0xE711 : display ? 0xE72B : bar ? 0xE74D : 0xE711,
+                overlay ? Text::TvCancel() : display ? Text::DisplayBackNow() : bar ? Text::GameBarRemove() : Text::StuckForce(), second, s.Ni == 1, Part::NoticeButton, 1);
         }
 
         void Toast(const std::wstring& text)

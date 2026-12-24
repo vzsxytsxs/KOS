@@ -13,9 +13,12 @@ namespace KosCouch
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
     /// Display: where the picture is shown was switched, and goes back by itself unless it is kept (State::Seconds counts down).
     /// TvSetup: TV mode's choices (the TV, its sound output, HDR). Alerts: the list of couch mode's notices (Alert).
-    /// Pads: the controllers' card (the light bar, the test). PadTest: the
+    /// Pads: the controllers' card (the light bar, the test, Steam's overlay). PadTest: the
     /// controller test (the engine sends what the controller in use reads; its buttons do nothing else meanwhile).
-    enum class Notice { None, GameBar, Stuck, Display, TvSetup, Alerts, Pads, PadTest };
+    /// SteamOverlay (phase 26f): the question before Steam is closed to switch its overlay.
+    enum class Notice { None, GameBar, Stuck, Display, TvSetup, Alerts, Pads, PadTest, SteamOverlay };
+    /// Steam's in-game overlay as the card shows it (State::Overlay): 1 on, 0 off, or why KOS can't say.
+    constexpr int OverlayClosed = -1, OverlayUnknown = -2, OverlayBusy = -3;
     /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
     enum class Pad { Xbox, PlayStation };
     /// The controls, block by block as the tab draws them (the tiles from Sleep on). The four directions go from one to the one
@@ -162,14 +165,16 @@ namespace KosCouch
         bool Dim = false;
         /// The light bar option (phase 26d), as the engine says it: a mode (LightModeCount) and the one colour's place in LightColors.
         int Light = 0, LightColor = 0;
-        /// The row in focus on the controllers' card (0 the light bar, 1 its colour, 2 the test, 3 Close).
+        /// The row in focus on the controllers' card (0 the light bar, 1 its colour, 2 the test, 3 Steam's overlay, 4 Close).
         int Pi = 0;
+        /// Steam's in-game overlay: the window reads it as the card comes up (nothing from the engine).
+        int Overlay = OverlayClosed;
         PadTest Test;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
         Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide, Sheet, GameSet, GameCaptures,
-        Light, PadTest };
+        Light, PadTest, SteamOverlay };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds, OpenSound), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek).
@@ -181,7 +186,7 @@ namespace KosCouch
     /// step down or up (Value: the setting, 0 to 4, twice, plus 1 for up). GameCaptures: the captures of one of its sessions (Value:
     /// its place) or of all (AllSessions).
     /// Light: the light bar option (Value: the mode times 8, plus the colour's place). PadTest: the controller test opens (1) or was
-    /// left from the keyboard (0).
+    /// left from the keyboard (0). SteamOverlay: the app's own (the engine is asked nothing): Steam's overlay on (1) or off (0).
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// A text as the field keeps it: one line (no control character or line separator), at most MaxQuery units, a pair never cut.

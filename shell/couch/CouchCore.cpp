@@ -101,19 +101,21 @@ namespace KosCouch
         }
 
         /// The controllers' card: up and down go through its rows; left and right change the light bar's mode and, with one
-        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test or closes the card.
+        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test, asks about Steam's overlay
+        /// (only when the window could read it) or closes the card.
         Action PressPads(State& s, Button b)
         {
             const int d = b == Button::Left ? -1 : 1;
             switch (b)
             {
             case Button::Up: s.Pi = (std::max)(0, s.Pi - 1); break;
-            case Button::Down: s.Pi = (std::min)(3, s.Pi + 1); break;
+            case Button::Down: s.Pi = (std::min)(4, s.Pi + 1); break;
             case Button::Left: case Button::Right: case Button::A:
                 if (s.Pi == 0) s.Light = LightOrder[(std::find(std::begin(LightOrder), std::end(LightOrder), s.Light) - std::begin(LightOrder) + d + LightModeCount) % LightModeCount];
                 else if (s.Pi == 1 && s.Light == LightOneColor) s.LightColor = (s.LightColor + d + LightColorCount) % LightColorCount;
                 else if (b != Button::A || s.Pi < 2) break;
                 else if (s.Pi == 2) { s.Note = Notice::PadTest; s.Test = {}; return { Act::PadTest, {}, 1 }; }
+                else if (s.Pi == 3) { if (s.Overlay >= 0) { s.Note = Notice::SteamOverlay; s.Ni = 1; } break; } // on Cancel
                 else { s.Note = Notice::None; break; }
                 return { Act::Light, {}, s.Light * 8 + s.LightColor };
             case Button::B: case Button::Logo: s.Note = Notice::None; break;
@@ -136,6 +138,14 @@ namespace KosCouch
             {
                 if (b == Button::A || b == Button::B || b == Button::Logo) s.Note = Notice::None;
                 return {};
+            }
+            if (s.Note == Notice::SteamOverlay) // yes or no, and back to the controllers' card
+            {
+                if (b == Button::Left || b == Button::Right) { s.Ni = b == Button::Right; return {}; }
+                if (b != Button::A && b != Button::B && b != Button::Logo) return {};
+                s.Note = Notice::Pads;
+                if (b != Button::A || s.Ni != 0 || s.Overlay < 0) return {};
+                return { Act::SteamOverlay, {}, s.Overlay == 0 ? 1 : 0 };
             }
             Action a;
             switch (b)
@@ -546,7 +556,7 @@ namespace KosCouch
         s.TvHdr = std::clamp(s.TvHdr, 0, 2);
         s.Light = std::clamp(s.Light, 0, LightModeCount - 1);
         s.LightColor = std::clamp(s.LightColor, 0, LightColorCount - 1);
-        s.Pi = std::clamp(s.Pi, 0, 3);
+        s.Pi = std::clamp(s.Pi, 0, 4);
         // Nothing stays taken out of sight or with nothing to change: another tab, a notice over it, a choice that lost its others.
         if (s.On != Screen::Controls || s.Note != Notice::None || !Steps(s, static_cast<Control>(s.Ci))) s.Held = false;
     }
