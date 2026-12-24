@@ -289,7 +289,7 @@ public sealed class ToolCatalogTests : IDisposable
         ToolCatalog.InstallFrom(entry, Zip(("Good.exe", "x"), ("a/b.txt", "b")));
         var link = Directory.GetFiles(ToolShortcuts.Folder, "*.lnk").Single();
         using (new FileStream(Path.Combine(tools, "Good", "Good.exe"), FileMode.Open, FileAccess.Read, FileShare.None))
-            Assert.Throws<ToolInUseException>(() => ToolCatalog.Remove("good"));
+            Assert.Equal(ElevatedJob.ExitInUse, ElevatedJob.ExitFor(Assert.Throws<ToolInUseException>(() => ToolCatalog.Remove("good"))));
         Assert.Equal(KosToolbox.Core.Text.Txt.ToolInUse, ElevatedJob.ExitProblem(ElevatedJob.ExitInUse)); // what the user reads
         Assert.True(ToolCatalog.CanRemove(entry));
         Assert.True(File.Exists(link));

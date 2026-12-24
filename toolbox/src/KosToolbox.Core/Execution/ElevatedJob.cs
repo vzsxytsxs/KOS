@@ -148,6 +148,9 @@ public sealed class ElevatedJob
         _ => Text.Txt.ElevatedFailed(code, Log.ElevatedDirectory),
     };
 
+    /// <summary>The exit code of a job that threw: a file in use has its own, so the user is told what to do.</summary>
+    internal static int ExitFor(Exception ex) => ex is Tools.ToolInUseException ? ExitInUse : ExitFailed;
+
     /// <summary>Elevated side: validates and runs. Returns the process's exit code.</summary>
     public static async Task<int> ExecuteFromArgumentAsync(string payload)
     {
@@ -171,15 +174,10 @@ public sealed class ElevatedJob
             Log.Info($"[elevated] {job.Describe()}: finished with code {code}");
             return code;
         }
-        catch (Tools.ToolInUseException ex)
-        {
-            Log.Error($"[elevated] {job.Describe()}: failed", ex);
-            return ExitInUse;
-        }
         catch (Exception ex)
         {
             Log.Error($"[elevated] {job.Describe()}: failed", ex);
-            return ExitFailed;
+            return ExitFor(ex);
         }
     }
 
