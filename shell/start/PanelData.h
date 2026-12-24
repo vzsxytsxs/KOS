@@ -803,13 +803,15 @@ namespace
     // ---------- Bluetooth devices ----------
     std::wstring GuidText(const GUID& id) { wchar_t t[40]; return StringFromGUID2(id, t, 40) ? t : L""; }
 
-    /// Container id to battery percent, for the present Bluetooth nodes that say one (KOS Toolbox's BluetoothBattery.cs: what Windows'
-    /// own Settings shows).
-    std::map<std::wstring, int> BtBatteries()
+    /// By container id, what the present Bluetooth nodes say: the battery percent (as KOS Toolbox's BluetoothBattery.cs reads it: what
+    /// Windows' own Settings shows; -1 when none) and the device's class (0 when none).
+    struct BtNode { int Battery = -1; UINT32 Class = 0; };
+    std::map<std::wstring, BtNode> BtNodes()
     {
+        static const DEVPROPKEY deviceClass{ { 0x2bd67d8b, 0x8beb, 0x48d5, { 0x87, 0xe0, 0x6c, 0xda, 0x34, 0x28, 0x04, 0x0a } }, 4 }; // DEVPKEY_Bluetooth_ClassOfDevice
         static const DEVPROPKEY battery{ { 0x104ea319, 0x6ee2, 0x4701, { 0xbd, 0x47, 0x8d, 0xdb, 0xf4, 0x25, 0xbb, 0xe5 } }, 2 };
         static const DEVPROPKEY container{ { 0x8c7ed206, 0x3f8a, 0x4827, { 0xb3, 0xab, 0xae, 0x9e, 0x1f, 0xae, 0xfc, 0x6c } }, 2 };
-        std::map<std::wstring, int> r;
+        std::map<std::wstring, BtNode> r;
         for (const auto by : { L"BTHENUM", L"BTHLE", L"BTHLEDEVICE" })
         {
             const auto set = SetupDiGetClassDevsW(nullptr, by, nullptr, DIGCF_PRESENT | DIGCF_ALLCLASSES);
@@ -817,9 +819,10 @@ namespace
             SP_DEVINFO_DATA node{ sizeof node };
             for (DWORD i = 0; SetupDiEnumDeviceInfo(set, i, &node); i++)
             {
-                BYTE percent = 0; GUID id{}; DEVPROPTYPE type; DWORD used;
-                if (SetupDiGetDevicePropertyW(set, &node, &battery, &type, &percent, 1, &used, 0) && percent <= 100
-                    && SetupDiGetDevicePropertyW(set, &node, &container, &type, reinterpret_cast<BYTE*>(&id), sizeof id, &used, 0)) r[GuidText(id)] = percent;
+                BYTE percent = 0; UINT32 kind = 0; GUID id{}; DEVPROPTYPE type; DWORD used;
+                if (!SetupDiGetDevicePropertyW(set, &node, &container, &type, reinterpret_cast<BYTE*>(&id), sizeof id, &used, 0)) continue;
+                if (SetupDiGetDevicePropertyW(set, &node, &battery, &type, &percent, 1, &used, 0) && percent <= 100) r[GuidText(id)].Battery = percent;
+                if (SetupDiGetDevicePropertyW(set, &node, &deviceClass, &type, reinterpret_cast<BYTE*>(&kind), sizeof kind, &used, 0) && kind) r[GuidText(id)].Class = kind;
             }
             SetupDiDestroyDeviceInfoList(set);
         }
@@ -863,8 +866,7 @@ namespace
     std::vector<BtDevice> FindBluetooth()
     {
         namespace En = winrt::Windows::Devices::Enumeration;
-        const auto wanted = winrt::single_threaded_vector<winrt::hstring>({ L"System.Devices.Aep.IsConnected", L"System.Devices.Aep.ContainerId",
-            L"System.Devices.Aep.Bluetooth.Cod.Major", L"System.Devices.Aep.Bluetooth.Cod.Minor", L"System.Devices.Aep.IsPaired" });
+        const auto wanted = winrt::single_threaded_vector<winrt::hstring>({ L"System.Devices.Aep.IsConnected", L"System.Devices.Aep.ContainerId", L"System.Devices.Aep.IsPaired" });
         std::vector<BtDevice> found;
         // Paired classic and low energy devices (the documented protocol ids), asked for as BluetoothDevice's own pairing selector does:
         // without IssueInquiry off, Windows searches the air for half a minute first.
@@ -875,27 +877,24 @@ namespace
             {
                 const auto props = d.Properties();
                 if (!winrt::unbox_value_or<bool>(props.TryLookup(L"System.Devices.Aep.IsPaired"), false)) continue;
-                const auto number = [&](const wchar_t* name)
-                {
-                    const auto v = props.TryLookup(name).try_as<winrt::Windows::Foundation::IPropertyValue>();
-                    return v && v.IsNumericScalar() ? static_cast<int>(v.GetUInt32()) : 0;
-                };
                 BtDevice b;
                 b.Name = d.Name().c_str();
                 b.On = winrt::unbox_value_or<bool>(props.TryLookup(L"System.Devices.Aep.IsConnected"), false);
-                b.Major = number(L"System.Devices.Aep.Bluetooth.Cod.Major");
-                b.Minor = number(L"System.Devices.Aep.Bluetooth.Cod.Minor");
                 const auto id = props.TryLookup(L"System.Devices.Aep.ContainerId").try_as<winrt::Windows::Foundation::IReference<winrt::guid>>();
                 b.Key = id ? GuidText(id.Value()) : std::wstring(d.Id());
                 found.push_back(b);
             }
         }
-        const auto batteries = BtBatteries();
+        const auto nodes = BtNodes();
         std::set<std::wstring> sound;
         EachContainerEndpoint([&](const std::wstring& container, IMMDevice* device) { if (!sound.count(container) && BtSwitch(device)) sound.insert(container); });
         for (auto& b : found)
         {
-            if (const auto it = batteries.find(b.Key); it != batteries.end() && b.On) b.Battery = it->second;
+            if (const auto it = nodes.find(b.Key); it != nodes.end())
+            {
+                if (b.On) b.Battery = it->second.Battery;
+                b.Major = it->second.Class >> 8 & 31; b.Minor = it->second.Class >> 2 & 63;
+            }
             b.Audio = sound.count(b.Key) != 0;
         }
         return BtList(found);
