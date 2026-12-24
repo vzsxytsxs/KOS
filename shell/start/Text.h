@@ -94,6 +94,8 @@ namespace KosStart::Text
     inline const Pair PanelNight{ L"Night light", L"Luz noturna" };
     inline const Pair PanelTimeFormat{ L"%d h %d min", L"%d h %d min" };
     inline const Pair PanelCharging{ L"Plugged in", L"Na tomada" };
+    inline const Pair PanelOwnScreen{ L"Built-in display", L"Tela integrada" };
+    inline const Pair PanelScreenName{ L"Display", L"Tela" };
     inline const Pair PanelSound{ L"Sound", L"Som" };
     inline const Pair PanelOutput{ L"Output", L"Sa\u00EDda" };
     inline const Pair PanelAppVolume{ L"Volume by app", L"Volume por app" };

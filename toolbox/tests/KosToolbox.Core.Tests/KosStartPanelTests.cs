@@ -29,6 +29,7 @@ public class KosStartPanelTests
     [DllImport(Core)] static extern int KosPanelSilent(int asked, int read, int before);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelAppOut(string text, int back, char[] output, int length);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelOutTitle(string name, string detail, int form, char[] output, int length);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelScreenTitles(string[] names, int count, char[] output, int length);
     [DllImport(Core)] static extern uint KosPanelToMonitor(int percent, uint max);
     [DllImport(Core)] static extern int KosPanelFromMonitor(uint value, uint max);
     [DllImport(Core)] static extern int KosPanelWrites(int[] events, int count, int[] output);
@@ -214,6 +215,18 @@ public class KosStartPanelTests
     [InlineData(-1, 0, 0, false)]   // nothing was written
     [InlineData(80, 60, 40, false)] // it moved, and stopped at its own limit: what it says counts
     public void Brightness_AMonitorThatAlwaysAnswersTheSame(int asked, int read, int before, bool silent) => Assert.Equal(silent, KosPanelSilent(asked, read, before) == 1);
+
+    [Theory]
+    [InlineData(new[] { "G40B" }, "|")]                                     // one screen: as before, without a name
+    [InlineData(new[] { "G40B", "24G2" }, "G40B|24G2|")]
+    [InlineData(new[] { "G40B", "24G2", "G40B" }, "G40B 1|24G2|G40B 2|")]   // two of a kind are told apart
+    [InlineData(new string[0], "")]
+    public void Brightness_OneBarPerScreen_NamedWhenThereAreMore(string[] names, string titles)
+    {
+        var o = new char[512];
+        Assert.Equal(names.Length, KosPanelScreenTitles(names, names.Length, o, o.Length));
+        Assert.Equal(titles, new string(o, 0, Array.IndexOf(o, '\0')));
+    }
 
     [Fact]
     public void Brightness_InTheMonitorsOwnRange()

@@ -39,8 +39,8 @@ namespace
     struct PanelMedia { bool Present = false, Playing = false, Previous = false, Next = false, Toggle = false; std::wstring Title, Artist, App; std::vector<uint8_t> Cover; bool operator==(const PanelMedia&) const = default; };
     const int CoverPx = 112; // the cover's 56 at 200 %
     struct PanelApp { SoundApp Sound; std::wstring Name, Out; bool operator==(const PanelApp&) const = default; };
-    /// A screen whose brightness can be set: the laptop's own panel (WMI) or a monitor (DDC/CI, 0 to Max).
-    struct PanelScreen { bool Internal = false; unsigned Max = 100; int Value = 0; bool operator==(const PanelScreen&) const = default; };
+    /// A screen whose brightness can be set: the laptop's own panel (WMI) or a monitor (DDC/CI, 0 to Max). Name: the monitor's own; Path: which one it is, wherever it is plugged.
+    struct PanelScreen { bool Internal = false; unsigned Max = 100; int Value = 0; std::wstring Name, Path; bool operator==(const PanelScreen&) const = default; };
     struct PanelData
     {
         bool HasVolume = false, Mute = false; int Volume = 0;
@@ -598,10 +598,10 @@ namespace
         return false;
     }
 
-    /// The screens now, by GDI name: true when it is the PC's own panel.
-    std::map<std::wstring, bool> ScreensNow()
+    /// The screens now, by GDI name (a duplicated desktop is one, named after its first monitor).
+    std::map<std::wstring, PanelScreen> ScreensNow()
     {
-        std::map<std::wstring, bool> r;
+        std::map<std::wstring, PanelScreen> r;
         UINT32 paths = 0, modes = 0;
         if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &paths, &modes) != ERROR_SUCCESS) return r;
         std::vector<DISPLAYCONFIG_PATH_INFO> path(paths);
@@ -614,14 +614,22 @@ namespace
             name.header = { DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof name, p.sourceInfo.adapterId, p.sourceInfo.id };
             if (DisplayConfigGetDeviceInfo(&name.header) != ERROR_SUCCESS) continue;
             const auto by = p.targetInfo.outputTechnology;
-            r[name.viewGdiDeviceName] |= by == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL || by == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
+            auto& s = r[name.viewGdiDeviceName];
+            if (s.Path.empty())
+            {
+                DISPLAYCONFIG_TARGET_DEVICE_NAME target{};
+                target.header = { DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME, sizeof target, p.targetInfo.adapterId, p.targetInfo.id };
+                if (DisplayConfigGetDeviceInfo(&target.header) == ERROR_SUCCESS) { s.Name = target.monitorFriendlyDeviceName; s.Path = target.monitorDevicePath; }
+                if (s.Path.empty()) s.Path = name.viewGdiDeviceName;
+            }
+            s.Internal |= by == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL || by == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_DISPLAYPORT_EMBEDDED
                 || by == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_UDI_EMBEDDED || by == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_LVDS;
         }
         return r;
     }
 
     // Monitors that take a brightness but always answer the same number (SilentMonitor): the value last set is the one shown, kept in
-    // brightness.txt beside the config ("the screen's name" TAB "percent" TAB "the answer it always gives"). The light worker's only.
+    // brightness.txt beside the config ("the monitor's device path" TAB "percent" TAB "the answer it always gives"). The light worker's only.
     struct Silent { int Asked, Answer; };
     std::map<std::wstring, Silent>& SilentScreens()
     {
@@ -635,8 +643,8 @@ namespace
             const auto end = (std::min)(text.find(L'\n', at), text.size());
             const auto line = text.substr(at, end - at);
             at = end + 1;
-            wchar_t name[64]; int asked, answer;
-            if (swscanf_s(line.c_str(), L"%63[^\t]\t%d\t%d", name, 64, &asked, &answer) == 3 && asked >= 0 && asked <= 100) known[name] = { asked, answer };
+            wchar_t name[256]; int asked, answer;
+            if (swscanf_s(line.c_str(), L"%255[^\t]\t%d\t%d", name, 256, &asked, &answer) == 3 && asked >= 0 && asked <= 100) known[name] = { asked, answer };
         }
         return known;
     }
@@ -664,9 +672,10 @@ namespace
     {
         Sleep(1500); // a change of monitors comes as several messages, and a monitor that just woke up doesn't answer yet
         std::map<std::wstring, PanelScreen> found;
-        for (const auto& [device, internal] : ScreensNow())
+        for (const auto& [device, screen] : ScreensNow())
         {
-            PanelScreen s{ internal };
+            PanelScreen s = screen;
+            const bool internal = s.Internal;
             bool listed = false, answered = false;
             if (internal) answered = PanelLight(s.Value);
             else WithMonitor(device, [&](HANDLE monitor)
@@ -676,12 +685,19 @@ namespace
                 std::string caps(length, '\0');
                 if (!CapabilitiesRequestAndCapabilitiesReply(monitor, caps.data(), length)) return false;
                 listed = ListsVcp(caps, LightCode);
-                if (listed && ReadMonitor(monitor, value, max)) { answered = max > 0; s.Max = max; s.Value = LightShown(device, FromMonitor(value, max)); }
+                if (listed && ReadMonitor(monitor, value, max)) { answered = max > 0; s.Max = max; s.Value = LightShown(s.Path, FromMonitor(value, max)); }
                 return true;
             });
             if (BrightnessShown(internal, listed, answered, s.Max)) found[device] = s;
             if (g_perf) Log(L"quick panel: " + device + (internal ? L" own panel" : L" monitor") + (listed ? L", lists brightness" : L"") + (answered ? L", at " + std::to_wstring(s.Value) + L"% of " + std::to_wstring(s.Max) : L", no answer"));
         }
+#ifdef KOS_START_PROBE
+        if (g_testBar) // a second screen that isn't there, for the look of two bars: nothing is written to it
+        {
+            PanelScreen fake; fake.Name = L"Test 24"; fake.Path = L"test"; fake.Value = 40;
+            found[L"test"] = fake;
+        }
+#endif
         Share([&](PanelData& d) { d.Screens = std::move(found); });
     }
     void FindScreensSoon() { PostOnce(g_lightWorker, g_screensWait, FindScreens); }
@@ -689,6 +705,9 @@ namespace
     bool ReadLight(const std::wstring& device, PanelScreen& s)
     {
         if (s.Internal) return PanelLight(s.Value);
+#ifdef KOS_START_PROBE
+        if (device == L"test") return true;
+#endif
         return WithMonitor(device, [&](HANDLE monitor)
         {
             DWORD value = 0, max = 0;
@@ -697,7 +716,7 @@ namespace
             return true;
         });
     }
-    /// The value now, when the panel opens over that screen; a screen that stopped answering loses its bar.
+    /// The value now, when the panel opens; a screen that stopped answering loses its bar.
     void ReadLightSoon(const std::wstring& device)
     {
         PanelScreen s;
@@ -705,7 +724,7 @@ namespace
         g_lightWorker.Post([device, s]() mutable
         {
             const bool ok = ReadLight(device, s);
-            if (ok && !s.Internal) s.Value = LightShown(device, s.Value);
+            if (ok && !s.Internal) s.Value = LightShown(s.Path, s.Value);
             { std::lock_guard g(g_wantLock); if (g_lightWrites[device].Waiting) return; } // the user already moved it
             Share([&](PanelData& d) { if (ok) d.Screens[device] = s; else d.Screens.erase(device); });
         });
@@ -721,13 +740,23 @@ namespace
         for (;;)
         {
             { std::lock_guard g(g_wantLock); if (!g_lightWrites[device].Next(value)) return; }
+#ifdef KOS_START_PROBE
+            if (device == L"test")
+            {
+                Log(L"test screen: " + std::to_wstring(value));
+                s.Value = value;
+                Share([&](PanelData& d) { d.Screens[device] = s; });
+                std::lock_guard g(g_wantLock); g_lightWrites[device].Done();
+                continue;
+            }
+#endif
             const bool ok = s.Internal ? SetPanelLight(value) : WithMonitor(device, [&](HANDLE monitor) { return SetVCPFeature(monitor, LightCode, ToMonitor(value, s.Max)) != FALSE; });
             if (!ok) Log(L"quick panel: " + device + L" refused brightness " + std::to_wstring(value) + L"% (" + std::to_wstring(GetLastError()) + L")");
             if (!s.Internal) Sleep(100); // MCCS asks for a pause before the next request
             { std::lock_guard g(g_wantLock); if (!g_lightWrites[device].Done()) continue; }
             const bool read = ReadLight(device, s); // the last one: what the screen says now
             if (g_perf) Log(L"quick panel: " + device + L" set to " + std::to_wstring(value) + L"%, reads back " + (read ? std::to_wstring(s.Value) + L"%" : L"nothing"));
-            if (read && ok && !s.Internal) { const int says = s.Value; s.Value = LightShown(device, says, value, before); before = says; }
+            if (read && ok && !s.Internal) { const int says = s.Value; s.Value = LightShown(s.Path, says, value, before); before = says; }
             { std::lock_guard g(g_wantLock); if (g_lightWrites[device].Waiting) continue; }
             Share([&](PanelData& d) { if (const auto it = d.Screens.find(device); read && it != d.Screens.end()) it->second = s; });
         }

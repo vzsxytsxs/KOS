@@ -1410,6 +1410,13 @@ extern "C"
         const auto r = KosStart::OutTitle({ L"", name, detail, form });
         return wcscpy_s(out, length, r.c_str()) == 0 ? static_cast<int>(r.size()) : -2;
     }
+    __declspec(dllexport) int KosPanelScreenTitles(const wchar_t* const* names, int count, wchar_t* out, int length)
+    {
+        std::wstring text;
+        const auto titles = KosStart::ScreenTitles({ names, names + count });
+        for (const auto& t : titles) text += t + L"|";
+        return wcscpy_s(out, length, text.c_str()) == 0 ? static_cast<int>(titles.size()) : -2;
+    }
     __declspec(dllexport) unsigned KosPanelToMonitor(int percent, unsigned max) { return KosStart::ToMonitor(percent, max); }
     __declspec(dllexport) int KosPanelFromMonitor(unsigned value, unsigned max) { return KosStart::FromMonitor(value, max); }
     /// Events: a value 0-100 asked for, -1 the write that runs ends. Writes what is written to the monitor, in order, and 1000 where

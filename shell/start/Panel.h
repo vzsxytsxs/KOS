@@ -12,7 +12,7 @@ namespace
     enum class PPage { Main, Sound, Bluetooth, AppOut };
     struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false; }; // List: inside the page's scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
-    const int VolumeBar = 0, LightBar = 1, AppBar = 100; // a bar's Arg; an app's is AppBar + its place in Apps
+    const int VolumeBar = 0, LightBar = 1, AppBar = 100; // a bar's Arg; a screen's is LightBar + its place in Screens, an app's AppBar + its place in Apps
 
     const float PanelW = 368, HeadH = 52, FootH = 48;
     HDC g_panelDc; HBITMAP g_panelDib; SIZE g_panelDibSize{}, g_panelSize{}; POINT g_panelPos{};
@@ -20,7 +20,6 @@ namespace
     bool g_panelDown = true;     // the taskbar is below the panel: it slides up from it
     bool g_panelAnimate, g_panelKeys; // g_panelKeys: the keyboard moves (the focus has its outline)
     PanelData g_pd;              // the menu thread's copy of g_shared
-    std::wstring g_panelScreen;  // the screen it is on (GDI name): the brightness bar's
     PPage g_page = PPage::Main;
     float g_listScroll, g_listMax;
     // The blocks' look, while the user chooses one: 0 two columns with the name beside the icon ("1"), 1 no box ("6"), 2 a list with
@@ -281,7 +280,16 @@ namespace
         float y = 16;
         if (g_pd.Media.Present) y = DrawMedia(x, y, w) + 12;
         if (g_pd.HasVolume) { WideBar({ x, y, x + w, y + 44 }, VolumeBar, L"volume", VolumeGlyph(g_pd.Volume, g_pd.Mute), L"", g_pd.Out >= 0 ? OutTitle(g_pd.Outs[g_pd.Out]) : L"", g_pd.Volume, g_pd.Mute, true); y += 52; }
-        if (const auto s = g_pd.Screens.find(g_panelScreen); s != g_pd.Screens.end()) { WideBar({ x, y, x + w, y + 44 }, LightBar, L"brightness", 0xE706, L"", L"", s->second.Value, false, false); y += 52; }
+        // One brightness bar per screen that takes one, wherever the panel is; with a single one it has no name.
+        std::vector<std::wstring> screens;
+        for (const auto& [device, s] : g_pd.Screens) screens.push_back(!s.Name.empty() ? s.Name : std::wstring(s.Internal ? Text::PanelOwnScreen() : Text::PanelScreenName()));
+        const auto titles = ScreenTitles(screens);
+        int light = 0;
+        for (const auto& [device, s] : g_pd.Screens)
+        {
+            WideBar({ x, y, x + w, y + 44 }, LightBar + light, L"brightness " + device, 0xE706, L"", titles[light], s.Value, false, false);
+            light++; y += 52;
+        }
         const D2D1_RECT_F row{ x, y, x + w, y + 40 };
         const bool out = g_pd.Out >= 0;
         Fill(row, S1, 8, Hot(PAct::Sound, 0));
@@ -583,14 +591,16 @@ namespace
     {
         const PanelData before = g_pd;
         const int volume = g_pd.Volume; const bool mute = g_pd.Mute;
-        const auto screen = g_pd.Screens.find(g_panelScreen) != g_pd.Screens.end() ? g_pd.Screens[g_panelScreen].Value : -1;
         const auto apps = g_pd.Apps;
         const auto title = g_pd.Media.Title + L"\n" + g_pd.Media.Artist;
         const bool media = g_pd.Media.Present;
         { std::lock_guard g(g_sharedLock); g_pd = g_shared; }
         const auto now = GetTickCount64();
         if (now - g_touched[0] < 300 || g_drag == VolumeBar) { g_pd.Volume = volume; g_pd.Mute = mute; }
-        if (screen >= 0 && (now - g_touched[1] < 1500 || g_drag == LightBar)) if (const auto s = g_pd.Screens.find(g_panelScreen); s != g_pd.Screens.end()) s->second.Value = screen;
+        const bool lightDrag = g_drag >= LightBar && g_drag < AppBar;
+        if (lightDrag && !std::equal(before.Screens.begin(), before.Screens.end(), g_pd.Screens.begin(), g_pd.Screens.end(), [](const auto& a, const auto& b) { return a.first == b.first; }))
+            g_drag = -1; // the screens changed: that place may be another one's now
+        if (now - g_touched[1] < 1500 || lightDrag) for (auto& [device, s] : g_pd.Screens) if (const auto old = before.Screens.find(device); old != before.Screens.end()) s.Value = old->second.Value;
         if (g_drag >= AppBar || now - g_touched[0] < 300) for (auto& a : g_pd.Apps) for (const auto& old : apps) if (SameText(old.Sound.Path, a.Sound.Path)) a.Sound = old.Sound;
         if (g_drag >= AppBar && g_drag - AppBar >= static_cast<int>(g_pd.Apps.size())) g_drag = -1; // that app stopped
         for (const auto& a : g_pd.Apps) if (g_page == PPage::AppOut && SameText(a.Sound.Path, g_outApp.Sound.Path)) g_outApp = a;
@@ -601,10 +611,13 @@ namespace
     }
 
     // ---------- what the parts do ----------
+    bool IsLight(int bar) { return bar >= LightBar && bar < AppBar; }
+    /// A brightness bar's screen, or end().
+    auto ScreenOf(int bar) { return bar - LightBar < static_cast<int>(g_pd.Screens.size()) ? std::next(g_pd.Screens.begin(), bar - LightBar) : g_pd.Screens.end(); }
     int BarNow(int bar)
     {
         if (bar == VolumeBar) return g_pd.Volume;
-        if (bar == LightBar) { const auto s = g_pd.Screens.find(g_panelScreen); return s == g_pd.Screens.end() ? 0 : s->second.Value; }
+        if (IsLight(bar)) { const auto s = ScreenOf(bar); return s == g_pd.Screens.end() ? 0 : s->second.Value; }
         const size_t i = static_cast<size_t>(bar - AppBar);
         return i < g_pd.Apps.size() ? g_pd.Apps[i].Sound.Volume : 0;
     }
@@ -613,9 +626,9 @@ namespace
     {
         value = std::clamp(value, 0, 100);
         const size_t i = static_cast<size_t>(bar - AppBar);
-        g_touched[bar == LightBar ? 1 : 0] = GetTickCount64();
+        g_touched[IsLight(bar) ? 1 : 0] = GetTickCount64();
         if (bar == VolumeBar) { g_pd.Volume = value; g_pd.Mute = false; SetVolume(L"", value); }
-        else if (bar == LightBar) { if (const auto s = g_pd.Screens.find(g_panelScreen); s != g_pd.Screens.end() && s->second.Value != value) { s->second.Value = value; SetLight(g_panelScreen, value); } }
+        else if (IsLight(bar)) { if (const auto s = ScreenOf(bar); s != g_pd.Screens.end() && s->second.Value != value) { s->second.Value = value; SetLight(s->first, value); } }
         else if (i < g_pd.Apps.size()) { auto& a = g_pd.Apps[i].Sound; a.Volume = value; a.Mute = false; SetVolume(a.Path, value); }
         PanelRedraw();
     }
@@ -717,7 +730,6 @@ namespace
         POINT cursor; GetCursorPos(&cursor);
         g_panelMonitor.cbSize = sizeof g_panelMonitor;
         GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY), &g_panelMonitor);
-        g_panelScreen = g_panelMonitor.szDevice;
         SetWindowPos(g_panel, HWND_TOPMOST, g_panelMonitor.rcWork.left, g_panelMonitor.rcWork.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE); // that monitor's scale
         g_page = PPage::Main; g_listScroll = 0; g_panelHover = g_panelFocus = g_panelPress = {}; g_panelKeys = false; g_wheelRest = 0; g_drag = -1;
         g_glides.clear();
@@ -736,7 +748,8 @@ namespace
                 + L" (" + std::to_wstring(shown / 10) + L"." + std::to_wstring(shown % 10) + L" ms from the message), animations " + (g_panelAnimate ? L"on" : L"off"));
         }
         // What may have changed since: read now, on the workers.
-        SoundSoon(); PcSoon(); DevicesSoon(); ReadLightSoon(g_panelScreen);
+        SoundSoon(); PcSoon(); DevicesSoon();
+        for (const auto& [device, s] : g_pd.Screens) ReadLightSoon(device);
         SetTimer(g_panel, PanelTick, 1000, nullptr);
         return true;
     }
@@ -901,7 +914,6 @@ namespace
         case WM_DISPLAYCHANGE: // HDR switched, another resolution or monitor: it stays, where that screen is now
             FindScreensSoon();
             GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &g_panelMonitor);
-            g_panelScreen = g_panelMonitor.szDevice;
             PanelRedraw();
             return 0;
         case WM_CLOSE: PanelHide(); return 0; // it lives as long as the menu's window

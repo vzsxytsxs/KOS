@@ -78,6 +78,18 @@ namespace KosStart
     /// The brightness bar shows for a screen: a laptop's own panel that said its brightness, or a monitor that lists code 10h and
     /// answered with a range.
     inline bool BrightnessShown(bool internal, bool listed, bool answered, unsigned max) { return answered && max > 0 && (internal || listed); }
+    /// What the brightness bars are called: nothing with one screen; with more, each one's name, numbered when two are the same.
+    inline std::vector<std::wstring> ScreenTitles(const std::vector<std::wstring>& names)
+    {
+        std::vector<std::wstring> r(names.size());
+        if (names.size() < 2) return r;
+        for (size_t i = 0; i < names.size(); i++)
+        {
+            const auto same = std::count(names.begin(), names.end(), names[i]);
+            r[i] = same < 2 ? names[i] : names[i] + L" " + std::to_wstring(std::count(names.begin(), names.begin() + i, names[i]) + 1);
+        }
+        return r;
+    }
     /// A percentage in the monitor's own range (its maximum isn't always 100), and back.
     inline unsigned ToMonitor(int percent, unsigned max) { return static_cast<unsigned>((static_cast<unsigned long long>(std::clamp(percent, 0, 100)) * max + 50) / 100); }
     inline int FromMonitor(unsigned value, unsigned max) { return max == 0 ? 0 : static_cast<int>((static_cast<unsigned long long>((std::min)(value, max)) * 100 + max / 2) / max); }
