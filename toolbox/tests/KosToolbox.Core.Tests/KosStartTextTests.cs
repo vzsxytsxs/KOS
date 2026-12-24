@@ -10,7 +10,7 @@ namespace KosToolbox.Core.Tests;
 public sealed class KosStartTextTests
 {
     /// <summary>English texts that are rightly the same in Portuguese (names Windows and KOS keep in both).</summary>
-    static readonly HashSet<string> SameInBoth = ["Wi-Fi", "Bluetooth", "Volume", "Gamemode", "Mouse", "Windows Update"];
+    static readonly HashSet<string> SameInBoth = ["Wi-Fi", "Bluetooth", "Volume", "Gamemode", "Mouse", "Windows Update", "HDR", "VPN", "%d h %d min"];
 
     const string Literal = "L\"((?:[^\"\\\\]|\\\\.)*)\"";
     static readonly Regex PairPattern = new($"\\{{\\s*{Literal}\\s*,\\s*{Literal}\\s*\\}}");

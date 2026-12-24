@@ -1,4 +1,5 @@
 #pragma once
+#include <cwchar>
 // A right click on a taskbar app's button, handed by KosShell.dll (inside Explorer, KosStartHook.cpp) to KosStart.exe: sent as
 // WM_COPYDATA to the KosStart.Claim window, which answers 1 when the menu will show KOS Start's own menu for that app.
 namespace KosStart
@@ -22,4 +23,11 @@ namespace KosStart
         int State;    // Explorer's handler offers: 1 "pin to taskbar", 2 "unpin from taskbar", 0 neither (no row)
         int Result;   // 0 only the state (after the press), 1 changed as asked, 2 not changed
     };
+
+    /// The Windows 11 tray's network/volume/battery button, by its XAML type and name: the clock and the bell are the same type
+    /// (NotificationCenterButton), so only both together are enough. A Windows that names it otherwise keeps its own quick settings.
+    inline bool TrayGroupButton(const wchar_t* type, const wchar_t* name)
+    {
+        return type && name && wcscmp(type, L"SystemTray.OmniButton") == 0 && wcscmp(name, L"ControlCenterButton") == 0;
+    }
 }

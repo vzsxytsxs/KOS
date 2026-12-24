@@ -12,6 +12,8 @@
 #include <cmath>
 #include "StartCore.h"
 #include "TaskbarPin.h"
+#include "BarClick.h"
+#include "PanelCore.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -1347,4 +1349,100 @@ extern "C" int KosStartNextFocus(const float* boxes, int count, int from, int di
     std::vector<KosStart::Box> parts;
     for (int i = 0; i < count; i++) parts.push_back({ boxes[4 * i], boxes[4 * i + 1], boxes[4 * i + 2], boxes[4 * i + 3] });
     return KosStart::NextFocus(parts, from, dir);
+}
+
+// ---------- tests of the quick panel's logic (PanelCore.h; declared here only: nothing but the tests calls them) ----------
+extern "C"
+{
+    __declspec(dllexport) int KosPanelTrayButton(const wchar_t* type, const wchar_t* name) { return KosStart::TrayGroupButton(type, name) ? 1 : 0; }
+    /// Bits by Tile (has: 1 mic, 2 HDR, 4 VPN, 8 night light); writes the tiles in order.
+    __declspec(dllexport) int KosPanelTiles(int has, int* out)
+    {
+        const auto tiles = KosStart::PanelTiles({ (has & 1) != 0, (has & 2) != 0, (has & 4) != 0, (has & 8) != 0 });
+        for (size_t i = 0; i < tiles.size(); i++) out[i] = static_cast<int>(tiles[i]);
+        return static_cast<int>(tiles.size());
+    }
+    __declspec(dllexport) int KosPanelLook(int available, int locked, int on) { return static_cast<int>(KosStart::LookOf(available != 0, locked != 0, on != 0)); }
+    /// flags: 1 connected, 2 audio; writes "key|connected|audio|battery" lines.
+    __declspec(dllexport) int KosPanelBluetooth(const wchar_t* const* keys, const wchar_t* const* names, const int* flags, const int* batteries, int count, wchar_t* out, int length)
+    {
+        std::vector<KosStart::BtDevice> found;
+        for (int i = 0; i < count; i++) { KosStart::BtDevice d; d.Key = keys[i]; d.Name = names[i]; d.On = flags[i] & 1; d.Audio = (flags[i] & 2) != 0; d.Battery = batteries[i]; found.push_back(d); }
+        std::wstring text;
+        const auto list = KosStart::BtList(found);
+        for (const auto& d : list) text += d.Key + L"|" + (d.On ? L"1" : L"0") + L"|" + (d.Audio ? L"1" : L"0") + L"|" + std::to_wstring(d.Battery) + L"\n";
+        if (static_cast<int>(text.size()) >= length) return -2;
+        wcscpy_s(out, length, text.c_str());
+        return static_cast<int>(list.size());
+    }
+    __declspec(dllexport) int KosPanelDefaultOut(const wchar_t* const* ids, int count, const wchar_t* id)
+    {
+        std::vector<KosStart::SoundOut> outs;
+        for (int i = 0; i < count; i++) outs.push_back({ ids[i] });
+        return KosStart::DefaultOut(outs, id);
+    }
+    /// flags: 1 active, 2 Windows' own sounds, 4 mute; writes "file|volume|mute" lines.
+    __declspec(dllexport) int KosPanelApps(const wchar_t* const* paths, const int* flags, const int* volumes, int count, wchar_t* out, int length)
+    {
+        std::vector<KosStart::SoundSession> sessions;
+        for (int i = 0; i < count; i++) sessions.push_back({ paths[i], (flags[i] & 1) != 0, (flags[i] & 2) != 0, volumes[i], (flags[i] & 4) != 0 });
+        std::wstring text;
+        const auto apps = KosStart::SoundApps(sessions);
+        for (const auto& a : apps) text += KosStart::FileName(a.Path) + L"|" + std::to_wstring(a.Volume) + L"|" + (a.Mute ? L"1" : L"0") + L"\n";
+        if (static_cast<int>(text.size()) >= length) return -2;
+        wcscpy_s(out, length, text.c_str());
+        return static_cast<int>(apps.size());
+    }
+    __declspec(dllexport) int KosPanelBarValue(float x, float left, float width) { return KosStart::BarValue(x, left, width); }
+    __declspec(dllexport) int KosPanelWheel(int value, int delta, int* rest) { return KosStart::WheelValue(value, delta, *rest); }
+    __declspec(dllexport) int KosPanelBarHandle(int value) { return KosStart::BarHandle(value) ? 1 : 0; }
+    __declspec(dllexport) int KosPanelListsVcp(const char* caps, unsigned code) { return KosStart::ListsVcp(caps, code) ? 1 : 0; }
+    __declspec(dllexport) int KosPanelBrightnessShown(int internal, int listed, int answered, unsigned max) { return KosStart::BrightnessShown(internal != 0, listed != 0, answered != 0, max) ? 1 : 0; }
+    __declspec(dllexport) unsigned KosPanelToMonitor(int percent, unsigned max) { return KosStart::ToMonitor(percent, max); }
+    __declspec(dllexport) int KosPanelFromMonitor(unsigned value, unsigned max) { return KosStart::FromMonitor(value, max); }
+    /// Events: a value 0-100 asked for, -1 the write that runs ends. Writes what is written to the monitor, in order, and 1000 where
+    /// the last one is read back.
+    __declspec(dllexport) int KosPanelWrites(const int* events, int count, int* out)
+    {
+        KosStart::LatestWrite w;
+        int n = 0, value;
+        for (int i = 0; i < count; i++)
+        {
+            if (events[i] >= 0) w.Want(events[i]);
+            else if (w.Done()) out[n++] = 1000;
+            if (w.Next(value)) out[n++] = value;
+        }
+        return n;
+    }
+    /// A glide from `from`, sent to `to` at 0 and (midAt >= 0) to `then` at midAt; its value at each time, and *busy at the last one.
+    __declspec(dllexport) void KosPanelGlide(float from, float to, float ms, double midAt, float then, const double* times, int count, float* values, int* busy)
+    {
+        KosStart::Glide g{ from, from, 0, 0 };
+        KosStart::GlideTo(g, to, 0, ms);
+        bool mid = false;
+        for (int i = 0; i < count; i++)
+        {
+            if (midAt >= 0 && !mid && times[i] >= midAt) { KosStart::GlideTo(g, then, midAt, ms); mid = true; }
+            values[i] = KosStart::GlideAt(g, times[i]);
+            *busy = KosStart::GlideBusy(g, times[i]) ? 1 : 0;
+        }
+    }
+    __declspec(dllexport) int KosPanelReadNight(const unsigned char* data, int size, unsigned long long* stamp) { return static_cast<int>(KosStart::ReadNight({ data, data + size }, *stamp)); }
+    __declspec(dllexport) int KosPanelWriteNight(int on, unsigned long long now, unsigned long long there, unsigned long long fileTime, unsigned char* out)
+    {
+        const auto b = KosStart::WriteNight(on != 0, now, there, fileTime);
+        std::copy(b.begin(), b.end(), out);
+        return static_cast<int>(b.size());
+    }
+    /// Events: 1 down, 2 our own key, 4 Win held, 8 another modifier, 16 the menu is there.
+    __declspec(dllexport) void KosPanelWinA(const int* events, int count, int* steps)
+    {
+        KosStart::WinA state;
+        for (int i = 0; i < count; i++) steps[i] = static_cast<int>(KosStart::StepWinA(state, events[i] & 1, (events[i] & 2) != 0, (events[i] & 4) != 0, (events[i] & 8) != 0, (events[i] & 16) != 0));
+    }
+    __declspec(dllexport) void KosPanelSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int gap, int* x, int* y)
+    {
+        const auto s = KosStart::PanelSpot(edge, left, top, right, bottom, width, height, gap);
+        *x = s.X; *y = s.Y;
+    }
 }
