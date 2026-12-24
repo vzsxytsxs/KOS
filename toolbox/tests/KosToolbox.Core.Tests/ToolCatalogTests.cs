@@ -22,6 +22,7 @@ public sealed class ToolCatalogTests : IDisposable
     readonly Func<string, string[], int> _runInstaller = ToolCatalog.RunInstaller;
     readonly string _shortcuts = ToolShortcuts.Folder;
     readonly Func<string, string?> _trust = ToolCatalog.TrustProblem;
+    readonly Func<string, string?> _parent = ToolCatalog.ParentProblem;
     readonly HttpClient _http = Downloader.Http;
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-tools-test-" + Guid.NewGuid().ToString("N"));
 
@@ -37,6 +38,7 @@ public sealed class ToolCatalogTests : IDisposable
         ToolCatalog.RunInstaller = _runInstaller;
         ToolShortcuts.Folder = _shortcuts;
         ToolCatalog.TrustProblem = _trust;
+        ToolCatalog.ParentProblem = _parent;
         Downloader.Http = _http;
         try { Directory.Delete(_dir, recursive: true); }
         catch (IOException) { /* a temp folder still in use: the system cleans it later */ }
@@ -179,6 +181,7 @@ public sealed class ToolCatalogTests : IDisposable
         ToolCatalog.PrepareFolder = d => Directory.CreateDirectory(d); // the real one makes them admin-only, which needs administrator rights
         ToolShortcuts.Folder = Path.Combine(_dir, "Start", "Tools");
         ToolCatalog.TrustProblem = _ => null;
+        ToolCatalog.ParentProblem = _ => null;
         return Path.Combine(_dir, "TheKOS", "tools");
     }
 
@@ -294,6 +297,9 @@ public sealed class ToolCatalogTests : IDisposable
         Assert.Throws<InvalidOperationException>(() => ToolCatalog.Remove("good"));
         Assert.True(File.Exists(Path.Combine(tools, "Good", "Good.exe")));
         ToolCatalog.TrustProblem = _ => null;
+        ToolCatalog.ParentProblem = _ => "TheKOS belongs to a user";
+        Assert.Equal("TheKOS belongs to a user", Assert.Throws<InvalidOperationException>(() => ToolCatalog.Remove("good")).Message);
+        ToolCatalog.ParentProblem = _ => null;
         ToolCatalog.Remove("good");
         Assert.False(Directory.Exists(Path.Combine(tools, "Good")));
         Assert.False(File.Exists(link));

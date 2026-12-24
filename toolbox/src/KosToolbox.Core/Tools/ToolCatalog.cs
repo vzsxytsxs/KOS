@@ -148,14 +148,17 @@ public static class ToolCatalog
 
     /// <summary>Tests replace it: their folders belong to the user, not to administrators.</summary>
     internal static Func<string, string?> TrustProblem { get; set; } = Persistence.AdminFolder.TrustProblem;
+    /// <summary>The same for %ProgramData%\TheKOS itself: not a link, owned by SYSTEM or Administrators (whoever owns it could swap the tools folder).</summary>
+    internal static Func<string, string?> ParentProblem { get; set; } = path => Persistence.AdminFolder.Problem(path, path);
 
     /// <summary>Elevated: deletes the tool's folder and shortcuts. The marker goes last: a file in use leaves the tool removable, to try again.</summary>
     public static void Remove(string id)
     {
         var entry = Validate(id);
         var folder = FolderOf(entry);
-        // a link, or a folder a standard user can write in, could send this elevated delete elsewhere
-        if (Directory.Exists(folder) && (TrustProblem(ToolDiscovery.Root) ?? TrustProblem(folder)) is { } untrusted) throw new InvalidOperationException(untrusted);
+        // a link, or a folder a standard user can write in, could send this elevated delete elsewhere; checked before anything is read from it
+        if (!Directory.Exists(folder)) throw new InvalidOperationException(Txt.ToolNotOurs(entry.Name, folder));
+        if ((ParentProblem(Persistence.AppPaths.TheKosRoot) ?? TrustProblem(ToolDiscovery.Root) ?? TrustProblem(folder)) is { } untrusted) throw new InvalidOperationException(untrusted);
         if (!CanRemove(entry)) throw new InvalidOperationException(Txt.ToolNotOurs(entry.Name, folder));
         try
         {
