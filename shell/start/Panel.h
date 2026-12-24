@@ -8,8 +8,8 @@
 
 namespace
 {
-    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox };
-    enum class PPage { Main, Sound, Bluetooth };
+    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo };
+    enum class PPage { Main, Sound, Bluetooth, AppOut };
     struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false; }; // List: inside the page's scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
     const int VolumeBar = 0, LightBar = 1, AppBar = 100; // a bar's Arg; an app's is AppBar + its place in Apps
@@ -23,6 +23,8 @@ namespace
     std::wstring g_panelScreen;  // the screen it is on (GDI name): the brightness bar's
     PPage g_page = PPage::Main;
     float g_listScroll, g_listMax;
+    PanelApp g_outApp;           // the app whose output page is open (it may stop playing meanwhile)
+    float g_tileW;               // a block's width, 0: its whole column
     std::vector<PHit> g_panelHits;
     PTarget g_panelHover, g_panelFocus, g_panelPress;
     int g_drag = -1; float g_dragX, g_dragW; bool g_dragMoved; int g_wheelRest;
@@ -127,7 +129,8 @@ namespace
     void TileBlock(float x, float y, float w, Tile tile, const std::wstring& name, wchar_t glyph, TileLook look, bool arrow = false)
     {
         const int arg = static_cast<int>(tile);
-        const D2D1_RECT_F r{ x, y, x + w, y + 48 }, label{ x, y + 48 + 2, x + w, y + 48 + 24 };
+        const float tw = g_tileW > 0 ? g_tileW : w;
+        const D2D1_RECT_F r{ x + (w - tw) / 2, y, x + (w + tw) / 2, y + 48 }, label{ x, y + 48 + 2, x + w, y + 48 + 24 };
         const float on = Moving(L"tile " + std::to_wstring(arg), look == TileLook::On ? 1.0f : 0.0f, 100), hot = look == TileLook::Missing ? 0 : Hot(PAct::Tile, arg);
         if (look == TileLook::Locked) { Fill(r, S1, 8, hot); Outline(r, 8, S2, 1, -0.5f); }
         else Fill(r, Mix(Mix(S1, Light, on), Mix(S2, 0xDCDCDE, on), hot), 8);
@@ -287,7 +290,19 @@ namespace
         for (size_t i = 0; i < g_pd.Apps.size(); i++)
         {
             const auto& a = g_pd.Apps[i];
-            WideBar({ 16, y, PanelW - 16, y + 36 }, AppBar + static_cast<int>(i), a.Sound.Path, a.Sound.Mute ? 0xE74F : 0xE71D, a.Sound.Path, a.Name, a.Sound.Volume, a.Sound.Mute, true);
+            const float right = PanelW - (g_pd.AppOutputs ? 60 : 16);
+            if (g_pd.AppOutputs) // where it plays: lit when it has an output of its own
+            {
+                const int arg = static_cast<int>(i);
+                const D2D1_RECT_F r{ PanelW - 52, y, PanelW - 16, y + 36 };
+                const auto own = std::find_if(g_pd.Outs.begin(), g_pd.Outs.end(), [&](const SoundOut& o) { return SameText(o.Id, a.Out); });
+                const float lit = Moving(L"out " + a.Sound.Path, a.Out.empty() ? 0.0f : 1.0f, 100);
+                Fill(r, Mix(Mix(S1, Light, lit), Mix(S2, 0xDCDCDE, lit), Hot(PAct::AppOutput, arg)), 8);
+                GlyphAt(own != g_pd.Outs.end() ? OutGlyph(*own) : 0xE7F5, r, Mix(Light, Dark, lit), 16);
+                if (Focused(PAct::AppOutput, arg)) Outline(r, 8, Light, 2, 2);
+                PHitAdd(r, PAct::AppOutput, arg);
+            }
+            WideBar({ 16, y, right, y + 36 }, AppBar + static_cast<int>(i), a.Sound.Path, a.Sound.Mute ? 0xE74F : 0xE71D, a.Sound.Path, a.Name, a.Sound.Volume, a.Sound.Mute, true);
             y += 44;
         }
         if (g_pd.Apps.empty()) { Write(Text::PanelSilent(), { 24, y + 16, PanelW - 24, y + 40 }, Size::Normal, false, S3, DWRITE_TEXT_ALIGNMENT_CENTER); y += 60; }
@@ -298,6 +313,19 @@ namespace
         if (Focused(PAct::MoreSound, 0)) Outline(more, 8, Light, 2, -1);
         PHitAdd(more, PAct::MoreSound);
         return y + 56;
+    }
+
+    /// One app's output: Windows' default, or one of its own.
+    float DrawAppOut(float y)
+    {
+        const std::wstring none;
+        y = ListRow(y, PAct::AppOutTo, 0, 0xE770, Text::PanelAppDefault(), Text::PanelAppDefaultHow(), g_outApp.Out.empty(), none, g_outApp.Out.empty() ? 0xE73E : 0, true, L"default");
+        for (size_t i = 0; i < g_pd.Outs.size(); i++)
+        {
+            const bool on = SameText(g_pd.Outs[i].Id, g_outApp.Out);
+            y = ListRow(y, PAct::AppOutTo, static_cast<int>(i) + 1, OutGlyph(g_pd.Outs[i]), g_pd.Outs[i].Name, g_pd.Outs[i].Detail, on, none, on ? 0xE73E : 0, true, L"to " + g_pd.Outs[i].Id);
+        }
+        return y + 12;
     }
 
     /// Text on as many lines as it needs, centered.
@@ -343,12 +371,14 @@ namespace
     float DrawPage(PPage page, float height)
     {
         if (page == PPage::Main) return DrawMain(height);
-        DrawHead(page == PPage::Sound ? Text::PanelSound() : Text::Bluetooth(), page == PPage::Bluetooth && !g_pd.BluetoothLocked && g_pd.Bluetooth >= 0);
+        wchar_t title[160];
+        _snwprintf_s(title, _TRUNCATE, Text::PanelAppOutFormat(), g_outApp.Name.c_str());
+        DrawHead(page == PPage::Sound ? Text::PanelSound() : page == PPage::AppOut ? title : Text::Bluetooth(), page == PPage::Bluetooth && !g_pd.BluetoothLocked && g_pd.Bluetooth >= 0);
         const size_t head = g_panelHits.size();
         const bool clip = !g_dry;
         if (clip) g_rt->PushAxisAlignedClip({ 0, HeadH, PanelW, height }, D2D1_ANTIALIAS_MODE_ALIASED);
         const float top = HeadH + 4 - (g_dry ? 0 : g_listScroll);
-        const float end = page == PPage::Sound ? DrawSound(top, g_dry ? 0 : height - (g_listMax > 0 ? 1e6f : 0)) : DrawBluetooth(top);
+        const float end = page == PPage::Sound ? DrawSound(top, g_dry ? 0 : height - (g_listMax > 0 ? 1e6f : 0)) : page == PPage::AppOut ? DrawAppOut(top) : DrawBluetooth(top);
         if (clip)
         {
             g_rt->PopAxisAlignedClip();
@@ -473,6 +503,7 @@ namespace
         if (screen >= 0 && (now - g_touched[1] < 1500 || g_drag == LightBar)) if (const auto s = g_pd.Screens.find(g_panelScreen); s != g_pd.Screens.end()) s->second.Value = screen;
         if (g_drag >= AppBar || now - g_touched[0] < 300) for (auto& a : g_pd.Apps) for (const auto& old : apps) if (SameText(old.Sound.Path, a.Sound.Path)) a.Sound = old.Sound;
         if (g_drag >= AppBar && g_drag - AppBar >= static_cast<int>(g_pd.Apps.size())) g_drag = -1; // that app stopped
+        for (const auto& a : g_pd.Apps) if (g_page == PPage::AppOut && SameText(a.Sound.Path, g_outApp.Sound.Path)) g_outApp = a;
         if (g_pd.Media.Cover != before.Media.Cover) g_coverNew = true;
         if (g_pd.Media.Present && (!media || title != g_pd.Media.Title + L"\n" + g_pd.Media.Artist) && IsWindowVisible(g_panel) && g_panelAnimate)
             g_glides[L"media"] = { 0, 1, Now(), 100 };
@@ -511,13 +542,16 @@ namespace
         g_page = page;
         g_listScroll = 0;
         g_panelHover = {};
-        g_panelFocus = page != PPage::Main ? PTarget{ PAct::Back } : PTarget{ from == PPage::Sound ? PAct::Sound : PAct::Devices };
-        g_pageFrom = page == PPage::Main ? -1 : 1;
+        g_panelFocus = page != PPage::Main ? PTarget{ PAct::Back } : PTarget{ from == PPage::Bluetooth ? PAct::Devices : PAct::Sound };
+        g_pageFrom = page == PPage::Main || from == PPage::AppOut ? -1 : 1;
         g_pageGlide = g_panelAnimate ? Glide{ 0, 1, Now(), 100 } : Glide{ 1, 1 };
         std::erase_if(g_glides, [](const auto& g) { return g.first != L"media"; }); // the new page's parts are there at once
         if (page == PPage::Sound) SoundSoon();
         if (page == PPage::Bluetooth) DevicesSoon();
     }
+
+    /// Back from a page: an app's output goes back to the sound page, the others to the main one.
+    void PanelBack() { PanelGo(g_page == PPage::AppOut ? PPage::Sound : PPage::Main); }
 
     void PanelTile(Tile tile)
     {
@@ -549,7 +583,17 @@ namespace
         case PAct::Mute: ToggleMute(t.Arg); break;
         case PAct::Sound: PanelGo(PPage::Sound); break;
         case PAct::Devices: PanelGo(PPage::Bluetooth); break;
-        case PAct::Back: PanelGo(PPage::Main); break;
+        case PAct::Back: PanelBack(); break;
+        case PAct::AppOutput: if (i < g_pd.Apps.size()) { g_outApp = g_pd.Apps[i]; PanelGo(PPage::AppOut); } break;
+        case PAct::AppOutTo:
+            if (i > g_pd.Outs.size()) break;
+            g_outApp.Out = i ? g_pd.Outs[i - 1].Id : L"";
+            {
+                std::lock_guard g(g_sharedLock); // on screen at once, until it is read back
+                for (auto list : { &g_shared.Apps, &g_pd.Apps }) for (auto& a : *list) if (SameText(a.Sound.Path, g_outApp.Sound.Path)) a.Out = g_outApp.Out;
+            }
+            SetAppOutput(g_outApp.Sound.Path, g_outApp.Sound.Pid, g_outApp.Out);
+            break;
         case PAct::Tile: PanelTile(static_cast<Tile>(t.Arg)); break;
         case PAct::BtSwitch: PanelTile(Tile::Bluetooth); break;
         case PAct::Output: if (i < g_pd.Outs.size()) { g_pd.Out = t.Arg; SetOutput(g_pd.Outs[i].Id); } break;
@@ -635,8 +679,8 @@ namespace
         int at = -1;
         for (size_t i = 0; i < g_panelHits.size(); i++) if (hadKeys && PTarget{ g_panelHits[i].What, g_panelHits[i].Arg } == g_panelFocus) at = static_cast<int>(i);
         const bool onBar = at >= 0 && (g_panelFocus.What == PAct::Bar);
-        if (key == VK_ESCAPE) { if (g_page == PPage::Main) { PanelHide(); return true; } g_panelKeys = true; PanelGo(PPage::Main); PanelRedraw(); return true; }
-        if (key == VK_BACK && g_page != PPage::Main) { g_panelKeys = true; PanelGo(PPage::Main); PanelRedraw(); return true; }
+        if (key == VK_ESCAPE) { if (g_page == PPage::Main) { PanelHide(); return true; } g_panelKeys = true; PanelBack(); PanelRedraw(); return true; }
+        if (key == VK_BACK && g_page != PPage::Main) { g_panelKeys = true; PanelBack(); PanelRedraw(); return true; }
         const int step = key == VK_LEFT ? -2 : key == VK_RIGHT ? 2 : key == VK_PRIOR ? 10 : key == VK_NEXT ? -10 : key == VK_HOME ? -100 : key == VK_END ? 100 : 0;
         if (onBar && step) { SetBar(g_panelFocus.Arg, BarNow(g_panelFocus.Arg) + step); return true; }
         if (key == 'M' && at >= 0 && (onBar || g_panelFocus.What == PAct::Mute)) { ToggleMute(g_panelFocus.Arg); PanelRedraw(); return true; }

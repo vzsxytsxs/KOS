@@ -97,6 +97,9 @@ namespace KosStart::Text
     inline const Pair PanelSound{ L"Sound", L"Som" };
     inline const Pair PanelOutput{ L"Output", L"Sa\u00EDda" };
     inline const Pair PanelAppVolume{ L"Volume by app", L"Volume por app" };
+    inline const Pair PanelAppOutFormat{ L"Output of %ls", L"Sa\u00EDda de %ls" };
+    inline const Pair PanelAppDefault{ L"Windows default", L"Padr\u00E3o do Windows" };
+    inline const Pair PanelAppDefaultHow{ L"Follows the output chosen for the PC", L"Segue a sa\u00EDda escolhida para o PC" };
     inline const Pair PanelSilent{ L"No app is playing sound now.", L"Nenhum app est\u00E1 tocando som agora." };
     inline const Pair PanelMoreSound{ L"More sound settings", L"Mais op\u00E7\u00F5es de som" };
     inline const Pair PanelConnected{ L"Connected", L"Conectado" };

@@ -1398,6 +1398,13 @@ extern "C"
     __declspec(dllexport) int KosPanelBarHandle(int value) { return KosStart::BarHandle(value) ? 1 : 0; }
     __declspec(dllexport) int KosPanelListsVcp(const char* caps, unsigned code) { return KosStart::ListsVcp(caps, code) ? 1 : 0; }
     __declspec(dllexport) int KosPanelBrightnessShown(int internal, int listed, int answered, unsigned max) { return KosStart::BrightnessShown(internal != 0, listed != 0, answered != 0, max) ? 1 : 0; }
+    __declspec(dllexport) int KosPanelSilent(int asked, int read, int before) { return KosStart::SilentMonitor(asked, read, before) ? 1 : 0; }
+    /// The name Windows' per-app setting has for an endpoint id, and back.
+    __declspec(dllexport) int KosPanelAppOut(const wchar_t* text, int back, wchar_t* out, int length)
+    {
+        const auto r = back ? KosStart::AppOutId(text) : KosStart::AppOutName(text);
+        return wcscpy_s(out, length, r.c_str()) == 0 ? static_cast<int>(r.size()) : -2;
+    }
     __declspec(dllexport) unsigned KosPanelToMonitor(int percent, unsigned max) { return KosStart::ToMonitor(percent, max); }
     __declspec(dllexport) int KosPanelFromMonitor(unsigned value, unsigned max) { return KosStart::FromMonitor(value, max); }
     /// Events: a value 0-100 asked for, -1 the write that runs ends. Writes what is written to the monitor, in order, and 1000 where

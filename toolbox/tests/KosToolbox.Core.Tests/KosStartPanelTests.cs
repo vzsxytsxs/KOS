@@ -26,6 +26,8 @@ public class KosStartPanelTests
     [DllImport(Core)] static extern int KosPanelBarHandle(int value);
     [DllImport(Core, CharSet = CharSet.Ansi)] static extern int KosPanelListsVcp(string caps, uint code);
     [DllImport(Core)] static extern int KosPanelBrightnessShown(int own, int listed, int answered, uint max);
+    [DllImport(Core)] static extern int KosPanelSilent(int asked, int read, int before);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelAppOut(string text, int back, char[] output, int length);
     [DllImport(Core)] static extern uint KosPanelToMonitor(int percent, uint max);
     [DllImport(Core)] static extern int KosPanelFromMonitor(uint value, uint max);
     [DllImport(Core)] static extern int KosPanelWrites(int[] events, int count, int[] output);
@@ -125,6 +127,20 @@ public class KosStartPanelTests
         Assert.Equal(24, Apps([.. Enumerable.Range(0, 40).Select(i => ($@"C:\{i}\a{i}.exe", 1, 10))]).Length);
     }
 
+    [Fact]
+    public void Sound_AnAppsOwnOutput_AsWindowsNamesIt_AndBack()
+    {
+        static string Name(string text, bool back) { var o = new char[512]; return new string(o, 0, KosPanelAppOut(text, back ? 1 : 0, o, o.Length)); }
+        const string id = "{0.0.0.00000000}.{d59ef449-0000-4000-8000-000000000001}";
+        const string name = @"\\?\SWD#MMDEVAPI#" + id + "#{e6327cad-dcec-4949-ae8a-991e976a79d2}";
+        Assert.Equal(name, Name(id, false));
+        Assert.Equal(id, Name(name, true));
+        Assert.Equal("", Name("", false)); // Windows' default
+        Assert.Equal("", Name("", true));
+        Assert.Equal("", Name(id, true));  // not a name of that kind
+        Assert.Equal("", Name(name.Replace("e6327cad", "2eef81be"), true)); // a microphone's
+    }
+
     // ---------- the bars ----------
 
     [Theory]
@@ -176,6 +192,15 @@ public class KosStartPanelTests
     [InlineData(0, 1, 0, 100u, false)]  // no answer
     [InlineData(0, 1, 1, 0u, false)]    // a range of nothing
     public void Brightness_WhenTheBarShows(int own, int listed, int answered, uint max, bool shown) => Assert.Equal(shown, KosPanelBrightnessShown(own, listed, answered, max) == 1);
+
+    [Theory]
+    [InlineData(50, 0, 0, true)]    // asked 50, still says 0: its answer means nothing, 50 is shown
+    [InlineData(50, 50, 0, false)]  // it says what was asked
+    [InlineData(50, 48, 0, false)]  // or nearly (its own steps)
+    [InlineData(1, 0, 0, false)]    // too close to tell
+    [InlineData(-1, 0, 0, false)]   // nothing was written
+    [InlineData(80, 60, 40, false)] // it moved, and stopped at its own limit: what it says counts
+    public void Brightness_AMonitorThatAlwaysAnswersTheSame(int asked, int read, int before, bool silent) => Assert.Equal(silent, KosPanelSilent(asked, read, before) == 1);
 
     [Fact]
     public void Brightness_InTheMonitorsOwnRange()

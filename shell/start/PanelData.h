@@ -38,14 +38,14 @@ namespace
 
     struct PanelMedia { bool Present = false, Playing = false, Previous = false, Next = false, Toggle = false; std::wstring Title, Artist, App; std::vector<uint8_t> Cover; bool operator==(const PanelMedia&) const = default; };
     const int CoverPx = 112; // the cover's 56 at 200 %
-    struct PanelApp { SoundApp Sound; std::wstring Name; bool operator==(const PanelApp&) const = default; };
+    struct PanelApp { SoundApp Sound; std::wstring Name, Out; bool operator==(const PanelApp&) const = default; };
     /// A screen whose brightness can be set: the laptop's own panel (WMI) or a monitor (DDC/CI, 0 to Max).
     struct PanelScreen { bool Internal = false; unsigned Max = 100; int Value = 0; bool operator==(const PanelScreen&) const = default; };
     struct PanelData
     {
         bool HasVolume = false, Mute = false; int Volume = 0;
         std::vector<SoundOut> Outs; int Out = -1;
-        std::vector<PanelApp> Apps;
+        std::vector<PanelApp> Apps; bool AppOutputs = false;
         bool HasMic = false, Mic = false;
         int Wifi = -1, Bluetooth = -1; std::wstring Ssid; bool BluetoothLocked = false;
         std::vector<BtDevice> Devices;
@@ -217,13 +217,13 @@ namespace
         return names[path] = name;
     }
 
-    /// Each session of the output in use, with its volume.
-    void EachSession(const std::function<void(const SoundSession&, ISimpleAudioVolume*)>& each)
+    /// Each playing session of one output, with its volume.
+    void EachSessionOf(IMMDevice* output, const std::function<void(const SoundSession&, ISimpleAudioVolume*)>& each)
     {
         com_ptr<IAudioSessionManager2> manager;
         com_ptr<IAudioSessionEnumerator> list;
         int count = 0;
-        if (!g_out.Device || FAILED(g_out.Device->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, manager.put_void()))
+        if (FAILED(output->Activate(__uuidof(IAudioSessionManager2), CLSCTX_ALL, nullptr, manager.put_void()))
             || FAILED(manager->GetSessionEnumerator(list.put())) || FAILED(list->GetCount(&count))) return;
         for (int i = 0; i < count; i++)
         {
@@ -236,11 +236,54 @@ namespace
             SoundSession s;
             s.Active = true;
             s.System = more->IsSystemSoundsSession() == S_OK;
-            if (!s.System && SUCCEEDED(more->GetProcessId(&pid))) s.Path = ImageOf(pid);
+            if (!s.System && SUCCEEDED(more->GetProcessId(&pid))) { s.Path = ImageOf(pid); s.Pid = pid; }
             if (FAILED(volume->GetMasterVolume(&level)) || FAILED(volume->GetMute(&mute))) continue;
             s.Volume = Percent(level); s.Mute = mute != FALSE;
             each(s, volume.get());
         }
+    }
+
+    /// Every output's playing sessions: an app may have an output of its own.
+    void EachSession(const std::function<void(const SoundSession&, ISimpleAudioVolume*)>& each)
+    {
+        com_ptr<IMMDeviceCollection> all;
+        UINT count = 0;
+        if (!g_soundDevices || FAILED(g_soundDevices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE, all.put())) || FAILED(all->GetCount(&count))) return;
+        for (UINT i = 0; i < count; i++)
+            if (com_ptr<IMMDevice> device; SUCCEEDED(all->Item(i, device.put()))) EachSessionOf(device.get(), each);
+    }
+
+    /// Windows' per-app output (Settings > System > Sound > Volume mixer): undocumented, so only two of its calls are used, by their
+    /// place in Windows 11's interface. Windows keeps the choice by program, also after it closes.
+    struct __declspec(uuid("ab3d4648-e242-459f-b02f-541c70306324")) IAppOutputs : ::IInspectable
+    {
+        virtual HRESULT STDMETHODCALLTYPE P1() = 0; virtual HRESULT STDMETHODCALLTYPE P2() = 0; virtual HRESULT STDMETHODCALLTYPE P3() = 0; virtual HRESULT STDMETHODCALLTYPE P4() = 0;
+        virtual HRESULT STDMETHODCALLTYPE P5() = 0; virtual HRESULT STDMETHODCALLTYPE P6() = 0; virtual HRESULT STDMETHODCALLTYPE P7() = 0; virtual HRESULT STDMETHODCALLTYPE P8() = 0;
+        virtual HRESULT STDMETHODCALLTYPE P9() = 0; virtual HRESULT STDMETHODCALLTYPE P10() = 0; virtual HRESULT STDMETHODCALLTYPE P11() = 0; virtual HRESULT STDMETHODCALLTYPE P12() = 0;
+        virtual HRESULT STDMETHODCALLTYPE P13() = 0; virtual HRESULT STDMETHODCALLTYPE P14() = 0; virtual HRESULT STDMETHODCALLTYPE P15() = 0; virtual HRESULT STDMETHODCALLTYPE P16() = 0;
+        virtual HRESULT STDMETHODCALLTYPE P17() = 0; virtual HRESULT STDMETHODCALLTYPE P18() = 0; virtual HRESULT STDMETHODCALLTYPE P19() = 0;
+        virtual HRESULT STDMETHODCALLTYPE Set(UINT pid, EDataFlow flow, ERole role, HSTRING name) = 0;
+        virtual HRESULT STDMETHODCALLTYPE Get(UINT pid, EDataFlow flow, ERole role, HSTRING* name) = 0;
+    };
+    /// Null on a Windows without this very interface: the apps' output buttons aren't shown then. The sound worker's only.
+    IAppOutputs* AppOutputs()
+    {
+        static auto& outputs = *new com_ptr<IAppOutputs>;
+        static bool tried;
+        if (!tried)
+        {
+            tried = true;
+            const winrt::hstring name = L"Windows.Media.Internal.AudioPolicyConfig";
+            if (const HRESULT hr = RoGetActivationFactory(static_cast<HSTRING>(winrt::get_abi(name)), __uuidof(IAppOutputs), outputs.put_void()); FAILED(hr))
+                Log(L"quick panel: no output by app on this Windows (" + std::to_wstring(hr) + L")");
+        }
+        return outputs.get();
+    }
+    std::wstring AppOutOf(unsigned pid)
+    {
+        winrt::hstring name;
+        const auto outputs = AppOutputs();
+        return outputs && SUCCEEDED(outputs->Get(pid, eRender, eMultimedia, reinterpret_cast<HSTRING*>(winrt::put_abi(name)))) ? AppOutId(std::wstring(name)) : std::wstring();
     }
 
     /// The output and the microphone in use, the outputs, and the apps playing now.
@@ -276,12 +319,13 @@ namespace
         now.Out = DefaultOut(now.Outs, g_out.Id);
         std::vector<SoundSession> sessions;
         EachSession([&](const SoundSession& s, ISimpleAudioVolume*) { sessions.push_back(s); });
-        for (const auto& a : SoundApps(sessions)) now.Apps.push_back({ a, ProgramName(a.Path) });
+        for (const auto& a : SoundApps(sessions)) now.Apps.push_back({ a, ProgramName(a.Path), AppOutOf(a.Pid) });
+        now.AppOutputs = AppOutputs() != nullptr;
         Share([&](PanelData& d)
         {
             d.HasVolume = now.HasVolume; d.Volume = now.Volume; d.Mute = now.Mute; d.HasMic = now.HasMic;
             if (g_changing[static_cast<int>(Tile::Mic)] == 0) d.Mic = now.Mic;
-            d.Outs = std::move(now.Outs); d.Out = now.Out; d.Apps = std::move(now.Apps);
+            d.Outs = std::move(now.Outs); d.Out = now.Out; d.Apps = std::move(now.Apps); d.AppOutputs = now.AppOutputs;
         });
     }
 
@@ -330,6 +374,25 @@ namespace
             for (int role = 0; role <= 2 && SUCCEEDED(hr); role++) hr = policy->SetDefaultEndpoint(id.c_str(), static_cast<ERole>(role)); // console, multimedia, communications
             if (FAILED(hr)) Log(L"quick panel: the output wasn't changed (" + std::to_wstring(hr) + L")");
             ReadSound(); // what Windows says now
+        });
+    }
+
+    /// An app's own output ("" gives it back to Windows' default), for the roles programs play with; then what Windows says now.
+    void SetAppOutput(const std::wstring& path, unsigned pid, const std::wstring& id)
+    {
+        g_soundWorker.Post([path, pid, id]
+        {
+            const auto outputs = AppOutputs();
+            if (!outputs || !SameText(ImageOf(pid), path)) return; // that process is gone (its number may be another program's)
+            const winrt::hstring name(AppOutName(id));
+            for (const auto role : { eConsole, eMultimedia })
+                if (const HRESULT hr = outputs->Set(pid, eRender, role, static_cast<HSTRING>(winrt::get_abi(name))); FAILED(hr))
+                    Log(L"quick panel: the output of " + FileName(path) + L" wasn't changed (" + std::to_wstring(hr) + L")");
+            const auto now = AppOutOf(pid);
+            if (!SameText(now, id)) Log(L"quick panel: the output of " + FileName(path) + L" reads back as another one");
+            Share([&](PanelData& d) { for (auto& a : d.Apps) if (SameText(a.Sound.Path, path)) a.Out = now; });
+            Sleep(300); // the program moves its sound over
+            ReadSound();
         });
     }
 
@@ -535,19 +598,6 @@ namespace
         return false;
     }
 
-    /// Some monitors list and answer the code but ignore what is written (a picture mode of theirs holds the brightness): one step away
-    /// and back tells. True when the monitor followed.
-    bool TakesLight(HANDLE monitor, DWORD value, DWORD max)
-    {
-        const DWORD step = value < max ? value + 1 : value - 1;
-        DWORD now = value, top = max;
-        if (!SetVCPFeature(monitor, LightCode, step)) return false;
-        for (int i = 0; i < 4 && now == value; i++) { Sleep(100); GetVCPFeatureAndVCPFeatureReply(monitor, LightCode, nullptr, &now, &top); }
-        SetVCPFeature(monitor, LightCode, value);
-        Sleep(100);
-        return now != value;
-    }
-
     /// The screens now, by GDI name: true when it is the PC's own panel.
     std::map<std::wstring, bool> ScreensNow()
     {
@@ -570,6 +620,44 @@ namespace
         return r;
     }
 
+    // Monitors that take a brightness but always answer the same number (SilentMonitor): the value last set is the one shown, kept in
+    // brightness.txt beside the config ("the screen's name" TAB "percent" TAB "the answer it always gives"). The light worker's only.
+    struct Silent { int Asked, Answer; };
+    std::map<std::wstring, Silent>& SilentScreens()
+    {
+        static auto& known = *new std::map<std::wstring, Silent>;
+        static bool read;
+        if (read) return known;
+        read = true;
+        const auto text = ReadText(Folder() + L"\\brightness.txt", 4096);
+        for (size_t at = 0; at < text.size();)
+        {
+            const auto end = (std::min)(text.find(L'\n', at), text.size());
+            const auto line = text.substr(at, end - at);
+            at = end + 1;
+            wchar_t name[64]; int asked, answer;
+            if (swscanf_s(line.c_str(), L"%63[^\t]\t%d\t%d", name, 64, &asked, &answer) == 3 && asked >= 0 && asked <= 100) known[name] = { asked, answer };
+        }
+        return known;
+    }
+    /// What to show for a monitor that says `read` now; before: what it said before `asked` was written (-1: nothing was).
+    int LightShown(const std::wstring& device, int read, int asked = -1, int before = -1)
+    {
+        auto& known = SilentScreens();
+        const auto old = known.find(device);
+        const auto save = [&]
+        {
+            std::wstring text;
+            for (const auto& [name, s] : known) text += name + L"\t" + std::to_wstring(s.Asked) + L"\t" + std::to_wstring(s.Answer) + L"\n";
+            WriteText(Folder() + L"\\brightness.txt", text);
+        };
+        if (asked >= 0 && (SilentMonitor(asked, read, before) || (old != known.end() && read == old->second.Answer))) { known[device] = { asked, read }; save(); return asked; }
+        if (old == known.end()) return read;
+        if (read == old->second.Answer) return old->second.Asked;
+        known.erase(old); save(); // it answers after all
+        return read;
+    }
+
     /// Which screens take a brightness, asked once per change of the monitors (a monitor's list of codes can take seconds).
     std::atomic<bool> g_screensWait;
     void FindScreens()
@@ -588,11 +676,11 @@ namespace
                 std::string caps(length, '\0');
                 if (!CapabilitiesRequestAndCapabilitiesReply(monitor, caps.data(), length)) return false;
                 listed = ListsVcp(caps, LightCode);
-                if (listed && ReadMonitor(monitor, value, max)) { answered = max > 0 && TakesLight(monitor, value, max); s.Max = max; s.Value = FromMonitor(value, max); }
+                if (listed && ReadMonitor(monitor, value, max)) { answered = max > 0; s.Max = max; s.Value = LightShown(device, FromMonitor(value, max)); }
                 return true;
             });
             if (BrightnessShown(internal, listed, answered, s.Max)) found[device] = s;
-            if (g_perf) Log(L"quick panel: " + device + (internal ? L" own panel" : L" monitor") + (listed ? L", lists brightness" : L"") + (answered ? L", at " + std::to_wstring(s.Value) + L"% of " + std::to_wstring(s.Max) : L", no answer, or it ignores a change"));
+            if (g_perf) Log(L"quick panel: " + device + (internal ? L" own panel" : L" monitor") + (listed ? L", lists brightness" : L"") + (answered ? L", at " + std::to_wstring(s.Value) + L"% of " + std::to_wstring(s.Max) : L", no answer"));
         }
         Share([&](PanelData& d) { d.Screens = std::move(found); });
     }
@@ -617,6 +705,7 @@ namespace
         g_lightWorker.Post([device, s]() mutable
         {
             const bool ok = ReadLight(device, s);
+            if (ok && !s.Internal) s.Value = LightShown(device, s.Value);
             { std::lock_guard g(g_wantLock); if (g_lightWrites[device].Waiting) return; } // the user already moved it
             Share([&](PanelData& d) { if (ok) d.Screens[device] = s; else d.Screens.erase(device); });
         });
@@ -627,7 +716,8 @@ namespace
         bool there;
         { std::lock_guard g(g_sharedLock); const auto it = g_shared.Screens.find(device); there = it != g_shared.Screens.end(); if (there) s = it->second; }
         if (!there) { std::lock_guard g(g_wantLock); g_lightWrites.erase(device); return; }
-        int value;
+        int value, before = -1;
+        if (PanelScreen now = s; !s.Internal && ReadLight(device, now)) before = now.Value;
         for (;;)
         {
             { std::lock_guard g(g_wantLock); if (!g_lightWrites[device].Next(value)) return; }
@@ -637,6 +727,7 @@ namespace
             { std::lock_guard g(g_wantLock); if (!g_lightWrites[device].Done()) continue; }
             const bool read = ReadLight(device, s); // the last one: what the screen says now
             if (g_perf) Log(L"quick panel: " + device + L" set to " + std::to_wstring(value) + L"%, reads back " + (read ? std::to_wstring(s.Value) + L"%" : L"nothing"));
+            if (read && ok && !s.Internal) { const int says = s.Value; s.Value = LightShown(device, says, value, before); before = says; }
             { std::lock_guard g(g_wantLock); if (g_lightWrites[device].Waiting) continue; }
             Share([&](PanelData& d) { if (const auto it = d.Screens.find(device); read && it != d.Screens.end()) it->second = s; });
         }

@@ -81,6 +81,9 @@ namespace KosStart
     /// A percentage in the monitor's own range (its maximum isn't always 100), and back.
     inline unsigned ToMonitor(int percent, unsigned max) { return static_cast<unsigned>((static_cast<unsigned long long>(std::clamp(percent, 0, 100)) * max + 50) / 100); }
     inline int FromMonitor(unsigned value, unsigned max) { return max == 0 ? 0 : static_cast<int>((static_cast<unsigned long long>((std::min)(value, max)) * 100 + max / 2) / max); }
+    /// Some monitors take a brightness but always answer the same number. asked: the last one written (-1: none yet); read: what it says
+    /// now; before: what it said before that write. True when its answer means nothing: the value asked for is the one to show.
+    inline bool SilentMonitor(int asked, int read, int before) { return asked >= 0 && read == before && std::abs(asked - read) > 2; }
     /// Writes to something slow, one at a time: a value asked for while one is being written replaces the one that waits, so the ones
     /// in between are skipped and the last one never is.
     struct LatestWrite
@@ -128,8 +131,8 @@ namespace KosStart
         return -1;
     }
     /// A sound session as Windows lists it, and an app's bar: one per program playing now, however many sessions it has.
-    struct SoundSession { std::wstring Path; bool Active = false, System = false; int Volume = 0; bool Mute = false; };
-    struct SoundApp { std::wstring Path; int Volume = 0; bool Mute = false; bool operator==(const SoundApp&) const = default; };
+    struct SoundSession { std::wstring Path; bool Active = false, System = false; int Volume = 0; bool Mute = false; unsigned Pid = 0; };
+    struct SoundApp { std::wstring Path; int Volume = 0; bool Mute = false; unsigned Pid = 0; bool operator==(const SoundApp&) const = default; };
     constexpr size_t MaxSoundApps = 24;
     inline bool SameText(const std::wstring& a, const std::wstring& b)
     {
@@ -146,12 +149,23 @@ namespace KosStart
         {
             if (!s.Active || s.System || s.Path.empty() || SameText(FileName(s.Path), L"KosReplay.exe")) continue;
             const auto same = std::find_if(r.begin(), r.end(), [&](const SoundApp& a) { return SameText(a.Path, s.Path); });
-            if (same == r.end()) r.push_back({ s.Path, s.Volume, s.Mute });
+            if (same == r.end()) r.push_back({ s.Path, s.Volume, s.Mute, s.Pid });
             else { same->Volume = (std::max)(same->Volume, s.Volume); same->Mute = same->Mute && s.Mute; }
         }
         std::stable_sort(r.begin(), r.end(), [](const SoundApp& a, const SoundApp& b) { return _wcsicmp(FileName(a.Path).c_str(), FileName(b.Path).c_str()) < 0; });
         if (r.size() > MaxSoundApps) r.resize(MaxSoundApps);
         return r;
+    }
+
+    /// An app's own output, as Windows' per-app setting names it: the endpoint's device interface path. Empty: Windows' default.
+    constexpr const wchar_t* AppOutHead = L"\\\\?\\SWD#MMDEVAPI#", * AppOutTail = L"#{e6327cad-dcec-4949-ae8a-991e976a79d2}"; // DEVINTERFACE_AUDIO_RENDER
+    inline std::wstring AppOutName(const std::wstring& id) { return id.empty() ? id : AppOutHead + id + AppOutTail; }
+    /// The endpoint's id out of it; empty for the default, and for anything else.
+    inline std::wstring AppOutId(const std::wstring& name)
+    {
+        const std::wstring head = AppOutHead, tail = AppOutTail;
+        if (name.size() <= head.size() + tail.size() || !SameText(name.substr(0, head.size()), head) || !SameText(name.substr(name.size() - tail.size()), tail)) return {};
+        return name.substr(head.size(), name.size() - head.size() - tail.size());
     }
 
     // ---------- Bluetooth ----------

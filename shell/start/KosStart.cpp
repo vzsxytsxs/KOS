@@ -39,6 +39,8 @@
 #include <security.h>
 #include <shlwapi.h>
 #pragma comment(lib, "shlwapi.lib") // SHLoadIndirectString and SHCreateMemStream (the jump lists' texts and tasks); here, so shell\build.cmd stays as it is
+#include <inspectable.h>
+#include <roapi.h> // both before C++/WinRT, which then takes plain Windows Runtime interfaces too
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -3489,6 +3491,9 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     g_windowsStart = WindowsStartThere();
     Log(g_windowsStart ? L"Windows' Start menu is in place: it takes a press the menu is late for" : L"Windows' Start menu is off: a late press waits for this menu");
     if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
+#ifdef KOS_START_PROBE
+    if (const auto at = commandLine ? wcsstr(commandLine, L"--tile-w=") : nullptr) g_tileW = static_cast<float>(_wtoi(at + 9));
+#endif
     if (CreatePanel(instance)
 #ifdef KOS_START_PROBE
         && !g_testBar
