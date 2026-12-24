@@ -270,6 +270,8 @@ public sealed class ToolCatalogTests : IDisposable
         DownloadManifest.Reset();
         Assert.False(ToolCatalog.CanRemove(DownloadManifest.Find("good")!));
         Assert.Throws<InvalidOperationException>(() => ToolCatalog.Remove("good"));
+        File.WriteAllText(Path.Combine(tools, "Good", ToolCatalog.Marker), "other 1"); // another tool's download
+        Assert.False(ToolCatalog.CanRemove(DownloadManifest.Find("good")!));
         Assert.True(File.Exists(Path.Combine(tools, "Good", "mine.ini")));
     }
 
@@ -284,7 +286,8 @@ public sealed class ToolCatalogTests : IDisposable
         ToolCatalog.InstallFrom(entry, Zip(("Good.exe", "x"), ("a/b.txt", "b")));
         var link = Directory.GetFiles(ToolShortcuts.Folder, "*.lnk").Single();
         using (new FileStream(Path.Combine(tools, "Good", "Good.exe"), FileMode.Open, FileAccess.Read, FileShare.None))
-            Assert.Throws<InvalidOperationException>(() => ToolCatalog.Remove("good"));
+            Assert.Throws<ToolInUseException>(() => ToolCatalog.Remove("good"));
+        Assert.Equal(KosToolbox.Core.Text.Txt.ToolInUse, ElevatedJob.ExitProblem(ElevatedJob.ExitInUse)); // what the user reads
         Assert.True(ToolCatalog.CanRemove(entry));
         Assert.True(File.Exists(link));
         ToolCatalog.TrustProblem = p => p.EndsWith("Good", StringComparison.Ordinal) ? "writable by others" : null;

@@ -19,7 +19,7 @@ public static partial class Txt
     public static string ToolRemove => L("Remove", "Remover");
     public static string ToolNotOurs(string name, string folder) => L($"{name}: {folder} wasn't downloaded by KOS Toolbox, so it is left as it is.", $"{name}: {folder} não foi baixado pelo KOS Toolbox, então fica como está.");
     public static string ToolRemoved(string name) => L($"{name} was removed.", $"{name} foi removido.");
-    public static string ToolInUse(string name) => L($"{name} couldn't be removed: close it and click Remove again.", $"Não foi possível remover {name}: feche o programa e clique em Remover de novo.");
+    public static string ToolInUse => L("It couldn't be removed: close it and click Remove again.", "Não foi possível remover: feche o programa e clique em Remover de novo.");
     public static string ToolNotSigned => L("Not signed by its developer", "Sem assinatura do desenvolvedor");
     public static string ToolInstallerFailed(string name, int exitCode) => L($"{name}'s setup ended (exit code {exitCode}) without installing it.", $"O instalador de {name} terminou (código de saída {exitCode}) sem instalar.");
     public static string ToolInstalledBadge => L("In the tools folder", "Na pasta de ferramentas");

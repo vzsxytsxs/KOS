@@ -179,7 +179,7 @@ public sealed class Tweak
         option is not null ? ConfirmationFor(option) : Risk == TweakRisk.High ? RiskNote : null;
 
     /// <summary>Every option that asks for confirmation (empty for a Normal entry).</summary>
-    public IEnumerable<string> RiskyOptions => Options.Select(o => o.Key).Where(k => ConfirmationFor(k) is not null);
+    public IEnumerable<string> RiskyOptions => Options.Select(o => o.Key).Where(k => Risk == TweakRisk.High && ConfirmationFor(k) is not null);
 
     static Target T(string? v) => v is null ? Target.Delete : Target.Set(v);
 }

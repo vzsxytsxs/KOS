@@ -56,7 +56,7 @@ public sealed class ElevatedJob
     public const string StartupApprovedPrefix = @"reg:HKLM\" + StartupApproved.Root + @"\";
     static readonly string[] StartupSubKeys = { "Run", "Run32", "StartupFolder" };
 
-    public const int ExitOk = 0, ExitRefused = 2, ExitFailed = 3, ExitScriptCode = 4, ExitPartial = 5;
+    public const int ExitOk = 0, ExitRefused = 2, ExitFailed = 3, ExitScriptCode = 4, ExitPartial = 5, ExitInUse = 6;
 
     /// <summary>Where the elevated side finds a tweak by id: the catalog. Tests replace it; nothing in the product does.</summary>
     internal static Func<string, Tweaks.Tweak?> FindTweak { get; set; } = Catalog.KosCatalog.Find;
@@ -144,6 +144,7 @@ public sealed class ElevatedJob
     {
         ExitOk or ExitScriptCode or ExitPartial => null,
         ExitRefused => Text.Txt.ElevatedRefused(Log.ElevatedDirectory),
+        ExitInUse => Text.Txt.ToolInUse,
         _ => Text.Txt.ElevatedFailed(code, Log.ElevatedDirectory),
     };
 
@@ -169,6 +170,11 @@ public sealed class ElevatedJob
             var code = await job.ExecuteAsync().ConfigureAwait(false);
             Log.Info($"[elevated] {job.Describe()}: finished with code {code}");
             return code;
+        }
+        catch (Tools.ToolInUseException ex)
+        {
+            Log.Error($"[elevated] {job.Describe()}: failed", ex);
+            return ExitInUse;
         }
         catch (Exception ex)
         {

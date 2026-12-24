@@ -6,6 +6,9 @@ using KosToolbox.Core.Text;
 
 namespace KosToolbox.Core.Tools;
 
+/// <summary>A tool couldn't be removed because something holds one of its files: the elevated process says so with its own exit code.</summary>
+public sealed class ToolInUseException(string message, Exception inner) : InvalidOperationException(message, inner);
+
 /// <summary>
 /// The programs the Tools page offers (the download manifest's entries with a "tool" part): the KOS image no longer ships the tools folder,
 /// so each one is downloaded on request (pinned link, SHA-256 and, when the program is signed, publisher) or, when it isn't pinned, its
@@ -161,7 +164,7 @@ public static class ToolCatalog
             foreach (var file in Directory.GetFiles(folder).Where(f => !Path.GetFileName(f).Equals(Marker, StringComparison.OrdinalIgnoreCase))) File.Delete(file);
             Directory.Delete(folder, recursive: true);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new InvalidOperationException(Txt.ToolInUse(entry.Name), ex); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new ToolInUseException(Txt.ToolInUse, ex); }
         ToolShortcuts.Remove(entry);
         Log.Info($"[elevated] Tools: {entry.Name} removed");
     }
