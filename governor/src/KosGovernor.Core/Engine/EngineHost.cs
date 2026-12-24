@@ -93,7 +93,7 @@ public static class EngineHost
         panel.Sync();
         engine.ConfigChanged += panel.Sync;
         var batteries = new PeripheralBatteryMonitor((title, text, warning, stillValid) => tray.Notice(new Notice(title, text, warning, StillValid: stillValid, HoldOverGame: warning)), tray.Refresh); // peripherals: tray batteries
-        tray.Rescan = batteries.Poke; // a HID device plugged in, the PC woke
+        tray.Rescan = batteries.Poke; // a HID device plugged in or removed, the PC woke
         batteries.Start();
         // The taskbar widget (KosBar.exe), off until the toolbox turns it on: readings from its own sensors, opened only while it shows them.
         var barReadings = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
@@ -332,11 +332,14 @@ internal sealed class Tray : IDisposable
     /// <summary>WM_SETTINGCHANGE, WM_THEMECHANGED, WM_DWMCOLORIZATIONCOLORCHANGED, WM_DISPLAYCHANGE.</summary>
     static readonly uint[] ShellChanges = { 0x1A, 0x31A, 0x320, 0x7E };
     static readonly IntPtr TimerShellSoon = 3, TimerShellLater = 4, TimerRescan = 5;
-    /// <summary>WM_DEVICECHANGE with DBT_DEVICEARRIVAL (registered for HID interfaces), WM_POWERBROADCAST with PBT_APMRESUMEAUTOMATIC (sent to every top-level window).</summary>
-    const uint WmDeviceChange = 0x219, DbtDeviceArrival = 0x8000, WmPowerBroadcast = 0x218, PbtResumeAutomatic = 0x12;
+    /// <summary>WM_DEVICECHANGE with DBT_DEVICEARRIVAL or DBT_DEVICEREMOVECOMPLETE (registered for HID interfaces), WM_POWERBROADCAST with PBT_APMRESUMEAUTOMATIC (sent to every top-level window).</summary>
+    const uint WmDeviceChange = 0x219, DbtDeviceArrival = 0x8000, DbtDeviceRemoveComplete = 0x8004, WmPowerBroadcast = 0x218, PbtResumeAutomatic = 0x12;
+    /// <summary>Whether a window message means the HID devices may have changed: one plugged in or gone, or the PC woke.</summary>
+    internal static bool DevicesMayHaveChanged(uint msg, long w) =>
+        msg == WmDeviceChange && w is DbtDeviceArrival or DbtDeviceRemoveComplete || msg == WmPowerBroadcast && w == PbtResumeAutomatic;
     static readonly Guid HidInterface = new("4d1e55b2-f16f-11cf-88cb-001111000030"); // GUID_DEVINTERFACE_HID
     IntPtr _hidNotify;
-    /// <summary>A HID device was plugged in or the PC woke: the battery monitor reads again (set before <see cref="Run"/>).</summary>
+    /// <summary>A HID device was plugged in or removed, or the PC woke: the battery monitor reads again (set before <see cref="Run"/>).</summary>
     public Action? Rescan;
     const uint NimAdd = 0, NimModify = 1, NimDelete = 2, NifMessage = 1, NifIcon = 2, NifTip = 4;
     const uint MfString = 0, MfChecked = 8, MfPopup = 0x10, MfSeparator = 0x800;
@@ -493,9 +496,8 @@ internal sealed class Tray : IDisposable
                 KillTimer(hwnd, w);
                 ShellHost.Reapply();
                 return IntPtr.Zero;
-            case WmDeviceChange when w == DbtDeviceArrival:
-            case WmPowerBroadcast when w == PbtResumeAutomatic:
-                // A receiver adds several HID collections at once, and devices come back a moment after a resume: one read for the burst
+            case WmDeviceChange or WmPowerBroadcast when DevicesMayHaveChanged(msg, (long)w):
+                // A receiver adds or drops several HID collections at once, and devices come back a moment after a resume: one read for the burst
                 SetTimer(hwnd, TimerRescan, 2000, IntPtr.Zero);
                 return 1;
             case WmTimer when w == TimerRescan:
