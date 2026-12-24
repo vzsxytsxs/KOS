@@ -607,6 +607,8 @@ namespace
         const bool soundsFound = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"Sounds", RRF_RT_REG_DWORD, nullptr, &sounds, &soundsSize) == ERROR_SUCCESS;
         const bool openingFound = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"OpenSound", RRF_RT_REG_DWORD, nullptr, &opening, &openingSize) == ERROR_SUCCESS;
         Kept(g_state, soundsFound, sounds, openingFound, opening); // the rule is the model's, where the tests reach it
+        DWORD abc = 0, abcSize = sizeof abc; // the keyboard's letters as ABC (absent: QWERTY)
+        g_state.Abc = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"KeysAbc", RRF_RT_REG_DWORD, nullptr, &abc, &abcSize) == ERROR_SUCCESS && abc == 1;
         DWORD dim = 5, dimSize = sizeof dim; // the toolbox's "darken when idle", in minutes (absent: 5; 0: never)
         if (RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"DimMinutes", RRF_RT_REG_DWORD, nullptr, &dim, &dimSize) != ERROR_SUCCESS || dim > 120) dim = 5;
         g_dimAfter = DimAfterMs(static_cast<int>(dim), ScreenOffSeconds());
@@ -728,10 +730,10 @@ namespace
         case Act::Favorite: ToggleFavorite(action.Text); break;
         case Act::Hide: ToggleHidden(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
-        case Act::Sounds: case Act::OpenSound: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
+        case Act::Sounds: case Act::OpenSound: case Act::KeyLayout: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
         {
             const DWORD on = action.Value != 0;
-            RegSetKeyValueW(HKEY_CURRENT_USER, CouchKey, action.What == Act::Sounds ? L"Sounds" : L"OpenSound", REG_DWORD, &on, sizeof on);
+            RegSetKeyValueW(HKEY_CURRENT_USER, CouchKey, action.What == Act::Sounds ? L"Sounds" : action.What == Act::OpenSound ? L"OpenSound" : L"KeysAbc", REG_DWORD, &on, sizeof on);
             break;
         }
         case Act::ClipPlay: // A on a clip: play or pause; from its end, again from its start
@@ -822,7 +824,7 @@ namespace
             if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
             if (g_state.Note != Notice::None && box->What != Part::NoticeButton) return; // an open notice takes every press
             auto button = Button::A;
-            g_state.Typing = false; // a click elsewhere leaves the search field (on its chip, A opens it again)
+            if (box->What != Part::Key) g_state.Typing = false; // a click elsewhere leaves the search field (on its chip, A opens it again)
             switch (box->What)
             {
             case Part::Tab:
@@ -841,6 +843,10 @@ namespace
                 if (box->Index >= SheetFps && box->Index < SheetCaptures) button = x >= box->Left + (box->Right - box->Left) * 0.75f ? Button::Right : Button::Left;
                 break;
             case Part::NoticeButton: g_state.*NoteRow(g_state) = box->Index; break;
+            case Part::Key:
+                if (box->Index < 0) return;
+                g_state.Key = box->Index;
+                break;
             case Part::Control:
                 Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));
                 Changed();
@@ -854,6 +860,7 @@ namespace
 
     bool Key(WPARAM key)
     {
+        g_state.Keys = false; // a real keyboard: it types by itself, and its arrows and Enter go to the games
         // in the search field these are text, or erase it (WM_CHAR takes them)
         if (FieldOpen(g_state) && (key == VK_BACK || key == VK_SPACE || key == 'X' || key == 'Y' || key == 'Q' || key == 'E')) return true;
         switch (key)
@@ -918,6 +925,7 @@ namespace
         }
         case WM_CHAR:
             if (!FieldOpen(g_state) || Leaves()) break;
+            g_state.Keys = false;
             if (wParam == 22) Paste();
             else if (wParam == 8 || wParam >= 32) TypeChar(g_state, static_cast<wchar_t>(wParam));
             else return 0;

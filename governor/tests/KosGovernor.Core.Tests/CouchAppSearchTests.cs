@@ -25,14 +25,15 @@ public sealed partial class CouchAppTests
     public void Enter_ADirectionDown_OrA_GoesToWhatWasFound_AndBGivesTheSearchUp()
     {
         var typed = Searching + "\nfeed typed\t0\tport";
-        foreach (var done in new[] { "\nfeed typed\t1\tport", Press("A"), Press("Down") })
+        const string keyboard = "\nkeyboard"; // a real keyboard: its arrows and Enter go to the games
+        foreach (var done in new[] { "\nfeed typed\t1\tport", keyboard + Press("A"), keyboard + Press("Down") })
             Assert.Equal("0 Grid port steam:2", At(typed + done, "typing zone query list"));
         Assert.Equal("0  steam:1,steam:2,epic:3", At(typed + Press("B"), "typing query list"));
         Assert.Equal("0 port", At(typed + "\nfeed typed\t1\t", "typing query"));      // Enter on the phone's untouched field
         Assert.Equal("1 ", At(typed + "\nfeed typed\t0\t", "typing query"));          // erased on the phone: erased here
         Assert.Equal(" steam:1,steam:2,epic:3", At(typed + Press("A", "B"), "query list")); // B on what was found clears it
         Assert.Equal("1", At(typed + Press("Left", "Right", "Up", "X", "Y"), "typing"));      // nothing else leaves the field
-        Assert.Equal("0 Controls", At(typed + Press("RB"), "typing screen"));
+        Assert.Equal("0 Controls", At(typed + keyboard + Press("RB"), "typing screen"));
     }
 
     [Fact]
@@ -63,5 +64,61 @@ public sealed partial class CouchAppTests
         Assert.Equal(" Steam", At(found + Press("Up", "Left", "Left", "Left", "A"), "query filter"));
         Assert.Equal("", At(found + Open, "query"));
         Assert.Equal("po", At(found + "\nfeed show\tclosed", "query"));
+    }
+
+    [Fact]
+    public void OpenedWithTheController_AKeyboardOnTheScreenTypes_ErasesAndSpaces()
+    {
+        Assert.Equal("1 10 0 ", At(Searching, "keys key abc query")); // the focus starts on the first letter
+        Assert.Equal("qw", At(Searching + Press("A", "Right", "A"), "query"));
+        Assert.Equal("q q", At(Searching + Press("A", "Y", "Y", "X", "A"), "query")); // two spaces, one erased
+        Assert.Equal("", At(Searching + Press("Y", "X"), "query")); // no name begins with a space
+        Assert.Equal("po 0", At(Searching + "\nfeed typed\t0\tpo" + Press("Y", "X"), "query gi"));
+        Assert.Equal("", At(Searching + Press("B"), "query"));
+        Assert.Equal("0 0", At(Searching + Press("B"), "keys typing"));
+        Assert.Equal("0", At(Searching + "\nkeyboard", "keys"));
+        Assert.Equal("1 port", At(Searching + "\nfeed typed\t0\tport", "keys query")); // a phone types beside it
+    }
+
+    [Fact]
+    public void TheKeysMoveRoundTheRows_AndTheLastRowsAreWide()
+    {
+        string Key(params string[] presses) => At(Searching + Press(presses), "key");
+        Assert.Equal("19", Key("Left"));                       // round the row's end
+        Assert.Equal("10", Key("Left", "Right"));
+        Assert.Equal("0", Key("Up", "Up"));                    // the top row is the last one up
+        Assert.Equal("40", Key("Down", "Down", "Down"));       // the order key, under the first two columns
+        Assert.Equal("40", Key("Down", "Down", "Down", "Down"));
+        Assert.Equal("41", Key("Right", "Right", "Down", "Down", "Down"));
+        Assert.Equal("41", Key("Right", "Right", "Right", "Right", "Right", "Down", "Down", "Down"));
+        Assert.Equal("42", Key("Left", "Left", "Left", "Down", "Down", "Down"));
+        Assert.Equal("43", Key("Left", "Down", "Down", "Down"));
+        Assert.Equal("40", Key("Left", "Down", "Down", "Down", "Right")); // round the last row too
+        Assert.Equal("38", Key("Left", "Down", "Down", "Down", "Up"));
+        Assert.Equal("32", Key("Right", "Right", "Down", "Down", "Down", "Up"));
+    }
+
+    [Fact]
+    public void Done_GoesToWhatWasFound_AndTheLettersChangeOrder()
+    {
+        var typed = Searching + "\nfeed typed\t0\tport";
+        var done = typed + Press("Left", "Down", "Down", "Down", "A");
+        Assert.Equal("0 0 Grid port steam:2", At(done, "keys typing zone query list"));
+        Assert.Equal("0 Grid port", At(typed + "\nfeed typed\t1\tport", "typing zone query")); // the phone's Enter confirms, it types no key
+
+        Assert.Equal("1 a", At(Searching + Press("RB", "A"), "abc query"));
+        Assert.Equal("0 q", At(Searching + Press("RB", "LB", "A"), "abc query"));
+        Assert.Equal("1", At(Searching + Press("Down", "Down", "Down", "A"), "abc")); // the order key
+        Assert.Contains("Tabs:QWERTY", At(Searching + Press("RB"), "hints"));
+        Assert.Equal("A:Type,B:Back,X:Erase,Y:Space,|:,Tabs:ABC,Logo:Close couch mode", At(Searching, "hints"));
+        Assert.Contains("press do=KeyLayout 1", Run(Searching + Press("LB"))[^1]);
+    }
+
+    [Fact]
+    public void WithTheKeyboardUp_TheHeroGoesUp_SoWhatWasFoundShowsAboveIt()
+    {
+        Assert.Equal("410", At(Searching, "scroll"));
+        Assert.Equal("0", At(Searching + "\nkeyboard", "scroll"));
+        Assert.Equal("0", At(Searching + Press("B"), "scroll"));
     }
 }
