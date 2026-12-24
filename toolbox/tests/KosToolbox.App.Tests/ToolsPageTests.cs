@@ -122,7 +122,15 @@ public sealed class ToolsPageTests
         offer.IsPresent = true;
         Assert.Equal(Txt.ToolInstalledBadge, offer.Status);
         Assert.Contains(nameof(offer.Status), raised);
-        Assert.True(offer.ShowAction);
+        Assert.Equal(Txt.ToolOfficialPage, offer.ActionText); // nothing of ours to remove
+        // a downloaded pinned tool offers Remove; one its developer didn't sign says so once clicked
+        var pinned = new ToolOfferViewModel(new DownloadEntry("y", "Y tool", "https://example.com/y-1.zip", "1", new string('0', 64), null, null, null, "Draws things")
+            { Tool = new ToolSpec("Y", "https://example.com/", "Y.exe") });
+        Assert.Equal((Txt.ToolDownload, "Draws things"), (pinned.ActionText, pinned.Status));
+        pinned.Clicked();
+        Assert.Equal(Txt.ToolNotSigned, pinned.Status);
+        pinned.IsPresent = true;
+        Assert.Equal(Txt.ToolRemove, pinned.ActionText);
         Assert.True(page.OfferCommand.CanExecute(offer));
         offer.IsBusy = true;
         Assert.False(page.OfferCommand.CanExecute(offer));
@@ -140,7 +148,6 @@ public sealed class ToolsPageTests
         Assert.Equal(1, Count(xaml, "Command=\"{Binding DataContext.OfferCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}\" CommandParameter=\"{Binding}\""));
         Assert.Equal(1, Count(xaml, "Command=\"{Binding OpenCommand}\"")); // KOS Builder's own
         Assert.Contains("Content=\"{Binding ActionText}\"", xaml);
-        Assert.Contains("Visibility=\"{Binding ShowAction, Converter={StaticResource BoolToVis}}\"", xaml);
         Assert.Equal(2, Count(xaml, "Text=\"{Binding Status}\""));
         Assert.Contains("Text=\"{Binding Name}\" TextTrimming=\"CharacterEllipsis\" TextWrapping=\"NoWrap\" ToolTip=\"{Binding Name}\"", xaml); // a cut name is read whole
 

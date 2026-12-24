@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using KosToolbox.Core.Execution;
+using KosToolbox.Core.Interop;
 using KosToolbox.Core.Setup;
 using KosToolbox.Core.Tools;
 using Xunit;
@@ -18,6 +19,9 @@ public sealed class ToolCatalogTests : IDisposable
     readonly string _theKos = KosToolbox.Core.Persistence.AppPaths.TheKosRoot;
     readonly Action<string> _prepare = ToolCatalog.PrepareFolder;
     readonly Func<string, string?> _signer = ToolCatalog.SignerOf;
+    readonly Func<string, string[], int> _runInstaller = ToolCatalog.RunInstaller;
+    readonly string _shortcuts = ToolShortcuts.Folder;
+    readonly HttpClient _http = Downloader.Http;
     readonly string _dir = Path.Combine(Path.GetTempPath(), "kos-tools-test-" + Guid.NewGuid().ToString("N"));
 
     public ToolCatalogTests() => Directory.CreateDirectory(_dir);
@@ -29,6 +33,9 @@ public sealed class ToolCatalogTests : IDisposable
         KosToolbox.Core.Persistence.AppPaths.TheKosRoot = _theKos;
         ToolCatalog.PrepareFolder = _prepare;
         ToolCatalog.SignerOf = _signer;
+        ToolCatalog.RunInstaller = _runInstaller;
+        ToolShortcuts.Folder = _shortcuts;
+        Downloader.Http = _http;
         try { Directory.Delete(_dir, recursive: true); }
         catch (IOException) { /* a temp folder still in use: the system cleans it later */ }
         catch (UnauthorizedAccessException) { /* same */ }
@@ -156,7 +163,108 @@ public sealed class ToolCatalogTests : IDisposable
     {
         KosToolbox.Core.Persistence.AppPaths.TheKosRoot = Path.Combine(_dir, "TheKOS");
         ToolCatalog.PrepareFolder = d => Directory.CreateDirectory(d); // the real one makes them admin-only, which needs administrator rights
+        ToolShortcuts.Folder = Path.Combine(_dir, "Start", "Tools");
         return Path.Combine(_dir, "TheKOS", "tools");
+    }
+
+    static DownloadEntry Single(string id, string? publisher, ToolSpec spec) => new(id, "Single (portable)", "https://example.com/dl/single-1.exe", "1", Sha, null, publisher, null, null) { Tool = spec };
+
+    sealed class Handler(byte[] body) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(body), RequestMessage = request });
+    }
+
+    [Fact]
+    public void ASingleExeLandsInItsFolder_AnUnsignedOneWithoutASignatureCheck_AndGetsAShortcut()
+    {
+        var tools = Root();
+        ToolCatalog.SignerOf = _ => throw new InvalidOperationException("an unsigned pin asks no signer");
+        ToolCatalog.InstallFrom(Single("s", null, new ToolSpec("S", "https://example.com/", "Single.exe")), Encoding.ASCII.GetBytes("MZ"));
+        var exe = Path.Combine(tools, "S", "Single.exe");
+        Assert.Equal("MZ", File.ReadAllText(exe));
+        Assert.Equal(new[] { Path.Combine(tools, "S") }, Directory.GetDirectories(tools)); // no stage left
+        var link = Path.Combine(_dir, "Start", "Tools", "Single.lnk");
+        Assert.Equal(exe, ShellLink.Read(link).Target);
+    }
+
+    [Fact]
+    public void ASingleExeSignedBySomeoneElseIsNotKept()
+    {
+        var tools = Root();
+        ToolCatalog.SignerOf = _ => "Someone Else";
+        Assert.Throws<InvalidDataException>(() => ToolCatalog.InstallFrom(Single("s", "Pub Inc", new ToolSpec("S", "https://example.com/", "Single.exe")), [1]));
+        Assert.Empty(Directory.GetDirectories(tools));
+        Assert.False(Directory.Exists(Path.Combine(_dir, "Start", "Tools")));
+    }
+
+    [Fact]
+    public async Task AFileThatIsntThePinnedOneIsRefusedBeforeAnythingIsWritten()
+    {
+        var tools = Root();
+        DownloadManifest.Source = () => Manifest(Entry("good", "Good", "Good.exe"));
+        DownloadManifest.Reset();
+        Downloader.Http = new HttpClient(new Handler([1, 2, 3]));
+        await Assert.ThrowsAsync<DownloadUnavailableException>(() => ToolCatalog.InstallAsync("good", CancellationToken.None));
+        Assert.False(Directory.Exists(tools));
+    }
+
+    [Fact]
+    public void AnInstallerRunsWithItsSilentSwitches_AndOnlyCountsIfItsProgramIsThere()
+    {
+        var tools = Root();
+        var spec = new ToolSpec("I", "https://example.com/", "%ProgramFiles%/kos-test-not-there-" + Guid.NewGuid().ToString("N") + "/i.exe") { Install = ["/S"] };
+        string[]? args = null;
+        ToolCatalog.RunInstaller = (setup, a) => { args = a; Assert.Equal("single-1.exe", Path.GetFileName(setup)); Assert.StartsWith(tools, setup); return 5; };
+        var ex = Assert.Throws<InvalidDataException>(() => ToolCatalog.InstallFrom(Single("i", null, spec), [1]));
+        Assert.Contains("exit code 5", ex.Message);
+        Assert.Equal(["/S"], args);
+        Assert.Empty(Directory.GetDirectories(tools)); // the setup and its stage are gone
+    }
+
+    [Theory]
+    [InlineData("C:/x.exe")]
+    [InlineData("%TEMP%/x.exe")]
+    [InlineData("%ProgramFiles%/../x.exe")]
+    [InlineData("x.exe")]
+    public void AnInstalledProgramOutsideProgramFilesIsRefused(string exe)
+    {
+        DownloadManifest.Source = () => Manifest($"{{\"id\":\"i\",\"url\":\"https://example.com/i-1.exe\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"I\",\"page\":\"https://example.com/\",\"exe\":\"{exe}\",\"install\":[\"/S\"]}}}}");
+        DownloadManifest.Reset();
+        Assert.Throws<InvalidOperationException>(() => ToolCatalog.Validate("i"));
+    }
+
+    [Theory]
+    [InlineData("../up.exe")]
+    [InlineData("C:/up.exe")]
+    public void AProgramShortcutOutsideTheFolderIsRefused(string path)
+    {
+        DownloadManifest.Source = () => Manifest($"{{\"id\":\"m\",\"url\":\"https://example.com/m-1.zip\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"M\",\"page\":\"https://example.com/\",\"exe\":\"a.exe\",\"programs\":[{{\"name\":\"Up\",\"path\":\"{path}\"}}]}}}}");
+        DownloadManifest.Reset();
+        Assert.Throws<InvalidOperationException>(() => ToolCatalog.Validate("m"));
+    }
+
+    [Fact]
+    public void APackageGetsOneShortcutPerProgram_RemovingItDeletesThemAndTheFolder_AndAnotherProgramsShortcutIsLeft()
+    {
+        var tools = Root();
+        var spec = new ToolSpec("M", "https://example.com/", "a.exe") { Programs = [new("Alpha", "a.exe"), new("Beta", "sub/b.exe")] };
+        var entry = new DownloadEntry("m", "Pack", "https://example.com/m-1.zip", "1", Sha, null, null, null, null) { Tool = spec };
+        var start = Path.Combine(_dir, "Start", "Tools");
+        Directory.CreateDirectory(start);
+        var other = Path.Combine(_dir, "other.exe");
+        File.WriteAllText(other, "o");
+        ShellLink.Create(Path.Combine(start, "Beta.lnk"), other, _dir, other); // not ours
+        ToolCatalog.InstallFrom(entry, Zip(("a.exe", "a"), ("sub/b.exe", "b")));
+        Assert.Equal(Path.Combine(tools, "M", "a.exe"), ShellLink.Read(Path.Combine(start, "Alpha.lnk")).Target);
+        Assert.Equal(other, ShellLink.Read(Path.Combine(start, "Beta.lnk")).Target);
+
+        DownloadManifest.Source = () => Manifest($"{{\"id\":\"m\",\"name\":\"Pack\",\"url\":\"https://example.com/m-1.zip\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"M\",\"page\":\"https://example.com/\",\"exe\":\"a.exe\",\"programs\":[{{\"name\":\"Alpha\",\"path\":\"a.exe\"}},{{\"name\":\"Beta\",\"path\":\"sub/b.exe\"}}]}}}}");
+        DownloadManifest.Reset();
+        ToolCatalog.Remove("m");
+        Assert.False(Directory.Exists(Path.Combine(tools, "M")));
+        Assert.False(File.Exists(Path.Combine(start, "Alpha.lnk")));
+        Assert.True(File.Exists(Path.Combine(start, "Beta.lnk")));
     }
 
     [Fact]

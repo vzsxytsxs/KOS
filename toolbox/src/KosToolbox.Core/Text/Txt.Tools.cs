@@ -13,9 +13,13 @@ public static partial class Txt
 
     // ---------- Tools › Get tools ----------
     public static string TabGetTools => L("Get tools", "Obter ferramentas");
-    public static string GetToolsIntro => L("KOS doesn't ship these programs. A pinned one is downloaded from its vendor and checked (SHA-256 and the vendor's signature) before it goes into the tools folder; for the others, the button opens the official page and you download it yourself.", "O KOS não traz estes programas. Um fixado é baixado do fabricante e conferido (SHA-256 e a assinatura do fabricante) antes de ir para a pasta de ferramentas; para os outros, o botão abre a página oficial e você mesmo baixa.");
+    public static string GetToolsIntro => L("KOS doesn't ship these programs. A pinned one is downloaded from its vendor and checked (SHA-256, and the vendor's signature when the program is signed) before it goes into the tools folder; for the others, the button opens the official page and you download it yourself.", "O KOS não traz estes programas. Um fixado é baixado do fabricante e conferido (SHA-256, e a assinatura do fabricante quando o programa é assinado) antes de ir para a pasta de ferramentas; para os outros, o botão abre a página oficial e você mesmo baixa.");
     public static string ToolDownload => L("Download", "Baixar");
     public static string ToolOfficialPage => L("Official page", "Página oficial");
+    public static string ToolRemove => L("Remove", "Remover");
+    public static string ToolRemoved(string name) => L($"{name} was removed.", $"{name} foi removido.");
+    public static string ToolNotSigned => L("Not signed by its developer", "Sem assinatura do desenvolvedor");
+    public static string ToolInstallerFailed(string name, int exitCode) => L($"{name}'s setup ended (exit code {exitCode}) without installing it.", $"O instalador de {name} terminou (código de saída {exitCode}) sem instalar.");
     public static string ToolInstalledBadge => L("In the tools folder", "Na pasta de ferramentas");
     public static string ActionsCount(int n) => n == 1 ? L("1 action", "1 ação") : L($"{n} actions", $"{n} ações");
     public static string RestartsNow => L("Restarts right away", "Reinicia na hora");

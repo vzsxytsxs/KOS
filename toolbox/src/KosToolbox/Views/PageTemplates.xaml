@@ -567,7 +567,7 @@
         <Border Style="{StaticResource Card}" Width="320" Margin="0,0,8,8" Padding="12,10" ToolTip="{Binding Description}">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Style="{StaticResource LinkButton}" Content="{Binding ActionText}" VerticalAlignment="Center" Margin="8,0,0,0"
-                        AutomationProperties.HelpText="{Binding Name}" Visibility="{Binding ShowAction, Converter={StaticResource BoolToVis}}"
+                        AutomationProperties.HelpText="{Binding Name}"
                         Command="{Binding DataContext.OfferCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}" />
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Style="{StaticResource CardTitle}" FontSize="13.5" Text="{Binding Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
