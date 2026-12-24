@@ -215,6 +215,14 @@ namespace KosCouch
     /// The sound to play now: the one the state names, and none while the menu's sounds are off. The opening sound is the one
     /// chosen, as the choice stands when the sound is asked for: the window reads it after the line that opens couch mode.
     inline Cue Audible(const State& state) { return !state.Sounds ? Cue::None : state.Sound == Cue::Open && state.OpenDeep ? Cue::OpenDeep : state.Sound; }
+    /// The window's two own settings, as the registry holds them (a DWORD each; not found: absent, or a value of another type).
+    /// The menu's sounds are on unless the value is there and 0. The other opening sound is chosen only by a value that is there
+    /// and 1: anything else is the default one.
+    inline void Kept(State& state, bool soundsFound, unsigned long sounds, bool openingFound, unsigned long opening)
+    {
+        state.Sounds = !soundsFound || sounds != 0;
+        state.OpenDeep = openingFound && opening == 1;
+    }
     /// A capture's file name: what the engine is asked to open (never a path).
     std::wstring CaptureName(const Capture& capture);
     /// A clip's length as shown: "0:30", "12:05", "1:02:03"; empty when it isn't known.

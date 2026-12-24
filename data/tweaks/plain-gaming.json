@@ -181,18 +181,24 @@
   {
     "type": "tweak",
     "id": "kos-couch",
-    "kind": "toggle",
+    "kind": "choice",
     "name": "Couch mode (KOS Couch)",
-    "description": "A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller's logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. While this is on, KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once; turned off, both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running.",
+    "description": "A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller's logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. On: KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once. Only with a controller connected: KosCouch.exe stays closed while no controller is connected (the engine still looks for one every two seconds), starts when one is connected, and closes 10 minutes after the last one is gone, unless couch mode is open; KOS Couch in the Start menu still opens it, within a couple of seconds. Off: both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running.",
     "pt": {
       "name": "Modo sofá (KOS Couch)",
-      "description": "Uma tela cheia para a TV ou o sofá, usada com o controle: escolha e abra os seus jogos, marque favoritos e mude o som, o gamemode e a energia sem teclado nem mouse (eles também funcionam). O botão do logo do controle abre; com um jogo aberto, um toque leva ao modo sofá e outro toque volta ao jogo. Segurar o botão com um jogo na frente abre o painel rápido sobre ele, mesmo com o painel rápido desligado, com os itens escolhidos para ele, incluindo os botões do Stream Deck e o perfil da GPU. Também está no menu Iniciar, como KOS Couch. Enquanto isto está ligado, o KOS Engine lê os controles e mantém o KosCouch.exe (ao lado do engine) pronto e escondido, para abrir na hora; ao desligar, os dois param em poucos segundos. É uma janela própria, sem direitos de administrador: nada é carregado em um jogo. Precisa do KOS Engine rodando."
+      "description": "Uma tela cheia para a TV ou o sofá, usada com o controle: escolha e abra os seus jogos, marque favoritos e mude o som, o gamemode e a energia sem teclado nem mouse (eles também funcionam). O botão do logo do controle abre; com um jogo aberto, um toque leva ao modo sofá e outro toque volta ao jogo. Segurar o botão com um jogo na frente abre o painel rápido sobre ele, mesmo com o painel rápido desligado, com os itens escolhidos para ele, incluindo os botões do Stream Deck e o perfil da GPU. Também está no menu Iniciar, como KOS Couch. Ligado: o KOS Engine lê os controles e mantém o KosCouch.exe (ao lado do engine) pronto e escondido, para abrir na hora. Só com um controle conectado: o KosCouch.exe fica fechado enquanto nenhum controle está conectado (o engine continua procurando um a cada dois segundos), inicia quando um é conectado e fecha 10 minutos depois de o último sair, a não ser que o modo sofá esteja aberto; o KOS Couch do menu Iniciar continua abrindo, em poucos segundos. Desligado: os dois param em poucos segundos. É uma janela própria, sem direitos de administrador: nada é carregado em um jogo. Precisa do KOS Engine rodando.",
+      "options": {"off": "Desligado", "on": "Ligado", "controller": "Só com um controle conectado"}
     },
     "page": "windows",
     "tab": "Gaming",
     "group": "Couch mode",
+    "options": [
+      {"key": "off", "label": "Off"},
+      {"key": "on", "label": "On"},
+      {"key": "controller", "label": "Only with a controller connected"}
+    ],
     "settings": [
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "Enabled", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "Enabled", "kind": "DWord", "targets": {"off": {"setOrAbsent": "0"}, "on": "1", "controller": "2"}}
     ],
     "source": "KOS Engine (CouchHost) and shell\\couch (KosCouch.exe)"
   },
@@ -244,6 +250,29 @@
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "Combo", "kind": "DWord", "targets": {"view-menu": {"setOrAbsent": "0"}, "sticks": "1", "off": "2"}}
     ],
     "source": "KOS Engine (CouchSettings, GuideButton)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-couch-open-sound",
+    "kind": "choice",
+    "name": "Couch mode: opening sound",
+    "description": "The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode's Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu's sounds are turned off there, on the row above it.",
+    "pt": {
+      "name": "Modo sofá: som de abertura",
+      "description": "O som que o modo sofá faz ao abrir: um de dois. É a mesma escolha de Som de abertura na aba Controles do modo sofá, que toca cada um quando você escolhe; uma mudança feita aqui é ouvida na próxima vez que o modo sofá abrir. Os sons do menu são desligados lá, na linha acima.",
+      "options": {"default": "Padrão", "alternative": "Alternativo"}
+    },
+    "page": "windows",
+    "tab": "Gaming",
+    "group": "Couch mode",
+    "options": [
+      {"key": "default", "label": "Default"},
+      {"key": "alternative", "label": "Alternative"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "OpenSound", "kind": "DWord", "targets": {"default": {"setOrAbsent": "0"}, "alternative": "1"}}
+    ],
+    "source": "shell\\couch (KosCouch.exe reads it each time couch mode opens; CouchCore.h, Kept)"
   },
   {
     "type": "tweak",

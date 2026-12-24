@@ -102,7 +102,8 @@ namespace
 
     /// One command a line: "feed <a line from the engine>", "press <button>", "tab <n>" (a click on that tab), "click <n> <left or
     /// right>" (a click on that control, on that side of it), "cols <n>", "capturecols <n>", "clip <played> <length> <paused>
-    /// <failed>" (the viewer's clip, as the window would say it), "favorites <id>,<id>", "pt", "en", "dump".
+    /// <failed>" (the viewer's clip, as the window would say it), "kept <found> <number> <found> <number>" (the window's own two
+    /// settings as it reads them from the registry: Sounds, then OpenSound), "favorites <id>,<id>", "pt", "en", "dump".
     /// Each feed, press, click and dump adds a line to the answer.
     std::wstring Run(State& state, const std::wstring& script)
     {
@@ -152,6 +153,13 @@ namespace
                 int played = 0, length = 0, paused = 0, failed = 0;
                 swscanf_s(rest.c_str(), L"%d %d %d %d", &played, &length, &paused, &failed);
                 state.Clip = { played, length, paused != 0, failed != 0 };
+            }
+            else if (command == L"kept") // the window's own settings as the registry holds them: "kept <Sounds found> <its number> <OpenSound found> <its number>"
+            {
+                int soundsFound = 0, openingFound = 0;
+                unsigned long sounds = 0, opening = 0;
+                swscanf_s(rest.c_str(), L"%d %lu %d %lu", &soundsFound, &sounds, &openingFound, &opening);
+                Kept(state, soundsFound != 0, sounds, openingFound != 0, opening);
             }
             else if (command == L"favorites")
             {

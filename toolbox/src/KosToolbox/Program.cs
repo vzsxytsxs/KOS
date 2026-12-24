@@ -65,7 +65,7 @@ public static class Program
             System.IO.File.WriteAllLines(args[1], lines);
             return 0;
         }
-        // Test build for the VM only: "--partition-harness <folder> [partition|install] [<request json file>]" (Phase 5 L3), see PartitionHarness.
+        // Test build for the VM only: "--partition-harness <folder> [partition|install|pending] [<request json file>]" (Phase 5 L3), see PartitionHarness.
         if (args.Length >= 2 && args[0] == "--partition-harness") return PartitionHarness.Run(args);
         // Test build for the VM only: "--profile-harness <folder> ids=a,b" (Phase 6 item 2 L3): a .kosprofile written, read, planned, applied, read back and restored.
         if (args.Length >= 2 && args[0] == "--profile-harness") return ProfileHarnessEntry.Run(args);

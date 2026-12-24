@@ -50,7 +50,9 @@ public sealed class VideoNetworkTests(ITestOutputHelper output)
             Directory.CreateDirectory(Folder);
             AppDomain.CurrentDomain.ProcessExit += (_, _) => { try { Directory.Delete(Folder, true); } catch (IOException) { /* a file still open: it stays in the temp folder */ } };
             Listener.Start();
-            _ = Task.Run(Serve);
+            // Threads of its own, not the pool: tests that block pool threads (on CI) held back the count and the answer, so a reader
+            // that did connect timed out and was counted as never having come ("connections 0").
+            new Thread(Serve) { IsBackground = true, Name = "VideoNetworkTests listener" }.Start();
             var plain = Path.Combine(Folder, "plain.mp4");
             Error = KosVideoTestClip(plain, 320, 180, 30, 30, 15, 0, 1);
             if (Error != 0) return;
@@ -69,30 +71,30 @@ public sealed class VideoNetworkTests(ITestOutputHelper output)
         }
 
         /// <summary>Counts each connection, keeps the first line it sends, answers 404 and closes.</summary>
-        async Task Serve()
+        void Serve()
         {
             while (true)
             {
                 TcpClient client;
-                try { client = await Listener.AcceptTcpClientAsync(); }
-                catch (ObjectDisposedException) { return; } // the listener was stopped: the test process ends
+                try { client = Listener.AcceptTcpClient(); }
+                catch (Exception e) when (e is ObjectDisposedException or SocketException) { return; } // the listener was stopped: the test process ends
                 Interlocked.Increment(ref _count);
-                _ = Task.Run(async () =>
+                new Thread(() =>
                 {
                     using (client)
                     {
                         var stream = client.GetStream();
+                        stream.ReadTimeout = 2000;
                         var buffer = new byte[2048];
-                        using var wait = new CancellationTokenSource(2000);
                         int n;
-                        try { n = await stream.ReadAsync(buffer, wait.Token); }
-                        catch (Exception e) when (e is OperationCanceledException or IOException) { n = 0; } // it sent nothing: counted all the same
+                        try { n = stream.Read(buffer); }
+                        catch (IOException) { n = 0; } // it sent nothing: counted all the same
                         lock (Asked) Asked.Add(n > 0 ? Encoding.ASCII.GetString(buffer, 0, n).Split('\n')[0].Trim() : "(nothing sent)");
                         var answer = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"u8.ToArray();
-                        try { await stream.WriteAsync(answer); }
+                        try { stream.Write(answer); }
                         catch (IOException) { /* it closed first: nothing to answer */ }
                     }
-                });
+                }) { IsBackground = true }.Start();
             }
         }
     }
@@ -114,7 +116,9 @@ public sealed class VideoNetworkTests(ITestOutputHelper output)
     (int Result, string Text) Probe(string path, int how)
     {
         var buffer = new char[64];
-        var result = KosVideoOpenProbe(path, how, 5000, buffer, buffer.Length);
+        // A probe ends as soon as a frame, a sample or an error comes: the wait only bounds a stuck one. On the CI runner (no GPU) the
+        // player's first frame took 2.1-3.7 s in a quiet run and past 5 s beside the busy tests.
+        var result = KosVideoOpenProbe(path, how, 30_000, buffer, buffer.Length);
         return (result, new string(buffer, 0, Math.Max(0, Array.IndexOf(buffer, '\0'))));
     }
 
