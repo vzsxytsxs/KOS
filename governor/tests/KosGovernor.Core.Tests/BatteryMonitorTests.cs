@@ -20,8 +20,8 @@ public sealed class BatteryMonitorTests
     static HidDevice Device(string key) =>
         new(key, new[] { new HidCollection(key, 0x054C, 0x09CC, 0x0100, 0x01, 0x05, 64, 32, 0, "Wireless Controller", null, false) });
 
-    static PeripheralBatteryMonitor Monitor(List<HidDevice> present, PeripheralKind kind, Func<PeripheralBattery?> read) =>
-        new((_, _, _, _) => { }, () => { })
+    static PeripheralBatteryMonitor Monitor(List<HidDevice> present, PeripheralKind kind, Func<PeripheralBattery?> read, Action? changed = null) =>
+        new((_, _, _, _) => { }, changed ?? (() => { }))
         {
             Present = () => present.ToList(),
             Claim = d => new Fake(d, kind, read),
@@ -35,20 +35,24 @@ public sealed class BatteryMonitorTests
     {
         var present = new List<HidDevice> { Device("pad") };
         PeripheralBattery? reading = new PeripheralBattery(75, false);
-        var monitor = Monitor(present, PeripheralKind.Controller, () => reading);
+        var told = 0; // the tray redraws its icons when told
+        var monitor = Monitor(present, PeripheralKind.Controller, () => reading, () => told++);
         monitor.Scan();
         Assert.Equal(new[] { "pad" }, Shown());
 
         present.Clear(); // unplugged
+        told = 0;
         monitor.Scan();
         Assert.Empty(Shown());
+        Assert.Equal(1, told);
 
         present.Add(Device("pad"));
         monitor.Scan();
         Assert.Equal(new[] { "pad" }, Shown());
         reading = null; // still listed, no answer: turned off
-        monitor.Scan();
+        Assert.True(monitor.Scan()); // it was shown: asked again soon
         Assert.Empty(Shown());
+        Assert.False(monitor.Scan()); // still nothing: the usual interval
         reading = new PeripheralBattery(60, false);
         monitor.Scan();
         Assert.Equal(60, Assert.Single(PeripheralBatteryMonitor.Devices).Percent);

@@ -488,7 +488,8 @@ internal sealed class PeripheralBatteryMonitor
             if (b is null)
             {
                 // A controller turned off can stay in the HID list: its last reading would stay forever
-                if (driver.Kind == PeripheralKind.Controller) { _shown.Remove(device.Key); _low.TryRemove(device.Key, out _); }
+                // One that was shown is asked again in a minute: a single missed read hides it no longer than that
+                if (driver.Kind == PeripheralKind.Controller) { asleep |= _shown.Remove(device.Key); _low.TryRemove(device.Key, out _); }
                 continue;
             }
             var id = (uint)device.VendorId << 16 | device.ProductId;

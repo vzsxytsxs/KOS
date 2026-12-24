@@ -478,6 +478,16 @@ public class PeripheralDriversTests
     }
 
     [Fact]
+    public void TheDualShock4sWirelessAdapter_WithNoControllerOn_SaysNoBattery()
+    {
+        var r = new byte[64]; (r[0], r[30], r[31]) = (0x01, 0x07, 0x04);
+        Assert.Null(PlayStationCodec.Decode(0x0BA0, r));
+        Assert.NotNull(PlayStationCodec.Decode(0x09CC, r)); // the bit is the adapter's alone
+        r[31] = 0;
+        Assert.Equal(new PeripheralBattery(87, false), PlayStationCodec.Decode(0x0BA0, r));
+    }
+
+    [Fact]
     public void PlayStationBatteryFromInputReports()
     {
         var ds = new byte[64]; ds[0] = 0x01; ds[53] = 0x14; // level 4, charging
