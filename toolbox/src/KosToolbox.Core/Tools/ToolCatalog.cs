@@ -143,13 +143,17 @@ public static class ToolCatalog
         if (entry.Publisher is null || signer != entry.Publisher) throw new InvalidDataException(Txt.ToolWrongSigner(entry.Name, entry.Publisher, signer));
     }
 
+    /// <summary>Tests replace it: their folders belong to the user, not to administrators.</summary>
+    internal static Func<string, string?> TrustProblem { get; set; } = Persistence.AdminFolder.TrustProblem;
+
     /// <summary>Elevated: deletes the tool's folder and shortcuts. The marker goes last: a file in use leaves the tool removable, to try again.</summary>
     public static void Remove(string id)
     {
         var entry = Validate(id);
-        if (!CanRemove(entry)) throw new InvalidOperationException(Txt.ToolNotOurs(entry.Name, FolderOf(entry)));
-        PrepareFolder(ToolDiscovery.Root); // refuses a link, keeps the tools folder writable by administrators only
         var folder = FolderOf(entry);
+        // a link, or a folder a standard user can write in, could send this elevated delete elsewhere
+        if (Directory.Exists(folder) && (TrustProblem(ToolDiscovery.Root) ?? TrustProblem(folder)) is { } untrusted) throw new InvalidOperationException(untrusted);
+        if (!CanRemove(entry)) throw new InvalidOperationException(Txt.ToolNotOurs(entry.Name, folder));
         try
         {
             // a link inside is removed, not followed

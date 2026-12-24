@@ -124,7 +124,7 @@ The other icons in `Assets/Setup` name the program next to them on the Install, 
 | Community power plans | Leaves | No author or license. |
 | Open-Shell skin Fluent-Metro | Leaves | Its repository has no license; Open-Shell's own Metro skin is used. |
 | hidusbf | Leaves | Its repository has no license. |
-| nvidiaProfileInspector_UNLOCKED, Affinity_Checker, ProcessAffinityChanger, mVolt+, MSI_util_v3, PCIutil, qres, NVPMManager, PowerSettingsExplorer, NVCP | Leaves | Unknown author, no official page or no license; KOS doesn't need them. |
+| nvidiaProfileInspector_UNLOCKED, Affinity_Checker, ProcessAffinityChanger, MSI_util_v3, PCIutil, qres, NVPMManager, PowerSettingsExplorer, NVCP | Leaves | Unknown author, no official page or no license; KOS doesn't need them. mVolt+ left too and came back as a Tools page download (`tool-mvolt`, from its author's GitHub releases; unsigned, no license found) by the maintainer's decision: KOS doesn't ship it. |
 | SCEWIN | Leaves | No public official download; the BIOS page copies the one the user chooses (AMI-signed) into the tools folder. |
 
 superUser's executables are not Authenticode-signed upstream: the pin is the release zip's size and SHA-256 (the same value as the release's own `SHA256SUMS` and GitHub's asset digest) and the SHA-256 of `superUser64.exe` inside it.
