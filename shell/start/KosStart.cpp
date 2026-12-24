@@ -61,6 +61,7 @@
 #include <functional>
 #include "StartCore.h"
 #include "BarClick.h"
+#include "PanelCore.h"
 #include "Text.h"
 
 using namespace KosStart;
@@ -70,7 +71,7 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9, WmBarPin = WM_APP + 16, WmGhostFrame = WM_APP + 20;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9, WmBarPin = WM_APP + 16, WmGhostFrame = WM_APP + 20, WmMenuFrame = WM_APP + 21;
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15, HookNoTap = WM_APP + 19;
     DWORD g_hookThread;
@@ -219,6 +220,9 @@ namespace
         g_configTime = exists ? a.ftLastWriteTime : FILETIME{};
         try { g_config = ParseConfig(exists ? ReadText(ConfigPath()) : L""); }
         catch (...) { g_config = ParseConfig(L""); }
+#ifdef KOS_START_PROBE // --layout=B1 or B3: another look than the user's, whose file isn't touched
+        if (const auto at = wcsstr(GetCommandLineW(), L"--layout=")) g_config.Layout = at[10] == L'1' ? LayoutKind::B1 : at[10] == L'3' ? LayoutKind::B3 : LayoutKind::B5c;
+#endif
     }
 
     // ---------- apps ----------
@@ -1218,6 +1222,48 @@ namespace
     const UINT_PTR CaretTimer = 1;
     void CaretRestart();
 
+    // The power options: they come out of the power button sideways, along its own row, and the button turns into the arrow that takes
+    // them back (120 ms; there at once with animations off). They take clicks from the first frame, where they will be.
+    double Now() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * 1000.0 / g_freq.QuadPart; }
+    Glide g_powerGlide; // 0 closed, 1 open
+    /// How much is left of what gives its place to the options: gone by the time they are half way, so the two never show together.
+    float PowerLeaves() { return std::clamp(1 - 2 * GlideAt(g_powerGlide, Now()), 0.0f, 1.0f); }
+    UINT32 MixColor(UINT32 a, UINT32 b, float t)
+    {
+        const auto part = [&](int shift) { const float from = static_cast<float>(a >> shift & 255), to = static_cast<float>(b >> shift & 255); return static_cast<UINT32>(std::lround(from + (to - from) * t)) << shift; };
+        return part(16) | part(8) | part(0);
+    }
+    void GlyphTurned(wchar_t g, const D2D1_RECT_F& r, UINT32 color, float opacity, float degrees = 0)
+    {
+        if (g_dry || opacity <= 0.01f) return;
+        D2D1_MATRIX_3X2_F was;
+        g_rt->GetTransform(&was);
+        g_rt->SetTransform(D2D1::Matrix3x2F::Rotation(degrees, { (r.left + r.right) / 2, (r.top + r.bottom) / 2 }) * *D2D1::Matrix3x2F::ReinterpretBaseType(&was));
+        g_brush->SetOpacity(opacity);
+        Glyph(g, r, color);
+        g_brush->SetOpacity(1);
+        g_rt->SetTransform(was);
+    }
+    /// toggle: the power button; the options stand to its left, first from the nearest one and step from one to the next.
+    void DrawPower(const D2D1_RECT_F& toggle, float first, float step)
+    {
+        const float out = GlideAt(g_powerGlide, Now());
+        const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777, 0xE7E8 };
+        const wchar_t* tips[] = { Text::Lock(), Text::SignOut(), Text::Sleep(), Text::Restart(), Text::ShutDown() };
+        const auto left = [&](float by) { return D2D1_RECT_F{ toggle.left - by, toggle.top, toggle.right - by, toggle.bottom }; };
+        for (int k = 0; k < 5; k++)
+        {
+            const float by = first + (4 - k) * step;
+            if (g_powerOpen && Hovered(Act::PowerDo, k)) HoverFill(left(by * out), 8);
+            GlyphTurned(glyphs[k], left(by * out), S3, std::clamp(2 * out - 1, 0.0f, 1.0f));
+            if (g_powerOpen) AddHit(left(by), Act::PowerDo, k, tips[k]);
+        }
+        if (Hovered(Act::PowerMenu, 0)) HoverFill(toggle, 8);
+        GlyphTurned(0xE7E8, toggle, S3, 1 - out, 90 * out);
+        GlyphTurned(0xE76C, toggle, Light, out, -90 * (1 - out)); // the way they go back
+        AddHit(toggle, Act::PowerMenu, 0, g_powerOpen ? Text::Back() : Text::Power());
+    }
+
     /// The search box has the keyboard unless the arrows moved the focus to another part or the right-click menu is open (typing goes
     /// back to it): then its icon is Light and its caret blinks.
     float DrawSearch(float x, float y, float w, bool shortPlaceholder, bool quickInside)
@@ -1231,19 +1277,19 @@ namespace
         {
             right -= 36;
             const D2D1_RECT_F p{ right, y + 4, right + 36, y + 40 };
-            if (Hovered(Act::PowerMenu, 0)) HoverFill(p, 8);
-            Glyph(0xE7E8, p, g_powerOpen ? Light : S3);
-            AddHit(p, Act::PowerMenu, 0, Text::Power());
-            if (g_query.empty())
+            DrawPower(p, 36, 36);
+            const float quick = PowerLeaves(), room = right - 5 * 36; // the quick buttons give their place to the options
+            if (g_query.empty() && quick > 0)
                 for (int i = static_cast<int>(g_quick.size()) - 1; i >= 0; i--)
                 {
                     const auto& q = g_quick[i];
                     right -= 36;
                     const D2D1_RECT_F r{ right, y + 4, right + 36, y + 40 };
-                    if (Hovered(Act::Quick, i)) HoverFill(r, 8);
-                    Glyph(q.Locked ? 0xE72E : q.Glyph, r, q.On && !q.Locked ? Light : S3);
-                    AddHit(r, Act::Quick, i, q.Tip);
+                    if (!g_powerOpen && Hovered(Act::Quick, i)) HoverFill(r, 8);
+                    GlyphTurned(q.Locked ? 0xE72E : q.Glyph, r, q.On && !q.Locked ? Light : S3, quick);
+                    if (!g_powerOpen) AddHit(r, Act::Quick, i, q.Tip);
                 }
+            if (g_powerOpen) right = room;
         }
         else if (!g_query.empty())
         {
@@ -1425,28 +1471,17 @@ namespace
         Write(UserName(), { av.right + 12, y, av.right + 170, y + 56 }, Size::Normal, false, Light);
         float right = w - Pad + 4;
         const D2D1_RECT_F p{ right - 36, y + 10, right, y + 46 };
-        if (Hovered(Act::PowerMenu, 0)) HoverFill(p, 8);
-        Glyph(0xE7E8, p, g_powerOpen ? Light : S3);
-        AddHit(p, Act::PowerMenu, 0, Text::Power());
+        DrawPower(p, 44, 40);
         right -= 44;
-        if (g_powerOpen)
-            for (int k = 4; k >= 0; k--)
-            {
-                const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777, 0xE7E8 };
-                const wchar_t* tips[] = { Text::Lock(), Text::SignOut(), Text::Sleep(), Text::Restart(), Text::ShutDown() };
-                const D2D1_RECT_F b{ right - 36, y + 10, right, y + 46 };
-                if (Hovered(Act::PowerDo, k)) HoverFill(b, 8);
-                Glyph(glyphs[k], b, S3);
-                AddHit(b, Act::PowerDo, k, tips[k]);
-                right -= 40;
-            }
-        else
+        const float state = PowerLeaves(); // the KOS state's line gives its place to the options
+        if (state > 0.01f)
         {
+            const bool hovered = !g_powerOpen && Hovered(Act::KosState, 0);
             const float kw = std::min(Width(g_kosText, Size::Normal, g_kosWarn) + 8, right - av.right - 180);
             const D2D1_RECT_F k{ right - kw, y, right, y + 56 };
-            if (Hovered(Act::KosState, 0)) HoverFill({ k.left - 4, y + 10, k.right + 4, y + 46 }, 8);
-            Write(g_kosText, k, Size::Normal, g_kosWarn, Hovered(Act::KosState, 0) || g_kosWarn ? Light : S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
-            AddHit(k, Act::KosState);
+            if (hovered) HoverFill({ k.left - 4, y + 10, k.right + 4, y + 46 }, 8);
+            Write(g_kosText, k, Size::Normal, g_kosWarn, MixColor(S1, hovered || g_kosWarn ? Light : S3, state), DWRITE_TEXT_ALIGNMENT_TRAILING);
+            if (!g_powerOpen) AddHit(k, Act::KosState);
         }
         return y + 56;
     }
@@ -1484,21 +1519,6 @@ namespace
         {
             y = 10;
             const float x = 10, iw = w - 20;
-            if (g_powerOpen)
-            {
-                float right = x + iw;
-                for (int k = 4; k >= 0; k--)
-                {
-                    const wchar_t glyphs[] = { 0xE72E, 0xF3B1, 0xE708, 0xE777, 0xE7E8 };
-                    const wchar_t* tips[] = { Text::Lock(), Text::SignOut(), Text::Sleep(), Text::Restart(), Text::ShutDown() };
-                    const D2D1_RECT_F b{ right - 36, y, right, y + 36 };
-                    if (Hovered(Act::PowerDo, k)) HoverFill(b, 8);
-                    Glyph(glyphs[k], b, S3);
-                    AddHit(b, Act::PowerDo, k, tips[k]);
-                    right -= 40;
-                }
-                y += 42;
-            }
             if (searching) y = DrawResults(x, y, iw) + 8;
             else if (g_allApps) y = DrawAllApps(x, y, iw, 360) + 8;
             else y = DrawPins(x, y, iw, 8, false, 8) + 6;
@@ -1836,6 +1856,18 @@ namespace
     };
     FramePacer& g_ghostPacer = *new FramePacer(WmGhostFrame); // never destroyed: its thread outlives wWinMain
 
+    FramePacer& g_menuPacer = *new FramePacer(WmMenuFrame);
+    /// Opens or closes the power options, from where they are now.
+    void PowerShow(bool open)
+    {
+        if (open == g_powerOpen) return;
+        g_powerOpen = open;
+        GlideTo(g_powerGlide, open ? 1.0f : 0.0f, Now(), g_animate ? 120.0f : 0.0f);
+        if (!open && g_focusAt.What == Act::PowerDo) g_focusAt = { Act::PowerMenu, 0 };
+        if (g_animate) g_menuPacer.Start(g_menu, MonitorFromWindow(g_menu, MONITOR_DEFAULTTONEAREST));
+        Invalidate();
+    }
+
     void GhostEnd()
     {
         g_ghostPacer.Stop();
@@ -2008,6 +2040,7 @@ namespace
         GhostStart(g_memDc, g_winPos, g_winSize, g_scale, g_bottomTaskbar, g_animate, g_alpha);
         ShowWindow(g_menu, SW_HIDE);
         KillTimer(g_menu, CaretTimer); // nothing of the menu runs while it is closed (the closing fade ends itself)
+        g_menuPacer.Stop();
         KillTimer(g_menu, MotionTimer); KillTimer(g_menu, HoverTimer); KillTimer(g_menu, ThumbTimer);
         g_motion = 0; g_alpha = 1; g_slide = 0; g_hoverT = 1;
         g_hiddenAt = GetTickCount64();
@@ -2070,7 +2103,7 @@ namespace
     bool Open(WPARAM reason)
     {
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
-        g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
+        g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_powerGlide = {}; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
         g_gamesChecked = false;
         g_bar = false; g_pop = {};
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
@@ -2888,7 +2921,7 @@ namespace
         case Act::AddFolder: PickFolder(); break;
         case Act::Recent: Hide(); OpenParsing(g_recent[h.Arg].Path, false); break;
         case Act::Quick: QuickClick(g_quick[h.Arg].Id); if (g_quick[h.Arg].Id == L"kos" || g_quick[h.Arg].Locked) Hide(); else { g_quick[h.Arg] = Quick(g_quick[h.Arg].Id); Redraw(); } break;
-        case Act::PowerMenu: g_powerOpen = !g_powerOpen; Redraw(); break;
+        case Act::PowerMenu: PowerShow(!g_powerOpen); break;
         case Act::PowerDo: Hide(); Power(h.Arg); break;
         case Act::AllApps: g_allApps = true; g_scroll = 0; Redraw(); break;
         case Act::Back: g_allApps = false; Redraw(); break;
@@ -2970,6 +3003,7 @@ namespace
     {
         CaretRestart();
         g_selected = 0; g_allApps = false; g_focusAt = {}; g_pop = {};
+        PowerShow(false); // the search gets its place back
         AskFiles();
         LoadGames(); // once per opening: the file's time, and the file only when it changed
         Rebuild();
@@ -2994,6 +3028,15 @@ namespace
             if (IsWindowVisible(hwnd)) { Hide(); return 0; }
             if (w == 2 && GetTickCount64() - g_hiddenAt <= 300) return 0; // the click that closed it by taking the focus away isn't a reopen
             if (!Open(w)) WindowsStart();
+            return 0;
+        case WmMenuFrame:
+            g_menuPacer.Taken();
+            if (!g_menuPacer.On) return 0;
+            if (!GlideBusy(g_powerGlide, Now())) g_menuPacer.Stop(); // this one is the last
+            Paint();
+#ifdef KOS_START_PROBE
+            FrameSeen(L"power options", g_menuPacer.On);
+#endif
             return 0;
         case WmGhostFrame: g_ghostPacer.Taken(); if (g_ghostPacer.On) GhostStep(); return 0;
         case WmBarMenu: OpenBar(); return 0; // carries nothing: the click is in the hook thread's slot
@@ -3172,7 +3215,8 @@ namespace
             switch (w)
             {
             case VK_ESCAPE:
-                if (!g_query.empty()) { g_query.clear(); Typed(); }
+                if (g_powerOpen) PowerShow(false);
+                else if (!g_query.empty()) { g_query.clear(); Typed(); }
                 else if (g_allApps) { g_allApps = false; Redraw(); }
                 else Hide();
                 return 0;

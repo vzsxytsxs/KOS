@@ -44,7 +44,6 @@ namespace
     // ---------- motion ----------
     std::map<std::wstring, Glide> g_glides; // by what moves; empty while the panel is closed
     Glide g_openGlide, g_pageGlide; int g_pageFrom = 1; // 1: the page comes from the right (going in), -1: from the left (back)
-    double Now() { LARGE_INTEGER t; QueryPerformanceCounter(&t); return t.QuadPart * 1000.0 / g_freq.QuadPart; }
     /// The thing's value on screen now, on its way to target. The first time it is drawn, and with animations off, it is there at once.
     float Moving(const std::wstring& key, float target, float ms)
     {
@@ -58,11 +57,7 @@ namespace
         const double now = Now();
         return GlideBusy(g_openGlide, now) || GlideBusy(g_pageGlide, now) || std::any_of(g_glides.begin(), g_glides.end(), [&](const auto& g) { return GlideBusy(g.second, now); });
     }
-    UINT32 Mix(UINT32 a, UINT32 b, float t)
-    {
-        const auto part = [&](int shift) { const float x = static_cast<float>(a >> shift & 255), y = static_cast<float>(b >> shift & 255); return static_cast<UINT32>(std::lround(x + (y - x) * t)) << shift; };
-        return part(16) | part(8) | part(0);
-    }
+    UINT32 Mix(UINT32 a, UINT32 b, float t) { return MixColor(a, b, t); }
 
     // ---------- drawing ----------
     std::map<int, com_ptr<IDWriteTextFormat>> g_glyphSizes;
