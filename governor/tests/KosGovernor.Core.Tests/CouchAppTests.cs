@@ -81,7 +81,7 @@ public sealed partial class CouchAppTests
 
     static readonly string[] Keys = ["screen", "zone", "gi", "fi", "hi", "di", "ci", "control", "held", "ni", "filter", "detail", "note", "hero", "continue", "running", "volume", "muted", "gamemode",
         "profile", "out", "battery", "percent", "pad", "where", "screens", "hdr", "seconds", "sounds", "opensound", "cue", "ki", "viewing", "captures", "scroll",
-        "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim", "filters", "list", "hints"];
+        "tv", "tvconf", "tvstart", "tvthen", "ti", "tvscreen", "tvscreens", "tvoutput", "tvhdr", "alerts", "dim", "page", "sets", "rows", "frompage", "filters", "list", "hints"];
 
     /// The state the script leaves, by name (CouchTest.cpp's dump).
     static Dictionary<string, string> State(string script)
@@ -2362,9 +2362,9 @@ public sealed partial class CouchAppTests
     {
         var page = Draw(Base + Press("Right", "A", "Right"), width, height);
         var buttons = page.Where(b => b.Part == PageButton).OrderBy(b => b.Index).ToList();
-        Assert.Equal(new[] { (0, false), (1, true) }, buttons.Select(b => (b.Index, b.Focus)));
+        Assert.Equal(new[] { (0, false), (1, true), (2, false) }, buttons.Select(b => (b.Index, b.Focus))); // play, favorite, hide
         foreach (var b in buttons) Inside(b, width, height);
-        Assert.True(buttons[1].Left >= buttons[0].Right);
+        Assert.True(buttons[1].Left >= buttons[0].Right && buttons[2].Left >= buttons[1].Right);
         Assert.DoesNotContain(page, b => b.Part == Cover);
 
         foreach (var (note, focus) in new[] { ("gamebar", 1), ("stuck", 0), ("display\t15", 0) })

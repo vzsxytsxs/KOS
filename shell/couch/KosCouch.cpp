@@ -612,6 +612,7 @@ namespace
         g_dimAfter = DimAfterMs(static_cast<int>(dim), ScreenOffSeconds());
         g_animate = KosStart::AnimationsOn(KosStart::Config{}, ReadText(Local(L"\\KOS\\Toolbox\\settings.json")));
         g_state.Favorites = FavoriteIds(ReadText(StartConfig()));
+        g_state.Hidden = HiddenIds(ReadText(StartConfig()));
         MONITORINFO monitor{ sizeof monitor };
         GetMonitorInfoW(MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY), &monitor);
         const auto& r = monitor.rcMonitor;
@@ -667,6 +668,20 @@ namespace
         g_state.Favorites = FavoriteIds(ReadText(StartConfig()));
     }
 
+    /// Hides a game from the grid, or shows it again: kept in KOS Start's config, beside the pins.
+    void ToggleHidden(const std::wstring& id)
+    {
+        bool unread = false;
+        auto config = ReadText(StartConfig(), &unread);
+        if (unread) { Toast(Text::ActionFailed()); return; } // as ToggleFavorite: never KOS Start's own choices replaced
+        const int result = KosCouch::ToggleHidden(config, id);
+        if (result < 0) Toast(Text::HiddenFull());
+        else if (!WriteText(StartConfig(), config)) Toast(Text::ActionFailed());
+        else Toast(result ? Text::HiddenNow() : Text::ShownAgain());
+        g_state.Hidden = HiddenIds(ReadText(StartConfig()));
+        Clamp(g_state);
+    }
+
     /// Uninstalls the Game Bar for this user, the way KOS Toolbox removes a Store app (Windows' package manager); the result comes
     /// back as a message. On a thread of its own: it can take seconds.
     void RemoveGameBar()
@@ -711,6 +726,7 @@ namespace
         case Act::Exit: Hide(true); break;
         case Act::CloseGame: Toast(Text::GameClosing()); break;
         case Act::Favorite: ToggleFavorite(action.Text); break;
+        case Act::Hide: ToggleHidden(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
         case Act::Sounds: case Act::OpenSound: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
         {
@@ -792,7 +808,11 @@ namespace
             case Part::HeroButton: g_state.In = Zone::Hero; g_state.Hi = box->Index; break;
             case Part::Filter: g_state.In = Zone::Filters; g_state.Fi = box->Index; break;
             case Part::Cover: g_state.In = Zone::Grid; g_state.Gi = box->Index; break;
-            case Part::PageButton: g_state.Di = box->Index; break;
+            case Part::PageButton:
+                g_state.Di = box->Index;
+                // a setting's row: the side clicked, as a control's value (down on the left, up on the right)
+                if (box->Index >= SheetFps && box->Index < SheetCaptures) button = x >= box->Left + (box->Right - box->Left) * 0.75f ? Button::Right : Button::Left;
+                break;
             case Part::NoticeButton: (g_state.Note == Notice::TvSetup ? g_state.Ti : g_state.Ni) = box->Index; break;
             case Part::Control:
                 Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));
