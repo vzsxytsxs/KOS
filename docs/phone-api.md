@@ -137,6 +137,37 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 
 `text` is one line of at most 200 UTF-16 units: no control character (C0, DEL, C1, so no tab or line break), no U+2028 or U+2029, no surrogate without its pair (the whole line still fits the 1024 bytes). `text` or `enter` missing, or a text outside these limits, is refused as `unknown-action` and the connection closed. The text goes to couch mode's own field over the engine's pipe to the couch app and nowhere else: no key is sent to Windows (no `SendInput`), so it can't reach another program; it is not written to the log. It takes a paired, signed-in phone (app or web page), like every other request.
 
+## The phone's panel (protocol version 4)
+
+**The other way round:** the PC shows the phone. With *Phone panel* on in KOS Toolbox (Settings › Phone; off by default) and *Show on the PC* on in the app, a second panel opens beside KOS Start's quick panel ([shell.md](shell.md#kos-start)) with the phone's battery, notifications, what plays, *Find* and *Silence*. Android app only (never the web page), on the local network only, over the same TLS, pairing and token.
+
+`hello` carries `v: 4` and `panel` (whether the toolbox's switch is on); `panel` (`panel`: true or false) says so again when it changes while the app is open. An older app ignores both; an app with an older engine finds no `panel` and never opens the connection below for long: it closes it and waits until the app, open, hears `panel: true`.
+
+**A connection of its own.** The app signs in a second time with `"link": true` in `auth`. That connection has the closed list below and nothing else (no gamemode, no terminal), gets no readings, Stream Deck or session summary, and **never starts the sensor readings**: those run only while the app is open in front. One per phone (a newer one replaces the older), at most 4 in all, apart from the 4 connections of open apps. With several phones, the panel shows the last one connected. Off in the toolbox, the engine answers `hello` with `panel: false` and closes; turned off while connected, it sends `panel: false` and closes at once.
+
+| From the phone | Meaning |
+|---|---|
+| `{"t":"l-status","battery":64,"charging":true,"fullMin":40,"dnd":0,"ring":false,"notes":true}` | Its state: battery %, minutes until full (-1 when Android doesn't say), Do Not Disturb (1, 0, or -1: the app may not change it), ringing for *Find*, and whether the app may read notifications (false: the engine forgets the ones it had) |
+| `{"t":"l-note","id":"…","app":"Chat","icon":"…","title":"…","text":"…","when":1766600000000,"clear":true,"reply":true}` | A notification, new or changed (the same `id` replaces it). `id` and `icon` are 16 hex digits (hashes made on the phone); app 40, title 100, text 1000 characters at most |
+| `{"t":"l-gone","id":"…"}` | It is gone from the phone |
+| `{"t":"l-icon","id":"…","image":"…"}` | An app's icon, once: a PNG of at most 96×96 and 8 KB, base64 |
+| `{"t":"l-media","title":"…","artist":"…","playing":true,"next":true}` | What plays; an empty title and artist: nothing |
+| `{"t":"l-done","n":3,"ok":true}` | What a request came to |
+| `{"t":"pong"}`, `{"t":"ping","n":4}` | Still there |
+
+| From the PC | Meaning |
+|---|---|
+| `l-ring` (`on`), `l-dnd` (`on`), `l-dismiss` (`id`), `l-clear`, `l-reply` (`id`, `text`, at most 500), `l-media` (`key`: `playpause`, `next`), each with `n` | What was clicked in the panel. `l-dismiss` and `l-reply` only for a notification this phone showed and marked `clear` or `reply` |
+| `ping` | Once a minute. The PC asks, not the phone: a sleeping phone's timers stop, but a packet wakes it. Silent for 150 s, the phone is gone |
+
+- **Untrusted input.** Every field must be there and within its limit, else `unknown-action` and the connection closes. Texts lose control characters, direction marks and broken surrogates. At most 50 notifications (the oldest go) and 60 icons; the engine checks an icon's PNG header and never decodes it.
+- **Longer lines.** `MaxLine` stays 1024 bytes for everyone until signed in, and for the app's own connection always. Only a connection signed in with `link`, with the panel on, may send lines of up to 16 KB.
+- **Pace.** 200 lines at once, then 20 a second; past that the engine stops reading and the rest waits in the phone. Changes reach KOS Start at most five times a second.
+- **Private.** What a notification says is kept in the engine's and KosStart.exe's memory only while that phone is connected: never on disk, never in a log (`Panel_nothing_a_notification_says_reaches_the_log`). `phone.json` holds only the switch and the id of the phone connected (`PanelDevice`, for the toolbox's status line).
+- **Gamemode.** While it is on, the engine gives KOS Start only how many notifications there are.
+
+**From the engine to KOS Start.** KosStart.exe draws, as the user; the engine is elevated. Between them: a named pipe with a random name (128 bits), made first-instance-only, that only the signed-in user, SYSTEM and Administrators may open. The engine hands the name to KosStart.exe's window; the engine then checks that the program that opened it is the `KosStart.exe` beside it, and KosStart.exe that the pipe's other end is the `KosEngine.exe` beside itself (and lends it only its identity, not its rights). Not a file, as the game library's cache is: a file outlives the phone and can be read by more than those two. Known limit: a program of the same user that takes over KosStart.exe's own process reads what it shows, as it could read the screen. What KOS Start may ask is a closed list too (`ring`, `dnd`, `dismiss`, `clear`, `reply`, `media`), checked again by the engine, at most 20 at once and 5 a second. Off, there is no pipe and no thread on either side.
+
 ## Web page for iPhones
 
 **Beta, off by default.** The card's switch is labeled *Beta* with a line saying it was tested only in a browser on a PC, not yet on an iPhone (the user's decision, 2026-12-16: published as Beta before the iPhone checks). Off, KOS Engine opens no port for it and no firewall rule is made (`PhoneWebGateTests`). It stays Beta until the checks marked *blocking* below pass on a real iPhone.
@@ -201,7 +232,7 @@ Windows' own chain engine already refuses checks 1-5 under the same restrictions
 
 - Only this PC (loopback) and addresses inside one of its local networks may connect; others are closed before TLS (checked by the engine whatever the firewall says). The firewall rules narrow that to the address ranges of the Private or Domain networks of the moment the API was turned on (or the last new QR code). **Limit:** the network's category is read only then. A Public network joined later that uses the same address range (many routers use `192.168.1.0/24`) is let in by the KOS Firewall rule and the engine; with KOS Firewall on, Windows Firewall's profiles are off, so its `profile=private,domain` doesn't help either. The pairing code, the tokens and the attempt limits still apply; turn the API off before joining a network you don't trust.
 - What "local network" means: any private IPv4 network an adapter of this PC is on (10.x, 172.16–31.x, 192.168.x, 169.254.x), whatever its size, except adapters Windows reports as tunnels. A VPN or virtual adapter that Windows doesn't report as a tunnel (some VPN clients, Hyper-V switches) counts as local; on a VPN whose other users can reach yours, turn the API off. Any program or user on this PC can reach it through loopback; pairing still needs the code of the QR code.
-- At most 4 connections, and at most 2 from one address that haven't signed in (every loopback address counts as one; a device with several addresses on the network counts as several); 5 s for the TLS handshake, 10 s for the first line, **15 s in all from the connection to signed in** (however slowly the bytes come), 45 s of silence after that; a line longer than 1024 bytes closes the connection.
+- At most 4 connections (and 4 of the phone's panel), and at most 2 from one address that haven't signed in (every loopback address counts as one; a device with several addresses on the network counts as several); 5 s for the TLS handshake, 10 s for the first line, **15 s in all from the connection to signed in** (however slowly the bytes come), 45 s of silence after that; a line longer than 1024 bytes closes the connection (16 KB on a signed-in panel connection).
 - An address that fails 5 times (wrong code or token, a refused request, a failed handshake, a silent connection or one not signed in within 15 s) within 5 minutes is refused for 5 minutes.
 - The engine's status window shows the API's own CPU and memory (line *Phone API*).
 

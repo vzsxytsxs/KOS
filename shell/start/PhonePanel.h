@@ -38,7 +38,7 @@ namespace
             done.swap(g_phoneShared.Done);
         }
         for (const auto& [what, ok] : done)
-            if (!ok) PhoneSay(what == L"dnd" ? Text::PhoneDndKept() : Text::PhoneFailed());
+            if (!ok) PhoneSay(what == L"dnd" && g_phone.Dnd == 1 ? Text::PhoneDndKept() : Text::PhoneFailed());
             else if (what == L"reply") PhoneSay(Text::PhoneSent());
         if (!g_noteOpen.empty() && std::none_of(g_phone.Notes.begin(), g_phone.Notes.end(), [](const PhoneNote& n) { return n.Id == g_noteOpen; })) { g_noteOpen.clear(); g_reply.clear(); }
         if (!g_phone.There)
