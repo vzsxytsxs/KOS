@@ -366,10 +366,10 @@
     "id": "bluetooth",
     "kind": "toggle",
     "name": "Bluetooth",
-    "description": "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops.",
+    "description": "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. Turning it on also sets Device Setup Manager (DsmSvc) to manual, or Settings does not show connected devices; turning it off leaves it. On first boot, KOS enables them on laptops and disables them on desktops.",
     "pt": {
       "name": "Bluetooth",
-      "description": "Serviços e drivers de Bluetooth (incluindo a rede Bluetooth e o driver Bluetooth da Intel), os dispositivos Bluetooth e a tarefa de limpeza de dispositivos. Na primeira inicialização, o KOS os ativa em notebooks e os desativa em desktops."
+      "description": "Serviços e drivers de Bluetooth (incluindo a rede Bluetooth e o driver Bluetooth da Intel), os dispositivos Bluetooth e a tarefa de limpeza de dispositivos. Ligar também deixa o Gerenciador de Configuração de Dispositivos (DsmSvc) em manual, senão as Configurações não mostram os dispositivos conectados; desligar não mexe nele. Na primeira inicialização, o KOS os ativa em notebooks e os desativa em desktops."
     },
     "page": "windows",
     "tab": "Connectivity",
@@ -391,11 +391,12 @@
       {"type": "service-start", "service": "BTHPORT", "optional": true, "targets": {"on": "3", "off": "4"}},
       {"type": "service-start", "service": "BTHUSB", "optional": true, "targets": {"on": "3", "off": "4"}},
       {"type": "service-start", "service": "HidBth", "optional": true, "targets": {"on": "3", "off": "4"}},
-      {"type": "service-start", "service": "Microsoft_Bluetooth_AvrcpTransport", "optional": true, "targets": {"on": "3", "off": "4"}}
+      {"type": "service-start", "service": "Microsoft_Bluetooth_AvrcpTransport", "optional": true, "targets": {"on": "3", "off": "4"}},
+      {"type": "service-start", "service": "DsmSvc", "optional": true, "targets": {"on": "3"}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4", "args": "1"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4", "args": "2"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "6846C316B08AEA1A37BDE20666E73230FD693C66575A56F7C0E4B17C1CC01811", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat", "sha256": "6846C316B08AEA1A37BDE20666E73230FD693C66575A56F7C0E4B17C1CC01811", "args": "2"}
     },
     "requiresReboot": true,
     "source": "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"

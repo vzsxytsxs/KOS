@@ -16,6 +16,7 @@
     <string name="link_online">Connected</string>
     <string name="link_connecting">Connecting…</string>
     <string name="link_retrying">Reconnecting…</string>
+    <string name="link_searching">Looking for the PC…</string>
     <string name="link_off">Not connected</string>
 
     <!-- Settings menu -->
@@ -81,7 +82,11 @@
     <string name="power_restart">Restart</string>
     <string name="power_sleep">Sleep</string>
     <string name="power_lock">Lock</string>
-    <string name="wake_help">The PC doesn\'t answer. If it\'s asleep or off, the phone can try to wake it on this network.</string>
+    <string name="missing_title">The PC isn\'t answering</string>
+    <string name="missing_help">It may be off, on another network, or have the Phone API turned off (KOS Toolbox, Settings › Phone). The app keeps looking for it.</string>
+    <string name="missing_no_wifi">This phone isn\'t on Wi-Fi. Connect it to the same network as the PC.</string>
+    <string name="missing_search">Search now</string>
+    <string name="wake_help">If it\'s asleep or off, the phone can try to wake it on this network.</string>
     <string name="wake_button">Wake PC</string>
     <string name="clip_button">Save clip</string>
     <string name="clip_help">The PC keeps the last seconds of the game: this saves them as a video on the PC.</string>

@@ -927,11 +927,36 @@ public sealed class PeripheralsPageTests : IDisposable
         row.GamemodeClearCommand.Execute(null);
         row.DockBatteryOnCommand.Execute(null);
         row.ShowInTray = false;
+        row.ShowOnBar = false;
 
-        // Each of the four actions refused on its own, with the reason, before anything was written.
+        // Each of the five actions refused on its own, with the reason, before anything was written.
         Assert.False(Directory.Exists(Path.Combine(AppPaths.TheKosRoot, "Governor")));
-        Assert.Equal(4, Toasted().Count);
+        Assert.Equal(5, Toasted().Count);
         Assert.All(Toasted(), t => { Assert.Equal(ToastKind.Error, t.Kind); Assert.Contains(Txt.GpuGamemodeNeedsAdmin, t.Message); });
+    }
+
+    [Fact]
+    public async Task TheTrayAndKosBarSwitches_EachKeepTheirOwnList()
+    {
+        var (load, saveOptions) = (PeripheralRowViewModel.LoadOptions, PeripheralRowViewModel.SaveOptions);
+        try
+        {
+            var options = new GamemodePeripheral();
+            PeripheralRowViewModel.IsAdmin = () => true;
+            PeripheralRowViewModel.LoadOptions = () => options;
+            PeripheralRowViewModel.SaveOptions = c => options = c;
+            var (row, _) = NewRow();
+            await row.ReadAsync();
+            Assert.True(row.ShowOnBar && row.ShowInTray);
+
+            row.ShowOnBar = false;
+            Assert.Equal((1, 0), (options.BarHidden.Count, options.TrayHidden.Count));
+            row.ShowInTray = false;
+            row.ShowOnBar = true;
+            Assert.Equal((0, 1), (options.BarHidden.Count, options.TrayHidden.Count));
+            Assert.Equal((true, false), (row.ShowOnBar, row.ShowInTray));
+        }
+        finally { (PeripheralRowViewModel.LoadOptions, PeripheralRowViewModel.SaveOptions) = (load, saveOptions); }
     }
 
     // ---------- the page ----------

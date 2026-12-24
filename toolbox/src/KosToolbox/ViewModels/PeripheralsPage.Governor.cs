@@ -25,9 +25,13 @@ public sealed partial class PeripheralRowViewModel
     public ICommand DockBatteryOnCommand { get; }
     public ICommand DockBatteryOffCommand { get; }
 
+    // The engine's file of these choices (administrators only): the tests read and write it in memory
+    internal static Func<GamemodePeripheral?> LoadOptions { get; set; } = GamemodePeripheral.Load;
+    internal static Action<GamemodePeripheral> SaveOptions { get; set; } = c => c.Save();
+
     static GamemodePeripheral? Config()
     {
-        try { return GamemodePeripheral.Load(); }
+        try { return LoadOptions(); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
     }
 
@@ -53,31 +57,45 @@ public sealed partial class PeripheralRowViewModel
         if (!on && _state?.Lighting is { Effect: not LightingEffect.Other } l) await Write(Txt.PeripheralLighting, d => d.SetLighting(l.Effect, l.Color ?? 0));
     }
 
-    // ---------- the battery's tray icon (KOS Governor), on unless turned off here ----------
-    bool? _inTray;
+    // ---------- the battery's tray icon and KOS Bar (KOS Engine), each on unless turned off here ----------
+    bool? _inTray, _onBar;
     uint TrayId => (uint)Device.VendorId << 16 | Device.ProductId;
     public bool ShowInTray
     {
         get => _inTray ??= Config()?.TrayHidden.Contains(TrayId) != true;
         set
         {
-            if (value == ShowInTray) return;
-            try
-            {
-                if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
-                var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
-                config.TrayHidden.Remove(TrayId);
-                if (!value) config.TrayHidden.Add(TrayId);
-                config.Save(); // wakes the engine: the icon comes or goes in seconds
-                _inTray = value;
-                Toasts.Show(value ? Txt.PeripheralTrayShown : Txt.PeripheralTrayHidden);
-                Log.Info($"Peripherals: {Name}: battery in the tray {(value ? "on" : "off")}.");
-            }
-            catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
-            {
-                Toasts.Show(Txt.PeripheralWriteFailed(ex.Message), ToastKind.Error);
-            }
+            if (value != ShowInTray && Choose(c => c.TrayHidden, value, value ? Txt.PeripheralTrayShown : Txt.PeripheralTrayHidden, "in the tray")) _inTray = value;
             Raise(); // a failed save puts the switch back
+        }
+    }
+    public bool ShowOnBar
+    {
+        get => _onBar ??= Config()?.BarHidden.Contains(TrayId) != true;
+        set
+        {
+            if (value != ShowOnBar && Choose(c => c.BarHidden, value, value ? Txt.PeripheralBarShown : Txt.PeripheralBarHidden, "on KOS Bar")) _onBar = value;
+            Raise();
+        }
+    }
+
+    bool Choose(Func<GamemodePeripheral, List<uint>> hidden, bool shown, string done, string where)
+    {
+        try
+        {
+            if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
+            var config = LoadOptions() ?? new GamemodePeripheral();
+            hidden(config).Remove(TrayId);
+            if (!shown) hidden(config).Add(TrayId);
+            SaveOptions(config); // the save wakes the engine: it comes or goes in seconds
+            Toasts.Show(done);
+            Log.Info($"Peripherals: {Name}: battery {where} {(shown ? "on" : "off")}.");
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Toasts.Show(Txt.PeripheralWriteFailed(ex.Message), ToastKind.Error);
+            return false;
         }
     }
 

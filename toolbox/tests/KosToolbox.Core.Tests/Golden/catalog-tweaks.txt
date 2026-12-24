@@ -2106,7 +2106,7 @@ tweak kos-bar-batteries
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "The battery of each device KOS Engine already shows a tray icon for, with its level in percent."
+  Description = "The battery of each device KOS Engine reads and that has Show on KOS Bar on (Peripherals page, on by default), with its level in percent."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Taskbar widget"
@@ -2133,7 +2133,7 @@ tweak kos-bar-batteries
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: device batteries The battery of each device KOS Engine already shows a tray icon for, with its level in percent. Visuals Taskbar widget"
+  SearchText = "KOS Bar: device batteries The battery of each device KOS Engine reads and that has Show on KOS Bar on (Peripherals page, on by default), with its level in percent. Visuals Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"
@@ -11130,7 +11130,7 @@ tweak bluetooth
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops."
+  Description = "Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. Turning it on also sets Device Setup Manager (DsmSvc) to manual, or Settings does not show connected devices; turning it off leaves it. On first boot, KOS enables them on laptops and disables them on desktops."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Wireless"
@@ -11157,10 +11157,10 @@ tweak bluetooth
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    off: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4 | args "2" | stdin null | admin True | timeout 00:05:00 }
-    on: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 D46D6E1115335F6028615423BAAE2B023EE9067D6844DAE9EE6AEEA43E74DBC4 | args "1" | stdin null | admin True | timeout 00:05:00 }
+    off: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 6846C316B08AEA1A37BDE20666E73230FD693C66575A56F7C0E4B17C1CC01811 | args "2" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\Bluetooth Enable-Disable.bat | sha256 6846C316B08AEA1A37BDE20666E73230FD693C66575A56F7C0E4B17C1CC01811 | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Bluetooth Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. On first boot, KOS enables them on laptops and disables them on desktops. Connectivity Wireless"
+  SearchText = "Bluetooth Bluetooth services and drivers (including Bluetooth networking and the Intel Bluetooth driver), the Bluetooth devices and the device cleanup task. Turning it on also sets Device Setup Manager (DsmSvc) to manual, or Settings does not show connected devices; turning it off leaves it. On first boot, KOS enables them on laptops and disables them on desktops. Connectivity Wireless"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\3-Support\\Windows Features\\Bluetooth Enable-Disable.bat; bin\\2\\DeviceProfile.cmd"
@@ -11468,6 +11468,23 @@ tweak bluetooth
           }
         Targets = {
           off: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 3, AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = True
+        Setting = { RegistrySetting
+            Display = "HKLM\\SYSTEM\\CurrentControlSet\\Services\\DsmSvc \u2192 Start"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SYSTEM\\CurrentControlSet\\Services\\DsmSvc\\Start"
+            Kind = DWord
+            MachineWide = True
+            Name = "Start"
+            Path = "SYSTEM\\CurrentControlSet\\Services\\DsmSvc"
+            RequiredKey = "SYSTEM\\CurrentControlSet\\Services\\DsmSvc"
+            RequiredKeyMessage = "The DsmSvc service doesn\u0027t exist on this installation."
+          }
+        Targets = {
           on: Target { Ignore = False, Value = 3, AbsentAlsoMatches = False }
         }
       }

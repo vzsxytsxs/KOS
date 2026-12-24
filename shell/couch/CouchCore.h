@@ -84,6 +84,13 @@ namespace KosCouch
     constexpr const wchar_t* SearchFilter = L"?";
     constexpr size_t MaxQuery = 200;
 
+    /// The keyboard on the screen (the search opened with the controller): four rows of ten keys and a row of four below them (the
+    /// other order, space, erase, done). The two orders have the same keys, the letters as QWERTY or as ABC.
+    constexpr const wchar_t* KeyRows[2][4] = { { L"1234567890", L"qwertyuiop", L"asdfghjkl-", L"zxcvbnm'.:" }, { L"1234567890", L"abcdefghij", L"klmnopqrst", L"uvwxyz-'.:" } };
+    constexpr int CharKeys = 40, KeyOrder = 40, KeySpace = 41, KeyErase = 42, KeyDone = 43, KeyCount = 44, FirstLetter = 10;
+    /// The columns the last row's keys cover: each from its number to the next.
+    constexpr int ActionColumns[] = { 0, 2, 6, 8, 10 };
+
     struct State
     {
         Screen On = Screen::Games;
@@ -98,6 +105,10 @@ namespace KosCouch
         /// The search field is open (Typing), and its text: the grid keeps to it until B or another filter clears it.
         bool Typing = false;
         std::wstring Query;
+        /// The keyboard on the screen is up (Keys), with the focus on Key, its letters as ABC (the window keeps that choice). A key
+        /// of a real keyboard puts it away: that one types by itself.
+        bool Keys = false, Abc = false;
+        int Key = 0;
         /// The id of the game whose page is open.
         std::wstring Detail;
         Notice Note = Notice::None;
@@ -169,7 +180,7 @@ namespace KosCouch
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
         Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide, Sheet, GameSet, GameCaptures,
-        Light, PadTest };
+        Light, PadTest, KeyLayout };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds, OpenSound), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek).
@@ -181,7 +192,7 @@ namespace KosCouch
     /// step down or up (Value: the setting, 0 to 4, twice, plus 1 for up). GameCaptures: the captures of one of its sessions (Value:
     /// its place) or of all (AllSessions).
     /// Light: the light bar option (Value: the mode times 8, plus the colour's place). PadTest: the controller test opens (1) or was
-    /// left from the keyboard (0).
+    /// left from the keyboard (0). KeyLayout: the keyboard's letters as ABC (1) or QWERTY (0), for the window to keep.
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// A text as the field keeps it: one line (no control character or line separator), at most MaxQuery units, a pair never cut.

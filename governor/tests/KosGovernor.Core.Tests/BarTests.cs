@@ -770,7 +770,8 @@ public sealed class BarTests
     {
         var setting = KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == entry).Specs.Single().Setting;
         Assert.Equal("kosbar:part:" + part, setting.Key);
-        Assert.Equal((BarHost.PartGpu, BarHost.PartTemperatures), (Gpu, Temps)); // what the engine reads the GPU and the temperatures for
+        // what the engine reads the GPU and the temperatures for, and counts a device as shown on the bar by
+        Assert.Equal((BarHost.PartGpu, BarHost.PartTemperatures, BarHost.PartBatteries), (Gpu, Temps, Devices));
     }
 
     /// <summary>The option the toolbox shows for a value never written is what KosBar does then (every monitor: on; the background: off).</summary>

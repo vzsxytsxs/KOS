@@ -13,7 +13,7 @@ KOS Engine can answer the KOS phone app ([phone-app.md](phone-app.md)) on the lo
 
 **Turn off** saves `Enabled = false`, drops the pairing code, removes both firewall rules (even when the state can't be saved, and Windows Firewall's even when KOS Firewall's config can't be changed) and wakes the engine, which closes the port and every connection; the page reads back that the port is closed and the rule gone. Paired phones are kept (revoke them one by one on the page); they can't connect while it is off. Uninstalling KOS removes Windows Firewall's rule and the `Phone` folder too.
 
-Moving the PC to another network: make a new QR code (the KOS Firewall rule follows the networks of that moment) or turn the API off and on.
+A new address on the same network needs nothing: the engine answers on all of the PC's addresses, the firewall rules name the network and the app finds the PC by its certificate ([phone-app.md](phone-app.md)). Moving the PC to another network: turn the API off and on (the KOS Firewall rule follows the networks of that moment); paired phones stay paired.
 
 The toolbox and the engine take turns on `phone.json` through `phone.lock`, a file in the same folder; both files can be opened by SYSTEM and Administrators only (a program of the user can't hold either open to stall pairing or turning off).
 

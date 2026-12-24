@@ -44,6 +44,8 @@ Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\HidBth" /v "St
 Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Microsoft_Bluetooth_AvrcpTransport" /v "Start" /t REG_DWORD /d "3" /f
 :: Bluetooth networking (BthPan) and the Intel Bluetooth driver (ibtusb), only where they exist.
 for %%S in (BthPan ibtusb) do reg query "HKLM\SYSTEM\CurrentControlSet\Services\%%S" >nul 2>&1 && Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\%%S" /v "Start" /t REG_DWORD /d "3" /f
+:: Device Setup Manager: disabled (an older install), connected Bluetooth devices don't show in Settings. Turning Bluetooth off leaves it: other devices use it.
+Reg.exe add "HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\DsmSvc" /v "Start" /t REG_DWORD /d "3" /f
 ::task and devices
 schtasks.exe /change /enable /TN "\Microsoft\Windows\Bluetooth\UninstallDeviceTask" >nul 2>&1
 powershell.exe -NoProfile -Command "Get-PnpDevice -Class Bluetooth -ErrorAction SilentlyContinue | Enable-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue; Get-PnpDevice -FriendlyName '*RFCOMM Protocol TDI*' -ErrorAction SilentlyContinue | Enable-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue" >nul 2>&1

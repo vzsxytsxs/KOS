@@ -15,7 +15,7 @@ struct ID2D1Factory;
 namespace KosCouch
 {
     /// What the mouse can press, as drawn: the part, its index and where it is, in pixels.
-    enum class Part { Tab, HeroButton, Filter, Cover, PageButton, Control, NoticeButton, Capture };
+    enum class Part { Tab, HeroButton, Filter, Cover, PageButton, Control, NoticeButton, Capture, Key };
     struct Box { Part What; int Index; float Left, Top, Right, Bottom; bool Focus; };
 
     struct Scene

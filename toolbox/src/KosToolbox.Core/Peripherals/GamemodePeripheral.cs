@@ -16,9 +16,11 @@ public sealed class GamemodePeripheral
     public bool Suspended { get; set; }
     /// <summary>Not gamemode: the engine colors a Razer charging dock by the mouse battery (live only), all the time.</summary>
     public bool DockBattery { get; set; }
-    /// <summary>Devices (VID &lt;&lt; 16 | PID) whose battery gets no tray icon and no battery notice from KOS Engine (the tray tooltip line
-    /// still lists them); every other device with a battery gets both.</summary>
+    /// <summary>Devices (VID &lt;&lt; 16 | PID) whose battery gets no tray icon from KOS Engine (the tray tooltip line still lists them).</summary>
     public List<uint> TrayHidden { get; set; } = new();
+    /// <summary>Devices not shown on KOS Bar, apart from the tray. A device's battery notices stop only while neither shows it (KOS Bar
+    /// counts while it is on with its batteries part).</summary>
+    public List<uint> BarHidden { get; set; } = new();
     /// <summary>The low-battery warning level in percent for every device without its own: 0 = off, else 5 to 40.</summary>
     public int BatteryWarn { get; set; } = 15;
     /// <summary>A device's own warning level (VID &lt;&lt; 16 | PID, like <see cref="TrayHidden"/>) instead of <see cref="BatteryWarn"/>: 0 = off, else 5 to 40.</summary>
