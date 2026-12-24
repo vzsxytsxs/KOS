@@ -124,7 +124,7 @@ namespace
 
     wchar_t OutGlyph(const SoundOut& o) { return o.Form == Headphones || o.Form == Headset ? 0xE7F6 : o.Form == DigitalAudioDisplayDevice ? 0xE7F4 : 0xE7F5; }
 
-    const float TileH = 48, TileStep = 92; // a block, and from one row to the next (its name and the space under it)
+    const float TileW = 64, TileH = 48, TileStep = 92; // a block that is only a switch (one in two halves takes its whole column), a block, and from one row to the next (its name and the space under it)
 
     /// A block (rounded, a thin edge) with its name under it, as Windows' quick settings lay theirs out. arrow: a block in two halves,
     /// the switch and the ">" that opens its page (Bluetooth's devices).
@@ -132,7 +132,8 @@ namespace
     {
         const int arg = static_cast<int>(tile);
         const float radius = 6;
-        const D2D1_RECT_F r{ x, y, x + w, y + TileH };
+        const float tw = arrow ? w : TileW;
+        const D2D1_RECT_F r{ x + (w - tw) / 2, y, x + (w + tw) / 2, y + TileH };
         const bool locked = look == TileLook::Locked, missing = look == TileLook::Missing;
         const float on = Moving(L"tile " + std::to_wstring(arg), look == TileLook::On ? 1.0f : 0.0f, 100);
         const UINT32 front = locked || missing ? S3 : Mix(Light, Dark, on), edge = Mix(0x2C2C31, Light, on);
