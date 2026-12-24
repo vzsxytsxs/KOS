@@ -1,5 +1,6 @@
 package org.thekos.phone
 
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.RemoteInput
 import android.content.ComponentName
@@ -11,6 +12,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.service.notification.NotificationListenerService
@@ -128,9 +130,13 @@ class KosNotifications : NotificationListenerService() {
         return true
     }
 
-    /** The answer action of the app that posted it: Android's own way, as the notification's reply field on the phone. */
+    /**
+     * The answer action of the app that posted it: Android's own way, as the notification's reply field on the phone. One that its app
+     * allows only on an unlocked phone isn't there while the phone is locked: Android's own screens hold that, not the action itself.
+     */
     private fun input(n: Notification): Pair<Notification.Action, RemoteInput>? = n.actions?.firstNotNullOfOrNull { a ->
-        a.remoteInputs?.firstOrNull { it.allowFreeFormInput }?.let { a to it }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && a.isAuthenticationRequired && getSystemService(KeyguardManager::class.java).isDeviceLocked) null
+        else a.remoteInputs?.firstOrNull { it.allowFreeFormInput }?.let { a to it }
     }
 
     fun reply(id: String, text: String): Boolean {

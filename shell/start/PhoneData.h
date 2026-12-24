@@ -70,6 +70,22 @@ namespace
         if (pipe == INVALID_HANDLE_VALUE) return;
         if (!EngineAt(pipe)) { CloseHandle(pipe); Log(L"phone panel: the channel offered isn't KOS Engine's: refused"); return; }
         { std::lock_guard g(g_phoneLock); g_phonePipe = pipe; }
+        // However the reading ends, an exception too: the pipe closes and nothing of the phone stays.
+        struct Forget
+        {
+            HANDLE Pipe;
+            ~Forget()
+            {
+                {
+                    std::lock_guard g(g_phoneLock);
+                    g_phonePipe = INVALID_HANDLE_VALUE;
+                    g_phoneShared.View = {}; g_phoneShared.Icons.clear(); g_phoneShared.Done.clear();
+                    g_phoneShared.Seq++;
+                }
+                CloseHandle(Pipe);
+                PanelChanged();
+            }
+        } forget{ pipe };
         std::string bytes;
         char part[16 * 1024];
         DWORD n = 0;
@@ -86,15 +102,6 @@ namespace
             }
             if (from) { bytes.erase(0, from); PanelChanged(); }
         }
-        {
-            std::lock_guard g(g_phoneLock);
-            g_phonePipe = INVALID_HANDLE_VALUE;
-            const unsigned seq = g_phoneShared.Seq + 1;
-            g_phoneShared = {};
-            g_phoneShared.Seq = seq;
-        }
-        CloseHandle(pipe);
-        PanelChanged();
     }
 
     /// The hook thread's: a name the engine handed. One channel at a time; the engine offers again when this one ends.

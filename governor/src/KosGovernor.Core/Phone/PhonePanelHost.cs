@@ -137,7 +137,7 @@ internal sealed class PhonePanelHost : IDisposable
                 if (PhoneJson.ParseAsk(line) is not { } ask || !_phones.Ask(ask)) Log.Warn("Phone panel: a request from KOS Start was refused.");
             }
         }
-        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException) { } // the pipe closed
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException) { } // the pipe closed (a read under way ends as cancelled)
     }
 
     /// <summary>Hands the name to the KosStart.exe beside the engine (its message-only window, KosStart.Claim).</summary>

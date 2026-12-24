@@ -169,7 +169,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
     }
 
     /// <summary>What the saved state asks to be open: the app's port, the web page's port, the profile's port (with its file name).</summary>
-    internal readonly record struct Wanted(bool App, bool Web, string? Profile);
+    internal readonly record struct Wanted(bool App, bool Web, string? Profile, bool Panel = false);
 
     /// <summary>
     /// The web page only when its own switch (Beta, off by default) is on; the profile only while the toolbox's screen offers it and the page is on.
@@ -178,7 +178,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
     {
         if (state is null) return default;
         var web = state.WebEnabled;
-        return new Wanted(state.Enabled, web, web && state.ProfilePath is { } p && now < state.ProfileUntilUtc ? p : null);
+        return new Wanted(state.Enabled, web, web && state.ProfilePath is { } p && now < state.ProfileUntilUtc ? p : null, state.Enabled && state.PanelEnabled); // the panel is the app's: with the app's port closed there is none
     }
 
     public void Sync()
@@ -200,7 +200,7 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         if (_server is not null && _port == (wanted.App ? state!.Port : 0) && _webPort == (wanted.Web ? state!.WebPort : 0) && _webFingerprint == webFingerprint)
         {
             _server.Update(state!);
-            SyncPanel(state!);
+            SyncPanel(wanted.Panel);
             return;
         }
         Stop();
@@ -224,16 +224,16 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
             (_port, _webPort, _webFingerprint, _cert, _webCert) = (wanted.App ? state.Port : 0, wanted.Web ? state.WebPort : 0, webFingerprint, cert, webCert);
             if (state.PanelDevice is not null) PhoneApi.Change(s => { s.PanelDevice = null; return 0; }); // an engine that was killed left it
             _server.Update(state);
-            SyncPanel(state);
+            SyncPanel(wanted.Panel);
             Log.Info($"Phone API on: {(wanted.App ? $"TCP {state.Port}" : "app port closed")}, {(wanted.Web ? $"web page on TCP {state.WebPort}" : "web page off")}, {state.Devices.Count} paired phone(s).");
         }
         catch (Exception ex) { Log.Error("Phone API: it couldn't start", ex); }
     }
 
     /// <summary>The channel to KOS Start only while the phone's panel is on: off, no pipe and no thread.</summary>
-    void SyncPanel(PhoneApiState state)
+    void SyncPanel(bool wanted)
     {
-        if (!state.PanelEnabled || _server is null || !state.Enabled) { ClosePanel(); return; }
+        if (!wanted || _server is null) { ClosePanel(); return; }
         if (_panel is not null) return;
         _panel = new PhonePanelHost(_server, () => engine.Gamemode);
         (_server.PanelChanged, _server.PanelDone) = (_panel.Poke, _panel.Done);

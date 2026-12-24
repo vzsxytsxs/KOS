@@ -98,7 +98,7 @@ class PcSession(private val context: Context) {
     var clipAllowed by mutableStateOf(false); private set
     /** The PC's phone panel is on in its toolbox; and "Show on the PC" is on here. */
     var panel by mutableStateOf(false); private set
-    var panelOn by mutableStateOf(PanelChoice.on(context)); private set
+    var panelOn by mutableStateOf(PanelChoice.gate(context).on); private set
     /** The library (null: not asked yet) and the covers answered so far (null: none), decoded once, kept for this run of the app. */
     var games by mutableStateOf<List<Game>?>(null); private set
     val covers = mutableStateMapOf<String, ImageBitmap?>()
@@ -117,7 +117,7 @@ class PcSession(private val context: Context) {
 
     fun start() {
         started = true
-        panelOn = PanelChoice.on(context) // it may have been turned off in its notification
+        panelOn = PanelChoice.gate(context).on // it may have been turned off in its notification
         finding.again()
         finding.network(lans.now())
         lans.start()

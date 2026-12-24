@@ -141,6 +141,18 @@ public class KosStartPhoneTests
     [InlineData("", false)]
     public void Only_a_pipe_name_as_the_engine_makes_it(string id, bool ok) => Assert.Equal(ok, KosPhonePipeId(id) == 1);
 
+    /// <summary>What a notification says goes to no log and no file: the panel's code logs only fixed texts and opens nothing but the pipe.</summary>
+    [Fact]
+    public void KOS_Start_s_phone_code_logs_fixed_texts_only_and_opens_only_the_pipe()
+    {
+        var folder = Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "shell", "start");
+        var code = string.Concat(new[] { "PhoneCore.h", "PhoneData.h", "PhonePanel.h" }.Select(f => File.ReadAllText(Path.Combine(folder, f))));
+        foreach (System.Text.RegularExpressions.Match log in System.Text.RegularExpressions.Regex.Matches(code, @"\bLog\((.*?)\);")) Assert.Matches("^L\"[^\"]*\"$", log.Groups[1].Value);
+        Assert.DoesNotMatch(@"\bWriteText\(|WriteLogLine|RegSet|OutputDebugString|ofstream|_wfopen", code);
+        Assert.Contains(@"CreateFileW((L""\\\\.\\pipe\\KOS-phone-"" + name).c_str()", code);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW"));
+    }
+
     [Fact]
     public void Typing_an_answer()
     {

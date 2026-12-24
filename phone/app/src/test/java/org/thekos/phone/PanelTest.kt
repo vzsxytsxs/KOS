@@ -89,8 +89,32 @@ class PanelTest {
         val id = PanelLimits.id("k")
         assertEquals(PanelAsk(3, "l-reply", false, id, "at eight", ""), ask("""{"t":"l-reply","n":3,"id":"$id","text":"at eight"}"""))
         assertTrue(JSONObject("""{"t":"l-done","n":3,"ok":true}""").sameJson(ask("""{"t":"l-ring","n":3,"on":true}""")!!.done(true)))
-        for (bad in listOf("""{"t":"l-ring","n":1}""", """{"t":"l-ring","n":1,"on":"yes"}""", """{"t":"l-dismiss","n":1,"id":"../x"}""", """{"t":"l-reply","n":1,"id":"$id","text":" "}""",
+        for (bad in listOf("""{"t":"l-ring","on":true}""", """{"t":"l-clear"}""", """{"t":"l-clear","n":"1"}""", """{"t":"l-clear","n":-1}""", """{"t":"l-ring","n":1}""", """{"t":"l-ring","n":1,"on":"yes"}""", """{"t":"l-dismiss","n":1,"id":"../x"}""", """{"t":"l-reply","n":1,"id":"$id","text":" "}""",
             """{"t":"l-reply","n":1,"id":"$id","text":"${"x".repeat(501)}"}""", """{"t":"l-media","n":1,"key":"stop"}""", """{"t":"l-install","n":1}""", """{"t":"state"}""")) assertNull(bad, ask(bad))
+    }
+
+    @Test fun it_runs_only_when_both_sides_want_it() {
+        assertFalse(PanelGate().runs) // as installed
+        assertFalse(PanelGate().pcSays(true).runs) // on only on the PC
+        val on = PanelGate().chosen(true)
+        assertTrue(on.runs)
+        val refused = on.pcSays(false) // on only here: also after a restart of the phone, and with a PC too old to say "panel"
+        assertFalse(refused.runs)
+        assertTrue(refused.on) // the choice stays, for when the PC says otherwise
+        assertTrue(refused.pcSays(true).runs)
+        assertTrue(refused.chosen(true).runs)
+        assertFalse(on.chosen(false).runs)
+        assertFalse(on.chosen(false).pcSays(true).runs) // turned off here, the PC can't turn it on
+    }
+
+    /** Every way in goes through the gate, and the listener lets go when the service isn't there. */
+    @Test fun nothing_starts_around_the_gate() {
+        val service = File("src/main/java/org/thekos/phone/PhonePanelService.kt").readText()
+        assertTrue(service.contains("if (!foreground() || !PanelChoice.gate(this).runs) { stopSelf(); return START_NOT_STICKY }"))
+        assertTrue(service.contains("if (PanelChoice.gate(context).runs) PhonePanelService.start(context, front = false)"))
+        assertTrue(service.contains("if (g.runs) PhonePanelService.start(c) else PhonePanelService.stop(c)"))
+        assertEquals(2, Regex("""PhonePanelService\.start\(""").findAll(File("src/main/java/org/thekos/phone").listFiles()!!.joinToString("") { it.readText() }).count())
+        assertTrue(File("src/main/java/org/thekos/phone/KosNotifications.kt").readText().contains("if (PhonePanelService.running == null) { requestUnbind(); return }"))
     }
 
     @Test fun away_from_home_it_tries_once_and_never_searches() {

@@ -32,22 +32,17 @@ object PanelChoice {
     private const val FILE = "panel"
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun on(c: Context) = prefs(c).getBoolean("on", false)
-    /** The PC said its panel is off: nothing runs here until it says otherwise (the app asks when it is open). */
-    fun pcOff(c: Context) = prefs(c).getBoolean("pcOff", false)
-    fun setPcOff(c: Context, off: Boolean) = prefs(c).edit().putBoolean("pcOff", off).apply()
+    /** The PC's "off" is kept: nothing runs here until it says otherwise (the app hears it when it is open). */
+    fun gate(c: Context) = prefs(c).let { PanelGate(it.getBoolean("on", false), it.getBoolean("pcOff", false)) }
 
-    fun set(c: Context, on: Boolean) {
-        prefs(c).edit().putBoolean("on", on).putBoolean("pcOff", false).apply()
-        if (on) PhonePanelService.start(c) else PhonePanelService.stop(c)
+    private fun apply(c: Context, g: PanelGate) {
+        prefs(c).edit().putBoolean("on", g.on).putBoolean("pcOff", g.pcOff).apply()
+        if (g.runs) PhonePanelService.start(c) else PhonePanelService.stop(c)
     }
 
-    /** What the PC said while the app was open. */
-    fun pcSays(c: Context, panel: Boolean) {
-        if (!on(c)) return
-        setPcOff(c, !panel)
-        if (panel) PhonePanelService.start(c) else PhonePanelService.stop(c)
-    }
+    fun set(c: Context, on: Boolean) = apply(c, gate(c).chosen(on))
+
+    fun pcSays(c: Context, panel: Boolean) { val g = gate(c); if (g.on) apply(c, g.pcSays(panel)) }
 
     fun forget(c: Context) { PhonePanelService.stop(c); prefs(c).edit().clear().apply() }
 
@@ -102,6 +97,8 @@ class PhonePanelService : Service() {
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_BATTERY_CHANGED)
             addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF) // locked and unlocked: some answers are only for an unlocked phone
+            addAction(Intent.ACTION_USER_PRESENT)
             addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED)
             addAction(NotificationManager.ACTION_NOTIFICATION_POLICY_ACCESS_GRANTED_CHANGED)
         }
@@ -110,7 +107,7 @@ class PhonePanelService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!foreground() || !PanelChoice.on(this) || PanelChoice.pcOff(this)) { stopSelf(); return START_NOT_STICKY }
+        if (!foreground() || !PanelChoice.gate(this).runs) { stopSelf(); return START_NOT_STICKY }
         when (intent?.action) {
             STOP_RING -> ringer.stop()
             OFF -> { PanelChoice.set(this, false); return START_NOT_STICKY }
@@ -206,10 +203,7 @@ class PhonePanelService : Service() {
     private fun retryIntent() = pending(RETRY, 1)
 
     /** The PC's panel is off, or it no longer knows this phone: nothing runs until the app hears otherwise from it. */
-    private fun pcOff() {
-        PanelChoice.setPcOff(this, true)
-        stopSelf()
-    }
+    private fun pcOff() = PanelChoice.pcSays(this, false)
 
     private inner class Events : KosClient.Listener {
         var owner: KosClient? = null
@@ -360,7 +354,7 @@ class PhonePanelService : Service() {
 class PanelStart : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED && intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        if (PanelChoice.on(context) && !PanelChoice.pcOff(context)) PhonePanelService.start(context, front = false)
+        if (PanelChoice.gate(context).runs) PhonePanelService.start(context, front = false)
     }
 }
 

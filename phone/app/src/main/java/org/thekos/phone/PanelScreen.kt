@@ -102,7 +102,7 @@ fun PanelSetup(activity: ComponentActivity, on: Boolean, onSet: (Boolean) -> Uni
             if (now.notifications && !access.notifications) PhonePanelService.running?.listen()
             if (now != access) PhonePanelService.running?.changed()
             access = now
-            pcOff = PanelChoice.pcOff(activity)
+            pcOff = PanelChoice.gate(activity).pcOff
             delay(1000)
         }
     }

@@ -685,7 +685,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                     else
                     {
                         LinkOrder = ++server._linkOrder;
-                        _link = new PhoneLinkState();
+                        (_device, _link) = (device.Id, new PhoneLinkState()); // together: a second sign-in at once sees it as this phone's
                     }
                 }
             _device = device.Id;
@@ -695,6 +695,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
             if (!server._state.PanelEnabled) { EndLink(); return false; } // turned off meanwhile
             (_channel as LineChannel)?.Allow(PhoneLinkState.MaxLine); // only now: a phone not signed in keeps the short limit
             _ping = new Timer(_ => Send(new PhoneMessage { T = "ping" }), null, LinkPing, LinkPing);
+            if (_closed) { _ping.Dispose(); return false; } // replaced meanwhile: Close found no timer to end
             Log.Info($"Phone panel: \"{device.Name}\" connected in the background.");
             server.LinkChanged();
             return true;

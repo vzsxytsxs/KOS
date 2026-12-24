@@ -107,6 +107,11 @@ public sealed partial class PhoneServerTests
     [InlineData("""not json""")]
     [InlineData("""{"t":"l-status","battery":101,"charging":true,"fullMin":40,"dnd":0,"ring":false,"notes":true}""")]
     [InlineData("""{"t":"l-status","battery":50}""")]
+    [InlineData("""{"t":"l-done","ok":true}""")]
+    [InlineData("""{"t":"l-done","n":1}""")]
+    [InlineData("""{"t":"l-gone"}""")]
+    [InlineData("""{"t":"l-icon","id":"00000000000000cc"}""")]
+    [InlineData("""{"t":"l-media"}""")]
     public void Panel_a_line_off_the_list_closes_the_background_connection(string line)
     {
         var phone = PairOnce();
@@ -175,6 +180,7 @@ public sealed partial class PhoneServerTests
         c.Send($$"""{"t":"l-done","n":{{asked.GetProperty("n").GetInt32()}},"ok":false}""");
         Until(() => done.Contains(("reply", false)), "the answer");
         c.Send("""{"t":"l-done","n":999,"ok":true}"""); // answers nothing that was asked
+        c.Send($$"""{"t":"l-done","n":{{asked.GetProperty("n").GetInt32()}},"ok":true}"""); // answered already
         c.Send("""{"t":"ping","n":3}""");
         c.Expect("pong");
         Assert.Single(done);
@@ -195,6 +201,46 @@ public sealed partial class PhoneServerTests
         using var again = LinkUp(one, out _); // it reconnected before the PC noticed the old one was gone
         Assert.True(first.Closed());
         Assert.Equal(one.Id, _store.State.PanelDevice);
+    }
+
+    [Fact]
+    public void Panel_at_most_four_phones_in_the_background_and_the_app_still_connects()
+    {
+        TurnPanel(true);
+        var phones = Enumerable.Range(0, PhoneServer.MaxLinks + 1).Select(_ => PairOnce()).ToList();
+        var links = phones.Take(PhoneServer.MaxLinks).Select(p => LinkUp(p, out var _)).ToList();
+        Until(() => LinkCount() == PhoneServer.MaxLinks, "four");
+        using (var fifth = LinkUp(phones[^1], out var hello))
+        {
+            Assert.False(hello.GetProperty("panel").GetBoolean());
+            Assert.True(fifth.Closed());
+        }
+        using var app = new Client(_server.Port); // the background ones don't take the open apps' places
+        app.Send($$"""{"t":"auth","n":1,"id":"{{phones[^1].Id}}","token":"{{phones[^1].Token}}"}""");
+        app.Expect("hello");
+        foreach (var l in links) l.Dispose();
+    }
+
+    [Fact]
+    public void Panel_many_sign_ins_at_once_leave_one_connection_of_that_phone()
+    {
+        var phone = PairOnce();
+        TurnPanel(true);
+        // two at a time: an address may have only two connections not signed in
+        for (var round = 0; round < 6; round++)
+        {
+            var clients = new System.Collections.Concurrent.ConcurrentBag<Client>();
+            Parallel.For(0, 2, _ => clients.Add(LinkUp(phone, out var _)));
+            Until(() => LinkCount() == 1, "one connection");
+            foreach (var c in clients) c.Dispose();
+            Until(() => LinkCount() == 0, "none left");
+        }
+    }
+
+    int LinkCount()
+    {
+        var all = (System.Collections.IList)typeof(PhoneServer).GetField("_connections", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(_server)!;
+        return all.Cast<object>().ToArray().Count(c => c.GetType().GetProperty("Link")!.GetValue(c) is not null);
     }
 
     [Fact]
@@ -527,6 +573,57 @@ public class PhoneLinkTests
         phones.Now = null;
         host.Poke();
         Assert.Equal("none", Next(reader).T);
+    }
+
+    [Fact]
+    public void The_channel_takes_only_paced_whole_requests_from_KOS_Start()
+    {
+        var phones = new Phones();
+        var offered = new System.Collections.Concurrent.BlockingCollection<string>();
+        using var host = new PhonePanelHost(phones, () => false, id => { offered.Add(id); return true; }, _ => true);
+        var (pipe, reader) = Open(offered);
+        using (pipe)
+        {
+            pipe.Write(Encoding.UTF8.GetBytes("not json\n{}\n[]\n" + string.Concat(Enumerable.Repeat("{\"t\":\"clear\"}\n", 200))));
+            for (var i = 0; i < 100 && phones.Asked.Count < 15; i++) Thread.Sleep(10);
+            Thread.Sleep(200);
+            Assert.InRange(phones.Asked.Count(a => a.T == "clear"), 15, 25); // 20 at once and 5 a second, the junk counted too
+            _ = Record.Exception(() => pipe.Write(Encoding.UTF8.GetBytes(new string('x', 5000)))); // the engine may close it before it is all written
+            Assert.True(offered.TryTake(out var _, 6000)); // too long a line: closed, and offered again
+        }
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, false, false)]
+    [InlineData(false, true, false)] // the phone API off: no channel whatever the panel's switch says
+    [InlineData(true, true, true)]
+    public void The_channel_exists_only_with_the_API_and_the_panel_on(bool api, bool panel, bool wanted) =>
+        Assert.Equal(wanted, PhoneApiRunner.Wants(new PhoneApiState { Enabled = api, PanelEnabled = panel, WebEnabled = true }, DateTime.UtcNow).Panel);
+
+    [Fact]
+    public void The_channel_is_not_wanted_as_installed() => Assert.False(PhoneApiRunner.Wants(null, DateTime.UtcNow).Panel || PhoneApiRunner.Wants(new PhoneApiState(), DateTime.UtcNow).Panel);
+
+    /// <summary>The engine closes the channel while KosStart.exe is connected and silent: a read is under way, and its end must not end the engine.</summary>
+    [Fact]
+    public void The_channel_closes_over_a_read_under_way()
+    {
+        for (var i = 0; i < 5; i++)
+        {
+            var offered = new System.Collections.Concurrent.BlockingCollection<string>();
+            var host = new PhonePanelHost(new Phones { Now = State() }, () => false, id => { offered.Add(id); return true; }, _ => true);
+            var (pipe, reader) = Open(offered);
+            using (pipe)
+            {
+                Assert.Equal("none", Next(reader).T);
+                Assert.Equal("phone", Next(reader).T);
+                host.Dispose();
+                var end = reader.ReadLineAsync();
+                Assert.True(end.Wait(3000));
+                Assert.Null(end.Result);
+            }
+        }
+        Thread.Sleep(200); // an exception on the reading thread would end this process here
     }
 
     [Fact]

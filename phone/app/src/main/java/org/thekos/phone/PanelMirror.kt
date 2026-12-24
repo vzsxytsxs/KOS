@@ -124,6 +124,16 @@ class PanelRetry {
     companion object { val WAITS = longArrayOf(15_000, 30_000, 60_000, 120_000, 300_000, 900_000) }
 }
 
+/** Whether anything of the panel runs on the phone: chosen here, and not said to be off by the PC. Pure (tested on the JVM). */
+data class PanelGate(val on: Boolean = false, val pcOff: Boolean = false) {
+    val runs get() = on && !pcOff
+
+    /** Chosen in the app or in the fixed notification. A PC that had said "off" is asked again. */
+    fun chosen(on: Boolean) = PanelGate(on, false)
+    /** What the PC said: to the open app, or by closing the background connection (a PC too old to know the panel says "off"). */
+    fun pcSays(panel: Boolean) = if (on) copy(pcOff = !panel) else this
+}
+
 /** A request of the PC's panel ([n] is answered with "l-done"). */
 data class PanelAsk(val n: Int, val what: String, val on: Boolean, val id: String, val text: String, val key: String) {
     fun done(ok: Boolean) = JSONObject().put("t", "l-done").put("n", n).put("ok", ok)
@@ -135,7 +145,8 @@ data class PanelAsk(val n: Int, val what: String, val on: Boolean, val id: Strin
         /** The closed list of what the PC may ask; null for anything else. */
         fun parse(m: JSONObject): PanelAsk? {
             val what = m.optString("t").takeIf { it in WHAT } ?: return null
-            val a = PanelAsk(m.optInt("n", -1), what, m.optBoolean("on"), m.optString("id"), m.optString("text"), m.optString("key"))
+            val n = (m.opt("n") as? Int)?.takeIf { it >= 0 } ?: return null // without a number it could never be answered
+            val a = PanelAsk(n, what, m.optBoolean("on"), m.optString("id"), m.optString("text"), m.optString("key"))
             return when (what) {
                 "l-ring", "l-dnd" -> a.takeIf { m.opt("on") is Boolean }
                 "l-dismiss" -> a.takeIf { idRe.matches(a.id) }
