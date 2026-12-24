@@ -253,8 +253,14 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     }
 
     /// <summary>No consequence to state, or the user accepted it. The engine also refuses a risky option that was not confirmed.</summary>
-    bool Confirmed(string? consequence) =>
-        consequence is null || _confirmer.Confirm(Txt.RiskTitle(Name), Txt.RiskMessage(consequence), Txt.RiskApply);
+    bool Confirmed(string? consequence)
+    {
+        if (consequence is null) return true;
+        // a download question (Open-Shell) is its own dialog: it installs something, it doesn't lower a protection
+        return Tweak.Risk == TweakRisk.Normal && Tweak.Ask is not null
+            ? _confirmer.Confirm(Txt.OpenShellAskTitle, consequence, Txt.OpenShellAskApply)
+            : _confirmer.Confirm(Txt.RiskTitle(Name), Txt.RiskMessage(consequence), Txt.RiskApply);
+    }
 
     internal async Task RestoreAsync(RestoreTarget target)
     {

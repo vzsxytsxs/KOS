@@ -27,6 +27,12 @@ public static class OpenShellPackage
         : !Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha256, StringComparison.OrdinalIgnoreCase) ? Txt.OpenShellWrongFile(Txt.FileShaDiffers)
         : null;
 
+    /// <summary>Test seam: whether Open-Shell is on this PC.</summary>
+    internal static Func<bool> Installed { get; set; } = () => File.Exists(StartMenus.OpenShellExe);
+
+    /// <summary>What to confirm before choosing Open-Shell downloads and installs it; null when it is already installed.</summary>
+    public static string? Question() => Installed() ? null : Txt.OpenShellQuestion(Size);
+
     /// <summary>Open-Shell is installed, or why it couldn't be. Runs where the change runs (the elevated process).</summary>
     public static string? Install() =>
         Install(StartMenus.OpenShellExe, Download, (exe, args) => ProcessRunner.Run(exe, args, TimeSpan.FromMinutes(5)).ExitCode, RwPackage.ProtectedDirectory, Folder, Sha256, Size);

@@ -109,6 +109,8 @@ public sealed class Tweak
     /// returns why the option can't be applied (null = ready). For work the option needs first, such as putting a pinned file in place.
     /// </summary>
     public Func<string, string?>? Prepare { get; set; }
+    /// <summary>A question to confirm before an option, whatever the risk level: only for an option that downloads and installs a program (user decision, Open-Shell); null = no question.</summary>
+    public Func<string, string?>? Ask { get; set; }
 
     public bool NeedsAdmin => Specs.Any(s => s.Setting.MachineWide) || Scripts.Values.Any(s => s.RequiresAdmin);
     public string SearchText => $"{Name} {Description} {Tab} {Group}";
@@ -167,7 +169,7 @@ public sealed class Tweak
     /// or the option that restores or keeps the protection).
     /// </summary>
     public string? ConfirmationFor(string option) =>
-        Risk == TweakRisk.High && (option == LessSecureOption || RiskAlsoOptions.Contains(option)) ? RiskNote : null;
+        Risk == TweakRisk.High && (option == LessSecureOption || RiskAlsoOptions.Contains(option)) ? RiskNote : Ask?.Invoke(option);
 
     /// <summary>
     /// The consequence to confirm before putting a saved state back: the risky option it re-applies, or, for a custom state (no option),

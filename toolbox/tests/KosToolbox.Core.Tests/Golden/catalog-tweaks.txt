@@ -1,4 +1,5 @@
 tweak windows-update
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -244,6 +245,7 @@ tweak windows-update
   Tab = "System"
   WindowsDefault = null
 tweak wu-drivers
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -337,6 +339,7 @@ tweak wu-drivers
   Tab = "System"
   WindowsDefault = null
 tweak release-pin
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -388,6 +391,7 @@ tweak release-pin
   Tab = "System"
   WindowsDefault = "off"
 tweak ipv6
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -463,6 +467,7 @@ tweak ipv6
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak teredo
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -538,6 +543,7 @@ tweak teredo
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak store-services
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -613,6 +619,7 @@ tweak store-services
   Tab = "System"
   WindowsDefault = "on"
 tweak appx-services
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -706,6 +713,7 @@ tweak appx-services
   Tab = "System"
   WindowsDefault = "on"
 tweak windows-hello
+  Ask = null
   Compatibility = null
   ConfirmationNote = "After the restart, an account that signs in only with a PIN, fingerprint or face (a Microsoft account without a password, or with \u0022Only allow Windows Hello sign-in\u0022 on) has no way left to sign in. Make sure it has a password before restarting."
   ConfirmationOption = "off"
@@ -781,6 +789,7 @@ tweak windows-hello
   Tab = "System"
   WindowsDefault = "on"
 tweak notifications
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -874,6 +883,7 @@ tweak notifications
   Tab = "System"
   WindowsDefault = null
 tweak clipboard
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1028,6 +1038,7 @@ tweak clipboard
   Tab = "Peripherals"
   WindowsDefault = "on"
 tweak printing
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1196,6 +1207,7 @@ tweak printing
   Tab = "Peripherals"
   WindowsDefault = null
 tweak ctfmon
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1293,6 +1305,7 @@ tweak ctfmon
   Tab = "System"
   WindowsDefault = "enabled"
 tweak screen-capture
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1368,6 +1381,7 @@ tweak screen-capture
   Tab = "Peripherals"
   WindowsDefault = null
 tweak alt-tab
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1443,6 +1457,7 @@ tweak alt-tab
   Tab = "Visuals"
   WindowsDefault = null
 tweak reliability
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1500,6 +1515,7 @@ tweak reliability
   Tab = "System"
   WindowsDefault = null
 tweak transparency
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1557,6 +1573,7 @@ tweak transparency
   Tab = "Visuals"
   WindowsDefault = "on"
 tweak transparent-taskbar
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1638,6 +1655,7 @@ tweak transparent-taskbar
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak taskbar-tint
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1701,6 +1719,7 @@ tweak taskbar-tint
   Tab = "Visuals"
   WindowsDefault = "none"
 tweak taskbar-buttons
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1760,6 +1779,7 @@ tweak taskbar-buttons
   Tab = "Visuals"
   WindowsDefault = "windows"
 tweak kos-bar
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1817,6 +1837,7 @@ tweak kos-bar
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-now-playing
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1869,6 +1890,7 @@ tweak kos-bar-now-playing
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-cpu
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1921,6 +1943,7 @@ tweak kos-bar-cpu
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-memory
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1973,6 +1996,7 @@ tweak kos-bar-memory
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-gpu
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2025,6 +2049,7 @@ tweak kos-bar-gpu
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-temperatures
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2077,6 +2102,7 @@ tweak kos-bar-temperatures
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-batteries
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2129,6 +2155,7 @@ tweak kos-bar-batteries
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-all-monitors
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2186,6 +2213,7 @@ tweak kos-bar-all-monitors
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-bar-backdrop
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2243,6 +2271,7 @@ tweak kos-bar-backdrop
   Tab = "Visuals"
   WindowsDefault = null
 tweak dark-regedit
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2300,6 +2329,7 @@ tweak dark-regedit
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak dark-consoles
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2357,6 +2387,7 @@ tweak dark-consoles
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak dark-notepad
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2414,6 +2445,7 @@ tweak dark-notepad
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak dark-dialogs
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2471,6 +2503,7 @@ tweak dark-dialogs
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak dark-tools
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2528,6 +2561,7 @@ tweak dark-tools
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak no-blank-folders
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2585,6 +2619,7 @@ tweak no-blank-folders
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak menu-icons
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2642,6 +2677,7 @@ tweak menu-icons
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak context-menu
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2694,6 +2730,7 @@ tweak context-menu
   Tab = "Visuals"
   WindowsDefault = "modern"
 tweak start-menu
+  Ask = <delegate>
   Compatibility = null
   ConfirmationNote = "Windows\u0027 own Start menu is off now: if KOS Start can\u0027t open, the Windows key opens nothing. To get it back, choose Windows here (Win\u002BR, then KOS Toolbox, works without a Start menu)."
   ConfirmationOption = "kosstart"
@@ -2777,6 +2814,7 @@ tweak start-menu
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-start-layout
+  Ask = null
   Compatibility = null
   ConfirmationNote = "B3 shows the files Windows lists as recent. While Windows keeps no recent files (Settings, Personalization, Start: Show recently opened items), that section is hidden and the menu shows a button to turn them back on."
   ConfirmationOption = "B3"
@@ -2830,6 +2868,7 @@ tweak kos-start-layout
   Tab = "Visuals"
   WindowsDefault = null
 tweak kos-start-animations
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2883,6 +2922,7 @@ tweak kos-start-animations
   Tab = "Visuals"
   WindowsDefault = null
 tweak recent-files
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2940,6 +2980,7 @@ tweak recent-files
   Tab = "Visuals"
   WindowsDefault = "on"
 tweak start-menu-search
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3015,6 +3056,7 @@ tweak start-menu-search
   Tab = "Visuals"
   WindowsDefault = "on"
 tweak startup-sound
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3072,6 +3114,7 @@ tweak startup-sound
   Tab = "Peripherals"
   WindowsDefault = null
 tweak autoplay
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3147,6 +3190,7 @@ tweak autoplay
   Tab = "Peripherals"
   WindowsDefault = "on"
 tweak comms-ducking
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3208,6 +3252,7 @@ tweak comms-ducking
   Tab = "Peripherals"
   WindowsDefault = "1"
 tweak mono-audio
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3265,6 +3310,7 @@ tweak mono-audio
   Tab = "Peripherals"
   WindowsDefault = "off"
 tweak short-date
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3326,6 +3372,7 @@ tweak short-date
   Tab = "System"
   WindowsDefault = null
 tweak time-format
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3401,6 +3448,7 @@ tweak time-format
   Tab = "System"
   WindowsDefault = null
 tweak first-day-of-week
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3460,6 +3508,7 @@ tweak first-day-of-week
   Tab = "System"
   WindowsDefault = null
 tweak ntp-server
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3521,6 +3570,7 @@ tweak ntp-server
   Tab = "System"
   WindowsDefault = "time.windows.com,0x9"
 tweak background-apps
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3668,6 +3718,7 @@ tweak background-apps
   Tab = "System"
   WindowsDefault = "on"
 tweak cross-device-resume
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3774,6 +3825,7 @@ tweak cross-device-resume
   Tab = "System"
   WindowsDefault = "on"
 tweak diagnostics-services
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4083,6 +4135,7 @@ tweak diagnostics-services
   Tab = "System"
   WindowsDefault = "on"
 tweak windows-search
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4237,6 +4290,7 @@ tweak windows-search
   Tab = "System"
   WindowsDefault = "on"
 tweak themes-service
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4294,6 +4348,7 @@ tweak themes-service
   Tab = "Visuals"
   WindowsDefault = "on"
 tweak quick-access
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4351,6 +4406,7 @@ tweak quick-access
   Tab = "Visuals"
   WindowsDefault = "on"
 tweak visual-effects
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4534,6 +4590,7 @@ tweak visual-effects
   Tab = "Visuals"
   WindowsDefault = "full"
 tweak taskbar-end-task
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4591,6 +4648,7 @@ tweak taskbar-end-task
   Tab = "Visuals"
   WindowsDefault = "off"
 tweak explorer-home
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4648,6 +4706,7 @@ tweak explorer-home
   Tab = "Visuals"
   WindowsDefault = "on"
 tweak background-mouse-rate
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4723,6 +4782,7 @@ tweak background-mouse-rate
   Tab = "Peripherals"
   WindowsDefault = "125"
 tweak mouse-acceleration
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4816,6 +4876,7 @@ tweak mouse-acceleration
   Tab = "Peripherals"
   WindowsDefault = "on"
 tweak device-coinstallers
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4873,6 +4934,7 @@ tweak device-coinstallers
   Tab = "Peripherals"
   WindowsDefault = "on"
 tweak miracast
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4930,6 +4992,7 @@ tweak miracast
   Tab = "Peripherals"
   WindowsDefault = "on"
 tweak serial-ports
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5062,6 +5125,7 @@ tweak serial-ports
   Tab = "Peripherals"
   WindowsDefault = "on"
 tweak usb-power-saving
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5188,6 +5252,7 @@ tweak usb-power-saving
   Tab = "Peripherals"
   WindowsDefault = "on"
 tweak write-cache-flush
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5239,6 +5304,7 @@ tweak write-cache-flush
   Tab = "Performance"
   WindowsDefault = "on"
 tweak game-bar
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5548,6 +5614,7 @@ tweak game-bar
   Tab = "Gaming"
   WindowsDefault = "on"
 tweak fullscreen-mode
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5695,6 +5762,7 @@ tweak fullscreen-mode
   Tab = "Gaming"
   WindowsDefault = "fso"
 tweak windowed-optimizations
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5747,6 +5815,7 @@ tweak windowed-optimizations
   Tab = "Gaming"
   WindowsDefault = null
 tweak variable-refresh-rate
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5799,6 +5868,7 @@ tweak variable-refresh-rate
   Tab = "Gaming"
   WindowsDefault = null
 tweak auto-hdr
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5851,6 +5921,7 @@ tweak auto-hdr
   Tab = "Gaming"
   WindowsDefault = null
 tweak fivem-services
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6070,6 +6141,7 @@ tweak fivem-services
   Tab = "Gaming"
   WindowsDefault = null
 tweak xbox-services
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6199,6 +6271,7 @@ tweak xbox-services
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6258,6 +6331,7 @@ tweak kos-couch
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch-hold
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6319,6 +6393,7 @@ tweak kos-couch-hold
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch-combo
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6378,6 +6453,7 @@ tweak kos-couch-combo
   Tab = "Gaming"
   WindowsDefault = null
 tweak kos-couch-open-sound
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6435,6 +6511,7 @@ tweak kos-couch-open-sound
   Tab = "Gaming"
   WindowsDefault = null
 tweak gpu-tdr
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6510,6 +6587,7 @@ tweak gpu-tdr
   Tab = "Gaming"
   WindowsDefault = "on"
 tweak hags
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6567,6 +6645,7 @@ tweak hags
   Tab = "Gaming"
   WindowsDefault = null
 tweak hags-experimental
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6624,6 +6703,7 @@ tweak hags-experimental
   Tab = "Gaming"
   WindowsDefault = "off"
 tweak mpo
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6681,6 +6761,7 @@ tweak mpo
   Tab = "Gaming"
   WindowsDefault = "on"
 tweak system-responsiveness
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6740,6 +6821,7 @@ tweak system-responsiveness
   Tab = "Performance"
   WindowsDefault = "20"
 tweak no-lazy-mode
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6797,6 +6879,7 @@ tweak no-lazy-mode
   Tab = "Performance"
   WindowsDefault = "off"
 tweak lazy-mode-timeout
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6858,6 +6941,7 @@ tweak lazy-mode-timeout
   Tab = "Performance"
   WindowsDefault = "default"
 tweak mmcss
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6915,6 +6999,7 @@ tweak mmcss
   Tab = "Performance"
   WindowsDefault = null
 tweak mmcss-preset
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7107,6 +7192,7 @@ tweak mmcss-preset
   Tab = "Performance"
   WindowsDefault = "default"
 tweak power-throttling
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7164,6 +7250,7 @@ tweak power-throttling
   Tab = "Performance"
   WindowsDefault = "on"
 tweak thread-dpc
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7221,6 +7308,7 @@ tweak thread-dpc
   Tab = "Performance"
   WindowsDefault = null
 tweak interrupt-steering
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7278,6 +7366,7 @@ tweak interrupt-steering
   Tab = "Performance"
   WindowsDefault = null
 tweak xhci-imod
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7344,6 +7433,7 @@ tweak xhci-imod
   Tab = "Performance"
   WindowsDefault = null
 tweak global-timer-resolution
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7401,6 +7491,7 @@ tweak global-timer-resolution
   Tab = "Performance"
   WindowsDefault = "off"
 tweak serialize-timer-expiration
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7458,6 +7549,7 @@ tweak serialize-timer-expiration
   Tab = "Performance"
   WindowsDefault = "off"
 tweak per-cpu-clock-tick
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7515,6 +7607,7 @@ tweak per-cpu-clock-tick
   Tab = "Performance"
   WindowsDefault = "off"
 tweak cache-aware-scheduling
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7572,6 +7665,7 @@ tweak cache-aware-scheduling
   Tab = "Performance"
   WindowsDefault = "default"
 tweak skip-tick-override
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7629,6 +7723,7 @@ tweak skip-tick-override
   Tab = "Performance"
   WindowsDefault = "on"
 tweak tick-accumulation
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7686,6 +7781,7 @@ tweak tick-accumulation
   Tab = "Performance"
   WindowsDefault = "off"
 tweak small-processor-mask
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7743,6 +7839,7 @@ tweak small-processor-mask
   Tab = "Performance"
   WindowsDefault = "on"
 tweak worker-threads
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7821,6 +7918,7 @@ tweak worker-threads
   Tab = "Performance"
   WindowsDefault = "0"
 tweak large-system-cache
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7878,6 +7976,7 @@ tweak large-system-cache
   Tab = "Performance"
   WindowsDefault = null
 tweak io-latency-cap
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7943,6 +8042,7 @@ tweak io-latency-cap
   Tab = "Performance"
   WindowsDefault = "0"
 tweak io-page-lock-limit
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8008,6 +8108,7 @@ tweak io-page-lock-limit
   Tab = "Performance"
   WindowsDefault = "default"
 tweak intel-ppm
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8065,6 +8166,7 @@ tweak intel-ppm
   Tab = "Performance"
   WindowsDefault = "on"
 tweak amd-ppm
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8122,6 +8224,7 @@ tweak amd-ppm
   Tab = "Performance"
   WindowsDefault = "on"
 tweak native-nvme
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8215,6 +8318,7 @@ tweak native-nvme
   Tab = "Performance"
   WindowsDefault = "off"
 tweak win32-priority-separation
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8278,6 +8382,7 @@ tweak win32-priority-separation
   Tab = "Performance"
   WindowsDefault = "2"
 tweak disable-dynamic-tick
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8332,6 +8437,7 @@ tweak disable-dynamic-tick
   Tab = "Performance"
   WindowsDefault = "unset"
 tweak use-platform-clock
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8386,6 +8492,7 @@ tweak use-platform-clock
   Tab = "Performance"
   WindowsDefault = "unset"
 tweak use-platform-tick
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8440,6 +8547,7 @@ tweak use-platform-tick
   Tab = "Performance"
   WindowsDefault = null
 tweak tsc-sync-policy
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8494,6 +8602,7 @@ tweak tsc-sync-policy
   Tab = "Performance"
   WindowsDefault = null
 tweak increase-user-va
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8546,6 +8655,7 @@ tweak increase-user-va
   Tab = "Performance"
   WindowsDefault = "off"
 tweak uac
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8677,6 +8787,7 @@ tweak uac
   Tab = "Security"
   WindowsDefault = null
 tweak dep
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8731,6 +8842,7 @@ tweak dep
   Tab = "Security"
   WindowsDefault = null
 tweak cfg
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8787,6 +8899,7 @@ tweak cfg
   Tab = "Security"
   WindowsDefault = null
 tweak process-mitigations
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8843,6 +8956,7 @@ tweak process-mitigations
   Tab = "Security"
   WindowsDefault = null
 tweak spectre-meltdown
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8938,6 +9052,7 @@ tweak spectre-meltdown
   Tab = "Security"
   WindowsDefault = "on"
 tweak lsa-protection
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8995,6 +9110,7 @@ tweak lsa-protection
   Tab = "Security"
   WindowsDefault = null
 tweak sehop
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9052,6 +9168,7 @@ tweak sehop
   Tab = "Security"
   WindowsDefault = null
 tweak xfg
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9109,6 +9226,7 @@ tweak xfg
   Tab = "Security"
   WindowsDefault = null
 tweak cfg-export-suppression
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9166,6 +9284,7 @@ tweak cfg-export-suppression
   Tab = "Security"
   WindowsDefault = null
 tweak drive-remapping-mitigation
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9223,6 +9342,7 @@ tweak drive-remapping-mitigation
   Tab = "Security"
   WindowsDefault = "on"
 tweak defender
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9339,6 +9459,7 @@ tweak defender
   Tab = "Security"
   WindowsDefault = "on"
 tweak driver-blocklist
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9398,6 +9519,7 @@ tweak driver-blocklist
   Tab = "Security"
   WindowsDefault = "on"
 tweak anticheat-compat
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9463,6 +9585,7 @@ tweak anticheat-compat
   Tab = "Security"
   WindowsDefault = null
 tweak firewall
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9559,6 +9682,7 @@ tweak firewall
   Tab = "Security"
   WindowsDefault = null
 tweak firewall-rules
+  Ask = null
   Compatibility = null
   ConfirmationNote = "Restoring the default Windows Firewall rules resets the firewall and permanently removes rules created by you or your apps."
   ConfirmationOption = "on"
@@ -9613,6 +9737,7 @@ tweak firewall-rules
   Tab = "Security"
   WindowsDefault = null
 tweak vbs
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9860,6 +9985,7 @@ tweak vbs
   Tab = "Security"
   WindowsDefault = null
 tweak hvci
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9955,6 +10081,7 @@ tweak hvci
   Tab = "Security"
   WindowsDefault = null
 tweak hyper-v
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10236,6 +10363,7 @@ tweak hyper-v
   Tab = "Security"
   WindowsDefault = "off"
 tweak ps-execution-policy
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10314,6 +10442,7 @@ tweak ps-execution-policy
   Tab = "Security"
   WindowsDefault = "Restricted"
 tweak hypervisor
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10366,6 +10495,7 @@ tweak hypervisor
   Tab = "Security"
   WindowsDefault = null
 tweak dma-remapping
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10420,6 +10550,7 @@ tweak dma-remapping
   Tab = "Security"
   WindowsDefault = null
 tweak kernel-shadow-stacks
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10477,6 +10608,7 @@ tweak kernel-shadow-stacks
   Tab = "Security"
   WindowsDefault = null
 tweak login-screen-command-prompt
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10533,6 +10665,7 @@ tweak login-screen-command-prompt
   Tab = "Security"
   WindowsDefault = "off"
 tweak wifi
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10647,6 +10780,7 @@ tweak wifi
   Tab = "Connectivity"
   WindowsDefault = null
 tweak bluetooth
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10995,6 +11129,7 @@ tweak bluetooth
   Tab = "Connectivity"
   WindowsDefault = null
 tweak gdid
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11121,6 +11256,7 @@ tweak gdid
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak remote-desktop
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11249,6 +11385,7 @@ tweak remote-desktop
   Tab = "Connectivity"
   WindowsDefault = "off"
 tweak network-throttling
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11306,6 +11443,7 @@ tweak network-throttling
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak nagle
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11357,6 +11495,7 @@ tweak nagle
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak network-power-management
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11450,6 +11589,7 @@ tweak network-power-management
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak wpad
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11507,6 +11647,7 @@ tweak wpad
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak dns-negative-cache
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11564,6 +11705,7 @@ tweak dns-negative-cache
   Tab = "Connectivity"
   WindowsDefault = "off"
 tweak vpn-services
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11819,6 +11961,7 @@ tweak vpn-services
   Tab = "Connectivity"
   WindowsDefault = "on"
 tweak power-savings
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11945,6 +12088,7 @@ tweak power-savings
   Tab = null
   WindowsDefault = null
 tweak processor-idle
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11999,6 +12143,7 @@ tweak processor-idle
   Tab = null
   WindowsDefault = null
 tweak core-parking
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12053,6 +12198,7 @@ tweak core-parking
   Tab = null
   WindowsDefault = null
 tweak hibernation
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12140,6 +12286,7 @@ tweak hibernation
   Tab = null
   WindowsDefault = "on"
 tweak nv-pstate
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12197,6 +12344,7 @@ tweak nv-pstate
   Tab = null
   WindowsDefault = null
 tweak nv-hdcp
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12254,6 +12402,7 @@ tweak nv-hdcp
   Tab = null
   WindowsDefault = null
 tweak nv-msi
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12365,6 +12514,7 @@ tweak nv-msi
   Tab = null
   WindowsDefault = null
 tweak nv-write-combining
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12422,6 +12572,7 @@ tweak nv-write-combining
   Tab = null
   WindowsDefault = null
 tweak nv-telemetry
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12479,6 +12630,7 @@ tweak nv-telemetry
   Tab = null
   WindowsDefault = null
 tweak nv-logging
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12590,6 +12742,7 @@ tweak nv-logging
   Tab = null
   WindowsDefault = null
 tweak nv-display-power-saving
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12665,6 +12818,7 @@ tweak nv-display-power-saving
   Tab = null
   WindowsDefault = null
 tweak nv-ecc
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12730,6 +12884,7 @@ tweak nv-ecc
   Tab = null
   WindowsDefault = null
 tweak nv-registry-tweaks
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = "Optimized turns off DSC (high-refresh modes may go black), HDCP 2.2 (streaming DRM stops working) and ECC. The GPU stays at full power all the time. Driver default undoes it after a restart."
   ConfirmationOption = "optimized"
@@ -13921,6 +14076,7 @@ tweak nv-registry-tweaks
   Tab = null
   WindowsDefault = "default"
 tweak nv-container
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -13978,6 +14134,7 @@ tweak nv-container
   Tab = null
   WindowsDefault = null
 tweak nv-tray
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -14071,6 +14228,7 @@ tweak nv-tray
   Tab = null
   WindowsDefault = null
 tweak nv-dlss-indicator
+  Ask = null
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -14128,6 +14286,7 @@ tweak nv-dlss-indicator
   Tab = null
   WindowsDefault = null
 tweak nv-tasks
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -14245,6 +14404,7 @@ tweak nv-tasks
   Tab = null
   WindowsDefault = null
 tweak amd-radeon-tweaks
+  Ask = null
   Compatibility = null
   ConfirmationNote = "Experimental keeps the GPU at full clocks and turns off thermal auto-throttling: watch temperatures, and go back to Safe if you see crashes or artifacts."
   ConfirmationOption = "experimental"
@@ -27226,6 +27386,7 @@ tweak amd-radeon-tweaks
   Tab = null
   WindowsDefault = null
 tweak amd-software-extras
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27355,6 +27516,7 @@ tweak amd-software-extras
   Tab = null
   WindowsDefault = "on"
 tweak svc-vaultsvc
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27412,6 +27574,7 @@ tweak svc-vaultsvc
   Tab = null
   WindowsDefault = "manual"
 tweak svc-peauth
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27471,6 +27634,7 @@ tweak svc-peauth
   Tab = null
   WindowsDefault = "auto"
 tweak svc-dsmsvc
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27530,6 +27694,7 @@ tweak svc-dsmsvc
   Tab = null
   WindowsDefault = "manual"
 tweak svc-dispbrokerdesktopsvc
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27587,6 +27752,7 @@ tweak svc-dispbrokerdesktopsvc
   Tab = null
   WindowsDefault = "auto"
 tweak svc-acpitime
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27644,6 +27810,7 @@ tweak svc-acpitime
   Tab = null
   WindowsDefault = "manual"
 tweak svc-acpipagr
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27701,6 +27868,7 @@ tweak svc-acpipagr
   Tab = null
   WindowsDefault = "manual"
 tweak svc-acpipmi
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27758,6 +27926,7 @@ tweak svc-acpipmi
   Tab = null
   WindowsDefault = "manual"
 tweak svc-dam
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27815,6 +27984,7 @@ tweak svc-dam
   Tab = null
   WindowsDefault = "system"
 tweak svc-spaceport
+  Ask = null
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null

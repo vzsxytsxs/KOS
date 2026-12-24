@@ -61,7 +61,12 @@ public static partial class KosCatalog
     public static IReadOnlyList<Tweak> Tweaks { get; } = BuildAllTweaks();
     public static IReadOnlyList<ActionItem> Actions { get; } = BuildAllActions();
     /// <summary>Every tweak, built now from the catalog and from the GPUs read now (<see cref="NvidiaAdapterSource"/>, <see cref="AmdGpus.ClassKeys"/>): the golden test builds it with fixed adapters.</summary>
-    internal static List<Tweak> BuildAllTweaks() => InCatalogOrder(GeneratedMainTweaks()).Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
+    internal static List<Tweak> BuildAllTweaks()
+    {
+        var all = InCatalogOrder(GeneratedMainTweaks()).Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
+        all.First(t => t.Id == "start-menu").Ask = option => option == "openshell" ? OpenShellPackage.Question() : null;
+        return all;
+    }
     internal static List<ActionItem> BuildAllActions() => BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();
     /// <summary>The main list (every tweak of data/tweaks that is not a service choice) in the order of <c>data\tweaks\order.json</c>: the UI lists a group's entries in this order. An entry that is not in the order, or listed twice, is an error.</summary>
     static IEnumerable<Tweak> InCatalogOrder(IEnumerable<Tweak> tweaks)
