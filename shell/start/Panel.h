@@ -5,12 +5,14 @@
 // Motion: the panel is shown, focused and takes clicks and keys from its first frame; only the way the finished picture reaches the
 // screen moves, and without a glide under way nothing is drawn. The switch is the menu's (AnimationsOn), read at each open.
 #include "PanelData.h"
+#include "PhoneData.h"
 
 namespace
 {
-    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo };
+    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo,
+        PhRing, PhDnd, PhNote, PhX, PhClear, PhReply, PhSend, PhPlay, PhNext }; // the phone's (PhonePanel.h)
     enum class PPage { Main, Sound, Bluetooth, AppOut };
-    struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false; }; // List: inside the page's scrolled part
+    struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false, Phone = false; }; // List: inside the page's (or the phone's) scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
     const int VolumeBar = 0, LightBar = 1, AppBar = 100; // a bar's Arg; a screen's is LightBar + its place in Screens, an app's AppBar + its place in Apps
 
@@ -75,7 +77,8 @@ namespace
     /// How far the mouse's background has faded in over a part.
     float Hot(PAct what, int arg) { return Moving(L"hover " + PKey(what, arg), g_panelHover == PTarget{ what, arg } ? 1.0f : 0.0f, 80); }
     bool Focused(PAct what, int arg) { return g_panelKeys && g_panelFocus == PTarget{ what, arg }; }
-    void PHitAdd(const D2D1_RECT_F& r, PAct what, int arg = 0) { g_panelHits.push_back({ r, what, arg, false }); }
+    extern float g_hitX;
+    void PHitAdd(const D2D1_RECT_F& r, PAct what, int arg = 0) { g_panelHits.push_back({ { r.left + g_hitX, r.top, r.right + g_hitX, r.bottom }, what, arg, false }); }
 
     /// A square button (36) with one glyph.
     void Square(float x, float y, wchar_t glyph, PAct what, bool enabled = true)
@@ -479,6 +482,10 @@ namespace
         return end;
     }
 
+}
+#include "PhonePanel.h"
+namespace
+{
     // ---------- the window ----------
     bool PanelSurface()
     {
@@ -517,8 +524,14 @@ namespace
         g_panelDown = edge != ABE_TOP;
         const int w = static_cast<int>(PanelW * g_panelScale), h = static_cast<int>(g_panelH * g_panelScale + 0.5f), margin = static_cast<int>(Margin * g_panelScale);
         const auto at = PanelSpot(edge, wa.left, wa.top, wa.right, wa.bottom, w, h, static_cast<int>(12 * g_panelScale));
-        g_panelPos = { at.X - margin, at.Y - margin };
-        g_panelSize = { w + 2 * margin, h + 2 * margin };
+        // The phone's half beside it, when the screen has room for both; the quick panel stays where it is either way.
+        const int gap = static_cast<int>(PhoneGap * g_panelScale), away = static_cast<int>(PhoneAway * g_panelScale);
+        g_phoneLeft = edge != ABE_LEFT;
+        g_phoneShown = g_phoneWanted && PhoneFits(g_phoneLeft, at.X, w, gap, wa.left, wa.right);
+        const bool before = g_phoneShown && g_phoneLeft;
+        g_quickX = Margin + (before ? static_cast<float>(away) / g_panelScale : 0); // whole pixels, as the window's place
+        g_panelPos = { at.X - margin - (before ? away : 0), at.Y - margin };
+        g_panelSize = { w + 2 * margin + (g_phoneShown ? away : 0), h + 2 * margin };
     }
 
 #ifdef KOS_START_PROBE
@@ -569,7 +582,7 @@ namespace
         g_rt->SetDpi(g_panelScale * 96, g_panelScale * 96);
         g_rt->BeginDraw();
         g_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
-        const D2D1_RECT_F body{ Margin, Margin, Margin + PanelW, Margin + g_panelH };
+        const D2D1_RECT_F body{ g_quickX, Margin, g_quickX + PanelW, Margin + g_panelH };
         Shadow(body);
         com_ptr<ID2D1RoundedRectangleGeometry> shape;
         g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
@@ -578,12 +591,31 @@ namespace
         const float page = GlideAt(g_pageGlide, Now());
         const bool sliding = page < 1 && g_pageLayer;
         if (sliding) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), 0.7f + 0.3f * page), g_pageLayer.get());
-        g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin + g_pageFrom * 12 * (1 - page), Margin));
+        g_rt->SetTransform(D2D1::Matrix3x2F::Translation(g_quickX + g_pageFrom * 12 * (1 - page), Margin));
         g_panelHits.clear();
         DrawPage(g_page, g_panelH);
         if (sliding) g_rt->PopLayer();
         if (shape) g_rt->PopLayer();
         g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
+        if (g_phoneShown)
+        {
+            g_hitX = g_phoneLeft ? -PhoneAway : PhoneAway;
+            const float left = g_quickX + g_hitX;
+            const D2D1_RECT_F half{ left, Margin, left + PanelW, Margin + g_panelH };
+            Shadow(half);
+            com_ptr<ID2D1RoundedRectangleGeometry> edge;
+            g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(half, Radius, Radius), edge.put());
+            Fill(half, Dark, Radius);
+            if (edge) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), edge.get()), g_clip.get());
+            g_rt->SetTransform(D2D1::Matrix3x2F::Translation(left, Margin));
+            const size_t first = g_panelHits.size();
+            const float was = g_phoneMax;
+            DrawPhone(g_panelH);
+            if (g_phoneScroll > g_phoneMax && was != g_phoneMax) { g_phoneScroll = g_phoneMax; g_panelHits.resize(first); Fill({ 0, 0, PanelW, g_panelH }, Dark, 0); DrawPhone(g_panelH); } // the list got shorter
+            if (edge) g_rt->PopLayer();
+            g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
+            g_hitX = 0;
+        }
         const HRESULT hr = g_rt->EndDraw();
         if (hr == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; g_clip = nullptr; return false; }
         if (FAILED(hr)) return false;
@@ -702,6 +734,7 @@ namespace
 
     void PanelDo(PTarget t)
     {
+        if (PhoneDo(t)) { PanelRedraw(); return; }
         const size_t i = static_cast<size_t>(t.Arg);
         switch (t.What)
         {
@@ -752,6 +785,8 @@ namespace
         g_page = PPage::Main; g_listScroll = 0; g_panelHover = g_panelFocus = g_panelPress = {}; g_panelKeys = false; g_wheelRest = 0; g_drag = -1;
         g_glides.clear();
         TakePanelData();
+        TakePhone();
+        g_phoneWanted = g_phone.There; g_phoneScroll = 0; g_noteOpen.clear(); g_reply.clear(); g_said.clear();
         g_openGlide = g_panelAnimate ? Glide{ 0, 1, Now(), 120 } : Glide{ 1, 1 };
         g_pageGlide = { 1, 1 };
         PlacePanel();
@@ -772,13 +807,15 @@ namespace
         return true;
     }
 
+    /// A pixel of the window from the quick panel's left, in DIPs.
+    float PanelX(int x) { return x / g_panelScale - g_quickX; }
     int PanelHitAt(POINT p)
     {
-        const float x = p.x / g_panelScale - Margin, y = p.y / g_panelScale - Margin;
+        const float x = PanelX(p.x), y = p.y / g_panelScale - Margin;
         for (int i = static_cast<int>(g_panelHits.size()) - 1; i >= 0; i--)
         {
             const auto& h = g_panelHits[i];
-            if (x >= h.R.left && x < h.R.right && y >= h.R.top && y < h.R.bottom && (!h.List || (y >= HeadH && y < g_panelH))) return i;
+            if (x >= h.R.left && x < h.R.right && y >= h.R.top && y < h.R.bottom && (!h.List || (y >= (h.Phone ? PhoneListTop : HeadH) && y < g_panelH))) return i;
         }
         return -1;
     }
@@ -788,7 +825,7 @@ namespace
         const PTarget t = i < 0 ? PTarget{} : PTarget{ g_panelHits[i].What, g_panelHits[i].Arg };
         if (!(t == g_panelHover)) { g_panelHover = t; PanelRedraw(false); }
     }
-    void DragTo(int x) { SetBar(g_drag, BarValue(x / g_panelScale - Margin, g_dragX, g_dragW)); }
+    void DragTo(int x) { SetBar(g_drag, BarValue(PanelX(x), g_dragX, g_dragW)); }
 
     /// The keyboard's focus to a part, scrolled into sight.
     void PanelFocus(int i)
@@ -796,6 +833,7 @@ namespace
         const auto& h = g_panelHits[i];
         g_panelFocus = { h.What, h.Arg };
         if (!h.List) return;
+        if (h.Phone) { PhoneIntoSight(h.R); return; }
         if (h.R.top < HeadH + 4) g_listScroll += h.R.top - HeadH - 4;
         if (h.R.bottom > g_panelH - 8) g_listScroll += h.R.bottom - g_panelH + 8;
         g_listScroll = std::clamp(g_listScroll, 0.0f, g_listMax);
@@ -803,7 +841,8 @@ namespace
 
     bool PanelKey(WPARAM key)
     {
-        const bool hadKeys = g_panelKeys;
+        const bool hadKeys = g_panelKeys || g_panelFocus.What == PAct::PhReply;
+        if (PhoneFieldKey(key)) { PanelRedraw(); return true; }
         int at = -1;
         for (size_t i = 0; i < g_panelHits.size(); i++) if (hadKeys && PTarget{ g_panelHits[i].What, g_panelHits[i].Arg } == g_panelFocus) at = static_cast<int>(i);
         const bool onBar = at >= 0 && (g_panelFocus.What == PAct::Bar);
@@ -852,7 +891,7 @@ namespace
         {
             MSG more;
             while (PeekMessageW(&more, hwnd, WmPanelData, WmPanelData, PM_REMOVE)) {}
-            if (IsWindowVisible(hwnd)) { if (TakePanelData()) PanelRedraw(); }
+            if (const bool phone = TakePhone(); IsWindowVisible(hwnd)) { if (TakePanelData() || phone) PanelRedraw(); }
             return 0;
         }
         case WmPanelPaint:
@@ -874,6 +913,7 @@ namespace
                 // Windows' own opened by another program over this one without the front: ForegroundChanged never hears of it.
                 if (const HWND windows = WindowsPanelShown()) PostMessageW(windows, WM_CLOSE, 0, 0);
                 if (g_drag < 0) SoundSoon();
+                if (!g_said.empty() && GetTickCount64() >= g_saidUntil) { g_said.clear(); PanelRedraw(false); }
                 if (g_page == PPage::Bluetooth) { DevicesSoon(); PcSoon(); }
             }
             return 0;
@@ -943,13 +983,17 @@ namespace
             ScreenToClient(hwnd, &p);
             const int i = PanelHitAt(p), delta = GET_WHEEL_DELTA_WPARAM(w);
             const bool bar = i >= 0 && (g_panelHits[i].What == PAct::Bar || g_panelHits[i].What == PAct::Mute);
-            if (g_listMax > 0) { g_listScroll = std::clamp(g_listScroll - delta / 120.0f * 60, 0.0f, g_listMax); PanelRedraw(); } // a list longer than the page scrolls
+            if (g_phoneShown && (g_phoneLeft ? PanelX(p.x) < -PhoneGap : PanelX(p.x) >= PanelW + PhoneGap)) { if (g_phoneMax > 0) { g_phoneScroll = std::clamp(g_phoneScroll - delta / 120.0f * 60, 0.0f, g_phoneMax); PanelRedraw(false); } }
+            else if (g_listMax > 0) { g_listScroll = std::clamp(g_listScroll - delta / 120.0f * 60, 0.0f, g_listMax); PanelRedraw(); } // a list longer than the page scrolls
             else if (bar) { const int now = BarNow(g_panelHits[i].Arg), next = WheelValue(now, delta, g_wheelRest); if (next != now) SetBar(g_panelHits[i].Arg, next); }
             return 0;
         }
         case WM_KEYDOWN:
             if (PanelKey(w)) return 0;
             break;
+        case WM_CHAR:
+            if (g_panelFocus.What == PAct::PhReply && w != VK_TAB && w != VK_RETURN && w != VK_ESCAPE) { ReplyType(g_reply, static_cast<wchar_t>(w)); PanelRedraw(false); }
+            return 0;
         case WM_DPICHANGED: case WM_SETTINGCHANGE: PanelRedraw(); return 0;
         case WM_DISPLAYCHANGE: // HDR switched, another resolution or monitor: it stays, where that screen is now
             FindScreensSoon();

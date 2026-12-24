@@ -40,6 +40,8 @@
 #define SECURITY_WIN32
 #include <security.h>
 #include <shlwapi.h>
+#include <wincrypt.h>
+#pragma comment(lib, "crypt32.lib") // CryptStringToBinaryW (the phone's icons)
 #pragma comment(lib, "shlwapi.lib") // SHLoadIndirectString and SHCreateMemStream (the jump lists' texts and tasks); here, so shell\build.cmd stays as it is
 #include <inspectable.h>
 #include <roapi.h> // both before C++/WinRT, which then takes plain Windows Runtime interfaces too
@@ -3401,6 +3403,7 @@ namespace
         }
         if (msg == WM_COPYDATA)
         {
+            if (const auto offer = reinterpret_cast<const COPYDATASTRUCT*>(l); offer && offer->dwData == PhonePipeTag) return PhoneOffered(*offer) ? 1 : 0;
             // A right click on a taskbar app's button, from KosShell.dll: Explorer waits for this answer, so the click is only copied
             // for the menu's thread. 0 (Windows' own menu opens) when it isn't one, or the menu can't show it.
             const auto data = reinterpret_cast<const COPYDATASTRUCT*>(l);

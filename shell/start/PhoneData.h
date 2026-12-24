@@ -1,0 +1,132 @@
+#pragma once
+// The channel to KOS Engine for the phone's panel. The engine hands the name of a named pipe (WM_COPYDATA to KosStart.Claim); only a pipe
+// whose other end is the KosEngine.exe beside this program is read. What it says is kept in memory only, never logged, and forgotten when
+// the phone or the engine leaves. No phone panel in the toolbox: no message, no thread, nothing. Part of KosStart.cpp.
+#include "PhoneCore.h"
+
+namespace
+{
+    const ULONG_PTR PhonePipeTag = 0x4B4F5350; // "KOSP" (PhonePanelHost.PipeTag)
+    struct PhoneShared
+    {
+        PhoneView View; std::map<std::wstring, std::wstring> Icons; // by id: a PNG, base64
+        std::vector<std::pair<std::wstring, bool>> Done; // what requests came to, not shown yet
+        unsigned Seq = 0; // counts the lines taken
+    };
+    std::mutex g_phoneLock;
+    PhoneShared& g_phoneShared = *new PhoneShared; // never destroyed, as g_shared
+    HANDLE g_phonePipe = INVALID_HANDLE_VALUE; // under g_phoneLock
+    std::atomic<bool> g_phoneReading;
+    Worker& g_phoneWorker = *new Worker;
+
+    /// An overlapped read or write waited for; false when the pipe broke (or a write took over 5 s).
+    bool PhoneIo(HANDLE pipe, void* data, DWORD size, DWORD& done, bool write)
+    {
+        OVERLAPPED o{};
+        o.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+        if (!o.hEvent) return false;
+        bool ok = write ? WriteFile(pipe, data, size, nullptr, &o) : ReadFile(pipe, data, size, nullptr, &o);
+        if (!ok && GetLastError() == ERROR_IO_PENDING)
+        {
+            if (write && WaitForSingleObject(o.hEvent, 5000) != WAIT_OBJECT_0) CancelIoEx(pipe, &o);
+            ok = true;
+        }
+        if (ok) ok = GetOverlappedResult(pipe, &o, &done, TRUE) != FALSE;
+        CloseHandle(o.hEvent);
+        return ok;
+    }
+
+    bool EngineAt(HANDLE pipe)
+    {
+        ULONG pid = 0;
+        wchar_t own[MAX_PATH * 2];
+        const DWORD n = GetModuleFileNameW(nullptr, own, static_cast<DWORD>(std::size(own)));
+        if (!n || n == std::size(own) || !GetNamedPipeServerProcessId(pipe, &pid)) return false;
+        const std::wstring exe(own);
+        return SameText(ImageOf(pid), exe.substr(0, exe.find_last_of(L'\\') + 1) + L"KosEngine.exe");
+    }
+
+    void PhoneTake(const std::wstring& json)
+    {
+        std::wstring id, data;
+        bool ok = false;
+        std::lock_guard g(g_phoneLock);
+        auto& s = g_phoneShared;
+        switch (ParsePhoneLine(json, s.View, id, data, ok))
+        {
+        case PhoneLine::None: s.Icons.clear(); s.Done.clear(); break;
+        case PhoneLine::Icon: if (s.Icons.size() < 60) s.Icons[id] = data; break;
+        case PhoneLine::Done: if (s.Done.size() < 8) s.Done.push_back({ id, ok }); break;
+        case PhoneLine::Bad: return;
+        default: break;
+        }
+        s.Seq++;
+    }
+
+    void PhoneRead(std::wstring name)
+    {
+        // SECURITY_IDENTIFICATION: whoever made the pipe can't act as this user.
+        const HANDLE pipe = CreateFileW((L"\\\\.\\pipe\\KOS-phone-" + name).c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION, nullptr);
+        if (pipe == INVALID_HANDLE_VALUE) return;
+        if (!EngineAt(pipe)) { CloseHandle(pipe); Log(L"phone panel: the channel offered isn't KOS Engine's: refused"); return; }
+        { std::lock_guard g(g_phoneLock); g_phonePipe = pipe; }
+        std::string bytes;
+        char part[16 * 1024];
+        DWORD n = 0;
+        while (PhoneIo(pipe, part, sizeof part, n, false) && n > 0 && bytes.size() + n <= MaxPhoneLine)
+        {
+            bytes.append(part, n);
+            size_t from = 0;
+            for (size_t end; (end = bytes.find('\n', from)) != std::string::npos; from = end + 1)
+            {
+                const int size = static_cast<int>(end - from), wide = MultiByteToWideChar(CP_UTF8, 0, bytes.data() + from, size, nullptr, 0);
+                std::wstring text(wide, L'\0');
+                MultiByteToWideChar(CP_UTF8, 0, bytes.data() + from, size, text.data(), wide);
+                PhoneTake(text);
+            }
+            if (from) { bytes.erase(0, from); PanelChanged(); }
+        }
+        {
+            std::lock_guard g(g_phoneLock);
+            g_phonePipe = INVALID_HANDLE_VALUE;
+            const unsigned seq = g_phoneShared.Seq + 1;
+            g_phoneShared = {};
+            g_phoneShared.Seq = seq;
+        }
+        CloseHandle(pipe);
+        PanelChanged();
+    }
+
+    /// The hook thread's: a name the engine handed. One channel at a time; the engine offers again when this one ends.
+    bool PhoneOffered(const COPYDATASTRUCT& data)
+    {
+        const auto text = static_cast<const wchar_t*>(data.lpData);
+        if (data.cbData != 32 * sizeof(wchar_t) || !text || !PhonePipeId(text, 32) || g_phoneReading.exchange(true)) return false;
+        std::thread([name = std::wstring(text, 32)]
+        {
+            try { winrt::init_apartment(winrt::apartment_type::multi_threaded); PhoneRead(name); }
+            catch (...) { Log(L"phone panel: the channel failed"); }
+            g_phoneReading = false;
+        }).detach();
+        return true;
+    }
+
+    void PhoneAsk(const std::wstring& what, bool on = false, const std::wstring& id = L"", const std::wstring& text = L"")
+    {
+        g_phoneWorker.Post([line = PhoneAskLine(what, on, id, text)]
+        {
+            HANDLE pipe = INVALID_HANDLE_VALUE;
+            {
+                std::lock_guard g(g_phoneLock); // its own handle: the reader may close the other one meanwhile
+                if (g_phonePipe == INVALID_HANDLE_VALUE || !DuplicateHandle(GetCurrentProcess(), g_phonePipe, GetCurrentProcess(), &pipe, 0, FALSE, DUPLICATE_SAME_ACCESS)) return;
+            }
+            const int n = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
+            std::string utf8(n, '\0');
+            WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), utf8.data(), n, nullptr, nullptr);
+            utf8 += '\n';
+            DWORD done;
+            PhoneIo(pipe, utf8.data(), static_cast<DWORD>(utf8.size()), done, true);
+            CloseHandle(pipe);
+        });
+    }
+}
