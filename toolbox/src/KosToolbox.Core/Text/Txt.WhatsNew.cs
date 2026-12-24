@@ -22,8 +22,8 @@ public static partial class Txt
     public static string WhatsNewStartTitle => L("KOS Start", "KOS Start");
     public static string WhatsNewStartText => L("KOS's own Start menu, the default on a KOS install.", "O menu Iniciar do próprio KOS, o padrão numa instalação do KOS.");
     public static string WhatsNewStartItems => L(
-        "Three layouts: compact, wide with your folders, or with recent files\nThe Windows key, Ctrl+Esc and the Start button open it\nType right away to search apps, settings and files\nQuick buttons, pins and folders you change with a right-click\nFinds your games and launches them",
-        "Três layouts: compacto, largo com as suas pastas, ou com arquivos recentes\nA tecla Windows, Ctrl+Esc e o botão Iniciar o abrem\nDigite logo para pesquisar apps, configurações e arquivos\nBotões rápidos, itens fixados e pastas que você muda com o botão direito\nEncontra os seus jogos e os abre");
+        "Three layouts: compact, wide with your folders, or with recent files\nThe Windows key, Ctrl+Esc and the Start button open it\nType right away to search apps, settings and files\nQuick buttons, pins and folders you change with a right-click\nFinds your games and launches them\nQuick panel (Win+A): volume by app, sound output, brightness, Bluetooth, HDR, night light",
+        "Três layouts: compacto, largo com as suas pastas, ou com arquivos recentes\nA tecla Windows, Ctrl+Esc e o botão Iniciar o abrem\nDigite logo para pesquisar apps, configurações e arquivos\nBotões rápidos, itens fixados e pastas que você muda com o botão direito\nEncontra os seus jogos e os abre\nPainel rápido (Win+A): volume por app, saída de som, brilho, Bluetooth, HDR, luz noturna");
 
     public static string WhatsNewBarTitle => L("KOS Bar", "KOS Bar");
     public static string WhatsNewBarText => L("A widget on the taskbar. Off until you turn it on.", "Um widget na barra de tarefas. Desligado até você ligar.");

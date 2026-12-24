@@ -124,6 +124,55 @@
   },
   {
     "type": "tweak",
+    "id": "kos-start-frames",
+    "kind": "choice",
+    "name": "KOS Start animation rate",
+    "description": "How many frames a second the animations of KOS Start and of its quick panel (Win+A) have. Monitor refresh rate: as many as the monitor they are on shows. 60 Hz: about 60 on any monitor. It changes only how smooth they look, not how long they last. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time one of them opens.",
+    "pt": {
+      "name": "Taxa das animações do KOS Start",
+      "description": "Quantos quadros por segundo têm as animações do KOS Start e do painel rápido dele (Win+A). Taxa do monitor: quantos o monitor em que eles estão mostrar. 60 Hz: cerca de 60 em qualquer monitor. Muda só a fluidez, não a duração. Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que um deles abrir.",
+      "options": {"monitor": "Taxa do monitor", "60": "60 Hz"}
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "options": [
+      {"key": "monitor", "label": "Monitor refresh rate"},
+      {"key": "60", "label": "60 Hz"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "KosStartFramesSetting", "args": [], "targets": {"monitor": "monitor", "60": "60"}}
+    ],
+    "kosDefault": "monitor",
+    "source": "shell\\start\\StartCore.cpp (start.json)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-start-panel",
+    "kind": "choice",
+    "name": "Quick panel style",
+    "description": "How the blocks of KOS Start's quick panel (Win+A, or a click on the network, volume and battery icons) look. Two columns: the name beside the icon. No boxes: the icon lights up when it is on. List with switches: one per line. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the panel opens.",
+    "pt": {
+      "name": "Estilo do painel rápido",
+      "description": "Como ficam os blocos do painel rápido do KOS Start (Win+A, ou um clique nos ícones de rede, volume e bateria). Duas colunas: o nome ao lado do ícone. Sem caixas: o ícone acende quando está ligado. Lista com chaves: um por linha. Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que o painel abrir.",
+      "options": {"columns": "Duas colunas", "plain": "Sem caixas", "list": "Lista com chaves"}
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "options": [
+      {"key": "columns", "label": "Two columns"},
+      {"key": "plain", "label": "No boxes"},
+      {"key": "list", "label": "List with switches"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "KosStartPanelSetting", "args": [], "targets": {"columns": "columns", "plain": "plain", "list": "list"}}
+    ],
+    "kosDefault": "columns",
+    "source": "shell\\start\\StartCore.cpp (start.json)"
+  },
+  {
+    "type": "tweak",
     "id": "windows-search",
     "measurable": true,
     "kind": "choice",

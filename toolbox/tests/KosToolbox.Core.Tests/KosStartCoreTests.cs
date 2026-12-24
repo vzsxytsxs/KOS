@@ -504,6 +504,50 @@ public partial class KosStartCoreTests
     [InlineData("{\"version\":1}", "{\"EnableAnimations\":\"no\"}", 1)]
     public void Animations_FollowKosToolbox_UnlessKosStartSaysOnOrOff(string config, string toolbox, int on) => Assert.Equal(on, KosStartAnimations(config, toolbox));
 
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartFrames(string config, double hertz);
+
+    [Theory]
+    [InlineData("{\"version\":1}", 240, 240)]                 // the monitor's own rate, unless the file says 60
+    [InlineData("{\"version\":1,\"frames\":\"monitor\"}", 144, 144)]
+    [InlineData("{\"version\":1,\"frames\":60}", 240, 240)]  // another type: the default
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", 240, 60)]
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", 120, 60)]
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", 165, 55)] // every third: the nearest a 165 Hz monitor shows evenly
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", 144, 72)]
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", 60, 60)]  // never fewer than a slow monitor shows
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", 30, 30)]
+    public void Frames_TheMonitorsOwnRate_OrAbout60(string config, double hertz, int frames) => Assert.Equal(frames, KosStartFrames(config, hertz));
+
+    [Fact]
+    public void Frames_SurviveARewriteOfTheConfig_AndTheDefaultStaysUnwritten()
+    {
+        var buffer = new char[4096];
+        var n = KosStartNormalizeConfig("{\"version\":1,\"frames\":\"60\"}", buffer, buffer.Length);
+        Assert.Equal(60, KosStartFrames(new string(buffer, 0, n), 240));
+        n = KosStartNormalizeConfig("{\"version\":1}", buffer, buffer.Length);
+        Assert.DoesNotContain("frames", new string(buffer, 0, n));
+    }
+
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartPanelLook(string config);
+
+    [Theory]
+    [InlineData("{\"version\":1}", 0)]
+    [InlineData("{\"version\":1,\"panel\":\"columns\"}", 0)]
+    [InlineData("{\"version\":1,\"panel\":\"plain\"}", 1)]
+    [InlineData("{\"version\":1,\"panel\":\"list\"}", 2)]
+    [InlineData("{\"version\":1,\"panel\":\"round\"}", 0)]
+    [InlineData("{\"version\":1,\"panel\":2}", 0)]
+    public void Panel_TheLookOfItsBlocks_KeptThroughARewrite(string config, int look)
+    {
+        Assert.Equal(look, KosStartPanelLook(config));
+        var buffer = new char[4096];
+        var again = new string(buffer, 0, KosStartNormalizeConfig(config, buffer, buffer.Length));
+        Assert.Equal(look, KosStartPanelLook(again));
+        Assert.Equal(look != 0, again.Contains("\"panel\"")); // the default stays unwritten
+    }
+
     [Fact]
     public void Animations_SurviveARewriteOfTheConfig()
     {

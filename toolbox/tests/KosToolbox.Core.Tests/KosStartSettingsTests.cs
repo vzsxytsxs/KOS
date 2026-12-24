@@ -113,6 +113,54 @@ public class KosStartSettingsTests
         Assert.Throws<ArgumentException>(() => StartMenus.WithAnimations(null, "fast"));
     }
 
+    [Theory]
+    [InlineData(null, "monitor")]
+    [InlineData("broken {", "monitor")]
+    [InlineData("{\"version\":1}", "monitor")]
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", "60")]
+    [InlineData("{\"version\":1,\"frames\":60}", "monitor")]
+    [InlineData("{\"version\":1,\"frames\":\"monitor\"}", "monitor")]
+    [InlineData("{\"version\":1,\"frames\":\"120\"}", "monitor")]
+    [InlineData("{\"version\":2,\"frames\":\"60\"}", "monitor")]
+    public void TheFramesChoice_AsKosStartReadsIt(string? json, string frames) => Assert.Equal(frames, StartMenus.ReadFrames(json));
+
+    [Fact]
+    public void WritingTheFramesChoice_KeepsTheRest_AndRefusesAnUnknownOne()
+    {
+        var json = StartMenus.WithFrames("{\"version\":1,\"layout\":\"B3\",\"animations\":\"on\",\"quick\":[],\"pins\":[\"A\"]}", "60");
+        Assert.Equal("60", StartMenus.ReadFrames(json));
+        Assert.Equal("B3", StartMenus.ReadLayout(json));
+        Assert.Equal("on", StartMenus.ReadAnimations(json));
+        Assert.Equal("60", StartMenus.ReadFrames(StartMenus.WithAnimations(StartMenus.WithLayout(json, "B1"), "off"))); // the other choices keep it
+        using var back = JsonDocument.Parse(StartMenus.WithFrames(json, "monitor"));
+        Assert.False(back.RootElement.TryGetProperty("frames", out _)); // the default is written as nothing, as KOS Start does
+        Assert.Equal(["A"], back.RootElement.GetProperty("pins").EnumerateArray().Select(e => e.GetString()));
+        Assert.Throws<ArgumentException>(() => StartMenus.WithFrames(null, "120"));
+    }
+
+    [Theory]
+    [InlineData(null, "columns")]
+    [InlineData("broken {", "columns")]
+    [InlineData("{\"version\":1,\"panel\":\"plain\"}", "plain")]
+    [InlineData("{\"version\":1,\"panel\":\"list\"}", "list")]
+    [InlineData("{\"version\":1,\"panel\":\"round\"}", "columns")]
+    [InlineData("{\"version\":1,\"panel\":2}", "columns")]
+    [InlineData("{\"version\":2,\"panel\":\"list\"}", "columns")]
+    public void TheQuickPanelsLook_AsKosStartReadsIt(string? json, string panel) => Assert.Equal(panel, StartMenus.ReadPanel(json));
+
+    [Fact]
+    public void WritingTheQuickPanelsLook_KeepsTheRest_AndRefusesAnUnknownOne()
+    {
+        var json = StartMenus.WithPanel("{\"version\":1,\"layout\":\"B3\",\"frames\":\"60\",\"pins\":[\"A\"]}", "list");
+        Assert.Equal("list", StartMenus.ReadPanel(json));
+        Assert.Equal("B3", StartMenus.ReadLayout(json));
+        Assert.Equal("60", StartMenus.ReadFrames(json));
+        Assert.Equal("list", StartMenus.ReadPanel(StartMenus.WithFrames(StartMenus.WithLayout(json, "B1"), "monitor"))); // the other choices keep it
+        using var back = JsonDocument.Parse(StartMenus.WithPanel(json, "columns"));
+        Assert.False(back.RootElement.TryGetProperty("panel", out _)); // the default is written as nothing, as KOS Start does
+        Assert.Throws<ArgumentException>(() => StartMenus.WithPanel(null, "round"));
+    }
+
     [Fact]
     public void AnUnknownLayout_IsNeverWritten() => Assert.Throws<ArgumentException>(() => StartMenus.WithLayout(null, "B9"));
 

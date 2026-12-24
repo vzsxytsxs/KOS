@@ -52,6 +52,8 @@ public static partial class KosCatalog
         "start-menu",
         "kos-start-layout",
         "kos-start-animations",
+        "kos-start-frames",
+        "kos-start-panel",
         "recent-files",
         "start-menu-search",
         "startup-sound",

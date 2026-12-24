@@ -311,7 +311,7 @@ namespace
             }
             if (!element.Name) return S_OK;
             const std::wstring name = element.Name, type = element.Type;
-            if (name == L"LaunchListButton" || name == L"LaunchListButton-unknown")
+            if (name == L"LaunchListButton" || name == L"ControlCenterButton" || name == L"LaunchListButton-unknown")
             {
                 winrt::Windows::Foundation::IInspectable start;
                 winrt::check_hresult(m_diagnostics->GetIInspectableFromHandle(element.Handle, reinterpret_cast<::IInspectable**>(winrt::put_abi(start))));

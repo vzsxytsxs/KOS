@@ -83,6 +83,39 @@ namespace KosStart::Text
     inline const Pair ShutDown{ L"Shut down", L"Desligar" };
     inline const Pair Power{ L"Power", L"Energia" };
 
+    // The quick panel (Panel.h).
+    inline const Pair PanelNoOutput{ L"No sound output", L"Nenhuma sa\u00EDda de som" };
+    inline const Pair PanelAppFormat{ L"%d app playing", L"%d app tocando" };
+    inline const Pair PanelAppsFormat{ L"%d apps playing", L"%d apps tocando" };
+    inline const Pair PanelGame{ L"Gamemode", L"Modo jogo" };
+    inline const Pair PanelMic{ L"Microphone", L"Microfone" };
+    inline const Pair PanelHdr{ L"HDR", L"HDR" };
+    inline const Pair PanelVpn{ L"VPN", L"VPN" };
+    inline const Pair PanelNight{ L"Night light", L"Luz noturna" };
+    inline const Pair PanelTimeFormat{ L"%d h %d min", L"%d h %d min" };
+    inline const Pair PanelCharging{ L"Plugged in", L"Na tomada" };
+    inline const Pair PanelOwnScreen{ L"Built-in display", L"Tela integrada" };
+    inline const Pair PanelScreenName{ L"Display", L"Tela" };
+    inline const Pair PanelSound{ L"Sound", L"Som" };
+    inline const Pair PanelOutput{ L"Output", L"Sa\u00EDda" };
+    inline const Pair PanelAppVolume{ L"Volume by app", L"Volume por app" };
+    inline const Pair PanelAppOutFormat{ L"Output of %ls", L"Sa\u00EDda de %ls" };
+    inline const Pair PanelAppDefault{ L"Windows default", L"Padr\u00E3o do Windows" };
+    inline const Pair PanelAppDefaultHow{ L"Follows the output chosen for the PC", L"Segue a sa\u00EDda escolhida para o PC" };
+    inline const Pair PanelSilent{ L"No app is playing sound now.", L"Nenhum app est\u00E1 tocando som agora." };
+    inline const Pair PanelMoreSound{ L"More sound settings", L"Mais op\u00E7\u00F5es de som" };
+    inline const Pair PanelConnected{ L"Connected", L"Conectado" };
+    inline const Pair PanelPaired{ L"Paired", L"Pareado" };
+    inline const Pair PanelConnecting{ L"Connecting\u2026", L"Conectando\u2026" };
+    inline const Pair PanelDisconnecting{ L"Disconnecting\u2026", L"Desconectando\u2026" };
+    inline const Pair PanelPairedFormat{ L"%d paired", L"%d pareados" };
+    inline const Pair PanelAddDevice{ L"Add device", L"Adicionar dispositivo" };
+    inline const Pair PanelBtOff{ L"Turn Bluetooth on to see the devices.", L"Ligue o Bluetooth para ver os dispositivos." };
+    inline const Pair PanelBtNone{ L"This PC has no Bluetooth.", L"Este PC n\u00E3o tem Bluetooth." };
+    inline const Pair PanelBtLocked{ L"Turned off by KOS", L"Desligado pelo KOS" };
+    inline const Pair PanelBtLockedHow{ L"To use Bluetooth again, turn it on in KOS Toolbox.", L"Para usar o Bluetooth de novo, ligue-o no KOS Toolbox." };
+    inline const Pair PanelOpenToolbox{ L"Open KOS Toolbox", L"Abrir o KOS Toolbox" };
+
     /// Name as Windows calls the page in each language; the search finds a page by either language's name or keywords, whatever
     /// the language shown (the search doesn't fold accents: the Portuguese keywords repeat accented words without them).
     struct Setting { Pair Name; const wchar_t* Uri; Pair Keys; };
