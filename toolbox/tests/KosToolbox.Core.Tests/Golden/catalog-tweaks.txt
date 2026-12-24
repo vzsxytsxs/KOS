@@ -2106,7 +2106,7 @@ tweak kos-bar-batteries
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "The battery of each device KOS Engine already shows a tray icon for, with its level in percent."
+  Description = "The battery of each device KOS Engine reads and that has Show on KOS Bar on (Peripherals page, on by default), with its level in percent."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Taskbar widget"
@@ -2133,7 +2133,7 @@ tweak kos-bar-batteries
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: device batteries The battery of each device KOS Engine already shows a tray icon for, with its level in percent. Visuals Taskbar widget"
+  SearchText = "KOS Bar: device batteries The battery of each device KOS Engine reads and that has Show on KOS Bar on (Peripherals page, on by default), with its level in percent. Visuals Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"

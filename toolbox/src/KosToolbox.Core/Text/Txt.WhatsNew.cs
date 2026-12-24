@@ -28,8 +28,8 @@ public static partial class Txt
     public static string WhatsNewBarTitle => L("KOS Bar", "KOS Bar");
     public static string WhatsNewBarText => L("A widget on the taskbar. Off until you turn it on.", "Um widget na barra de tarefas. Desligado até você ligar.");
     public static string WhatsNewBarItems => L(
-        "Now playing with player buttons\nCPU, RAM, GPU load, temperatures and device batteries\nOne switch per part in Tweaks › Visuals › Taskbar widget\nDrag a part to reorder it; a click opens its Toolbox page\nThe Windows 11 and the Windows 10-style taskbar",
-        "Tocando agora, com os botões do player\nCPU, RAM, uso da GPU, temperaturas e baterias dos dispositivos\nUma chave por parte em Ajustes › Visual › Widget da barra de tarefas\nArraste uma parte para reordenar; um clique abre a página dela no Toolbox\nA barra de tarefas do Windows 11 e a no estilo do Windows 10");
+        "Now playing with player buttons\nCPU, RAM, GPU load, temperatures and the batteries of the devices you choose\nOne switch per part in Tweaks › Visuals › Taskbar widget\nDrag a part to reorder it; a click opens its Toolbox page\nThe Windows 11 and the Windows 10-style taskbar",
+        "Tocando agora, com os botões do player\nCPU, RAM, uso da GPU, temperaturas e baterias dos dispositivos que você escolher\nUma chave por parte em Ajustes › Visual › Widget da barra de tarefas\nArraste uma parte para reordenar; um clique abre a página dela no Toolbox\nA barra de tarefas do Windows 11 e a no estilo do Windows 10");
 
     public static string WhatsNewGamesTitle => L("Games", "Jogos");
     public static string WhatsNewGamesText => L("Every installed game in one place, with settings per game.", "Todos os jogos instalados num lugar só, com ajustes por jogo.");

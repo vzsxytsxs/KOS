@@ -268,10 +268,10 @@
     "id": "kos-bar-batteries",
     "kind": "toggle",
     "name": "KOS Bar: device batteries",
-    "description": "The battery of each device KOS Engine already shows a tray icon for, with its level in percent.",
+    "description": "The battery of each device KOS Engine reads and that has Show on KOS Bar on (Peripherals page, on by default), with its level in percent.",
     "pt": {
       "name": "KOS Bar: baterias dos dispositivos",
-      "description": "A bateria de cada dispositivo para o qual o KOS Engine já mostra um ícone na bandeja, com o nível em porcentagem."
+      "description": "A bateria de cada dispositivo que o KOS Engine lê e que está com Mostrar na KOS Bar ligado (página Periféricos, ligado por padrão), com o nível em porcentagem."
     },
     "page": "windows",
     "tab": "Visuals",

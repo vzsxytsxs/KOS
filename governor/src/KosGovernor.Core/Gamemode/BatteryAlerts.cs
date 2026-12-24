@@ -10,7 +10,7 @@ namespace KosGovernor.Core;
 /// one); so never for a device already full the first time this engine run sees it (engine start, or plugged in full), and never for a
 /// device that doesn't report charging. 100 % counts with or without the charging flag (some drop it once full). A device asleep, a reading with no percent, or a stale one (taken more than
 /// <see cref="StaleAfter"/> ago: a read that straddled a sleep of the PC) says nothing about now: no notice and nothing changes. A device
-/// hidden on the toolbox (<see cref="GamemodePeripheral.TrayHidden"/>) gets no notice: the rules still run and its notices are used up,
+/// hidden on the toolbox from both the tray and KOS Bar (<see cref="GamemodePeripheral.TrayHidden"/>, <see cref="GamemodePeripheral.BarHidden"/>) gets no notice: the rules still run and its notices are used up,
 /// so showing it again doesn't bring a burst of old ones. State is per device key for the whole engine run, so a device that goes and
 /// comes back (unplugged, a resume) is not warned twice.
 /// </summary>
