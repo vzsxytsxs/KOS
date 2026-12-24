@@ -37,6 +37,8 @@
 #include <wtsapi32.h>
 #define SECURITY_WIN32
 #include <security.h>
+#include <shlwapi.h>
+#pragma comment(lib, "shlwapi.lib") // SHLoadIndirectString and SHCreateMemStream (the jump lists' texts and tasks); here, so shell\build.cmd stays as it is
 #undef GetCurrentTime
 #include <winrt/base.h>
 #include <winrt/Windows.Foundation.h>
@@ -54,6 +56,7 @@
 #include <algorithm>
 #include <functional>
 #include "StartCore.h"
+#include "BarClick.h"
 #include "Text.h"
 
 using namespace KosStart;
@@ -63,7 +66,7 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9, WmBarPin = WM_APP + 16;
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15;
     DWORD g_hookThread;
@@ -90,6 +93,7 @@ namespace
     bool g_testNoForeground; // --test-noforeground: the first SetForegroundWindow is skipped, as when Windows refuses it (the fallback runs)
     bool g_testNoHook; // --test-nohook: no low-level keyboard hook at all (a hook Windows dropped): the Windows key must still work
     bool g_testDropHook; // --test-drophook: the hook is removed behind KosStart's back once, right after it is installed (as Windows drops one)
+    bool g_testBar; // --test-bar: a second KosStart beside the installed one, for the taskbar menu alone (no single-instance check, no keyboard hook or raw input)
 #endif
     LARGE_INTEGER g_freq, g_keyAt;
 
@@ -994,7 +998,10 @@ namespace
     {
         com_ptr<IWICBitmap> wic;
         com_ptr<ID2D1Bitmap> bitmap;
-        if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHBITMAP(hbm, nullptr, WICBitmapUsePremultipliedAlpha, wic.put())))
+        DIBSECTION dib{};
+        const bool straight = GetObjectW(hbm, sizeof dib, &dib) == sizeof dib && dib.dsBm.bmBitsPixel == 32 && dib.dsBm.bmBits
+            && StraightAlpha(static_cast<const unsigned char*>(dib.dsBm.bmBits), static_cast<size_t>(dib.dsBm.bmWidth) * std::abs(dib.dsBm.bmHeight));
+        if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHBITMAP(hbm, nullptr, straight ? WICBitmapUseAlpha : WICBitmapUsePremultipliedAlpha, wic.put())))
         {
             com_ptr<IWICFormatConverter> converter;
             if (SUCCEEDED(g_wic->CreateFormatConverter(converter.put()))
@@ -1121,6 +1128,7 @@ namespace
     struct Target { Act What = Act::None; int Arg = -1; bool operator==(const Target&) const = default; };
     Target g_hoverAt, g_focusAt;
     std::wstring g_query;
+    bool g_queryAll; // the whole query selected (Ctrl+A)
     bool g_powerOpen, g_allApps;
     float g_scroll;
     std::vector<App> g_pins;
@@ -1243,9 +1251,14 @@ namespace
         const D2D1_RECT_F t{ x + 40, y, right - 4, y + 44 };
         AddHit(t, Act::Search); // first, so the buttons inside it win
         std::rotate(g_hits.begin(), g_hits.end() - 1, g_hits.end());
+        const bool all = g_queryAll && !g_query.empty(); // Ctrl+A: drawn as Windows does, inverted
         if (g_query.empty()) Write(shortPlaceholder ? Text::SearchShort() : Text::SearchLong(), { t.left + 4, t.top, t.right, t.bottom }, Size::Normal, false, S3);
-        else Write(g_query, t, Size::Normal, false, Light);
-        if (focused && g_caretOn)
+        else
+        {
+            if (all) Fill({ t.left - 2, y + 11, std::min(t.left + Width(g_query, Size::Normal, false) + 2, t.right), y + 33 }, Light, 4);
+            Write(g_query, t, Size::Normal, false, all ? Dark : Light);
+        }
+        if (focused && g_caretOn && !all)
         {
             const float caret = std::min(t.left + (g_query.empty() ? 0 : Width(g_query, Size::Normal, false) + 1), t.right);
             Fill({ caret, y + 13, caret + 1.5f, y + 31 }, Light, 0);
@@ -1617,22 +1630,39 @@ namespace
     // so they win under the mouse. Where it doesn't fit inside the menu (B5c is a single row), the window grows past the menu's edge
     // (g_padTop, g_padBottom: transparent, clicks go through) and it is drawn there. Up and down, Enter and Esc work on it; a click
     // anywhere else closes it.
-    struct PopRow { std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; };
+    // Icon: a glyph of the icon font, in the check mark's column; Image: what the shell gives an icon for there instead (an app's
+    // id or a path; drawn once it is made, see WmBarIcons). Header: a list's name (grey, can't be chosen); Line: a separator.
+    // Remove: the Delete key or a right click on the row (an item of a jump list).
+    struct PopRow
+    {
+        std::wstring Label; bool Checked = false, Disabled = false; std::function<void()> Run; wchar_t Icon = 0;
+        std::wstring Image; bool Header = false, Line = false; std::function<void()> Remove;
+    };
     struct Popup { bool Open = false; float X = 0, Y = 0; std::vector<PopRow> Rows; int Focus = -1; };
     Popup g_pop;
     bool PopupOpen() { return g_pop.Open; }
     const float PopRowH = 36;
+    const wchar_t PinIcon = 0xE718, UnpinIcon = 0xE77A;
 
     float g_padTop, g_padBottom; // room in the window above and below the menu for an open right-click menu (DIPs)
     bool g_bottomTaskbar = true; // the menu stands on a bottom taskbar: what doesn't fit goes above it (StartCore's PopupTop)
 
-    void ClosePopup() { if (g_pop.Open) { g_pop = {}; RedrawNow(); } }
+    // The taskbar apps' right-click menu (further down) is this same right-click menu shown alone (g_bar): the window is then only as
+    // large as it and stands over the clicked button (g_barClick), and closing it hides the window.
+    bool g_bar;
+    bool g_barWhole; // the menu on screen is ShowBarMenu's (not an item's two rows or a line saying something failed)
+    BarClick g_barClick{};
+    void Hide();
+
+    void ClosePopup() { if (g_bar) Hide(); else if (g_pop.Open) { g_pop = {}; RedrawNow(); } }
+
+    float RowH(const PopRow& r) { return r.Line ? 9.0f : r.Header ? 30.0f : PopRowH; }
 
     D2D1_RECT_F PopRect()
     {
-        float w = 180;
-        for (const auto& r : g_pop.Rows) w = (std::max)(w, Width(r.Label, Size::Normal, false) + 64);
-        const float h = g_pop.Rows.size() * PopRowH + 8;
+        float w = 180, h = 8;
+        for (const auto& r : g_pop.Rows) { w = (std::max)(w, (std::min)(Width(r.Label, Size::Normal, false), 420.0f) + 64); h += RowH(r); } // a long file name is cut
+        if (g_bar) return { 0, 0, w, h };
         const float x = std::clamp(g_pop.X, 8.0f, (std::max)(8.0f, MenuWidth() - w - 8));
         const float y = PopupTop(g_pop.Y, h, g_menuHeight, g_bottomTaskbar);
         return { x, y, x + w, y + h };
@@ -1645,14 +1675,24 @@ namespace
         if (!g_dry) Shadow(box);
         Fill(box, S1, 10);
         float y = box.top + 4;
-        for (int i = 0; i < static_cast<int>(g_pop.Rows.size()); i++, y += PopRowH)
+        for (int i = 0; i < static_cast<int>(g_pop.Rows.size()); y += RowH(g_pop.Rows[i]), i++)
         {
             const auto& r = g_pop.Rows[i];
-            const D2D1_RECT_F row{ box.left + 4, y, box.right - 4, y + PopRowH };
+            const float h = RowH(r);
+            const D2D1_RECT_F row{ box.left + 4, y, box.right - 4, y + h };
+            if (r.Line) { Fill({ row.left + 8, y + 4, row.right - 8, y + 5 }, S2, 0); continue; }
+            if (r.Header) { Write(r.Label, { row.left + 12, y + 4, row.right - 8, y + h }, Size::Small, true, S3); continue; }
             if (!r.Disabled && i == g_pop.Focus) Fill(row, S2, 8);
             else if (!r.Disabled && Hovered(Act::PopRow, i)) HoverFill(row, 8);
-            if (r.Checked) Glyph(0xE73E, { row.left + 6, y, row.left + 30, y + PopRowH }, Light);
-            Write(r.Label, { row.left + 36, y, row.right - 8, y + PopRowH }, Size::Normal, false, r.Disabled ? S3 : Light);
+            const D2D1_RECT_F mark{ row.left + 6, y, row.left + 30, y + h };
+            if (!r.Image.empty())
+            {
+                const int px = static_cast<int>(16 * g_scale + 0.5f);
+                if (auto it = g_icons.find(r.Image + L"|" + std::to_wstring(px)); it != g_icons.end() && it->second && !g_dry)
+                    g_rt->DrawBitmap(it->second.get(), { mark.left + 4, y + (h - 16) / 2, mark.left + 20, y + (h + 16) / 2 });
+            }
+            else if (r.Checked || r.Icon) Glyph(r.Checked ? 0xE73E : r.Icon, mark, r.Disabled ? S3 : Light);
+            Write(r.Label, { row.left + 36, y, row.right - 8, y + h }, Size::Normal, false, r.Disabled ? S3 : Light);
             AddHit(row, Act::PopRow, i);
         }
     }
@@ -1694,7 +1734,7 @@ namespace
     float g_alpha = 1, g_slide = 0; // the menu's opacity, and its offset towards the taskbar (DIPs)
     int g_motion;          // 0 none, 1 opening, 2 a change of view
     LARGE_INTEGER g_motionAt, g_hoverAt0, g_ghostAt;
-    const UINT_PTR MotionTimer = 2, GhostTimer = 3, HoverTimer = 4;
+    const UINT_PTR MotionTimer = 2, GhostTimer = 3, HoverTimer = 4, ThumbTimer = 5;
     HWND g_ghost; HDC g_ghostDc; HBITMAP g_ghostBmp; POINT g_ghostPos; SIZE g_ghostSize;
 
     float Since(const LARGE_INTEGER& from)
@@ -1802,17 +1842,21 @@ namespace
         g_rt->SetDpi(dpi, dpi);
         g_rt->BeginDraw();
         g_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
-        const D2D1_RECT_F body{ Margin, Margin + g_padTop, Margin + MenuWidth(), Margin + g_padTop + g_menuHeight };
-        Shadow(body);
-        com_ptr<ID2D1RoundedRectangleGeometry> shape;
-        g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
-        g_brush->SetColor(Color(Dark));
-        if (shape) g_rt->FillGeometry(shape.get(), g_brush.get());
-        // Everything inside is clipped to the rounded shape (the foot's band, a hover at an edge).
-        if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
-        g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin + g_padTop));
-        Layout(MenuWidth());
-        if (shape) g_rt->PopLayer();
+        if (g_bar) { g_hits.clear(); g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin)); } // the right-click menu alone
+        else
+        {
+            const D2D1_RECT_F body{ Margin, Margin + g_padTop, Margin + MenuWidth(), Margin + g_padTop + g_menuHeight };
+            Shadow(body);
+            com_ptr<ID2D1RoundedRectangleGeometry> shape;
+            g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
+            g_brush->SetColor(Color(Dark));
+            if (shape) g_rt->FillGeometry(shape.get(), g_brush.get());
+            // Everything inside is clipped to the rounded shape (the foot's band, a hover at an edge).
+            if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
+            g_rt->SetTransform(D2D1::Matrix3x2F::Translation(Margin, Margin + g_padTop));
+            Layout(MenuWidth());
+            if (shape) g_rt->PopLayer();
+        }
         DrawPopup(); // not clipped to the menu's shape: it may reach past it
         g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
         if (g_rt->EndDraw() == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; g_clip = nullptr; return; }
@@ -1834,6 +1878,24 @@ namespace
     void PlaceMenu()
     {
         if (!EnsureTarget()) return;
+        if (g_bar)
+        {
+            // The taskbar apps' menu: over the clicked button (StartCore's BarSpot). The window goes to the button's monitor first:
+            // its scale is that monitor's.
+            if (!IsWindowVisible(g_menu)) SetWindowPos(g_menu, nullptr, g_barClick.X, g_barClick.Top, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+            g_scale = GetDpiForWindow(g_menu) / 96.0f;
+            g_padTop = g_padBottom = 0;
+            const auto box = PopRect();
+            MONITORINFO on{ sizeof on };
+            GetMonitorInfoW(MonitorFromPoint({ g_barClick.X, g_barClick.Top }, MONITOR_DEFAULTTONEAREST), &on);
+            const int bw = static_cast<int>(box.right * g_scale), bh = static_cast<int>(box.bottom * g_scale), edge = static_cast<int>(Margin * g_scale);
+            const auto at = BarSpot(g_barClick.X, g_barClick.Top, g_barClick.Bottom, bw, bh, on.rcMonitor.left, on.rcMonitor.top, on.rcMonitor.right, static_cast<int>(8 * g_scale));
+            g_bottomTaskbar = at.Y < g_barClick.Top; // above the button: it slides in from below
+            g_winPos = { at.X - edge, at.Y - edge };
+            g_winSize = { bw + 2 * edge, bh + 2 * edge };
+            SetWindowPos(g_menu, HWND_TOPMOST, g_winPos.x, g_winPos.y, g_winSize.cx, g_winSize.cy, SWP_NOACTIVATE);
+            return;
+        }
         g_scale = GetDpiForWindow(g_menu) / 96.0f;
         g_dry = true;
         g_menuHeight = Layout(MenuWidth());
@@ -1879,10 +1941,11 @@ namespace
     {
         if (!IsWindowVisible(g_menu)) return;
         g_pop = {};
+        g_bar = false;
         GhostStart();
         ShowWindow(g_menu, SW_HIDE);
         KillTimer(g_menu, CaretTimer); // nothing of the menu runs while it is closed (the closing fade ends itself)
-        KillTimer(g_menu, MotionTimer); KillTimer(g_menu, HoverTimer);
+        KillTimer(g_menu, MotionTimer); KillTimer(g_menu, HoverTimer); KillTimer(g_menu, ThumbTimer);
         g_motion = 0; g_alpha = 1; g_slide = 0; g_hoverT = 1;
         g_hiddenAt = GetTickCount64();
         PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
@@ -1945,6 +2008,7 @@ namespace
         if (!EnsureTarget()) { Log(L"the menu can't be drawn: Windows' Start menu"); return false; }
         g_query.clear(); g_results.clear(); g_selected = 0; g_powerOpen = false; g_allApps = false; g_scroll = 0; g_hover = -1; g_hoverAt = g_focusAt = {};
         g_gamesChecked = false;
+        g_bar = false; g_pop = {};
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
         const int queuedMs = reason == 1 && g_keyAt.QuadPart ? static_cast<int>(Since(g_keyAt)) : -1; // the key to this message
         Refresh();
@@ -2079,7 +2143,7 @@ namespace
             if (h.What == Act::Result && g_results[h.Arg].What == Kind::Command)
             {
                 const auto r = g_results[h.Arg];
-                rows.push_back({ Text::RunAdmin(), false, false, [r] { Hide(); RunCommand(r.Target, r.Arguments, true); } });
+                rows.push_back({ Text::RunAdmin(), false, false, [r] { Hide(); RunCommand(r.Target, r.Arguments, true); }, 0xE7EF });
                 OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
                 return;
             }
@@ -2088,22 +2152,647 @@ namespace
             // named like a pinned app ("Settings") never unpins the app.
             const bool game = IsGamePin(id);
             if (!game && id.find(L'!') == std::wstring::npos) // a packaged app (its id has a '!') can't be started as administrator
-                rows.push_back({ Text::RunAdmin(), false, false, [id] { Hide(); OpenParsing(id, true, true); } });
-            const auto same = [id, name, game](const std::wstring& p)
-            {
-                return CompareStringOrdinal(p.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL || (!game && CompareStringOrdinal(p.c_str(), -1, name.c_str(), -1, TRUE) == CSTR_EQUAL);
-            };
-            const auto& pins = g_config.Pins;
-            const bool pinned = std::any_of(pins.begin(), pins.end(), same);
-            rows.push_back({ pinned ? Text::Unpin() : Text::Pin(), false, !pinned && pins.size() >= 24, [id, same]
-            {
-                auto& pins = g_config.Pins;
-                const auto it = std::find_if(pins.begin(), pins.end(), same);
-                if (it != pins.end()) pins.erase(it); else if (pins.size() < 24) pins.push_back(id);
-                SaveConfig();
-            } });
+                rows.push_back({ Text::RunAdmin(), false, false, [id] { Hide(); OpenParsing(id, true, true); }, 0xE7EF });
+            // StartCore's PinFor and TogglePin, as the taskbar apps' menu.
+            const PinRow pin = PinFor(g_config, id, name, true);
+            rows.push_back({ pin == PinRow::Unpin ? Text::Unpin() : Text::Pin(), false, pin == PinRow::Full, [id, name] { TogglePin(g_config, id, name); SaveConfig(); }, pin == PinRow::Unpin ? UnpinIcon : PinIcon });
         }
         OpenPopup(p.x, p.y, std::move(rows), at == nullptr);
+    }
+
+    // ---------- the taskbar apps' right-click menu ----------
+    // A right click on an app's button of the Windows 11 taskbar: KosShell.dll (KosStartHook.cpp) sends the button's app id and place
+    // to the hook thread's window (a BarClick), and this thread shows the right-click menu alone over the button (g_bar). The app's
+    // windows are the ones the shell itself gives that same id (IApplicationResolver, what the taskbar groups its buttons by: a
+    // window's own id, its process's, its package's or its program's path, whichever applies), so a button is never matched to
+    // another app's windows. Without that interface (another Windows) the click isn't taken and Windows' own menu opens.
+    MIDL_INTERFACE("DE25675A-72DE-44b4-9373-05170450C140") // undocumented; Windows 8 and later
+    IApplicationResolver : public IUnknown
+    {
+        virtual HRESULT STDMETHODCALLTYPE GetAppIDForShortcut(IShellItem*, LPWSTR*) = 0;
+        virtual HRESULT STDMETHODCALLTYPE GetAppIDForShortcutObject(IShellLinkW*, IShellItem*, LPWSTR*) = 0;
+        virtual HRESULT STDMETHODCALLTYPE GetAppIDForWindow(HWND, LPWSTR*, BOOL*, BOOL*, BOOL*) = 0;
+    };
+    const CLSID CLSID_StartMenuCacheAndAppResolver{ 0x660b90c8, 0x73a9, 0x4b58, { 0x8c, 0xae, 0x35, 0x5b, 0x7f, 0x55, 0x34, 0x1b } };
+    com_ptr<IApplicationResolver> g_resolver; // the menu's thread only
+    std::atomic<bool> g_barReady;             // the resolver is there: the hook thread takes a taskbar click
+    std::mutex g_barLock;
+    BarClick g_barSlot{};                     // the last click the hook thread took, for WmBarMenu
+    BarPin g_pinSlot{};                       // KosShell.dll's last pin answer, for WmBarPin
+    struct PinAsk { long long At; int Change; } g_pinAsk{}; // the pin row clicked, until KosShell.dll asks for it (BarAskTag)
+
+    std::wstring WindowAppId(HWND window)
+    {
+        wchar_t* id = nullptr;
+        BOOL a = FALSE, b = FALSE, c = FALSE;
+        std::wstring result;
+        if (g_resolver && SUCCEEDED(g_resolver->GetAppIDForWindow(window, &id, &a, &b, &c)) && id) result = id;
+        CoTaskMemFree(id);
+        return result;
+    }
+
+    /// The app's windows among the ones the taskbar shows (StartCore's OnTaskbar and AppWindows); the shell is asked only about those.
+    std::vector<HWND> BarAppWindows(const std::wstring& appId)
+    {
+        std::vector<HWND> all, shown, mine;
+        EnumWindows([](HWND w, LPARAM l) -> BOOL { reinterpret_cast<std::vector<HWND>*>(l)->push_back(w); return TRUE; }, reinterpret_cast<LPARAM>(&all));
+        std::vector<BarWindow> infos;
+        for (HWND w : all)
+        {
+            const auto ex = GetWindowLongPtrW(w, GWL_EXSTYLE);
+            int cloaked = 0;
+            DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked);
+            BarWindow info{ L"", IsWindowVisible(w) != FALSE, (ex & WS_EX_TOOLWINDOW) != 0, (ex & WS_EX_APPWINDOW) != 0, GetWindow(w, GW_OWNER) != nullptr, cloaked != 0 };
+            if (!OnTaskbar(info)) continue;
+            info.AppId = WindowAppId(w);
+            shown.push_back(w); infos.push_back(std::move(info));
+        }
+        for (int i : AppWindows(appId, infos)) mine.push_back(shown[i]);
+        return mine;
+    }
+
+    /// "Close window" / "Close all windows": each window is asked to close, as its own close button does (the app may ask to save).
+    /// Never a window that isn't the app's any more (closed since the menu opened, its handle now another window's).
+    void BarClose(const std::wstring& appId, const std::vector<HWND>& windows)
+    {
+        for (HWND w : windows)
+            if (!IsWindow(w) || CompareStringOrdinal(WindowAppId(w).c_str(), -1, appId.c_str(), -1, TRUE) != CSTR_EQUAL) Log(L"taskbar menu: a window of " + appId + L" is gone: not closed");
+            else if (!PostMessageW(w, WM_SYSCOMMAND, SC_CLOSE, 0)) Log(L"taskbar menu: a window of " + appId + L" refused the close (" + std::to_wstring(GetLastError()) + L")");
+    }
+
+    /// The process "End task" ends for a window: the window's own, except a packaged app's frame, which is ApplicationFrameHost's (one
+    /// process for all of them): there the app is the process of the window inside (0 when it has none now: nothing is ended).
+    DWORD WindowPid(HWND window)
+    {
+        wchar_t name[64];
+        if (GetClassNameW(window, name, 64) && wcscmp(name, L"ApplicationFrameWindow") == 0) window = FindWindowExW(window, nullptr, L"Windows.UI.Core.CoreWindow", nullptr);
+        DWORD pid = 0;
+        if (window) GetWindowThreadProcessId(window, &pid);
+        return pid;
+    }
+
+    /// The folder KOS is installed in (Program Files\KOS): "End task" never ends a program of it.
+    std::wstring KosFolder()
+    {
+        static std::wstring folder;
+        wchar_t* pf = nullptr;
+        if (folder.empty() && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramFilesX64, 0, nullptr, &pf))) folder = std::wstring(pf) + L"\\KOS";
+        CoTaskMemFree(pf);
+        return folder;
+    }
+
+    /// StartCore's EndCheck for the process as it is now, and with `end` its end when nothing refuses it: checked and ended through
+    /// one handle, so what is ended is what was checked. created 0: the first look (its start time is written there).
+    EndRefusal EndProcess(DWORD pid, unsigned long long& created, bool end)
+    {
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, pid);
+        const bool opened = process != nullptr;
+        if (!process) process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!process) return GetLastError() == ERROR_ACCESS_DENIED ? EndRefusal::Denied : EndRefusal::Gone;
+        FILETIME c{}, e, k, u;
+        const unsigned long long now = GetProcessTimes(process, &c, &e, &k, &u) ? (static_cast<unsigned long long>(c.dwHighDateTime) << 32) | c.dwLowDateTime : 0;
+        if (!created) created = now;
+        BOOL critical = TRUE; // unreadable: as if it were
+        if (!IsProcessCritical(process, &critical)) critical = TRUE;
+        wchar_t image[1024], windows[MAX_PATH];
+        DWORD size = 1024;
+        if (!QueryFullProcessImageNameW(process, 0, image, &size)) image[0] = 0;
+        if (!GetWindowsDirectoryW(windows, MAX_PATH)) windows[0] = 0;
+        auto refusal = pid == GetCurrentProcessId() ? EndRefusal::Kos : EndCheck(opened, created, now, critical != FALSE, image, windows, KosFolder());
+        if (refusal == EndRefusal::None && end && !TerminateProcess(process, 1)) refusal = EndRefusal::Denied;
+        CloseHandle(process);
+        return refusal;
+    }
+
+    void BarShow(const BarClick& click, std::vector<PopRow> rows);
+
+    struct EndTarget { DWORD Pid; unsigned long long Created; };
+    /// "End task": each process is checked again and ended. One that Windows refuses now brings the menu back with the line saying so.
+    void BarEnd(const BarClick& click, const std::vector<EndTarget>& targets)
+    {
+        bool denied = false;
+        for (auto t : targets)
+        {
+            const auto refusal = EndProcess(t.Pid, t.Created, true);
+            if (refusal != EndRefusal::None) Log(L"taskbar menu: process " + std::to_wstring(t.Pid) + L" of " + click.AppId + L" not ended (" + std::to_wstring(static_cast<int>(refusal)) + L")");
+            denied |= refusal == EndRefusal::Denied;
+        }
+        if (denied) { BarShow(click, { { Text::BarEndDenied(), false, true, nullptr } }); TakeForeground(2); }
+    }
+
+    /// Hides Windows' window preview (the one a taskbar button shows on hover): its window is in a band above every topmost window, so
+    /// it would cover the menu. Called when the menu shows and on ThumbTimer while it stays (the preview may come after the click).
+    // shortcut: Explorer isn't told its preview was hidden (it may skip the next one once), upgrade to closing it from KosShell.dll if that is seen.
+    void HideThumbnail()
+    {
+        DWORD shell = 0;
+        GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", nullptr), &shell);
+        for (HWND h = nullptr; shell && (h = FindWindowExW(nullptr, h, L"XamlExplorerHostIslandWindow", nullptr)) != nullptr;)
+        {
+            DWORD pid = 0;
+            GetWindowThreadProcessId(h, &pid);
+            if (pid == shell && IsWindowVisible(h)) ShowWindowAsync(h, SW_HIDE);
+        }
+    }
+
+    /// The menu alone over the clicked button, with these rows.
+    void BarShow(const BarClick& click, std::vector<PopRow> rows)
+    {
+        HideThumbnail();
+        SetTimer(g_menu, ThumbTimer, 30, nullptr);
+        g_bar = true;
+        g_barWhole = false;
+        g_barClick = click;
+        g_pop = { true, 0, 0, std::move(rows), -1 };
+        g_hover = -1; g_hoverAt = g_focusAt = {};
+        PlaceMenu();
+        MotionStart(1);
+        Paint(); // the layered window shows what was presented last: drawn before it is shown
+        ShowWindow(g_menu, SW_SHOW);
+    }
+
+    // ---------- the app's jump list (StartCore reads Windows' files for it; this part finds them, keeps them and acts) ----------
+    struct JumpFiles
+    {
+        FILETIME AutoTime{}, CustomTime{}; unsigned long long AutoSize = ~0ull, CustomSize = ~0ull; size_t Max = 0; bool Recent = true;
+        JumpMenu Menu; std::shared_ptr<const std::vector<unsigned char>> Custom; // the tasks run from these bytes
+    };
+    std::map<std::wstring, JumpFiles> g_jumps; // by app id, the menu's thread only: read again only when a file changed
+
+    /// How many items a list shows (Windows' own setting, 10 when it isn't set), and whether Windows keeps recent items at all.
+    size_t JumpMax()
+    {
+        DWORD value = 10, size = sizeof value;
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"JumpListItems_Maximum", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS) value = 10;
+        return (std::min)(static_cast<size_t>(value), size_t{ 60 });
+    }
+    bool RecentOn()
+    {
+        DWORD value = 1, size = sizeof value;
+        return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", L"Start_TrackDocs", RRF_RT_REG_DWORD, nullptr, &value, &size) != ERROR_SUCCESS || value != 0;
+    }
+
+    /// A list file (at most 4 MB; a bigger one is no list), its time and size.
+    bool ReadJumpFile(const std::wstring& path, std::vector<unsigned char>& data)
+    {
+        data.clear();
+        HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return false;
+        LARGE_INTEGER size{};
+        if (GetFileSizeEx(f, &size) && size.QuadPart > 0 && size.QuadPart <= 4 * 1024 * 1024)
+        {
+            data.resize(static_cast<size_t>(size.QuadPart));
+            DWORD read = 0;
+            if (!ReadFile(f, data.data(), static_cast<DWORD>(data.size()), &read, nullptr)) read = 0;
+            data.resize(read);
+        }
+        CloseHandle(f);
+        return true;
+    }
+
+    /// The app's jump list as the menu shows it: read when its files changed (time or size), else kept.
+    const JumpFiles& JumpsFor(const std::wstring& appId)
+    {
+        static std::wstring folder;
+        if (folder.empty())
+        {
+            wchar_t* recent = nullptr;
+            if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Recent, 0, nullptr, &recent))) folder = recent;
+            CoTaskMemFree(recent);
+        }
+        wchar_t hash[17];
+        swprintf_s(hash, L"%llx", JumpListHash(appId));
+        const auto autoPath = folder + L"\\AutomaticDestinations\\" + hash + L".automaticDestinations-ms";
+        const auto customPath = folder + L"\\CustomDestinations\\" + hash + L".customDestinations-ms";
+        WIN32_FILE_ATTRIBUTE_DATA a{}, c{};
+        const bool hasAuto = GetFileAttributesExW(autoPath.c_str(), GetFileExInfoStandard, &a), hasCustom = GetFileAttributesExW(customPath.c_str(), GetFileExInfoStandard, &c);
+        const auto size = [](const WIN32_FILE_ATTRIBUTE_DATA& d, bool there) { return there ? (static_cast<unsigned long long>(d.nFileSizeHigh) << 32 | d.nFileSizeLow) : ~0ull; };
+        const size_t max = JumpMax();
+        const bool recent = RecentOn();
+        auto& j = g_jumps[appId];
+        if (j.Max == max && j.Recent == recent && j.AutoSize == size(a, hasAuto) && j.CustomSize == size(c, hasCustom)
+            && CompareFileTime(&j.AutoTime, &a.ftLastWriteTime) == 0 && CompareFileTime(&j.CustomTime, &c.ftLastWriteTime) == 0) return j;
+        std::vector<unsigned char> autoData, customData;
+        if (hasAuto) ReadJumpFile(autoPath, autoData);
+        if (hasCustom) ReadJumpFile(customPath, customData);
+        auto entries = ParseAutomaticDestinations(autoData.data(), autoData.size());
+        if (!recent) std::erase_if(entries, [](const JumpEntry& e) { return e.Pin < 0; }); // Windows keeps no recent items: only the pinned ones show
+        j = { a.ftLastWriteTime, c.ftLastWriteTime, size(a, hasAuto), size(c, hasCustom), max, recent,
+            JumpListMenu(entries, ParseCustomDestinations(customData.data(), customData.size()), max, CompareStringOrdinal(appId.c_str(), -1, L"Microsoft.Windows.Explorer", -1, TRUE) == CSTR_EQUAL),
+            std::make_shared<const std::vector<unsigned char>>(std::move(customData)) };
+        return j;
+    }
+
+    /// A recorded item's file system path ("knownfolder:{id}" items are a known folder's); empty for one the menu doesn't open.
+    std::wstring JumpPath(const std::wstring& path)
+    {
+        if (path.rfind(L"knownfolder:", 0) == 0)
+        {
+            GUID id{};
+            wchar_t* folder = nullptr;
+            std::wstring result;
+            if (SUCCEEDED(CLSIDFromString(path.c_str() + 12, &id)) && SUCCEEDED(SHGetKnownFolderPath(id, 0, nullptr, &folder))) result = folder;
+            CoTaskMemFree(folder);
+            return result;
+        }
+        const bool drive = path.size() > 2 && path[1] == L':' && path[2] == L'\\', share = path.rfind(L"\\\\", 0) == 0 && path.size() > 2;
+        return drive || share ? path : L"";
+    }
+
+    /// What the menu shows for a path: its last part (a drive's root as itself).
+    std::wstring Leaf(const std::wstring& path)
+    {
+        auto end = path.size();
+        while (end > 3 && path[end - 1] == L'\\') end--;
+        const auto slash = path.find_last_of(L'\\', end - 1);
+        return slash == std::wstring::npos || end <= 3 ? path.substr(0, end) : path.substr(slash + 1, end - slash - 1);
+    }
+
+    /// The icon key of a path's file type ("type:.txt", "type:\" a folder): never read from the disk (a network path never waits).
+    std::wstring TypeKey(const std::wstring& path)
+    {
+        const auto leaf = Leaf(path);
+        const auto dot = leaf.find_last_of(L'.');
+        return dot == std::wstring::npos || leaf.size() == 3 ? L"type:\\" : L"type:" + leaf.substr(dot);
+    }
+
+    /// A text the app wrote as "@resource" (a DLL's or a package's string): Windows' own string for it.
+    std::wstring Resolve(const std::wstring& text)
+    {
+        if (text.empty() || text[0] != L'@') return text;
+        if (!ResourceTitleAllowed(text)) return L""; // never fetched from a network path
+        wchar_t out[JumpMaxText + 1] = {};
+        return SUCCEEDED(SHLoadIndirectString(text.c_str(), out, JumpMaxText, nullptr)) ? out : L"";
+    }
+
+    /// The clicked app as the menu acts on it. Exe: its program (empty: packaged, or not found), from the id when it is a path (with
+    /// a known folder for its start: "{guid}\Notepad.exe"), else from one of its windows' process, else from its Start shortcut.
+    struct BarApp { std::wstring Id, Exe, Name; bool Packaged = false, Explorer = false, Known = false; };
+    std::wstring AppExe(const std::wstring& id, const std::vector<HWND>& windows)
+    {
+        if (id.find(L'!') != std::wstring::npos) return L"";
+        std::wstring exe;
+        if (id.size() > 2 && id[1] == L':' && id[2] == L'\\') exe = id;
+        else if (id.size() > 39 && id[0] == L'{' && id[37] == L'}' && id[38] == L'\\')
+        {
+            GUID folder{};
+            wchar_t* base = nullptr;
+            if (SUCCEEDED(CLSIDFromString(id.substr(0, 38).c_str(), &folder)) && SUCCEEDED(SHGetKnownFolderPath(folder, 0, nullptr, &base))) exe = base + id.substr(38);
+            CoTaskMemFree(base);
+        }
+        else if (!windows.empty())
+        {
+            if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, WindowPid(windows[0])))
+            {
+                wchar_t image[1024];
+                DWORD size = 1024;
+                if (QueryFullProcessImageNameW(p, 0, image, &size)) exe = image;
+                CloseHandle(p);
+            }
+        }
+        else
+        {
+            com_ptr<IShellItem2> item;
+            wchar_t* target = nullptr;
+            if (SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + id).c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(item->GetString(PKEY_Link_TargetParsingPath, &target))) exe = target;
+            CoTaskMemFree(target);
+        }
+        return exe.size() > 4 && _wcsicmp(exe.c_str() + exe.size() - 4, L".exe") == 0 ? exe : L"";
+    }
+
+    /// A recorded item opened with the clicked app, as Windows does (never with whatever else the file type opens with): a packaged
+    /// app is activated for the file, a program is started with the file as its argument, File Explorer opens its folders.
+    /// Windows' activation manager for packaged apps, allowed to bring the app to the front (as Microsoft's sample does): started from
+    /// a worker after the menu closed, a new window would otherwise open behind the one in front.
+    HRESULT NewActivator(com_ptr<IApplicationActivationManager>& manager)
+    {
+        const HRESULT hr = CoCreateInstance(CLSID_ApplicationActivationManager, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(manager.put()));
+        if (SUCCEEDED(hr)) CoAllowSetForegroundWindow(manager.get(), nullptr);
+        return hr;
+    }
+
+    void OpenJumpItem(const BarApp& app, const std::wstring& path)
+    {
+        // Quoted on a command line, a trailing '\' would escape the closing quote: "C:\dir\." names the same folder.
+        const std::wstring quoted = L"\"" + path + (!path.empty() && path.back() == L'\\' ? L"." : L"") + L"\"";
+        Launch([app, path, quoted]
+        {
+            if (app.Explorer) // File Explorer's list is folders: a file there would open with whatever its type opens with
+            {
+                wchar_t explorer[MAX_PATH];
+                const UINT n = GetWindowsDirectoryW(explorer, MAX_PATH);
+                if (n && n < MAX_PATH - 14 && wcscat_s(explorer, L"\\explorer.exe") == 0 && PathIsDirectoryW(path.c_str()))
+                    ShellExecuteW(nullptr, L"open", explorer, quoted.c_str(), nullptr, SW_SHOWNORMAL);
+                else Log(L"taskbar menu: File Explorer's item isn't a folder: not opened");
+                return;
+            }
+            if (app.Packaged)
+            {
+                com_ptr<IApplicationActivationManager> manager;
+                com_ptr<IShellItem> item;
+                com_ptr<IShellItemArray> items;
+                DWORD pid = 0;
+                if (SUCCEEDED(NewActivator(manager))
+                    && SUCCEEDED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(SHCreateShellItemArrayFromShellItem(item.get(), IID_PPV_ARGS(items.put()))))
+                    if (FAILED(manager->ActivateForFile(app.Id.c_str(), items.get(), L"open", &pid))) Log(L"taskbar menu: " + app.Id + L" didn't open the item");
+                return;
+            }
+            if (!app.Exe.empty()) ShellExecuteW(nullptr, L"open", app.Exe.c_str(), quoted.c_str(), nullptr, SW_SHOWNORMAL);
+        });
+    }
+
+    /// A task (or an item of the app's own category): the shell link the app registered, loaded from the file's bytes as Windows
+    /// loads it, and started with its own target, arguments and folder.
+    void RunJumpLink(std::shared_ptr<const std::vector<unsigned char>> file, JumpLink link, std::wstring appId)
+    {
+        Launch([file, link, appId]
+        {
+            if (!file || link.Offset > file->size() || link.Size > file->size() - link.Offset || link.Size > UINT_MAX) return;
+            com_ptr<IShellLinkW> shortcut;
+            com_ptr<IStream> stream;
+            stream.attach(SHCreateMemStream(file->data() + link.Offset, static_cast<UINT>(link.Size)));
+            if (!stream || FAILED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(shortcut.put()))) || FAILED(shortcut.as<IPersistStream>()->Load(stream.get()))) { Log(L"taskbar menu: a task didn't load"); return; }
+            // A packaged app's task (its JumpList API) names no program: the link has the app's id and the arguments it is activated
+            // with, and Windows activates the app with them. Only the clicked app itself is activated this way.
+            // System.AppUserModel.ActivationContext (documented; this SDK's propkey.h doesn't declare it).
+            static const PROPERTYKEY activationContext{ { 0x9F4C2855, 0x9F79, 0x4B39, { 0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3 } }, 20 };
+            if (const auto store = shortcut.try_as<IPropertyStore>())
+            {
+                PROPVARIANT id, context;
+                PropVariantInit(&id); PropVariantInit(&context);
+                store->GetValue(PKEY_AppUserModel_ID, &id);
+                store->GetValue(activationContext, &context);
+                const bool packaged = id.vt == VT_LPWSTR && id.pwszVal && wcschr(id.pwszVal, L'!');
+                const bool same = packaged && CompareStringOrdinal(id.pwszVal, -1, appId.c_str(), -1, TRUE) == CSTR_EQUAL;
+                const std::wstring arguments = context.vt == VT_LPWSTR && context.pwszVal ? context.pwszVal : L"";
+                PropVariantClear(&id); PropVariantClear(&context);
+                if (packaged)
+                {
+                    com_ptr<IApplicationActivationManager> manager;
+                    DWORD pid = 0;
+                    if (!same) Log(L"taskbar menu: a task of " + appId + L" names another app: not started");
+                    else if (FAILED(NewActivator(manager))
+                        || FAILED(manager->ActivateApplication(appId.c_str(), arguments.empty() ? nullptr : arguments.c_str(), AO_NONE, &pid))) Log(L"taskbar menu: a task of " + appId + L" didn't start");
+                    return;
+                }
+            }
+            PIDLIST_ABSOLUTE target = nullptr;
+            wchar_t arguments[INFOTIPSIZE] = {}, folder[MAX_PATH] = {};
+            int show = SW_SHOWNORMAL;
+            if (FAILED(shortcut->GetIDList(&target)) || !target) { Log(L"taskbar menu: a task has no target"); return; }
+            shortcut->GetArguments(arguments, INFOTIPSIZE);
+            shortcut->GetWorkingDirectory(folder, MAX_PATH);
+            shortcut->GetShowCmd(&show);
+            SHELLEXECUTEINFOW info{ sizeof info };
+            info.fMask = SEE_MASK_IDLIST | SEE_MASK_FLAG_NO_UI | SEE_MASK_NOASYNC;
+            info.lpIDList = target;
+            info.lpParameters = arguments[0] ? arguments : nullptr;
+            info.lpDirectory = folder[0] ? folder : nullptr;
+            info.nShow = show ? show : SW_SHOWNORMAL;
+            if (!ShellExecuteExW(&info)) Log(L"taskbar menu: a task didn't start (" + std::to_wstring(GetLastError()) + L")");
+            CoTaskMemFree(target);
+        });
+    }
+
+    void ShowBarMenu(const BarClick& click, bool again = false);
+
+    /// "Pin to taskbar" / "Unpin from taskbar": asks KosShell.dll in Explorer (BarClick.h); only Explorer may change its pins.
+    void TaskbarPinChange(const BarClick& click, bool pin);
+
+    /// "Remove from this list": Windows' own (documented) removal for the app's id; the item leaves the menu at once.
+    void RemoveJumpItem(const BarClick& click, const std::wstring& path)
+    {
+        const std::wstring id = click.AppId;
+        com_ptr<IApplicationDestinations> destinations;
+        com_ptr<IShellItem> item;
+        HRESULT hr = CoCreateInstance(CLSID_ApplicationDestinations, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(destinations.put()));
+        if (SUCCEEDED(hr)) hr = destinations->SetAppID(id.c_str());
+        if (SUCCEEDED(hr) && FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())))) // a file that is gone: by its path alone
+            if (PIDLIST_ABSOLUTE pidl = SHSimpleIDListFromPath(path.c_str())) { SHCreateItemFromIDList(pidl, IID_PPV_ARGS(item.put())); CoTaskMemFree(pidl); }
+        if (SUCCEEDED(hr)) hr = item ? destinations->RemoveDestination(item.get()) : E_FAIL;
+        Log(L"taskbar menu: removed an item from " + id + L"'s list: 0x" + [&] { wchar_t h[12]; swprintf_s(h, L"%08lx", static_cast<unsigned long>(hr)); return std::wstring(h); }());
+        if (auto it = g_jumps.find(id); it != g_jumps.end())
+            std::erase_if(it->second.Menu.Listed, [&](const JumpEntry& e) { return JumpPath(e.Path) == path; });
+        ShowBarMenu(click);
+    }
+
+    /// A right click (or the menu key) on a row of the taskbar menu: an item of a list gets its own two rows.
+    void ItemMenu(int i)
+    {
+        if (!g_bar || i < 0 || i >= static_cast<int>(g_pop.Rows.size()) || !g_pop.Rows[i].Remove) return;
+        const auto row = g_pop.Rows[i];
+        BarShow(g_barClick, { { Text::JumpOpen(), false, false, row.Run, 0, row.Image }, { Text::JumpRemove(), false, false, row.Remove, 0xE738 } });
+        g_pop.Focus = 0;
+        TakeForeground(2);
+    }
+
+    /// WmBarIcons: the rows' icons that aren't made yet (file types, apps, tasks), after the menu is on screen.
+    void MakeBarIcons()
+    {
+        if (!g_bar || !g_pop.Open) return;
+        const int px = static_cast<int>(16 * g_scale + 0.5f);
+        bool made = false;
+        for (const auto& r : g_pop.Rows)
+        {
+            if (r.Image.empty() || g_icons.count(r.Image + L"|" + std::to_wstring(px))) continue;
+            made = true;
+            if (r.Image.rfind(L"type:", 0) != 0) { Icon(r.Image, px); continue; }
+            SHFILEINFOW info{};
+            const bool folder = r.Image == L"type:\\";
+            com_ptr<ID2D1Bitmap> bitmap;
+            if (SHGetFileInfoW(folder ? L"folder" : (L"file" + r.Image.substr(5)).c_str(), folder ? FILE_ATTRIBUTE_DIRECTORY : FILE_ATTRIBUTE_NORMAL, &info, sizeof info, SHGFI_USEFILEATTRIBUTES | SHGFI_ICON | SHGFI_SMALLICON) && info.hIcon)
+            {
+                com_ptr<IWICBitmap> wic;
+                com_ptr<IWICFormatConverter> converter;
+                if (g_wic && SUCCEEDED(g_wic->CreateBitmapFromHICON(info.hIcon, wic.put())) && SUCCEEDED(g_wic->CreateFormatConverter(converter.put()))
+                    && SUCCEEDED(converter->Initialize(wic.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeMedianCut)))
+                    g_rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
+                DestroyIcon(info.hIcon);
+            }
+            g_icons[r.Image + L"|" + std::to_wstring(px)] = bitmap;
+        }
+        if (made) RedrawNow();
+    }
+
+    /// WmBarMenu: the menu for the click in the slot, shown over its button.
+    void OpenBar()
+    {
+        BarClick click;
+        { std::lock_guard g(g_barLock); click = g_barSlot; g_barSlot = {}; }
+        if (click.AppId[0]) ShowBarMenu(click);
+    }
+
+    std::map<std::wstring, int> g_taskbarPins; // by app id: BarPin.State as KosShell.dll last said (the row until its answer for a press)
+
+    void TaskbarPinChange(const BarClick& click, bool pin)
+    {
+        { std::lock_guard g(g_barLock); g_pinAsk = { click.At, pin ? 1 : 2 }; }
+        // Explorer's window of KosShell.dll's pin thread (Explorer's process, the taskbar's): it then asks the hook thread what to do.
+        static const UINT ask = RegisterWindowMessageW(L"KosShell.Pin");
+        DWORD shell = 0, pid = 0;
+        GetWindowThreadProcessId(FindWindowW(L"Shell_TrayWnd", nullptr), &shell);
+        const HWND pins = FindWindowExW(HWND_MESSAGE, nullptr, L"KosShell.Pin", nullptr);
+        if (shell && pins && GetWindowThreadProcessId(pins, &pid) && pid == shell && PostMessageW(pins, ask, 0, 0)) return;
+        Log(std::wstring(L"taskbar menu: no KosShell.dll to change the taskbar's pins for ") + click.AppId);
+        BarShow(click, { { Text::TaskbarFailed(), false, true, nullptr } });
+        TakeForeground(2);
+    }
+
+    /// WmBarPin: KosShell.dll's answer for the press of the menu on screen (another press's is dropped). After the press, the row
+    /// changes in place if it isn't what the menu showed; after a change, a pin that didn't change brings the menu back saying so.
+    void BarPinDone()
+    {
+        BarPin pin;
+        { std::lock_guard g(g_barLock); pin = g_pinSlot; g_pinSlot = {}; }
+        if (!pin.At || pin.At != g_barClick.At || pin.State < 0 || pin.State > 2) return;
+        const std::wstring id = g_barClick.AppId;
+        const auto known = g_taskbarPins.find(id);
+        const int shown = known == g_taskbarPins.end() ? 0 : known->second;
+        g_taskbarPins[id] = pin.State;
+        if (pin.Result == 2)
+        {
+            Log(L"taskbar menu: the taskbar's pins didn't change for " + id);
+            BarShow(g_barClick, { { Text::TaskbarFailed(), false, true, nullptr } });
+            TakeForeground(2);
+        }
+        else if (pin.Result == 0 && pin.State != shown && g_barWhole && IsWindowVisible(g_menu)) ShowBarMenu(g_barClick, true);
+    }
+
+    /// again: the same menu, its rows made again in place (no animation, no new foreground, no time logged).
+    void ShowBarMenu(const BarClick& click, bool again)
+    {
+        if (!EnsureTarget()) { Log(L"taskbar menu: it can't be drawn"); return; }
+        if (!again && IsWindowVisible(g_menu)) Hide(); // the Start menu, or this menu for another button
+        ReadLanguage();
+        LARGE_INTEGER from; QueryPerformanceCounter(&from);
+        const std::wstring id = click.AppId;
+        const auto windows = BarAppWindows(id);
+        const float windowsMs = Since(from);
+        // The windows' processes, each once, as "End task" sees them now.
+        std::vector<EndTarget> targets;
+        std::vector<EndRefusal> refusals;
+        for (HWND w : windows)
+        {
+            const DWORD pid = WindowPid(w);
+            if (!pid || std::any_of(targets.begin(), targets.end(), [pid](const EndTarget& t) { return t.Pid == pid; })) continue;
+            unsigned long long created = 0;
+            refusals.push_back(EndProcess(pid, created, false));
+            targets.push_back({ pid, created });
+        }
+        // Pinning to KOS Start: the app as the Apps list has it (the taskbar's id is the list's own id of the app); one that isn't
+        // there couldn't be shown as a pin, so it gets no row.
+        LoadConfig();
+        BarApp app{ id };
+        const auto apps = Apps();
+        for (const auto& a : *apps)
+            if (CompareStringOrdinal(a.Id.c_str(), -1, id.c_str(), -1, TRUE) == CSTR_EQUAL) { app.Name = a.Name; app.Known = true; break; }
+        app.Packaged = id.find(L'!') != std::wstring::npos;
+        app.Explorer = CompareStringOrdinal(id.c_str(), -1, L"Microsoft.Windows.Explorer", -1, TRUE) == CSTR_EQUAL;
+        app.Exe = AppExe(id, windows);
+        if (app.Name.empty() && !app.Exe.empty()) // not in the Apps list: its program's description, else its file name
+        {
+            com_ptr<IShellItem2> item;
+            wchar_t* description = nullptr;
+            if (SUCCEEDED(SHCreateItemFromParsingName(app.Exe.c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(item->GetString(PKEY_FileDescription, &description)) && description && *description) app.Name = description;
+            CoTaskMemFree(description);
+            if (app.Name.empty()) app.Name = Leaf(app.Exe).substr(0, Leaf(app.Exe).size() - 4);
+        }
+        const bool canOpen = app.Packaged || app.Explorer || !app.Exe.empty(); // an item opens only with this app: unknown, no lists
+
+        std::vector<PopRow> rows;
+        LARGE_INTEGER listsFrom; QueryPerformanceCounter(&listsFrom);
+        const auto& jumps = JumpsFor(id);
+        const float listsMs = Since(listsFrom);
+        const auto item = [&](const JumpEntry& e, bool removable)
+        {
+            const auto path = JumpPath(e.Path);
+            if (path.empty()) return;
+            PopRow r{ Leaf(path), false, false, [app, path] { OpenJumpItem(app, path); }, 0, TypeKey(path) };
+            if (removable) r.Remove = [click, path] { RemoveJumpItem(click, path); };
+            rows.push_back(std::move(r));
+        };
+        const auto header = [&](const std::wstring& label) { PopRow h{ label, false, true }; h.Header = true; rows.push_back(std::move(h)); };
+        const auto link = [&](const JumpLink& l)
+        {
+            if (l.Separator) { PopRow line{ L"", false, true }; line.Line = true; rows.push_back(std::move(line)); return; }
+            const auto title = Resolve(l.Title);
+            if (title.empty()) return;
+            rows.push_back({ title, false, false, [file = jumps.Custom, l, id] { RunJumpLink(file, l, id); }, 0, !l.Icon.empty() ? l.Icon : l.Target });
+        };
+        if (canOpen && !jumps.Menu.Pinned.empty()) { header(Text::JumpPinned()); for (const auto& e : jumps.Menu.Pinned) item(e, false); }
+        for (const auto& c : jumps.Menu.Custom) { header(Resolve(c.Name)); for (const auto& l : c.Links) link(l); }
+        if (canOpen && !jumps.Menu.Listed.empty()) { header(jumps.Menu.Frequent ? Text::JumpFrequent() : Text::JumpRecent()); for (const auto& e : jumps.Menu.Listed) item(e, true); }
+        if (!jumps.Menu.Tasks.empty()) { header(Text::JumpTasks()); for (const auto& t : jumps.Menu.Tasks) link(t); }
+        while (!rows.empty() && rows.back().Header) rows.pop_back(); // a list whose items couldn't be shown
+
+        const auto togglePin = [id, name = app.Name] { TogglePin(g_config, id, name); SaveConfig(); };
+        const auto taskbar = g_taskbarPins.find(id);
+        for (const int row : BarMenuRows(canOpen && !app.Name.empty(), !app.Explorer && RunAsAdminFor(id, app.Exe, KosFolder()), PinFor(g_config, id, app.Name, app.Known), taskbar == g_taskbarPins.end() ? 0 : taskbar->second, windows.size(), refusals))
+            switch (row)
+            {
+            case static_cast<int>(BarHead::AppName):
+                rows.push_back({ app.Name, false, false, [app]
+                {
+                    Launch([app]
+                    {
+                        if (app.Packaged)
+                        {
+                            com_ptr<IApplicationActivationManager> manager;
+                            DWORD pid = 0;
+                            if (FAILED(NewActivator(manager)) || FAILED(manager->ActivateApplication(app.Id.c_str(), nullptr, AO_NONE, &pid)))
+                                Log(L"taskbar menu: " + app.Id + L" didn't start");
+                        }
+                        else if (app.Known) OpenParsingNow(app.Id, true);
+                        else ShellExecuteW(nullptr, L"open", app.Exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+                    });
+                }, 0, app.Known || app.Packaged ? id : app.Exe });
+                break;
+            case static_cast<int>(BarHead::RunAdmin):
+                rows.push_back({ Text::RunAdmin(), false, false, [app] { if (app.Known) OpenParsing(app.Id, true, true); else Launch([exe = app.Exe] { ShellExecuteW(nullptr, L"runas", exe.c_str(), nullptr, nullptr, SW_SHOWNORMAL); }); }, 0xE7EF });
+                break;
+            case static_cast<int>(BarRow::Pin): rows.push_back({ Text::Pin(), false, false, togglePin, PinIcon }); break;
+            case static_cast<int>(BarRow::PinFull): rows.push_back({ Text::Pin(), false, true, nullptr, PinIcon }); break;
+            case static_cast<int>(BarRow::Unpin): rows.push_back({ Text::Unpin(), false, false, togglePin, UnpinIcon }); break;
+            case static_cast<int>(BarHead::TaskbarPin): rows.push_back({ Text::TaskbarPin(), false, false, [click] { TaskbarPinChange(click, true); }, PinIcon }); break;
+            case static_cast<int>(BarHead::TaskbarUnpin): rows.push_back({ Text::TaskbarUnpin(), false, false, [click] { TaskbarPinChange(click, false); }, UnpinIcon }); break;
+            case static_cast<int>(BarRow::Close): rows.push_back({ Text::BarClose(), false, false, [id, windows] { BarClose(id, windows); }, 0xE711 }); break;
+            case static_cast<int>(BarRow::CloseAll):
+            {
+                wchar_t label[96];
+                swprintf_s(label, Text::BarCloseAllFormat(), static_cast<int>(windows.size()));
+                rows.push_back({ label, false, false, [id, windows] { BarClose(id, windows); }, 0xE711 });
+                break;
+            }
+            case static_cast<int>(BarRow::EndTask):
+            {
+                std::vector<EndTarget> allowed; // the ones nothing refused: the others are left alone
+                for (size_t i = 0; i < targets.size(); i++) if (refusals[i] == EndRefusal::None) allowed.push_back(targets[i]);
+                rows.push_back({ Text::BarEndTask(), false, false, [click, allowed] { BarEnd(click, allowed); }, 0xE733 });
+                break;
+            }
+            case static_cast<int>(BarRow::EndDenied): rows.push_back({ Text::BarEndDenied(), false, true, nullptr }); break;
+            }
+        if (rows.empty()) { Log(L"taskbar menu: nothing to show for " + id); return; }
+        if (again)
+        {
+            g_pop.Rows = std::move(rows);
+            g_pop.Focus = -1;
+            g_hover = -1;
+            PlaceMenu();
+            Paint();
+            PostMessageW(g_menu, WmBarIcons, 0, 0);
+            return;
+        }
+        BarShow(click, std::move(rows));
+        g_barWhole = true;
+        LARGE_INTEGER now; QueryPerformanceCounter(&now);
+        if (!TakeForeground(2)) Log(L"taskbar menu: it didn't get the foreground");
+        PostMessageW(g_menu, WmBarIcons, 0, 0); // the icons after the menu is on screen
+        // Always logged (one line per right click): the click in Explorer to the menu on screen.
+        wchar_t line[200];
+        swprintf_s(line, L": %.1f ms from the click to the menu shown (%d windows, found in %.1f ms; lists in %.1f ms, %d rows)", (now.QuadPart - click.At) * 1000.0 / g_freq.QuadPart,
+            static_cast<int>(windows.size()), windowsMs, listsMs, static_cast<int>(g_pop.Rows.size()));
+        Log(L"perf: taskbar menu for " + id + line);
     }
 
     /// admin (Ctrl+Shift+Enter): an app or a command is started as administrator.
@@ -2237,6 +2926,9 @@ namespace
             if (w == 2 && GetTickCount64() - g_hiddenAt <= 300) return 0; // the click that closed it by taking the focus away isn't a reopen
             if (!Open(w)) WindowsStart();
             return 0;
+        case WmBarMenu: OpenBar(); return 0; // carries nothing: the click is in the hook thread's slot
+        case WmBarIcons: MakeBarIcons(); return 0;
+        case WmBarPin: BarPinDone(); return 0; // carries nothing: the answer is in the hook thread's slot
         case WmFilesDone:
             if (static_cast<unsigned>(w) == g_searchAsked && IsWindowVisible(hwnd))
             {
@@ -2345,7 +3037,7 @@ namespace
             const int hit = HitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
             if (g_pop.Open) // a row runs; a click anywhere else only closes the right-click menu
             {
-                if (hit >= 0 && g_hits[hit].What == Act::PopRow) { if (msg == WM_LBUTTONUP) RunPopRow(g_hits[hit].Arg); }
+                if (hit >= 0 && g_hits[hit].What == Act::PopRow) { if (msg == WM_LBUTTONUP) RunPopRow(g_hits[hit].Arg); else ItemMenu(g_hits[hit].Arg); }
                 else ClosePopup();
                 return 0;
             }
@@ -2372,6 +3064,7 @@ namespace
             if (w == CaretTimer) { g_caretOn = !g_caretOn; if (!g_pop.Open && (g_focusAt.What == Act::None || g_focusAt.What == Act::Search)) Invalidate(); }
             else if (w == MotionTimer) MotionStep();
             else if (w == GhostTimer) GhostStep();
+            else if (w == ThumbTimer) { if (g_bar && GetForegroundWindow() == hwnd) HideThumbnail(); } // only while the menu is in front: never Alt+Tab's window
             else if (w == HoverTimer)
             {
                 g_hoverT = std::min(1.0f, Since(g_hoverAt0) / 80.0f);
@@ -2381,7 +3074,8 @@ namespace
             return 0;
         case WM_CHAR:
             if (g_pop.Open) return 0; // its keys were handled at WM_KEYDOWN
-            if (w >= 32 && w != 127 && g_query.size() < 100) { g_query += static_cast<wchar_t>(w); Typed(); }
+            if (SearchEdit(g_query, g_queryAll, w == 1 ? SearchKey::SelectAll : SearchKey::Char, static_cast<wchar_t>(w))) Typed(); // 1: Ctrl+A
+            else if (w == 1) Invalidate();
             return 0;
         case WM_SYSKEYDOWN: // F10 comes as a system key
             if (w != VK_F10) break;
@@ -2392,6 +3086,12 @@ namespace
                 if (w == VK_ESCAPE) ClosePopup();
                 else if (w == VK_UP || w == VK_DOWN) PopFocus(w == VK_UP ? -1 : 1);
                 else if (w == VK_RETURN || w == VK_SPACE) RunPopRow(g_pop.Focus);
+                else if (w == VK_DELETE && g_pop.Focus >= 0 && g_pop.Focus < static_cast<int>(g_pop.Rows.size()) && g_pop.Rows[g_pop.Focus].Remove)
+                {
+                    const auto remove = g_pop.Rows[g_pop.Focus].Remove;
+                    remove();
+                }
+                else if (w == VK_APPS || (w == VK_F10 && GetKeyState(VK_SHIFT) < 0)) ItemMenu(g_pop.Focus);
                 return 0; // any other key does nothing while it is open
             }
             if (w == VK_APPS || (w == VK_F10 && GetKeyState(VK_SHIFT) < 0)) // the menu key: the right-click menu of the focused part
@@ -2407,17 +3107,11 @@ namespace
                 else if (g_allApps) { g_allApps = false; Redraw(); }
                 else Hide();
                 return 0;
-            case VK_BACK:
-                if (g_query.empty()) return 0;
-                if (GetKeyState(VK_CONTROL) & 0x8000)
-                {
-                    while (!g_query.empty() && g_query.back() == L' ') g_query.pop_back();
-                    while (!g_query.empty() && g_query.back() != L' ') g_query.pop_back();
-                }
-                else g_query.pop_back();
-                Typed();
+            case VK_BACK: case VK_DELETE:
+                if (SearchEdit(g_query, g_queryAll, w == VK_DELETE ? SearchKey::Delete : GetKeyState(VK_CONTROL) & 0x8000 ? SearchKey::WordBack : SearchKey::Back)) Typed();
                 return 0;
             case VK_LEFT: case VK_UP: case VK_RIGHT: case VK_DOWN:
+                SearchEdit(g_query, g_queryAll, SearchKey::Other);
                 if (!g_query.empty()) // searching: up and down go through the results (the selected one is what Enter opens)
                 {
                     if (w == VK_DOWN && !g_results.empty()) g_selected = std::min(g_selected + 1, static_cast<int>(g_results.size()) - 1);
@@ -2518,7 +3212,7 @@ namespace
     {
         Unhook(g_keyboard);
 #ifdef KOS_START_PROBE
-        if (g_testNoHook) return;
+        if (g_testNoHook || g_testBar) return;
 #endif
         g_keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, KeyHook, GetModuleHandleW(nullptr), 0);
         if (!g_keyboard) Log(L"keyboard hook failed: " + std::to_wstring(GetLastError()));
@@ -2532,6 +3226,34 @@ namespace
     LRESULT CALLBACK ClaimProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, 2, 0); return 1; }
+        if (msg == WM_COPYDATA)
+        {
+            // A right click on a taskbar app's button, from KosShell.dll: Explorer waits for this answer, so the click is only copied
+            // for the menu's thread. 0 (Windows' own menu opens) when it isn't one, or the menu can't show it.
+            const auto data = reinterpret_cast<const COPYDATASTRUCT*>(l);
+            // KosShell.dll's pin thread (BarClick.h): what the pin row of its press is to do (once), and its answers.
+            if (data && data->dwData == BarAskTag && data->cbData == sizeof(long long) && data->lpData)
+            {
+                long long at;
+                memcpy(&at, data->lpData, sizeof at);
+                std::lock_guard g(g_barLock);
+                const int change = at && g_pinAsk.At == at ? g_pinAsk.Change : 0;
+                g_pinAsk = {};
+                return change;
+            }
+            if (data && data->dwData == BarPinTag && data->cbData == sizeof(BarPin) && data->lpData)
+            {
+                { std::lock_guard g(g_barLock); memcpy(&g_pinSlot, data->lpData, sizeof g_pinSlot); }
+                return PostMessageW(g_menu, WmBarPin, 0, 0) ? 1 : 0;
+            }
+            if (!data || data->dwData != BarClickTag || data->cbData != sizeof(BarClick) || !data->lpData || !g_barReady || !MenuThere()) return 0;
+            BarClick click;
+            memcpy(&click, data->lpData, sizeof click);
+            click.AppId[std::size(click.AppId) - 1] = 0;
+            if (!click.AppId[0]) return 0;
+            { std::lock_guard g(g_barLock); g_barSlot = click; }
+            return PostMessageW(g_menu, WmBarMenu, 0, 0) ? 1 : 0;
+        }
         if (msg == WM_INPUT) // every key, physical or injected by another program (hDevice 0): the Windows key's steps, and the hook's watchdog
         {
             RAWINPUT r{};
@@ -2571,10 +3293,16 @@ namespace
         PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE); // the queue exists before the first post
         InstallKeyHook();
         WNDCLASSW claimClass{ 0, ClaimProc, 0, 0, GetModuleHandleW(nullptr), nullptr, nullptr, nullptr, nullptr, L"KosStart.Claim" };
+#ifdef KOS_START_PROBE
+        if (g_testBar) claimClass.lpszClassName = L"KosStart.Claim.Test"; // Explorer's clicks stay with the installed KosStart
+#endif
         RegisterClassW(&claimClass);
         const HWND claim = CreateWindowExW(0, claimClass.lpszClassName, nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, claimClass.hInstance, nullptr);
         if (!claim) Log(L"no click window: the Start button opens Windows' Start menu (" + std::to_wstring(GetLastError()) + L")");
         const RAWINPUTDEVICE keyboards{ 0x01, 0x06, RIDEV_INPUTSINK, claim }; // generic desktop, keyboard
+#ifdef KOS_START_PROBE
+        if (g_testBar) Log(L"test: no keyboard input (--test-bar)"); else
+#endif
         if (!claim || !RegisterRawInputDevices(&keyboards, 1, sizeof keyboards)) Log(L"no raw input (" + std::to_wstring(GetLastError()) + L"): the Windows key opens Windows' Start menu");
         UINT_PTR claimTimer = 0;
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
@@ -2635,8 +3363,12 @@ namespace
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
 {
     // One per user session.
-    const auto mutex = CreateMutexW(nullptr, TRUE, L"Local\\KosStart");
-    if (!mutex || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    bool second = false;
+#ifdef KOS_START_PROBE
+    second = g_testBar = commandLine && wcsstr(commandLine, L"--test-bar");
+#endif
+    const auto mutex = second ? nullptr : CreateMutexW(nullptr, TRUE, L"Local\\KosStart");
+    if (!second && (!mutex || GetLastError() == ERROR_ALREADY_EXISTS)) return 0;
     g_perf = commandLine && wcsstr(commandLine, L"--perf");
 #ifdef KOS_START_PROBE
     g_perf = true; // probe builds always log their timings (the first use after logon has no command line of ours)
@@ -2682,6 +3414,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
         Paint();
         if (g_perf) Log(L"perf: started, first hidden draw " + std::to_wstring(static_cast<int>(Since(from))) + L" ms");
     }
+    // The taskbar apps' menu: the shell's app ids, asked once for every window now so a first right click doesn't pay for it.
+    g_animate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
+    if (SUCCEEDED(CoCreateInstance(CLSID_StartMenuCacheAndAppResolver, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(g_resolver.put()))))
+    {
+        BarAppWindows(L"");
+        g_barReady = true;
+    }
+    else Log(L"taskbar menu: no app id resolver on this Windows: the taskbar keeps Windows' own menu");
     MSG m;
     while (GetMessageW(&m, nullptr, 0, 0) > 0) { TranslateMessage(&m); DispatchMessageW(&m); }
     return 0;

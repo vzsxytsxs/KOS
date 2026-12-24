@@ -684,6 +684,26 @@ public sealed partial class CouchAppTests
         Assert.Equal("press do=Sounds 0 verb=", Last(Base + Press("RB") + "\nclick 12 left")); // the mouse presses it, whatever the side
     }
 
+    /// <summary>The window's two own settings as the registry holds them (KosCouch.cpp's Refresh hands this rule what it read, after
+    /// the line that opens couch mode): the menu's sounds are on unless the value is there and 0, and the other opening sound is
+    /// chosen only by a value that is there and 1, which is what the row itself and the toolbox's entry write.</summary>
+    [Theory]
+    [InlineData("0 0 0 0", "1 0", "Open")]              // nothing there
+    [InlineData("1 1 1 1", "1 1", "OpenDeep")]
+    [InlineData("0 0 1 1", "1 1", "OpenDeep")]          // the sounds never written: on
+    [InlineData("1 1 1 0", "1 0", "Open")]
+    [InlineData("1 1 1 2", "1 0", "Open")]              // another number is not the other sound
+    [InlineData("1 1 1 4294967295", "1 0", "Open")]
+    [InlineData("1 1 0 1", "1 0", "Open")]              // a value of another type isn't found, whatever was read into the number
+    [InlineData("1 7 0 0", "1 0", "Open")]              // any number but 0 leaves the sounds on
+    [InlineData("0 0 0 1", "1 0", "Open")]
+    [InlineData("1 0 1 1", "0 1", "None")]              // the sounds off: the choice is kept, in silence
+    public void TheWindowsOwnSettings_AreTakenFromTheRegistry_ByThisRule(string kept, string soundsAndOpening, string heardAtOpening)
+    {
+        var opened = Base + "\nfeed hide" + Open + "\nkept " + kept;
+        Assert.Equal((soundsAndOpening, heardAtOpening), (At(opened, "sounds opensound"), At(opened, "cue")));
+    }
+
     /// <summary>Phase 26d: couch mode's opening sound is a choice of two, the Sound block's fifth row: taken with A, and either
     /// side is the other one. It is the app's own: nothing is asked of the engine (the window keeps the choice; a step that
     /// asked for anything else would reach the engine as that). Each change is heard as the sound just chosen, and couch mode
@@ -1990,6 +2010,9 @@ public sealed partial class CouchAppTests
         Assert.Equal("press do=ClipSeek -10 verb=", Last(ViewingClip + Press("Left")));
         Assert.Equal("press do=ClipSeek 10 verb=", Last(ViewingClip + Press("Right")));
         Assert.Equal("Viewer 0", At(ViewingClip + Press("A", "Left", "Right"), "screen ki")); // the clip stays the one shown
+        // none of the three sounds: nothing of the menu's goes over the clip's own sound (the press that opened the clip did sound)
+        Assert.Equal(("Select", "None", "None", "None"),
+            (At(ViewingClip, "cue"), At(ViewingClip + Press("A"), "cue"), At(ViewingClip + Press("Left"), "cue"), At(ViewingClip + Press("Right"), "cue")));
         // what the window said of one clip is forgotten with it: the next starts as one that plays
         Assert.StartsWith("A:Play,", At(ViewingClip + "\nclip 12 30 1 0", "hints"));
         Assert.StartsWith("A:Pause,", At(ViewingClip + "\nclip 12 30 1 0" + Press("RB", "RB"), "hints"));
