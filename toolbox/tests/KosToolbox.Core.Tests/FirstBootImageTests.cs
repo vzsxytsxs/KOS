@@ -70,6 +70,12 @@ public class FirstBootImageTests
         Assert.True(text.LastIndexOf("Test-Signer $file", StringComparison.Ordinal) < text.LastIndexOf("Start-Process -FilePath $file", StringComparison.Ordinal));
         Assert.Contains(@"game-runtimes.ps1"" -Install", File.ReadAllText(Path.Combine(Image(), "src", "ProgramData", "TheKOS", "bin", "2", "RunOnce", "84-first-boot.cmd")));
         Assert.Contains("-AtSignIn", Bin3("first-boot.ps1"));
+        // installers unpack into the protected folder, never the user's TEMP; at sign-in nothing is elevated before the user says yes
+        var folder = text.IndexOf("CreateDirectory($dir, $acl)", StringComparison.Ordinal);
+        var temp = text.IndexOf("$env:TEMP = $env:TMP =", StringComparison.Ordinal);
+        Assert.True(folder > 0 && temp > folder && firstRun > temp);
+        var no = text.IndexOf("if ($answer -ne 'Yes') { Remove-ItemProperty", StringComparison.Ordinal);
+        Assert.True(no > 0 && text.IndexOf("-Verb RunAs", StringComparison.Ordinal) > no);
     }
 
     [Theory]

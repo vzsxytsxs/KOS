@@ -55,7 +55,7 @@ if ($AtSignIn) {
     if ($missing) {
         Add-Type -AssemblyName System.Windows.Forms
         $answer = [Windows.Forms.MessageBox]::Show(
-            "Some of Microsoft's Visual C++ and DirectX runtimes, which many games need, couldn't be installed during setup (probably no internet connection then).`n`nDownload and install them now from Microsoft? Windows will ask for administrator rights.`n`nNo: KOS stops asking; you can install them later in KOS Toolbox > Install.",
+            "Some of Microsoft's Visual C++ and DirectX runtimes, which many games need, couldn't be installed during setup (probably no internet connection then).`n`nDownload and install them now from Microsoft? Windows may ask for administrator rights.`n`nNo: KOS stops asking; you can install them later in KOS Toolbox > Install.",
             'KOS', 'YesNo', 'Information')
         if ($answer -ne 'Yes') { Remove-ItemProperty -Path $runKey -Name 'KOSGameRuntimes' -ErrorAction SilentlyContinue; exit 0 }
         $ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
