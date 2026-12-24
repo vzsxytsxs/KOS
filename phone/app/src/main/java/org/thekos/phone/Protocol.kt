@@ -59,6 +59,8 @@ data class PcState(
     val gameId: String = "",
     /** KOS Engine's instant replay is recording: "Save clip" keeps its last seconds. */
     val replay: Boolean = false,
+    /** KOS couch mode on the PC has a text field open and waits for text (protocol version 3), and what that field is ("" unsaid). */
+    val typing: Boolean = false, val typingLabel: String = "",
 ) {
     /** This state with the values of a "state" line applied (fields it doesn't hold stay). */
     fun apply(m: JSONObject): PcState = copy(
@@ -78,6 +80,8 @@ data class PcState(
         // never cut: it is compared with the library's ids as they are
         gameId = if (m.has("gameId")) m.optString("gameId").takeIf { Games.isId(it) } ?: "" else gameId,
         replay = flag(m, "replay", replay),
+        typing = flag(m, "typing", typing),
+        typingLabel = if (m.has("typingLabel")) m.optString("typingLabel").take(60) else typingLabel,
     )
 }
 
@@ -437,6 +441,10 @@ object Requests {
     fun media(n: Int, key: String) = JSONObject().put("t", "media").put("n", n).put("key", key.also { require(it in MEDIA) })
     fun shot(n: Int) = JSONObject().put("t", "shot").put("n", n)
     fun clip(n: Int) = JSONObject().put("t", "clip").put("n", n)
+
+    // protocol version 3
+    /** The couch field's whole text, cleaned to what the PC takes ([Typing.clean]); [enter] confirms it. */
+    fun type(n: Int, text: String, enter: Boolean) = JSONObject().put("t", "type").put("n", n).put("text", Typing.clean(text)).put("enter", enter)
 
     private fun fits(m: JSONObject) = m.toString().toByteArray(Charsets.UTF_8).size < 1024
 }

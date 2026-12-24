@@ -130,6 +130,8 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     LaunchedEffect(tab, deckTab, online, v2) { if (tab == 2 && online && v2) when (deckTab) { 1 -> session.refreshGames(); 2 -> session.refreshAudio() } }
     val gamesShown = tab == 2 && deckTab == 1
     Frame(tab, { tab = it }, title, right, session.message, session::dismissMessage, scroll = !(tab == 4 && session.terminalOpen) && !gamesShown) {
+        // on every tab while the PC's couch field waits; leaving it clears the field (a version 2 PC never says typing)
+        if (online && session.pcVersion >= 3 && s.typing) TypeCard(s.typingLabel, online, session::typeText, session::typeEnter)
         when (tab) {
             0 -> {
                 val pc = session.saved

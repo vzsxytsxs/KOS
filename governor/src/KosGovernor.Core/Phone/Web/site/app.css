@@ -220,6 +220,9 @@ progress::-moz-progress-bar { background: var(--text); border-radius: 2px; }
 .pair label { display: flex; flex-direction: column; gap: 6px; }
 .pair label:first-of-type .field { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; }
 
+/* writing on the PC (couch mode's text field) */
+.type { display: flex; flex-direction: column; gap: 10px; }
+
 /* sheets */
 .sheet-bg { position: fixed; inset: 0; background: rgba(0, 0, 0, .6); display: flex; align-items: flex-end; justify-content: center; z-index: 10; }
 .sheet {

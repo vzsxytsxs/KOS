@@ -85,6 +85,8 @@
     <string name="wake_button">Wake PC</string>
     <string name="clip_button">Save clip</string>
     <string name="clip_help">The PC keeps the last seconds of the game: this saves them as a video on the PC.</string>
+    <string name="typing_title">Write on the PC</string>
+    <string name="typing_send">Send</string>
     <string name="shot_pending">Taking a screenshot…</string>
     <string name="shot_button">Screenshot</string>
     <string name="shot_description">The PC\'s screenshot</string>

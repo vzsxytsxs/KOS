@@ -757,6 +757,30 @@ namespace
     /// Play was pressed and the scene is going away: no button does anything until the window hides.
     bool Leaves() { return g_motion.Left > Never; }
 
+    bool g_fieldSent = false;
+
+    /// Tells the engine when the text field opens or closes: a paired phone types only while it is open and the window in front.
+    void FieldSync()
+    {
+        const bool open = FieldOpen(g_state) && GetForegroundWindow() == g_window;
+        if (open == g_fieldSent) return;
+        g_fieldSent = open;
+        Send(open ? L"field\t1" : L"field\t0");
+    }
+
+    /// The clipboard's text into the open field (Ctrl+V).
+    void Paste()
+    {
+        if (!OpenClipboard(g_window)) return;
+        if (const HANDLE data = GetClipboardData(CF_UNICODETEXT))
+            if (const auto text = static_cast<const wchar_t*>(GlobalLock(data)))
+            {
+                SetQuery(g_state, g_state.Query + std::wstring(text, wcsnlen(text, (std::min)(GlobalSize(data) / sizeof(wchar_t), MaxQuery))));
+                GlobalUnlock(data);
+            }
+        CloseClipboard();
+    }
+
     void Pressed(Button button)
     {
         if (Leaves()) return;
@@ -770,6 +794,7 @@ namespace
     {
         if ((!Shown() || Leaves()) && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen, and is staying
         if (line.rfind(L"pad\t", 0) == 0) Touched(true); // the first button on a dark window only wakes it (Press)
+        if (line.rfind(L"typed\t", 0) == 0 && GetForegroundWindow() != g_window) return; // a phone types only into the field in front
         if (line.rfind(L"padtest\t", 0) == 0) Touched(true); // a controller under test is one in use: the window doesn't darken over it
         const auto step = Feed(g_state, line);
         if (step.Quit) { DestroyWindow(g_window); return; }
@@ -797,6 +822,7 @@ namespace
             if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
             if (g_state.Note != Notice::None && box->What != Part::NoticeButton) return; // an open notice takes every press
             auto button = Button::A;
+            g_state.Typing = false; // a click elsewhere leaves the search field (on its chip, A opens it again)
             switch (box->What)
             {
             case Part::Tab:
@@ -828,6 +854,8 @@ namespace
 
     bool Key(WPARAM key)
     {
+        // in the search field these are text, or erase it (WM_CHAR takes them)
+        if (FieldOpen(g_state) && (key == VK_BACK || key == VK_SPACE || key == 'X' || key == 'Y' || key == 'Q' || key == 'E')) return true;
         switch (key)
         {
         case VK_UP: Pressed(Button::Up); return true;
@@ -856,6 +884,7 @@ namespace
         case WM_ACTIVATE:
             if (LOWORD(wParam) == WA_INACTIVE) // behind another window (a game): no timer, and no frame but for what the engine says changed
             {
+                if (g_fieldSent) { g_fieldSent = false; Send(L"field\t0"); } // behind a game no phone types here
                 KillTimer(window, TickTimer);
                 Frames();
                 if (g_player.IsOpen()) // behind another window no clip plays (Windows may still name this one as in front here): A plays it again
@@ -879,7 +908,22 @@ namespace
             // meanwhile is listed
             if (g_state.On == Screen::Captures || g_state.On == Screen::Viewer) Send(L"captures");
             break;
-        case WM_KEYDOWN: if (Key(wParam)) return 0; break;
+        case WM_KEYDOWN:
+        {
+            const bool was = FieldOpen(g_state);
+            if (!Key(wParam)) break;
+            // the key that opened the search (Space, on its chip) has its character on the way (TranslateMessage): it is no text
+            if (MSG typed; !was && FieldOpen(g_state)) PeekMessageW(&typed, window, WM_CHAR, WM_CHAR, PM_REMOVE);
+            return 0;
+        }
+        case WM_CHAR:
+            if (!FieldOpen(g_state) || Leaves()) break;
+            if (wParam == 22) Paste();
+            else if (wParam == 8 || wParam >= 32) TypeChar(g_state, static_cast<wchar_t>(wParam));
+            else return 0;
+            Touched(false);
+            Changed();
+            return 0;
         case WM_LBUTTONUP: Click(GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)); return 0;
         case WM_RBUTTONUP: Pressed(Button::B); return 0;
         case WM_MOUSEWHEEL: Pressed(GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? Button::Up : Button::Down); return 0;
@@ -1084,6 +1128,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, LPWSTR, int)
     {
         TranslateMessage(&message);
         DispatchMessageW(&message);
+        FieldSync();
     }
     g_target = nullptr;
     g_painter.reset(); // its thumbnails' thread ends here, not while the process is being torn down

@@ -20,8 +20,19 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -101,6 +112,30 @@ fun WakeCard(woke: String?, onWake: () -> Unit) = KCard(gap = 10.dp) {
 fun ClipCard(online: Boolean, onClip: () -> Unit) = KCard(gap = 10.dp) {
     KButton(stringResource(R.string.clip_button), primary = true, enabled = online, onClick = onClip)
     T(stringResource(R.string.clip_help), color = Kos.Muted)
+}
+
+/**
+ * KOS couch mode on the PC waits for text: one line typed here goes to its field as it is typed ([onChange], the whole text each time),
+ * Done on the keyboard or Send confirms it ([onEnter]). The field takes focus so the keyboard opens; it starts empty each time it shows.
+ */
+@Composable
+fun TypeCard(label: String, online: Boolean, onChange: (String) -> Unit, onEnter: (String) -> Unit) = KCard(gap = 10.dp) {
+    var text by remember { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val title = stringResource(R.string.typing_title)
+    Section(title)
+    if (label.isNotEmpty()) T(label, color = Kos.Muted, maxLines = 1)
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Kos.S2).padding(12.dp)) {
+        BasicTextField(
+            value = text, onValueChange = { val t = Typing.clean(it); if (t != text) { text = t; onChange(t) } }, singleLine = true,
+            textStyle = TextStyle(color = Kos.Text, fontSize = Kos.Body, fontWeight = Kos.Regular), cursorBrush = SolidColor(Kos.Go),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (online) onEnter(text) }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).semantics { contentDescription = label.ifEmpty { title } },
+        )
+    }
+    KButton(stringResource(R.string.typing_send), primary = true, enabled = online) { onEnter(text) }
+    LaunchedEffect(Unit) { focusRequester.requestFocus() }
 }
 
 /** A screenshot of the PC's screen, shown full width, with Save (Android 10 and newer: MediaStore, no permission). */

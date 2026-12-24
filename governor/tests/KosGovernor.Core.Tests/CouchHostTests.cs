@@ -40,6 +40,27 @@ public sealed class CouchHostTests : IDisposable
         Assert.False(File.Exists(Journal));
     }
 
+    /// <summary>Phase 26d's phone keyboard: a phone is taken only between the app's "field 1" and the field or the couch closing.</summary>
+    [Fact]
+    public void TheAppsField_IsOpenToAPhone_OnlyUntilItOrTheCouchCloses()
+    {
+        var typing = CouchTyping.Shared; // the engine's one, which only this class's host touches
+        _host.Handle("field\t1", 1000); // the couch closed: no field
+        Assert.False(typing.Open);
+        _host.InCouch = true;
+        _host.Handle("field\t1", 2000);
+        Assert.True(typing.Open);
+        _host.Handle("field\t0", 2001); // at once, not paced
+        Assert.False(typing.Open);
+        _host.Handle("field\t1", 2002);
+        _host.Handle("left", 2003);
+        Assert.False(typing.Open);
+        _host.InCouch = true;
+        _host.Handle("field\t1", 3000);
+        _host.Forget(); // the app gone
+        Assert.False(typing.Open);
+    }
+
     [Fact]
     public void TheAppGone_TheScreensGoBackAtOnce()
     {

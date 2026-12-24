@@ -161,13 +161,24 @@ namespace KosCouch
         {
             const auto list = List(s);
             const int count = Count(list.size()), cols = s.Cols;
+            if (s.Typing)
+            {
+                // the field open: A or Down to what it found, B gives the search up; the tabs and the logo button close it and do as always
+                if (b == Button::A || b == Button::Down) { s.Typing = false; if (count) { s.In = Zone::Grid; s.Gi = 0; } return {}; }
+                if (b == Button::B) { s.Typing = false; s.Query.clear(); return {}; }
+                if (b != Button::LB && b != Button::RB && b != Button::Logo) return {};
+                s.Typing = false;
+            }
             switch (b)
             {
             case Button::LB: case Button::RB: return Turn(s, b);
             case Button::X: s.In = Zone::Filters; return {};
             case Button::Y: return s.In == Zone::Grid ? Action{ Act::Favorite, s.Games[list[s.Gi]].Id } : Action{};
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
-            case Button::B: if (s.In == Zone::Grid) s.Gi = 0; return {};
+            case Button::B: // a search first, then back to the first cover
+                if (!s.Query.empty()) { s.Query.clear(); s.Gi = 0; }
+                else if (s.In == Zone::Grid) s.Gi = 0;
+                return {};
             default: break;
             }
             if (s.In == Zone::Grid) // never with an empty list (Clamp)
@@ -188,7 +199,13 @@ namespace KosCouch
                 else if (b == Button::Right && s.Fi + 1 < Count(filters.size())) s.Fi++;
                 else if (b == Button::Down && count) s.In = Zone::Grid;
                 else if (b == Button::Up && HeroOn(s)) s.In = Zone::Hero;
-                else if (b == Button::A) { s.Filter = filters[s.Fi]; s.Gi = 0; }
+                else if (b == Button::A)
+                {
+                    const bool search = filters[s.Fi] == SearchFilter; // it searches every game; another filter drops the text
+                    s.Filter = search ? L"" : filters[s.Fi];
+                    if (search) s.Typing = true; else s.Query.clear();
+                    s.Gi = 0;
+                }
             }
             else
             {
@@ -408,6 +425,7 @@ namespace KosCouch
             if (std::any_of(state.Games.begin(), state.Games.end(), [&](const Game& g) { return g.Launcher == store; })) filters.push_back(store);
         filters.push_back(FavoritesFilter);
         if (std::any_of(state.Games.begin(), state.Games.end(), [&](const Game& g) { return IsHidden(state, g.Id); })) filters.push_back(HiddenFilter);
+        filters.push_back(SearchFilter);
         return filters;
     }
 
@@ -429,9 +447,51 @@ namespace KosCouch
         {
             const auto& g = state.Games[i];
             if (IsHidden(state, g.Id) != hidden) continue; // a hidden game shows under its own filter alone
+            // the search: the text anywhere in the name, capitals and accents aside
+            if (!state.Query.empty() && FindNLSStringEx(LOCALE_NAME_USER_DEFAULT, FIND_FROMSTART | LINGUISTIC_IGNORECASE | LINGUISTIC_IGNOREDIACRITIC,
+                    g.Name.c_str(), -1, state.Query.c_str(), -1, nullptr, nullptr, nullptr, 0) < 0) continue;
             if (hidden || state.Filter.empty() || (favorites ? IsFavorite(state, g.Id) : g.Launcher == state.Filter)) list.push_back(i);
         }
         return list;
+    }
+
+    std::wstring CleanQuery(const std::wstring& text)
+    {
+        std::wstring kept;
+        for (const wchar_t c : text)
+        {
+            if (c < 32 || (c >= 0x7F && c <= 0x9F) || c == 0x2028 || c == 0x2029) continue;
+            if (kept.size() == MaxQuery) break;
+            kept += c;
+        }
+        if (kept.size() == MaxQuery && IS_HIGH_SURROGATE(kept.back())) kept.pop_back();
+        return kept;
+    }
+
+    bool FieldOpen(const State& s) { return s.Typing && s.On == Screen::Games && s.Note == Notice::None; }
+
+    void SetQuery(State& s, const std::wstring& text)
+    {
+        s.Query = CleanQuery(text);
+        s.Gi = 0;
+        Clamp(s);
+    }
+
+    bool TypeChar(State& s, wchar_t c)
+    {
+        if (!FieldOpen(s)) return false;
+        // a name doesn't begin with a space, and Space on the chip is what opened the field: its character arrives after
+        if (c == L' ' && s.Query.empty()) return true;
+        auto text = s.Query;
+        if (c != 8) text += c;
+        else if (!text.empty())
+        {
+            const bool low = IS_LOW_SURROGATE(text.back());
+            text.pop_back();
+            if (low && !text.empty()) text.pop_back();
+        }
+        SetQuery(s, text);
+        return true;
     }
 
     const Game* Find(const State& state, const std::wstring& id)
@@ -455,6 +515,9 @@ namespace KosCouch
         const auto filters = Filters(s);
         if (std::find(filters.begin(), filters.end(), s.Filter) == filters.end()) s.Filter.clear();
         s.Fi = std::clamp(s.Fi, 0, Count(filters.size()) - 1);
+        // The field stays only on the games in sight, with the focus on its chip (the last one).
+        if (s.On != Screen::Games || s.Note != Notice::None) s.Typing = false;
+        if (s.Typing) { s.In = Zone::Filters; s.Fi = Count(filters.size()) - 1; }
         const int count = Count(List(s).size());
         s.Gi = std::clamp(s.Gi, 0, (std::max)(0, count - 1));
         s.Hi = std::clamp(s.Hi, 0, s.Running ? 1 : 0);
@@ -500,11 +563,12 @@ namespace KosCouch
         struct Place
         {
             Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr, Pi;
+            bool Typing; std::wstring Query;
             bool operator==(const Place&) const = default;
         };
         Place PlaceOf(const State& s)
         {
-            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi };
+            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi, s.Typing, s.Query };
         }
 
         /// The sound of a press: by what it did, then by the button. One that changed nothing and asked for nothing is denied.
@@ -773,7 +837,9 @@ namespace KosCouch
             if (!capture || !s.Captures[s.Ki].Clip || s.Clip.Failed) return { back, app, gap, other, logo };
             return { { Glyph::A, s.Clip.Paused ? Text::HintPlayClip() : Text::HintPause() }, back, app, gap, other, logo };
         }
-        const auto a = s.In == Zone::Filters ? Text::HintFilter() : s.In == Zone::Grid ? Text::HintOpen()
+        if (s.Typing) return { { Glyph::A, Text::HintDone() }, back, gap, logo };
+        const auto filters = Filters(s);
+        const auto a = s.In == Zone::Filters ? (filters[std::clamp(s.Fi, 0, Count(filters.size()) - 1)] == SearchFilter ? Text::Search() : Text::HintFilter()) : s.In == Zone::Grid ? Text::HintOpen()
             : !s.Running ? Text::Play() : s.Hi == 1 ? Text::CloseGame() : Text::BackToGame();
         return { { Glyph::A, a }, back, { Glyph::X, Text::HintFilters() }, { Glyph::Y, Text::HintFavorite() }, gap, tabs, logo };
     }
@@ -930,12 +996,23 @@ namespace KosCouch
             // starts on the first cover.
             s.Note = Notice::None;
             s.On = Screen::Games;
+            s.Typing = false;
+            if (n < 2 || f[1] != L"closed") s.Query.clear(); // a new opening starts with every game
             if (s.Running) { s.In = Zone::Hero; s.Hi = 0; }
             else if (n < 2 || f[1] != L"closed") { s.In = Zone::Grid; s.Gi = 0; }
             step.Show = true;
             s.Sound = Cue::Open;
         }
-        else if (what == L"hide") { s.Note = Notice::None; s.Held = false; step.Hide = true; }
+        else if (what == L"hide") { s.Note = Notice::None; s.Held = false; s.Typing = false; step.Hide = true; }
+        else if (what == L"typed" && n == 3 && FieldOpen(s) && Number(f[1], 0, 1, v) && f[2].size() <= MaxQuery)
+        {
+            // from a paired phone, through the engine: the field's whole text, and Enter
+            s.Dim = false;
+            // Enter on the phone's untouched (empty) field confirms what is here: it erases nothing
+            if (v == 0 || !f[2].empty()) SetQuery(s, f[2]);
+            if (v == 1) step.Do = Press(s, Button::A);
+            step.Changed = true;
+        }
         else if (what == L"quit") step.Quit = true;
         else if (what == L"pad" && n == 2)
         {
