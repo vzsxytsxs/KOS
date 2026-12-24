@@ -295,6 +295,7 @@ public sealed class CouchProtocolTests
         Assert.Equal(("Off", false), (Line(new()).State, Line(new()).Active));
         Assert.True(Line(new() { Couch = "On" }).Active);
         Assert.True(Line(new() { Couch = "On (the logo button can't be read here: use the button combination)" }).Active);
+        Assert.True(Line(new() { Couch = KosToolbox.Core.Text.Txt.CouchWaitingController }).Active); // the third choice with no controller: on, nothing running
         var gaveUp = Line(new() { Couch = "KosCouch.exe kept closing; turn couch mode off and on to try again." });
         Assert.Equal(("KosCouch.exe kept closing; turn couch mode off and on to try again.", false), (gaveUp.State, gaveUp.Active));
     }

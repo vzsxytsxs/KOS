@@ -21,12 +21,13 @@ namespace
     std::wstring Said(const Action& a)
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
-            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound" };
-        static_assert(std::size(names) == static_cast<size_t>(Act::OpenSound) + 1, "a name for each thing asked"); // read by the number
+            L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
+            L"ClipPlay", L"ClipSeek" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::ClipSeek) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
-            || a.What == Act::OpenSound)
+            || a.What == Act::OpenSound || a.What == Act::ClipSeek)
             text += L" " + std::to_wstring(a.Value);
         return text;
     }
@@ -50,7 +51,7 @@ namespace
 
     std::wstring Dump(const State& s)
     {
-        static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
+        static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures", L"Viewer" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
             * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
             * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds", L"OpenSound" },
             * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close", L"OpenDeep" };
@@ -68,12 +69,15 @@ namespace
             + L" note=" + notes[static_cast<int>(s.Note)] + L" hero=" + n(HeroOn(s)) + L" continue=" + (last ? last->Id : L"") + L" running=" + (s.Running ? s.Now.Id + L"@" + n(s.Since) : L"")
             + L" volume=" + n(s.Volume) + L" muted=" + n(s.Muted) + L" gamemode=" + n(s.Gamemode) + L" profile=" + n(s.Profile) + L" out=" + n(s.Out) + L" battery=" + n(s.Battery)
             + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox") + L" where=" + n(s.Where) + L" screens=" + n(s.Screens)
-            + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" sounds=" + n(s.Sounds) + L" opensound=" + n(s.OpenDeep) + L" cue=" + cues[static_cast<int>(Audible(s))] + L" ki=" + n(s.Ki) + L" captures=" + captures
+            + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" sounds=" + n(s.Sounds) + L" opensound=" + n(s.OpenDeep) + L" cue=" + cues[static_cast<int>(Audible(s))] + L" ki=" + n(s.Ki)
+            + L" viewing=" + (s.On == Screen::Viewer ? CaptureName({ s.Viewing }) : L"") + L" captures=" + captures
             + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
     /// One command a line: "feed <a line from the engine>", "press <button>", "tab <n>" (a click on that tab), "click <n> <left or
-    /// right>" (a click on that control, on that side of it), "cols <n>", "capturecols <n>", "favorites <id>,<id>", "pt", "en", "dump".
+    /// right>" (a click on that control, on that side of it), "cols <n>", "capturecols <n>", "clip <played> <length> <paused>
+    /// <failed>" (the viewer's clip, as the window would say it), "kept <found> <number> <found> <number>" (the window's own two
+    /// settings as it reads them from the registry: Sounds, then OpenSound), "favorites <id>,<id>", "pt", "en", "dump".
     /// Each feed, press, click and dump adds a line to the answer.
     std::wstring Run(State& state, const std::wstring& script)
     {
@@ -110,6 +114,19 @@ namespace
             }
             else if (command == L"cols") state.Cols = _wtoi(rest.c_str());
             else if (command == L"capturecols") state.CaptureCols = _wtoi(rest.c_str());
+            else if (command == L"clip") // what the window says of the clip it plays: "clip <seconds played> <its length> <paused> <failed>"
+            {
+                int played = 0, length = 0, paused = 0, failed = 0;
+                swscanf_s(rest.c_str(), L"%d %d %d %d", &played, &length, &paused, &failed);
+                state.Clip = { played, length, paused != 0, failed != 0 };
+            }
+            else if (command == L"kept") // the window's own settings as the registry holds them: "kept <Sounds found> <its number> <OpenSound found> <its number>"
+            {
+                int soundsFound = 0, openingFound = 0;
+                unsigned long sounds = 0, opening = 0;
+                swscanf_s(rest.c_str(), L"%d %lu %d %lu", &soundsFound, &sounds, &openingFound, &opening);
+                Kept(state, soundsFound != 0, sounds, openingFound != 0, opening);
+            }
             else if (command == L"favorites")
             {
                 state.Favorites.clear();

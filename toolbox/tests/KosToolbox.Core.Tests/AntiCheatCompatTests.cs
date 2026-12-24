@@ -420,7 +420,8 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
     [Theory]
     [InlineData(1, true)]
     [InlineData(0, false)]
-    [InlineData(2, false)]
+    [InlineData(2, true)] // on only with a controller connected: the engine reads the controllers then too
+    [InlineData(3, false)]
     [InlineData(null, false)]
     public void CouchMode_IsListedAsInformationOnly_WhileItsSwitchIsOn(int? data, bool reported)
     {

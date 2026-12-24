@@ -24,6 +24,28 @@ using namespace KosMedia::Theme;
 
 namespace KosCouch
 {
+    bool LocalFile(const std::wstring& path, std::initializer_list<const wchar_t*> extensions, unsigned long long under)
+    {
+        const auto local = [](const std::wstring& p) { return !p.empty() && KosStart::LocalPath(p) == p && GetDriveTypeW((p.substr(0, 2) + L"\\").c_str()) != DRIVE_REMOTE; };
+        if (!local(path)) return false;
+        const auto dot = path.find_last_of(L'.');
+        if (dot == std::wstring::npos || std::none_of(extensions.begin(), extensions.end(), [&](const wchar_t* e) { return _wcsicmp(path.c_str() + dot, e) == 0; })) return false;
+        // Where the path really ends, its links followed: a link in a capture folder may lead to another PC (a share), and what
+        // is shown is read from this PC's own disks only. A link that stays on this PC is followed as before. The size is asked of
+        // the open file too: a link's own is 0, whatever it leads to. (A folder doesn't open this way.)
+        // shortcut: this open follows such a link once itself (a connection is made, nothing is read), and the file can change
+        // between this check and its reader's open; hand the readers this handle if a link ever matters more.
+        const HANDLE file = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return false;
+        FILE_STANDARD_INFO info{};
+        wchar_t end[MAX_PATH + 8]{};
+        const bool known = GetFileInformationByHandleEx(file, FileStandardInfo, &info, sizeof info) != 0;
+        const DWORD length = GetFinalPathNameByHandleW(file, end, ARRAYSIZE(end), VOLUME_NAME_DOS);
+        CloseHandle(file);
+        return known && !info.Directory && static_cast<unsigned long long>(info.EndOfFile.QuadPart) < under
+            && length > 4 && length < ARRAYSIZE(end) && wcsncmp(end, L"\\\\?\\", 4) == 0 && local(end + 4);
+    }
+
     namespace
     {
         // The preview's other colors: its two lines, its secondary text over pictures, the notice's surface and a block's surface.
@@ -50,16 +72,6 @@ namespace KosCouch
             return SUCCEEDED(dw->GetSystemFontCollection(fonts.put())) && SUCCEEDED(fonts->FindFamilyName(family, &index, &exists)) && exists;
         }
 
-        /// A file couch mode may open for its picture: a full local path (never a network one), one of these extensions, under this size.
-        bool LocalFile(const std::wstring& path, std::initializer_list<const wchar_t*> extensions, unsigned long long under)
-        {
-            if (path.empty() || KosStart::LocalPath(path) != path || GetDriveTypeW((path.substr(0, 2) + L"\\").c_str()) == DRIVE_REMOTE) return false;
-            const auto dot = path.find_last_of(L'.');
-            if (dot == std::wstring::npos || std::none_of(extensions.begin(), extensions.end(), [&](const wchar_t* e) { return _wcsicmp(path.c_str() + dot, e) == 0; })) return false;
-            WIN32_FILE_ATTRIBUTE_DATA a{};
-            return GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) && !(a.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)
-                && (static_cast<unsigned long long>(a.nFileSizeHigh) << 32 | a.nFileSizeLow) < under;
-        }
         /// A picture couch mode may open, as KOS Start checks a cover: a picture's extension, under the engine's 4 MB cap.
         bool LocalPicture(const std::wstring& path) { return LocalFile(path, { L".jpg", L".jpeg", L".png" }, 4ull << 20); }
 
@@ -76,14 +88,19 @@ namespace KosCouch
             return cut;
         }
 
-        /// A capture's thumbnail, w x h pixels of premultiplied BGRA; empty when the file gives none. From the file alone, on any
-        /// thread (wic is that thread's): a screenshot's own middle (a full-screen PNG or BMP is far over a cover's 4 MB); a clip's from
-        /// the picture Windows keeps for the file (the one Explorer shows), so no video is opened here.
-        std::vector<BYTE> Thumbnail(IWICImagingFactory* wic, const std::wstring& path, bool clip, int w, int h)
+        /// A picture's pixels, premultiplied BGRA, W x H; no Data when the file gave none.
+        struct Pixels { std::vector<BYTE> Data; int W = 0, H = 0; };
+
+        /// A capture's thumbnail, w x h pixels; empty when the file gives none. From the file alone, on any thread (wic is that
+        /// thread's): a screenshot's own middle (a full-screen PNG or BMP is far over a cover's 4 MB); a clip's from the picture
+        /// Windows keeps for the file (the one Explorer shows), so no video is opened here. whole (the viewer's): the picture
+        /// uncut, as large as fits inside w x h, so one of its sides may be shorter. Never decoded to more than was asked for.
+        Pixels Thumbnail(IWICImagingFactory* wic, const std::wstring& path, bool clip, int w, int h, bool whole = false)
         {
-            std::vector<BYTE> pixels;
+            Pixels made;
+            auto& pixels = made.Data;
             com_ptr<IWICBitmapSource> source;
-            if (!wic || w <= 0 || h <= 0 || w > 4096 || h > 4096) return pixels;
+            if (!wic || w <= 0 || h <= 0 || w > 4096 || h > 4096) return made;
             if (clip)
             {
                 com_ptr<IShellItemImageFactory> item;
@@ -91,10 +108,10 @@ namespace KosCouch
                 HBITMAP picture = nullptr;
                 const int side = (std::max)(w, h);
                 if (!LocalFile(path, { L".mp4" }, ~0ull) || FAILED(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())))
-                    || FAILED(item->GetImage({ side, side }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &picture))) return pixels;
-                const auto made = wic->CreateBitmapFromHBITMAP(picture, nullptr, WICBitmapIgnoreAlpha, bitmap.put());
+                    || FAILED(item->GetImage({ side, side }, SIIGBF_THUMBNAILONLY | SIIGBF_BIGGERSIZEOK, &picture))) return made;
+                const auto copied = wic->CreateBitmapFromHBITMAP(picture, nullptr, WICBitmapIgnoreAlpha, bitmap.put());
                 DeleteObject(picture);
-                if (FAILED(made)) return pixels;
+                if (FAILED(copied)) return made;
                 source = bitmap;
             }
             else
@@ -103,32 +120,40 @@ namespace KosCouch
                 com_ptr<IWICBitmapFrameDecode> frame;
                 if (!LocalFile(path, { L".png", L".bmp" }, 64ull << 20)
                     || FAILED(wic->CreateDecoderFromFilename(path.c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, decoder.put()))
-                    || FAILED(decoder->GetFrame(0, frame.put()))) return pixels;
+                    || FAILED(decoder->GetFrame(0, frame.put()))) return made;
                 source = frame;
             }
             UINT sw = 0, sh = 0;
             com_ptr<IWICBitmapScaler> scaler;
             com_ptr<IWICFormatConverter> converter;
-            if (FAILED(source->GetSize(&sw, &sh)) || !sw || !sh || sw > 16384 || sh > 16384) return pixels;
-            const auto middle = Middle(wic, source.get(), sw, sh, w, h);
+            if (FAILED(source->GetSize(&sw, &sh)) || !sw || !sh || sw > 16384 || sh > 16384) return made;
+            if (whole)
+            {
+                const double fit = (std::min)(static_cast<double>(w) / sw, static_cast<double>(h) / sh);
+                w = std::clamp(static_cast<int>(sw * fit + 0.5), 1, w);
+                h = std::clamp(static_cast<int>(sh * fit + 0.5), 1, h);
+            }
+            const auto middle = whole ? source : Middle(wic, source.get(), sw, sh, w, h);
             if (!middle || FAILED(wic->CreateBitmapScaler(scaler.put())) || FAILED(scaler->Initialize(middle.get(), w, h, WICBitmapInterpolationModeFant))
                 || FAILED(wic->CreateFormatConverter(converter.put()))
-                || FAILED(converter->Initialize(scaler.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return pixels;
+                || FAILED(converter->Initialize(scaler.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom))) return made;
             pixels.resize(static_cast<size_t>(w) * h * 4);
             if (FAILED(converter->CopyPixels(nullptr, w * 4, static_cast<UINT>(pixels.size()), pixels.data()))) pixels.clear();
-            return pixels;
+            made.W = w;
+            made.H = h;
+            return made;
         }
 
         /// The thumbnails made away from the window's thread (a full-screen PNG takes a moment, and Windows may have to read a clip):
         /// what the screen wants now, the one being made, and those made and not yet collected (empty: the file gave none).
         struct Shelf
         {
-            struct Want { std::wstring Key, Path; bool Clip; int W, H; };
+            struct Want { std::wstring Key, Path; bool Clip; int W, H; bool Whole = false; };
             std::mutex Lock;
             std::condition_variable Wake;
             std::vector<Want> Wanted;
             std::wstring Doing;
-            std::map<std::wstring, std::vector<BYTE>> Made;
+            std::map<std::wstring, Pixels> Made;
             /// Called on the thumbnails' thread, with Lock held, when one is made.
             std::function<void()> Ready;
             bool Stop = false;
@@ -150,7 +175,7 @@ namespace KosCouch
                     shelf->Wanted.erase(shelf->Wanted.begin());
                     shelf->Doing = want.Key;
                     held.unlock();
-                    auto pixels = Thumbnail(wic.get(), want.Path, want.Clip, want.W, want.H);
+                    auto pixels = Thumbnail(wic.get(), want.Path, want.Clip, want.W, want.H, want.Whole);
                     held.lock();
                     shelf->Doing.clear();
                     if (shelf->Made.size() >= 32) shelf->Made.clear(); // nobody came for them (the tab was left): the next look asks again
@@ -209,6 +234,10 @@ namespace KosCouch
         struct Kept { com_ptr<ID2D1Bitmap> Bitmap; unsigned Frame = 0; };
         std::map<std::wstring, Kept> thumbs;
         unsigned drawing = 0;
+        /// The screenshot the viewer shows (of this target; null: the file gave none) and what it is of. One at a time: each is a
+        /// screen's worth of pixels.
+        com_ptr<ID2D1Bitmap> shown;
+        std::wstring shownKey;
         /// Null: the thumbnails are made as they are drawn (the tests' PNG), not on their own thread.
         std::shared_ptr<Shelf> shelf;
         const Scene* scene = nullptr;
@@ -401,7 +430,7 @@ namespace KosCouch
             auto it = thumbs.find(key);
             if (it == thumbs.end())
             {
-                std::vector<BYTE> pixels;
+                Pixels pixels;
                 if (!shelf) pixels = Thumbnail(wic.get(), c.Path, c.Clip, w, h);
                 else
                 {
@@ -416,11 +445,47 @@ namespace KosCouch
                     shelf->Made.erase(made);
                 }
                 it = thumbs.emplace(key, Kept{}).first;
-                if (!pixels.empty())
-                    rt->CreateBitmap(D2D1::SizeU(w, h), pixels.data(), w * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), it->second.Bitmap.put());
+                MakeBitmap(pixels, it->second.Bitmap);
             }
             it->second.Frame = drawing;
             return it->second.Bitmap.get();
+        }
+        void MakeBitmap(const Pixels& pixels, com_ptr<ID2D1Bitmap>& bitmap)
+        {
+            bitmap = nullptr;
+            if (!pixels.Data.empty())
+                rt->CreateBitmap(D2D1::SizeU(pixels.W, pixels.H), pixels.Data.data(), pixels.W * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), bitmap.put());
+        }
+        /// The viewer's screenshot, whole and as large as fits the screen (4096 pixels a side at most); null while it is being
+        /// made (waiting) and when the file gives none.
+        ID2D1Bitmap* Whole(const Capture& c, bool& waiting)
+        {
+            const float cap = (std::min)(1.0f, 4096 / (std::max)(scene->Width, scene->Height));
+            const int w = Px(width * cap), h = Px(1080 * cap);
+            const auto key = c.Path + L"|" + std::to_wstring(w) + L"x" + std::to_wstring(h) + L"|whole";
+            waiting = false;
+            if (key == shownKey) return shown.get();
+            Pixels pixels;
+            if (!shelf) pixels = Thumbnail(wic.get(), c.Path, false, w, h, true);
+            else
+            {
+                std::lock_guard held(shelf->Lock);
+                std::erase_if(shelf->Made, [&](const auto& made) { return made.first != key && made.first.ends_with(L"|whole"); }); // one that was passed by
+                const auto made = shelf->Made.find(key);
+                if (made == shelf->Made.end())
+                {
+                    shelf->Wanted.clear(); // what the screen showed before isn't wanted now
+                    if (shelf->Doing != key) shelf->Wanted.push_back({ key, c.Path, false, w, h, true });
+                    shelf->Wake.notify_one();
+                    waiting = true;
+                    return nullptr;
+                }
+                pixels = std::move(made->second);
+                shelf->Made.erase(made);
+            }
+            shownKey = key;
+            MakeBitmap(pixels, shown);
+            return shown.get();
         }
         /// A bitmap filling a box, rounded when asked.
         void Picture(ID2D1Bitmap* bitmap, const D2D1_RECT_F& r, float radius, float alpha = 1)
@@ -935,6 +1000,43 @@ namespace KosCouch
             if (shelf) shelf->Wake.notify_one();
         }
 
+        /// One capture over the whole screen, on black. A screenshot: the whole of it, as large as fits, never cut (the hints lie
+        /// over its foot). A clip is the window's to play, above ViewBottom: here only how far it has played, under that line.
+        /// One that can't be shown says so.
+        void Viewer(const State& s)
+        {
+            Fill({ 0, 0, width, 1080 }, Black);
+            if (s.Ki < 0 || s.Ki >= static_cast<int>(s.Captures.size())) return;
+            const auto& c = s.Captures[s.Ki];
+            bool failed = c.Clip && s.Clip.Failed;
+            if (!c.Clip)
+            {
+                bool waiting = false;
+                if (const auto picture = Whole(c, waiting))
+                {
+                    const auto size = picture->GetSize();
+                    const float fit = (std::min)(width / size.width, 1080 / size.height), w = size.width * fit, h = size.height * fit;
+                    rt->DrawBitmap(picture, { (width - w) / 2, (1080 - h) / 2, (width + w) / 2, (1080 + h) / 2 }, 1, D2D1_BITMAP_INTERPOLATION_MODE_LINEAR);
+                }
+                else failed = !waiting;
+            }
+            else if (!failed)
+            {
+                const float y = ViewBottom + 16, right = width - Margin;
+                const auto time = Lay(ClipLength(s.Clip.At) + (s.Clip.Length > 0 ? L" / " + ClipLength(s.Clip.Length) : L""), Face::Text, 18, Normal);
+                const float end = right - time.Width - 18;
+                Fill({ Margin, y - 2, end, y + 2 }, Line2, 1, 2);
+                if (s.Clip.Length > 0 && s.Clip.At > 0)
+                    Fill({ Margin, y - 2, Margin + (end - Margin) * (std::min)(1.0f, static_cast<float>(s.Clip.At) / s.Clip.Length), y + 2 }, Light, 1, 2);
+                Put(time, right - time.Width, y - time.Height / 2, Soft);
+            }
+            if (failed)
+            {
+                const auto text = Lay(Text::ViewerFailed(), Face::Text, 24, Normal);
+                Put(text, (width - text.Width) / 2, 540 - text.Height / 2, S3);
+            }
+        }
+
         void Note(const State& s)
         {
             const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display;
@@ -990,11 +1092,14 @@ namespace KosCouch
             rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
             rt->Clear(C(Dark));
             // A page comes in under the top bar and the foot, which stay; the glow behind the tabs changes by itself (Backdrop).
-            const bool page = s.On == Screen::Detail;
+            // A game's page and the viewer have neither the glow nor the top bar.
+            const bool page = s.On == Screen::Detail || s.On == Screen::Viewer;
+            if (s.On != Screen::Viewer) { shown = nullptr; shownKey.clear(); } // the viewer's picture goes with the viewer
             if (!page) Backdrop(s);
             Coming(Moved::Page, 18, [&]
             {
-                if (page) Detail(s);
+                if (s.On == Screen::Detail) Detail(s);
+                else if (s.On == Screen::Viewer) Viewer(s);
                 else if (s.On == Screen::Games) Games(s);
                 else if (s.On == Screen::Captures) Captures(s);
                 else Controls(s);
@@ -1058,6 +1163,8 @@ namespace KosCouch
     {
         impl_->bitmaps.clear();
         impl_->thumbs.clear();
+        impl_->shown = nullptr;
+        impl_->shownKey.clear();
         impl_->brush = nullptr;
         impl_->rt = nullptr;
     }

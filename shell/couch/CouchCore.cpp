@@ -252,9 +252,37 @@ namespace KosCouch
             case Button::Right: s.Ki++; break;
             case Button::Up: s.Ki -= s.CaptureCols; break;
             case Button::Down: s.Ki += s.CaptureCols; break;
-            case Button::A: if (!s.Captures.empty()) return { Act::OpenCapture, CaptureName(s.Captures[s.Ki]) }; break;
+            // A shows it here (the viewer); X has the engine open it in its own app, by its name alone.
+            case Button::A: if (!s.Captures.empty()) { s.Viewing = s.Captures[s.Ki].Path; s.Clip = {}; s.On = Screen::Viewer; } break;
+            case Button::X: if (!s.Captures.empty()) return { Act::OpenCapture, CaptureName(s.Captures[s.Ki]) }; break;
             case Button::B: ToGames(s); break;
             case Button::LB: case Button::RB: return Turn(s, b);
+            case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
+            default: break;
+            }
+            return {};
+        }
+
+        /// The viewer: LB and RB go to the capture before and the one after, and so do left and right on a screenshot. On a clip
+        /// A plays or pauses and left and right go ten seconds back or on (the window does both). X opens it in its own app, B
+        /// goes back to the tab, on the capture that was shown.
+        Action PressViewer(State& s, Button b)
+        {
+            const int count = Count(s.Captures.size());
+            if (s.Ki < 0 || s.Ki >= count) { s.On = Screen::Captures; return {}; } // never (Clamp): the viewer has its capture, at Ki
+            const bool clip = s.Captures[s.Ki].Clip;
+            const auto to = [&](int k) { if (k >= 0 && k < count) { s.Ki = k; s.Viewing = s.Captures[k].Path; s.Clip = {}; } };
+            switch (b)
+            {
+            case Button::Left: case Button::Right:
+                if (clip) return { Act::ClipSeek, {}, b == Button::Left ? -10 : 10 };
+                to(s.Ki + (b == Button::Left ? -1 : 1));
+                break;
+            case Button::LB: to(s.Ki - 1); break;
+            case Button::RB: to(s.Ki + 1); break;
+            case Button::A: if (clip) return { Act::ClipPlay }; break;
+            case Button::X: return { Act::OpenCapture, CaptureName(s.Captures[s.Ki]) };
+            case Button::B: s.On = Screen::Captures; break;
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
             default: break;
             }
@@ -328,6 +356,13 @@ namespace KosCouch
         s.Ci = std::clamp(s.Ci, 0, ControlCount - 1);
         s.CaptureCols = (std::max)(1, s.CaptureCols);
         s.Ki = std::clamp(s.Ki, 0, (std::max)(0, Count(s.Captures.size()) - 1));
+        // The viewer follows its capture through a new list, and goes back to the tab when the file left it.
+        if (s.On == Screen::Viewer)
+        {
+            const auto shown = std::find_if(s.Captures.begin(), s.Captures.end(), [&](const Capture& c) { return c.Path == s.Viewing; });
+            if (shown == s.Captures.end()) s.On = Screen::Captures;
+            else s.Ki = Count(shown - s.Captures.begin());
+        }
         s.Volume = std::clamp(s.Volume, 0, 100);
         s.Profile = std::clamp(s.Profile, 0, (std::max)(0, Count(s.Profiles.size()) - 1));
         s.Out = std::clamp(s.Out, 0, (std::max)(0, Count(s.Outputs.size()) - 1));
@@ -355,12 +390,14 @@ namespace KosCouch
         Cue Heard(Button b, const Place& before, const State& after, const Action& action)
         {
             if (action.What == Act::Exit || action.What == Act::Back) return Cue::Close; // couch mode leaves the front
+            if (action.What == Act::ClipPlay || action.What == Act::ClipSeek) return Cue::None; // nothing sounds over the clip's own sound
             if (action.What == Act::OpenSound) return Cue::Open; // the opening sound just chosen is heard (Audible says which)
             const auto now = PlaceOf(after);
             if (action.What == Act::None && now == before) return Cue::Deny;
             if (now.Note != Notice::None && before.Note == Notice::None) return Cue::Notice;
             if (now.On != before.On && (b == Button::LB || b == Button::RB)) return Cue::Tab;
             if (b == Button::B) return Cue::Back;
+            if (now.On == Screen::Viewer && before.On == Screen::Viewer && (b == Button::LB || b == Button::RB)) return Cue::Move; // to another capture
             return b <= Button::Right ? Cue::Move : Cue::Select;
         }
     }
@@ -372,7 +409,8 @@ namespace KosCouch
         const auto action = state.Note != Notice::None ? PressNotice(state, button)
             : state.On == Screen::Detail ? PressDetail(state, button)
             : state.On == Screen::Controls ? PressControls(state, button)
-            : state.On == Screen::Captures ? PressCaptures(state, button) : PressGames(state, button);
+            : state.On == Screen::Captures ? PressCaptures(state, button)
+            : state.On == Screen::Viewer ? PressViewer(state, button) : PressGames(state, button);
         Clamp(state);
         state.Sound = Heard(button, before, state, action);
         return action;
@@ -598,7 +636,16 @@ namespace KosCouch
             if (!what) return { back, gap, tabs, logo };
             return { { Glyph::A, what }, back, gap, tabs, logo };
         }
-        if (s.On == Screen::Captures) return { { Glyph::A, Text::HintOpen() }, back, gap, tabs, logo };
+        // X opens a capture in its own app; in the viewer the shoulder buttons go to the one before and after, and A is a clip's.
+        const bool capture = (s.On == Screen::Captures || s.On == Screen::Viewer) && s.Ki >= 0 && s.Ki < Count(s.Captures.size());
+        const Hint app{ Glyph::X, Text::HintOpenApp() };
+        if (s.On == Screen::Captures) return capture ? std::vector<Hint>{ { Glyph::A, Text::HintOpen() }, back, app, gap, tabs, logo } : std::vector<Hint>{ back, gap, tabs, logo };
+        if (s.On == Screen::Viewer)
+        {
+            const Hint other{ Glyph::Tabs, Text::HintOther() };
+            if (!capture || !s.Captures[s.Ki].Clip || s.Clip.Failed) return { back, app, gap, other, logo };
+            return { { Glyph::A, s.Clip.Paused ? Text::HintPlayClip() : Text::HintPause() }, back, app, gap, other, logo };
+        }
         const auto a = s.In == Zone::Filters ? Text::HintFilter() : s.In == Zone::Grid ? Text::HintOpen()
             : !s.Running ? Text::Play() : s.Hi == 1 ? Text::CloseGame() : Text::BackToGame();
         return { { Glyph::A, a }, back, { Glyph::X, Text::HintFilters() }, { Glyph::Y, Text::HintFavorite() }, gap, tabs, logo };
@@ -622,7 +669,8 @@ namespace KosCouch
 
     float ScrollY(const State& state)
     {
-        if (state.On == Screen::Captures) return (std::max)(0, state.Ki / (std::max)(1, state.CaptureCols) - 1) * (CaptureHeight + CaptureGap);
+        // (the viewer keeps the tab's push: back from it the tiles are where they were, the one that was shown among them)
+        if (state.On == Screen::Captures || state.On == Screen::Viewer) return (std::max)(0, state.Ki / (std::max)(1, state.CaptureCols) - 1) * (CaptureHeight + CaptureGap);
         if (state.On != Screen::Games || state.In != Zone::Grid) return 0;
         const int row = state.Gi / (std::max)(1, state.Cols);
         return row >= 1 ? (std::max)(0.0f, GridTop(state) + row * RowPitch - FocusRow) : 0;
@@ -643,7 +691,7 @@ namespace KosCouch
         return state.Games.empty() ? nullptr : &state.Games[0];
     }
 
-    float Glow(const State& state) { return state.On == Screen::Detail ? 0 : state.On == Screen::Games ? 0.42f : 0.2f; }
+    float Glow(const State& state) { return state.On == Screen::Detail || state.On == Screen::Viewer ? 0 : state.On == Screen::Games ? 0.42f : 0.2f; }
 
     Look Seen(const State& state)
     {
@@ -651,6 +699,7 @@ namespace KosCouch
         Look look;
         look.Focus = state.Note != Notice::None ? of(0, state.Ni) // a notice takes every press
             : state.On == Screen::Detail ? of(1, state.Di) : state.On == Screen::Controls ? of(2, state.Ci) : state.On == Screen::Captures ? of(3, state.Ki)
+            : state.On == Screen::Viewer ? of(7, state.Ki)
             : state.In == Zone::Hero ? of(4, state.Hi) : state.In == Zone::Filters ? of(5, state.Fi) : of(6, state.Gi);
         look.Scroll = ScrollY(state);
         look.Glow = Glow(state);
