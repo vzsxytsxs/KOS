@@ -529,6 +529,25 @@ public partial class KosStartCoreTests
         Assert.DoesNotContain("frames", new string(buffer, 0, n));
     }
 
+    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
+    static extern int KosStartPanelLook(string config);
+
+    [Theory]
+    [InlineData("{\"version\":1}", 0)]
+    [InlineData("{\"version\":1,\"panel\":\"columns\"}", 0)]
+    [InlineData("{\"version\":1,\"panel\":\"plain\"}", 1)]
+    [InlineData("{\"version\":1,\"panel\":\"list\"}", 2)]
+    [InlineData("{\"version\":1,\"panel\":\"round\"}", 0)]
+    [InlineData("{\"version\":1,\"panel\":2}", 0)]
+    public void Panel_TheLookOfItsBlocks_KeptThroughARewrite(string config, int look)
+    {
+        Assert.Equal(look, KosStartPanelLook(config));
+        var buffer = new char[4096];
+        var again = new string(buffer, 0, KosStartNormalizeConfig(config, buffer, buffer.Length));
+        Assert.Equal(look, KosStartPanelLook(again));
+        Assert.Equal(look != 0, again.Contains("\"panel\"")); // the default stays unwritten
+    }
+
     [Fact]
     public void Animations_SurviveARewriteOfTheConfig()
     {

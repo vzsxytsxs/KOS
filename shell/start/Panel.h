@@ -8,7 +8,7 @@
 
 namespace
 {
-    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo, Style };
+    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo };
     enum class PPage { Main, Sound, Bluetooth, AppOut };
     struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false; }; // List: inside the page's scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
@@ -22,10 +22,6 @@ namespace
     PanelData g_pd;              // the menu thread's copy of g_shared
     PPage g_page = PPage::Main;
     float g_listScroll, g_listMax;
-    // The blocks' look, while the user chooses one: 0 two columns with the name beside the icon ("1"), 1 no box ("6"), 2 a list with
-    // switches ("3"), by the numbers they were shown with. The foot's "Style" or a right click anywhere goes to the next one; kept in
-    // HKCU\Software\TheKOS\Start, PanelStyle.
-    int g_style; const int StyleNumber[] = { 1, 6, 3 };
     PanelApp g_outApp;           // the app whose output page is open (it may stop playing meanwhile)
     std::vector<PHit> g_panelHits;
     PTarget g_panelHover, g_panelFocus, g_panelPress;
@@ -222,17 +218,17 @@ namespace
     /// The blocks from y in the chosen look; returns where the foot goes.
     float DrawTiles(float x, float y, float w, const std::vector<TileFace>& tiles)
     {
-        const int columns = g_style == 0 ? 2 : g_style == 1 ? 3 : 1;
-        const float gap = g_style == 0 ? 8.0f : 0.0f, height = g_style == 0 ? 44.0f : g_style == 1 ? 66.0f : 38.0f, step = g_style == 0 ? 52.0f : g_style == 1 ? 72.0f : 38.0f;
-        const float cw = (w - gap * (columns - 1)) / columns, top = y + (g_style == 0 ? 4.0f : 0.0f);
+        const int columns = g_config.Panel == PanelLook::Columns ? 2 : g_config.Panel == PanelLook::Plain ? 3 : 1;
+        const float gap = g_config.Panel == PanelLook::Columns ? 8.0f : 0.0f, height = g_config.Panel == PanelLook::Columns ? 44.0f : g_config.Panel == PanelLook::Plain ? 66.0f : 38.0f, step = g_config.Panel == PanelLook::Columns ? 52.0f : g_config.Panel == PanelLook::Plain ? 72.0f : 38.0f;
+        const float cw = (w - gap * (columns - 1)) / columns, top = y + (g_config.Panel == PanelLook::Columns ? 4.0f : 0.0f);
         for (size_t i = 0; i < tiles.size(); i++)
         {
             const float left = x + (i % columns) * (cw + gap), at = top + static_cast<float>(i / columns) * step;
             const D2D1_RECT_F r{ left, at, left + cw, at + height };
             const float on = Moving(L"tile " + std::to_wstring(static_cast<int>(tiles[i].What)), tiles[i].Look == TileLook::On ? 1.0f : 0.0f, 100);
-            if (g_style == 0) TileWide(r, tiles[i], on); else if (g_style == 1) TileBare(r, tiles[i], on); else TileRow(r, tiles[i], on);
+            if (g_config.Panel == PanelLook::Columns) TileWide(r, tiles[i], on); else if (g_config.Panel == PanelLook::Plain) TileBare(r, tiles[i], on); else TileRow(r, tiles[i], on);
         }
-        return top + static_cast<float>((tiles.size() + columns - 1) / columns) * step + (g_style == 0 ? 8.0f : 10.0f);
+        return top + static_cast<float>((tiles.size() + columns - 1) / columns) * step + (g_config.Panel == PanelLook::Columns ? 8.0f : 10.0f);
     }
 
 
@@ -331,11 +327,6 @@ namespace
             else if (g_pd.BatterySeconds > 0) swprintf_s(left, Text::PanelTimeFormat(), g_pd.BatterySeconds / 3600, g_pd.BatterySeconds / 60 % 60);
             Write(left, { 42 + pw + 8, foot, PanelW - 56, foot + FootH }, Size::Normal, false, S3);
         }
-        const D2D1_RECT_F style{ PanelW - 122, foot + 8, PanelW - 54, foot + 40 };
-        Fill(style, S2, 8, Hot(PAct::Style, 0));
-        Write(Counted(Text::PanelStyleFormat, StyleNumber[g_style]), style, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_CENTER);
-        if (Focused(PAct::Style, 0)) Outline(style, 8, Light, 2, -1);
-        PHitAdd(style, PAct::Style);
         Square(PanelW - 46, foot + 6, 0xE713, PAct::Gear);
         return natural;
     }
@@ -735,14 +726,6 @@ namespace
         case PAct::BtSwitch: PanelTile(Tile::Bluetooth); break;
         case PAct::Output: if (i < g_pd.Outs.size()) { g_pd.Out = t.Arg; SetOutput(g_pd.Outs[i].Id); } break;
         case PAct::Device: if (i < g_pd.Devices.size()) { auto& d = g_pd.Devices[i]; d.Busy = true; ConnectBluetooth(d.Key, !d.On); } break;
-        case PAct::Style:
-        {
-            g_style = (g_style + 1) % static_cast<int>(std::size(StyleNumber));
-            const DWORD kept = static_cast<DWORD>(g_style);
-            RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\TheKOS\\Start", L"PanelStyle", REG_DWORD, &kept, sizeof kept);
-            g_glides.clear(); // the new look is there at once
-            break;
-        }
         case PAct::Gear: PanelHide(); OpenUri(L"ms-settings:"); return;
         case PAct::MoreSound: PanelHide(); OpenUri(L"ms-settings:sound"); return;
         case PAct::AddDevice: PanelHide(); OpenUri(L"ms-settings:bluetooth"); return;
@@ -943,7 +926,6 @@ namespace
             if (i >= 0 && PTarget{ g_panelHits[i].What, g_panelHits[i].Arg } == pressed) PanelDo(pressed);
             return 0;
         }
-        case WM_RBUTTONUP: if (g_page == PPage::Main && g_drag < 0) PanelDo({ PAct::Style }); return 0;
         case WM_CAPTURECHANGED: g_drag = -1; PanelRedraw(false); return 0;
         case WM_MOUSEWHEEL:
         {
@@ -978,7 +960,6 @@ namespace
         const DWM_WINDOW_CORNER_PREFERENCE square = DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(g_panel, DWMWA_WINDOW_CORNER_PREFERENCE, &square, sizeof square);
         g_openGlide = g_pageGlide = { 1, 1 };
-        if (const DWORD kept = RegDword(HKEY_CURRENT_USER, L"Software\\TheKOS\\Start", L"PanelStyle", 0); kept < std::size(StyleNumber)) g_style = static_cast<int>(kept);
         PanelWarm();
         return true;
     }

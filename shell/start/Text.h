@@ -109,7 +109,6 @@ namespace KosStart::Text
     inline const Pair PanelConnecting{ L"Connecting\u2026", L"Conectando\u2026" };
     inline const Pair PanelDisconnecting{ L"Disconnecting\u2026", L"Desconectando\u2026" };
     inline const Pair PanelPairedFormat{ L"%d paired", L"%d pareados" };
-    inline const Pair PanelStyleFormat{ L"Style %d", L"Estilo %d" };
     inline const Pair PanelAddDevice{ L"Add device", L"Adicionar dispositivo" };
     inline const Pair PanelBtOff{ L"Turn Bluetooth on to see the devices.", L"Ligue o Bluetooth para ver os dispositivos." };
     inline const Pair PanelBtNone{ L"This PC has no Bluetooth.", L"Este PC n\u00E3o tem Bluetooth." };

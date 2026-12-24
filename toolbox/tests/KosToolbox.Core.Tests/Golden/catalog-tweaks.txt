@@ -2973,6 +2973,60 @@ tweak kos-start-frames
   ]
   Tab = "Visuals"
   WindowsDefault = null
+tweak kos-start-panel
+  Ask = null
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "How the blocks of KOS Start\u0027s quick panel (Win\u002BA, or a click on the network, volume and battery icons) look. Two columns: the name beside the icon. No boxes: the icon lights up when it is on. List with switches: one per line. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the panel opens."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "kos-start-panel"
+  Kind = Choice
+  KosDefault = "columns"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Quick panel style"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = columns, Label = Two columns }
+    TweakOption { Key = plain, Label = No boxes }
+    TweakOption { Key = list, Label = List with switches }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Quick panel style How the blocks of KOS Start\u0027s quick panel (Win\u002BA, or a click on the network, volume and battery icons) look. Two columns: the name beside the icon. No boxes: the icon lights up when it is on. List with switches: one per line. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the panel opens. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\start\\StartCore.cpp (start.json)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { KosStartPanelSetting
+            Display = "%LocalAppData%\\KOS\\Start\\start.json \u2192 panel"
+            Key = "kosstart:panel"
+            MachineWide = False
+          }
+        Targets = {
+          columns: Target { Ignore = False, Value = columns, AbsentAlsoMatches = False }
+          list: Target { Ignore = False, Value = list, AbsentAlsoMatches = False }
+          plain: Target { Ignore = False, Value = plain, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
 tweak recent-files
   Ask = null
   Compatibility = null

@@ -148,6 +148,31 @@
   },
   {
     "type": "tweak",
+    "id": "kos-start-panel",
+    "kind": "choice",
+    "name": "Quick panel style",
+    "description": "How the blocks of KOS Start's quick panel (Win+A, or a click on the network, volume and battery icons) look. Two columns: the name beside the icon. No boxes: the icon lights up when it is on. List with switches: one per line. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the panel opens.",
+    "pt": {
+      "name": "Estilo do painel rápido",
+      "description": "Como ficam os blocos do painel rápido do KOS Start (Win+A, ou um clique nos ícones de rede, volume e bateria). Duas colunas: o nome ao lado do ícone. Sem caixas: o ícone acende quando está ligado. Lista com chaves: um por linha. Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que o painel abrir.",
+      "options": {"columns": "Duas colunas", "plain": "Sem caixas", "list": "Lista com chaves"}
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "options": [
+      {"key": "columns", "label": "Two columns"},
+      {"key": "plain", "label": "No boxes"},
+      {"key": "list", "label": "List with switches"}
+    ],
+    "settings": [
+      {"type": "custom", "class": "KosStartPanelSetting", "args": [], "targets": {"columns": "columns", "plain": "plain", "list": "list"}}
+    ],
+    "kosDefault": "columns",
+    "source": "shell\\start\\StartCore.cpp (start.json)"
+  },
+  {
+    "type": "tweak",
     "id": "windows-search",
     "measurable": true,
     "kind": "choice",

@@ -51,6 +51,11 @@ namespace KosStart
                 c.Animations = a == L"on" ? Motion::On : a == L"off" ? Motion::Off : Motion::Kos;
             }
             if (root.HasKey(L"frames") && root.GetNamedValue(L"frames").ValueType() == JsonValueType::String) c.Sixty = root.GetNamedString(L"frames") == L"60";
+            if (root.HasKey(L"panel") && root.GetNamedValue(L"panel").ValueType() == JsonValueType::String)
+            {
+                const std::wstring p{ root.GetNamedString(L"panel") };
+                c.Panel = p == L"plain" ? PanelLook::Plain : p == L"list" ? PanelLook::List : PanelLook::Columns;
+            }
             if (root.HasKey(L"quick") && root.GetNamedValue(L"quick").ValueType() == JsonValueType::Array)
             {
                 std::vector<std::wstring> quick;
@@ -95,6 +100,7 @@ namespace KosStart
         root.SetNamedValue(L"layout", JsonValue::CreateStringValue(LayoutName(config.Layout)));
         root.SetNamedValue(L"animations", JsonValue::CreateStringValue(config.Animations == Motion::On ? L"on" : config.Animations == Motion::Off ? L"off" : L"kos"));
         if (config.Sixty) root.SetNamedValue(L"frames", JsonValue::CreateStringValue(L"60")); // unwritten: the monitor's own rate
+        if (config.Panel != PanelLook::Columns) root.SetNamedValue(L"panel", JsonValue::CreateStringValue(config.Panel == PanelLook::Plain ? L"plain" : L"list")); // the default unwritten too
         JsonArray quick, pins;
         for (auto& q : config.Quick) quick.Append(JsonValue::CreateStringValue(q));
         for (auto& p : config.Pins) pins.Append(JsonValue::CreateStringValue(p));
@@ -1218,6 +1224,12 @@ try
     return Lines(text, out, outLength, static_cast<int>(menu.Pinned.size() + menu.Listed.size() + menu.Tasks.size()));
 }
 catch (...) { return -3; }
+
+extern "C" int KosStartPanelLook(const wchar_t* config)
+{
+    try { return static_cast<int>(KosStart::ParseConfig(config ? config : L"").Panel); }
+    catch (...) { return -3; }
+}
 
 extern "C" int KosStartFrames(const wchar_t* config, double hertz)
 {
