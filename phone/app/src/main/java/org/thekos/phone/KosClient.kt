@@ -48,13 +48,13 @@ class PinnedTrust(private val fingerprint: String) : X509TrustManager {
 }
 
 /**
- * Addresses that showed another certificate, left alone for ten minutes: another KOS PC counts each refused handshake against this phone,
+ * Addresses that showed another certificate, left alone for two minutes: another KOS PC counts each refused handshake against this phone,
  * and blocks it at five in five minutes.
  */
 class Strangers(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val seen = ConcurrentHashMap<String, Long>()
     fun add(host: String) { seen[host] = now() }
-    fun has(host: String) = seen[host]?.let { now() - it < 600_000 } == true
+    fun has(host: String) = seen[host]?.let { now() - it < 120_000 } == true
     fun clear() = seen.clear()
 }
 

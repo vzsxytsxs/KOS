@@ -636,8 +636,8 @@ class KosClientTest {
         }
     }
 
-    /** Another KOS PC blocks a phone after five refused handshakes in five minutes: it is asked once in ten. */
-    @Test fun an_address_with_another_certificate_is_left_alone_for_ten_minutes() {
+    /** Another KOS PC blocks a phone after five refused handshakes in five minutes: it is asked at most three times in that window. */
+    @Test fun an_address_with_another_certificate_is_left_alone_for_two_minutes() {
         var now = 0L
         val strangers = Strangers { now }
         FakePc(with = stranger) { listOf() }.use { other ->
@@ -647,7 +647,7 @@ class KosClientTest {
             assertNull(search())
             assertEquals(1, tried.size)
             try { KosClient(fingerprint, Recorder(), strangers = strangers).connect(listOf("127.0.0.1"), other.port); fail("tried") } catch (_: IllegalArgumentException) { }
-            now = 600_000
+            now = 120_000
             assertNull(search())
             assertEquals(2, tried.size)
         }
