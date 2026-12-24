@@ -1995,7 +1995,8 @@ namespace
         const DWORD frontThread = front ? GetWindowThreadProcessId(front, &pid) : 0, me = GetCurrentThreadId();
         wchar_t cls[64] = L"";
         if (front) GetClassNameW(front, cls, 64);
-        Log(std::wstring(reason == 3 ? L"the quick panel" : L"the menu") + L" wasn't given the foreground (" + std::wstring(reason == 3 ? L"tray or Win+A" : reason == 2 ? L"Start button" : L"key") + L"; in front: " + cls + L", pid "
+        static int logged; // the quick panel often needs this way: said a few times only
+        if (reason != 3 || logged++ < 3) Log(std::wstring(reason == 3 ? L"the quick panel" : L"the menu") + L" wasn't given the foreground (" + std::wstring(reason == 3 ? L"tray or Win+A" : reason == 2 ? L"Start button" : L"key") + L"; in front: " + cls + L", pid "
             + std::to_wstring(pid) + L"): taking it through the front window's input state");
         if (!front || !frontThread || frontThread == me || IsHungAppWindow(front)) return false;
         if (!AttachThreadInput(me, frontThread, TRUE)) return false;

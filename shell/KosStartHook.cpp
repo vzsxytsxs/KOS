@@ -20,6 +20,7 @@
 #include <winrt/Windows.System.h>
 #include <winrt/Windows.UI.Input.h>
 #include <winrt/Windows.UI.Xaml.h>
+#include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Input.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Automation.h>
@@ -325,11 +326,8 @@ namespace
 
     /// Handlers on the button's template root: routed pointer events reach it before the button's own handling, and a handled press
     /// never becomes a click. Released and Tapped of a taken press are handled too.
-    void Attach(const FrameworkElement& button, WPARAM which)
+    void AttachTo(const UIElement& root, const std::shared_ptr<bool>& taken, WPARAM which)
     {
-        const auto root = NewRoot(button);
-        if (!root) return;
-        auto taken = std::make_shared<bool>(false);
         root.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(Input::PointerEventHandler([taken, which](auto&&, const Input::PointerRoutedEventArgs& e)
         {
             *taken = false;
@@ -350,7 +348,35 @@ namespace
         {
             if (*taken) { e.Handled(true); *taken = false; }
         })), false);
+    }
+
+    /// The tray button's icons (network, volume, battery) are controls of their own that answer a click before the button around them
+    /// hears of it: each one's template root gets the handlers too. They come and go: looked for again whenever the pointer comes in.
+    void AttachInside(const DependencyObject& element, const std::shared_ptr<bool>& taken, int depth = 0)
+    {
+        for (int i = 0, n = Media::VisualTreeHelper::GetChildrenCount(element); i < n && depth < 16; i++)
+        {
+            const auto child = Media::VisualTreeHelper::GetChild(element, i);
+            if (const auto control = child.try_as<Controls::Control>())
+                if (const auto root = NewRoot(control)) { AttachTo(root, taken, 3); StartLog(L"tray icon handlers on"); }
+            AttachInside(child, taken, depth + 1);
+        }
+    }
+
+    void Attach(const FrameworkElement& button, WPARAM which)
+    {
+        const auto root = NewRoot(button);
+        if (!root) return;
+        const auto taken = std::make_shared<bool>(false);
+        AttachTo(root, taken, which);
         StartLog(which == 3 ? L"tray button handlers on" : L"Start button handlers on");
+        if (which != 3) return;
+        AttachInside(root, taken);
+        root.PointerEntered([taken, weak = winrt::make_weak(root)](auto&&, auto&&)
+        {
+            try { if (const auto r = weak.get()) AttachInside(r, taken); }
+            catch (...) { /* inside Explorer: never throw out of a handler; an icon without handlers opens Windows' own */ }
+        });
     }
 
     bool g_classicTaken = false; // the taskbar thread's last press was handed to KosStart.exe (only touched on that thread)
