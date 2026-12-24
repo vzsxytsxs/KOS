@@ -8,7 +8,7 @@
 
 namespace
 {
-    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo };
+    enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo, Style };
     enum class PPage { Main, Sound, Bluetooth, AppOut };
     struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false; }; // List: inside the page's scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
@@ -23,6 +23,10 @@ namespace
     std::wstring g_panelScreen;  // the screen it is on (GDI name): the brightness bar's
     PPage g_page = PPage::Main;
     float g_listScroll, g_listMax;
+    // The blocks' look, while the user chooses one: 0 two columns with the name beside the icon ("1"), 1 no box ("6"), 2 a list with
+    // switches ("3"), by the numbers they were shown with. The foot's "Style" or a right click anywhere goes to the next one; kept in
+    // HKCU\Software\TheKOS\Start, PanelStyle.
+    int g_style; const int StyleNumber[] = { 1, 6, 3 };
     PanelApp g_outApp;           // the app whose output page is open (it may stop playing meanwhile)
     std::vector<PHit> g_panelHits;
     PTarget g_panelHover, g_panelFocus, g_panelPress;
@@ -124,43 +128,115 @@ namespace
 
     wchar_t OutGlyph(const SoundOut& o) { return o.Form == Headphones || o.Form == Headset ? 0xE7F6 : o.Form == DigitalAudioDisplayDevice ? 0xE7F4 : 0xE7F5; }
 
-    const float TileW = 64, TileH = 48, TileStep = 92; // a block that is only a switch (one in two halves takes its whole column), a block, and from one row to the next (its name and the space under it)
+    std::wstring Counted(const Text::Pair& format, int n) { wchar_t t[96]; swprintf_s(t, format(), n); return t; }
 
-    /// A block (rounded, a thin edge) with its name under it, as Windows' quick settings lay theirs out. arrow: a block in two halves,
-    /// the switch and the ">" that opens its page (Bluetooth's devices).
-    void TileBlock(float x, float y, float w, Tile tile, const std::wstring& name, wchar_t glyph, TileLook look, bool arrow = false)
+    /// A block: its look, its name and, with a page of its own (Bluetooth's devices), an arrow.
+    struct TileFace { Tile What; std::wstring Name; wchar_t Glyph; TileLook Look; bool Arrow = false; };
+
+    /// Two columns: the icon and the name inside (44 high); the arrow takes the right end.
+    void TileWide(const D2D1_RECT_F& r, const TileFace& t, float on)
     {
-        const int arg = static_cast<int>(tile);
-        const float radius = 6;
-        const float tw = arrow ? w : TileW;
-        const D2D1_RECT_F r{ x + (w - tw) / 2, y, x + (w + tw) / 2, y + TileH };
-        const bool locked = look == TileLook::Locked, missing = look == TileLook::Missing;
-        const float on = Moving(L"tile " + std::to_wstring(arg), look == TileLook::On ? 1.0f : 0.0f, 100);
-        const UINT32 front = locked || missing ? S3 : Mix(Light, Dark, on), edge = Mix(0x2C2C31, Light, on);
-        const float middle = arrow ? x + w / 2 : r.right;
-        const auto half = [&](float left, float right, PAct what, int which)
+        const int arg = static_cast<int>(t.What);
+        const bool locked = t.Look == TileLook::Locked, missing = t.Look == TileLook::Missing;
+        const UINT32 front = locked || missing ? S3 : Mix(Light, Dark, on);
+        const float cut = t.Arrow ? r.right - 40 : r.right;
+        const auto part = [&](float left, float right, PAct what, int which)
         {
             if (!g_dry) g_rt->PushAxisAlignedClip({ left, r.top, right, r.bottom }, D2D1_ANTIALIAS_MODE_ALIASED);
-            Fill(r, Mix(Mix(locked ? Dark : S1, Light, on), Mix(S2, 0xDCDCDE, on), missing ? 0 : Hot(what, which)), radius);
+            Fill(r, Mix(Mix(S1, Light, on), Mix(S2, 0xDCDCDE, on), missing ? 0 : Hot(what, which)), 8);
             if (!g_dry) g_rt->PopAxisAlignedClip();
         };
-        half(r.left, middle, PAct::Tile, arg);
-        if (arrow) half(middle, r.right, PAct::Devices, 0);
-        Outline(r, radius, edge, 1, -0.5f);
-        if (arrow) Fill({ middle - 0.5f, y + 1, middle + 0.5f, r.bottom - 1 }, Mix(0x2C2C31, 0xBEBEC2, on), 0);
-        GlyphAt(locked ? 0xE72E : glyph, { r.left, r.top, middle, r.bottom }, front, 18);
-        if (arrow) GlyphAt(0xE76C, { middle, r.top, r.right, r.bottom }, front, 12);
-        if (Focused(PAct::Tile, arg)) Outline({ r.left, r.top, middle, r.bottom }, radius, Light, 2, 2);
-        if (!missing && !(locked && tile == Tile::Game)) PHitAdd({ r.left, r.top, middle, r.bottom }, PAct::Tile, arg);
-        if (arrow)
+        part(r.left, cut, PAct::Tile, arg);
+        if (t.Arrow)
         {
-            if (Focused(PAct::Devices, 0)) Outline({ middle, r.top, r.right, r.bottom }, radius, Light, 2, 2);
-            PHitAdd({ middle, r.top, r.right, r.bottom }, PAct::Devices);
+            part(cut, r.right, PAct::Devices, 0);
+            Fill({ cut, r.top, cut + 1, r.bottom }, Mix(Dark, 0xC8C8CC, on), 0);
+            GlyphAt(0xE76C, { cut, r.top, r.right, r.bottom }, front, 12);
         }
-        Write(name, { x, r.bottom + 6, x + w, r.bottom + 26 }, Size::Small, false, missing ? S3 : Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+        GlyphAt(locked ? 0xE72E : t.Glyph, { r.left + 10, r.top, r.left + 34, r.bottom }, front, 16);
+        Write(t.Name, { r.left + 42, r.top, cut - 6, r.bottom }, Size::Normal, false, front);
+        if (Focused(PAct::Tile, arg)) Outline({ r.left, r.top, cut, r.bottom }, 8, Light, 2, 2);
+        if (Focused(PAct::Devices, 0) && t.Arrow) Outline({ cut, r.top, r.right, r.bottom }, 8, Light, 2, 2);
+        if (!missing && !(locked && t.What == Tile::Game)) PHitAdd({ r.left, r.top, cut, r.bottom }, PAct::Tile, arg);
+        if (t.Arrow) PHitAdd({ cut, r.top, r.right, r.bottom }, PAct::Devices);
     }
 
-    std::wstring Counted(const Text::Pair& format, int n) { wchar_t t[96]; swprintf_s(t, format(), n); return t; }
+    /// No box: grey when off; lit, bold and underlined when on (66 high). The name opens the page when it has the arrow.
+    void TileBare(const D2D1_RECT_F& r, const TileFace& t, float on)
+    {
+        const int arg = static_cast<int>(t.What);
+        const bool locked = t.Look == TileLook::Locked, missing = t.Look == TileLook::Missing;
+        const UINT32 front = missing ? 0x55555B : Mix(S3, Light, on);
+        const float split = t.Arrow ? r.top + 38 : r.bottom;
+        if (!missing) Fill({ r.left, r.top, r.right, split }, S1, 8, Hot(PAct::Tile, arg));
+        if (t.Arrow) Fill({ r.left, split, r.right, r.bottom }, S1, 8, Hot(PAct::Devices, 0));
+        GlyphAt(locked ? 0xE72E : t.Glyph, { r.left, r.top + 6, r.right, r.top + 34 }, front, 22);
+        const D2D1_RECT_F name{ r.left, r.top + 38, r.right, r.top + 56 };
+        const bool bold = on > 0.5f;
+        if (t.Arrow)
+        {
+            const float width = g_dry ? 0 : Width(t.Name, Size::Small, bold), left = (r.left + r.right - width - 12) / 2;
+            Write(t.Name, { left, name.top, left + width + 1, name.bottom }, Size::Small, bold, front);
+            GlyphAt(0xE76C, { left + width + 4, name.top, left + width + 12, name.bottom }, front, 8);
+        }
+        else Write(t.Name, name, Size::Small, bold, front, DWRITE_TEXT_ALIGNMENT_CENTER);
+        const float center = (r.left + r.right) / 2;
+        if (on > 0.01f) Fill({ center - 12 * on, r.bottom - 6, center + 12 * on, r.bottom - 3 }, Light, 1.5f);
+        if (Focused(PAct::Tile, arg)) Outline({ r.left, r.top, r.right, split }, 8, Light, 2, -1);
+        if (Focused(PAct::Devices, 0) && t.Arrow) Outline({ r.left, split, r.right, r.bottom }, 8, Light, 2, -1);
+        if (!missing && !(locked && t.What == Tile::Game)) PHitAdd({ r.left, r.top, r.right, split }, PAct::Tile, arg);
+        if (t.Arrow) PHitAdd({ r.left, split, r.right, r.bottom }, PAct::Devices);
+    }
+
+    /// A row with a square-cornered switch at its end (38 high); what is before the switch opens the page when it has the arrow.
+    void TileRow(const D2D1_RECT_F& r, const TileFace& t, float on)
+    {
+        const int arg = static_cast<int>(t.What);
+        const bool locked = t.Look == TileLook::Locked, missing = t.Look == TileLook::Missing;
+        const UINT32 front = locked || missing ? S3 : Light;
+        const float cut = r.right - 160; // the page's part: between the name and the switch
+        if (!missing) Fill(r, S1, 8, Hot(PAct::Tile, arg));
+        if (t.Arrow) Fill({ cut, r.top + 3, r.right - 54, r.bottom - 3 }, S2, 6, Hot(PAct::Devices, 0));
+        GlyphAt(t.Glyph, { r.left + 10, r.top, r.left + 34, r.bottom }, front, 16);
+        Write(t.Name, { r.left + 42, r.top, t.Arrow ? cut : r.right - 54, r.bottom }, Size::Normal, false, front);
+        const float cy = (r.top + r.bottom) / 2, side = r.right - 46;
+        if (missing) Write(Text::NotAvailable(), { cut, r.top, r.right - 14, r.bottom }, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
+        else if (locked) GlyphAt(0xE72E, { side, r.top, r.right - 14, r.bottom }, S3, 14);
+        else
+        {
+            Fill({ side, cy - 9, side + 32, cy + 9 }, Mix(0x2C2C31, Light, on), 5);
+            Fill({ side + 3 + 14 * on, cy - 6, side + 15 + 14 * on, cy + 6 }, Mix(S3, Dark, on), 3);
+        }
+        if (t.Arrow)
+        {
+            std::wstring state;
+            const auto& devices = g_pd.Devices;
+            if (g_pd.Bluetooth == 1 && !devices.empty()) state = devices[0].On ? devices[0].Name : devices.size() == 1 ? std::wstring(Text::PanelPaired()) : Counted(Text::PanelPairedFormat, static_cast<int>(devices.size()));
+            Write(state, { cut + 6, r.top, r.right - 78, r.bottom }, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            GlyphAt(0xE76C, { r.right - 76, r.top, r.right - 56, r.bottom }, S3, 12);
+        }
+        if (Focused(PAct::Tile, arg)) Outline(r, 8, Light, 2, -1);
+        if (Focused(PAct::Devices, 0) && t.Arrow) Outline({ cut, r.top + 3, r.right - 54, r.bottom - 3 }, 6, Light, 2, 0);
+        if (!missing && !(locked && t.What == Tile::Game)) PHitAdd(r, PAct::Tile, arg);
+        if (t.Arrow) PHitAdd({ cut, r.top, r.right - 54, r.bottom }, PAct::Devices); // over the row
+    }
+
+    /// The blocks from y in the chosen look; returns where the foot goes.
+    float DrawTiles(float x, float y, float w, const std::vector<TileFace>& tiles)
+    {
+        const int columns = g_style == 0 ? 2 : g_style == 1 ? 3 : 1;
+        const float gap = g_style == 0 ? 8.0f : 0.0f, height = g_style == 0 ? 44.0f : g_style == 1 ? 66.0f : 38.0f, step = g_style == 0 ? 52.0f : g_style == 1 ? 72.0f : 38.0f;
+        const float cw = (w - gap * (columns - 1)) / columns, top = y + (g_style == 0 ? 4.0f : 0.0f);
+        for (size_t i = 0; i < tiles.size(); i++)
+        {
+            const float left = x + (i % columns) * (cw + gap), at = top + static_cast<float>(i / columns) * step;
+            const D2D1_RECT_F r{ left, at, left + cw, at + height };
+            const float on = Moving(L"tile " + std::to_wstring(static_cast<int>(tiles[i].What)), tiles[i].Look == TileLook::On ? 1.0f : 0.0f, 100);
+            if (g_style == 0) TileWide(r, tiles[i], on); else if (g_style == 1) TileBare(r, tiles[i], on); else TileRow(r, tiles[i], on);
+        }
+        return top + static_cast<float>((tiles.size() + columns - 1) / columns) * step + (g_style == 0 ? 8.0f : 10.0f);
+    }
+
 
     /// The media card (80 high): it and its texts fade in when the track changes or the card appears.
     float DrawMedia(float x, float y, float w)
@@ -222,22 +298,19 @@ namespace
         PanelHas has;
         has.Mic = g_pd.HasMic; has.Hdr = g_pd.HasHdr; has.Vpn = g_pd.HasVpn; has.Night = g_pd.HasNight;
         const auto tiles = PanelTiles(has);
-        const float cw = (w - 24) / 3; // three in a row, 12 apart, as wide as the bars above
-        for (size_t i = 0; i < tiles.size(); i++)
-        {
-            const float tx = x + (i % 3) * (cw + 12), ty = y + 4 + (i / 3) * TileStep;
-            switch (tiles[i])
+        std::vector<TileFace> faces;
+        for (const auto t : tiles)
+            switch (t)
             {
-            case Tile::Wifi: TileBlock(tx, ty, cw, Tile::Wifi, g_pd.Wifi == 1 && !g_pd.Ssid.empty() ? g_pd.Ssid : std::wstring(Text::Wifi()), 0xE701, LookOf(g_pd.Wifi >= 0, false, g_pd.Wifi == 1)); break;
-            case Tile::Bluetooth: TileBlock(tx, ty, cw, Tile::Bluetooth, Text::Bluetooth(), 0xE702, LookOf(g_pd.Bluetooth >= 0, g_pd.BluetoothLocked, g_pd.Bluetooth == 1), true); break;
-            case Tile::Game: TileBlock(tx, ty, cw, Tile::Game, Text::PanelGame(), 0xE7FC, LookOf(true, g_pd.GameLocked, g_pd.Game)); break;
-            case Tile::Mic: TileBlock(tx, ty, cw, Tile::Mic, Text::PanelMic(), g_pd.Mic ? 0xE720 : 0xEC54, LookOf(true, false, g_pd.Mic)); break;
-            case Tile::Hdr: TileBlock(tx, ty, cw, Tile::Hdr, Text::PanelHdr(), 0xE7F4, LookOf(true, false, g_pd.Hdr)); break;
-            case Tile::Vpn: TileBlock(tx, ty, cw, Tile::Vpn, Text::PanelVpn(), 0xE705, LookOf(true, false, g_pd.Vpn)); break;
-            default: TileBlock(tx, ty, cw, Tile::Night, Text::PanelNight(), 0xE708, LookOf(true, false, g_pd.Night)); break;
+            case Tile::Wifi: faces.push_back({ t, g_pd.Wifi == 1 && !g_pd.Ssid.empty() ? g_pd.Ssid : std::wstring(Text::Wifi()), 0xE701, LookOf(g_pd.Wifi >= 0, false, g_pd.Wifi == 1) }); break;
+            case Tile::Bluetooth: faces.push_back({ t, Text::Bluetooth(), 0xE702, LookOf(g_pd.Bluetooth >= 0, g_pd.BluetoothLocked, g_pd.Bluetooth == 1), true }); break;
+            case Tile::Game: faces.push_back({ t, Text::PanelGame(), 0xE7FC, LookOf(true, g_pd.GameLocked, g_pd.Game) }); break;
+            case Tile::Mic: faces.push_back({ t, Text::PanelMic(), static_cast<wchar_t>(g_pd.Mic ? 0xE720 : 0xEC54), LookOf(true, false, g_pd.Mic) }); break;
+            case Tile::Hdr: faces.push_back({ t, Text::PanelHdr(), 0xE7F4, LookOf(true, false, g_pd.Hdr) }); break;
+            case Tile::Vpn: faces.push_back({ t, Text::PanelVpn(), 0xE705, LookOf(true, false, g_pd.Vpn) }); break;
+            default: faces.push_back({ t, Text::PanelNight(), 0xE708, LookOf(true, false, g_pd.Night) }); break;
             }
-        }
-        y += 4 + ((tiles.size() + 2) / 3) * TileStep; // the last row's space is the one above the foot
+        y = DrawTiles(x, y, w, faces);
         const float natural = y + FootH, foot = (std::max)(natural, height) - FootH;
         Fill({ 0, foot, PanelW, foot + FootH }, S1, 0);
         if (g_pd.Battery)
@@ -251,6 +324,11 @@ namespace
             else if (g_pd.BatterySeconds > 0) swprintf_s(left, Text::PanelTimeFormat(), g_pd.BatterySeconds / 3600, g_pd.BatterySeconds / 60 % 60);
             Write(left, { 42 + pw + 8, foot, PanelW - 56, foot + FootH }, Size::Normal, false, S3);
         }
+        const D2D1_RECT_F style{ PanelW - 122, foot + 8, PanelW - 54, foot + 40 };
+        Fill(style, S2, 8, Hot(PAct::Style, 0));
+        Write(Counted(Text::PanelStyleFormat, StyleNumber[g_style]), style, Size::Small, false, S3, DWRITE_TEXT_ALIGNMENT_CENTER);
+        if (Focused(PAct::Style, 0)) Outline(style, 8, Light, 2, -1);
+        PHitAdd(style, PAct::Style);
         Square(PanelW - 46, foot + 6, 0xE713, PAct::Gear);
         return natural;
     }
@@ -609,6 +687,14 @@ namespace
         case PAct::BtSwitch: PanelTile(Tile::Bluetooth); break;
         case PAct::Output: if (i < g_pd.Outs.size()) { g_pd.Out = t.Arg; SetOutput(g_pd.Outs[i].Id); } break;
         case PAct::Device: if (i < g_pd.Devices.size()) { auto& d = g_pd.Devices[i]; d.Busy = true; ConnectBluetooth(d.Key, !d.On); } break;
+        case PAct::Style:
+        {
+            g_style = (g_style + 1) % static_cast<int>(std::size(StyleNumber));
+            const DWORD kept = static_cast<DWORD>(g_style);
+            RegSetKeyValueW(HKEY_CURRENT_USER, L"Software\\TheKOS\\Start", L"PanelStyle", REG_DWORD, &kept, sizeof kept);
+            g_glides.clear(); // the new look is there at once
+            break;
+        }
         case PAct::Gear: PanelHide(); OpenUri(L"ms-settings:"); return;
         case PAct::MoreSound: PanelHide(); OpenUri(L"ms-settings:sound"); return;
         case PAct::AddDevice: PanelHide(); OpenUri(L"ms-settings:bluetooth"); return;
@@ -795,6 +881,7 @@ namespace
             if (i >= 0 && PTarget{ g_panelHits[i].What, g_panelHits[i].Arg } == pressed) PanelDo(pressed);
             return 0;
         }
+        case WM_RBUTTONUP: if (g_page == PPage::Main && g_drag < 0) PanelDo({ PAct::Style }); return 0;
         case WM_CAPTURECHANGED: g_drag = -1; return 0;
         case WM_MOUSEWHEEL:
         {
@@ -830,6 +917,7 @@ namespace
         const DWM_WINDOW_CORNER_PREFERENCE square = DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(g_panel, DWMWA_WINDOW_CORNER_PREFERENCE, &square, sizeof square);
         g_openGlide = g_pageGlide = { 1, 1 };
+        if (const DWORD kept = RegDword(HKEY_CURRENT_USER, L"Software\\TheKOS\\Start", L"PanelStyle", 0); kept < std::size(StyleNumber)) g_style = static_cast<int>(kept);
         PanelWarm();
         return true;
     }
