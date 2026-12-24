@@ -484,7 +484,7 @@ namespace
         KillTimer(g_panel, PanelMotion); KillTimer(g_panel, PanelTick);
         if (g_drag >= 0) { g_drag = -1; ReleaseCapture(); }
         g_glides.clear(); g_openGlide = g_pageGlide = { 1, 1 };
-        PostThreadMessageW(g_hookThread, HookFront, 0, 0);
+        PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
     }
 
     /// The newest of what the workers read. A bar the user is moving, or moved just now, keeps its value (what was read is older).
@@ -630,7 +630,6 @@ namespace
         if (!PaintPanel()) { g_openGlide = { 1, 1 }; KillTimer(g_panel, PanelMotion); return false; }
         ShowWindow(g_panel, SW_SHOW);
         const int shown = static_cast<int>(Since(from) * 10);
-        PostThreadMessageW(g_hookThread, HookFront, 1, 0);
         if (!TakeForeground(3, g_panel)) Log(L"the quick panel didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
@@ -796,9 +795,7 @@ namespace
             else if (bar) { const int now = BarNow(g_panelHits[i].Arg), next = WheelValue(now, delta, g_wheelRest); if (next != now) SetBar(g_panelHits[i].Arg, next); }
             return 0;
         }
-        case WM_KEYUP: if (w == VK_LWIN || w == VK_RWIN) PostThreadMessageW(g_hookThread, HookOwnKey, 0, 0); break;
         case WM_KEYDOWN:
-            if (w == VK_LWIN || w == VK_RWIN) { if (!(l & 0x40000000)) PostThreadMessageW(g_hookThread, HookOwnKey, 1, 0); return 0; }
             if (PanelKey(w)) return 0;
             break;
         case WM_DPICHANGED: case WM_SETTINGCHANGE: PanelRedraw(); return 0;
@@ -826,23 +823,12 @@ namespace
         return true;
     }
 
-    /// Windows' own quick settings: a tagged Win+A, which the keyboard hook lets through (only the A when Win is still held).
     std::atomic<ULONGLONG> g_windowsPanelAt; // when we last asked for it
+    /// Windows' own quick settings, by their own address (Win+A is KosStart.exe's).
     void WindowsPanel()
     {
         g_windowsPanelAt = GetTickCount64();
-        const bool held = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
-        INPUT in[4]{};
-        const WORD keys[] = { VK_LWIN, 'A', 'A', VK_LWIN };
-        for (int i = 0; i < 4; i++)
-        {
-            in[i].type = INPUT_KEYBOARD;
-            in[i].ki.wVk = keys[i];
-            in[i].ki.dwExtraInfo = OwnInput;
-            in[i].ki.dwFlags = (i > 1 ? KEYEVENTF_KEYUP : 0) | (keys[i] == VK_LWIN ? KEYEVENTF_EXTENDEDKEY : 0);
-        }
-        const UINT n = held ? 2 : 4;
-        if (SendInput(n, held ? in + 1 : in, sizeof(INPUT)) != n) Log(L"Windows' quick settings: the Win+A was refused (" + std::to_wstring(GetLastError()) + L")");
+        OpenUri(L"ms-actioncenter:controlcenter/&showFooter=true");
     }
 
     bool XamlTaskbar()
@@ -851,8 +837,8 @@ namespace
         return tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
     }
 
-    /// Windows' own quick settings came to the front without us asking for them: a Win+A the hook missed, or a way in that isn't
-    /// taken (the tray's button used from the keyboard). The KOS panel takes their place (they close when they lose the front); when
+    /// Windows' own quick settings came to the front without us asking for them: Win+A when the hotkey couldn't be had, or a way in
+    /// that isn't taken (the tray's button used from the keyboard). The KOS panel takes their place (they close when they lose the front); when
     /// it was the panel that press meant to close, they are only closed.
     void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD)
     {
@@ -864,7 +850,16 @@ namespace
         if (logged++ < 5) Log(L"Windows' quick settings opened by themselves: the quick panel takes their place");
         PostThreadMessageW(g_hookThread, HookNoTap, 0, 0);
         if (IsWindowVisible(g_menu)) Hide();
-        if (IsWindowVisible(g_panel) || now - g_panelHiddenAt < 500) { PanelHide(); WindowsPanel(); } // the same key closes them
+        if (IsWindowVisible(g_panel) || now - g_panelHiddenAt < 500) 
+        {
+            PanelHide();
+            INPUT esc[2]{};
+            esc[0].type = esc[1].type = INPUT_KEYBOARD;
+            esc[0].ki.wVk = esc[1].ki.wVk = VK_ESCAPE;
+            esc[0].ki.dwExtraInfo = esc[1].ki.dwExtraInfo = OwnInput;
+            esc[1].ki.dwFlags = KEYEVENTF_KEYUP;
+            SendInput(2, esc, sizeof(INPUT));
+        }
         else PanelOpen(0);
     }
 

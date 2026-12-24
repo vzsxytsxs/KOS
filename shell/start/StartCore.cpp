@@ -1441,12 +1441,6 @@ extern "C"
         std::copy(b.begin(), b.end(), out);
         return static_cast<int>(b.size());
     }
-    /// Events: 1 down, 2 our own key, 4 Win held, 8 another modifier, 16 the menu is there.
-    __declspec(dllexport) void KosPanelWinA(const int* events, int count, int* steps)
-    {
-        KosStart::WinA state;
-        for (int i = 0; i < count; i++) steps[i] = static_cast<int>(KosStart::StepWinA(state, events[i] & 1, (events[i] & 2) != 0, (events[i] & 4) != 0, (events[i] & 8) != 0, (events[i] & 16) != 0));
-    }
     __declspec(dllexport) void KosPanelSpot(unsigned edge, int left, int top, int right, int bottom, int width, int height, int gap, int* x, int* y)
     {
         const auto s = KosStart::PanelSpot(edge, left, top, right, bottom, width, height, gap);

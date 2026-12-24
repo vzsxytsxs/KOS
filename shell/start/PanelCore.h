@@ -251,20 +251,4 @@ namespace KosStart
         r.insert(r.end(), { 0x00, 0x00, 0x00 });
         return r;
     }
-
-    // ---------- Win+A ----------
-    /// The keyboard hook's step for the A key: Win+A alone (no Ctrl, Shift or Alt) is taken for the panel, with its repeats and its up;
-    /// any other A passes. An up that never came (the panel was in front) must not eat a later A: without Win held, A always passes.
-    struct WinA { bool Held = false; };
-    enum class WinAStep { Pass = 0, Open = 1, Swallow = 2 };
-    inline WinAStep StepWinA(WinA& state, bool down, bool own, bool win, bool modifiers, bool menuThere)
-    {
-        if (own) return WinAStep::Pass;
-        if (!down) { const bool held = state.Held; state.Held = false; return held ? WinAStep::Swallow : WinAStep::Pass; }
-        if (!win || modifiers) { state.Held = false; return WinAStep::Pass; }
-        if (state.Held) return WinAStep::Swallow;
-        if (!menuThere) return WinAStep::Pass;
-        state.Held = true;
-        return WinAStep::Open;
-    }
 }

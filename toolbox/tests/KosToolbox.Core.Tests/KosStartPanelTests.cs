@@ -34,7 +34,6 @@ public class KosStartPanelTests
     [DllImport(Core)] static extern void KosPanelGlide(float from, float to, float ms, double midAt, float then, double[] times, int count, float[] values, out int busy);
     [DllImport(Core)] static extern int KosPanelReadNight(byte[] data, int size, out ulong stamp);
     [DllImport(Core)] static extern int KosPanelWriteNight(int on, ulong now, ulong there, ulong fileTime, byte[] output);
-    [DllImport(Core)] static extern void KosPanelWinA(int[] events, int count, int[] steps);
     [DllImport(Core)] static extern void KosPanelSpot(uint edge, int left, int top, int right, int bottom, int width, int height, int gap, out int x, out int y);
 
     // ---------- the tray's button ----------
@@ -313,22 +312,6 @@ public class KosStartPanelTests
         ulong value = 0;
         var b = Hex(record);
         for (var shift = 0; ; shift += 7, at++) { value |= (ulong)(b[at] & 0x7F) << shift; if ((b[at] & 0x80) == 0) return value; }
-    }
-
-    // ---------- Win+A ----------
-
-    [Fact]
-    public void WinA_IsTakenWithItsRepeatsAndItsUp_AndOnlyAlone()
-    {
-        const int down = 1, own = 2, win = 4, other = 8, there = 16;
-        static int[] Steps(params int[] events) { var s = new int[events.Length]; KosPanelWinA(events, events.Length, s); return s; }
-        Assert.Equal([1, 2, 2], Steps(down | win | there, down | win | there, there));  // opens once; the repeat and the up are swallowed
-        Assert.Equal([0, 0], Steps(down | there, there));                               // a plain A
-        Assert.Equal([0, 0], Steps(down | win | other | there, there));                 // Win+Shift+A and the like stay Windows'
-        Assert.Equal([0, 0], Steps(down | win, 0));                                     // no menu to show it: Windows' own opens
-        Assert.Equal([0, 0], Steps(down | win | own | there, own));                     // our own Win+A, for Windows' own
-        Assert.Equal([1, 0], Steps(down | win | there, down | there));                  // its up never came: the next typed A isn't eaten
-        Assert.Equal([1, 2, 1], Steps(down | win | there, there, down | win | there));  // again: it closes
     }
 
     // ---------- where it goes ----------
