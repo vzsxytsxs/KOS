@@ -340,6 +340,8 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | Context menu icons (KOS Shell) | Disabled / Enabled | KOS Engine | no | Disabled | `HKCU\Software\TheKOS\Shell` (`MenuIcons`) |
 | Context menu style | Windows 11 / Classic | C# | no (Explorer) | — | Registry (key `{86ca1aa0-…}\InprocServer32` in HKCU; going back deletes the key) |
 | Start menu | KOS Start / Windows / Open-Shell | script | no (Explorer) | KOS Start | Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat; RunOnce 20-installers (KOS Start) |
+| KOS Start animation rate | Monitor refresh rate / 60 Hz | C# | no (next open) | Monitor refresh rate | `%LocalAppData%\KOS\Start\start.json` (`frames`) |
+| Quick panel style | Two columns / No boxes / List with switches | C# | no (next open) | Two columns | `%LocalAppData%\KOS\Start\start.json` (`panel`) |
 | Start menu search | Disabled / Enabled | C# | yes | — | Registry (`DisableSearch` in `Policies\Microsoft\Windows\Windows Search` and in `PolicyManager\default\Search`) |
 | Visual styles (Themes service) | Disabled / Enabled | C# | yes | Disabled | RunOnce.cmd (service list) |
 | Quick Access in File Explorer | Disabled / Enabled | C# | no (Explorer) | Disabled | RunOnce.cmd (`HubMode`) |
