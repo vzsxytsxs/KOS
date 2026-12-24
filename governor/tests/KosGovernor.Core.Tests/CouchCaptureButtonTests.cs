@@ -94,4 +94,31 @@ public sealed class CouchCaptureButtonTests
         set.Poll(300, false, false, keys);
         Assert.Equal(GuideEvent.None, set.Captured); // never on XInput's slots
     }
+
+    [Fact]
+    public void ALogoOrCapturePress_StillDownWhenTheControllerTestEnds_CountsForNothing()
+    {
+        var ps = new Pads();
+        var set = new PadSet(ps, new Pads());
+        var keys = new List<PadKey>();
+        GuideEvent Poll(long ms, PadButtons buttons, bool rescan = false)
+        {
+            ps.Slots[0] = new PadState(buttons, 0, 0);
+            return set.Poll(ms, rescan, false, keys);
+        }
+        set.Configure(500, CouchCombo.ViewMenu, capture: true);
+        Poll(0, PadButtons.None, rescan: true);
+        Poll(10, Share | PadButtons.Guide);
+        set.IgnoreHeld();
+        Assert.Equal((GuideEvent.None, GuideEvent.None), (Poll(20, Share | PadButtons.Guide), set.Captured));
+        Assert.Equal((GuideEvent.None, GuideEvent.None), (Poll(700, Share | PadButtons.Guide), set.Captured)); // the hold time passed
+        Assert.Equal((GuideEvent.None, GuideEvent.None), (Poll(710, PadButtons.None), set.Captured));
+        Poll(800, Share | PadButtons.Guide);
+        Assert.Equal((GuideEvent.Tap, GuideEvent.Tap), (Poll(810, PadButtons.None), set.Captured)); // the next press is one
+        set.Testing = true; // under test: a tap or a hold of either does nothing else
+        Poll(900, Share | PadButtons.Guide);
+        Assert.Equal((GuideEvent.None, GuideEvent.None), (Poll(910, PadButtons.None), set.Captured));
+        Poll(1000, Share | PadButtons.Guide);
+        Assert.Equal((GuideEvent.None, GuideEvent.None), (Poll(1600, Share | PadButtons.Guide), set.Captured));
+    }
 }

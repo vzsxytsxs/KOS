@@ -100,9 +100,38 @@ namespace KosCouch
             return {};
         }
 
+        /// The controllers' card: up and down go through its rows; left and right change the light bar's mode and, with one
+        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test or closes the card.
+        Action PressPads(State& s, Button b)
+        {
+            const int d = b == Button::Left ? -1 : 1;
+            switch (b)
+            {
+            case Button::Up: s.Pi = (std::max)(0, s.Pi - 1); break;
+            case Button::Down: s.Pi = (std::min)(3, s.Pi + 1); break;
+            case Button::Left: case Button::Right: case Button::A:
+                if (s.Pi == 0) s.Light = LightOrder[(std::find(std::begin(LightOrder), std::end(LightOrder), s.Light) - std::begin(LightOrder) + d + LightModeCount) % LightModeCount];
+                else if (s.Pi == 1 && s.Light == LightOneColor) s.LightColor = (s.LightColor + d + LightColorCount) % LightColorCount;
+                else if (b != Button::A || s.Pi < 2) break;
+                else if (s.Pi == 2) { s.Note = Notice::PadTest; s.Test = {}; return { Act::PadTest, {}, 1 }; }
+                else { s.Note = Notice::None; break; }
+                return { Act::Light, {}, s.Light * 8 + s.LightColor };
+            case Button::B: case Button::Logo: s.Note = Notice::None; break;
+            default: break;
+            }
+            return {};
+        }
+
         Action PressNotice(State& s, Button b)
         {
             if (s.Note == Notice::TvSetup) return PressTvSetup(s, b);
+            if (s.Note == Notice::Pads) return PressPads(s, b);
+            if (s.Note == Notice::PadTest) // only the keyboard gets here (the controller's buttons are the test's): B leaves it
+            {
+                if (b != Button::B && b != Button::Logo) return {};
+                s.Note = Notice::Pads;
+                return { Act::PadTest, {}, 0 };
+            }
             if (s.Note == Notice::Alerts) // a list to read: A or B closes it
             {
                 if (b == Button::A || b == Button::B || b == Button::Logo) s.Note = Notice::None;
@@ -150,7 +179,7 @@ namespace KosCouch
                 else if (b == Button::Down && r < (count - 1) / cols) s.Gi = count - 1; // a short last row: its last game
                 else if (b == Button::Up && r > 0) s.Gi -= cols;
                 else if (b == Button::Up) s.In = Zone::Filters;
-                else if (b == Button::A) { s.Detail = s.Games[list[s.Gi]].Id; s.Di = 0; s.On = Screen::Detail; }
+                else if (b == Button::A) { s.Detail = s.Games[list[s.Gi]].Id; s.Di = 0; s.On = Screen::Detail; s.Page = {}; return { Act::Sheet, s.Detail }; }
             }
             else if (s.In == Zone::Filters)
             {
@@ -179,10 +208,31 @@ namespace KosCouch
         {
             switch (b)
             {
-            case Button::Left: s.Di = 0; break;
-            case Button::Right: s.Di = 1; break;
+            // Under the three buttons, the page's rows: up and down go through them, left and right change a setting's value.
+            case Button::Up: if (s.Di >= SheetFps) s.Di = s.Di == SheetFps ? 0 : s.Di - 1; break;
+            case Button::Down: s.Di = s.Di < SheetFps ? (PageOn(s) ? SheetFps : s.Di) : s.Di + 1; break; // Clamp keeps it on the last row
+            case Button::Left: case Button::Right:
+                if (s.Di < SheetFps) s.Di = b == Button::Left ? (std::max)(0, s.Di - 1) : (std::min)(2, s.Di + 1);
+                else if (s.Di < SheetCaptures && !SettingGrey(s, s.Di - SheetFps)) return { Act::GameSet, {}, (s.Di - SheetFps) * 2 + (b == Button::Right ? 1 : 0) };
+                break;
             case Button::A:
+                if (s.Di >= SheetCaptures) // the game's captures, or one session's: the Captures tab's grid, with those alone
+                {
+                    s.PageSession = s.Di == SheetCaptures ? AllSessions : s.Di - SheetSessions;
+                    s.FromPage = true;
+                    s.Captures.clear();
+                    s.Ki = 0;
+                    s.On = Screen::Captures;
+                    return { Act::GameCaptures, {}, s.PageSession };
+                }
+                if (s.Di >= SheetFps) break; // a setting: left and right change it
                 if (s.Di == 1) return { Act::Favorite, s.Detail };
+                if (s.Di == 2) // hidden, or shown again: back to the grid, where that is seen
+                {
+                    const Action hide{ Act::Hide, s.Detail };
+                    ToGames(s);
+                    return hide;
+                }
                 return s.Running && Same(s.Now.Id, s.Detail) ? Action{ Act::Back } : Action{ Act::Play, s.Detail };
             case Button::Y: return { Act::Favorite, s.Detail };
             case Button::B: ToGames(s); break;
@@ -205,16 +255,17 @@ namespace KosCouch
             /* Profile  */ { Control::Gamemode, Control::Alerts, Control::Mute, Control::Profile },
             /* Where    */ { Control::OpenSound, Control::Hdr, Control::Where, Control::Sleep },
             /* Hdr      */ { Control::Where, Control::Tv, Control::Hdr, Control::Sleep },
-            /* Sleep    */ { Control::Alerts, Control::Desktop, Control::Where, Control::Restart },
-            /* Restart  */ { Control::Alerts, Control::Desktop, Control::Sleep, Control::Shutdown },
-            /* Shutdown */ { Control::Alerts, Control::Desktop, Control::Restart, Control::Lock },
-            /* Lock     */ { Control::Alerts, Control::Desktop, Control::Shutdown, Control::Lock },
+            /* Sleep    */ { Control::Pads, Control::Desktop, Control::Where, Control::Restart },
+            /* Restart  */ { Control::Pads, Control::Desktop, Control::Sleep, Control::Shutdown },
+            /* Shutdown */ { Control::Pads, Control::Desktop, Control::Restart, Control::Lock },
+            /* Lock     */ { Control::Pads, Control::Desktop, Control::Shutdown, Control::Lock },
             /* Desktop  */ { Control::Sleep, Control::TvSetup, Control::Tv, Control::Desktop },
-            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Alerts },
-            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Alerts },
+            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Pads },
+            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Pads },
             /* Tv       */ { Control::Hdr, Control::TvSetup, Control::Tv, Control::Desktop },
             /* TvSetup  */ { Control::Tv, Control::TvSetup, Control::TvSetup, Control::Desktop },
-            /* Alerts   */ { Control::Profile, Control::Sleep, Control::Output, Control::Alerts },
+            /* Alerts   */ { Control::Profile, Control::Pads, Control::Output, Control::Alerts },
+            /* Pads     */ { Control::Alerts, Control::Sleep, Control::Sounds, Control::Pads },
         };
 
         /// TV mode's setup opens (on the TV row, or on Tv before a TV was chosen): the engine is asked for the screens.
@@ -279,6 +330,7 @@ namespace KosCouch
                 if (at == Control::Tv && s.TvConfigured) return { Act::Tv, {}, s.Tv ? 0 : 1 };
                 if (at == Control::Tv || at == Control::TvSetup) { const auto ask = OpenTvSetup(s); s.TvThen = at == Control::Tv; return ask; }
                 if (at == Control::Alerts) { s.Note = Notice::Alerts; break; }
+                if (at == Control::Pads) { s.Note = Notice::Pads; s.Pi = 0; break; }
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
@@ -306,7 +358,7 @@ namespace KosCouch
             // A shows it here (the viewer); X has the engine open it in its own app, by its name alone.
             case Button::A: if (!s.Captures.empty()) { s.Viewing = s.Captures[s.Ki].Path; s.Clip = {}; s.On = Screen::Viewer; } break;
             case Button::X: if (!s.Captures.empty()) return { Act::OpenCapture, CaptureName(s.Captures[s.Ki]) }; break;
-            case Button::B: ToGames(s); break;
+            case Button::B: if (s.FromPage) s.On = Screen::Detail; else ToGames(s); break; // a game's captures: back to its page
             case Button::LB: case Button::RB: return Turn(s, b);
             case Button::Logo: return { s.Running ? Act::Back : Act::Exit };
             default: break;
@@ -355,6 +407,7 @@ namespace KosCouch
         for (const auto store : Stores)
             if (std::any_of(state.Games.begin(), state.Games.end(), [&](const Game& g) { return g.Launcher == store; })) filters.push_back(store);
         filters.push_back(FavoritesFilter);
+        if (std::any_of(state.Games.begin(), state.Games.end(), [&](const Game& g) { return IsHidden(state, g.Id); })) filters.push_back(HiddenFilter);
         return filters;
     }
 
@@ -363,14 +416,20 @@ namespace KosCouch
         return std::any_of(state.Favorites.begin(), state.Favorites.end(), [&](const std::wstring& f) { return Same(f, id); });
     }
 
+    bool IsHidden(const State& state, const std::wstring& id)
+    {
+        return std::any_of(state.Hidden.begin(), state.Hidden.end(), [&](const std::wstring& h) { return Same(h, id); });
+    }
+
     std::vector<int> List(const State& state)
     {
         std::vector<int> list;
-        const bool favorites = state.Filter == FavoritesFilter;
+        const bool favorites = state.Filter == FavoritesFilter, hidden = state.Filter == HiddenFilter;
         for (int i = 0; i < Count(state.Games.size()); i++)
         {
             const auto& g = state.Games[i];
-            if (state.Filter.empty() || (favorites ? IsFavorite(state, g.Id) : g.Launcher == state.Filter)) list.push_back(i);
+            if (IsHidden(state, g.Id) != hidden) continue; // a hidden game shows under its own filter alone
+            if (hidden || state.Filter.empty() || (favorites ? IsFavorite(state, g.Id) : g.Launcher == state.Filter)) list.push_back(i);
         }
         return list;
     }
@@ -384,7 +443,7 @@ namespace KosCouch
     const Game* Continue(const State& state)
     {
         const Game* last = nullptr;
-        for (const auto& g : state.Games) if (g.LastPlayed > 0 && (!last || g.LastPlayed > last->LastPlayed)) last = &g;
+        for (const auto& g : state.Games) if (g.LastPlayed > 0 && (!last || g.LastPlayed > last->LastPlayed) && !IsHidden(state, g.Id)) last = &g;
         return last;
     }
 
@@ -402,7 +461,8 @@ namespace KosCouch
         if (s.In == Zone::Hero && !HeroOn(s)) s.In = Zone::Grid;
         if (s.In == Zone::Grid && count == 0) s.In = Zone::Filters;
         if (s.On == Screen::Detail && !Find(s, s.Detail)) s.On = Screen::Games;
-        s.Di = std::clamp(s.Di, 0, 1);
+        s.Di = std::clamp(s.Di, 0, PageOn(s) ? SheetSessions - 1 + Count(s.Page.Sessions.size()) : 2);
+        if (s.On != Screen::Captures && s.On != Screen::Viewer) s.FromPage = false;
         s.Ni = std::clamp(s.Ni, 0, 1);
         s.Ci = std::clamp(s.Ci, 0, ControlCount - 1);
         s.CaptureCols = (std::max)(1, s.CaptureCols);
@@ -421,6 +481,9 @@ namespace KosCouch
         s.TvScreen = std::clamp(s.TvScreen, -1, Count(s.TvScreens.size()) - 1);
         s.TvOutput = std::clamp(s.TvOutput, -1, Count(s.Outputs.size()) - 1);
         s.TvHdr = std::clamp(s.TvHdr, 0, 2);
+        s.Light = std::clamp(s.Light, 0, LightModeCount - 1);
+        s.LightColor = std::clamp(s.LightColor, 0, LightColorCount - 1);
+        s.Pi = std::clamp(s.Pi, 0, 3);
         // Nothing stays taken out of sight or with nothing to change: another tab, a notice over it, a choice that lost its others.
         if (s.On != Screen::Controls || s.Note != Notice::None || !Steps(s, static_cast<Control>(s.Ci))) s.Held = false;
     }
@@ -436,10 +499,13 @@ namespace KosCouch
         /// What a press changes by itself: where the focus is and what is open.
         struct Place
         {
-            Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr;
+            Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr, Pi;
             bool operator==(const Place&) const = default;
         };
-        Place PlaceOf(const State& s) { return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr }; }
+        Place PlaceOf(const State& s)
+        {
+            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi };
+        }
 
         /// The sound of a press: by what it did, then by the button. One that changed nothing and asked for nothing is denied.
         Cue Heard(Button b, const Place& before, const State& after, const Action& action)
@@ -680,7 +746,10 @@ namespace KosCouch
         if (s.On == Screen::Detail)
         {
             const bool now = s.Running && Same(s.Now.Id, s.Detail);
-            return { { Glyph::A, s.Di == 1 ? Text::HintFavorite() : now ? Text::BackToGame() : Text::Play() }, back, { Glyph::Y, Text::HintFavorite() }, gap, logo };
+            if (s.Di >= SheetCaptures) return { { Glyph::A, Text::HintSee() }, back, gap, logo };
+            if (s.Di >= SheetFps) return { back, gap, logo }; // a setting: its row shows the arrows that change it
+            const auto a = s.Di == 2 ? (IsHidden(s, s.Detail) ? Text::HintUnhide() : Text::HintHide()) : s.Di == 1 ? Text::HintFavorite() : now ? Text::BackToGame() : Text::Play();
+            return { { Glyph::A, a }, back, { Glyph::Y, Text::HintFavorite() }, gap, logo };
         }
         if (s.On == Screen::Controls)
         {
@@ -688,7 +757,7 @@ namespace KosCouch
             const auto at = static_cast<Control>(s.Ci);
             const auto what = at >= Control::Sleep && at <= Control::Desktop ? Text::HintChoose()
                 : at == Control::Tv ? (s.TvConfigured ? Text::HintOnOff() : Text::HintSetUp()) : at == Control::TvSetup ? Text::HintSetUp()
-                : at == Control::Alerts ? Text::HintSee()
+                : at == Control::Alerts ? Text::HintSee() : at == Control::Pads ? Text::HintOpen()
                 : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr || at == Control::Sounds ? Text::HintOnOff()
                 : !Steps(s, at) ? nullptr : s.Held ? Text::HintDone() : Text::HintAdjust();
             if (!what) return { back, gap, tabs, logo };
@@ -728,6 +797,7 @@ namespace KosCouch
     float ScrollY(const State& state)
     {
         // (the viewer keeps the tab's push: back from it the tiles are where they were, the one that was shown among them)
+        if (state.On == Screen::Detail) return state.Di >= SheetSessions ? (state.Di - SheetSessions + 1) * SheetRow + SheetPush : 0;
         if (state.On == Screen::Captures || state.On == Screen::Viewer) return (std::max)(0, state.Ki / (std::max)(1, state.CaptureCols) - 1) * (CaptureHeight + CaptureGap);
         if (state.On != Screen::Games || state.In != Zone::Grid) return 0;
         const int row = state.Gi / (std::max)(1, state.Cols);
@@ -755,7 +825,7 @@ namespace KosCouch
     {
         const auto of = [](int part, int index) { return part * 10000 + index; }; // a part holds fewer things than that (MaxGames)
         Look look;
-        look.Focus = state.Note != Notice::None ? of(0, state.Note == Notice::TvSetup ? state.Ti : state.Ni) // a notice takes every press
+        look.Focus = state.Note != Notice::None ? of(0, state.*NoteRow(state)) // a notice takes every press
             : state.On == Screen::Detail ? of(1, state.Di) : state.On == Screen::Controls ? of(2, state.Ci) : state.On == Screen::Captures ? of(3, state.Ki)
             : state.On == Screen::Viewer ? of(7, state.Ki)
             : state.In == Zone::Hero ? of(4, state.Hi) : state.In == Zone::Filters ? of(5, state.Fi) : of(6, state.Gi);
@@ -873,6 +943,39 @@ namespace KosCouch
             if (!ButtonOf(f[1], button)) return step;
             step.Do = Press(s, button);
         }
+        else if (what == L"sheet-begin" && n == 2) { s.PageIncoming = {}; s.PageIncoming.Id = f[1]; s.PageArriving = true; return step; }
+        else if (what == L"session" && n == 7)
+        {
+            Session one;
+            long long minutes = 0, fps = 0, low = 0, cpu = 0, gpu = 0;
+            if (s.PageArriving && s.PageIncoming.Sessions.size() < MaxSessions && Number(f[1], 0, LLONG_MAX / 2, one.Start) && Number(f[2], 0, 99999, minutes)
+                && Number(f[3], -1, 9999, fps) && Number(f[4], -1, 9999, low) && Number(f[5], -1, 200, cpu) && Number(f[6], -1, 200, gpu))
+            {
+                one.Minutes = static_cast<int>(minutes); one.Fps = static_cast<int>(fps); one.Low = static_cast<int>(low);
+                one.Cpu = static_cast<int>(cpu); one.Gpu = static_cast<int>(gpu);
+                s.PageIncoming.Sessions.push_back(one);
+            }
+            return step;
+        }
+        else if (what == L"sheet-settings" && n >= 7 && n <= 7 + MaxGpus)
+        {
+            // inside a block: the arriving page's; alone: the answer to a change, for the page that is open
+            auto& page = s.PageArriving ? s.PageIncoming : s.Page;
+            long long grey = 0, fps = 0, gpu = 0, hdr = 0, vibrance = 0, light = 0;
+            if (!Number(f[1], 0, 63, grey) || !Number(f[2], 0, 1000, fps) || !Number(f[3], -1, static_cast<long long>(n) - 8, gpu) || !Number(f[4], -1, 1, hdr)
+                || !Number(f[5], -1, 100, vibrance) || !Number(f[6], -1, LightColorCount - 1, light)) return step;
+            page.Grey = static_cast<int>(grey); page.Fps = static_cast<int>(fps); page.Gpu = static_cast<int>(gpu);
+            page.Hdr = static_cast<int>(hdr); page.Vibrance = static_cast<int>(vibrance); page.Light = static_cast<int>(light);
+            page.Gpus.assign(f.begin() + 7, f.end());
+            if (s.PageArriving) return step;
+        }
+        else if (what == L"sheet-end")
+        {
+            if (!s.PageArriving) return step;
+            s.Page = std::move(s.PageIncoming);
+            s.PageIncoming = {};
+            s.PageArriving = false;
+        }
         else if (what == L"games-begin") { s.Incoming.clear(); return step; }
         else if (what == L"game" && n == 10)
         {
@@ -960,6 +1063,39 @@ namespace KosCouch
             s.TvOutput = static_cast<int>(output);
             s.TvHdr = static_cast<int>(hdr);
         }
+        else if (what == L"light" && n == 3 && Number(f[1], 0, LightModeCount - 1, v))
+        {
+            long long color = 0;
+            if (!Number(f[2], 0, LightColorCount - 1, color)) return step;
+            s.Light = static_cast<int>(v);
+            s.LightColor = static_cast<int>(color);
+        }
+        // The controller test's lines count only while it is open: one that comes after it was left changes nothing.
+        else if (what == L"padtest" && n == 8)
+        {
+            long long a[7]{};
+            for (int i = 0; i < 7; i++) if (!Number(f[i + 1], i < 4 ? -1000 : 0, i < 6 ? 1000 : 0xFFFFFFFFLL, a[i])) return step;
+            if (s.Note != Notice::PadTest) return step;
+            auto& t = s.Test;
+            t.Lx = static_cast<int>(a[0]); t.Ly = static_cast<int>(a[1]); t.Rx = static_cast<int>(a[2]); t.Ry = static_cast<int>(a[3]);
+            t.L2 = static_cast<int>(a[4]); t.R2 = static_cast<int>(a[5]);
+            t.Buttons = static_cast<unsigned>(a[6]);
+            t.Seen |= t.Buttons;
+            t.Live = true;
+        }
+        else if (what == L"padrest" && n == 9)
+        {
+            long long a[8]{};
+            for (int i = 0; i < 8; i++) if (!Number(f[i + 1], -2000, 2000, a[i])) return step;
+            if (s.Note != Notice::PadTest) return step;
+            for (int i = 0; i < 8; i++) s.Test.Rest[i] = static_cast<int>(a[i]);
+            s.Test.Rested = true;
+        }
+        else if (what == L"padtest-end")
+        {
+            if (s.Note != Notice::PadTest) return step;
+            s.Note = Notice::Pads; // B was held on the controller, or couch mode left the front
+        }
         else if (what == L"notice" && n == 4 && (f[1] == L"battery" || f[1] == L"crash" || f[1] == L"download") && Number(f[3], -1, 100, v))
         {
             const Alert alert{ f[1] == L"battery" ? AlertKind::Battery : f[1] == L"crash" ? AlertKind::Crash : AlertKind::Download, f[2].substr(0, 120), static_cast<int>(v) };
@@ -987,7 +1123,7 @@ namespace KosCouch
         else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
         {
             if (s.Note == Notice::Display) return step; // the count's question stays up: its time is running
-            if (s.Note == Notice::TvSetup || s.Note == Notice::Alerts) s.Note = Notice::None; // a question about the game comes first
+            if (s.Note == Notice::PadTest) step.Do = { Act::PadTest, {}, 0 }; // a question about the game comes first: the test ends
             s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;
             s.Ni = s.Note == Notice::GameBar ? 1 : 0; // on the recommended button; never on "Force"
         }
@@ -1044,6 +1180,11 @@ namespace KosCouch
         case Act::Tv: return L"tv\t" + std::to_wstring(a.Value);
         case Act::TvScreens: return L"tv-screens";
         case Act::TvSetup: return L"tv-setup\t" + a.Text;
+        case Act::Sheet: return L"sheet\t" + a.Text;
+        case Act::GameSet: return L"game-set\t" + std::to_wstring(a.Value);
+        case Act::GameCaptures: return L"game-captures\t" + std::to_wstring(a.Value);
+        case Act::Light: return L"light\t" + std::to_wstring(a.Value);
+        case Act::PadTest: return L"padtest\t" + std::to_wstring(a.Value);
         default: return {};
         }
     }
@@ -1089,6 +1230,88 @@ namespace KosCouch
         for (const auto& pin : KosStart::ParseConfig(startConfig).Pins)
             if (pin.rfind(KosStart::GamePrefix, 0) == 0) ids.push_back(pin.substr(prefix));
         return ids;
+    }
+
+    bool PageOn(const State& s) { return !s.Page.Id.empty() && Same(s.Page.Id, s.Detail); }
+
+    bool SettingGrey(const State& s, int setting)
+    {
+        constexpr int own[SheetSettings] = { GreyFpsHeld, GreyNoGpu, GreyNoHdr, GreyNoVibrance, GreyNoLight };
+        return setting < 0 || setting >= SheetSettings || (s.Page.Grey & (GreyNoProgram | own[setting])) != 0;
+    }
+
+    std::wstring SettingText(const State& s, int setting)
+    {
+        const auto& p = s.Page;
+        if (p.Grey & GreyNoProgram) return Text::GreyNoProgram();
+        wchar_t text[64]{};
+        switch (setting)
+        {
+        case 0:
+            if (p.Grey & GreyFpsHeld) return Text::GreyFpsHeld();
+            if (p.Fps <= 0) return Text::SettingDefault();
+            swprintf_s(text, Text::SettingFps(), p.Fps);
+            return text;
+        case 1:
+            if (p.Grey & GreyNoGpu) return Text::GreyNoGpu();
+            return p.Gpu >= 0 && p.Gpu < Count(p.Gpus.size()) ? p.Gpus[p.Gpu] : std::wstring(Text::SettingDefault());
+        case 2:
+            if (p.Grey & GreyNoHdr) return Text::GreyNoHdr();
+            return p.Hdr < 0 ? Text::SettingDefault() : p.Hdr ? Text::TvHdrOn() : Text::TvHdrOff();
+        case 3:
+            if (p.Grey & GreyNoVibrance) return Text::GreyNoVibrance();
+            if (p.Vibrance < 0) return Text::SettingDefault();
+            swprintf_s(text, L"%d%%", p.Vibrance);
+            return text;
+        default:
+            if (p.Grey & GreyNoLight) return Text::GreyNoLight();
+            return p.Light < 0 ? Text::SettingDefault() : LightColorName(p.Light);
+        }
+    }
+
+    const wchar_t* LightColorName(int color)
+    {
+        const wchar_t* const names[LightColorCount] = { Text::ColorBlue(), Text::ColorRed(), Text::ColorGreen(), Text::ColorYellow(), Text::ColorPink(), Text::ColorCyan(),
+            Text::ColorOrange(), Text::ColorWhite() };
+        return color >= 0 && color < LightColorCount ? names[color] : L"";
+    }
+
+    std::wstring SessionText(const Session& one, int offsetMinutes)
+    {
+        // the local day and time from the seconds: the days since 1970 as a date of the calendar
+        const long long local = one.Start + offsetMinutes * 60LL, z = local / 86400 + 719468, era = z / 146097, doe = z - era * 146097;
+        const long long yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365, doy = doe - (365 * yoe + yoe / 4 - yoe / 100), mp = (5 * doy + 2) / 153;
+        const int day = static_cast<int>(doy - (153 * mp + 2) / 5 + 1), month = static_cast<int>(mp < 10 ? mp + 3 : mp - 9), minute = static_cast<int>(local % 86400 / 60);
+        wchar_t text[96]{};
+        swprintf_s(text, Text::SessionWhen(), Text::Portuguese ? day : month, Text::Portuguese ? month : day, minute / 60, minute % 60);
+        const std::wstring dot = L"  \u00B7  ";
+        std::wstring line = text + dot + Duration(one.Minutes);
+        const auto add = [&](const wchar_t* format, int value)
+        {
+            if (value < 0) return; // not measured: not said
+            swprintf_s(text, format, value);
+            line += dot + text;
+        };
+        add(Text::SessionFps(), one.Fps);
+        add(Text::SessionLow(), one.Low);
+        add(Text::SessionCpu(), one.Cpu);
+        add(Text::SessionGpu(), one.Gpu);
+        return line;
+    }
+
+    std::vector<std::wstring> HiddenIds(const std::wstring& startConfig) { return KosStart::ParseConfig(startConfig).Hidden; }
+
+    int ToggleHidden(std::wstring& startConfig, const std::wstring& id)
+    {
+        auto config = KosStart::ParseConfig(startConfig);
+        auto& hidden = config.Hidden;
+        const auto it = std::find_if(hidden.begin(), hidden.end(), [&](const std::wstring& h) { return Same(h, id); });
+        const bool was = it != hidden.end();
+        if (was) hidden.erase(it);
+        else if (hidden.size() >= KosStart::MaxHidden || id.size() >= 1024 || !KosStart::GamePinOk(KosStart::GamePrefix + id)) return -1;
+        else hidden.push_back(id);
+        startConfig = KosStart::WriteConfig(config);
+        return was ? 0 : 1;
     }
 
     int ToggleFavorite(std::wstring& startConfig, const std::wstring& id)

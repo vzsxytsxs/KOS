@@ -181,6 +181,7 @@ internal sealed class SessionRecorder : IDisposable
         Start = _start.ToUniversalTime(), Minutes = (int)(end - _start).TotalMinutes,
         Fps = Fps()?.Avg is { } a ? Math.Round(a, 1) : null, Low1 = Fps()?.Low1,
         CpuTemp = CpuTemp.Count > 0 ? (int)Math.Round(CpuTemp.Avg) : null, GpuTemp = GpuTemp.Count > 0 ? (int)Math.Round(GpuTemp.Avg) : null,
+        CpuTempMax = CpuTemp.Count > 0 ? (int)Math.Round(CpuTemp.Max) : null, GpuTempMax = GpuTemp.Count > 0 ? (int)Math.Round(GpuTemp.Max) : null,
         Driver = driver, Windows = windows,
     };
 

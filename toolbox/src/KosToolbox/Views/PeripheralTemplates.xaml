@@ -454,6 +454,15 @@
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralColor}" />
                         <ContentControl Content="{Binding Picker}" IsEnabled="{Binding CanLighting}" Focusable="False" />
                     </StackPanel>
+                    <!-- A PlayStation pad's light bar in couch mode: KOS Governor sets it while couch mode is on (the choice couch mode's
+                         Controls tab has too). -->
+                    <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding IsLightBar, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralCouchLight}" />
+                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding CouchLights}" Tag="{Binding CouchLightCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralCouchLight}" />
+                        <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding CouchLightColors}" Tag="{Binding CouchLightCommand}" Margin="0,8,0,0"
+                                      Visibility="{Binding CouchLightFixed, Converter={StaticResource BoolToVis}}" AutomationProperties.Name="{x:Static t:Txt.PeripheralColor}" />
+                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.PeripheralCouchLightNote}" Margin="0,6,0,0" />
+                    </StackPanel>
                     <!-- Dock only: KOS Governor sets the ring's live color from the mouse battery. -->
                     <StackPanel Visibility="{Binding IsDock, Converter={StaticResource BoolToVis}}">
                         <DockPanel>

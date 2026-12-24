@@ -13,15 +13,28 @@ namespace KosCouch
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
     /// Display: where the picture is shown was switched, and goes back by itself unless it is kept (State::Seconds counts down).
     /// TvSetup: TV mode's choices (the TV, its sound output, HDR). Alerts: the list of couch mode's notices (Alert).
-    enum class Notice { None, GameBar, Stuck, Display, TvSetup, Alerts };
+    /// Pads: the controllers' card (the light bar, the test). PadTest: the
+    /// controller test (the engine sends what the controller in use reads; its buttons do nothing else meanwhile).
+    enum class Notice { None, GameBar, Stuck, Display, TvSetup, Alerts, Pads, PadTest };
     /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
     enum class Pad { Xbox, PlayStation };
     /// The controls, block by block as the tab draws them (the tiles from Sleep on). The four directions go from one to the one
     /// drawn beside it (CouchCore.cpp's Beside). Sounds and OpenSound are the Sound block's fourth and fifth rows: last here, so
     /// the others keep their numbers. Phase 26d's extras, last again: Tv (TV mode on or off) and TvSetup (its choices) are the
-    /// Display block's third and fourth rows, Alerts (the notices' list) the Game block's third.
-    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop, Sounds, OpenSound, Tv, TvSetup, Alerts };
-    constexpr int ControlCount = 17;
+    /// Display block's third and fourth rows, Alerts (the notices' list) the Game block's third, Pads (the controllers) its fourth.
+    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop, Sounds, OpenSound, Tv, TvSetup, Alerts, Pads };
+    constexpr int ControlCount = 18;
+    /// The light bar option's colours, in the engine's order (CouchLight.Colors), as 0xRRGGBB: the app says a colour by its place.
+    constexpr unsigned LightColors[] = { 0x0040FF, 0xFF0000, 0x00FF00, 0xFFC000, 0xFF00C0, 0x00FFFF, 0xFF6000, 0xFFFFFF };
+    constexpr int LightColorCount = 8;
+    /// The light bar option's modes, by the engine's numbers (LightMode): 0 the controller's own, 1 one colour, 2 by the battery, 3 by
+    /// game, 4 off. LightOrder is the order they are shown and stepped through in: off second.
+    constexpr int LightModeCount = 5, LightOneColor = 1;
+    constexpr int LightOrder[LightModeCount] = { 0, 4, 1, 2, 3 };
+    /// The controller test, as the engine says it: the sticks (thousandths, -1000 to 1000, up and right positive), the triggers (0 to
+    /// 1000), the buttons down now (the toolbox's test's bits) and every one seen down since it opened. Rest, once measured: each
+    /// stick's place at rest (x, y), how far it wandered and the dead zone suggested, the left stick's four then the right's.
+    struct PadTest { int Lx = 0, Ly = 0, Rx = 0, Ry = 0, L2 = 0, R2 = 0; unsigned Buttons = 0, Seen = 0; bool Live = false, Rested = false; int Rest[8]{}; };
     /// A notice of couch mode (phase 26d), as the engine says it: a controller's battery is low, a game ended with an error, a Steam
     /// download finished. Kept in the Controls tab's list, the newest first (at most MaxAlerts).
     enum class AlertKind { Battery, Crash, Download };
@@ -40,8 +53,31 @@ namespace KosCouch
     /// A clip of the replay or a screenshot as the engine lists it: its file, and a clip's length in seconds (-1 when it isn't known).
     struct Capture { std::wstring Path; bool Clip = false; int Seconds = -1; };
     constexpr size_t MaxGames = 2000, MaxCaptures = 200, MaxLine = 4096;
+    /// A session of the game whose page is open, as the engine says it (phase 26d): when it began (Unix seconds), its minutes, and
+    /// what was measured, -1 when it wasn't: the average FPS, the 1 % low, the CPU's and the GPU's highest temperature.
+    struct Session { long long Start = 0; int Minutes = 0, Fps = -1, Low = -1, Cpu = -1, Gpu = -1; };
+    /// The game's page beyond its buttons: its newest sessions and its own settings (the ones the toolbox's Games page keeps). Fps:
+    /// 0 none of its own; Gpu: a place in Gpus, -1 none of its own; Hdr: -1 none of its own, 0 off, 1 on; Vibrance: -1 none of its
+    /// own, else 0 to 100. Grey: what can't be changed and why, as bits (GreyNoProgram and the rest).
+    struct Sheet
+    {
+        std::wstring Id;
+        std::vector<Session> Sessions;
+        int Grey = 0, Fps = 0, Gpu = -1, Hdr = -1, Vibrance = -1, Light = -1; // Light: a place in LightColors, -1 none of its own
+        std::vector<std::wstring> Gpus;
+    };
+    constexpr int GreyNoProgram = 1, GreyFpsHeld = 2, GreyNoGpu = 4, GreyNoHdr = 8, GreyNoVibrance = 16, GreyNoLight = 32;
+    constexpr size_t MaxSessions = 20, MaxGpus = 16;
+    /// The page's focus (State::Di): its three buttons, then its rows: the five settings (FPS limit, GPU profile, HDR, vibrance,
+    /// the light bar's colour), the game's captures, and its sessions from SheetSessions on. AllSessions: the captures of any of
+    /// the game's sessions.
+    constexpr int SheetFps = 3, SheetSettings = 5, SheetCaptures = SheetFps + SheetSettings, SheetSessions = SheetCaptures + 1, AllSessions = 99;
+    /// A row's height on the page, and how far the page is pushed up beyond a row for each session below the first.
+    constexpr float SheetRow = 56, SheetPush = 90;
     /// The filter that shows the favorites (a launcher's name shows that store, an empty one every game).
     constexpr const wchar_t* FavoritesFilter = L"*";
+    /// The filter that shows the hidden games (phase 26d): listed only while a game is hidden, and the only place they show.
+    constexpr const wchar_t* HiddenFilter = L"#";
 
     struct State
     {
@@ -62,6 +98,15 @@ namespace KosCouch
         /// The engine's order: last played first. Incoming: a list still arriving.
         std::vector<Game> Games, Incoming;
         std::vector<std::wstring> Favorites;
+        /// The games hidden from the grid (their ids), kept in KOS Start's config beside the pins.
+        std::vector<std::wstring> Hidden;
+        /// The open page's sessions and settings (Page.Id says whose: until they arrive for the game in Detail, the page has its
+        /// buttons alone), and a block still arriving.
+        Sheet Page, PageIncoming;
+        bool PageArriving = false;
+        /// The captures shown are one game's (asked from its page): which session's (AllSessions: any), and B goes back to the page.
+        bool FromPage = false;
+        int PageSession = AllSessions;
         /// The clips and screenshots, the newest first (the engine's order), and how many fit a row on this screen (CaptureColumns).
         /// Arriving: a list still coming in.
         std::vector<Capture> Captures, Arriving;
@@ -107,16 +152,28 @@ namespace KosCouch
         std::vector<Alert> Alerts;
         /// The window is dark (idle long enough, in front: Idle). The first button, key or click only brings it back (Wake).
         bool Dim = false;
+        /// The light bar option (phase 26d), as the engine says it: a mode (LightModeCount) and the one colour's place in LightColors.
+        int Light = 0, LightColor = 0;
+        /// The row in focus on the controllers' card (0 the light bar, 1 its colour, 2 the test, 3 Close).
+        int Pi = 0;
+        PadTest Test;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
-        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup };
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide, Sheet, GameSet, GameCaptures,
+        Light, PadTest };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds, OpenSound), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek).
     /// Captures asks the engine for the list (the tab was opened). DisplayKeep and DisplayBack answer the Display notice: the
     /// picture stays where it was switched to, or goes back now. Sounds, OpenSound (the other opening sound was chosen, 1, or the
     /// default one, 0), ClipPlay (the viewer's clip plays or pauses) and ClipSeek are the app's own: the engine is asked nothing.
+    /// Hide (the game's id): the app hides the game from the grid, or shows it again.
+    /// Sheet (the game's id): its page opened, the engine is asked for its sessions and settings. GameSet: a setting of that game a
+    /// step down or up (Value: the setting, 0 to 4, twice, plus 1 for up). GameCaptures: the captures of one of its sessions (Value:
+    /// its place) or of all (AllSessions).
+    /// Light: the light bar option (Value: the mode times 8, plus the colour's place). PadTest: the controller test opens (1) or was
+    /// left from the keyboard (0).
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// The filters shown: every game, each store that has a game (in a fixed order), the favorites.
@@ -124,6 +181,15 @@ namespace KosCouch
     /// The games the grid shows (indexes into Games) under the filter.
     std::vector<int> List(const State& state);
     bool IsFavorite(const State& state, const std::wstring& id);
+    bool IsHidden(const State& state, const std::wstring& id);
+    /// The game page's rows are there: its sessions and settings arrived for the game it shows.
+    bool PageOn(const State& state);
+    /// A setting of the page (0 the FPS limit, 1 the GPU profile, 2 HDR, 3 the vibrance, 4 the light bar's colour) can't be changed.
+    bool SettingGrey(const State& state, int setting);
+    /// A setting's value as the page shows it (why not, when it is grey), and a session's line: the day and time it began, how
+    /// long it was, and what was measured.
+    std::wstring SettingText(const State& state, int setting);
+    std::wstring SessionText(const Session& session, int offsetMinutes);
     const Game* Find(const State& state, const std::wstring& id);
     /// "Continue": the game played last; none when nothing was ever played.
     const Game* Continue(const State& state);
@@ -247,6 +313,13 @@ namespace KosCouch
     struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; std::wstring Corner, Said; };
     /// A notice's text, as the corner and the list show it.
     std::wstring AlertText(const Alert& alert);
+    /// A colour of the light bar's, by its place in LightColors, as shown.
+    const wchar_t* LightColorName(int color);
+    /// The focus of the notice that is open: which of its rows or buttons.
+    inline int State::* NoteRow(const State& state)
+    {
+        return state.Note == Notice::TvSetup ? &State::Ti : state.Note == Notice::Pads ? &State::Pi : &State::Ni;
+    }
     /// When the window darkens after the last button, key or mouse (phase 26d), in milliseconds (0: never): the user's minutes (0:
     /// never), unless Windows turns the screen off sooner (windowsSeconds, the power plan's time; 0: never): then a little before
     /// that (30 s, or half of it when that is shorter), so the darkening always comes first.
@@ -259,8 +332,8 @@ namespace KosCouch
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
     /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons),
     /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, display (where, screens, HDR), note (a notice;
-    /// "note display" with the seconds left of a switch's count, 0 when it is over), done (a result, shown as a toast). An unknown
-    /// or malformed line changes nothing.
+    /// "note display" with the seconds left of a switch's count, 0 when it is over), done (a result, shown as a toast), light (the
+    /// light bar option), padtest / padrest / padtest-end (the controller test). An unknown or malformed line changes nothing.
     Step Feed(State& state, const std::wstring& line);
     /// The line that asks the engine for an action; empty for what the app does by itself (Exit, Favorite, GameBarRemove) and None.
     /// The window (KosCouch.cpp) sends five more: ready (its pipes are open), shown (it is on the screen: the engine then brings it
@@ -273,6 +346,10 @@ namespace KosCouch
     std::vector<std::wstring> FavoriteIds(const std::wstring& startConfig);
     /// Pins or unpins the game in KOS Start's config: 1 pinned, 0 unpinned, -1 refused (KOS Start's pins are full, or the id can't be a pin).
     int ToggleFavorite(std::wstring& startConfig, const std::wstring& id);
+    /// The hidden games in KOS Start's config.
+    std::vector<std::wstring> HiddenIds(const std::wstring& startConfig);
+    /// Hides the game or shows it again in KOS Start's config: 1 hidden, 0 shown again, -1 refused (the list is full, or the id can't be a game's).
+    int ToggleHidden(std::wstring& startConfig, const std::wstring& id);
 
     /// "Today, 14:02", "Yesterday, 23:10", "3 days ago", "1 week ago"...: by the days between the two dates on the local calendar
     /// (offsetMinutes east of UTC).

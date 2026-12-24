@@ -27,6 +27,30 @@ public sealed class GamemodeGpu
     /// <summary>The profile gamemode writes for <paramref name="game"/> (its own, else the "on" one); null = the card isn't touched.</summary>
     public GamemodeGpuProfile? OnFor(string? game) =>
         (game is null ? null : Games?.GetValueOrDefault(GameKey(game))) ?? On;
+    IEnumerable<GamemodeGpuProfile> Copies => new[] { On, Off }.Concat(Games?.Values ?? Enumerable.Empty<GamemodeGpuProfile?>()).OfType<GamemodeGpuProfile>();
+
+    /// <summary>The names of the profiles already built for this card (the "on" one, the "off" one, any game's), in order: what
+    /// couch mode's game page can give a game. Building one from a GPU profile takes the toolbox, which reads the card for it.</summary>
+    public IReadOnlyList<string> Built() => [.. Copies.Select(p => p.Name).Where(n => n.Length > 0).Distinct().Order(StringComparer.OrdinalIgnoreCase)];
+
+    /// <summary>Gives the game the built copy by that name, or none of its own (null). False, and nothing changed, when no copy has
+    /// that name, or when it had none of its own to take away (so nothing is to be saved).</summary>
+    // shortcut: only a copy the toolbox already built is given; move the GPU page's Build to Core and build here if couch mode
+    // should offer every GPU profile.
+    public bool SetGame(string program, string? name)
+    {
+        var key = GameKey(program);
+        if (name is null)
+        {
+            if (Games?.Remove(key) != true) return false;
+            if (Games.Count == 0) Games = null;
+            return true;
+        }
+        if (Copies.FirstOrDefault(p => p.Name == name) is not { } built) return false;
+        (Games ??= new())[key] = built;
+        return true;
+    }
+
     /// <summary>Set by the engine: writing the "on" profile started and never finished (the PC may have crashed). Skipped until chosen again.</summary>
     public bool Suspended { get; set; }
 

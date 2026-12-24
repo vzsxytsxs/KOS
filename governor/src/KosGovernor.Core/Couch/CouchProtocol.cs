@@ -3,7 +3,7 @@ using System.Globalization;
 namespace KosGovernor.Core;
 
 public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose, Captures, CaptureOpen,
-    Display, DisplayKeep, DisplayBack, Hdr, Frames, Tv, TvScreens, TvSetup }
+    Display, DisplayKeep, DisplayBack, Hdr, Frames, Tv, TvScreens, TvSetup, Sheet, GameSet, GameCaptures, Light, PadTest }
 
 /// <summary>
 /// One line from the couch app (KosCouch.exe), checked: only this closed list, each value in its range. The app runs without
@@ -47,6 +47,14 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             "tv" when Number(arg, 1, out var v) => new(CouchVerbKind.Tv, "", v), // TV mode on (1) or off (0)
             "tv-screens" when arg is null => new(CouchVerbKind.TvScreens), // TV mode's setup opened: the screens to choose from
             "tv-setup" when TvSetup(arg) is not null => new(CouchVerbKind.TvSetup, arg!),
+            "sheet" when Id(arg) => new(CouchVerbKind.Sheet, arg!), // a game's page opened: its sessions and its own settings
+            // a setting of the game whose page was last asked for: which (a SheetSetting, 0 to 4) twice, plus 1 for a step up
+            "game-set" when Number(arg, 9, out var v) => new(CouchVerbKind.GameSet, "", v),
+            // that game's captures: of the session at that place of the list it was sent, or of any (CouchSheet.AllSessions)
+            "game-captures" when Number(arg, CouchSheet.AllSessions, out var v) && (v < CouchSheet.MaxSessions || v == CouchSheet.AllSessions) => new(CouchVerbKind.GameCaptures, "", v),
+            // the light bar option: a LightMode (0 to 4) times 8, plus the colour's place in CouchLight.Colors (0 to 7)
+            "light" when Number(arg, 39, out var v) => new(CouchVerbKind.Light, "", v),
+            "padtest" when Number(arg, 1, out var v) => new(CouchVerbKind.PadTest, "", v), // the controller test opened (1) or was left (0)
             _ => null,
         };
     }
@@ -157,4 +165,7 @@ public static class CouchLines
 
     /// <summary>Whose icons the app shows: the controller in use is a PlayStation one, or any other (Xbox's icons).</summary>
     public static string Controller(bool playStation) => playStation ? "controller\tps" : "controller\txbox";
+
+    /// <summary>The light bar option: its mode (0 to 4) and its colour's place (0 to 7).</summary>
+    public static string Light(CouchLight light) => $"light\t{((int)light.Mode).ToString(CultureInfo.InvariantCulture)}\t{light.Color.ToString(CultureInfo.InvariantCulture)}";
 }

@@ -47,6 +47,20 @@ public sealed class CouchHostTests : IDisposable
         AssertBack();
     }
 
+    /// <summary>The game's page (phase 26d): a setting's step and a game's captures count only after a page was asked for, and a
+    /// page only for a game of the library the app was sent. This host has no engine (null): any of these lines that got as far as
+    /// the configuration, the history or the captures' folders would throw here.</summary>
+    [Fact]
+    public void TheGamesPageLines_BeforeAnyPage_OrForAGameNotOfTheLibrary_ReachNothing()
+    {
+        _host.InCouch = true; // a closed couch is asked nothing at all
+        _host.Handle("game-set\t1", 1000);
+        _host.Handle("game-captures\t0", 2000);
+        _host.Handle("sheet\tsteam:1", 3000);       // no library was sent yet
+        _host.Handle("game-set\t3", 4000);          // so there is still no page
+        _host.Handle("game-captures\t99", 5000);
+    }
+
     [Fact]
     public void TheUserLeavingTheCouch_PutsThemBack()
     {

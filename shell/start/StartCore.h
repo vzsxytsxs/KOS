@@ -29,7 +29,10 @@ namespace KosStart
         /// B1's folders: a name of FolderNames or a full path on a drive letter; the default list until the user changes it (then saved).
         std::vector<std::wstring> Folders{ std::begin(FolderNames), std::end(FolderNames) };
         bool FoldersFromFile = false;
+        /// Couch mode's hidden games (library ids, as a game pin's after "game:"): KOS Start only keeps them through its own writes.
+        std::vector<std::wstring> Hidden;
     };
+    constexpr size_t MaxHidden = 500;
 
     /// A folder B1 can show: one of FolderNames, or a full path on a drive letter (never relative, never a network path: the menu
     /// never waits on a network to draw it), shorter than 1024.

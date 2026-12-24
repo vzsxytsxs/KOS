@@ -43,8 +43,9 @@ public static partial class CouchCaptures
         [.. captures.OrderByDescending(c => c.At).ThenByDescending(c => c.Number).ThenByDescending(c => c.Clip).ThenBy(c => c.Path, StringComparer.OrdinalIgnoreCase).Take(Max)];
 
     /// <summary>What the two folders hold now (a folder that is missing or can't be read holds nothing); only the clips listed are opened for their length.</summary>
-    public static List<CouchCapture> List(string clips, string shots, Func<string, int>? seconds = null) =>
-        [.. Order(In(clips, "KOS Replay *.mp4", true).Concat(In(shots, "Screenshot *", false))).Select(c => c.Clip ? c with { Seconds = (seconds ?? Mp4Seconds)(c.Path) } : c)];
+    /// <param name="only">Which of them are listed (a game's page: the ones made during its sessions); null: all.</param>
+    public static List<CouchCapture> List(string clips, string shots, Func<string, int>? seconds = null, Func<CouchCapture, bool>? only = null) =>
+        [.. Order(In(clips, "KOS Replay *.mp4", true).Concat(In(shots, "Screenshot *", false)).Where(c => only?.Invoke(c) ?? true)).Select(c => c.Clip ? c with { Seconds = (seconds ?? Mp4Seconds)(c.Path) } : c)];
 
     static List<CouchCapture> In(string folder, string pattern, bool clip)
     {

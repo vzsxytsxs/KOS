@@ -45,6 +45,22 @@ public class KosStartSettingsTests
         finally { TestLinks.Delete(root); }
     }
 
+    /// <summary>Couch mode keeps its hidden games in KOS Start's file (phase 26d): whatever the toolbox writes there keeps them.</summary>
+    [Fact]
+    public void WhateverTheToolboxWrites_KeepsTheGamesHiddenInCouchMode()
+    {
+        const string file = "{\"version\":1,\"layout\":\"B5c\",\"pins\":[\"A\"],\"hidden\":[\"steam:10\",\"epic:x\"]}";
+        static string[] Hidden(string json)
+        {
+            using var doc = JsonDocument.Parse(json);
+            return [.. doc.RootElement.GetProperty("hidden").EnumerateArray().Select(e => e.GetString()!)];
+        }
+        Assert.Equal(["steam:10", "epic:x"], Hidden(StartMenus.WithLayout(file, "B3")));
+        Assert.Equal(["steam:10", "epic:x"], Hidden(StartMenus.WithAnimations(file, "off")));
+        var (imported, _, _) = KosToolbox.Core.Profiles.StartProfile.Plan("{\"layout\":\"B1\",\"pins\":[\"B\"]}", file); // a profile's import too
+        Assert.Equal(["steam:10", "epic:x"], Hidden(imported!));
+    }
+
     [Fact]
     public void WritingALayout_KeepsTheQuickButtonsAndPins()
     {
