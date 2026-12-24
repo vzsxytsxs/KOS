@@ -112,6 +112,7 @@ public sealed partial class CouchAppTests
         Assert.Contains("Tabs:QWERTY", At(Searching + Press("RB"), "hints"));
         Assert.Equal("A:Type,B:Back,X:Erase,Y:Space,|:,Tabs:ABC,Logo:Close couch mode", At(Searching, "hints"));
         Assert.Contains("press do=KeyLayout 1", Run(Searching + Press("LB"))[^1]);
+        Assert.Contains("press do=Exit", Run(Searching + Press("Logo"))[^1]); // the logo button still closes couch mode
     }
 
     [Fact]
