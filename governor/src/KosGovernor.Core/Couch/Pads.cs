@@ -24,6 +24,8 @@ public interface IPadSource
     int Percent(int slot) => -1;
     /// <summary>Looks for controllers connected since the last look (every two seconds: the part that may take long).</summary>
     void Scan() { }
+    /// <summary>The whole of the last reading (both sticks, the triggers, every button), for the controller test; null: none yet.</summary>
+    KosToolbox.Core.Latency.PadSample? Sample(int slot) => null;
 }
 
 /// <summary>
@@ -84,8 +86,14 @@ internal sealed class XInputPads : IPadSource
         }
         catch (Exception ex) when (ex is DllNotFoundException or EntryPointNotFoundException or BadImageFormatException) { _noDll = true; return false; }
         state = Map(s.Buttons, s.LX, s.LY);
+        _last[slot] = s;
         return true;
     }
+
+    readonly State?[] _last = new State?[4];
+
+    public KosToolbox.Core.Latency.PadSample? Sample(int slot) => slot is >= 0 and <= 3 && _last[slot] is { } s
+        ? KosToolbox.Core.Latency.ControllerTest.FromXInput(s.Buttons, s.LT, s.RT, s.LX, s.LY, s.RX, s.RY, 0) : null;
 
     public int Battery(int slot)
     {

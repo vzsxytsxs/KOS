@@ -18,14 +18,41 @@ public interface ICouchScreens
     /// <summary>One: the main screen alone (the couch's own).</summary>
     void Set(DisplayWhere where);
     void Restore(DisplayLayout layout);
+    /// <summary>Every screen that can be used, on or off, by the key that finds it again (<see cref="CouchTvChoice.ScreenKey"/>).</summary>
+    IReadOnlyList<(string Key, string Name, bool On)> Screens();
+    /// <summary>The key of the one screen that is on; null when more are (or none).</summary>
+    string? Alone();
+    /// <summary>The picture on that screen alone, turning it on first when it is off.</summary>
+    void OnlyOn(string key);
 }
 
-/// <summary>The screens as they were before a switch of where the picture is shown (journal).</summary>
+/// <summary>The default sound output, as TV mode switches it (the engine's own audio, the phone API's; tests replace it).</summary>
+public interface ICouchSound
+{
+    /// <summary>The default output's id; null when Windows doesn't say.</summary>
+    string? Default();
+    /// <summary>Null when done, else why not.</summary>
+    string? Set(string id);
+}
+
+/// <summary>The screens as they were before a switch of where the picture is shown (journal). TV mode keeps more: the sound output
+/// and HDR from before, and what it set (<see cref="CouchDisplay.TvOff"/> puts back only what is still as it left it).</summary>
 public sealed class CouchDisplayState
 {
     public DisplayWhere Where { get; set; }
     public byte[] Paths { get; set; } = [];
     public byte[] Modes { get; set; } = [];
+    public bool Tv { get; set; }
+    /// <summary>The TV's key, when TV mode changed the screens (empty: they were that way already).</summary>
+    public string TvScreen { get; set; } = "";
+    /// <summary>The output before and the one TV mode set (null: it set none).</summary>
+    public string? OutputBefore { get; set; }
+    public string? OutputSet { get; set; }
+    /// <summary>HDR before and as TV mode set it: -1 not changed.</summary>
+    public int HdrBefore { get; set; } = -1;
+    public int HdrSet { get; set; } = -1;
+    /// <summary>TV mode put the picture on the TV alone (it wasn't so already).</summary>
+    public bool ScreensSet { get; set; }
 }
 
 /// <summary>
@@ -66,7 +93,7 @@ public sealed class CouchDisplay(ICouchScreens? screens = null, string? statePat
     /// </summary>
     public bool Switch(DisplayWhere where, long nowMs)
     {
-        if (Pending) return false;
+        if (Pending || _tv is not null) return false; // in TV mode the screens are TV mode's until it is left
         try
         {
             if (_screens.Connected() < 2) return false;
@@ -110,21 +137,131 @@ public sealed class CouchDisplay(ICouchScreens? screens = null, string? statePat
         return back ? "note\tdisplay\t0\ndone\tdisplay-back" : $"note\tdisplay\t{left.ToString(CultureInfo.InvariantCulture)}";
     }
 
-    /// <summary>The person keeps the picture where it is now.</summary>
+    /// <summary>The person keeps the picture where it is now. TV mode's journal stays: leaving TV mode puts things back from it.</summary>
     public void Keep()
     {
-        if (_before is null) return;
+        if (_before is not { } before) return;
         _before = null;
+        if (before.Tv) { _tv = before; Log.Info("Couch mode: TV mode was kept."); return; }
         Delete();
         Log.Info("Couch mode: where the picture is shown was kept.");
     }
 
-    /// <summary>The screens as they were before the switch that waits; nothing when none does.</summary>
-    public void Back()
+    /// <summary>The screens as they were before the switch that waits; nothing when none does. Returns what TV mode couldn't put back.</summary>
+    public IReadOnlyList<string> Back()
     {
-        if (_before is not { } before) return;
+        if (_before is not { } before) return [];
         _before = null;
+        if (before.Tv) return PutBackTv(before);
         PutBack(before);
+        return [];
+    }
+
+    // ---------- TV mode ----------
+    /// <summary>The ICouchSound TV mode switches outputs with; none: TV mode leaves the sound alone.</summary>
+    public ICouchSound? Sound { get; set; }
+
+    CouchDisplayState? _tv;
+
+    /// <summary>TV mode is on: kept, or waiting for its answer.</summary>
+    public bool TvOn => _tv is not null || _before?.Tv == true;
+
+    /// <summary>The screens that can be the TV, by key, with their names; empty when Windows doesn't say.</summary>
+    public IReadOnlyList<(string Key, string Name, bool On)> Screens()
+    {
+        try { return _screens.Screens(); }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { Log.Warn($"Couch mode: the screens couldn't be listed: {ex.Message}"); return []; }
+    }
+
+    /// <summary>
+    /// TV mode: the picture on the TV alone, the sound to its output, HDR as chosen, each only when it isn't so already. What was
+    /// there before is saved first (the journal) and, like a switch of where, it all goes back unless kept within
+    /// <see cref="ReturnMs"/>. False: nothing was done (a switch waits, TV mode is on, no TV is chosen, or Windows refused).
+    /// </summary>
+    public bool TvSwitch(CouchTvChoice choice, long nowMs)
+    {
+        if (Pending || _tv is not null || !choice.Configured) return false;
+        try
+        {
+            var now = _screens.Layout();
+            var state = new CouchDisplayState { Where = DisplaySettings.Where(now), Paths = now.Paths, Modes = now.Modes, Tv = true, TvScreen = choice.Screen };
+            var moveScreens = _screens.Alone() != choice.Screen;
+            if (choice.Output is { } output && Sound?.Default() is { } was && was != output) (state.OutputBefore, state.OutputSet) = (was, output);
+            Save(state); // first: an engine that stops halfway still puts things back
+            try
+            {
+                if (moveScreens) { _screens.OnlyOn(choice.Screen); state.ScreensSet = true; }
+                if (state.OutputSet is { } set && Sound!.Set(set) is { } why)
+                {
+                    Log.Warn($"Couch mode: TV mode's sound output wasn't set ({why}).");
+                    state.OutputSet = null;
+                }
+                if (choice.Hdr >= 0 && _screens.Hdr() is { } hdr && hdr != (choice.Hdr == 1))
+                {
+                    _screens.SetHdr(choice.Hdr == 1);
+                    (state.HdrBefore, state.HdrSet) = (hdr ? 1 : 0, choice.Hdr);
+                }
+                Save(state);
+            }
+            catch
+            {
+                PutBackTv(state);
+                throw;
+            }
+            (_before, _until) = (state, nowMs + ReturnMs);
+            Log.Info($"Couch mode: TV mode on (screens {(state.ScreensSet ? "switched" : "as they were")}, sound {(state.OutputSet is null ? "as it was" : "switched")}, HDR {(state.HdrSet < 0 ? "as it was" : state.HdrSet == 1 ? "on" : "off")}); back in {ReturnMs / 1000} s unless it is kept.");
+            return true;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Couch mode: TV mode wasn't turned on: {ex.Message}");
+            return false;
+        }
+    }
+
+    /// <summary>Leaves TV mode (turned off, or couch mode left): what it changed goes back, read back. Returns what didn't: "screen",
+    /// "sound", "hdr" (changed by someone else meanwhile, or Windows refused). Nothing when TV mode isn't on.</summary>
+    public IReadOnlyList<string> TvOff()
+    {
+        if (_before?.Tv == true) return Back();
+        if (_tv is not { } tv) return [];
+        _tv = null;
+        return PutBackTv(tv);
+    }
+
+    /// <summary>Puts back only what is still as TV mode left it: HDR while the TV is the screen on and HDR as set, then the output
+    /// while it is the one set, then the screens while the TV is alone. Each is read back.</summary>
+    List<string> PutBackTv(CouchDisplayState s)
+    {
+        var missed = new List<string>();
+        string? alone = null;
+        try { alone = _screens.Alone(); } catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { } // the screens can't be read: taken as "not the TV alone", so nothing of them is put back and each is named
+        var onTv = alone == s.TvScreen;
+        Step("hdr", s.HdrSet >= 0, () =>
+        {
+            if (!onTv || _screens.Hdr() != (s.HdrSet == 1)) return false;
+            _screens.SetHdr(s.HdrBefore == 1);
+            return _screens.Hdr() == (s.HdrBefore == 1);
+        });
+        Step("sound", s.OutputSet is not null, () => Sound is { } sound && sound.Default() == s.OutputSet && sound.Set(s.OutputBefore!) is null && sound.Default() == s.OutputBefore);
+        Step("screen", s.ScreensSet, () =>
+        {
+            if (!onTv) return false;
+            try { _screens.Restore(new DisplayLayout(s.Paths, s.Modes)); }
+            catch (InvalidOperationException) { _screens.Set(s.Where); } // after a restart Windows numbers the adapters anew
+            return DisplaySettings.Where(_screens.Layout()) == s.Where;
+        });
+        Delete();
+        Log.Info(missed.Count == 0 ? "Couch mode: TV mode off, everything as it was." : $"Couch mode: TV mode off; not put back (changed meanwhile, or refused): {string.Join(", ", missed)}.");
+        return missed;
+
+        void Step(string what, bool changed, Func<bool> putBack)
+        {
+            if (!changed) return;
+            try { if (putBack()) return; }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { Log.Warn($"Couch mode: TV mode's {what} wasn't put back: {ex.Message}"); }
+            missed.Add(what);
+        }
     }
 
     void PutBack(CouchDisplayState before)
@@ -151,7 +288,8 @@ public sealed class CouchDisplay(ICouchScreens? screens = null, string? statePat
         {
             if (Load() is not { } left) return;
             Log.Info("Couch mode: a switch of where the picture is shown wasn't answered before the engine closed: putting the screens back.");
-            PutBack(left);
+            if (left.Tv) PutBackTv(left);
+            else PutBack(left);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Error("Couch mode: putting the screens back failed", ex); }
     }
@@ -219,5 +357,24 @@ public sealed class CouchDisplay(ICouchScreens? screens = null, string? statePat
         public void Set(DisplayWhere where) => DisplaySettings.SetWhere(where, Target());
 
         public void Restore(DisplayLayout layout) => DisplaySettings.Restore(layout);
+
+        public IReadOnlyList<(string Key, string Name, bool On)> Screens() =>
+            [.. DisplaySettings.Screens().Select(s => (CouchTvChoice.ScreenKey(s.Product, s.Name), s.Name, s.On))];
+
+        public string? Alone() => DisplaySettings.Targets() is [var one] ? CouchTvChoice.ScreenKey(one.Product, one.Name) : null;
+
+        public void OnlyOn(string key)
+        {
+            DisplayTarget? Find() => DisplaySettings.Targets().FirstOrDefault(t => CouchTvChoice.ScreenKey(t.Product, t.Name) == key);
+            var tv = Find();
+            if (tv is null)
+            {
+                // shortcut: an off screen is turned on through Windows' last extended layout (Win+P's), which has every screen Windows
+                // remembers; a screen it never extended to stays off. Upgrade: build its path from QDC_ALL_PATHS.
+                DisplaySettings.SetWhere(DisplayWhere.Extend, DisplaySettings.Targets()[0]);
+                tv = Find() ?? throw new InvalidOperationException("The TV didn't turn on.");
+            }
+            DisplaySettings.SetWhere(DisplayWhere.One, tv);
+        }
     }
 }

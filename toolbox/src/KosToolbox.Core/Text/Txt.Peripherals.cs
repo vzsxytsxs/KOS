@@ -132,6 +132,15 @@ public static partial class Txt
     public static string PeripheralGamemodeExperimental => L("Experimental: gamemode on this device is covered by recorded or synthetic tests only, not checked on the device itself.", "Experimental: o gamemode neste dispositivo só é coberto por testes gravados ou sintéticos, sem verificação no próprio dispositivo.");
 
     public static string PeripheralGamemodeLightBarNote => L("When gamemode turns off, the light bar goes back to the color it has on this page (the controller can't report its own, so set it here first).", "Quando o gamemode desliga, a barra de luz volta à cor que tem nesta página (o controle não informa a própria cor, então defina-a aqui antes).");
+    public static string PeripheralCouchLight => L("Light bar in couch mode", "Barra de luz no modo sofá");
+    public static string PeripheralCouchLightNote => L("KOS Governor sets it while couch mode is on, on the cable and over Bluetooth. Controller's own leaves the light as the controller has it; Off turns it off. By game: each game's color is chosen on its page in couch mode. Couch mode's Controls tab has this same choice.", "O KOS Governor aplica enquanto o modo sofá está ligado, com cabo e por Bluetooth. A do controle deixa a luz como o controle a tem; Desligada apaga. Por jogo: a cor de cada jogo é escolhida na ficha dele no modo sofá. A aba Controles do modo sofá tem esta mesma escolha.");
+    public static string PeripheralCouchLightOwn => L("Controller's own", "A do controle");
+    public static string PeripheralCouchLightOff => L("Off", "Desligada");
+    public static string PeripheralCouchLightFixed => L("One color", "Uma cor");
+    public static string PeripheralCouchLightBattery => L("By battery", "Pela bateria");
+    public static string PeripheralCouchLightGame => L("By game", "Por jogo");
+    /// <summary>The light bar's colors in couch mode, in the engine's order (CouchLight.Colors).</summary>
+    public static string[] PeripheralCouchLightColors => [L("Blue", "Azul"), L("Red", "Vermelho"), L("Green", "Verde"), L("Yellow", "Amarelo"), L("Pink", "Rosa"), L("Cyan", "Ciano"), L("Orange", "Laranja"), L("White", "Branco")];
     public static string PeripheralGamemodeLightBarUnknown => L("set the light bar on this page first: the controller can't report it, and gamemode needs it to put it back.", "defina a barra de luz nesta página antes: o controle não a informa, e o gamemode precisa dela para restaurá-la.");
 
     public static string PeripheralGamemodeRtInvalid(double max) => L($"the rapid-trigger step goes from 0.01 to {max} mm.", $"o passo do rapid trigger vai de 0.01 a {max} mm.");

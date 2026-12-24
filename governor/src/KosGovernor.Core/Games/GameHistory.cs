@@ -17,6 +17,9 @@ public sealed class GameSessionSummary
     /// <summary>Average temperatures in °C; null when not measured (CPU: PawnIO; GPU: NVIDIA).</summary>
     public int? CpuTemp { get; set; }
     public int? GpuTemp { get; set; }
+    /// <summary>The highest temperatures in °C (couch mode's game page shows these); null when not measured, and in a session kept before they were.</summary>
+    public int? CpuTempMax { get; set; }
+    public int? GpuTempMax { get; set; }
     /// <summary>The display driver's version (NVIDIA's own numbering for an NVIDIA card) and Windows' build (26200.1234).</summary>
     public string? Driver { get; set; }
     public string? Windows { get; set; }

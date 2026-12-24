@@ -16,6 +16,7 @@
 #include <tuple>
 #include "CouchDraw.h"
 #include "Text.h"
+#include "TextExtras.h"
 #include "../start/StartCore.h"
 #include "../media/Theme.h"
 
@@ -747,7 +748,8 @@ namespace KosCouch
             {
                 const auto& key = filters[i];
                 const bool star = key == FavoritesFilter, on = key == s.Filter, focus = s.In == Zone::Filters && s.Fi == i;
-                const auto label = Lay(key.empty() ? std::wstring(Text::FilterAll()) : star ? std::wstring(Text::FilterFavorites()) : key, Face::Text, 20, SemiBold);
+                const auto label = Lay(key.empty() ? std::wstring(Text::FilterAll()) : star ? std::wstring(Text::FilterFavorites())
+                    : key == HiddenFilter ? std::wstring(Text::FilterHidden()) : key, Face::Text, 20, SemiBold);
                 const float w = 24 + (star ? 30 : 0) + label.Width + 24;
                 const D2D1_RECT_F r{ x, top, x + w, top + FilterHeight };
                 Fill(r, on ? Light : S1, 1, 8);
@@ -823,7 +825,7 @@ namespace KosCouch
             Shadow(cover, 14, 30, 80, 0.8f);
             Cover(*g, cover, 14, 48, 28, 0.094f);
             const float x = 620, w = width - x - 120;
-            float y = 190;
+            float y = 190 - scene->Scroll;
             const auto title = Lay(g->Name, Face::Display, 80, Bold, 81.6f, w, 2, -0.8f);
             Put(title, x, y, Light);
             y += title.Height + 18;
@@ -841,7 +843,43 @@ namespace KosCouch
             y += 50 - 14;
             const bool now = s.Running && Find(s, s.Now.Id) == g, favorite = IsFavorite(s, g->Id);
             const float first = Button(x, y, 0xE768, now ? Text::BackToGame() : Text::Play(), true, s.Di == 0, Part::PageButton, 0);
-            Button(x + first + 18, y, favorite ? 0xE735 : 0xE734, favorite ? Text::Unfavorite() : Text::Favorite(), false, s.Di == 1, Part::PageButton, 1);
+            const float second = Button(x + first + 18, y, favorite ? 0xE735 : 0xE734, favorite ? Text::Unfavorite() : Text::Favorite(), false, s.Di == 1, Part::PageButton, 1);
+            const bool hidden = IsHidden(s, g->Id);
+            Button(x + first + 18 + second + 18, y, hidden ? 0xE7B3 : 0xED1A, hidden ? Text::Unhide() : Text::Hide(), false, s.Di == 2, Part::PageButton, 2);
+            if (!PageOn(s)) return; // its rows come when the engine has said them
+            y += 62 + 34;
+            const float rw = (std::min)(w, 940.0f);
+            const wchar_t* const names[SheetSettings] = { Text::RowFpsLimit(), Text::RowGpuProfile(), Text::RowHdr(), Text::RowVibrance(), Text::RowLight() };
+            for (int i = 0; i < SheetSettings; i++, y += SheetRow) PageRow(s, SheetFps + i, names[i], SettingText(s, i), x, y, rw, SettingGrey(s, i));
+            PageRow(s, SheetCaptures, Text::RowCaptures(), {}, x, y, rw, false);
+            y += SheetRow + 20;
+            Put(Lay(s.Page.Sessions.empty() ? Text::NoSessions() : Text::SessionsTitle(), Face::Text, 21, Normal, 0, rw - 40), x + 20, y, S3);
+            y += 40;
+            for (int i = 0; i < static_cast<int>(s.Page.Sessions.size()); i++, y += SheetRow)
+                if (y < 1080 && y + SheetRow > 0) PageRow(s, SheetSessions + i, SessionText(s.Page.Sessions[i], scene->Offset), {}, x, y, rw, false);
+        }
+
+        /// A row of the game's page: its name, and a setting's value at its right, between the arrows that change it; a grey one
+        /// says why instead, with no arrows.
+        void PageRow(const State& s, int index, const std::wstring& name, const std::wstring& value, float x, float y, float w, bool grey)
+        {
+            const bool focus = s.Di == index;
+            const D2D1_RECT_F r{ x, y, x + w, y + SheetRow - 6 };
+            const float mid = y + (SheetRow - 6) / 2, room = value.empty() ? w - 40 : 250;
+            if (focus)
+            {
+                Fill(r, S2, Lit(Part::PageButton), 9);
+                Border(r, Light, Lit(Part::PageButton), 9, 2);
+            }
+            const auto label = Lay(name, Face::Text, 22, Normal, 0, room);
+            Put(label, x + 20, mid - label.Height / 2, Light);
+            if (grey)
+            {
+                const auto why = Lay(value, Face::Text, 20, Normal, 0, w - 40 - room - 18);
+                Put(why, r.right - 20 - why.Width, mid - why.Height / 2, S3);
+            }
+            else if (!value.empty()) Pick(r.right - 20, mid, value, w - 40 - room - 18, true, false);
+            Mark(Part::PageButton, index, r, focus);
         }
 
         void Switch(float right, float mid, bool on)
@@ -896,6 +934,17 @@ namespace KosCouch
                 Pick(right, mid, s.Where == 1 ? Text::WhereExtend() : s.Where == 2 ? Text::WhereDuplicate() : Text::WhereOne(), room, steps, held);
             else if (control == Control::Sounds) Switch(right, mid, s.Sounds);
             else if (control == Control::OpenSound) Pick(right, mid, s.OpenDeep ? Text::OpenSoundOther() : Text::OpenSoundDefault(), room, steps, held);
+            // TV mode: on or off once a TV is chosen; its setup row shows the TV chosen; the notices' row how many there are
+            else if (control == Control::Tv) { if (s.TvConfigured) Switch(right, mid, s.Tv); else Pick(right, mid, Text::TvNotSetUp(), room, false, false); }
+            else if (control == Control::TvSetup)
+                Pick(right, mid, s.TvScreen >= 0 && s.TvScreen < static_cast<int>(s.TvScreens.size()) ? s.TvScreens[s.TvScreen] : std::wstring(), room, false, false);
+            else if (control == Control::Alerts)
+            {
+                wchar_t count[16]{};
+                swprintf_s(count, Text::AlertsCount(), static_cast<int>(s.Alerts.size()));
+                Pick(right, mid, s.Alerts.empty() ? Text::AlertsNone() : count, room, false, false);
+            }
+            else if (control == Control::Pads) Icon(0xE76C, right - 8, mid, 16, S3); // opens the controllers' card
             else if (s.Hdr >= 0) Switch(right, mid, s.Hdr == 1);
             else Pick(right, mid, Text::NotAvailable(), room, false, false); // this screen has no HDR
             Mark(Part::Control, static_cast<int>(control), r, focus);
@@ -933,7 +982,8 @@ namespace KosCouch
         void Controls(const State& s)
         {
             const float column = (width - 2 * Margin - 26) / 2, head = 24.7f + 12, top = MainTop, second = Margin + column + 26;
-            const float rowsHigh = 19 + head + 5 * 68 + 15, tilesHigh = 19 + head + 120 + 12 + 70 + 15, inner = column - 38;
+            // The Sound block has five rows; the second row of blocks is as tall as Display's four (TV mode's two, phase 26d).
+            const float rowsHigh = 19 + head + 5 * 68 + 15, tilesHigh = 19 + head + 4 * 68 + 15, inner = column - 38;
             BlockAt({ Margin, top, Margin + column, top + rowsHigh }, 0xE767, Text::BlockSound());
             BlockAt({ second, top, second + column, top + rowsHigh }, 0xE7FC, Text::BlockGame()); // as tall as its neighbour, as a grid row is
             float y = top + 19 + head;
@@ -944,6 +994,8 @@ namespace KosCouch
             ControlRow(s, Control::OpenSound, Text::OpenSound(), Margin + 19, y + 272, inner);
             ControlRow(s, Control::Gamemode, Text::Gamemode(), second + 19, y, inner);
             ControlRow(s, Control::Profile, Text::Profile(), second + 19, y + 68, inner);
+            ControlRow(s, Control::Alerts, Text::AlertsRow(), second + 19, y + 136, inner);
+            ControlRow(s, Control::Pads, Text::PadsRow(), second + 19, y + 204, inner);
             // The second row, as the preview's grid lays its four blocks: Display at the left, as tall as Power beside it.
             const float below = top + rowsHigh + 26, tile = (inner - 36) / 4;
             BlockAt({ Margin, below, Margin + column, below + tilesHigh }, 0xE7F4, Text::BlockDisplay());
@@ -951,6 +1003,8 @@ namespace KosCouch
             y = below + 19 + head;
             ControlRow(s, Control::Where, Text::Where(), Margin + 19, y, inner);
             ControlRow(s, Control::Hdr, Text::Hdr(), Margin + 19, y + 68, inner);
+            ControlRow(s, Control::Tv, Text::TvMode(), Margin + 19, y + 136, inner);
+            ControlRow(s, Control::TvSetup, Text::TvSetUp(), Margin + 19, y + 204, inner);
             const struct { Control What; wchar_t Icon; const wchar_t* Name; } tiles[] = { { Control::Sleep, 0xE708, Text::Sleep() },
                 { Control::Restart, 0xE72C, Text::Restart() }, { Control::Shutdown, 0xE7E8, Text::Shutdown() }, { Control::Lock, 0xE72E, Text::Lock() } };
             for (int i = 0; i < 4; i++)
@@ -972,7 +1026,15 @@ namespace KosCouch
             // Nothing of the page is drawn behind the top bar; from the third row on, nor the cut row above the one before the focus.
             const float clip = s.Ki / cols >= 2 ? 180.0f : 108.0f;
             rt->PushAxisAlignedClip({ 0, clip, width, 1080 }, D2D1_ANTIALIAS_MODE_ALIASED);
-            Put(Lay(count ? Text::CapturesNote() : Text::NoCaptures(), Face::Text, 21, Normal), Margin, y, S3);
+            std::wstring note = count ? Text::CapturesNote() : Text::NoCaptures();
+            if (s.FromPage) // a game's, from its page: whose they are, and which session's
+            {
+                const auto game = Find(s, s.Detail);
+                note = game ? game->Name : std::wstring();
+                if (s.PageSession >= 0 && s.PageSession < static_cast<int>(s.Page.Sessions.size())) note += L"  \u00B7  " + SessionText(s.Page.Sessions[s.PageSession], scene->Offset);
+                if (!count) note += std::wstring(L"  \u00B7  ") + Text::NoCapturesHere();
+            }
+            Put(Lay(note, Face::Text, 21, Normal, 0, width - 2 * Margin), Margin, y, S3);
             for (int k = 0; k < count; k++)
             {
                 const float left = Margin + (k % cols) * (tile + CaptureGap), top = y + CaptureTop - MainTop + (k / cols) * (CaptureHeight + CaptureGap);
@@ -998,6 +1060,170 @@ namespace KosCouch
             rt->PopAxisAlignedClip();
             if (thumbs.size() > 48) std::erase_if(thumbs, [&](const auto& kept) { return kept.second.Frame != drawing; }); // those of rows scrolled away
             if (shelf) shelf->Wake.notify_one();
+        }
+
+        /// A card in the notice's place, as wide as one, with its title and text; returns the card and where its content starts.
+        D2D1_RECT_F CardAt(const wchar_t* title, wchar_t icon, const wchar_t* text, float contentHigh, float& y)
+        {
+            const float w = 900, x = (width - w) / 2, left = x + 35;
+            const auto heading = Lay(title, Face::Display, 30, Bold);
+            const auto body = Lay(text, Face::Text, 22, Normal, 28.6f, w - 70, 6);
+            const float h = 31 + heading.Height + 8 + body.Height + 24 + contentHigh + 31;
+            y = 1080 - 120 - h;
+            const D2D1_RECT_F r{ x, y, x + w, y + h };
+            Shadow(r, 14, 30, 80, 0.93f);
+            Fill(r, Card, 1, 14);
+            Border(r, Line2, 1, 14, 1);
+            y += 31;
+            Icon(icon, left + 14, y + heading.Height / 2, 28, Light);
+            Put(heading, left + 28 + 14, y, Light);
+            y += heading.Height + 8;
+            Put(body, left, y, Soft);
+            y += body.Height + 24;
+            return r;
+        }
+
+        /// TV mode's setup: the TV, the sound and HDR, each changed with left and right, then Save and Cancel.
+        void TvSetupNote(const State& s)
+        {
+            float y = 0;
+            const auto r = CardAt(Text::TvSetupTitle(), 0xE7F4, Text::TvSetupText(), 3 * 68 + 20 + 62, y);
+            const float x = r.left + 20, w = r.right - r.left - 40;
+            const std::wstring screen = s.TvScreens.empty() ? Text::TvNoScreen() : s.TvScreen < 0 ? L"\u2014" : s.TvScreens[s.TvScreen];
+            const std::wstring sound = s.TvOutput < 0 || s.TvOutput >= static_cast<int>(s.Outputs.size()) ? Text::TvLeaveSound() : s.Outputs[s.TvOutput].Name;
+            const std::wstring hdr = s.TvHdr == 1 ? Text::TvHdrOn() : s.TvHdr == 0 ? Text::TvHdrOff() : Text::TvHdrAsIs();
+            const struct { const wchar_t* Name; const std::wstring& Value; } rows[] = { { Text::TvScreen(), screen }, { Text::TvSound(), sound }, { Text::TvHdr(), hdr } };
+            for (int i = 0; i < 3; i++)
+            {
+                const D2D1_RECT_F row{ x, y, x + w, y + 68 };
+                const bool focus = s.Ti == i;
+                if (focus) { Fill(row, S2, Lit(Part::NoticeButton), 9); Border(row, Light, Lit(Part::NoticeButton), 9, 2); }
+                const auto label = Lay(rows[i].Name, Face::Text, 23, Normal, 0, 270);
+                Put(label, x + 20, y + 34 - label.Height / 2, Light);
+                Pick(row.right - 20, y + 34, rows[i].Value, w - 330, i != 0 || s.TvScreens.size() > 1 || s.TvScreen < 0, focus);
+                Mark(Part::NoticeButton, i, row, focus);
+                y += 68;
+            }
+            y += 20;
+            const float first = Button(r.left + 35, y, 0xE74E, Text::TvSave(), true, s.Ti == 3, Part::NoticeButton, 3);
+            Button(r.left + 35 + first + 16, y, 0xE711, Text::TvCancel(), false, s.Ti == 4, Part::NoticeButton, 4);
+        }
+
+        /// The notices' list, the newest first (as many as fit); A or B closes it.
+        void AlertsNote(const State& s)
+        {
+            const int rows = (std::min)(8, static_cast<int>(s.Alerts.size()));
+            float y = 0;
+            const auto r = CardAt(Text::AlertsTitle(), 0xEA8F, s.Alerts.empty() ? Text::AlertsEmpty() : L"", rows * 40.0f + (rows ? 16 : 0) + 62, y);
+            for (int i = 0; i < rows; i++)
+            {
+                const auto line = Lay(AlertText(s.Alerts[i]), Face::Text, 22, Normal, 0, r.right - r.left - 110);
+                Icon(s.Alerts[i].Kind == AlertKind::Battery ? 0xEBA0 : s.Alerts[i].Kind == AlertKind::Crash ? 0xE783 : 0xE896, r.left + 35 + 11, y + 20, 22, Soft);
+                Put(line, r.left + 35 + 22 + 14, y + 20 - line.Height / 2, Light);
+                y += 40;
+            }
+            if (rows) y += 16;
+            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, true, Part::NoticeButton, 0);
+        }
+
+        /// A row of a card: its name, lit when in focus; returns its box.
+        D2D1_RECT_F CardRow(const wchar_t* name, float x, float y, float w, float h, bool focus, int index)
+        {
+            const D2D1_RECT_F row{ x, y, x + w, y + h };
+            if (focus) { Fill(row, S2, Lit(Part::NoticeButton), 9); Border(row, Light, Lit(Part::NoticeButton), 9, 2); }
+            const auto label = Lay(name, Face::Text, 23, Normal, 0, w - 40 - 320);
+            Put(label, x + 20, y + h / 2 - label.Height / 2, Light);
+            Mark(Part::NoticeButton, index, row, focus);
+            return row;
+        }
+
+        /// The controllers' card: the light bar's mode and its one color (changed with left and right) and the test.
+        void PadsNote(const State& s)
+        {
+            float y = 0;
+            const auto r = CardAt(Text::PadsTitle(), 0xE7FC, Text::PadsText(), 3 * 68 + 20 + 62, y);
+            const float x = r.left + 20, w = r.right - r.left - 40;
+            const wchar_t* const modes[LightModeCount] = { Text::LightOwn(), Text::LightFixed(), Text::LightBattery(), Text::LightGame(), Text::LightOff() }; // by the mode's number
+            const wchar_t* const names[] = { Text::LightBar(), Text::LightColor(), Text::PadTestRow() };
+            for (int i = 0; i < 3; i++, y += 68)
+            {
+                const auto row = CardRow(names[i], x, y, w, 68, s.Pi == i, i);
+                const float mid = y + 34;
+                if (i == 0) Pick(row.right - 20, mid, modes[s.Light], 300, true, s.Pi == 0);
+                else if (i == 1 && s.Light == LightOneColor) // the one color: its name, and the color itself beside it
+                {
+                    Pick(row.right - 20 - 44, mid, LightColorName(s.LightColor), 260, true, s.Pi == 1);
+                    rt->FillEllipse(D2D1::Ellipse({ row.right - 20 - 14, mid }, 12, 12), Brush(LightColors[s.LightColor]));
+                }
+                else if (i == 1) Pick(row.right - 20, mid, L"\u2014", 300, false, false); // no color to choose in the other modes
+                else Icon(0xE76C, row.right - 28, mid, 16, S3);
+            }
+            y += 20;
+            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, s.Pi == 3, Part::NoticeButton, 3);
+        }
+
+        /// The controller test: where each stick is (and, once measured, the dead zone suggested for it as a ring and its rest in
+        /// numbers), how far each trigger is pressed, and every button: lit while down, outlined once it was seen down.
+        void PadTestNote(const State& s)
+        {
+            const auto& t = s.Test;
+            const bool ps = s.Icons == Pad::PlayStation;
+            float y = 0;
+            const auto r = CardAt(Text::PadTestTitle(), 0xE7FC, t.Live ? Text::PadTestText() : Text::PadTestWaiting(), 348, y);
+            const float left = r.left + 35, radius = 80, top = y + 30;
+            const struct { int X, Y; const int* Rest; const wchar_t* Name; } sticks[] = { { t.Lx, t.Ly, t.Rest, Text::PadLeftStick() }, { t.Rx, t.Ry, t.Rest + 4, Text::PadRightStick() } };
+            for (int i = 0; i < 2; i++)
+            {
+                const float cx = left + radius + i * 300.0f, cy = top + radius;
+                Put(Lay(sticks[i].Name, Face::Text, 18, Normal), cx - radius, y, S3);
+                rt->DrawEllipse(D2D1::Ellipse({ cx, cy }, radius, radius), Brush(Line2), 2);
+                if (t.Rested && sticks[i].Rest[3] > 0)
+                    rt->DrawEllipse(D2D1::Ellipse({ cx, cy }, radius * sticks[i].Rest[3] / 1000.0f, radius * sticks[i].Rest[3] / 1000.0f), Brush(S3), 1);
+                rt->FillEllipse(D2D1::Ellipse({ cx + radius * sticks[i].X / 1000.0f, cy - radius * sticks[i].Y / 1000.0f }, 7, 7), Brush(Light));
+                wchar_t rest[120]{};
+                if (t.Rested) swprintf_s(rest, Text::PadRest(), sticks[i].Rest[2] / 1000.0, sticks[i].Rest[3] / 1000.0);
+                if (t.Live) Put(Lay(t.Rested ? rest : Text::PadMeasuring(), Face::Text, 18, Normal, 0, 280), cx - radius, cy + radius + 10, Soft);
+            }
+            const int triggers[] = { t.L2, t.R2 };
+            for (int i = 0; i < 2; i++)
+            {
+                const float bx = left + 640 + i * 80.0f, high = 2 * radius;
+                Put(Lay(i ? (ps ? L"R2" : L"RT") : (ps ? L"L2" : L"LT"), Face::Text, 18, Normal), bx, y, S3);
+                Fill({ bx, top, bx + 30, top + high }, S2, 1, 6);
+                if (triggers[i] > 0) Fill({ bx, top + high * (1 - triggers[i] / 1000.0f), bx + 30, top + high }, Light, 1, 6);
+                Put(Lay(std::to_wstring(triggers[i] / 10) + L"%", Face::Text, 18, Normal), bx, top + high + 10, Soft);
+            }
+            // the buttons, by the names on the controller in use, in the order of the test's bits
+            static const wchar_t* const xbox[] = { L"\u2191", L"\u2193", L"\u2190", L"\u2192", L"A", L"B", L"X", L"Y", L"LB", L"RB", L"View", L"Menu", L"LS", L"RS", L"Home" };
+            static const wchar_t* const play[] = { L"\u2191", L"\u2193", L"\u2190", L"\u2192", L"\u2715", L"\u25CB", L"\u25A1", L"\u25B3", L"L1", L"R1", L"Share", L"Options", L"L3", L"R3",
+                L"PS", L"Pad", L"Mute" };
+            const int count = static_cast<int>(ps ? std::size(play) : std::size(xbox));
+            float cx = left, cy = top + 2 * radius + 52;
+            for (int i = 0; i < count; i++)
+            {
+                const auto label = Lay(ps ? play[i] : xbox[i], Face::Text, 17, SemiBold);
+                const float cw = (std::max)(44.0f, label.Width + 24);
+                if (cx + cw > r.right - 35) { cx = left; cy += 40; }
+                const D2D1_RECT_F chip{ cx, cy, cx + cw, cy + 32 };
+                const bool down = (t.Buttons >> i & 1) != 0, seen = (t.Seen >> i & 1) != 0;
+                Fill(chip, down ? Light : S2, 1, 6);
+                if (seen && !down) Border(chip, Light, 1, 6, 2);
+                Put(label, cx + (cw - label.Width) / 2, cy + (32 - label.Height) / 2, down ? Dark : seen ? Light : S3);
+                cx += cw + 8;
+            }
+        }
+
+        /// A notice in the bottom right corner: no focus, nothing to press; it goes by itself.
+        void Corner(const std::wstring& text)
+        {
+            const auto laid = Lay(text, Face::Text, 21, Normal, 27.3f, 560, 3);
+            const float w = laid.Width + 46 + 34, h = (std::max)(laid.Height, 24.0f) + 30, x = width - Margin - w, y = 1080 - 120 - h;
+            const D2D1_RECT_F r{ x, y, x + w, y + h };
+            Shadow(r, 10, 20, 50, 0.8f);
+            Fill(r, Card, 1, 10);
+            Border(r, Line2, 1, 10, 1);
+            Icon(0xEA8F, x + 23 + 11, y + h / 2, 22, Soft);
+            Put(laid, x + 23 + 34, y + 15, Light);
         }
 
         /// One capture over the whole screen, on black. A screenshot: the whole of it, as large as fits, never cut (the hints lie
@@ -1039,6 +1265,10 @@ namespace KosCouch
 
         void Note(const State& s)
         {
+            if (s.Note == Notice::TvSetup) { TvSetupNote(s); return; }
+            if (s.Note == Notice::Alerts) { AlertsNote(s); return; }
+            if (s.Note == Notice::Pads) { PadsNote(s); return; }
+            if (s.Note == Notice::PadTest) { PadTestNote(s); return; }
             const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display;
             const float w = 900, x = (width - w) / 2, left = x + 35;
             wchar_t count[200]{}; // the Display notice's text says the seconds left
@@ -1108,6 +1338,8 @@ namespace KosCouch
             Foot(s);
             if (s.Note != Notice::None) Coming(Moved::Note, 24, [&] { Note(s); });
             if (!sc.Toast.empty()) Coming(Moved::Toast, -12, [&] { Toast(sc.Toast); });
+            if (!sc.Corner.empty()) Corner(sc.Corner);
+            if (sc.Dim > 0) Fill({ 0, 0, width, 1080 }, Dark, 0.85f * sc.Dim); // idle: the window darkens over itself (never the screen's own brightness)
             // Couch mode opening comes out of the dark; after Play the scene goes into it.
             if (const float dark = (std::max)(1 - At(Moved::Open), sc.Leaving); dark > 0) Fill({ 0, 0, width, 1080 }, Dark, dark);
             rt->SetTransform(D2D1::Matrix3x2F::Identity());

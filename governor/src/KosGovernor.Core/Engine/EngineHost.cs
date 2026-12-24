@@ -101,7 +101,7 @@ public static class EngineHost
         barState = bar;
         bar.Start();
         // Couch mode (KosCouch.exe), off until the toolbox turns it on: its own thread reads the controllers and keeps the app, hidden, ready for the logo button.
-        using var couch = new CouchHost(engine, panel);
+        using var couch = new CouchHost(engine, panel, tray.Notice);
         couchState = couch;
         couch.Start();
         engine.GamemodeSwitched += _ => couch.Poke();

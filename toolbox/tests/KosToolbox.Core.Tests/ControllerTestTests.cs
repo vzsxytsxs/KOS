@@ -74,6 +74,7 @@ public class ControllerTestTests
         Assert.Equal(0.5, s.Ry, 3);
         Assert.Equal(1, s.L2, 6);
         Assert.Equal(2.5, s.Ms);
+        Assert.Equal(PadButtons.Home, ControllerTest.FromXInput(0x0400, 0, 0, 0, 0, 0, 0, 0).Buttons); // the logo button, in KOS Engine's reading
     }
 
     [Fact]

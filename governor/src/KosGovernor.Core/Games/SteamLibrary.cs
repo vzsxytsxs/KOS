@@ -191,7 +191,7 @@ public static class SteamLibrary
     }
 
     /// <summary>A file's text when it exists and is small; null otherwise.</summary>
-    static string? ReadSmall(string path)
+    internal static string? ReadSmall(string path)
     {
         try
         {

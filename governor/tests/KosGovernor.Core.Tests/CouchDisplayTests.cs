@@ -50,13 +50,26 @@ public sealed class CouchDisplayTests : IDisposable
             if (SetFails is { } e) throw e;
             Did.Add("set " + where);
             Now = where switch { DisplayWhere.One => OneScreen, DisplayWhere.Extend => Extended, _ => Duplicated };
+            Lone = null;
         }
 
         public void Restore(DisplayLayout layout)
         {
             if (RestoreFails is { } e) throw e;
             Did.Add("restore");
-            Now = layout;
+            (Now, Lone) = (layout, null);
+        }
+
+        // TV mode's (CouchTvTests): one screen on is the PC's monitor unless OnlyOn put another there.
+        public string? Lone;
+        IReadOnlyList<(string Key, string Name, bool On)> ICouchScreens.Screens() => [("PC|Monitor", "Monitor", true), ("TV|Living room", "Living room", Lone == "TV|Living room")];
+        public string? Alone() => Now.Paths.Length == 72 ? Lone ?? "PC|Monitor" : null;
+        public void OnlyOn(string key)
+        {
+            SavedFirst ??= File.Exists(journal);
+            if (SetFails is { } e) throw e;
+            Did.Add("only " + key);
+            (Now, Lone) = (OneScreen, key);
         }
     }
 
