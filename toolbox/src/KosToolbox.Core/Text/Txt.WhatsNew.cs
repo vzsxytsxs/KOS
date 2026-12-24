@@ -52,8 +52,8 @@ public static partial class Txt
     public static string WhatsNewGovernorTitle => L("KOS Governor and KOS Engine", "KOS Governor e KOS Engine");
     public static string WhatsNewGovernorText => L("Process rules and gamemode, run by KOS Engine in the background.", "Regras de processos e gamemode, executados pelo KOS Engine em segundo plano.");
     public static string WhatsNewGovernorItems => L(
-        "Gamemode (Ctrl+Shift+G) with an on-screen display and FPS limit through RTSS\nThread director: a game's busy threads get the best cores\nInstant replay from the GPU encoder: Ctrl+Shift+F10 saves a clip\nQuick panel over a game: Ctrl+Shift+F12\nPhone app (Android): gamemode, peripherals and Stream Deck buttons on your local network",
-        "Gamemode (Ctrl+Shift+G) com informações na tela e limite de FPS pelo RTSS\nDiretor de threads: as threads mais ocupadas de um jogo ganham os melhores núcleos\nReplay instantâneo pelo codificador da GPU: Ctrl+Shift+F10 salva um clipe\nPainel rápido por cima do jogo: Ctrl+Shift+F12\nApp de celular (Android): gamemode, periféricos e botões de Stream Deck na sua rede local");
+        "Gamemode (Ctrl+Shift+G) with an on-screen display and FPS limit through RTSS\nThread director: a game's busy threads get the best cores\nInstant replay from the GPU encoder: Ctrl+Shift+F10 saves a clip\nQuick panel over a game: Ctrl+Shift+F12\nPhone app (Android): gamemode, peripherals and Stream Deck buttons on your local network; it finds the PC again when its address changes",
+        "Gamemode (Ctrl+Shift+G) com informações na tela e limite de FPS pelo RTSS\nDiretor de threads: as threads mais ocupadas de um jogo ganham os melhores núcleos\nReplay instantâneo pelo codificador da GPU: Ctrl+Shift+F10 salva um clipe\nPainel rápido por cima do jogo: Ctrl+Shift+F12\nApp de celular (Android): gamemode, periféricos e botões de Stream Deck na sua rede local; ele acha o PC de novo quando o endereço muda");
 
     public static string WhatsNewDiagnoseTitle => L("Diagnose", "Diagnóstico");
     public static string WhatsNewDiagnoseText => L("Measure before and after a change.", "Meça antes e depois de uma mudança.");
