@@ -144,6 +144,16 @@
                             </StackPanel>
                         </DockPanel>
                     </Border>
+                    <Border Style="{StaticResource FieldRow}" Padding="0,8" ToolTip="{x:Static t:Txt.PhonePanelHelp}" ToolTipService.ShowOnDisabled="True">
+                        <DockPanel>
+                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding PanelOn, Mode=OneWay}" Command="{Binding PanelToggleCommand}" VerticalAlignment="Center" Margin="16,0,0,0"
+                                      AutomationProperties.Name="{x:Static t:Txt.PhonePanelTitle}" AutomationProperties.HelpText="{x:Static t:Txt.PhonePanelHelp}" />
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="{x:Static t:Txt.PhonePanelTitle}" />
+                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding PanelStatus}" TextWrapping="Wrap" Margin="0,2,0,0" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                     <!-- Wake PC: nothing to switch off here; an adapter whose Wake on Magic Packet or wake from shut down is off gets Turn on. -->
                     <Border Style="{StaticResource FieldRow}" Padding="0,8">
                         <StackPanel>

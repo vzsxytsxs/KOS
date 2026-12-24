@@ -53,6 +53,10 @@ public sealed class PhoneApiState
     public bool ShotEnabled { get; set; }
     /// <summary>Save clip from the phone (the instant replay's last seconds written to the PC; older clips may go over the folder's limit): its own switch, off by default.</summary>
     public bool ClipEnabled { get; set; }
+    /// <summary>The phone's panel beside the quick panel (its battery, notifications and controls): its own switch, off by default (protocol version 4).</summary>
+    public bool PanelEnabled { get; set; }
+    /// <summary>The id of the phone the panel shows now (written by the engine; null = none connected).</summary>
+    public string? PanelDevice { get; set; }
 
     // ---------- the web page (an iPhone; PhoneWeb) ----------
     /// <summary>The web page's own switch, apart from <see cref="Enabled"/> (the app's); Beta, off by default.</summary>

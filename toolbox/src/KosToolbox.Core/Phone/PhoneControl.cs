@@ -106,6 +106,14 @@ public static class PhoneControl
         Log.Info($"Phone API: saving clips from the phone turned {(on ? "on" : "off")}.");
     }
 
+    /// <summary>The phone's panel beside the quick panel; off closes the phones' background connections at the engine's wake.</summary>
+    public static void SetPanel(bool on)
+    {
+        PhoneApi.Change(s => { s.PanelEnabled = on; return 0; });
+        GovernorFanCurve.WakeEngine();
+        Log.Info($"Phone API: the phone's panel turned {(on ? "on" : "off")}.");
+    }
+
     /// <summary>Sets the terminal's PIN (only a salted hash is saved; every phone's wrong attempts are cleared); why not, or null.</summary>
     public static string? SetTerminalPin(string pin)
     {

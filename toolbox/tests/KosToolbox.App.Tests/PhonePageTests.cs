@@ -55,6 +55,9 @@ public sealed partial class PhonePageTests : IDisposable
         public void SetPower(bool on) { Change("power " + on); State.PowerEnabled = on; }
         public void SetShot(bool on) { Change("shot " + on); State.ShotEnabled = on; }
         public void SetClip(bool on) { Change("clip " + on); State.ClipEnabled = on; }
+        public void SetPanel(bool on) { Change("panel " + on); State.PanelEnabled = on; }
+        public bool KosStart = true;
+        public bool KosStartChosen() => KosStart;
         public List<WakeStatus> Adapters = [new("nic-1", "Ethernet", false, true), new("nic-2", "Wi-Fi", null, false)];
         public bool WakeReboot;
         public IReadOnlyList<WakeStatus> Wake() => Adapters;
@@ -429,6 +432,38 @@ public sealed partial class PhonePageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_phone_panel_is_off_by_default_and_says_what_is_missing_and_which_phone_is_connected()
+    {
+        var svc = new FakeService();
+        svc.State.Devices.Add(new PhoneDevice { Id = "dev1", Name = "Pixel", ExpiresUtc = Now.AddDays(30) });
+        var page = new PhonePageViewModel(svc, () => Now);
+        await page.RefreshAsync();
+        Assert.False(page.PanelOn);
+        Assert.Equal(Txt.PhonePanelNoApi, page.PanelStatus);
+        (svc.State.Enabled, svc.Listening, svc.KosStart) = (true, true, false);
+        await page.RefreshAsync();
+        Assert.Equal(Txt.PhonePanelNoStart, page.PanelStatus);
+        svc.KosStart = true;
+        Assert.Equal(Txt.PhonePanelOffText, page.PanelStatus);
+        Assert.Equal(Txt.PhonePanelTurnOn, page.PanelToggleText);
+
+        page.PanelToggleCommand.Execute(null);
+        await WaitUntil(() => page.PanelOn);
+        Assert.Contains((Txt.PhonePanelTurnedOn, ToastKind.Success), Toasted());
+        Assert.Equal(Txt.PhonePanelWaiting, page.PanelStatus);
+        svc.State.PanelDevice = "dev1";
+        await page.RefreshAsync();
+        Assert.Equal(Txt.PhonePanelConnected("Pixel"), page.PanelStatus);
+        svc.Listening = false; // the engine is gone: what it last wrote says nothing
+        await page.RefreshAsync();
+        Assert.Equal(Txt.PhonePanelWaiting, page.PanelStatus);
+
+        page.PanelToggleCommand.Execute(null);
+        await WaitUntil(() => !page.PanelOn);
+        Assert.Equal(["panel True", "panel False"], svc.Calls);
+    }
+
+    [Fact]
     public async Task Each_adapters_wake_on_lan_is_shown_and_turned_back_on_where_off()
     {
         var svc = new FakeService();
@@ -491,6 +526,7 @@ public sealed partial class PhonePageTests : IDisposable
                      (page.PowerToggleCommand, nameof(page.PowerOn), () => page.PowerOn),
                      (page.ShotToggleCommand, nameof(page.ShotOn), () => page.ShotOn),
                      (page.ClipToggleCommand, nameof(page.ClipOn), () => page.ClipOn),
+                     (page.PanelToggleCommand, nameof(page.PanelOn), () => page.PanelOn),
                      (page.TerminalToggleCommand, nameof(page.TerminalOn), () => page.TerminalOn),
                  })
         {
@@ -508,7 +544,7 @@ public sealed partial class PhonePageTests : IDisposable
         row.TerminalCommand.Execute(null);
         await WaitUntil(() => Toasted().Count > toasts && !ReferenceEquals(page.Devices[0], row));
         Assert.False(page.Devices[0].Terminal);
-        Assert.Equal(["on", "power True", "shot True", "clip True", "terminal True", "allow dev1 True"], svc.Calls);
+        Assert.Equal(["on", "power True", "shot True", "clip True", "panel True", "terminal True", "allow dev1 True"], svc.Calls);
     }
 
     [Fact]
@@ -538,12 +574,12 @@ public sealed partial class PhonePageTests : IDisposable
         foreach (var (style, state, command) in new[]
                  {
                      ("HeroSwitch", "IsOn", "ToggleCommand"), ("Switch", "Terminal", "TerminalCommand"), ("Switch", "PowerOn", "PowerToggleCommand"),
-                     ("Switch", "ShotOn", "ShotToggleCommand"), ("Switch", "ClipOn", "ClipToggleCommand"), ("Switch", "TerminalOn", "TerminalToggleCommand"),
+                     ("Switch", "ShotOn", "ShotToggleCommand"), ("Switch", "ClipOn", "ClipToggleCommand"), ("Switch", "PanelOn", "PanelToggleCommand"), ("Switch", "TerminalOn", "TerminalToggleCommand"),
                      ("Switch", "WebOn", "WebToggleCommand"),
                  })
             Assert.Contains($"Style=\"{{StaticResource {style}}}\" IsChecked=\"{{Binding {state}, Mode=OneWay}}\" Command=\"{{Binding {command}}}\"", xaml);
-        Assert.Equal(7, Count(xaml, "IsChecked="));
-        Assert.Equal(7, Count(xaml, "Mode=OneWay}\" Command="));
+        Assert.Equal(8, Count(xaml, "IsChecked="));
+        Assert.Equal(8, Count(xaml, "Mode=OneWay}\" Command="));
         Assert.DoesNotContain("TwoWay", xaml);
 
         // Wake on LAN is only ever turned on from here: a button, never a switch.
@@ -551,7 +587,7 @@ public sealed partial class PhonePageTests : IDisposable
 
         // Without administrator rights the three groups are off, and the rows still say what they are.
         Assert.Equal(3, Count(xaml, "<StackPanel IsEnabled=\"{Binding NeedsAdmin, Converter={StaticResource InvertBool}}\">"));
-        Assert.Equal(3, Count(xaml, "ToolTipService.ShowOnDisabled=\"True\""));
+        Assert.Equal(4, Count(xaml, "ToolTipService.ShowOnDisabled=\"True\""));
         Assert.Contains("Header=\"{x:Static t:Txt.DeckTitle}\" Tag=\"{Binding DeckCount}\"", xaml);
         Assert.Contains("Header=\"{x:Static t:Txt.TermTitle}\" Tag=\"{Binding TerminalState}\"", xaml);
     }
