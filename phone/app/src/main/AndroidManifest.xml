@@ -3,6 +3,8 @@
 
     <!-- The PC on the local network (TLS to KOS Engine) and the camera for its QR code. Nothing else. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Which networks the phone is on: the search for the PC runs on Wi-Fi or a cable only, never on mobile data. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
