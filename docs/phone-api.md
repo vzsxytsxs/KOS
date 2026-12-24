@@ -127,6 +127,16 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 - **Sound**: Windows' own audio endpoints and sessions (`IMMDeviceEnumerator`, `IAudioEndpointVolume`, `IAudioSessionManager2`, `ISimpleAudioVolume`; the default output through the same interface Windows' sound settings use). An `id` is the first 12 hex digits of the SHA-256 of the endpoint id or of the program's path; nothing else about the PC leaves it.
 - **Screenshot**: taken by the screenshot tool KOS Engine already has (the monitor the game in front is on, else the main one), saved where screenshots are saved, and sent only to the phone that asked, at most one every 3 s per phone (per paired phone, across all its connections).
 
+## Writing on the PC (protocol version 3)
+
+`hello` carries `v: 3`. While KOS couch mode on the PC has a text field open and in front (the games' name search), `state` carries `typing: true` and `typingLabel` (what the field is, in the PC's language); both go back to `false` and `""` when it closes. The app and the web page show a field of their own only then, and only for `v` 3 or later.
+
+| From the phone | Meaning |
+|---|---|
+| `{"t":"type","n":12,"text":"zelda","enter":false}` | The whole text of the field (not a key press), and with `enter` true, confirm it. Answered `ok`, `type-closed` (no field open) or `type-busy` (four texts still waiting for the PC: that one is dropped) |
+
+`text` is one line of at most 200 UTF-16 units: no control character (C0, DEL, C1, so no tab or line break), no U+2028 or U+2029, no surrogate without its pair (the whole line still fits the 1024 bytes). `text` or `enter` missing, or a text outside these limits, is refused as `unknown-action` and the connection closed. The text goes to couch mode's own field over the engine's pipe to the couch app and nowhere else: no key is sent to Windows (no `SendInput`), so it can't reach another program; it is not written to the log. It takes a paired, signed-in phone (app or web page), like every other request.
+
 ## Web page for iPhones
 
 **Beta, off by default.** The card's switch is labeled *Beta* with a line saying it was tested only in a browser on a PC, not yet on an iPhone (the user's decision, 2026-12-16: published as Beta before the iPhone checks). Off, KOS Engine opens no port for it and no firewall rule is made (`PhoneWebGateTests`). It stays Beta until the checks marked *blocking* below pass on a real iPhone.
@@ -158,7 +168,7 @@ What this protects against, and what not:
 
 ### The connection
 
-HTTPS and WebSocket over TLS 1.2/1.3 with the page's certificate, on TCP 47914, through the same server as the app (`PhoneServer`): the same messages (version 2), one JSON object per WebSocket text message, at most 1024 bytes from the phone, text only; the same time limits, sign-in deadline and attempt limits (counted per address across both ports), at most 8 web connections and 6 not signed in per address (a browser fetches the page's files on connections of their own). Only what the page's own WebSocket does (a wrong code or token, no sign-in in time) and a wrong Host count: a `POST`, another `Origin`, an aborted request or a dropped or idle handshake don't, since any site open on the iPhone (and Safari's own idle connections) could send them and lock the iPhone out. The cost: a device on the network can keep the page's free connections busy (the page only; codes and tokens are still counted).
+HTTPS and WebSocket over TLS 1.2/1.3 with the page's certificate, on TCP 47914, through the same server as the app (`PhoneServer`): the same messages (version 3), one JSON object per WebSocket text message, at most 1024 bytes from the phone, text only; the same time limits, sign-in deadline and attempt limits (counted per address across both ports), at most 8 web connections and 6 not signed in per address (a browser fetches the page's files on connections of their own). Only what the page's own WebSocket does (a wrong code or token, no sign-in in time) and a wrong Host count: a `POST`, another `Origin`, an aborted request or a dropped or idle handshake don't, since any site open on the iPhone (and Safari's own idle connections) could send them and lock the iPhone out. The cost: a device on the network can keep the page's free connections busy (the page only; codes and tokens are still counted).
 
 - **Host**: every request must carry a Host that is one of the addresses the certificate names, with the port; anything else (another address, `localhost`, a name pointing at this PC: DNS rebinding) gets `421` and counts as a failure of the address (a browser that trusts the page never sends one: the certificate names no host). Only `GET`; a request head of at most 4 KB, every header once.
 - **Origin**: `/ws` becomes a WebSocket only with the WebSocket headers and an `Origin` exactly `https://<that Host>`; another site's page, `null` or none gets `403` before anything reaches the engine.
