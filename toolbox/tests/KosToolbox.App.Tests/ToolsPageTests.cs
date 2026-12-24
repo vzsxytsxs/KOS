@@ -131,6 +131,9 @@ public sealed class ToolsPageTests
         Assert.Equal(Txt.ToolNotSigned, pinned.Status);
         pinned.IsPresent = true;
         Assert.Equal(Txt.ToolRemove, pinned.ActionText);
+        Assert.False(pinned.ShowAction); // a folder KOS Toolbox didn't download is not offered for removal
+        pinned.IsRemovable = true;
+        Assert.True(pinned.ShowAction);
         Assert.True(page.OfferCommand.CanExecute(offer));
         offer.IsBusy = true;
         Assert.False(page.OfferCommand.CanExecute(offer));
@@ -148,6 +151,7 @@ public sealed class ToolsPageTests
         Assert.Equal(1, Count(xaml, "Command=\"{Binding DataContext.OfferCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}\" CommandParameter=\"{Binding}\""));
         Assert.Equal(1, Count(xaml, "Command=\"{Binding OpenCommand}\"")); // KOS Builder's own
         Assert.Contains("Content=\"{Binding ActionText}\"", xaml);
+        Assert.Contains("Visibility=\"{Binding ShowAction, Converter={StaticResource BoolToVis}}\"", xaml);
         Assert.Equal(2, Count(xaml, "Text=\"{Binding Status}\""));
         Assert.Contains("Text=\"{Binding Name}\" TextTrimming=\"CharacterEllipsis\" TextWrapping=\"NoWrap\" ToolTip=\"{Binding Name}\"", xaml); // a cut name is read whole
 

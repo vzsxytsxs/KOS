@@ -255,6 +255,19 @@ public sealed class ToolCatalogTests : IDisposable
     }
 
     [Fact]
+    public void AFolderTheToolboxDidntDownloadIsNeverRemoved()
+    {
+        var tools = Root();
+        Directory.CreateDirectory(Path.Combine(tools, "Good"));
+        File.WriteAllText(Path.Combine(tools, "Good", "mine.ini"), "mine");
+        DownloadManifest.Source = () => Manifest(Entry("good", "Good", "Good.exe"));
+        DownloadManifest.Reset();
+        Assert.False(ToolCatalog.CanRemove(DownloadManifest.Find("good")!));
+        Assert.Throws<InvalidOperationException>(() => ToolCatalog.Remove("good"));
+        Assert.True(File.Exists(Path.Combine(tools, "Good", "mine.ini")));
+    }
+
+    [Fact]
     public void APackageGetsOneShortcutPerProgram_RemovingItDeletesThemAndTheFolder_AndAnotherProgramsShortcutIsLeft()
     {
         var tools = Root();

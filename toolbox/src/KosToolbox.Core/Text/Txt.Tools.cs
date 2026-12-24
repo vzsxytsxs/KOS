@@ -17,6 +17,7 @@ public static partial class Txt
     public static string ToolDownload => L("Download", "Baixar");
     public static string ToolOfficialPage => L("Official page", "Página oficial");
     public static string ToolRemove => L("Remove", "Remover");
+    public static string ToolNotOurs(string name, string folder) => L($"{name}: {folder} wasn't downloaded by KOS Toolbox, so it is left as it is.", $"{name}: {folder} não foi baixado pelo KOS Toolbox, então fica como está.");
     public static string ToolRemoved(string name) => L($"{name} was removed.", $"{name} foi removido.");
     public static string ToolNotSigned => L("Not signed by its developer", "Sem assinatura do desenvolvedor");
     public static string ToolInstallerFailed(string name, int exitCode) => L($"{name}'s setup ended (exit code {exitCode}) without installing it.", $"O instalador de {name} terminou (código de saída {exitCode}) sem instalar.");

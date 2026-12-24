@@ -25,6 +25,12 @@ public static class ToolCatalog
     public static bool IsPresent(DownloadEntry entry) =>
         entry.Tool!.Install is null ? Directory.Exists(FolderOf(entry)) : entry.Tool.Exe is { } exe && File.Exists(ProgramPath(entry, exe));
 
+    /// <summary>Written into a folder the Toolbox downloaded: only that one can be removed (a folder the user put there, or an older one, is left alone).</summary>
+    internal const string Marker = ".kos-download";
+
+    // shortcut: a setup's program isn't removable here (no uninstaller is run); no pin is a setup today, add its uninstaller when one is.
+    public static bool CanRemove(DownloadEntry entry) => entry.Tool is { Install: null } && File.Exists(Path.Combine(FolderOf(entry), Marker));
+
     /// <summary>Null when the tool can be downloaded here; otherwise why only its page is offered.</summary>
     public static string? Unavailable(DownloadEntry entry) => entry.Tool?.Exe is null ? Txt.ToolLinkOnly(entry.Name) : entry.Problem;
 
@@ -119,6 +125,7 @@ public static class ToolCatalog
                 var program = Path.Combine(stage, tool.Exe!.Replace('/', Path.DirectorySeparatorChar));
                 if (!File.Exists(program)) throw new InvalidDataException(Txt.ToolProgramMissing(entry.Name, tool.Exe));
                 CheckSigner(entry, program);
+                File.WriteAllText(Path.Combine(stage, Marker), $"{entry.Id} {entry.Version}");
                 Directory.Move(stage, dest);
                 Log.Info($"[elevated] Tools: {entry.Name} {entry.Version} put into {dest} (SHA-256 checked{(entry.Publisher is null ? ", not signed" : $", signer {entry.Publisher}")})");
             }
@@ -139,6 +146,7 @@ public static class ToolCatalog
     public static void Remove(string id)
     {
         var entry = Validate(id);
+        if (!CanRemove(entry)) throw new InvalidOperationException(Txt.ToolNotOurs(entry.Name, FolderOf(entry)));
         ToolShortcuts.Remove(entry);
         var folder = FolderOf(entry);
         if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); // a link inside is removed, not followed
