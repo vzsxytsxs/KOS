@@ -101,19 +101,21 @@ namespace KosCouch
         }
 
         /// The controllers' card: up and down go through its rows; left and right change the light bar's mode and, with one
-        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test or closes the card.
+        /// colour, which (A the same as right, for the mouse); A on the other rows opens the test, asks about Steam's overlay
+        /// (only when the window could read it) or closes the card.
         Action PressPads(State& s, Button b)
         {
             const int d = b == Button::Left ? -1 : 1;
             switch (b)
             {
             case Button::Up: s.Pi = (std::max)(0, s.Pi - 1); break;
-            case Button::Down: s.Pi = (std::min)(3, s.Pi + 1); break;
+            case Button::Down: s.Pi = (std::min)(4, s.Pi + 1); break;
             case Button::Left: case Button::Right: case Button::A:
                 if (s.Pi == 0) s.Light = LightOrder[(std::find(std::begin(LightOrder), std::end(LightOrder), s.Light) - std::begin(LightOrder) + d + LightModeCount) % LightModeCount];
                 else if (s.Pi == 1 && s.Light == LightOneColor) s.LightColor = (s.LightColor + d + LightColorCount) % LightColorCount;
                 else if (b != Button::A || s.Pi < 2) break;
                 else if (s.Pi == 2) { s.Note = Notice::PadTest; s.Test = {}; return { Act::PadTest, {}, 1 }; }
+                else if (s.Pi == 3) { if (s.Overlay >= 0) { s.Note = Notice::SteamOverlay; s.Ni = 1; } break; } // on Cancel
                 else { s.Note = Notice::None; break; }
                 return { Act::Light, {}, s.Light * 8 + s.LightColor };
             case Button::B: case Button::Logo: s.Note = Notice::None; break;
@@ -136,6 +138,14 @@ namespace KosCouch
             {
                 if (b == Button::A || b == Button::B || b == Button::Logo) s.Note = Notice::None;
                 return {};
+            }
+            if (s.Note == Notice::SteamOverlay) // yes or no, and back to the controllers' card
+            {
+                if (b == Button::Left || b == Button::Right) { s.Ni = b == Button::Right; return {}; }
+                if (b != Button::A && b != Button::B && b != Button::Logo) return {};
+                s.Note = Notice::Pads;
+                if (b != Button::A || s.Ni != 0 || s.Overlay < 0) return {};
+                return { Act::SteamOverlay, {}, s.Overlay == 0 ? 1 : 0 };
             }
             Action a;
             switch (b)
@@ -567,7 +577,7 @@ namespace KosCouch
         s.TvHdr = std::clamp(s.TvHdr, 0, 2);
         s.Light = std::clamp(s.Light, 0, LightModeCount - 1);
         s.LightColor = std::clamp(s.LightColor, 0, LightColorCount - 1);
-        s.Pi = std::clamp(s.Pi, 0, 3);
+        s.Pi = std::clamp(s.Pi, 0, 4);
         // Nothing stays taken out of sight or with nothing to change: another tab, a notice over it, a choice that lost its others.
         if (s.On != Screen::Controls || s.Note != Notice::None || !Steps(s, static_cast<Control>(s.Ci))) s.Held = false;
     }
@@ -597,6 +607,7 @@ namespace KosCouch
         {
             if (action.What == Act::Exit || action.What == Act::Back) return Cue::Close; // couch mode leaves the front
             if (action.What == Act::ClipPlay || action.What == Act::ClipSeek) return Cue::None; // nothing sounds over the clip's own sound
+            if (action.What == Act::SteamBusy) return Cue::Deny;
             if (action.What == Act::OpenSound) return Cue::Open; // the opening sound just chosen is heard (Audible says which)
             const auto now = PlaceOf(after);
             if (action.What == Act::None && now == before) return Cue::Deny;
@@ -613,11 +624,14 @@ namespace KosCouch
         if (Wake(state)) { state.Sound = Cue::None; return {}; } // the first press on a dark window only brings it back
         Clamp(state);
         const auto before = PlaceOf(state);
-        const auto action = state.Note != Notice::None ? PressNotice(state, button)
+        auto action = state.Note != Notice::None ? PressNotice(state, button)
             : state.On == Screen::Detail ? PressDetail(state, button)
             : state.On == Screen::Controls ? PressControls(state, button)
             : state.On == Screen::Captures ? PressCaptures(state, button)
             : state.On == Screen::Viewer ? PressViewer(state, button) : PressGames(state, button);
+        // Steam is being restarted for its overlay: a game of its started now would bring it up around the write
+        if (action.What == Act::Play && state.Overlay == OverlayBusy)
+            if (const auto game = Find(state, action.Text); game && game->Launcher == L"Steam") action = { Act::SteamBusy };
         Clamp(state);
         state.Sound = Heard(button, before, state, action);
         return action;

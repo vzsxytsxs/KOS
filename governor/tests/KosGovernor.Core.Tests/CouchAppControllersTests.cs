@@ -36,8 +36,8 @@ public sealed partial class CouchAppTests
         foreach (var bad in new[] { "light\t5\t0", "light\t1\t8", "light\t1", "light\t-1\t0", "light\t1\t2\t3" }) Assert.Equal("0,0", At(Pads + "\nfeed " + bad, "light"));
         // B and Close leave the card; no other row asks the engine for a light
         Assert.Equal("None", At(Pads + Press("B"), "note"));
-        Assert.Equal(("None", "None"), (At(Pads + Times("Down", 3) + Press("A"), "note"), Did(Last(Pads + Times("Down", 3) + Press("A")))));
-        Assert.Equal("3", At(Pads + Times("Down", 9), "pi"));
+        Assert.Equal(("None", "None"), (At(Pads + Times("Down", 4) + Press("A"), "note"), Did(Last(Pads + Times("Down", 4) + Press("A")))));
+        Assert.Equal("4", At(Pads + Times("Down", 9), "pi"));
     }
 
     // ---- the controller test ----
@@ -75,9 +75,9 @@ public sealed partial class CouchAppTests
     [InlineData(1280, 800)]
     public void TheControllersScreens_AreDrawnInsideTheScreen_WithABoxForEachRow(int width, int height)
     {
-        // the card: its three rows and Close, the focus on the first
+        // the card: its four rows and Close, the focus on the first
         var card = Draw(Pads, width, height).Where(b => b.Part == NoticeButton).OrderBy(b => b.Index).ToList();
-        Assert.Equal(new[] { (0, true), (1, false), (2, false), (3, false) }, card.Select(b => (b.Index, b.Focus)));
+        Assert.Equal(new[] { (0, true), (1, false), (2, false), (3, false), (4, false) }, card.Select(b => (b.Index, b.Focus)));
         foreach (var b in card) Inside(b, width, height);
         // the test has nothing to press (its buttons are the controller's), with or without a reading; a PlayStation controller's names fit too
         var test = Pads + Times("Down", 2) + Press("A");
