@@ -50,6 +50,37 @@ class SearchPacer {
     }
 }
 
+/** What [PcSession] decides about finding the PC: when to search, what to save, what to tell the user. Pure (tested on the JVM). */
+class Finding(private val now: () -> Long, private val save: (SavedPc) -> Unit) {
+    val strangers = Strangers()
+    private val pacer = SearchPacer()
+    private var lans: List<Any> = emptyList()
+
+    /** An attempt starts: whether it may search, and the networks it starts on (for [failed]). */
+    fun begin(): Pair<Boolean, List<Any>> = pacer.due(now()) to lans
+
+    /** Search at the next attempt: the app opened, Search now, Wake PC, or the PC was online. */
+    fun again() = pacer.reset()
+
+    /** The phone's networks are [current] now: true when they changed (search there at once; an address there is another device). */
+    fun network(current: List<Any>): Boolean {
+        if (current == lans) return false
+        lans = current
+        strangers.clear()
+        pacer.reset()
+        return true
+    }
+
+    /** The PC answered at [host]: [pc] with that address first, saved when it wasn't already. */
+    fun answered(pc: SavedPc, host: String): SavedPc = pc.answeredAt(host).also { if (it != pc) save(it) }
+
+    /** The attempt that [begin] started found no PC: the next search waits longer, unless the phone changed networks meanwhile. */
+    fun failed(began: Pair<Boolean, List<Any>>): Missing {
+        if (began.first && began.second == lans) pacer.missed(now())
+        return if (lans.isEmpty()) Missing.NoWifi else Missing.NoAnswer
+    }
+}
+
 /** The phone's local networks now, and a call ([changed], on a system thread) when they may have changed, between [start] and [stop]. */
 class Lans(context: Context, private val changed: () -> Unit) {
     private val manager = context.getSystemService(ConnectivityManager::class.java)

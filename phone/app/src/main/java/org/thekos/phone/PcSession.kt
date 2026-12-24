@@ -64,9 +64,7 @@ class PcSession(private val context: Context) {
     private var started = false
     private var retryMs = 1000L
     private val lans = Lans(context) { main.post { lansChanged() } }
-    private var lastLans: List<Any> = emptyList()
-    private val pacer = SearchPacer()
-    private val strangers = Strangers()
+    private val finding = Finding(SystemClock::elapsedRealtime) { Saved.save(context, it) }
     private val reconnect = Runnable { if (started && client == null) saved?.let { connect(it.hosts, it.port, it.fingerprint, null) } }
 
     var saved by mutableStateOf(Saved.load(context)); private set
@@ -116,15 +114,15 @@ class PcSession(private val context: Context) {
 
     fun start() {
         started = true
-        pacer.reset()
-        lastLans = lans.now()
+        finding.again()
+        finding.network(lans.now())
         lans.start()
         reconnect.run()
     }
 
     /** "Search now": the saved addresses and a search at once, whatever the wait was. */
     fun searchNow() {
-        pacer.reset()
+        finding.again()
         retryMs = 1000
         main.removeCallbacks(reconnect)
         saved?.let { connect(it.hosts, it.port, it.fingerprint, null) }
@@ -132,11 +130,7 @@ class PcSession(private val context: Context) {
 
     /** The phone joined, left or changed a local network: the PC may answer there, so a waiting retry runs now. */
     private fun lansChanged() {
-        val now = lans.now()
-        if (!started || now == lastLans) return
-        lastLans = now
-        strangers.clear() // the same address is another device there
-        pacer.reset()
+        if (!started || !finding.network(lans.now())) return
         retryMs = 1000
         main.removeCallbacks(reconnect)
         reconnect.run() // nothing when a connection is open or being made
@@ -157,7 +151,7 @@ class PcSession(private val context: Context) {
         val l = PairLink.parse(text)
         if (l == null) { message = r.s(R.string.msg_not_a_pairing_code); return }
         message = null
-        strangers.clear() // the new code may be for one of them
+        finding.strangers.clear() // the new code may be for one of them
         connect(l.hosts, l.port, l.fingerprint, l)
     }
 
@@ -320,7 +314,7 @@ class PcSession(private val context: Context) {
     fun wake() {
         val pc = saved ?: return
         val packet = WakeOnLan.packet(pc.mac) ?: return
-        pacer.reset() // the router may give it another address as it wakes: searched again soon
+        finding.again() // the router may give it another address as it wakes: searched again soon
         io {
             val nets = try {
                 java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
@@ -350,24 +344,23 @@ class PcSession(private val context: Context) {
         main.removeCallbacks(typeFlush)
         typePacer.reset()
         link =if (link == Link.Off) Link.Connecting else Link.Retrying
-        val from = lastLans
-        val search = pairing == null && pacer.due(SystemClock.elapsedRealtime())
+        val began = finding.begin()
+        val search = pairing == null && began.first
         val events = Events(hosts, port, fingerprint, pairing)
-        val c = KosClient(fingerprint, events, strangers = strangers)
+        val c = KosClient(fingerprint, events, strangers = finding.strangers)
         events.owner = c
         client = c
         Thread({
             try {
                 val host = c.reach(hosts, port, { if (search) lans.places() else emptyList() }) { main.post { if (client === c) link = Link.Searching } }
                 // the address that answered first, next time (on the main thread before "paired" or "hello" get there)
-                main.post { if (client === c) if (pairing != null) events.host = host else saved?.answeredAt(host)?.let { if (it != saved) { Saved.save(context, it); saved = it } } }
+                main.post { if (client === c) if (pairing != null) events.host = host else saved = saved?.let { finding.answered(it, host) } }
                 if (pairing != null) c.pair(pairing.code, deviceName()) else saved?.let { c.auth(it.id, it.token) }
             } catch (e: Exception) {
                 main.post {
                     if (client !== c) return@post
                     if (pairing != null) { dropped(r.s(R.string.msg_no_answer, e.message.toString())); return@post }
-                    if (search && lastLans == from) pacer.missed(SystemClock.elapsedRealtime()) // on another network meanwhile: searched there at once
-                    missing = if (lans.now().isEmpty()) Missing.NoWifi else Missing.NoAnswer
+                    missing = finding.failed(began)
                     dropped(null)
                 }
             }
@@ -407,16 +400,18 @@ class PcSession(private val context: Context) {
         /** Where the PC answered (main thread). */
         var host: String? = null
 
-        override fun onPaired(id: String, token: String) = mine {
+        /** Saved even when the app left the front meanwhile: the PC already counts this phone as paired. */
+        override fun onPaired(id: String, token: String) = main.post {
+            if (client != null && client !== owner) return@post
             val pc = SavedPc(hosts, port, fingerprint, id, token, "PC").let { p -> host?.let { p.answeredAt(it) } ?: p }
             Saved.save(context, pc)
             saved = pc
-        }
+        }.let {}
 
         override fun onHello(pcName: String) = mine {
             link = Link.Online
             retryMs = 1000
-            pacer.reset()
+            finding.again()
             missing = null
             message = null
             this@PcSession.pcName = pcName
@@ -491,6 +486,7 @@ class PcSession(private val context: Context) {
         override fun onEnded(how: Ended, error: String?) = mine {
             if (how == Ended.Closed) return@mine
             if (how == Ended.Refused) {
+                missing = null // it did answer
                 val text = if (pairingEnded(how, error)) { Saved.forget(context); saved = null; r.s(R.string.msg_access_ended) } else when (error) {
                     "pair-code", "pair-closed", "pair-expired" -> r.s(R.string.msg_code_used)
                     "full" -> r.s(R.string.msg_full)

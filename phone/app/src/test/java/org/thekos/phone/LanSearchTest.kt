@@ -61,6 +61,43 @@ class LanSearchTest {
         }
     }
 
+    private val pc = SavedPc(listOf("192.168.100.113"), 47913, "F", "id", "token", "PC")
+
+    @Test fun a_new_address_is_saved_once_with_the_same_pairing() {
+        val saves = mutableListOf<SavedPc>()
+        val f = Finding({ 0 }) { saves.add(it) }
+        val moved = f.answered(pc, "192.168.100.110")
+        assertEquals(listOf(moved), saves)
+        assertEquals(pc.copy(hosts = listOf("192.168.100.110", "192.168.100.113")), moved)
+        assertEquals(moved, f.answered(moved, "192.168.100.110"))
+        assertEquals(1, saves.size) // nothing new: nothing written
+    }
+
+    @Test fun a_failed_attempt_backs_off_says_why_and_a_new_network_searches_at_once() {
+        var now = 1000L
+        val f = Finding({ now }) { }
+        assertEquals(Missing.NoWifi, f.failed(f.begin()))
+        assertTrue(f.network(listOf("home")))
+        assertFalse(f.network(listOf("home")))
+        f.strangers.add("192.168.1.5")
+        val first = f.begin()
+        assertTrue(first.first)
+        assertEquals(Missing.NoAnswer, f.failed(first))
+        assertFalse(f.begin().first)
+        f.failed(f.begin()) // only the saved addresses were tried: the wait stays the same
+        now += 10_000
+        val second = f.begin()
+        assertTrue(second.first)
+        assertTrue(f.network(listOf("work"))) // while it was searching
+        assertFalse(f.strangers.has("192.168.1.5"))
+        f.failed(second)
+        assertTrue(f.begin().first)
+        f.failed(f.begin())
+        assertFalse(f.begin().first)
+        f.again()
+        assertTrue(f.begin().first)
+    }
+
     @Test fun searches_wait_longer_each_time_and_a_reset_searches_at_once() {
         val p = SearchPacer()
         var now = 5_000L
