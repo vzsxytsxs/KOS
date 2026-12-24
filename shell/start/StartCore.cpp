@@ -50,6 +50,7 @@ namespace KosStart
                 const std::wstring a{ root.GetNamedString(L"animations") };
                 c.Animations = a == L"on" ? Motion::On : a == L"off" ? Motion::Off : Motion::Kos;
             }
+            if (root.HasKey(L"frames") && root.GetNamedValue(L"frames").ValueType() == JsonValueType::String) c.Sixty = root.GetNamedString(L"frames") == L"60";
             if (root.HasKey(L"quick") && root.GetNamedValue(L"quick").ValueType() == JsonValueType::Array)
             {
                 std::vector<std::wstring> quick;
@@ -93,6 +94,7 @@ namespace KosStart
         root.SetNamedValue(L"version", JsonValue::CreateNumberValue(1));
         root.SetNamedValue(L"layout", JsonValue::CreateStringValue(LayoutName(config.Layout)));
         root.SetNamedValue(L"animations", JsonValue::CreateStringValue(config.Animations == Motion::On ? L"on" : config.Animations == Motion::Off ? L"off" : L"kos"));
+        if (config.Sixty) root.SetNamedValue(L"frames", JsonValue::CreateStringValue(L"60")); // unwritten: the monitor's own rate
         JsonArray quick, pins;
         for (auto& q : config.Quick) quick.Append(JsonValue::CreateStringValue(q));
         for (auto& p : config.Pins) pins.Append(JsonValue::CreateStringValue(p));
@@ -1216,6 +1218,20 @@ try
     return Lines(text, out, outLength, static_cast<int>(menu.Pinned.size() + menu.Listed.size() + menu.Tasks.size()));
 }
 catch (...) { return -3; }
+
+extern "C" int KosStartFrames(const wchar_t* config, double hertz)
+{
+    try
+    {
+        const bool sixty = KosStart::ParseConfig(config ? config : L"").Sixty;
+        int frames = 0;
+        double last = -1000;
+        for (int i = 0; i < static_cast<int>(hertz + 0.5); i++)
+            if (const double at = i * 1000.0 / hertz; KosStart::FrameDue(at - last, sixty)) { frames++; last = at; }
+        return frames;
+    }
+    catch (...) { return -3; }
+}
 
 extern "C" int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings)
 {

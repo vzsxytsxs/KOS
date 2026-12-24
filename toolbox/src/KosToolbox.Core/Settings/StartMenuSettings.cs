@@ -198,6 +198,34 @@ public static class StartMenus
         o["animations"] = animations;
         return o.ToJsonString();
     }
+
+    /// <summary>The frames of KOS Start's and the quick panel's animations: "60" a second, or "monitor" (its own refresh rate: absent, anything else, or a file KOS Start can't read).</summary>
+    internal static string ReadFrames(string? json)
+    {
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject o && o["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1
+                && o["frames"] is JsonValue f && f.TryGetValue<string>(out var frames) && frames == "60")
+                return "60";
+        }
+        catch (JsonException) { } // a broken file is KOS Start's defaults
+        return "monitor";
+    }
+
+    /// <summary>KOS Start's settings with this choice of frames ("monitor" is written as nothing, as KOS Start does); the rest is kept, as <see cref="WithAnimations"/>.</summary>
+    internal static string WithFrames(string? json, string frames)
+    {
+        if (frames is not ("monitor" or "60")) throw new ArgumentException($"Unknown KOS Start frames choice: {frames}");
+        JsonObject? o = null;
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject parsed && parsed["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1) o = parsed;
+        }
+        catch (JsonException) { } // a broken file is replaced by a new one
+        o ??= new JsonObject { ["version"] = 1 };
+        if (frames == "60") o["frames"] = "60"; else o.Remove("frames");
+        return o.ToJsonString();
+    }
 }
 
 /// <summary>Windows Start menu on ("on") or renamed to .old ("off"); read-only, the KOS script does the switching.</summary>
@@ -246,6 +274,17 @@ public sealed class KosStartAnimationsSetting : ISetting
     public string? Unavailable() => null;
     public string? Read() => StartMenus.ReadAnimations(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
     public void Write(string? value) => StartMenus.ChangeConfig(StartMenus.KosStartConfig, text => StartMenus.WithAnimations(text, value ?? "kos"));
+}
+
+/// <summary>The frames a second of KOS Start's and the quick panel's animations, in KOS Start's settings file: the monitor's refresh rate, or 60.</summary>
+public sealed class KosStartFramesSetting : ISetting
+{
+    public string Key => "kosstart:frames";
+    public string Display => @"%LocalAppData%\KOS\Start\start.json → frames";
+    public bool MachineWide => false;
+    public string? Unavailable() => null;
+    public string? Read() => StartMenus.ReadFrames(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
+    public void Write(string? value) => StartMenus.ChangeConfig(StartMenus.KosStartConfig, text => StartMenus.WithFrames(text, value ?? "monitor"));
 }
 
 /// <summary>Open-Shell starting with Windows for this user ("on"/"off"); read-only, the KOS script does the switching.</summary>

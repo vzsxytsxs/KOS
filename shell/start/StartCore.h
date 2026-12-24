@@ -26,6 +26,8 @@ namespace KosStart
         std::vector<std::wstring> Pins;
         bool PinsFromFile = false;
         Motion Animations = Motion::Kos;
+        /// The menu's and the quick panel's animations at 60 frames a second instead of the monitor's own refresh rate ("frames": "60").
+        bool Sixty = false;
         /// B1's folders: a name of FolderNames or a full path on a drive letter; the default list until the user changes it (then saved).
         std::vector<std::wstring> Folders{ std::begin(FolderNames), std::end(FolderNames) };
         bool FoldersFromFile = false;
@@ -51,6 +53,9 @@ namespace KosStart
     Config ParseConfig(const std::wstring& json);
     std::wstring WriteConfig(const Config& config);
     const wchar_t* LayoutName(LayoutKind layout);
+    /// Whether a frame is due at a monitor's refresh, ms after the last one drawn: always, or about 60 times a second (the refreshes that
+    /// come nearest to it: every 4th at 240 Hz, every 2nd at 120, each one at 75 and below).
+    inline bool FrameDue(double ms, bool sixty) { return !sixty || ms >= 13; }
     /// Whether KOS Start animates: the config's choice, or for Motion::Kos the "EnableAnimations" of KOS Toolbox's settings.json
     /// (on when that file is missing, unreadable or doesn't say).
     bool AnimationsOn(const Config& config, const std::wstring& toolboxSettings);
@@ -317,6 +322,8 @@ extern "C"
     /// Tests: JumpListMenu of both files: "F" or "R" (frequent or recent), then "P\tpath" pinned, "C\tname" and its "I\ttitle" items,
     /// "L\tpath" listed, "T\ttitle" tasks ("S\t" a separator); returns the pinned, listed and task count, -2 when out is too small.
     __declspec(dllexport) int KosStartJumpMenu(const unsigned char* automatic, int automaticSize, const unsigned char* custom, int customSize, int max, int explorer, wchar_t* out, int outLength);
+    /// Tests: how many of a monitor's refreshes in a second are frames, for a config's JSON.
+    __declspec(dllexport) int KosStartFrames(const wchar_t* config, double hertz);
     /// Tests: AnimationsOn for a config's JSON and KOS Toolbox's settings JSON.
     __declspec(dllexport) int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings);
     /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a

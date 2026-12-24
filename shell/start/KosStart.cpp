@@ -1800,6 +1800,7 @@ namespace
         if (e >= 1) { g_motion = 0; g_alpha = 1; g_slide = 0; }
     }
 
+    std::atomic<bool> g_sixty; // the config's Sixty, for the pacers' threads; read at each open
     /// A frame message for a window at each refresh of a monitor while something moves there (a timer gives about 64 a second whatever
     /// the monitor does). Its thread sleeps the rest of the time, and never has more than one message waiting.
     struct FramePacer
@@ -1831,6 +1832,7 @@ namespace
             SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
             std::wstring opened;
             D3DKMT_WAITFORVERTICALBLANKEVENT blank{};
+            double last = 0;
             for (;;)
             {
                 WaitForSingleObject(Wake, INFINITE);
@@ -1850,6 +1852,8 @@ namespace
                     if (blank.hAdapter) { D3DKMT_CLOSEADAPTER close{ blank.hAdapter }; D3DKMTCloseAdapter(&close); blank = {}; }
                     if (FAILED(DwmFlush())) Sleep(8);
                 }
+                if (!FrameDue(Now() - last, g_sixty)) continue;
+                last = Now();
                 if (On && !Waiting.exchange(true) && !PostMessageW(Window, Message, 0, 0)) Waiting = false;
             }
         }
@@ -2138,6 +2142,7 @@ namespace
         g_windowsStart = WindowsStartThere();
         GhostEnd(); // opening again while the last close still fades
         g_animate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
+        g_sixty = g_config.Sixty;
         g_view = 0;
         MotionStart(1);
         const int preparedMs = static_cast<int>(Since(from));

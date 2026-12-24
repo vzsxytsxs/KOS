@@ -760,6 +760,7 @@ namespace
         if (ReadLanguage()) g_glides.clear();
         LoadConfig();
         g_panelAnimate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
+        g_sixty = g_config.Sixty;
         GhostEnd();
         POINT cursor; GetCursorPos(&cursor);
         g_panelMonitor.cbSize = sizeof g_panelMonitor;

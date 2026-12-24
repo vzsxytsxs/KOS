@@ -113,6 +113,29 @@ public class KosStartSettingsTests
         Assert.Throws<ArgumentException>(() => StartMenus.WithAnimations(null, "fast"));
     }
 
+    [Theory]
+    [InlineData(null, "monitor")]
+    [InlineData("broken {", "monitor")]
+    [InlineData("{\"version\":1}", "monitor")]
+    [InlineData("{\"version\":1,\"frames\":\"60\"}", "60")]
+    [InlineData("{\"version\":1,\"frames\":60}", "monitor")]
+    [InlineData("{\"version\":2,\"frames\":\"60\"}", "monitor")]
+    public void TheFramesChoice_AsKosStartReadsIt(string? json, string frames) => Assert.Equal(frames, StartMenus.ReadFrames(json));
+
+    [Fact]
+    public void WritingTheFramesChoice_KeepsTheRest_AndRefusesAnUnknownOne()
+    {
+        var json = StartMenus.WithFrames("{\"version\":1,\"layout\":\"B3\",\"animations\":\"on\",\"quick\":[],\"pins\":[\"A\"]}", "60");
+        Assert.Equal("60", StartMenus.ReadFrames(json));
+        Assert.Equal("B3", StartMenus.ReadLayout(json));
+        Assert.Equal("on", StartMenus.ReadAnimations(json));
+        Assert.Equal("60", StartMenus.ReadFrames(StartMenus.WithAnimations(StartMenus.WithLayout(json, "B1"), "off"))); // the other choices keep it
+        using var back = JsonDocument.Parse(StartMenus.WithFrames(json, "monitor"));
+        Assert.False(back.RootElement.TryGetProperty("frames", out _)); // the default is written as nothing, as KOS Start does
+        Assert.Equal(["A"], back.RootElement.GetProperty("pins").EnumerateArray().Select(e => e.GetString()));
+        Assert.Throws<ArgumentException>(() => StartMenus.WithFrames(null, "120"));
+    }
+
     [Fact]
     public void AnUnknownLayout_IsNeverWritten() => Assert.Throws<ArgumentException>(() => StartMenus.WithLayout(null, "B9"));
 

@@ -2921,6 +2921,58 @@ tweak kos-start-animations
   ]
   Tab = "Visuals"
   WindowsDefault = null
+tweak kos-start-frames
+  Ask = null
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "How many frames a second the animations of KOS Start and of its quick panel (Win\u002BA) have. Monitor refresh rate: as many as the monitor they are on shows. 60 Hz: about 60 on any monitor. It changes only how smooth they look, not how long they last. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time one of them opens."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "kos-start-frames"
+  Kind = Choice
+  KosDefault = "monitor"
+  LessSecureOption = null
+  Measurable = False
+  Name = "KOS Start animation rate"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = monitor, Label = Monitor refresh rate }
+    TweakOption { Key = 60, Label = 60 Hz }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "KOS Start animation rate How many frames a second the animations of KOS Start and of its quick panel (Win\u002BA) have. Monitor refresh rate: as many as the monitor they are on shows. 60 Hz: about 60 on any monitor. It changes only how smooth they look, not how long they last. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time one of them opens. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\start\\StartCore.cpp (start.json)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { KosStartFramesSetting
+            Display = "%LocalAppData%\\KOS\\Start\\start.json \u2192 frames"
+            Key = "kosstart:frames"
+            MachineWide = False
+          }
+        Targets = {
+          60: Target { Ignore = False, Value = 60, AbsentAlsoMatches = False }
+          monitor: Target { Ignore = False, Value = monitor, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
 tweak recent-files
   Ask = null
   Compatibility = null
