@@ -441,7 +441,7 @@ internal sealed class Tray : IDisposable
 
     void SyncDevices()
     {
-        var now = PeripheralBatteryMonitor.Devices.Where(d => d.InTray).ToList();
+        var now = PeripheralBatteryMonitor.InTray(PeripheralBatteryMonitor.Devices);
         var size = GetSystemMetrics(49); // SM_CXSMICON
         foreach (var key in _devices.Keys.Except(now.Select(d => d.Key)).ToList())
         {

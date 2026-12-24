@@ -438,6 +438,9 @@ internal sealed class PeripheralBatteryMonitor
     public sealed record TrayDevice(string Key, uint Id, string Name, TrayGlyph Glyph, int Percent, bool Charging, bool InTray = true, bool OnBar = true);
     public static volatile IReadOnlyList<TrayDevice> Devices = Array.Empty<TrayDevice>();
 
+    /// <summary>The devices with a tray icon of their own: the ones chosen for the tray.</summary>
+    internal static List<TrayDevice> InTray(IEnumerable<TrayDevice> devices) => devices.Where(d => d.InTray).ToList();
+
     public void Start()
     {
         _thread = new Thread(Loop) { IsBackground = true, Name = "Peripheral batteries", Priority = System.Threading.ThreadPriority.BelowNormal };

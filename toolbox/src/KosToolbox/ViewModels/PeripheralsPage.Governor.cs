@@ -25,9 +25,13 @@ public sealed partial class PeripheralRowViewModel
     public ICommand DockBatteryOnCommand { get; }
     public ICommand DockBatteryOffCommand { get; }
 
+    // The engine's file of these choices (administrators only): the tests read and write it in memory
+    internal static Func<GamemodePeripheral?> LoadOptions { get; set; } = GamemodePeripheral.Load;
+    internal static Action<GamemodePeripheral> SaveOptions { get; set; } = c => c.Save();
+
     static GamemodePeripheral? Config()
     {
-        try { return GamemodePeripheral.Load(); }
+        try { return LoadOptions(); }
         catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return null; }
     }
 
@@ -80,10 +84,10 @@ public sealed partial class PeripheralRowViewModel
         try
         {
             if (!PeripheralRowViewModel.IsAdmin()) throw new InvalidOperationException(Txt.GpuGamemodeNeedsAdmin);
-            var config = GamemodePeripheral.Load() ?? new GamemodePeripheral();
+            var config = LoadOptions() ?? new GamemodePeripheral();
             hidden(config).Remove(TrayId);
             if (!shown) hidden(config).Add(TrayId);
-            config.Save(); // wakes the engine: it comes or goes in seconds
+            SaveOptions(config); // the save wakes the engine: it comes or goes in seconds
             Toasts.Show(done);
             Log.Info($"Peripherals: {Name}: battery {where} {(shown ? "on" : "off")}.");
             return true;

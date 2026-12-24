@@ -92,7 +92,7 @@ internal sealed class BarHost : IDisposable
         var wantsReadings = (parts & (PartGpu | PartTemperatures)) != 0;
         if (wantsReadings != _sampled) { _sampling(wantsReadings); _sampled = wantsReadings; }
         var (gpu, gpuTemp, cpuTemp) = wantsReadings ? _readings() : (-1, -1, -1);
-        channel.Value.Write((ulong)Environment.TickCount64, gpu, gpuTemp, cpuTemp, PeripheralBatteryMonitor.Devices.Where(d => d.OnBar).Select(From).ToList());
+        channel.Value.Write((ulong)Environment.TickCount64, gpu, gpuTemp, cpuTemp, Batteries(PeripheralBatteryMonitor.Devices));
     }
 
     bool Launch()
@@ -163,8 +163,18 @@ internal sealed class BarHost : IDisposable
 
     internal static bool Enabled(object? value) => value is int i && i == 1;
 
-    /// <summary>KOS Bar is on with its batteries part: a device on it counts as shown (its battery notices stay).</summary>
-    internal static bool ShowsBatteries() => Settings() is (true, var parts) && (parts & PartBatteries) != 0;
+    /// <summary>KOS Bar is on with its batteries part: a device on it counts as shown (its battery notices stay). The switch alone
+    /// decides: while the widget is closed for gamemode the notices stay too.</summary>
+    internal static bool ShowsBatteries(bool enabled, uint parts) => enabled && (parts & PartBatteries) != 0;
+
+    internal static bool ShowsBatteries()
+    {
+        var (enabled, parts) = Settings();
+        return ShowsBatteries(enabled, parts);
+    }
+
+    /// <summary>The batteries the block carries: the devices chosen for KOS Bar.</summary>
+    internal static List<BarChannel.Battery> Batteries(IEnumerable<PeripheralBatteryMonitor.TrayDevice> devices) => devices.Where(d => d.OnBar).Select(From).ToList();
 
     internal enum Want { Run, Off, Game }
 

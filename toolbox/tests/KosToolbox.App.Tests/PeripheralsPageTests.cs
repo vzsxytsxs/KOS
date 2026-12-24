@@ -935,6 +935,30 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.All(Toasted(), t => { Assert.Equal(ToastKind.Error, t.Kind); Assert.Contains(Txt.GpuGamemodeNeedsAdmin, t.Message); });
     }
 
+    [Fact]
+    public async Task TheTrayAndKosBarSwitches_EachKeepTheirOwnList()
+    {
+        var (load, saveOptions) = (PeripheralRowViewModel.LoadOptions, PeripheralRowViewModel.SaveOptions);
+        try
+        {
+            var options = new GamemodePeripheral();
+            PeripheralRowViewModel.IsAdmin = () => true;
+            PeripheralRowViewModel.LoadOptions = () => options;
+            PeripheralRowViewModel.SaveOptions = c => options = c;
+            var (row, _) = NewRow();
+            await row.ReadAsync();
+            Assert.True(row.ShowOnBar && row.ShowInTray);
+
+            row.ShowOnBar = false;
+            Assert.Equal((1, 0), (options.BarHidden.Count, options.TrayHidden.Count));
+            row.ShowInTray = false;
+            row.ShowOnBar = true;
+            Assert.Equal((0, 1), (options.BarHidden.Count, options.TrayHidden.Count));
+            Assert.Equal((true, false), (row.ShowOnBar, row.ShowInTray));
+        }
+        finally { (PeripheralRowViewModel.LoadOptions, PeripheralRowViewModel.SaveOptions) = (load, saveOptions); }
+    }
+
     // ---------- the page ----------
 
     sealed class Bench

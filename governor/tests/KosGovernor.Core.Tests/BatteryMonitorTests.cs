@@ -122,6 +122,22 @@ public sealed class BatteryMonitorTests
         Assert.Equal((true, true), Where(monitor));
     }
 
+    [Fact]
+    public void TheTrayTakesItsOwnDevices_AndKosBarItsOwn()
+    {
+        var devices = new[]
+        {
+            new PeripheralBatteryMonitor.TrayDevice("t", 1, "Tray only", default, 50, false, InTray: true, OnBar: false),
+            new PeripheralBatteryMonitor.TrayDevice("b", 2, "Bar only", default, 60, false, InTray: false, OnBar: true),
+        };
+        Assert.Equal(new[] { "t" }, PeripheralBatteryMonitor.InTray(devices).Select(d => d.Key));
+        Assert.Equal(new uint[] { 2 }, BarHost.Batteries(devices).Select(b => b.Id));
+
+        Assert.True(BarHost.ShowsBatteries(true, 32));
+        Assert.False(BarHost.ShowsBatteries(false, 63)); // KOS Bar off
+        Assert.False(BarHost.ShowsBatteries(true, 31));  // its batteries part off
+    }
+
     [Theory]
     [InlineData(0x219u, 0x8000, true)]  // a device arrived
     [InlineData(0x219u, 0x8004, true)]  // a device was removed
