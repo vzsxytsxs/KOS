@@ -21,6 +21,9 @@ public sealed class GpuProfile
     public bool? ThermalSlowdown { get; set; }
     public string? Core { get; set; }
     public string? Mem { get; set; }
+    /// <summary>XBAR and SYS clock offsets (MHz); null in profiles saved before they existed (left alone).</summary>
+    public string? Xbar { get; set; }
+    public string? Sys { get; set; }
     /// <summary>Minimum graphics clock (MHz); null in profiles saved before it existed (= off).</summary>
     public string? MinClock { get; set; }
     public string? Fan { get; set; }
@@ -76,7 +79,7 @@ internal static class GpuProfileTransfer
     internal static string? Problem(GpuProfile p)
     {
         if (string.IsNullOrWhiteSpace(p.Name) || p.Name.Trim().Length > MaxName) return Txt.GpuProfileBadName;
-        foreach (var v in new[] { p.Power, p.Thermal, p.Core, p.Mem, p.MinClock, p.Fan, p.Hysteresis })
+        foreach (var v in new[] { p.Power, p.Thermal, p.Core, p.Mem, p.Xbar, p.Sys, p.MinClock, p.Fan, p.Hysteresis })
             if (v is not null && (v.Length > MaxValue || v.Any(c => !(char.IsAsciiDigit(c) || c is '-' or '+' or '.' or ',' or ' ')))) return Txt.GpuProfileNotNumber(v.Length > MaxValue ? v[..MaxValue] : v);
         if (p.FanMode is not ("auto" or "fixed" or "curve")) return Txt.GpuProfileBadFanMode(p.FanMode);
         if (p.Curve is { Count: > MaxPoints } || p.VfDeltas is { Count: > MaxVf }) return Txt.GpuProfileTooManyPoints;
@@ -163,6 +166,8 @@ public sealed partial class GpuPageViewModel
         ThermalSlowdown = _pSlowdown,
         Core = _core,
         Mem = _mem,
+        Xbar = AuxEnabled ? _xbar : null,
+        Sys = AuxEnabled ? _sys : null,
         MinClock = _minClock,
         Fan = _fan,
         FanMode = _fanMode,
@@ -191,6 +196,8 @@ public sealed partial class GpuPageViewModel
             if (s.ThermalSlowdown is { } slowdown) ThermalSlowdownOn = slowdown;
             if (s.Core is { } core && CoreEnabled) CoreText = core;
             if (s.Mem is { } mem && MemEnabled) MemText = mem;
+            if (s.Xbar is { } xbar && AuxEnabled) XbarText = xbar;
+            if (s.Sys is { } sys && AuxEnabled) SysText = sys;
             if (MinClockEnabled) MinClockText = s.MinClock ?? "0";
             if (s.VfDeltas is { } deltas && deltas.Count == VfPoints.Count && VfEnabled)
             {
@@ -369,6 +376,8 @@ public sealed partial class GpuPageViewModel
         if (s.ThermalSlowdown is not null) t.ThermalSlowdown = p.ThermalSlowdown;
         if (s.Core is not null && GpuTuner.ParseMhz(p.Core ?? "") is { } core) t.CoreOffsetMhz = core;
         if (s.Memory is not null && GpuTuner.ParseMhz(p.Mem ?? "") is { } mem) t.MemOffsetMhz = mem;
+        if (s.XbarOffsetKhz is not null && GpuTuner.ParseMhz(p.Xbar ?? "") is { } xbar) t.XbarOffsetMhz = xbar;
+        if (s.SysOffsetKhz is not null && GpuTuner.ParseMhz(p.Sys ?? "") is { } sys) t.SysOffsetMhz = sys;
         // The profile's points already include its core offset, which the engine writes first (as Apply does).
         if (s.Curve is { } curve && p.VfDeltas is { } deltas && deltas.Count == curve.Points.Count)
             t.CurveChanges = curve.Points.Skip(1).Select(x => new GpuVfChange(x.Index, x.VoltageUv,
@@ -387,6 +396,8 @@ public sealed partial class GpuPageViewModel
         var result = new GamemodeGpuProfile { Name = p.Name, Tuning = t, Curve = fan };
         if ((GpuTuner.Problem(t, s) ?? (fan is null ? null : FanCurve.Problem(fan.Points, fan.Hysteresis, s.FanMin, s.FanMax)) ?? GamemodeGpu.Problem(result)) is { } problem)
             throw new InvalidOperationException(Txt.GpuGamemodeInvalid(p.Name, problem));
+        // Gamemode and per-game choices never pass through the page's fields: the ±300 MHz warning shows here instead (never a block).
+        if (t.XbarOffsetMhz is < -300 or > 300 || t.SysOffsetMhz is < -300 or > 300) Toasts.Show($"{p.Name}: {Txt.GpuAuxOffsetHigh}", ToastKind.Warning);
         return result;
     }
 

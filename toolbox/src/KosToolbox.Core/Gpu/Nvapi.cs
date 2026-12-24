@@ -7,6 +7,8 @@ public sealed record GpuThermalLimit(int Current, int Minimum, int Maximum, int 
 public sealed record GpuVfPoint(int Index, int VoltageUv, int FrequencyKhz, int DeltaKhz);
 public sealed record GpuVfCurve(IReadOnlyList<GpuVfPoint> Points, int MinimumDeltaKhz, int MaximumDeltaKhz);
 public sealed record GpuVfChange(int Index, int VoltageUv, int DeltaKhz);
+/// <summary>A clock the driver reports outside NVML (MHz), with its effective clock when the driver gives one.</summary>
+public sealed record GpuAuxClock(uint Mhz, uint? EffectiveMhz);
 /// <summary>Monitor output color (NVAPI): format 0=RGB 1=YCbCr422 2=YCbCr444 3=YCbCr420; range 0=Full 1=Limited;
 /// bpc 1=6 2=8 3=10 4=12; policy 0=user 1=driver default.</summary>
 public sealed record NvColor(int Format, int Range, int Bpc, int Policy);
@@ -193,6 +195,106 @@ internal static partial class Nvapi
                 return (Sensor(1), Sensor(9));
             }
             catch { return (null, null); }
+        }
+    }
+
+    // NvAPI_GPU_GetAllClocks (undocumented). Layout from LACT (MIT), lact-daemon/src/server/gpu_controller/nvidia/nvapi.rs,
+    // https://github.com/ilya-zlobintsev/LACT/blob/0b4d1b70db/lact-daemon/src/server/gpu_controller/nvidia/nvapi.rs#L789
+    // NvGpuClockInfoV2, version 2, 1156 bytes: 32 × {kHz, flags (bit 0 = present)} from byte 4, then 32 × 28-byte entries whose
+    // first field is the effective kHz. The index is the clock domain: 1 = XBAR, 2 = SYS. Read only: there is no matching setter.
+    const uint GetAllClocks = 0x1BD69F49;
+    internal const int AllClocksSize = 1156, AllClocksEffectiveAt = 4 + 32 * 8, XbarDomain = 1, SysDomain = 2;
+
+    /// <summary>The XBAR and SYS clocks; null for each the card doesn't report (or when the call fails).</summary>
+    public static (GpuAuxClock? Xbar, GpuAuxClock? Sys) ReadAuxClocks(string busId)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                var data = Read(Open(busId), GetAllClocks, AllClocksSize, 2);
+                return (AuxClock(data, XbarDomain), AuxClock(data, SysDomain));
+            }
+            catch { return (null, null); } // runs on every sensor poll: a failure only hides these two readings
+        }
+    }
+
+    /// <summary>One domain of a GetAllClocks reply: present, non-zero and below 10 GHz, or null.</summary>
+    internal static GpuAuxClock? AuxClock(byte[] data, int domain)
+    {
+        var khz = (uint)I(data, 4 + domain * 8);
+        if ((I(data, 8 + domain * 8) & 1) == 0 || khz is 0 or >= 10_000_000) return null;
+        var effective = (uint)I(data, AllClocksEffectiveAt + domain * 28);
+        return new GpuAuxClock(khz / 1000, effective is > 0 and < 10_000_000 ? effective / 1000 : null);
+    }
+
+    // Per-domain clock control (undocumented): GetControl 0xF58938F5 / SetControl 0xD14B69CF; the IDs are also in green-curve (MIT).
+    // Turing layout, facts only (no code taken), from Druta (GPL-3.0-or-later), native/src/backend/clkdom.h,
+    // https://github.com/Thermetery-Technology-Co-Limited/Druta, measured by its authors on TU102/TU104: version word 0x000261A4
+    // (v2, 0x61A4 bytes); dword 2 is the control mask, an input with one bit per control (a bit the card doesn't accept fails the
+    // whole call); control d's entry at 0x124 + d * 0x304: mode at +0 (9 = offset), the requested offset in kHz at +0x10C.
+    // Control 1 = XBAR, 3 = SYS. Version, mask echo, entry position and mode were read back on a GTX 1650 SUPER (581.80).
+    // A write sends the driver's own block back with that one dword changed. Any other version, mask or mode is refused; Blackwell
+    // keeps the same version but moves the offset (+0x114), so GpuTuner.AuxLayoutKnown gates on the NVML architecture first (Turing only).
+    const uint GetClockControl = 0xF58938F5, SetClockControl = 0xD14B69CF;
+    internal const int ClockControlVersion = 0x000261A4, ClockControlSize = 0x61A4, ClockControlBuffer = 65536, ClockControlEntries = 0x124,
+        ClockControlStride = 0x304, ClockControlOffsetAt = 0x10C, ClockControlOffsetMode = 9;
+    public const int XbarControl = 1, SysControl = 3;
+
+    static byte[] ClockControl(IntPtr gpu, int control)
+    {
+        var data = new byte[ClockControlBuffer]; // larger than the declared size, as the driver may fill past it
+        Put(data, 0, ClockControlVersion);
+        Put(data, 8, 1 << control);
+        Call(gpu, GetClockControl, data);
+        return data;
+    }
+
+    /// <summary>The requested offset (kHz) of XBAR or SYS in a GetControl reply; throws when the reply isn't the validated layout.</summary>
+    internal static int ClockControlOffsetKhz(byte[] block, int control)
+    {
+        if (control is not (XbarControl or SysControl)) throw new ArgumentOutOfRangeException(nameof(control));
+        if (block.Length < ClockControlSize || I(block, 0) != ClockControlVersion || I(block, 8) != 1 << control)
+            throw new NotSupportedException("The driver's clock control block has an unknown layout.");
+        var at = ClockControlEntries + control * ClockControlStride;
+        if (I(block, at) != ClockControlOffsetMode) throw new NotSupportedException($"Clock control {control} is not in offset mode ({I(block, at)}).");
+        return I(block, at + ClockControlOffsetAt);
+    }
+
+    /// <summary>The SetControl request: the driver's own block with only the offset dword changed (validated first).</summary>
+    internal static byte[] ClockControlRequest(byte[] block, int control, int khz)
+    {
+        ClockControlOffsetKhz(block, control);
+        var request = (byte[])block.Clone();
+        Put(request, ClockControlEntries + control * ClockControlStride + ClockControlOffsetAt, khz);
+        return request;
+    }
+
+    /// <summary>XBAR and SYS offsets (kHz) as the driver holds them; null with the reason when the card doesn't offer them.</summary>
+    public static (int? XbarKhz, int? SysKhz, string? Problem) ReadAuxOffsets(string busId)
+    {
+        lock (Gate)
+        {
+            try
+            {
+                var gpu = Open(busId);
+                return (ClockControlOffsetKhz(ClockControl(gpu, XbarControl), XbarControl), ClockControlOffsetKhz(ClockControl(gpu, SysControl), SysControl), null);
+            }
+            catch (Exception ex) { return (null, null, ex.Message); }
+        }
+    }
+
+    /// <summary>Writes the XBAR or SYS offset: reads the block twice (it must not change in between), then sends it back with the offset.</summary>
+    public static void SetAuxOffset(string busId, int control, int khz)
+    {
+        lock (Gate)
+        {
+            var gpu = Open(busId);
+            var block = ClockControl(gpu, control);
+            var again = ClockControl(gpu, control);
+            if (!block.AsSpan(0, ClockControlSize).SequenceEqual(again.AsSpan(0, ClockControlSize)))
+                throw new InvalidOperationException("The driver's clock control block changed between two reads; nothing was written.");
+            Call(gpu, SetClockControl, ClockControlRequest(block, control, khz));
         }
     }
 

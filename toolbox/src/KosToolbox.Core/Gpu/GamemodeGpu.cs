@@ -100,6 +100,8 @@ public sealed class GamemodeGpu
         ThermalSlowdown = s.ThermalSlowdown,
         CoreOffsetMhz = s.Core?.Current,
         MemOffsetMhz = s.Memory?.Current,
+        XbarOffsetMhz = s.XbarOffsetKhz is { } x ? (int)Math.Round(x / 1000.0) : null,
+        SysOffsetMhz = s.SysOffsetKhz is { } y ? (int)Math.Round(y / 1000.0) : null,
         CurveChanges = s.Curve is { Points.Count: > 1 } curve
             ? curve.Points.Skip(1).Select(p => new GpuVfChange(p.Index, p.VoltageUv, Math.Clamp(p.DeltaKhz, curve.MinimumDeltaKhz, curve.MaximumDeltaKhz))).ToList()
             : null,
