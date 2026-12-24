@@ -174,7 +174,7 @@ namespace KosCouch
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
         Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup, Hide, Sheet, GameSet, GameCaptures,
-        Light, PadTest, SteamOverlay };
+        Light, PadTest, SteamOverlay, SteamBusy };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds, OpenSound), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek).
@@ -187,6 +187,7 @@ namespace KosCouch
     /// its place) or of all (AllSessions).
     /// Light: the light bar option (Value: the mode times 8, plus the colour's place). PadTest: the controller test opens (1) or was
     /// left from the keyboard (0). SteamOverlay: the app's own (the engine is asked nothing): Steam's overlay on (1) or off (0).
+    /// SteamBusy: Play was pressed on a Steam game while that switch is under way: nothing starts, and the window says why.
     struct Action { Act What = Act::None; std::wstring Text; int Value = 0; };
 
     /// A text as the field keeps it: one line (no control character or line separator), at most MaxQuery units, a pair never cut.

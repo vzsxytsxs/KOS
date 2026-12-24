@@ -25,8 +25,8 @@ namespace
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
             L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
-            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures", L"Light", L"PadTest", L"SteamOverlay" };
-        static_assert(std::size(names) == static_cast<size_t>(Act::SteamOverlay) + 1, "a name for each thing asked"); // read by the number
+            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures", L"Light", L"PadTest", L"SteamOverlay", L"SteamBusy" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::SteamBusy) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
@@ -201,6 +201,12 @@ extern "C"
     __declspec(dllexport) int KosCouchOverlayFile(const wchar_t* steam, unsigned long user, wchar_t* out, int outLength)
     {
         return Copy(SettingsFile(steam, user), out, outLength);
+    }
+
+    /// Tests: what SteamOverlay.h makes of Steam's folder as the registry holds it (empty: not used).
+    __declspec(dllexport) int KosCouchOverlayFolder(const wchar_t* path, wchar_t* out, int outLength)
+    {
+        return Copy(SteamFolder(path), out, outLength);
     }
 
     /// Tests: what SteamOverlay.h reads of a file (1 on, 0 off, -2 not one it reads).

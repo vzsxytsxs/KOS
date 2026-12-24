@@ -586,6 +586,7 @@ namespace KosCouch
         {
             if (action.What == Act::Exit || action.What == Act::Back) return Cue::Close; // couch mode leaves the front
             if (action.What == Act::ClipPlay || action.What == Act::ClipSeek) return Cue::None; // nothing sounds over the clip's own sound
+            if (action.What == Act::SteamBusy) return Cue::Deny;
             if (action.What == Act::OpenSound) return Cue::Open; // the opening sound just chosen is heard (Audible says which)
             const auto now = PlaceOf(after);
             if (action.What == Act::None && now == before) return Cue::Deny;
@@ -602,11 +603,14 @@ namespace KosCouch
         if (Wake(state)) { state.Sound = Cue::None; return {}; } // the first press on a dark window only brings it back
         Clamp(state);
         const auto before = PlaceOf(state);
-        const auto action = state.Note != Notice::None ? PressNotice(state, button)
+        auto action = state.Note != Notice::None ? PressNotice(state, button)
             : state.On == Screen::Detail ? PressDetail(state, button)
             : state.On == Screen::Controls ? PressControls(state, button)
             : state.On == Screen::Captures ? PressCaptures(state, button)
             : state.On == Screen::Viewer ? PressViewer(state, button) : PressGames(state, button);
+        // Steam is being restarted for its overlay: a game of its started now would bring it up around the write
+        if (action.What == Act::Play && state.Overlay == OverlayBusy)
+            if (const auto game = Find(state, action.Text); game && game->Launcher == L"Steam") action = { Act::SteamBusy };
         Clamp(state);
         state.Sound = Heard(button, before, state, action);
         return action;

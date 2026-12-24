@@ -599,27 +599,34 @@ namespace
         return RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS ? value : 0;
     }
 
-    /// The running client: this session's steam.exe, held so that its end can be waited for; null when there is none.
-    std::shared_ptr<void> SteamProcess()
+    /// A steam.exe of this session runs. One that can be asked for its image must be the one in Steam's folder; one that can't
+    /// (run with administrator rights, as with UAC off) is taken by its name.
+    bool SteamRuns(const std::wstring& exe)
     {
         DWORD mine = 0;
         ProcessIdToSessionId(GetCurrentProcessId(), &mine);
         const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-        if (snapshot == INVALID_HANDLE_VALUE) return nullptr;
-        std::shared_ptr<void> found;
+        if (snapshot == INVALID_HANDLE_VALUE) return false;
+        bool found = false;
         PROCESSENTRY32W entry{ sizeof entry };
         for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry))
         {
             DWORD session = 0;
             if (_wcsicmp(entry.szExeFile, L"steam.exe") != 0 || !ProcessIdToSessionId(entry.th32ProcessID, &session) || session != mine) continue;
-            if (const HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, entry.th32ProcessID)) found.reset(process, CloseHandle);
+            found = true;
+            const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+            if (!process) continue;
+            wchar_t image[MAX_PATH]{};
+            DWORD length = MAX_PATH;
+            if (QueryFullProcessImageNameW(process, 0, image, &length)) found = _wcsicmp(image, exe.c_str()) == 0;
+            CloseHandle(process);
         }
         CloseHandle(snapshot);
         return found;
     }
 
-    /// Starts a program through Explorer, as a double click would: outside this process's job, which ends with couch mode and
-    /// would take Steam with it.
+    /// Starts a program through Explorer, as a double click would: with Explorer's rights, and outside this process's job,
+    /// which ends with couch mode and would take Steam with it.
     bool StartFromExplorer(const std::wstring& file, const wchar_t* arguments)
     {
         try
@@ -654,22 +661,18 @@ namespace
         wchar_t folder[MAX_PATH]{};
         DWORD size = sizeof folder;
         if (RegGetValueW(HKEY_CURRENT_USER, SteamKey, L"SteamPath", RRF_RT_REG_SZ, nullptr, folder, &size) != ERROR_SUCCESS) folder[0] = 0;
-        std::wstring path = folder;
-        std::replace(path.begin(), path.end(), L'/', L'\\'); // the registry holds it with slashes
-        const auto process = SteamProcess();
+        const auto path = SteamFolder(folder);
         const auto exe = path + L"\\steam.exe";
         Steam steam;
-        if (!path.empty() && process) steam.File = SettingsFile(path, SteamNumber(SteamNow, L"ActiveUser"));
+        if (!path.empty() && SteamRuns(exe)) steam.File = SettingsFile(path, SteamNumber(SteamNow, L"ActiveUser"));
         steam.GameRunning = [] { return SteamNumber(SteamKey, L"RunningAppID") != 0; };
-        steam.Close = [process, exe]
+        steam.Close = [exe]
         {
-            auto line = L"\"" + exe + L"\" -shutdown";
-            STARTUPINFOW si{ sizeof si };
-            PROCESS_INFORMATION pi{};
-            if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi)) return false;
-            CloseHandle(pi.hThread);
-            CloseHandle(pi.hProcess);
-            return WaitForSingleObject(process.get(), 60000) == WAIT_OBJECT_0;
+            // through Explorer too: "-shutdown" then runs as Steam itself does (with UAC off, with administrator rights, which
+            // this process hasn't)
+            if (!StartFromExplorer(exe, L"-shutdown")) return false;
+            for (int i = 0; i < 240 && SteamRuns(exe); i++) Sleep(250);
+            return !SteamRuns(exe);
         };
         steam.Start = [exe] { return StartFromExplorer(exe, L"-silent"); };
         return steam;
@@ -834,7 +837,7 @@ namespace
                 winrt::init_apartment();
                 result = SwitchOverlay(RealSteam(), on);
             }
-            catch (...) {}
+            catch (...) {} // out of memory, or no apartment: every Windows call here says by its result; said as "not changed"
             g_steamResult = static_cast<int>(result);
             PostMessageW(window, WmSteam, 0, 0);
         }).detach();
@@ -880,6 +883,7 @@ namespace
         case Act::Hide: ToggleHidden(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
         case Act::SteamOverlay: SwitchSteamOverlay(action.Value != 0); break;
+        case Act::SteamBusy: Toast(Text::OverlayWait()); break;
         case Act::Sounds: case Act::OpenSound: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
         {
             const DWORD on = action.Value != 0;

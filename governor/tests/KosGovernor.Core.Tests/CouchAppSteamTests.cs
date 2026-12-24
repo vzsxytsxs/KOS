@@ -9,6 +9,7 @@ namespace KosGovernor.Core.Tests;
 public sealed partial class CouchAppTests
 {
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchOverlayRead(string file);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchOverlayFolder(string path, char[] output, int outLength);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchOverlayFile(string steam, uint user, char[] output, int outLength);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosCouchOverlaySwitch(string file, int on, int gameRunning, int closes, int starts, byte[]? saved, char[] calls, int callsLength);
 
@@ -32,6 +33,22 @@ public sealed partial class CouchAppTests
             var script = Pads + "\nsteam " + cant + Times("Down", 3) + Press("A");
             Assert.Equal(("Pads", "None", "Deny"), (At(script, "note"), Did(Last(script)), At(script, "cue")));
         }
+    }
+
+    [Fact]
+    public void WhileSteamIsBeingRestarted_PlayStartsNoneOfItsGames_AndOtherStoresGamesAsAlways()
+    {
+        // "Continue" at the top is steam:1; Down from it is nothing to do with the switch
+        var hero = Base + Press("Up", "Up");
+        Assert.Equal(("Hero", "Play steam:1"), (At(hero, "zone"), Did(Last(hero + Press("A")))));
+        var busy = hero + "\nsteam -3";
+        Assert.Equal(("SteamBusy", "", "Deny"), (Did(Last(busy + Press("A"))), Verb(Last(busy + Press("A"))), At(busy + Press("A"), "cue")));
+        // from a game's page too
+        var page = Base + Press("A");
+        Assert.Equal(("Detail", "Play steam:1", "SteamBusy"), (At(page, "screen"), Did(Last(page + Press("A"))), Did(Last(page + "\nsteam -3" + Press("A")))));
+        // another store's game starts, and so does Steam's once the switch is over
+        Assert.Equal("Play epic:2", Did(Last(Base + "\nsteam -3" + Press("Right", "A", "A"))));
+        Assert.Equal("Play steam:1", Did(Last(busy + "\nsteam 0" + Press("A"))));
     }
 
     [Theory]
@@ -152,6 +169,41 @@ public sealed partial class CouchAppTests
             Assert.Equal(Of("333"), Picked(333));               // the one Steam names, newest or not
         }
         finally { Directory.Delete(steam, true); }
+    }
+
+    [Fact]
+    public void SteamsFolder_IsUsedOnlyAsAFullPathOnADriveOfThisPc()
+    {
+        string Folder(string path)
+        {
+            var output = new char[1024];
+            Assert.True(KosCouchOverlayFolder(path, output, output.Length) >= 0);
+            return new string(output).TrimEnd('\0');
+        }
+        var drive = Path.GetPathRoot(Path.GetTempPath())![..2];
+        Assert.Equal(drive + @"\program files (x86)\steam", Folder(drive + "/program files (x86)/steam"));
+        foreach (var no in new[] { "", "Steam", drive + "Steam", @"\Steam", @"\\server\share\Steam", "//server/share/Steam", @"\\?\C:\Steam" })
+            Assert.Equal((no, ""), (no, Folder(no)));
+    }
+
+    [Fact]
+    public void TheCopyBesideTheFile_IsTheOneFromBeforeTheLastChange_AndLeftoversAreReplaced()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "kos-couch-steam-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            var file = Path.Combine(folder, "localconfig.vdf");
+            File.WriteAllText(file, Vdf(On));
+            File.WriteAllText(file + ".kos-backup", "a copy from before");
+            File.WriteAllText(file + ".kos-new", "left by a write that was cut");
+            var calls = new char[64];
+            Assert.Equal((int)Switched.Done, KosCouchOverlaySwitch(file, 0, 0, 1, 1, null, calls, calls.Length));
+            Assert.Equal((Vdf(Off), Vdf(On), false), (File.ReadAllText(file), File.ReadAllText(file + ".kos-backup"), File.Exists(file + ".kos-new")));
+            Assert.Equal((int)Switched.Done, KosCouchOverlaySwitch(file, 1, 0, 1, 1, null, calls, calls.Length));
+            Assert.Equal((Vdf(On), Vdf(Off)), (File.ReadAllText(file), File.ReadAllText(file + ".kos-backup")));
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     [Fact]

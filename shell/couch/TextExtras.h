@@ -126,9 +126,10 @@ namespace KosCouch::Text
     inline const Pair OverlayDoneOn{ L"Steam's overlay is on. Steam is opening again.", L"Painel da Steam ligado. A Steam est\u00E1 abrindo de novo." };
     inline const Pair OverlayNotOpen{ L"Open Steam and sign in first.", L"Abra a Steam e entre na sua conta antes." };
     inline const Pair OverlayGame{ L"Close the game first: Steam has to close.", L"Feche o jogo antes: a Steam precisa fechar." };
-    inline const Pair OverlayNotClosed{ L"Steam didn't close, so nothing was changed.", L"A Steam n\u00E3o fechou, ent\u00E3o nada mudou." };
+    inline const Pair OverlayNotClosed{ L"Steam didn't close in time, so nothing was changed. If it closes after all, open it again.", L"A Steam n\u00E3o fechou a tempo, ent\u00E3o nada mudou. Se ela fechar depois, abra de novo." };
     inline const Pair OverlayNotWritten{ L"KOS couldn't change it. Do it in Steam: Settings \u203A In Game.", L"O KOS n\u00E3o conseguiu mudar. Mude na Steam: Configura\u00E7\u00F5es \u203A Em jogo." };
     inline const Pair OverlayNotReopened{ L"Changed. Open Steam again.", L"Mudado. Abra a Steam de novo." };
+    inline const Pair OverlayWait{ L"Steam is restarting: try again in a moment.", L"A Steam est\u00E1 reiniciando: tente de novo em instantes." };
 
     // what a button did
     inline const Pair TvSaved{ L"TV mode's choice was saved.", L"A escolha do Modo TV foi salva." };

@@ -3,6 +3,8 @@
 // KosCouch.exe and the test library build it. What reaches Windows and Steam is given by the caller (Steam below).
 #pragma once
 #include <windows.h>
+#include <algorithm>
+#include <cwctype>
 #include <functional>
 #include <optional>
 #include <string>
@@ -101,8 +103,9 @@ namespace KosCouch
         return bytes;
     }
 
-    /// Writes the switch: the file as it was is copied to "file.kos-backup", the new one is written beside it, moved over it and
-    /// read back. False leaves the file as it was.
+    /// Writes the switch: the file as it was before this change is copied to "file.kos-backup", the new one is written beside
+    /// it, moved over it and read back. Both names are made anew (what was at them, a link too, goes). False leaves the file as
+    /// it was.
     inline bool WriteOverlay(const std::wstring& path, bool on)
     {
         const auto before = ReadBytes(path);
@@ -111,8 +114,10 @@ namespace KosCouch
         if (!after) return false;
         if (*after == *before) return true;
         const auto backup = path + L".kos-backup", temp = path + L".kos-new";
-        if (!CopyFileW(path.c_str(), backup.c_str(), FALSE)) return false;
-        const HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        DeleteFileW(backup.c_str());
+        DeleteFileW(temp.c_str());
+        if (!CopyFileW(path.c_str(), backup.c_str(), TRUE)) return false;
+        const HANDLE file = CreateFileW(temp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (file == INVALID_HANDLE_VALUE) return false;
         DWORD written = 0;
         const bool whole = WriteFile(file, after->data(), static_cast<DWORD>(after->size()), &written, nullptr) && written == after->size() && FlushFileBuffers(file);
@@ -125,6 +130,15 @@ namespace KosCouch
         if (ReadBytes(path) == after) return true;
         CopyFileW(backup.c_str(), path.c_str(), FALSE);
         return false;
+    }
+
+    /// Steam's folder as its registry value holds it (with slashes), when it is a full path on a drive of this PC; empty for
+    /// anything else (a relative or a network path: nothing there is read or run).
+    inline std::wstring SteamFolder(std::wstring path)
+    {
+        std::replace(path.begin(), path.end(), L'/', L'\\');
+        if (path.size() < 3 || !iswalpha(path[0]) || path[1] != L':' || path[2] != L'\\' || GetDriveTypeW(path.substr(0, 3).c_str()) == DRIVE_REMOTE) return {};
+        return path;
     }
 
     /// The settings file of the account in use, under Steam's folder: the account Steam names (user), and when it names none
