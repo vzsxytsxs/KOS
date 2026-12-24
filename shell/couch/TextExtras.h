@@ -111,6 +111,29 @@ namespace KosCouch::Text
     inline const Pair PadRest{ L"Drift %.3f  \u00B7  dead zone %.2f", L"Drift %.3f  \u00B7  zona morta %.2f" };
     inline const Pair PadMeasuring{ L"Measuring the rest\u2026", L"Medindo o repouso\u2026" };
 
+    // Steam's overlay (phase 26f)
+    inline const Pair OverlayRow{ L"Steam's overlay in games", L"Painel Steam nos jogos" };
+    inline const Pair OverlayOn{ L"On", L"Ligado" };
+    inline const Pair OverlayOff{ L"Off", L"Desligado" };
+    inline const Pair OverlayClosedRow{ L"Open Steam first", L"Abra a Steam antes" };
+    inline const Pair OverlayUnknownRow{ L"Not available", L"Indispon\u00EDvel" };
+    inline const Pair OverlayBusyRow{ L"Restarting Steam\u2026", L"Reiniciando a Steam\u2026" };
+    inline const Pair OverlayOffTitle{ L"Turn Steam's overlay off?", L"Desligar o painel da Steam?" };
+    inline const Pair OverlayOnTitle{ L"Turn Steam's overlay on?", L"Ligar o painel da Steam?" };
+    inline const Pair OverlayOffText{ L"Steam closes and opens again (a download pauses meanwhile). Its overlay goes off in every game, for the keyboard too (Shift+Tab). Turn it back on here or in Steam's Settings \u203A In Game.",
+        L"A Steam fecha e abre de novo (um download fica parado nesse meio-tempo). O painel dela desliga em todos os jogos, no teclado tamb\u00E9m (Shift+Tab). Para ligar de novo: aqui ou nas Configura\u00E7\u00F5es \u203A Em jogo da Steam." };
+    inline const Pair OverlayOnText{ L"Steam closes and opens again (a download pauses meanwhile). Its overlay comes back in every game, and the logo button can open it there again.",
+        L"A Steam fecha e abre de novo (um download fica parado nesse meio-tempo). O painel dela volta em todos os jogos, e o bot\u00E3o do logo pode abri-lo neles de novo." };
+    inline const Pair OverlayYes{ L"Close Steam and change it", L"Fechar a Steam e mudar" };
+    inline const Pair OverlayDoneOff{ L"Steam's overlay is off. Steam is opening again.", L"Painel da Steam desligado. A Steam est\u00E1 abrindo de novo." };
+    inline const Pair OverlayDoneOn{ L"Steam's overlay is on. Steam is opening again.", L"Painel da Steam ligado. A Steam est\u00E1 abrindo de novo." };
+    inline const Pair OverlayNotOpen{ L"Open Steam and sign in first.", L"Abra a Steam e entre na sua conta antes." };
+    inline const Pair OverlayGame{ L"Close the game first: Steam has to close.", L"Feche o jogo antes: a Steam precisa fechar." };
+    inline const Pair OverlayNotClosed{ L"Steam didn't close in time, so nothing was changed. If it closes after all, open it again.", L"A Steam n\u00E3o fechou a tempo, ent\u00E3o nada mudou. Se ela fechar depois, abra de novo." };
+    inline const Pair OverlayNotWritten{ L"KOS couldn't change it. Do it in Steam: Settings \u203A In Game.", L"O KOS n\u00E3o conseguiu mudar. Mude na Steam: Configura\u00E7\u00F5es \u203A Em jogo." };
+    inline const Pair OverlayNotReopened{ L"Changed. Open Steam again.", L"Mudado. Abra a Steam de novo." };
+    inline const Pair OverlayWait{ L"Steam is restarting: try again in a moment.", L"A Steam est\u00E1 reiniciando: tente de novo em instantes." };
+
     // what a button did
     inline const Pair TvSaved{ L"TV mode's choice was saved.", L"A escolha do Modo TV foi salva." };
     inline const Pair TvMissed{ L"Not put back as before TV mode (changed meanwhile, or refused): %s.", L"N\u00E3o voltou ao que era antes do Modo TV (mudou nesse meio-tempo, ou foi recusado): %s." };

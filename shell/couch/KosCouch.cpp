@@ -9,6 +9,12 @@
 #include <windowsx.h>
 #include <shlobj.h>
 #include <shobjidl.h>
+#include <shlwapi.h>
+#include <exdisp.h>
+#include <shldisp.h>
+#include <tlhelp32.h>
+#pragma comment(lib, "shlwapi.lib")
+#pragma comment(lib, "uuid.lib")
 #include <d2d1.h>
 #include <d2d1helper.h>
 #include <d3d11.h>
@@ -33,6 +39,7 @@
 #include "CouchDraw.h"
 #include "Text.h"
 #include "TextExtras.h"
+#include "SteamOverlay.h"
 #include "../start/StartCore.h"
 #include <powrprof.h>
 #pragma comment(lib, "powrprof.lib") // the power plan's screen-off time (idle darkening)
@@ -43,7 +50,7 @@ using namespace KosCouch;
 namespace
 {
     constexpr UINT WmLine = WM_APP + 1, WmGameBar = WM_APP + 2, WmGone = WM_APP + 3, WmOpen = WM_APP + 4, WmPicture = WM_APP + 5;
-    constexpr UINT WmClip = WM_APP + 6, WmFrame = WM_APP + 7;
+    constexpr UINT WmClip = WM_APP + 6, WmFrame = WM_APP + 7, WmSteam = WM_APP + 8;
     // The clock's second; the end of an opening's wait in the dark; the end of the scene's going away after Play.
     constexpr UINT_PTR TickTimer = 1, OpenTimer = 2, LeaveTimer = 3;
     const wchar_t* const WindowClass = L"KosCouch";
@@ -577,10 +584,121 @@ namespace
         SetEvent(g_cueAsked);
     }
 
+    // ---------- Steam's overlay (the controllers' card) ----------
+    // Steam's own: its key in the user's registry (where it is, who is signed in, the game it runs), its steam.exe among this
+    // session's processes (the key's process id was seen 0 with Steam open), its "-shutdown" and its settings file
+    // (SteamOverlay.h). This process has no administrator rights.
+    const wchar_t* const SteamKey = L"Software\\Valve\\Steam", * const SteamNow = L"Software\\Valve\\Steam\\ActiveProcess";
+    std::atomic<bool> g_steamBusy;
+    std::atomic<int> g_steamResult{ -1 };
+    bool g_steamOn, g_steamRead; // what was asked; the switch was read for the card that is up
+
+    DWORD SteamNumber(const wchar_t* key, const wchar_t* name)
+    {
+        DWORD value = 0, size = sizeof value;
+        return RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS ? value : 0;
+    }
+
+    /// A steam.exe of this session runs. One that can be asked for its image must be the one in Steam's folder; one that can't
+    /// (run with administrator rights, as with UAC off) is taken by its name. ifUnknown: said when the processes can't be listed.
+    bool SteamRuns(const std::wstring& exe, bool ifUnknown = false)
+    {
+        DWORD mine = 0;
+        ProcessIdToSessionId(GetCurrentProcessId(), &mine);
+        const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if (snapshot == INVALID_HANDLE_VALUE) return ifUnknown;
+        bool found = false;
+        PROCESSENTRY32W entry{ sizeof entry };
+        for (BOOL more = Process32FirstW(snapshot, &entry); more && !found; more = Process32NextW(snapshot, &entry))
+        {
+            DWORD session = 0;
+            if (_wcsicmp(entry.szExeFile, L"steam.exe") != 0 || !ProcessIdToSessionId(entry.th32ProcessID, &session) || session != mine) continue;
+            found = true;
+            const HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, entry.th32ProcessID);
+            if (!process) continue;
+            wchar_t image[MAX_PATH]{};
+            DWORD length = MAX_PATH;
+            if (QueryFullProcessImageNameW(process, 0, image, &length)) found = CompareStringOrdinal(image, -1, exe.c_str(), -1, TRUE) == CSTR_EQUAL;
+            CloseHandle(process);
+        }
+        CloseHandle(snapshot);
+        return found;
+    }
+
+    /// Starts a program through Explorer, as a double click would: with Explorer's rights, and outside this process's job,
+    /// which ends with couch mode and would take Steam with it.
+    bool StartFromExplorer(const std::wstring& file, const wchar_t* arguments)
+    {
+        try
+        {
+            const auto windows = winrt::create_instance<IShellWindows>(__uuidof(ShellWindows), CLSCTX_LOCAL_SERVER);
+            VARIANT empty{};
+            long window = 0;
+            winrt::com_ptr<IDispatch> desktop, background, application;
+            if (windows->FindWindowSW(&empty, &empty, SWC_DESKTOP, &window, SWFO_NEEDDISPATCH, desktop.put()) != S_OK) return false;
+            winrt::com_ptr<IShellBrowser> browser;
+            winrt::check_hresult(IUnknown_QueryService(desktop.get(), SID_STopLevelBrowser, IID_PPV_ARGS(browser.put())));
+            winrt::com_ptr<IShellView> view;
+            winrt::check_hresult(browser->QueryActiveShellView(view.put()));
+            winrt::check_hresult(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(background.put())));
+            winrt::check_hresult(background.as<IShellFolderViewDual>()->get_Application(application.put()));
+            const BSTR path = SysAllocString(file.c_str());
+            VARIANT args{}, none{}, show{};
+            args.vt = VT_BSTR;
+            args.bstrVal = SysAllocString(arguments);
+            show.vt = VT_I4;
+            show.lVal = SW_SHOWNORMAL;
+            const HRESULT started = application.as<IShellDispatch2>()->ShellExecute(path, args, none, none, show);
+            VariantClear(&args);
+            SysFreeString(path);
+            return started == S_OK;
+        }
+        catch (...) { return false; }
+    }
+
+    Steam RealSteam()
+    {
+        wchar_t folder[MAX_PATH]{};
+        DWORD size = sizeof folder;
+        if (RegGetValueW(HKEY_CURRENT_USER, SteamKey, L"SteamPath", RRF_RT_REG_SZ, nullptr, folder, &size) != ERROR_SUCCESS) folder[0] = 0;
+        const auto path = SteamFolder(folder);
+        const auto exe = path + L"\\steam.exe";
+        Steam steam;
+        if (!path.empty() && SteamRuns(exe)) steam.File = SettingsFile(path, SteamNumber(SteamNow, L"ActiveUser"));
+        steam.GameRunning = [] { return SteamNumber(SteamKey, L"RunningAppID") != 0; };
+        steam.Close = [exe]
+        {
+            // through Explorer too: "-shutdown" then runs as Steam itself does (with UAC off, with administrator rights, which
+            // this process hasn't)
+            if (!StartFromExplorer(exe, L"-shutdown")) return false;
+            for (int i = 0; i < 240 && SteamRuns(exe, true); i++) Sleep(250);
+            return !SteamRuns(exe, true); // not known to have ended: nothing is written
+        };
+        steam.Start = [exe] { return StartFromExplorer(exe, L"-silent"); };
+        return steam;
+    }
+
+    int ReadSteamOverlay()
+    {
+        const auto file = RealSteam().File;
+        if (file.empty()) return OverlayClosed;
+        const auto bytes = ReadBytes(file);
+        return bytes ? OverlayIn(*bytes) : OverlayUnknown;
+    }
+
+    /// The switch is read as the controllers' card comes up.
+    void SteamSync()
+    {
+        const bool card = g_state.Note == Notice::Pads || g_state.Note == Notice::SteamOverlay;
+        if (card && !g_steamRead && !g_steamBusy) g_state.Overlay = ReadSteamOverlay();
+        g_steamRead = card;
+    }
+
     /// After anything changed the state: what changed starts moving to its new place or look.
     void Changed()
     {
         Clamp(g_state);
+        SteamSync();
         Follow(g_motion, g_state, Now(), g_animate && Front());
         ClipSync();
         InvalidateRect(g_window, nullptr, FALSE);
@@ -705,6 +823,42 @@ namespace
         }).detach();
     }
 
+    /// Closes Steam, switches its overlay and opens it again, on a thread of its own: it takes seconds. The result comes back as
+    /// a message that carries nothing (any program can post one).
+    void SwitchSteamOverlay(bool on)
+    {
+        if (g_state.Running && g_state.Now.Launcher == L"Steam") { Toast(Text::OverlayGame()); return; }
+        if (g_steamBusy.exchange(true)) return;
+        g_steamOn = on;
+        g_state.Overlay = OverlayBusy;
+        std::thread([window = g_window, on]
+        {
+            auto result = OverlayResult::NotWritten;
+            try
+            {
+                winrt::init_apartment();
+                result = SwitchOverlay(RealSteam(), on);
+            }
+            catch (...) {} // out of memory, or no apartment: every Windows call here says by its result; said as "not changed"
+            g_steamResult = static_cast<int>(result);
+            PostMessageW(window, WmSteam, 0, 0);
+        }).detach();
+    }
+
+    void SteamSwitched()
+    {
+        const int result = g_steamResult.exchange(-1);
+        if (result < 0) return; // not this app's own thread's
+        g_steamBusy = false;
+        const auto done = static_cast<OverlayResult>(result);
+        const bool written = done == OverlayResult::Done || done == OverlayResult::NotReopened;
+        g_state.Overlay = written ? g_steamOn : ReadSteamOverlay(); // Steam is still starting: what was written is what it is
+        Toast(done == OverlayResult::Done ? (g_steamOn ? Text::OverlayDoneOn() : Text::OverlayDoneOff())
+            : done == OverlayResult::NotOpen ? Text::OverlayNotOpen() : done == OverlayResult::GameRunning ? Text::OverlayGame()
+            : done == OverlayResult::NotClosed ? Text::OverlayNotClosed() : done == OverlayResult::NotReopened ? Text::OverlayNotReopened() : Text::OverlayNotWritten());
+        Changed();
+    }
+
     void Do(const Action& action)
     {
         // After Play the scene goes away before the window hides, unless nothing moves (the animations off, or not in front).
@@ -730,6 +884,8 @@ namespace
         case Act::Favorite: ToggleFavorite(action.Text); break;
         case Act::Hide: ToggleHidden(action.Text); break;
         case Act::GameBarRemove: RemoveGameBar(); break;
+        case Act::SteamOverlay: SwitchSteamOverlay(action.Value != 0); break;
+        case Act::SteamBusy: Toast(Text::OverlayWait()); break;
         case Act::Sounds: case Act::OpenSound: case Act::KeyLayout: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
         {
             const DWORD on = action.Value != 0;
@@ -1005,6 +1161,7 @@ namespace
             ClipSync();
             return 0;
         case WmGameBar: Toast(wParam ? Text::GameBarRemoved() : Text::GameBarRemoveFailed()); return 0;
+        case WmSteam: SteamSwitched(); return 0;
         case WmOpen:
             if (Shown()) SetForegroundWindow(window); // behind another window: the shortcut's start gave this process the right
             Send(L"open");

@@ -3,9 +3,11 @@
 #include <windows.h>
 #include <objbase.h>
 #include <cmath>
+#include <cstdio>
 #include "CouchCore.h"
 #include "CouchDraw.h"
 #include "Text.h"
+#include "SteamOverlay.h"
 #include "../start/StartCore.h"
 
 using namespace KosCouch;
@@ -23,12 +25,12 @@ namespace
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
             L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
-            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures", L"Light", L"PadTest", L"KeyLayout" };
-        static_assert(std::size(names) == static_cast<size_t>(Act::KeyLayout) + 1, "a name for each thing asked"); // read by the number
+            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures", L"Light", L"PadTest", L"KeyLayout", L"SteamOverlay", L"SteamBusy" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::SteamBusy) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
-            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv || a.What == Act::Light || a.What == Act::PadTest || a.What == Act::KeyLayout)
+            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv || a.What == Act::Light || a.What == Act::PadTest || a.What == Act::KeyLayout || a.What == Act::SteamOverlay)
             text += L" " + std::to_wstring(a.Value);
         return text;
     }
@@ -53,7 +55,7 @@ namespace
     std::wstring Dump(const State& s)
     {
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures", L"Viewer" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
-            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display", L"TvSetup", L"Alerts", L"Pads", L"PadTest" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
+            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display", L"TvSetup", L"Alerts", L"Pads", L"PadTest", L"SteamOverlay" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
             * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds", L"OpenSound",
                 L"Tv", L"TvSetup", L"Alerts", L"Pads" },
             * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close", L"OpenDeep" };
@@ -93,7 +95,7 @@ namespace
             + L" tv=" + n(s.Tv) + L" tvconf=" + n(s.TvConfigured) + L" tvstart=" + n(s.TvAtStart) + L" tvthen=" + n(s.TvThen) + L" ti=" + n(s.Ti)
             + L" tvscreen=" + n(s.TvScreen) + L" tvscreens=" + n(static_cast<long long>(s.TvScreens.size())) + L" tvoutput=" + n(s.TvOutput) + L" tvhdr=" + n(s.TvHdr)
             + L" alerts=" + n(static_cast<long long>(s.Alerts.size())) + L" dim=" + n(s.Dim)
-            + L" keys=" + n(s.Keys) + L" key=" + n(s.Key) + L" abc=" + n(s.Abc) + L" light=" + n(s.Light) + L"," + n(s.LightColor) + L" pi=" + n(s.Pi) + L" typing=" + n(FieldOpen(s)) + L" query=" + s.Query
+            + L" keys=" + n(s.Keys) + L" key=" + n(s.Key) + L" abc=" + n(s.Abc) + L" light=" + n(s.Light) + L"," + n(s.LightColor) + L" pi=" + n(s.Pi) + L" overlay=" + n(s.Overlay) + L" typing=" + n(FieldOpen(s)) + L" query=" + s.Query
             + L" test=" + test
             // the game's page: whose rows arrived, its settings as shown (and which are grey), its sessions' lines, a game's captures shown
             + L" page=" + (PageOn(s) ? s.Page.Id : L"") + L" sets=" + sets + L" rows=" + rows + L" frompage=" + (s.FromPage ? n(s.PageSession) : L"")
@@ -148,6 +150,7 @@ namespace
                 const auto action = ClickControl(state, _wtoi(rest.c_str()), rest.find(L" right") != std::wstring::npos);
                 out += L"press do=" + Said(action) + L" verb=" + Verb(action) + L"\n";
             }
+            else if (command == L"steam") state.Overlay = _wtoi(rest.c_str()); // what the window read of Steam's overlay
             else if (command == L"cols") state.Cols = _wtoi(rest.c_str());
             else if (command == L"capturecols") state.CaptureCols = _wtoi(rest.c_str());
             else if (command == L"clip") // what the window says of the clip it plays: "clip <seconds played> <its length> <paused> <failed>"
@@ -195,6 +198,46 @@ namespace
 
 extern "C"
 {
+    /// Tests: the settings file SteamOverlay.h picks under a folder of the test's own, for the account Steam names (0: none).
+    __declspec(dllexport) int KosCouchOverlayFile(const wchar_t* steam, unsigned long user, wchar_t* out, int outLength)
+    {
+        return Copy(SettingsFile(steam, user), out, outLength);
+    }
+
+    /// Tests: what SteamOverlay.h makes of Steam's folder as the registry holds it (empty: not used).
+    __declspec(dllexport) int KosCouchOverlayFolder(const wchar_t* path, wchar_t* out, int outLength)
+    {
+        return Copy(SteamFolder(path), out, outLength);
+    }
+
+    /// Tests: what SteamOverlay.h reads of a file (1 on, 0 off, -2 not one it reads).
+    __declspec(dllexport) int KosCouchOverlayRead(const wchar_t* file)
+    {
+        const auto bytes = ReadBytes(file);
+        return bytes ? OverlayIn(*bytes) : -2;
+    }
+
+    /// Tests: the whole switch over a file of the test's own, with Steam played by the arguments: a game running, whether Steam
+    /// closes when asked and opens again, and what it saves into the file as it closes (null: nothing). Returns OverlayResult;
+    /// calls gets what was asked of Steam, in order.
+    __declspec(dllexport) int KosCouchOverlaySwitch(const wchar_t* file, int on, int gameRunning, int closes, int starts, const char* saved, wchar_t* calls, int callsLength)
+    {
+        std::wstring asked;
+        const Steam steam{ file,
+            [&] { asked += L"game "; return gameRunning != 0; },
+            [&]
+            {
+                asked += L"close ";
+                if (saved)
+                    if (FILE* out = nullptr; _wfopen_s(&out, file, L"wb") == 0 && out) { fputs(saved, out); fclose(out); }
+                return closes != 0;
+            },
+            [&] { asked += L"start "; return starts != 0; } };
+        const auto result = static_cast<int>(SwitchOverlay(steam, on != 0));
+        Copy(asked, calls, callsLength);
+        return result;
+    }
+
     /// Tests: runs a script over a new state; returns the answer's length, -1 when out is too small.
     __declspec(dllexport) int KosCouchRun(const wchar_t* script, wchar_t* out, int outLength)
     {

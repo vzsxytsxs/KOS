@@ -6335,7 +6335,7 @@ tweak kos-couch-hold
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open. Steam answers the logo button too: in a game it started, its own overlay can open on the same press. Steam has two options about it, and KOS changes neither: Settings \u203A Controller \u203A \u0022Guide button focuses Steam\u0022, and Settings \u203A In Game \u203A \u0022Enable the Steam Overlay while in-game\u0022 (the whole overlay, the keyboard\u0027s too)."
+  Description = "How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open. Steam answers the logo button too: in a game it started, its own overlay can open on the same press. Steam has two options about it: Settings \u203A Controller \u203A \u0022Guide button focuses Steam\u0022, and Settings \u203A In Game \u203A \u0022Enable the Steam Overlay while in-game\u0022 (the whole overlay, the keyboard\u0027s too). Couch mode\u0027s Controllers card can switch the second one for you."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Couch mode"
@@ -6364,7 +6364,7 @@ tweak kos-couch-hold
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: holding the logo button How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open. Steam answers the logo button too: in a game it started, its own overlay can open on the same press. Steam has two options about it, and KOS changes neither: Settings \u203A Controller \u203A \u0022Guide button focuses Steam\u0022, and Settings \u203A In Game \u203A \u0022Enable the Steam Overlay while in-game\u0022 (the whole overlay, the keyboard\u0027s too). Gaming Couch mode"
+  SearchText = "Couch mode: holding the logo button How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open. Steam answers the logo button too: in a game it started, its own overlay can open on the same press. Steam has two options about it: Settings \u203A Controller \u203A \u0022Guide button focuses Steam\u0022, and Settings \u203A In Game \u203A \u0022Enable the Steam Overlay while in-game\u0022 (the whole overlay, the keyboard\u0027s too). Couch mode\u0027s Controllers card can switch the second one for you. Gaming Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchSettings, GuideButton)"

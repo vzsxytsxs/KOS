@@ -3,6 +3,12 @@ using Xunit;
 
 namespace KosGovernor.Core.Tests;
 
+[CollectionDefinition(nameof(TaskMeterAlone), DisableParallelization = true)]
+public class TaskMeterAlone;
+
+// TaskMeter's counters are the whole process's: with its clock faked here, a scope another class's test opened on the real one
+// would book the difference (seen in CI: a task's bytes off by the process's own size).
+[Collection(nameof(TaskMeterAlone))]
 public class EngineStatusTests
 {
     /// <summary>Runs with a fake cycle counter and a fake private-bytes reading, both advanced by the test.</summary>
