@@ -23,6 +23,9 @@ public static class PlayStationCodec
         {
             var at = r[0] == 0x01 ? 30 : r[0] == 0x11 ? 32 : 0;
             if (at == 0 || r.Length <= at) return null;
+            // The USB wireless adapter stays listed with its controller off: bit 2 of the byte after says none is connected (Linux
+            // hid-playstation, DS4_STATUS1_DONGLE_STATE)
+            if (pid == 0x0BA0 && r[0] == 0x01 && r.Length > 31 && (r[31] & 0x04) != 0) return null;
             int level = r[at] & 0x0F;
             var cable = (r[at] & 0x10) != 0;
             // On the battery the level runs 0 to 8 (full): the 5 % steps of 10n+5 never reached 100 %. On the cable it reads one step
