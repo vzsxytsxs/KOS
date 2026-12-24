@@ -24,7 +24,6 @@ namespace
     PPage g_page = PPage::Main;
     float g_listScroll, g_listMax;
     PanelApp g_outApp;           // the app whose output page is open (it may stop playing meanwhile)
-    float g_tileW;               // a block's width, 0: its whole column
     std::vector<PHit> g_panelHits;
     PTarget g_panelHover, g_panelFocus, g_panelPress;
     int g_drag = -1; float g_dragX, g_dragW; bool g_dragMoved; int g_wheelRest;
@@ -125,28 +124,39 @@ namespace
 
     wchar_t OutGlyph(const SoundOut& o) { return o.Form == Headphones || o.Form == Headset ? 0xE7F6 : o.Form == DigitalAudioDisplayDevice ? 0xE7F4 : 0xE7F5; }
 
-    /// A block and its name. arrow: the name is a button of its own (Bluetooth's devices).
+    const float TileH = 48, TileStep = 92; // a block, and from one row to the next (its name and the space under it)
+
+    /// A block (rounded, a thin edge) with its name under it, as Windows' quick settings lay theirs out. arrow: a block in two halves,
+    /// the switch and the ">" that opens its page (Bluetooth's devices).
     void TileBlock(float x, float y, float w, Tile tile, const std::wstring& name, wchar_t glyph, TileLook look, bool arrow = false)
     {
         const int arg = static_cast<int>(tile);
-        const float tw = g_tileW > 0 ? g_tileW : w;
-        const D2D1_RECT_F r{ x + (w - tw) / 2, y, x + (w + tw) / 2, y + 48 }, label{ x, y + 48 + 2, x + w, y + 48 + 24 };
-        const float on = Moving(L"tile " + std::to_wstring(arg), look == TileLook::On ? 1.0f : 0.0f, 100), hot = look == TileLook::Missing ? 0 : Hot(PAct::Tile, arg);
-        if (look == TileLook::Locked) { Fill(r, S1, 8, hot); Outline(r, 8, S2, 1, -0.5f); }
-        else Fill(r, Mix(Mix(S1, Light, on), Mix(S2, 0xDCDCDE, on), hot), 8);
-        GlyphAt(look == TileLook::Locked ? 0xE72E : glyph, r, look == TileLook::Locked || look == TileLook::Missing ? S3 : Mix(Light, Dark, on), 20);
-        if (Focused(PAct::Tile, arg)) Outline(r, 8, Light, 2, 2);
-        const bool acts = look != TileLook::Missing && !(look == TileLook::Locked && tile == Tile::Game);
-        if (acts) PHitAdd(r, PAct::Tile, arg);
-        const UINT32 color = look == TileLook::Missing ? S3 : Light;
-        if (!arrow) { Write(name, label, Size::Small, false, color, DWRITE_TEXT_ALIGNMENT_CENTER); return; }
-        const D2D1_RECT_F button{ x, y + 50, x + w, y + 72 };
-        Fill(button, S1, 4, Hot(PAct::Devices, 0));
-        const float width = g_dry ? 0 : (std::min)(Width(name, Size::Small, false), w - 14), left = x + (w - width - 12) / 2;
-        Write(name, { left, label.top, left + width + 1, label.bottom }, Size::Small, false, color);
-        GlyphAt(0xE76C, { left + width + 4, label.top, left + width + 12, label.bottom }, S3, 8);
-        if (Focused(PAct::Devices, 0)) Outline(button, 4, Light, 2, 0);
-        PHitAdd(button, PAct::Devices);
+        const float radius = 6;
+        const D2D1_RECT_F r{ x, y, x + w, y + TileH };
+        const bool locked = look == TileLook::Locked, missing = look == TileLook::Missing;
+        const float on = Moving(L"tile " + std::to_wstring(arg), look == TileLook::On ? 1.0f : 0.0f, 100);
+        const UINT32 front = locked || missing ? S3 : Mix(Light, Dark, on), edge = Mix(0x2C2C31, Light, on);
+        const float middle = arrow ? x + w / 2 : r.right;
+        const auto half = [&](float left, float right, PAct what, int which)
+        {
+            if (!g_dry) g_rt->PushAxisAlignedClip({ left, r.top, right, r.bottom }, D2D1_ANTIALIAS_MODE_ALIASED);
+            Fill(r, Mix(Mix(locked ? Dark : S1, Light, on), Mix(S2, 0xDCDCDE, on), missing ? 0 : Hot(what, which)), radius);
+            if (!g_dry) g_rt->PopAxisAlignedClip();
+        };
+        half(r.left, middle, PAct::Tile, arg);
+        if (arrow) half(middle, r.right, PAct::Devices, 0);
+        Outline(r, radius, edge, 1, -0.5f);
+        if (arrow) Fill({ middle - 0.5f, y + 1, middle + 0.5f, r.bottom - 1 }, Mix(0x2C2C31, 0xBEBEC2, on), 0);
+        GlyphAt(locked ? 0xE72E : glyph, { r.left, r.top, middle, r.bottom }, front, 18);
+        if (arrow) GlyphAt(0xE76C, { middle, r.top, r.right, r.bottom }, front, 12);
+        if (Focused(PAct::Tile, arg)) Outline({ r.left, r.top, middle, r.bottom }, radius, Light, 2, 2);
+        if (!missing && !(locked && tile == Tile::Game)) PHitAdd({ r.left, r.top, middle, r.bottom }, PAct::Tile, arg);
+        if (arrow)
+        {
+            if (Focused(PAct::Devices, 0)) Outline({ middle, r.top, r.right, r.bottom }, radius, Light, 2, 2);
+            PHitAdd({ middle, r.top, r.right, r.bottom }, PAct::Devices);
+        }
+        Write(name, { x, r.bottom + 6, x + w, r.bottom + 26 }, Size::Small, false, missing ? S3 : Light, DWRITE_TEXT_ALIGNMENT_CENTER);
     }
 
     std::wstring Counted(const Text::Pair& format, int n) { wchar_t t[96]; swprintf_s(t, format(), n); return t; }
@@ -211,10 +221,10 @@ namespace
         PanelHas has;
         has.Mic = g_pd.HasMic; has.Hdr = g_pd.HasHdr; has.Vpn = g_pd.HasVpn; has.Night = g_pd.HasNight;
         const auto tiles = PanelTiles(has);
-        const float cw = (w - 24) / 4;
+        const float cw = (w - 24) / 3; // three in a row, 12 apart, as wide as the bars above
         for (size_t i = 0; i < tiles.size(); i++)
         {
-            const float tx = x + (i % 4) * (cw + 8), ty = y + (i / 4) * 84.0f;
+            const float tx = x + (i % 3) * (cw + 12), ty = y + 4 + (i / 3) * TileStep;
             switch (tiles[i])
             {
             case Tile::Wifi: TileBlock(tx, ty, cw, Tile::Wifi, g_pd.Wifi == 1 && !g_pd.Ssid.empty() ? g_pd.Ssid : std::wstring(Text::Wifi()), 0xE701, LookOf(g_pd.Wifi >= 0, false, g_pd.Wifi == 1)); break;
@@ -226,7 +236,7 @@ namespace
             default: TileBlock(tx, ty, cw, Tile::Night, Text::PanelNight(), 0xE708, LookOf(true, false, g_pd.Night)); break;
             }
         }
-        y += ((tiles.size() + 3) / 4) * 84.0f; // the last row's 12 is the space above the foot
+        y += 4 + ((tiles.size() + 2) / 3) * TileStep; // the last row's space is the one above the foot
         const float natural = y + FootH, foot = (std::max)(natural, height) - FootH;
         Fill({ 0, foot, PanelW, foot + FootH }, S1, 0);
         if (g_pd.Battery)
