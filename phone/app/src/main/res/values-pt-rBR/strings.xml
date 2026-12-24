@@ -16,6 +16,7 @@
     <string name="link_online">Conectado</string>
     <string name="link_connecting">Conectando…</string>
     <string name="link_retrying">Reconectando…</string>
+    <string name="link_searching">Procurando o PC…</string>
     <string name="link_off">Desconectado</string>
 
     <!-- Settings menu -->
@@ -81,7 +82,11 @@
     <string name="power_restart">Reiniciar</string>
     <string name="power_sleep">Suspender</string>
     <string name="power_lock">Bloquear</string>
-    <string name="wake_help">O PC não responde. Se ele estiver suspenso ou desligado, o celular pode tentar ligá-lo nesta rede.</string>
+    <string name="missing_title">O PC não responde</string>
+    <string name="missing_help">Ele pode estar desligado, em outra rede ou com a API do celular desligada (KOS Toolbox, Configurações › Celular). O app continua procurando.</string>
+    <string name="missing_no_wifi">Este celular não está no Wi-Fi. Conecte-o à mesma rede do PC.</string>
+    <string name="missing_search">Procurar agora</string>
+    <string name="wake_help">Se o PC estiver suspenso ou desligado, o celular pode tentar ligá-lo nesta rede.</string>
     <string name="wake_button">Ligar o PC</string>
     <string name="clip_button">Salvar clipe</string>
     <string name="clip_help">O PC guarda os últimos segundos do jogo: isto os salva como vídeo no PC.</string>

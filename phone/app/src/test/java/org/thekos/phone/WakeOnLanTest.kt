@@ -24,6 +24,17 @@ class WakeOnLanTest {
         assertNull(WakeOnLan.packet("not a mac"))
     }
 
+    /** The PC moved within the network: the address it answered at last comes first, and the packet still goes to that network's broadcast. */
+    @Test fun it_still_reaches_a_pc_whose_address_changed() {
+        val pc = SavedPc(listOf("192.168.100.113"), 47913, "F", "id", "token", "PC", "0A:1B:2C:3D:4E:5F").answeredAt("192.168.100.110")
+        assertEquals(listOf("192.168.100.110", "192.168.100.113"), pc.hosts)
+        assertEquals("192.168.100.255", WakeOnLan.targets(listOf(LocalNet("192.168.100.37", 24)), pc.hosts)[0].second)
+        // another network altogether: the packet follows the PC there
+        assertEquals("10.0.7.255", WakeOnLan.targets(listOf(LocalNet("10.0.7.5", 24)), pc.answeredAt("10.0.7.9").hosts)[0].second)
+        assertEquals(4, (1..9).fold(pc) { p, i -> p.answeredAt("10.0.0.$i") }.hosts.size)
+        assertEquals("token", pc.token) // the pairing itself is untouched
+    }
+
     @Test fun it_goes_to_the_broadcast_of_the_network_that_holds_the_pc_and_to_255_255_255_255_only() {
         val nets = listOf(LocalNet("192.168.1.37", 24), LocalNet("10.20.0.5", 16), LocalNet("100.64.3.2", 10), LocalNet("192.168.1.99", 32))
         assertEquals(listOf("192.168.1.37" to "192.168.1.255", "192.168.1.37" to "255.255.255.255"), WakeOnLan.targets(nets, listOf("192.168.1.20")))

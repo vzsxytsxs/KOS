@@ -18,7 +18,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 
 /** The paired PC, kept in the app's private storage only (no backup: see the manifest); [mac] from "hello", for Wake-on-LAN ("" none). */
-data class SavedPc(val hosts: List<String>, val port: Int, val fingerprint: String, val id: String, val token: String, val name: String, val mac: String = "")
+data class SavedPc(val hosts: List<String>, val port: Int, val fingerprint: String, val id: String, val token: String, val name: String, val mac: String = "") {
+    /** With [host], where the PC just answered, first; the older ones stay behind it, at most four in all. */
+    fun answeredAt(host: String) = copy(hosts = (listOf(host) + hosts).distinct().take(4))
+}
 
 object Saved {
     private const val FILE = "pc"
@@ -41,14 +44,17 @@ object Saved {
     fun forget(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
 }
 
-enum class Link { Off, Connecting, Online, Retrying }
+enum class Link { Off, Connecting, Online, Retrying, Searching }
+
+/** Why there is no PC on screen: no answer from it on this network, or the phone is on no Wi-Fi to look in. Never a reason to pair again. */
+enum class Missing { NoAnswer, NoWifi }
 
 /** The PC closes a terminal with no line typed for this long (PhoneTerminal.IdleTime on the PC). */
 const val TERMINAL_IDLE_MS = 5 * 60_000L
 
 /**
  * The connection while the app is in front: connects on start (pairing with a QR link, or signing in with the saved token), reconnects
- * after a drop, closes on stop. No background work: nothing runs when the app isn't open.
+ * after a drop, looks for the PC on the phone's local network when its saved addresses don't answer, closes on stop. No background work: nothing runs when the app isn't open.
  */
 class PcSession(private val context: Context) {
     /** The app's texts in its language ([context] is wrapped with it). */
@@ -57,9 +63,15 @@ class PcSession(private val context: Context) {
     private var client: KosClient? = null
     private var started = false
     private var retryMs = 1000L
+    private val lans = Lans(context) { main.post { lansChanged() } }
+    private var lastLans: List<Any> = emptyList()
+    private val pacer = SearchPacer()
+    private val reconnect = Runnable { if (started && client == null) saved?.let { connect(it.hosts, it.port, it.fingerprint, null) } }
 
     var saved by mutableStateOf(Saved.load(context)); private set
     var link by mutableStateOf(Link.Off); private set
+    /** The PC didn't answer the last attempt: what to tell the user (null while connected, or before the first attempt ended). */
+    var missing by mutableStateOf<Missing?>(null); private set
     var state by mutableStateOf(PcState()); private set
     var deck by mutableStateOf<List<DeckItem>>(emptyList()); private set
     /** The gamemode options' names and explanations, as the PC's Gamemode page shows them (the app's copy until the PC sends them). */
@@ -103,11 +115,34 @@ class PcSession(private val context: Context) {
 
     fun start() {
         started = true
+        pacer.reset()
+        lastLans = lans.now()
+        lans.start()
+        reconnect.run()
+    }
+
+    /** "Search now": the saved addresses and a search at once, whatever the wait was. */
+    fun searchNow() {
+        pacer.reset()
+        retryMs = 1000
+        main.removeCallbacks(reconnect)
         saved?.let { connect(it.hosts, it.port, it.fingerprint, null) }
+    }
+
+    /** The phone joined, left or changed a local network: the PC may answer there, so a waiting retry runs now. */
+    private fun lansChanged() {
+        val now = lans.now()
+        if (!started || now == lastLans) return
+        lastLans = now
+        pacer.reset()
+        retryMs = 1000
+        main.removeCallbacks(reconnect)
+        reconnect.run() // nothing when a connection is open or being made
     }
 
     fun stop() {
         started = false
+        lans.stop()
         main.removeCallbacksAndMessages(null)
         client?.close()
         client = null
@@ -136,7 +171,9 @@ class PcSession(private val context: Context) {
         shot = null
         summary = null
         woke = null
+        missing = null
         started = true
+        lans.start() // still in front: pairing again watches the networks too
     }
 
     fun gamemode(on: Boolean) {
@@ -280,6 +317,7 @@ class PcSession(private val context: Context) {
     fun wake() {
         val pc = saved ?: return
         val packet = WakeOnLan.packet(pc.mac) ?: return
+        pacer.reset() // the router may give it another address as it wakes: searched again soon
         io {
             val nets = try {
                 java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
@@ -309,16 +347,25 @@ class PcSession(private val context: Context) {
         main.removeCallbacks(typeFlush)
         typePacer.reset()
         link =if (link == Link.Off) Link.Connecting else Link.Retrying
-        val c = KosClient(fingerprint, Events(hosts, port, fingerprint, pairing))
+        val from = lastLans
+        val search = pairing == null && pacer.due(SystemClock.elapsedRealtime())
+        val events = Events(hosts, port, fingerprint, pairing)
+        val c = KosClient(fingerprint, events)
         client = c
         Thread({
             try {
-                val host = c.connect(hosts, port)
-                val ordered = listOf(host) + hosts.filter { it != host } // the address that answered first, next time
+                val host = c.reach(hosts, port, { if (search) lans.places() else emptyList() }) { main.post { if (client === c) link = Link.Searching } }
+                // the address that answered first, next time (on the main thread before "paired" or "hello" get there)
+                main.post { if (client === c) if (pairing != null) events.host = host else saved?.answeredAt(host)?.let { if (it != saved) { Saved.save(context, it); saved = it } } }
                 if (pairing != null) c.pair(pairing.code, deviceName()) else saved?.let { c.auth(it.id, it.token) }
-                main.post { if (client === c) saved = saved?.copy(hosts = ordered) }
             } catch (e: Exception) {
-                main.post { if (client === c) dropped(if (pairing != null) r.s(R.string.msg_no_answer, e.message.toString()) else null) }
+                main.post {
+                    if (client !== c) return@post
+                    if (pairing != null) { dropped(r.s(R.string.msg_no_answer, e.message.toString())); return@post }
+                    if (search && lastLans == from) pacer.missed(SystemClock.elapsedRealtime()) // on another network meanwhile: searched there at once
+                    missing = if (lans.now().isEmpty()) Missing.NoWifi else Missing.NoAnswer
+                    dropped(null)
+                }
             }
         }, "kos-connect").start()
     }
@@ -330,10 +377,9 @@ class PcSession(private val context: Context) {
         shotPending = false
         link = Link.Off
         if (text != null) { message = text; return }
-        val pc = saved ?: return
-        if (!started) return
+        if (saved == null || !started) return
         link = Link.Retrying
-        main.postDelayed({ if (started && client == null) connect(pc.hosts, pc.port, pc.fingerprint, null) }, retryMs)
+        main.postDelayed(reconnect, retryMs)
         retryMs = minOf(retryMs * 2, 10_000)
     }
 
@@ -348,8 +394,11 @@ class PcSession(private val context: Context) {
     }
 
     private inner class Events(val hosts: List<String>, val port: Int, val fingerprint: String, val pairing: PairLink?) : KosClient.Listener {
+        /** Where the PC answered (main thread). */
+        var host: String? = null
+
         override fun onPaired(id: String, token: String) = main.post {
-            val pc = SavedPc(hosts, port, fingerprint, id, token, "PC")
+            val pc = SavedPc(hosts, port, fingerprint, id, token, "PC").let { p -> host?.let { p.answeredAt(it) } ?: p }
             Saved.save(context, pc)
             saved = pc
         }.let {}
@@ -357,6 +406,8 @@ class PcSession(private val context: Context) {
         override fun onHello(pcName: String) = main.post {
             link = Link.Online
             retryMs = 1000
+            pacer.reset()
+            missing = null
             message = null
             this@PcSession.pcName = pcName
             saved?.let { if (it.name != pcName) { val renamed = it.copy(name = pcName); Saved.save(context, renamed); saved = renamed } }
@@ -430,8 +481,7 @@ class PcSession(private val context: Context) {
         override fun onEnded(how: Ended, error: String?) = main.post {
             if (how == Ended.Closed) return@post
             if (how == Ended.Refused) {
-                val text = when (error) {
-                    "expired", "auth" -> { Saved.forget(context); saved = null; r.s(R.string.msg_access_ended) }
+                val text = if (pairingEnded(how, error)) { Saved.forget(context); saved = null; r.s(R.string.msg_access_ended) } else when (error) {
                     "pair-code", "pair-closed", "pair-expired" -> r.s(R.string.msg_code_used)
                     "full" -> r.s(R.string.msg_full)
                     else -> r.s(R.string.msg_refused, error.toString())
