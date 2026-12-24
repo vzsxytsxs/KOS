@@ -74,12 +74,24 @@ public class DownloadManifestTests : IDisposable
     {
         foreach (var e in DownloadManifest.Entries)
         {
-            var full = e.Url is { Length: > 0 } && e.Sha256 is { Length: 64 } && e.Publisher is { Length: > 0 };
+            // only a Tools page program its entry calls unsigned may be pinned without a publisher
+            var full = e.Url is { Length: > 0 } && e.Sha256 is { Length: 64 } && (e.Publisher is { Length: > 0 } || e.Tool is { Unsigned: true, Install: null });
             Assert.Equal(full, e.Problem is null);
             if (e.Problem is not null) Assert.Contains("isn't available", e.Problem);
             Assert.Equal(e.Problem, DownloadManifest.Unavailable(e.Id));
         }
         Assert.Throws<DownloadUnavailableException>(() => DownloadManifest.Require("not-in-the-manifest"));
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData(",\"unsigned\":true", true)]
+    [InlineData(",\"unsigned\":true,\"install\":[\"/S\"]", false)]
+    public void AToolWithoutAPublisherDownloadsOnlyWhenItSaysUnsigned_AndNeverAsAnInstaller(string extra, bool available)
+    {
+        DownloadManifest.Source = () => Encoding.UTF8.GetBytes($$$"""{"entries":[{"id":"t","url":"https://example.com/t-1.zip","sha256":"{{{new string('c', 64)}}}","tool":{"folder":"T","page":"https://example.com/","exe":"T.exe"{{{extra}}}}}]}""");
+        DownloadManifest.Reset();
+        Assert.Equal(available, DownloadManifest.Find("t")!.Problem is null);
     }
 
     [Fact]

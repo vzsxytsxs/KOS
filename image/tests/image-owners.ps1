@@ -13,7 +13,8 @@
 #   the files directly in Windows\ and every path -Src has, where the image has it: no account as owner or in the permissions
 #     (Windows' own folders, owned by TrustedInstaller, pass);
 #   a link (junction, symbolic link) at any of those paths is a finding and is not read: its permissions would be its target's;
-#   the SOFTWARE hive: the TheKOS key with its subkeys (owner, group, permissions), and the Policies key with its subkeys and every key
+#   the SOFTWARE hive: the TheKOS key with its subkeys (owner, group, permissions), and the Policies and Classes\KOS.Video.File keys with
+#     their subkeys and every key
 #     -RegistryJson writes there with the keys above it (owner, permissions).
 # The group is looked at only in what is KOS's alone (the two folders, the TheKOS key): Microsoft's own files carry the group of the
 # machine that made them (Windows\Professional.xml of the 26H2 base has an S-1-5-21-...-513 that is no build PC of KOS).
@@ -97,7 +98,7 @@ function Find-ImageOwners {
             $Key.Close()
             foreach ($p in $problems) { "registry SOFTWARE${name}: $p" }
         }
-        foreach ($name in 'TheKOS', 'Policies') {
+        foreach ($name in 'TheKOS', 'Policies', 'Classes\KOS.Video.File') {
             if (-not (Test-Path -LiteralPath "$Software\$name")) { continue }
             # the key objects, not Get-Acl: Get-Acl -LiteralPath doesn't find registry paths in Windows PowerShell
             & $lookKey (Get-Item -LiteralPath "$Software\$name")

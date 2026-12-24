@@ -45,20 +45,23 @@ public sealed class ToolProgramViewModel(ToolProgram program) : ObservableObject
 /// <summary>A program of the Tools page catalog: downloaded through the elevated process when it is pinned, otherwise its official page opens.</summary>
 public sealed class ToolOfferViewModel(DownloadEntry entry) : ObservableObject
 {
-    bool _present, _busy;
+    bool _present, _busy, _clicked, _removable;
     public DownloadEntry Entry { get; } = entry;
     public string Name => Entry.Name;
     public string? Description => Entry.Note;
     public string? Version => Entry.Version;
     public bool CanDownload => ToolCatalog.Unavailable(Entry) is null;
-    public string ActionText => CanDownload ? Txt.ToolDownload : Txt.ToolOfficialPage;
-    public bool IsPresent { get => _present; set { if (Set(ref _present, value)) { Raise(nameof(ShowAction)); Raise(nameof(Status)); } } }
-    /// <summary>The tile's second line: that it is already in the tools folder, else what it is.</summary>
-    public string? Status => IsPresent ? Txt.ToolInstalledBadge : Description;
+    public string ActionText => !CanDownload ? Txt.ToolOfficialPage : IsPresent ? Txt.ToolRemove : Txt.ToolDownload;
+    /// <summary>Downloaded by KOS Toolbox: a folder that was already there has no action.</summary>
+    public bool IsRemovable { get => _removable; set { if (Set(ref _removable, value)) Raise(nameof(ShowAction)); } }
+    public bool ShowAction => !(IsPresent && CanDownload && !IsRemovable);
+    public bool IsPresent { get => _present; set { if (Set(ref _present, value)) { Raise(nameof(ActionText)); Raise(nameof(Status)); Raise(nameof(ShowAction)); } } }
+    /// <summary>Set on a download click: a program its developer didn't sign says so on its tile.</summary>
+    public void Clicked() { _clicked = true; Raise(nameof(Status)); }
+    /// <summary>The tile's second line: that it isn't signed (after a click), that it is already in the tools folder, else what it is.</summary>
+    public string? Status => _clicked && Entry.Publisher is null && CanDownload ? Txt.ToolNotSigned : IsPresent ? Txt.ToolInstalledBadge : Description;
     public override string ToString() => Name;
     public bool IsBusy { get => _busy; set { if (Set(ref _busy, value)) CommandManager.InvalidateRequerySuggested(); } }
-    /// <summary>A downloaded tool is listed on the Programs tab; the page link stays for the others.</summary>
-    public bool ShowAction => !(IsPresent && CanDownload);
 }
 
 /// <summary>
@@ -169,7 +172,7 @@ public sealed class ToolsPageViewModel : PageViewModel
             IsLoading = false;
         }
         Raise(nameof(EmptyText));
-        foreach (var o in Offers) o.IsPresent = ToolCatalog.IsPresent(o.Entry);
+        foreach (var o in Offers) (o.IsPresent, o.IsRemovable) = (ToolCatalog.IsPresent(o.Entry), ToolCatalog.CanRemove(o.Entry));
         Filter();
     }
 
@@ -183,16 +186,18 @@ public sealed class ToolsPageViewModel : PageViewModel
             return;
         }
         o.IsBusy = true;
+        var remove = o.IsPresent;
         try
         {
-            await new ElevatedJob { ToolInstall = o.Entry.Id }.RunElevatedAsync();
+            if (!remove) o.Clicked();
+            await (remove ? new ElevatedJob { ToolRemove = o.Entry.Id } : new ElevatedJob { ToolInstall = o.Entry.Id }).RunElevatedAsync();
             await ScanAsync();
-            if (o.IsPresent) Toasts.Show(Txt.ToolDownloaded(o.Name), ToastKind.Success);
+            if (o.IsPresent != remove) Toasts.Show(remove ? Txt.ToolRemoved(o.Name) : Txt.ToolDownloaded(o.Name), ToastKind.Success);
             else Toasts.Show(Txt.ElevatedFailed(ElevatedJob.ExitFailed, Log.ElevatedDirectory), ToastKind.Error);
         }
         catch (Exception ex)
         {
-            Log.Error($"Tools: downloading {o.Entry.Id} failed", ex);
+            Log.Error($"Tools: {(remove ? "removing" : "downloading")} {o.Entry.Id} failed", ex);
             Toasts.Show($"{o.Name}: {ex.Message}", ToastKind.Error);
         }
         finally { o.IsBusy = false; }

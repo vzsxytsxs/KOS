@@ -1,7 +1,10 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using KosToolbox.Core.Catalog;
+using KosToolbox.Core.Execution;
 using KosToolbox.Core.Settings;
 using KosToolbox.Core.Text;
+using KosToolbox.Core.Tweaks;
 using Xunit;
 
 namespace KosToolbox.Core.Tests;
@@ -105,6 +108,32 @@ public class OpenShellOnDemandTests : IDisposable
         string? ran = null;
         Assert.Equal(Txt.OpenShellInstallFailed(1603), Install(_ => Setup, (setup, _) => { ran = setup; return 1603; }));
         Assert.False(File.Exists(ran));
+    }
+
+    [Fact]
+    public async Task ChoosingOpenShellAsksFirst_AndWithoutConfirmingNothingIsPrepared_WhichIsWhereItDownloads()
+    {
+        var was = OpenShellPackage.Installed;
+        try
+        {
+            OpenShellPackage.Installed = () => false;
+            var real = KosCatalog.Find("start-menu")!;
+            Assert.NotNull(real.ConfirmationFor("openshell"));
+            Assert.Null(real.ConfirmationFor("windows"));
+            Assert.Null(real.ConfirmationFor("kosstart"));
+            var prepared = new List<string>();
+            var fake = Tweak.Choice("fake-start", "Fake", "d", "windows", null, null, ("openshell", "Open-Shell"), ("windows", "Windows"));
+            fake.Ask = real.Ask;
+            fake.Prepare = o => { prepared.Add(o); return "stop here"; };
+            var result = await TweakEngine.Instance.ApplyAsync(fake, "openshell");
+            Assert.False(result.Success);
+            Assert.Empty(prepared);
+            Assert.Throws<InvalidOperationException>(() => new ElevatedJob { TweakId = "start-menu", Option = "openshell" }.Validate());
+
+            OpenShellPackage.Installed = () => true;
+            Assert.Null(real.ConfirmationFor("openshell")); // already installed: no question
+        }
+        finally { OpenShellPackage.Installed = was; }
     }
 
     static string Repo() => Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));

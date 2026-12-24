@@ -16,7 +16,7 @@ echo [K?] KOS Photos in "Open with"
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "photos-register" "!KOS_RC!" "219" "KOS Photos in Open with and the Start menu"
 
-:: KOS Video, the same way: it doesn't become the app that opens any type either.
+:: KOS Video, the same way. On this image it opens video files by default (the build's default app associations), not by anything written here.
 echo [K?] KOS Video in "Open with"
 "%ProgramFiles%\KOS\video\KosVideo.exe" --register >nul 2>&1
 set "KOS_RC=!errorlevel!"
@@ -28,6 +28,13 @@ echo [K?] .NET 8 Desktop Runtime
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\dotnet-runtime.ps1" -Install >"!KOS_LOG_DIR!\dotnet-runtime.log" 2>&1
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "dotnet-runtime" "!KOS_RC!" "217" ".NET 8 Desktop Runtime"
+
+:: Microsoft's Visual C++ and DirectX runtimes: not in the image either, downloaded here (pinned links and SHA-256). Without a network now,
+:: first-boot.ps1 tries again at the next sign-in.
+echo [K?] Visual C++ and DirectX runtimes
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\game-runtimes.ps1" -Install >"!KOS_LOG_DIR!\game-runtimes.log" 2>&1
+set "KOS_RC=!errorlevel!"
+call "%KOS_LIB%" --lib :KOSResult "game-runtimes" "!KOS_RC!" "222" "Visual C++ and DirectX runtimes"
 
 :: The first-boot assistant (KOS Toolbox) at the first sign-in after the restart at the end of RunOnce.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\first-boot.ps1" -Register >nul 2>&1

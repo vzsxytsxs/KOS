@@ -49,6 +49,45 @@ public class FirstBootImageTests
     }
 
     [Fact]
+    public void TheGameRuntimesScriptInstallsEveryRuntimeTheAssistantKnows_WithTheCatalogsPinsAndSwitches()
+    {
+        var text = Bin3("game-runtimes.ps1");
+        var rows = Regex.Matches(text, @"(?m)^    @\{ Id = '([^']+)'; Name = '([^']*)'; Arguments = @\(([^)]*)\); Url = '([^']+)'; Sha256 = '([0-9A-F]{64})'; Size = (\d+) \}\r?$");
+        Assert.Equal(FirstBoot.Runtimes.Order(StringComparer.Ordinal), rows.Select(r => r.Groups[1].Value).Order(StringComparer.Ordinal));
+        foreach (Match r in rows)
+        {
+            var entry = DownloadManifest.Require(r.Groups[1].Value);
+            Assert.Equal((entry.Url, entry.Sha256, entry.Size?.ToString(), "Microsoft Corporation"), (r.Groups[4].Value, r.Groups[5].Value, r.Groups[6].Value, entry.Publisher));
+            var app = SetupCatalog.Find(entry.Id)!;
+            Assert.Equal(app.Arguments, Regex.Matches(r.Groups[3].Value, "'([^']*)'").Select(m => m.Groups[1].Value));
+            if (app.DetectFile is null) Assert.Equal(app.Detect[0], r.Groups[2].Value);
+        }
+        // nothing runs before the hash and Microsoft's signature; DirectX's inner setup is checked too
+        var hash = text.IndexOf("if ($hash -ne $p.Sha256)", StringComparison.Ordinal);
+        var signed = text.IndexOf("Test-Signer $file", hash, StringComparison.Ordinal);
+        var firstRun = text.IndexOf("Start-Process -FilePath $file", StringComparison.Ordinal);
+        Assert.True(hash > 0 && signed > hash && firstRun > signed);
+        Assert.True(text.LastIndexOf("Test-Signer $file", StringComparison.Ordinal) < text.LastIndexOf("Start-Process -FilePath $file", StringComparison.Ordinal));
+        Assert.Contains(@"game-runtimes.ps1"" -Install", File.ReadAllText(Path.Combine(Image(), "src", "ProgramData", "TheKOS", "bin", "2", "RunOnce", "84-first-boot.cmd")));
+        Assert.Contains("-AtSignIn", Bin3("first-boot.ps1"));
+        // installers unpack into the protected folder, never the user's TEMP; at sign-in nothing is elevated before the user says yes
+        var folder = text.IndexOf("CreateDirectory($dir, $acl)", StringComparison.Ordinal);
+        var temp = text.IndexOf("$env:TEMP = $env:TMP =", StringComparison.Ordinal);
+        Assert.True(folder > 0 && temp > folder && firstRun > temp);
+        var no = text.IndexOf("if ($answer -ne 'Yes') { Remove-ItemProperty", StringComparison.Ordinal);
+        Assert.True(no > 0 && text.IndexOf("-Verb RunAs", StringComparison.Ordinal) > no);
+    }
+
+    [Theory]
+    [InlineData("vc14-x64", "Microsoft Visual C++ v14 Redistributable (x64) - 14.52.37025", true)]
+    [InlineData("vc14-x64", "Microsoft Visual C++ 2015-2022 Redistributable (x64) - 14.40.33810", true)]
+    [InlineData("vc14-x64", "Microsoft Visual C++ v14 Redistributable (x86) - 14.52.37025", false)]
+    [InlineData("vc14-x86", "Microsoft Visual C++ 2015-2022 Redistributable (x86) - 14.40.33810", true)]
+    [InlineData("vc14-x86", "Microsoft Visual C++ v14 Redistributable (x64) - 14.52.37025", false)]
+    public void TheVersion14RuntimeOfOneArchitectureIsNotTakenForTheOther(string id, string installed, bool same) =>
+        Assert.Equal(same, Regex.IsMatch(installed, SetupCatalog.Find(id)!.Detect[0]));
+
+    [Fact]
     public void TheRuntimeScriptDownloadsTheManifestsPinnedFile_AndNothingElse()
     {
         var text = Bin3("dotnet-runtime.ps1");
@@ -96,10 +135,10 @@ public class FirstBootImageTests
         var text = Bin3("first-boot.ps1");
         Assert.Contains(@"HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'", text);  // not RunOnce: Explorer would run it in RunOnce's own session, before the restart, and delete it
         Assert.DoesNotContain(@"CurrentVersion\RunOnce", text);
-        // System32's powershell.exe, never one found through PATH: named once, then used through $ps in its three places.
+        // System32's powershell.exe, never one found through PATH: named once, then used through $ps in its five places.
         Assert.Contains(@"$ps = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'", text);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(text, "powershell\\.exe", RegexOptions.IgnoreCase));
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(text, @"(-Value ""`""\$ps`"" |& \$ps |Start-Process \$ps )").Count);
+        Assert.Equal(5, System.Text.RegularExpressions.Regex.Matches(text, @"(-Value ""`""\$ps`"" |& \$ps |Start-Process \$ps )").Count);
         var gate = text.IndexOf("if (-not $ready -or $boot -le [long]$ready) { exit 0 }", StringComparison.Ordinal);
         var start = text.IndexOf("Start-Process -FilePath $toolbox -ArgumentList '--first-boot'", StringComparison.Ordinal);
         var remove = text.LastIndexOf("Remove-ItemProperty -Path $runKey -Name 'KOSFirstBoot'", StringComparison.Ordinal);

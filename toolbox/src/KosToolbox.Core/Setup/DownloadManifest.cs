@@ -16,7 +16,8 @@ public sealed record DownloadEntry(string Id, string Name, string? Url, string? 
 
     /// <summary>Null when the entry can be downloaded; otherwise why the download is not offered.</summary>
     public string? Problem =>
-        Url is not { Length: > 0 } || Sha256 is not { Length: > 0 } || Publisher is not { Length: > 0 } ? Txt.DownloadNotPinned(Name)
+        // a Tools page program its developer doesn't sign says so ("unsigned": the pinned SHA-256 is then the check); everything else needs a publisher
+        Url is not { Length: > 0 } || Sha256 is not { Length: > 0 } || (Publisher is not { Length: > 0 } && Tool is not { Unsigned: true, Install: null }) ? Txt.DownloadNotPinned(Name)
         : !Uri.TryCreate(Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ? Txt.DownloadNotHttps(Name)
         : Moving.Any(m => Url.Contains(m, StringComparison.OrdinalIgnoreCase)) ? Txt.DownloadMovingLink(Name)
         : Sha256.Length != 64 || !Sha256.All(Uri.IsHexDigit) ? Txt.DownloadBadHash(Name)
@@ -27,7 +28,17 @@ public sealed record DownloadEntry(string Id, string Name, string? Url, string? 
 /// The Tools page part of an entry: the folder under the KOS tools folder it is unpacked into, its official page, and the program inside the zip
 /// (a path relative to that folder) that must be signed by the entry's publisher; Exe is null for an entry that only links to its page.
 /// </summary>
-public sealed record ToolSpec(string Folder, string Page, string? Exe);
+public sealed record ToolSpec(string Folder, string Page, string? Exe)
+{
+    /// <summary>The programs that each get a Start menu shortcut; null = only <see cref="Exe"/>, named as the entry.</summary>
+    public ToolProgramSpec[]? Programs { get; init; }
+    /// <summary>The developer signs nothing: no publisher to check (never for an installer).</summary>
+    public bool Unsigned { get; init; }
+    /// <summary>Set for a vendor installer: its silent switches. <see cref="Exe"/> and the program paths then start with %ProgramFiles% or %ProgramFiles(x86)%.</summary>
+    public string[]? Install { get; init; }
+}
+
+public sealed record ToolProgramSpec(string Name, string Path);
 
 /// <summary>Raised when something that must be pinned is not (or its file does not match its pin): nothing is downloaded or run.</summary>
 public sealed class DownloadUnavailableException(string message) : InvalidOperationException(message);
@@ -65,7 +76,12 @@ public static class DownloadManifest
             ToolSpec? tool = null;
             if (e.TryGetProperty("tool", out var t) && t.ValueKind == JsonValueKind.Object)
                 tool = new ToolSpec(Text(t, "folder") ?? throw new InvalidDataException($"{id}: a tool entry needs its folder."),
-                    Text(t, "page") ?? throw new InvalidDataException($"{id}: a tool entry needs its official page."), Text(t, "exe"));
+                    Text(t, "page") ?? throw new InvalidDataException($"{id}: a tool entry needs its official page."), Text(t, "exe"))
+                {
+                    Unsigned = t.TryGetProperty("unsigned", out var u) && u.ValueKind == JsonValueKind.True,
+                    Programs = t.TryGetProperty("programs", out var ps) ? ps.EnumerateArray().Select(p => new ToolProgramSpec(Text(p, "name") ?? "", Text(p, "path") ?? "")).ToArray() : null,
+                    Install = t.TryGetProperty("install", out var args) ? args.EnumerateArray().Select(a => a.GetString()!).ToArray() : null,
+                };
             list.Add(new DownloadEntry(id, Text(e, "name") ?? id, Text(e, "url"), Text(e, "version"), Text(e, "sha256"),
                 e.TryGetProperty("size", out var s) && s.ValueKind == JsonValueKind.Number ? s.GetInt64() : null, Text(e, "publisher"), Text(e, "license"), Text(e, "note")) { Tool = tool });
         }

@@ -165,12 +165,23 @@ Invoke-Check 'KOS apps' {
     Test-Item 'KOS apps' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\KOS Photos.lnk") 'KOS Photos in the Start menu'
     $jpgChoice = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.jpg\UserChoice' -ErrorAction SilentlyContinue).ProgId
     Test-Item 'KOS apps' ($jpgChoice -ne 'KOS.Photos.Image') "KOS Photos is not the default for .jpg (the user's choice: $jpgChoice)"
-    # KOS Video, the same: registered by RunOnce (KosVideo.exe --register), and not the app that opens .mp4.
+    # KOS Video: registered by the build and RunOnce, and, on a new install, the app that opens video files (default app associations).
     $videoOpenWith = (Get-Item 'HKLM:\SOFTWARE\Classes\.mp4\OpenWithProgids' -ErrorAction SilentlyContinue).Property -contains 'KOS.Video.File'
     Test-Item 'KOS apps' ($videoOpenWith -and (Test-Path 'HKLM:\SOFTWARE\Classes\Applications\KosVideo.exe')) 'KOS Video in "Open with" (.mp4)'
     Test-Item 'KOS apps' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\KOS Video.lnk") 'KOS Video in the Start menu'
-    $mp4Choice = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.mp4\UserChoice' -ErrorAction SilentlyContinue).ProgId
-    Test-Item 'KOS apps' ($mp4Choice -ne 'KOS.Video.File') "KOS Video is not the default for .mp4 (the user's choice: $mp4Choice)"
+    foreach ($tool in 'NVIDIA Profile Inspector', 'Radeon Software Slimmer') {
+        $link = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Tools\$tool.lnk"
+        $target = if (Test-Path -LiteralPath $link) { (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath }
+        Test-Item 'KOS apps' ($target -and (Test-Path -LiteralPath $target -PathType Leaf)) "$tool in the Start menu (Tools), pointing to the tool"
+    }
+    $vc = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue | Where-Object DisplayName -match '^Microsoft Visual C\+\+ .*Redistributable')
+    foreach ($year in '2005', '2008', '2010', '2012', '2013', '(2015|v14)') {
+        $found = @($vc | Where-Object DisplayName -match "Visual C\+\+ $year")
+        # 2005's 32-bit entry names no architecture
+        Test-Item 'KOS apps' ([bool]($found | Where-Object DisplayName -match 'x64')) "Visual C++ $year x64 runtime (downloaded at first boot)"
+        Test-Item 'KOS apps' ([bool]($found | Where-Object DisplayName -notmatch 'x64')) "Visual C++ $year x86 runtime (downloaded at first boot)"
+    }
+    Test-Item 'KOS apps' (Test-Path "$env:windir\System32\d3dx9_43.dll") 'DirectX June 2010 runtime (downloaded at first boot)'
     # The equalizer's audio effect beside KOS Toolbox (KOS Equalizer, its own app before Phase 17, is gone).
     Test-Item 'KOS apps' ((Test-Path "$env:ProgramFiles\KOS\toolbox\KosEqApo.dll") -and -not (Test-Path "$env:ProgramFiles\KOS\equalizer")) 'Program Files\KOS\toolbox\KosEqApo.dll, no KOS\equalizer'
     Test-Item 'KOS apps' (-not (Get-ChildItem "$env:ProgramFiles\KOS" -Recurse -Filter *.pdb -ErrorAction SilentlyContinue)) 'no debug symbols under Program Files\KOS'
@@ -240,6 +251,12 @@ public static class KOSAssocQuery {
     public static extern int AssocQueryString(int flags, int str, string assoc, string extra, StringBuilder output, ref int length);
 }
 '@
+    }
+    foreach ($ext in '.mp4', '.mkv', '.webm', '.avi', '.mov', '.ts') {
+        $buffer = New-Object System.Text.StringBuilder 1024
+        $length = $buffer.Capacity
+        [void][KOSAssocQuery]::AssocQueryString(0, 20, $ext, $null, $buffer, [ref]$length) # ASSOCSTR_PROGID
+        Test-Item 'KOS apps' ($buffer.ToString() -eq 'KOS.Video.File') "$ext opens with KOS Video ($($buffer.ToString()))"
     }
     foreach ($ext in '.jpg', '.png', '.gif', '.bmp', '.tif') {
         $buffer = New-Object System.Text.StringBuilder 1024

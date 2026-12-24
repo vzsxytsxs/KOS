@@ -567,7 +567,7 @@ public sealed class SettingsViewModel : PageViewModel
     internal static async Task<OperationResult?> UndoConfirmedAsync(TweakEngine engine, Tweak tweak, HistoryEntry entry, IRiskConfirmer confirmer)
     {
         if (TweakEngine.ConfirmationFor(tweak, entry) is { } consequence
-            && !confirmer.Confirm(Txt.RiskTitle(tweak.Name), Txt.RiskMessage(consequence), Txt.RiskApply)) return null;
+            && !TweakViewModel.Ask(confirmer, tweak, tweak.Name, consequence)) return null;
         return await engine.UndoAsync(tweak, entry, confirmed: true);
     }
 
