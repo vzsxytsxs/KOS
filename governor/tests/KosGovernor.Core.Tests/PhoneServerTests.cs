@@ -283,6 +283,16 @@ public sealed partial class PhoneServerTests : IDisposable
     }
 
     [Fact]
+    public void A_text_is_not_taken_before_signing_in()
+    {
+        using var c = new Client(_server.Port);
+        c.Send("""{"t":"type","n":1,"text":"a","enter":true}""");
+        Assert.Equal("not-signed-in", c.Expect("error").GetProperty("error").GetString());
+        Assert.True(c.Closed());
+        lock (_host.Asked) Assert.Empty(_host.Asked);
+    }
+
+    [Fact]
     public void Gamemode_and_profile_are_done_and_an_action_off_the_list_is_refused()
     {
         var code = OpenPairing();

@@ -74,6 +74,9 @@ public sealed class CouchTypingTests
     public void AnyOtherFieldLine_IsRefused(string line) => Assert.Null(CouchVerb.Parse(line));
 
     [Fact]
+    public void TheFieldsClosing_IsNeverHeldBack() => Assert.Equal(0, CouchPace.IntervalMs(CouchVerbKind.Field));
+
+    [Fact]
     public void TheTextGoesToTheApp_WithWhetherItWasConfirmed()
     {
         Assert.Equal("typed\t0\tzel da", CouchLines.Typed("zel da", false));

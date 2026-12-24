@@ -794,6 +794,7 @@ namespace
     {
         if ((!Shown() || Leaves()) && line.rfind(L"pad\t", 0) == 0) return; // a button is for a window that can be seen, and is staying
         if (line.rfind(L"pad\t", 0) == 0) Touched(true); // the first button on a dark window only wakes it (Press)
+        if (line.rfind(L"typed\t", 0) == 0 && GetForegroundWindow() != g_window) return; // a phone types only into the field in front
         if (line.rfind(L"padtest\t", 0) == 0) Touched(true); // a controller under test is one in use: the window doesn't darken over it
         const auto step = Feed(g_state, line);
         if (step.Quit) { DestroyWindow(g_window); return; }

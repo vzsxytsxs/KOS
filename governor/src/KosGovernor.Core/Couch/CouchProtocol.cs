@@ -167,8 +167,8 @@ public static class CouchLines
     /// <summary>Whose icons the app shows: the controller in use is a PlayStation one, or any other (Xbox's icons).</summary>
     public static string Controller(bool playStation) => playStation ? "controller\tps" : "controller\txbox";
 
-    /// <summary>The light bar option: its mode (0 to 4) and its colour's place (0 to 7).</summary>
     /// <summary>What a phone typed, for the app's open field (<see cref="CouchTyping.Valid"/>: no tab nor line break in it).</summary>
     public static string Typed(string text, bool enter) => $"typed\t{(enter ? "1" : "0")}\t{text}";
+    /// <summary>The light bar option: its mode (0 to 4) and its colour's place (0 to 7).</summary>
     public static string Light(CouchLight light) => $"light\t{((int)light.Mode).ToString(CultureInfo.InvariantCulture)}\t{light.Color.ToString(CultureInfo.InvariantCulture)}";
 }

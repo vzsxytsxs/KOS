@@ -233,7 +233,8 @@ internal sealed class CouchHost : IDisposable
             if (item.App == _app) Handle(item.Line, now);
         foreach (var verb in _pace.Due(now)) Do(verb, now);
         while (_toApp.TryDequeue(out var result)) Send(result);
-        while (CouchTyping.Shared.Take(out var typed)) Send(CouchLines.Typed(typed.Text, typed.Enter));
+        // at most a queue's worth a round: a phone that never stops sending can't keep this thread from the controllers
+        for (var i = 0; i < CouchTyping.MaxWaiting && CouchTyping.Shared.Take(out var typed); i++) Send(CouchLines.Typed(typed.Text, typed.Enter));
         // Steam's downloads, from its own files: a notice for each that finished. Off this thread, one look at a time: a look over
         // many libraries (which any program of the user can list) never holds up the couch, nor the count that puts the screens back.
         if (now >= _steamAt && Interlocked.CompareExchange(ref _steamLooking, 1, 0) == 0)

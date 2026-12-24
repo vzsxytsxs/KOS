@@ -28,6 +28,8 @@ public sealed partial class CouchAppTests
         foreach (var done in new[] { "\nfeed typed\t1\tport", Press("A"), Press("Down") })
             Assert.Equal("0 Grid port steam:2", At(typed + done, "typing zone query list"));
         Assert.Equal("0  steam:1,steam:2,epic:3", At(typed + Press("B"), "typing query list"));
+        Assert.Equal("0 port", At(typed + "\nfeed typed\t1\t", "typing query"));      // Enter on the phone's untouched field
+        Assert.Equal("1 ", At(typed + "\nfeed typed\t0\t", "typing query"));          // erased on the phone: erased here
         Assert.Equal(" steam:1,steam:2,epic:3", At(typed + Press("A", "B"), "query list")); // B on what was found clears it
         Assert.Equal("1", At(typed + Press("Left", "Right", "Up", "X", "Y"), "typing"));      // nothing else leaves the field
         Assert.Equal("0 Controls", At(typed + Press("RB"), "typing screen"));
@@ -41,6 +43,7 @@ public sealed partial class CouchAppTests
         Assert.Equal("", At(Searching + "\nchar 8", "query"));
         Assert.Equal("a", At(Searching + "\nchar 97\nchar 9\nchar 13\nchar 27", "query"));          // controls are never text
         Assert.Equal("", At(Games3 + "\nchar 104", "query"));
+        Assert.Equal("a b", At(Searching + "\nchar 32\nchar 97\nchar 32\nchar 98", "query")); // Space opened it: not the first character
     }
 
     [Fact]

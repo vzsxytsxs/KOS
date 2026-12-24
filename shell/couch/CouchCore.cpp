@@ -480,6 +480,8 @@ namespace KosCouch
     bool TypeChar(State& s, wchar_t c)
     {
         if (!FieldOpen(s)) return false;
+        // a name doesn't begin with a space, and Space on the chip is what opened the field: its character arrives after
+        if (c == L' ' && s.Query.empty()) return true;
         auto text = s.Query;
         if (c != 8) text += c;
         else if (!text.empty())
@@ -1006,7 +1008,8 @@ namespace KosCouch
         {
             // from a paired phone, through the engine: the field's whole text, and Enter
             s.Dim = false;
-            SetQuery(s, f[2]);
+            // Enter on the phone's untouched (empty) field confirms what is here: it erases nothing
+            if (v == 0 || !f[2].empty()) SetQuery(s, f[2]);
             if (v == 1) step.Do = Press(s, Button::A);
             step.Changed = true;
         }
