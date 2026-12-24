@@ -124,8 +124,8 @@ public static class SetupCatalog
             Icon = "dotnet",
             Variants = new[]
             {
-                VcRuntime("vc14-x64", "2015-2022 (64-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x64 )?Redistributable( \(x64\))?", Silent14),
-                VcRuntime("vc14-x86", "2015-2022 (32-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x86 )?Redistributable( \(x86\))?", Silent14),
+                VcRuntime("vc14-x64", "2015-2022 (64-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x64 Redistributable|Redistributable \(x64\))", Silent14),
+                VcRuntime("vc14-x86", "2015-2022 (32-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x86 Redistributable|Redistributable \(x86\))", Silent14),
                 VcRuntime("vc2013-x64", "2013 (64-bit)", @"^Microsoft Visual C\+\+ 2013 Redistributable \(x64\)", Silent14),
                 VcRuntime("vc2013-x86", "2013 (32-bit)", @"^Microsoft Visual C\+\+ 2013 Redistributable \(x86\)", Silent14),
                 VcRuntime("vc2012-x64", "2012 (64-bit)", @"^Microsoft Visual C\+\+ 2012 Redistributable \(x64\)", Silent14),
