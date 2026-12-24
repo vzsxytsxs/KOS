@@ -8,10 +8,12 @@ public enum CouchCombo { ViewMenu = 0, Sticks = 1, Off = 2 }
 /// <summary>
 /// The couch mode's switches, as the toolbox writes them to <c>HKCU\Software\TheKOS\Couch</c>: off by default (<c>Enabled</c> 1: on;
 /// 2: on only while a controller is connected, <see cref="PadOnly"/>), the logo button's hold time (only one of
-/// <see cref="HoldChoices"/>) and the fallback combination. The couch app keeps two of its own in that key too (<c>Sounds</c>, its
-/// menu's sounds, and <c>OpenSound</c>, which of its two opening sounds), which the engine never reads.
+/// <see cref="HoldChoices"/>) and the fallback combination. The couch app keeps its own in that key too (<c>Sounds</c>, its menu's
+/// sounds, <c>OpenSound</c>, which of its two opening sounds, and <c>DimMinutes</c>, when its window darkens), which the engine never
+/// reads. Phase 26d's: <c>Capture</c> (1: the PlayStation controllers' capture button takes a screenshot or saves the clip; off by
+/// default) and <c>TvAtStart</c> (1: couch mode opens in TV mode). TV mode's screen, sound output and HDR are <see cref="CouchTvChoice"/>.
 /// </summary>
-public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
+public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo, bool Capture = false, bool TvAtStart = false)
 {
     public const string Path = @"Software\TheKOS\Couch";
     public const int DefaultHoldMs = 500;
@@ -22,10 +24,11 @@ public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
     public bool PadOnly { get; init; }
 
     /// <summary>Pure: anything the toolbox wouldn't write (absent, another number) reads as the default.</summary>
-    public static CouchSettings From(int? enabled, int? holdMs, int? combo) =>
+    public static CouchSettings From(int? enabled, int? holdMs, int? combo, int? capture = null, int? tvAtStart = null) =>
         new(enabled is 1 or 2,
             holdMs is { } h && HoldChoices.Contains(h) ? h : DefaultHoldMs,
-            combo is >= 0 and <= 2 ? (CouchCombo)combo.Value : CouchCombo.ViewMenu) { PadOnly = enabled == 2 };
+            combo is >= 0 and <= 2 ? (CouchCombo)combo.Value : CouchCombo.ViewMenu,
+            capture == 1, tvAtStart == 1) { PadOnly = enabled == 2 };
 
     /// <summary>A missing key, or a value of another type, is "absent"; never throws (the engine reads it at every change).</summary>
     public static CouchSettings Read()
@@ -33,7 +36,8 @@ public sealed record CouchSettings(bool Enabled, int HoldMs, CouchCombo Combo)
         try
         {
             using var key = Registry.CurrentUser.OpenSubKey(Path);
-            return From(key?.GetValue("Enabled") as int?, key?.GetValue("HoldMs") as int?, key?.GetValue("Combo") as int?);
+            return From(key?.GetValue("Enabled") as int?, key?.GetValue("HoldMs") as int?, key?.GetValue("Combo") as int?,
+                key?.GetValue("Capture") as int?, key?.GetValue("TvAtStart") as int?);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
         {

@@ -217,16 +217,41 @@ public static class DisplaySettings
             var source = Packet(GetSourceName, 84, U(c.Paths, at), I(c.Paths, at + 4), U(c.Paths, at + 8));
             if (DeviceInfo(source, false) != 0) continue;
             var gdi = Wide(source, 20, 32);
-            var target = Packet(GetTargetName, 420, U(c.Paths, at + 20), I(c.Paths, at + 24), U(c.Paths, at + 28));
-            var named = DeviceInfo(target, false) == 0;
-            var name = named ? Wide(target, 36, 64) : "";
-            // edidManufactureId keeps the EDID's byte order (bytes 8-9: three 5-bit letters); edidProductCodeId is the product code.
-            var mfg = target[28] << 8 | target[29];
-            var product = named && mfg != 0
-                ? $"{(char)('A' - 1 + (mfg >> 10 & 31))}{(char)('A' - 1 + (mfg >> 5 & 31))}{(char)('A' - 1 + (mfg & 31))}{BitConverter.ToUInt16(target, 30):X4}" : "";
+            var (name, product) = TargetName(U(c.Paths, at + 20), I(c.Paths, at + 24), U(c.Paths, at + 28));
             if (name.Length == 0) name = gdi.Replace(@"\\.\", "");
             if (list.Any(t => t.GdiName == gdi)) continue; // clone: one target per source is enough
             list.Add(new DisplayTarget(gdi, name, U(c.Paths, at + 20), I(c.Paths, at + 24), U(c.Paths, at + 28), U(c.Paths, at + 8), product));
+        }
+        return list;
+    }
+
+    /// <summary>A target's friendly name ("" when Windows names none) and EDID product ("" when it has none).</summary>
+    static (string Name, string Product) TargetName(uint adapterLow, int adapterHigh, uint targetId)
+    {
+        var target = Packet(GetTargetName, 420, adapterLow, adapterHigh, targetId);
+        if (DeviceInfo(target, false) != 0) return ("", "");
+        // edidManufactureId keeps the EDID's byte order (bytes 8-9: three 5-bit letters); edidProductCodeId is the product code.
+        var mfg = target[28] << 8 | target[29];
+        var product = mfg != 0
+            ? $"{(char)('A' - 1 + (mfg >> 10 & 31))}{(char)('A' - 1 + (mfg >> 5 & 31))}{(char)('A' - 1 + (mfg & 31))}{BitConverter.ToUInt16(target, 30):X4}" : "";
+        return (Wide(target, 36, 64), product);
+    }
+
+    /// <summary>Every screen Windows can use, on or off (couch mode's TV choice): its EDID product and name, which stay the same after
+    /// a restart (the adapter's numbers don't), and whether it is on now.</summary>
+    public static List<(string Product, string Name, bool On)> Screens()
+    {
+        var all = Query(QdcAllPaths).Paths;
+        var active = Targets();
+        var seen = new HashSet<(uint, int, uint)>();
+        var list = new List<(string, string, bool)>();
+        for (var at = 0; at + PathSize <= all.Length; at += PathSize)
+        {
+            var id = (U(all, at + 20), I(all, at + 24), U(all, at + 28));
+            if (I(all, at + AvailableOffset) == 0 || !seen.Add(id)) continue;
+            var (name, product) = TargetName(id.Item1, id.Item2, id.Item3);
+            if (name.Length == 0 && product.Length == 0) continue; // nothing to know it by again
+            list.Add((product, name, active.Any(t => (t.AdapterLow, t.AdapterHigh, t.TargetId) == id)));
         }
         return list;
     }

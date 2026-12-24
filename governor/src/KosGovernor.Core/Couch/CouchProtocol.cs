@@ -3,7 +3,7 @@ using System.Globalization;
 namespace KosGovernor.Core;
 
 public enum CouchVerbKind { Ready, Shown, Left, Open, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, GameBarClose, Captures, CaptureOpen,
-    Display, DisplayKeep, DisplayBack, Hdr, Frames }
+    Display, DisplayKeep, DisplayBack, Hdr, Frames, Tv, TvScreens, TvSetup }
 
 /// <summary>
 /// One line from the couch app (KosCouch.exe), checked: only this closed list, each value in its range. The app runs without
@@ -44,9 +44,26 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
             "display-back" when arg is null => new(CouchVerbKind.DisplayBack),
             "hdr" when Number(arg, 1, out var v) => new(CouchVerbKind.Hdr, "", v),
             "frames" when Frames(arg) is not null => new(CouchVerbKind.Frames, arg!), // how its moves were drawn: for the log only
+            "tv" when Number(arg, 1, out var v) => new(CouchVerbKind.Tv, "", v), // TV mode on (1) or off (0)
+            "tv-screens" when arg is null => new(CouchVerbKind.TvScreens), // TV mode's setup opened: the screens to choose from
+            "tv-setup" when TvSetup(arg) is not null => new(CouchVerbKind.TvSetup, arg!),
             _ => null,
         };
     }
+
+    /// <summary>
+    /// TV mode's choice, "screen,output,hdr": the screen's place in the list the app was sent (tv-screens), the output's place in the
+    /// outputs it was sent (<see cref="NoOutput"/>: leave the sound as it is), HDR 0 off, 1 on, 2 as it is. Null for anything else.
+    /// The places are checked against those lists by the engine.
+    /// </summary>
+    public static (int Screen, int Output, int Hdr)? TvSetup(string? text)
+    {
+        if (text is null || text.Split(',') is not { Length: 3 } parts) return null;
+        if (!Number(parts[0], CouchLines.MaxScreens - 1, out var s) || !Number(parts[1], NoOutput, out var o) || !Number(parts[2], 2, out var h)) return null;
+        return o >= CouchLines.MaxOutputs && o != NoOutput ? null : (s, o, h);
+    }
+
+    public const int NoOutput = 99;
 
     /// <summary>
     /// While the couch isn't open only these are acted on: the app saying it started, its Start menu shortcut asking to open, and how
@@ -88,7 +105,18 @@ public readonly record struct CouchVerb(CouchVerbKind Kind, string Text = "", in
 /// every text through <see cref="CouchGames.Field"/>.</summary>
 public static class CouchLines
 {
-    public const int MaxProfiles = 32, MaxOutputs = 16;
+    public const int MaxProfiles = 32, MaxOutputs = 16, MaxScreens = 8;
+
+    /// <summary>TV mode: on (kept or waiting), a TV chosen, and opening in TV mode.</summary>
+    public static string Tv(bool on, bool configured, bool atStart) => $"tv\t{(on ? 1 : 0)}\t{(configured ? 1 : 0)}\t{(atStart ? 1 : 0)}";
+
+    /// <summary>TV mode's setup: the screens' names (at most <see cref="MaxScreens"/>) and what is chosen now: the screen's place (-1
+    /// none), the output's place in the outputs line (-1 leave it), HDR (0 off, 1 on, 2 as it is).</summary>
+    public static string TvScreens(IReadOnlyList<string> names, int screen, int output, int hdr) => string.Join('\t',
+        ["tv-screens", Place(screen, Math.Min(names.Count, MaxScreens)), Place(output, MaxOutputs), (hdr is 0 or 1 ? hdr : 2).ToString(CultureInfo.InvariantCulture),
+         .. names.Take(MaxScreens).Select(n => CouchGames.Field(n, 120))]);
+
+    static string Place(int at, int count) => (at >= 0 && at < count ? at : -1).ToString(CultureInfo.InvariantCulture);
 
     /// <summary>The game open now and since when (unix seconds); null: none.</summary>
     public static string Running(CouchGame? game, long sinceUnix) => game is null ? "running" : string.Join('\t',

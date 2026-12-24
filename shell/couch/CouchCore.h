@@ -12,14 +12,21 @@ namespace KosCouch
     enum class Zone { Hero, Filters, Grid };
     enum class Button { Up, Down, Left, Right, A, B, X, Y, LB, RB, Logo };
     /// Display: where the picture is shown was switched, and goes back by itself unless it is kept (State::Seconds counts down).
-    enum class Notice { None, GameBar, Stuck, Display };
+    /// TvSetup: TV mode's choices (the TV, its sound output, HDR). Alerts: the list of couch mode's notices (Alert).
+    enum class Notice { None, GameBar, Stuck, Display, TvSetup, Alerts };
     /// Whose button icons are drawn: a PlayStation controller's (Cross, Circle, Square, Triangle, L1, R1, PS), or Xbox's for any other.
     enum class Pad { Xbox, PlayStation };
     /// The controls, block by block as the tab draws them (the tiles from Sleep on). The four directions go from one to the one
     /// drawn beside it (CouchCore.cpp's Beside). Sounds and OpenSound are the Sound block's fourth and fifth rows: last here, so
-    /// the others keep their numbers.
-    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop, Sounds, OpenSound };
-    constexpr int ControlCount = 14;
+    /// the others keep their numbers. Phase 26d's extras, last again: Tv (TV mode on or off) and TvSetup (its choices) are the
+    /// Display block's third and fourth rows, Alerts (the notices' list) the Game block's third.
+    enum class Control { Volume, Mute, Output, Gamemode, Profile, Where, Hdr, Sleep, Restart, Shutdown, Lock, Desktop, Sounds, OpenSound, Tv, TvSetup, Alerts };
+    constexpr int ControlCount = 17;
+    /// A notice of couch mode (phase 26d), as the engine says it: a controller's battery is low, a game ended with an error, a Steam
+    /// download finished. Kept in the Controls tab's list, the newest first (at most MaxAlerts).
+    enum class AlertKind { Battery, Crash, Download };
+    struct Alert { AlertKind Kind; std::wstring Name; int Value = -1; };
+    constexpr size_t MaxAlerts = 20;
     /// A menu sound (phase 26d): what a press, or a line from the engine, asks to be heard. Move: the focus moved, or a taken value
     /// changed. Select: A (or X, Y) did something. Back: B did. Tab: another tab. Deny: the button did nothing here. Notice: a
     /// notice opened. Open and Close: couch mode came to the front, or leaves it. OpenDeep: the other opening sound, which the
@@ -90,10 +97,20 @@ namespace KosCouch
         Cue Sound = Cue::None;
         /// Couch mode opens with the other opening sound (the Opening sound choice; the window keeps it for the user too).
         bool OpenDeep = false;
+        /// TV mode (phase 26d), as the engine says it: on, a TV chosen, opening in it. Its setup: the screens to choose from, and
+        /// what is chosen there (the screen's place, -1 none; the output's place, -1 leave the sound as it is; HDR 0 off, 1 on, 2 as
+        /// it is), with Ti its row in focus (0 the TV, 1 the sound, 2 HDR, 3 Save, 4 Cancel).
+        /// TvThen: the setup was opened by TV mode's first press: once the engine says it is saved (done tv-saved), TV mode is asked for too.
+        bool Tv = false, TvConfigured = false, TvAtStart = false, TvThen = false;
+        std::vector<std::wstring> TvScreens;
+        int TvScreen = -1, TvOutput = -1, TvHdr = 2, Ti = 0;
+        std::vector<Alert> Alerts;
+        /// The window is dark (idle long enough, in front: Idle). The first button, key or click only brings it back (Wake).
+        bool Dim = false;
     };
 
     enum class Act { None, Play, Back, CloseGame, ForceClose, Volume, Mute, Output, Gamemode, Profile, Power, Exit, Favorite, GameBarClose, GameBarRemove,
-        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek };
+        Captures, OpenCapture, Where, Hdr, DisplayKeep, DisplayBack, Sounds, OpenSound, ClipPlay, ClipSeek, Tv, TvScreens, TvSetup };
     /// What a press asks for beyond the focus change. Text: the game's id (Play, Favorite), the output's id, the power action, the
     /// capture's file name (OpenCapture: the engine opens it in its own app). Value: the volume, 1 or 0 (Mute, Gamemode, Hdr,
     /// Sounds, OpenSound), the profile's index, where to show the picture (Where: 0 to 2), the seconds to go on or back (ClipSeek).
@@ -225,8 +242,20 @@ namespace KosCouch
     /// isn't the one in front (behind a game it draws no frame of a move).
     bool Moving(const Motion& motion, double now, bool animate, bool front);
 
-    /// What a line from the engine asks of the window (the state is already changed).
-    struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; };
+    /// What a line from the engine asks of the window (the state is already changed). Corner: a notice (phase 26d) shown in a corner
+    /// for a while, taking no focus; Said: a toast whose text was made from the line (TV mode's "not put back").
+    struct Step { bool Show = false, Hide = false, Quit = false, Changed = false; Action Do; const wchar_t* Toast = nullptr; std::wstring Corner, Said; };
+    /// A notice's text, as the corner and the list show it.
+    std::wstring AlertText(const Alert& alert);
+    /// When the window darkens after the last button, key or mouse (phase 26d), in milliseconds (0: never): the user's minutes (0:
+    /// never), unless Windows turns the screen off sooner (windowsSeconds, the power plan's time; 0: never): then a little before
+    /// that (30 s, or half of it when that is shorter), so the darkening always comes first.
+    long long DimAfterMs(int minutes, long long windowsSeconds);
+    /// Nothing was pressed for idleMs: the window goes dark after afterMs (0: never), and only in front (behind a game, never).
+    /// True when it went dark now.
+    bool Idle(State& state, long long idleMs, long long afterMs, bool front);
+    /// Something was pressed: a dark window comes back. True when it was dark: that press does nothing else.
+    bool Wake(State& state);
     /// One line from the engine, fields split by tabs: show, hide, quit, pad (a button), games-begin / game / games-end, running,
     /// gamemode, profiles, audio, outputs, battery (a level, or -1 and a percentage), controller (ps or xbox: whose icons),
     /// captures-begin / capture (c or s, a clip's seconds, the file) / captures-end, display (where, screens, HDR), note (a notice;

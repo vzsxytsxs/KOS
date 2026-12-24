@@ -22,12 +22,12 @@ namespace
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
             L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
-            L"ClipPlay", L"ClipSeek" };
-        static_assert(std::size(names) == static_cast<size_t>(Act::ClipSeek) + 1, "a name for each thing asked"); // read by the number
+            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::TvSetup) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
-            || a.What == Act::OpenSound || a.What == Act::ClipSeek)
+            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv)
             text += L" " + std::to_wstring(a.Value);
         return text;
     }
@@ -52,8 +52,9 @@ namespace
     std::wstring Dump(const State& s)
     {
         static const wchar_t* const screens[] = { L"Games", L"Detail", L"Controls", L"Captures", L"Viewer" }, * const zones[] = { L"Hero", L"Filters", L"Grid" },
-            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
-            * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds", L"OpenSound" },
+            * const notes[] = { L"None", L"GameBar", L"Stuck", L"Display", L"TvSetup", L"Alerts" }, * const glyphs[] = { L"A", L"B", L"X", L"Y", L"Tabs", L"Logo", L"|" },
+            * const controls[] = { L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Where", L"Hdr", L"Sleep", L"Restart", L"Shutdown", L"Lock", L"Desktop", L"Sounds", L"OpenSound",
+                L"Tv", L"TvSetup", L"Alerts" },
             * const cues[] = { L"None", L"Move", L"Select", L"Back", L"Tab", L"Deny", L"Notice", L"Open", L"Close", L"OpenDeep" };
         static_assert(std::size(controls) == ControlCount && std::size(cues) == CueCount, "a name for each control and each sound"); // read by the number
         std::wstring filters, list, hints, captures;
@@ -71,7 +72,12 @@ namespace
             + L" percent=" + n(s.Percent) + L" pad=" + (s.Icons == Pad::PlayStation ? L"ps" : L"xbox") + L" where=" + n(s.Where) + L" screens=" + n(s.Screens)
             + L" hdr=" + n(s.Hdr) + L" seconds=" + n(s.Seconds) + L" sounds=" + n(s.Sounds) + L" opensound=" + n(s.OpenDeep) + L" cue=" + cues[static_cast<int>(Audible(s))] + L" ki=" + n(s.Ki)
             + L" viewing=" + (s.On == Screen::Viewer ? CaptureName({ s.Viewing }) : L"") + L" captures=" + captures
-            + L" scroll=" + n(static_cast<long long>(ScrollY(s))) + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
+            + L" scroll=" + n(static_cast<long long>(ScrollY(s)))
+            // phase 26d: TV mode and its setup, how many notices (the newest's text is the step's corner=)
+            + L" tv=" + n(s.Tv) + L" tvconf=" + n(s.TvConfigured) + L" tvstart=" + n(s.TvAtStart) + L" tvthen=" + n(s.TvThen) + L" ti=" + n(s.Ti)
+            + L" tvscreen=" + n(s.TvScreen) + L" tvscreens=" + n(static_cast<long long>(s.TvScreens.size())) + L" tvoutput=" + n(s.TvOutput) + L" tvhdr=" + n(s.TvHdr)
+            + L" alerts=" + n(static_cast<long long>(s.Alerts.size())) + L" dim=" + n(s.Dim)
+            + L" filters=" + filters + L" list=" + list + L" hints=" + hints;
     }
 
     /// One command a line: "feed <a line from the engine>", "press <button>", "tab <n>" (a click on that tab), "click <n> <left or
@@ -95,12 +101,20 @@ namespace
             {
                 const auto step = Feed(state, rest);
                 out += L"feed changed=" + std::to_wstring(step.Changed) + L" show=" + std::to_wstring(step.Show) + L" hide=" + std::to_wstring(step.Hide) + L" quit=" + std::to_wstring(step.Quit)
-                    + L" do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L" toast=" + (step.Toast ? step.Toast : L"") + L"\n";
+                    + L" do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L" toast=" + (step.Toast ? step.Toast : L"")
+                    + (step.Corner.empty() ? L"" : L" corner=" + step.Corner) + (step.Said.empty() ? L"" : L" said=" + step.Said) + L"\n";
             }
             else if (command == L"press")
             {
                 const auto step = Feed(state, L"pad\t" + rest);
                 out += L"press do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L"\n";
+            }
+            else if (command == L"idle") // "idle <ms without a press> <ms after which it darkens> <1 in front, 0 behind>"
+            {
+                long long idle = 0, after = 0;
+                int front = 0;
+                swscanf_s(rest.c_str(), L"%lld %lld %d", &idle, &after, &front);
+                out += L"idle dark=" + std::to_wstring(Idle(state, idle, after, front != 0)) + L"\n";
             }
             else if (command == L"tab")
             {
@@ -185,6 +199,8 @@ extern "C"
             const auto name = rest.substr(0, space);
             const float value = _wtoi(rest.c_str() + space + 1) / 1000.0f;
             if (name == L"leaving") scene.Leaving = value;
+            else if (name == L"dim") scene.Dim = value;
+            else if (name == L"corner") scene.Corner = rest.substr(space + 1);
             else if (name == L"from")
             {
                 scene.GlowFrom = value;
@@ -253,6 +269,9 @@ extern "C"
         });
         return Copy(text, out, outLength);
     }
+
+    /// Tests: DimAfterMs (phase 26d).
+    __declspec(dllexport) long long KosCouchDimAfter(int minutes, long long windowsSeconds) { return DimAfterMs(minutes, windowsSeconds); }
 
     /// Tests: Columns.
     __declspec(dllexport) int KosCouchColumns(int width, int height) { return Columns(static_cast<float>(width), static_cast<float>(height)); }
