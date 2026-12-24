@@ -114,6 +114,7 @@ public static class ToolCatalog
             else
             {
                 if (download.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)) ExtractTo(bytes, stage);
+                else if (download.EndsWith(".7z", StringComparison.OrdinalIgnoreCase)) Extract7z(bytes, stage);
                 else File.WriteAllBytes(Path.Combine(stage, Path.GetFileName(tool.Exe!)), bytes);
                 var program = Path.Combine(stage, tool.Exe!.Replace('/', Path.DirectorySeparatorChar));
                 if (!File.Exists(program)) throw new InvalidDataException(Txt.ToolProgramMissing(entry.Name, tool.Exe));
@@ -148,6 +149,22 @@ public static class ToolCatalog
     {
         try { if (Directory.Exists(path)) Directory.Delete(path, recursive: true); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Tools: couldn't delete {path}: {ex.Message}"); }
+    }
+
+    /// <summary>
+    /// A .7z through Windows' own tar.exe (libarchive), which refuses absolute and ".." entries; the archive is the pinned one, checked before this.
+    /// </summary>
+    internal static void Extract7z(byte[] bytes, string dest)
+    {
+        var archive = Path.Combine(dest, $"kos-download-{Guid.NewGuid():N}.7z");
+        File.WriteAllBytes(archive, bytes);
+        try
+        {
+            var run = Execution.ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, "tar.exe"),
+                $"-xf {Execution.ProcessRunner.Quote(archive)} -C {Execution.ProcessRunner.Quote(dest)}", TimeSpan.FromMinutes(5));
+            if (run.ExitCode != 0) throw new InvalidDataException($"tar.exe couldn't unpack the archive (exit code {run.ExitCode}).");
+        }
+        finally { File.Delete(archive); }
     }
 
     /// <summary>

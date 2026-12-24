@@ -118,7 +118,17 @@ public sealed class ToolCatalogTests : IDisposable
         Assert.True(offers.Count >= 20);
         Assert.All(offers, o => Assert.StartsWith("https://", o.Tool!.Page));
         var downloadable = offers.Where(o => ToolCatalog.Unavailable(o) is null).Select(o => o.Id).Order().ToArray();
-        Assert.Equal(new[] { "tool-everything", "tool-systeminformer" }, downloadable);
+        Assert.Equal(new[]
+        {
+            "tool-cpuz", "tool-cru", "tool-dismpp", "tool-everything", "tool-explorerpp", "tool-gointerruptpolicy", "tool-hibit", "tool-memreduct",
+            "tool-mvolt", "tool-simplewall", "tool-systeminformer", "tool-wiztree", "tool-ycruncher",
+        }, downloadable);
+        // every download has its size, and one without a publisher says so in its note
+        Assert.All(downloadable.Select(id => DownloadManifest.Find(id)!), e =>
+        {
+            Assert.True(e.Size > 0, e.Id);
+            if (e.Publisher is null) Assert.Contains("Not signed by its developer", e.Note);
+        });
         foreach (var id in downloadable) ToolCatalog.Validate(id);
         Assert.All(offers.Where(o => o.Url is null), o => Assert.Throws<InvalidOperationException>(() => ToolCatalog.Validate(o.Id)));
     }
@@ -350,6 +360,37 @@ public sealed class ToolCatalogTests : IDisposable
         var page = new Uri(entry.Tool.Page);
         Assert.Equal(("https", host), (page.Scheme, page.Host));
         Assert.Contains(toolbox, entry.Note);
+    }
+
+    [Fact]
+    public void VlcIsAnOptionalPinnedDownload_AndAFileWithAnotherHashIsRefused()
+    {
+        var entry = DownloadManifest.Require("vlc");
+        Assert.Equal(("3.0.24", "VideoLAN", "D711E1E1FE52052748C39080C7DCE63F6B7E4C315EFEDF1774A3F1957B782FF3"), (entry.Version, entry.Publisher, entry.Sha256));
+        var app = SetupCatalog.Find("vlc")!;
+        Assert.Null(app.UnavailableReason);
+        Assert.False(app.InstallsThroughWinget);
+        Assert.Matches(app.Detect[0], "VLC media player");
+        Assert.DoesNotContain("vlc", FirstBoot.Browsers.Concat(FirstBoot.Runtimes)); // never installed by itself
+        var other = Path.Combine(_dir, "vlc.exe");
+        File.WriteAllBytes(other, new byte[entry.Size!.Value == 0 ? 1 : 3]);
+        Assert.Throws<DownloadUnavailableException>(() => Downloader.VerifyFile(entry, other));
+    }
+
+    [Fact]
+    public void ASevenZipIsUnpackedWithWindowsOwnTar_AndTheArchiveIsDeleted()
+    {
+        // a 7z made by the same tar.exe the product uses
+        var source = Directory.CreateDirectory(Path.Combine(_dir, "src", "64")).FullName;
+        File.WriteAllText(Path.Combine(source, "T.exe"), "x");
+        var archive = Path.Combine(_dir, "t.7z");
+        var made = Execution.ProcessRunner.Run(Path.Combine(Environment.SystemDirectory, "tar.exe"),
+            $"--format 7zip -cf \"{archive}\" -C \"{Path.Combine(_dir, "src")}\" 64", TimeSpan.FromMinutes(1));
+        Assert.Equal(0, made.ExitCode);
+        var tools = Root();
+        ToolCatalog.InstallFrom(new DownloadEntry("z", "Z", "https://example.com/z-1.7z", "1", Sha, null, null, null, null) { Tool = new ToolSpec("Z", "https://example.com/", "64/T.exe") }, File.ReadAllBytes(archive));
+        Assert.Equal("x", File.ReadAllText(Path.Combine(tools, "Z", "64", "T.exe")));
+        Assert.Empty(Directory.GetFiles(Path.Combine(tools, "Z"), "*.7z"));
     }
 
     [Fact]

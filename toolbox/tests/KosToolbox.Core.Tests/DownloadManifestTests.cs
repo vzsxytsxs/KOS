@@ -74,7 +74,8 @@ public class DownloadManifestTests : IDisposable
     {
         foreach (var e in DownloadManifest.Entries)
         {
-            var full = e.Url is { Length: > 0 } && e.Sha256 is { Length: 64 } && e.Publisher is { Length: > 0 };
+            // only a Tools page program may be pinned without a publisher (its developer doesn't sign it)
+            var full = e.Url is { Length: > 0 } && e.Sha256 is { Length: 64 } && (e.Publisher is { Length: > 0 } || e.Tool is not null);
             Assert.Equal(full, e.Problem is null);
             if (e.Problem is not null) Assert.Contains("isn't available", e.Problem);
             Assert.Equal(e.Problem, DownloadManifest.Unavailable(e.Id));
