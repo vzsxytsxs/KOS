@@ -482,8 +482,7 @@ internal sealed class CouchHost : IDisposable
             SendChanged(Controller()); // before its key: the icons are that controller's from this press on
             _panel.PadSigns(_pads.PlayStation); // and the signs in the overlay's hints
         }
-        if (_padTest is not null) logo = GuideEvent.None; // the test's own: it shows the button and leaves on its second press
-        else if (_pads.Captured != GuideEvent.None) Capture(_pads.Captured == GuideEvent.Hold, forward); // Share is under test too
+        if (_pads.Captured != GuideEvent.None) Capture(_pads.Captured == GuideEvent.Hold, forward);
         if (any && CouchNotices.BatteryLow(_pads.Percent, _pads.Battery, ref _batterySaid))
         {
             Log.Info("Couch mode: the controller's battery is low.");
@@ -974,7 +973,7 @@ internal sealed class CouchHost : IDisposable
     /// <summary>
     /// The light bar option (phase 26d), on every DualSense and DualShock 4 the couch reads: each is sent what
     /// <see cref="CouchLight.Wanted"/> says for it (the one colour, its own battery's colour, the colour of the game that runs), and
-    /// only when that changed (<see cref="CouchLight.Changes"/>); turning the option off gives a controller its own light back.
+    /// only when that changed (<see cref="CouchLight.Changes"/>); going back to the controller's own light gives it back.
     /// The option is read again every two seconds: the toolbox's controller card writes it too.
     /// </summary>
     void Lights(long now)
@@ -1025,6 +1024,7 @@ internal sealed class CouchHost : IDisposable
         _padTest = null;
         _pads.Testing = false;
         _pads.Release(); // B, held to leave it, is no press for the tab it goes back to
+        _pads.IgnoreHeld(); // nor the logo or capture button, still down from the test
         if (tell) Send("padtest-end");
     }
 
