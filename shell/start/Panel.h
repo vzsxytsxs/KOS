@@ -842,6 +842,7 @@ namespace
     }
 
     bool PanelOpen(LONGLONG clicked);
+    void WindowsPanel();
     LRESULT CALLBACK PanelProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         switch (msg)
@@ -869,7 +870,7 @@ namespace
             // session events would spare that, if the once-a-second read ever shows up in a measure.
             if (w == PanelTick) { if (g_drag < 0) SoundSoon(); if (g_page == PPage::Bluetooth) { DevicesSoon(); PcSoon(); } }
             return 0;
-        case WmPanelInstead: if (!IsWindowVisible(hwnd)) PanelOpen(0); return 0; // Windows' own were closed for it
+        case WmPanelInstead: if (!IsWindowVisible(hwnd) && !PanelOpen(0)) WindowsPanel(); return 0; // Windows' own were closed for it
         case WmPanelFrame:
         {
             g_panelPacer.Taken();
@@ -987,9 +988,12 @@ namespace
             for (int i = 0; i < 20; i++)
             {
                 Sleep(50);
+                g_windowsPanelAt = GetTickCount64(); // a slow ShellHost.exe shows it late: still the one asked for
                 if (const HWND panel = WindowsPanelShown(); panel && (GetForegroundWindow() == panel || SetForegroundWindow(panel))) return;
             }
-            Log(L"Windows' quick settings didn't come to the front");
+            const bool stuck = WindowsPanelShown() != nullptr;
+            Log(stuck ? L"Windows' quick settings were refused the front and would stay on screen: ending ShellHost.exe" : L"Windows' quick settings didn't open");
+            if (stuck) EndShellHost();
         });
     }
 
@@ -1002,7 +1006,7 @@ namespace
     /// Windows' own quick settings came to the front without us asking for them: Win+A when the hotkey couldn't be had, or a way in
     /// that isn't taken (the tray's button used from the keyboard). The KOS panel takes their place (they close when they lose the front); when
     /// it was the panel that press meant to close, they are only closed.
-    void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD)
+    void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD time)
     {
         wchar_t name[64];
         if (object != OBJID_WINDOW || !GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0 || !XamlTaskbar()) return;
@@ -1012,7 +1016,9 @@ namespace
         if (!GetWindowThreadProcessId(window, &pid) || !GetSystemDirectoryW(system, MAX_PATH)
             || _wcsicmp(ImageOf(pid).c_str(), (std::wstring(system) + L"\\ShellHost.exe").c_str()) != 0) return;
         const auto now = GetTickCount64();
-        if (now - g_windowsPanelAt < 1500) return;
+        const auto asked = g_windowsPanelAt.load();
+        // The event's own time: it may have waited for this thread, the reason Windows' own were asked for.
+        if (now - (DWORD)((DWORD)now - time) < asked + 1500) return;
         static int logged;
         if (logged++ < 5) Log(L"Windows' quick settings opened by themselves: the quick panel takes their place");
         PostThreadMessageW(g_hookThread, HookNoTap, 0, 0);
@@ -1023,27 +1029,32 @@ namespace
         // sent only while they are in front, and the panel opens once they are gone.
         static std::atomic<bool> closing;
         if (closing.exchange(true)) return;
-        Launch([window, open]
+        Launch([window, open, asked]
         {
             for (int i = 0; i < 20 && !WindowsPanelShown(); i++) Sleep(40); // the event comes before they are on screen
-            for (int i = 0; i < 8 && WindowsPanelShown() == window; i++)
+            const auto held = [] { for (const int key : { VK_CONTROL, VK_MENU, VK_SHIFT, VK_LWIN, VK_RWIN }) if (GetAsyncKeyState(key) < 0) return true; return false; };
+            const auto ours = [asked] { return g_windowsPanelAt != asked; }; // asked for meanwhile: they stay
+            for (int i = 0, tries = 0; i < 50 && tries < 8 && !ours() && WindowsPanelShown() == window; i++, Sleep(60))
             {
-                if (GetForegroundWindow() == window || SetForegroundWindow(window))
-                {
-                    INPUT esc[2]{};
-                    esc[0].type = esc[1].type = INPUT_KEYBOARD;
-                    esc[0].ki.wVk = esc[1].ki.wVk = VK_ESCAPE;
-                    esc[0].ki.dwExtraInfo = esc[1].ki.dwExtraInfo = OwnInput;
-                    esc[1].ki.dwFlags = KEYEVENTF_KEYUP;
-                    if (GetForegroundWindow() == window) SendInput(2, esc, sizeof(INPUT));
-                }
-                Sleep(60);
+                if (GetForegroundWindow() != window && !SetForegroundWindow(window)) { tries++; continue; }
+                if (held()) continue; // with Ctrl or Win down it would be another shortcut
+                INPUT esc[2]{};
+                esc[0].type = esc[1].type = INPUT_KEYBOARD;
+                esc[0].ki.wVk = esc[1].ki.wVk = VK_ESCAPE;
+                esc[0].ki.dwExtraInfo = esc[1].ki.dwExtraInfo = OwnInput;
+                esc[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                tries++;
+                if (GetForegroundWindow() == window) SendInput(2, esc, sizeof(INPUT));
             }
             // Windows may refuse them the front (another program has it) and then nothing closes them: their process ends instead, as at
             // the start (TakePanelHotkey), and Windows starts it again with nothing on screen.
-            if (WindowsPanelShown() == window) EndShellHost();
+            if (!ours() && WindowsPanelShown() == window)
+            {
+                Log(L"Windows' quick settings didn't close: ending ShellHost.exe");
+                EndShellHost();
+            }
             closing = false;
-            if (open) PostMessageW(g_panel, WmPanelInstead, 0, 0);
+            if (open && !ours()) PostMessageW(g_panel, WmPanelInstead, 0, 0);
         });
     }
 
