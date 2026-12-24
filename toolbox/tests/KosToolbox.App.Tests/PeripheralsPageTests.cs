@@ -927,10 +927,11 @@ public sealed class PeripheralsPageTests : IDisposable
         row.GamemodeClearCommand.Execute(null);
         row.DockBatteryOnCommand.Execute(null);
         row.ShowInTray = false;
+        row.ShowOnBar = false;
 
-        // Each of the four actions refused on its own, with the reason, before anything was written.
+        // Each of the five actions refused on its own, with the reason, before anything was written.
         Assert.False(Directory.Exists(Path.Combine(AppPaths.TheKosRoot, "Governor")));
-        Assert.Equal(4, Toasted().Count);
+        Assert.Equal(5, Toasted().Count);
         Assert.All(Toasted(), t => { Assert.Equal(ToastKind.Error, t.Kind); Assert.Contains(Txt.GpuGamemodeNeedsAdmin, t.Message); });
     }
 

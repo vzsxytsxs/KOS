@@ -816,6 +816,8 @@
                     </DockPanel>
                     <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralShowInTray}" IsChecked="{Binding ShowInTray}" HorizontalAlignment="Left" Margin="0,0,0,10"
                               ToolTip="{x:Static t:Txt.PeripheralShowInTrayNote}" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}" />
+                    <CheckBox Style="{StaticResource GpuSwitch}" Content="{x:Static t:Txt.PeripheralShowOnBar}" IsChecked="{Binding ShowOnBar}" HorizontalAlignment="Left" Margin="0,0,0,10"
+                              ToolTip="{x:Static t:Txt.PeripheralShowOnBarNote}" Visibility="{Binding HasBattery, Converter={StaticResource BoolToVis}}" />
                     <DockPanel Margin="0,0,0,10" Visibility="{Binding HasSleep, Converter={StaticResource BoolToVis}}">
                         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                             <TextBox Text="{Binding SleepText, UpdateSourceTrigger=PropertyChanged}" w:OnRelease.Command="{Binding ApplySleepCommand}" Width="60" IsEnabled="{Binding CanSleep}" AutomationProperties.Name="{x:Static t:Txt.PeripheralSleep}" />

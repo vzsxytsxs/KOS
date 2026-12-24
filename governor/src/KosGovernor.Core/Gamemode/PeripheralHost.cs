@@ -422,6 +422,7 @@ internal sealed class PeripheralBatteryMonitor
     internal Func<List<HidDevice>> Present = HidDevices.List;
     internal Func<HidDevice, PeripheralDriver?> Claim = PeripheralRegistry.Claim;
     internal Func<GamemodePeripheral?> Options = GamemodePeripheral.Load;
+    internal Func<bool> BarShows = BarHost.ShowsBatteries; // KOS Bar is on and shows batteries
 
     /// <summary>A config change (the toolbox saved), a HID device plugged in or removed, the PC woke: scan now rather than at the next interval.</summary>
     public void Poke() => _poke.Set();
@@ -434,7 +435,7 @@ internal sealed class PeripheralBatteryMonitor
 
     /// <summary>One tray icon per device with a battery; a device asleep keeps the last reading it gave.</summary>
     /// <param name="Id">VID and PID: the icon's id, which Windows keys "show in the taskbar" on, so the user's choice sticks.</param>
-    public sealed record TrayDevice(string Key, uint Id, string Name, TrayGlyph Glyph, int Percent, bool Charging);
+    public sealed record TrayDevice(string Key, uint Id, string Name, TrayGlyph Glyph, int Percent, bool Charging, bool InTray = true, bool OnBar = true);
     public static volatile IReadOnlyList<TrayDevice> Devices = Array.Empty<TrayDevice>();
 
     public void Start()
@@ -468,7 +469,8 @@ internal sealed class PeripheralBatteryMonitor
         try { _options = Options() ?? new(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { } // the last options stay
         var options = _options;
-        IReadOnlyCollection<uint> hidden = options.TrayHidden ?? new List<uint>();
+        IReadOnlyCollection<uint> trayHidden = options.TrayHidden ?? new List<uint>(), barHidden = options.BarHidden ?? new List<uint>();
+        var barShows = BarShows();
         var parts = new List<string>();
         var asleep = false;
         RazerDriver? dock = null;
@@ -493,8 +495,10 @@ internal sealed class PeripheralBatteryMonitor
                 continue;
             }
             var id = (uint)device.VendorId << 16 | device.ProductId;
-            var hide = hidden.Contains(id); // turned off on the toolbox: no tray icon and no notice (the tooltip line stays)
-            if (hide) _shown.Remove(device.Key);
+            // chosen apart on the toolbox: the tray icon and KOS Bar (the tooltip line stays). No notice while neither shows it.
+            bool tray = !trayHidden.Contains(id), bar = !barHidden.Contains(id), hide = !tray && !(bar && barShows);
+            if (!tray && !bar) _shown.Remove(device.Key);
+            else if (_shown.TryGetValue(device.Key, out var had)) _shown[device.Key] = had with { InTray = tray, OnBar = bar }; // asleep too
             var name = Short(driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice);
             var level = options.WarnLevel(id);
             if (!b.Asleep && b.Percent is { } now) _low[device.Key] = level > 0 && now <= level && b.Charging != true;
@@ -508,7 +512,7 @@ internal sealed class PeripheralBatteryMonitor
             if (b.Percent is not { } p) continue;
             if (options.KeepBatteryHistory) Record(id, new BatteryPoint(readAt, p, b.Charging == true));
             if (driver is RazerDriver) mouse = b;
-            if (!hide) _shown[device.Key] = new TrayDevice(device.Key, id, driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice, Glyph(driver.Kind), p, b.Charging == true);
+            if (tray || bar) _shown[device.Key] = new TrayDevice(device.Key, id, driver.Model ?? device.Product ?? KosToolbox.Core.Text.Txt.EngPeriDevice, Glyph(driver.Kind), p, b.Charging == true, tray, bar);
             parts.Add($"{name} {p} %{(b.Charging == true ? "+" : "")}");
         }
         Line = string.Join(", ", parts);
