@@ -616,6 +616,43 @@ class KosClientTest {
         }
     }
 
+    /** A device on the PC's old address that sends a byte now and then: each read is in time, the whole handshake isn't, so the search still runs. */
+    @Test fun a_slow_dripping_device_on_the_old_address_never_stops_the_search() {
+        java.net.ServerSocket(0, 5, InetAddress.getByName("127.0.0.2")).use { drip ->
+            Thread {
+                try {
+                    val s = drip.accept()
+                    val record = byteArrayOf(0x16, 3, 3, 0x40, 0) + ByteArray(100)
+                    for (x in record) { s.getOutputStream().write(x.toInt()); Thread.sleep(1000) }
+                } catch (_: Exception) { } // cut off, as it should be
+            }.apply { isDaemon = true }.start()
+            FakePc(address = "127.0.0.3", port = drip.localPort) { null }.use { pc ->
+                val client = KosClient(fingerprint, Recorder(), connectTimeoutMs = 500)
+                val started = System.nanoTime()
+                assertEquals("127.0.0.3", client.reach(listOf("127.0.0.2"), pc.port, { listOf(Place("127.0.0.3")) }))
+                assertTrue((System.nanoTime() - started) / 1_000_000 < 9000)
+                client.close()
+            }
+        }
+    }
+
+    /** Another KOS PC blocks a phone after five refused handshakes in five minutes: it is asked once in ten. */
+    @Test fun an_address_with_another_certificate_is_left_alone_for_ten_minutes() {
+        var now = 0L
+        val strangers = Strangers { now }
+        FakePc(with = stranger) { listOf() }.use { other ->
+            val tried = LinkedBlockingQueue<String>()
+            fun search() = KosClient(fingerprint, Recorder(), strangers = strangers).search(listOf(Place("127.0.0.1") { tried.add("x") }), other.port)
+            assertNull(search())
+            assertNull(search())
+            assertEquals(1, tried.size)
+            try { KosClient(fingerprint, Recorder(), strangers = strangers).connect(listOf("127.0.0.1"), other.port); fail("tried") } catch (_: IllegalArgumentException) { }
+            now = 600_000
+            assertNull(search())
+            assertEquals(2, tried.size)
+        }
+    }
+
     @Test fun a_search_never_tries_a_public_address_or_a_name_and_ties_each_socket_to_its_network() {
         val tied = LinkedBlockingQueue<String>()
         val port = java.net.ServerSocket(0).use { it.localPort }

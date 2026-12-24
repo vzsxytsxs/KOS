@@ -27,10 +27,16 @@ import javax.net.ssl.X509TrustManager
  * fails the TLS handshake. No certificate authority and no host name are involved.
  */
 class PinnedTrust(private val fingerprint: String) : X509TrustManager {
+    /** The other end showed another certificate. */
+    @Volatile var stranger = false; private set
+
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         val leaf = chain?.firstOrNull() ?: throw CertificateException("No certificate")
         val seen = sha256Hex(leaf.encoded)
-        if (!MessageDigest.isEqual(seen.toByteArray(), fingerprint.uppercase().toByteArray())) throw CertificateException("Not the paired PC's certificate")
+        if (!MessageDigest.isEqual(seen.toByteArray(), fingerprint.uppercase().toByteArray())) {
+            stranger = true
+            throw CertificateException("Not the paired PC's certificate")
+        }
     }
 
     override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) = throw CertificateException("Not a server")
@@ -39,6 +45,17 @@ class PinnedTrust(private val fingerprint: String) : X509TrustManager {
     companion object {
         fun sha256Hex(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02X".format(it) }
     }
+}
+
+/**
+ * Addresses that showed another certificate, left alone for ten minutes: another KOS PC counts each refused handshake against this phone,
+ * and blocks it at five in five minutes.
+ */
+class Strangers(private val now: () -> Long = { System.nanoTime() / 1_000_000 }) {
+    private val seen = ConcurrentHashMap<String, Long>()
+    fun add(host: String) { seen[host] = now() }
+    fun has(host: String) = seen[host]?.let { now() - it < 600_000 } == true
+    fun clear() = seen.clear()
 }
 
 /** Why the connection ended: [Refused] = the PC said no (the error tells why); [Lost] = the network or the PC went away. */
@@ -55,6 +72,7 @@ class KosClient(
     private val fingerprint: String, private val listener: Listener, private val connectTimeoutMs: Int = 3000,
     /** Once signed in, a ping this often: the PC closes a connection silent for 45 s. */
     private val pingMs: Long = 15_000,
+    private val strangers: Strangers = Strangers(),
 ) {
     interface Listener {
         fun onPaired(id: String, token: String) {}
@@ -113,7 +131,7 @@ class KosClient(
     fun connect(hosts: List<String>, port: Int): String {
         var last: Exception? = null
         for ((i, host) in hosts.withIndex()) {
-            if (!isLocal(host)) continue // the local network only, whatever is saved
+            if (!isLocal(host) || strangers.has(host)) continue // the local network only, whatever is saved
             try {
                 adopt(open(host, port, if (i == 0) connectTimeoutMs else minOf(connectTimeoutMs, 1000))) // the first one answered last time
                 return host
@@ -129,7 +147,7 @@ class KosClient(
      * returned; null when none is. Anything else that answers on [port] fails the handshake and gets nothing.
      */
     fun search(places: List<Place>, port: Int, connectMs: Int = 700, deadlineMs: Long = 10_000): String? {
-        val local = places.filter { isLocal(it.host) }
+        val local = places.filter { isLocal(it.host) && !strangers.has(it.host) }
         if (local.isEmpty()) return null
         val found = CompletableFuture<Pair<String, SSLSocket>?>()
         val left = AtomicInteger(local.size)
@@ -152,16 +170,18 @@ class KosClient(
         }
     }
 
-    /** One TLS connection to [host], its certificate checked. Every step is bounded, so a device that takes the connection and says nothing can't hold it. */
+    /** One TLS connection to [host], its certificate checked. It ends within [connectMs] and [HANDSHAKE_MS] whatever the other end does (silent, or a byte now and then). */
     private fun open(host: String, port: Int, connectMs: Int, bind: (Socket) -> Unit = {}): SSLSocket {
         val plain = Socket()
         opening.add(plain)
+        val limit = watchdog.schedule({ try { plain.close() } catch (_: Exception) { } }, connectMs + HANDSHAKE_MS.toLong(), TimeUnit.MILLISECONDS) // already closed
+        val trust = PinnedTrust(fingerprint)
         try {
             if (closed.get()) throw SocketException("Closed")
             bind(plain)
             plain.tcpNoDelay = true // a press answers in one round trip
             plain.connect(InetSocketAddress(host, port), connectMs)
-            val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(PinnedTrust(fingerprint)), SecureRandom()) }
+            val context = SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), SecureRandom()) }
             val ssl = context.socketFactory.createSocket(plain, host, port, true) as SSLSocket
             ssl.enabledProtocols = ssl.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
             ssl.soTimeout = HANDSHAKE_MS
@@ -169,9 +189,11 @@ class KosClient(
             ssl.soTimeout = 45_000 // the PC sends a line at least once per ping (pong) and the readings every second while they change
             return ssl
         } catch (e: Exception) {
+            if (trust.stranger) strangers.add(host)
             try { plain.close() } catch (_: Exception) { } // already closed
             throw e
         } finally {
+            limit.cancel(false)
             opening.remove(plain)
         }
     }
@@ -310,9 +332,10 @@ class KosClient(
     companion object {
         /** The longest line read: a screenshot (700 KB of JPEG in base64, with the PC's JSON escaping of "+") fits, so does a full Stream Deck. */
         const val MAX_LINE = 1536 * 1024
-        /** Per read of the TLS handshake, as on the PC; and the addresses a search tries at the same time. */
+        /** The whole TLS handshake; and the addresses a search tries at the same time. */
         private const val HANDSHAKE_MS = 5000
         private const val PARALLEL = 64
+        private val watchdog = Executors.newSingleThreadScheduledExecutor { Thread(it, "kos-limit").apply { isDaemon = true } }
 
         /** Loopback (the tests' PC) or a private address, as an IPv4 literal: never a name, never the internet. */
         private fun isLocal(host: String) = PairLink.isPrivateIpv4(host) || LOOPBACK.matches(host)
