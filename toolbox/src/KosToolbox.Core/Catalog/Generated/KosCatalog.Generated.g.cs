@@ -88,6 +88,7 @@ public static partial class KosCatalog
         "kos-couch",
         "kos-couch-hold",
         "kos-couch-combo",
+        "kos-couch-open-sound",
         "kos-couch-capture",
         "kos-couch-dim",
         "kos-couch-tv-start",

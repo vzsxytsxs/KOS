@@ -18,6 +18,8 @@ namespace KosGovernor.Core;
 /// over a game opens the engine's quick panel as the overlay (<see cref="QuickPanelHost.OpenByPad"/>), and while that is open the
 /// buttons are the panel's. A switch of where the picture is shown and its 15 s return are <see cref="CouchDisplay"/>'s; the seconds
 /// left are told to the app from here. Off: no process, no pipe, no controller read; the thread looks at the switch every two seconds.
+/// On only with a controller connected (<see cref="CouchPresence"/>): the controllers are looked at every two seconds with no app, and
+/// the app runs from when one is connected until ten minutes after none is and couch mode isn't open.
 /// </summary>
 internal sealed class CouchHost : IDisposable
 {
@@ -57,6 +59,7 @@ internal sealed class CouchHost : IDisposable
     readonly GameWatch _watch = new();
     readonly GameClose _close = new();
     readonly CouchPace _pace = new();
+    readonly CouchPresence _presence = new();
     readonly CouchDisplay _display;
     readonly CaptureListing _listing;
     volatile bool _stop;
@@ -187,8 +190,9 @@ internal sealed class CouchHost : IDisposable
             {
                 if (_settings is null || read.HoldMs != _settings.HoldMs || read.Combo != _settings.Combo || read.Capture != _settings.Capture)
                     _pads.Configure(read.HoldMs, read.Combo, read.Capture);
-                if (_settings is not null) Log.Info($"Couch mode: {(read.Enabled ? "on" : "off")} (hold {read.HoldMs} ms, combination {read.Combo}, capture button {(read.Capture ? "on" : "off")}).");
+                if (_settings is not null) Log.Info($"Couch mode: {(read.PadOnly ? "on only with a controller connected" : read.Enabled ? "on" : "off")} (hold {read.HoldMs} ms, combination {read.Combo}, capture button {(read.Capture ? "on" : "off")}).");
                 if (_settings is not null && read.TvAtStart != _settings.TvAtStart) _sent.Remove("tv"); // told again with the facts
+                if (read.PadOnly != _settings?.PadOnly) _presence.Reset();
                 _settings = read;
             }
             SyncShortcut(read.Enabled);
@@ -200,6 +204,14 @@ internal sealed class CouchHost : IDisposable
             _gaveUp = null;
             _starts.Clear();
             _state = () => Txt.Off;
+            return SettingsMs;
+        }
+        var padOnly = _settings.PadOnly;
+        // Only with a controller connected, and closed: it stays closed until one is, or until the Start menu shortcut asks.
+        if (padOnly) ClearEnded(); // one that ended by itself is started again only while it is still wanted
+        if (padOnly && _app is null && !_presence.Starts(now, Watch(now), Asked(now)))
+        {
+            if (_gaveUp is null) _state = () => Txt.CouchWaitingController;
             return SettingsMs;
         }
         if (!EnsureApp()) return SettingsMs;
@@ -238,7 +250,11 @@ internal sealed class CouchHost : IDisposable
         var waited = _display.Pending;
         if (_display.Tell(now) is { } told) Send(told);
         if (waited && !_display.Pending) ScreensChanged(); // nobody answered: they went back
-        if (_app is not { Ended: false, Ready: true }) return _display.Pending ? CountMs : BusyMs;
+        if (_app is not { Ended: false, Ready: true })
+        {
+            if (padOnly) Watch(now); // the logo button tapped while the app starts is kept for when it is ready
+            return _display.Pending ? CountMs : padOnly ? HiddenMs : BusyMs;
+        }
 
         var window = Window();
         var shown = window != IntPtr.Zero && IsWindowVisible(window);
@@ -250,6 +266,16 @@ internal sealed class CouchHost : IDisposable
         _playStation.Shown = shown;
         var overlay = _panel.PadOpen; // the quick panel, opened by the hold: the controller is its own until it closes
         var pads = PollPads(now, forward, overlay);
+        // Only with a controller connected: closed once none was connected, with couch mode not open, for the time it is kept.
+        if (padOnly && !_presence.Stays(now, pads, _inCouch))
+        {
+            StopApp();
+            _starts.Clear(); // closed on purpose: the count of starts toward giving up begins afresh
+            Log.Info(_presence.Waited
+                ? $"Couch mode: no controller for {CouchPresence.LingerMs / 60_000} minutes, KosCouch.exe closed."
+                : "Couch mode: on only with a controller connected and none is, KosCouch.exe closed.");
+            return SettingsMs;
+        }
         if (now >= Interlocked.Read(ref _secondAt))
         {
             Interlocked.Exchange(ref _secondAt, now + 1000);
@@ -261,14 +287,17 @@ internal sealed class CouchHost : IDisposable
     }
 
     // ---------- the app's process ----------
+    void ClearEnded()
+    {
+        if (_app is not { Ended: true } gone) return;
+        Log.Warn("Couch mode: KosCouch.exe ended.");
+        Abandon(gone);
+        Forget();
+    }
+
     bool EnsureApp()
     {
-        if (_app is { Ended: true } gone)
-        {
-            Log.Warn("Couch mode: KosCouch.exe ended.");
-            Abandon(gone);
-            Forget();
-        }
+        ClearEnded();
         if (_app is not null) return true;
         if (_gaveUp is { } why) { _state = () => why; return false; }
         var exe = ExePath;
@@ -448,6 +477,31 @@ internal sealed class CouchHost : IDisposable
     }
 
     // ---------- the controllers ----------
+    /// <summary>The controllers read with no app to hand a button to (only with a controller connected: the app closed, or still
+    /// starting); true when one is connected. Nothing is handed on. A tap of the logo button is kept for the app
+    /// (<see cref="CouchPresence"/>); a hold is dropped (closed, the looks are two seconds apart: too far to tell one).</summary>
+    bool Watch(long now)
+    {
+        var rescan = now >= _rescanAt;
+        if (rescan) _rescanAt = now + SettingsMs;
+        _keys.Clear();
+        var was = _pads.InUse;
+        if (_pads.Poll(now, rescan, forward: false, _keys) == GuideEvent.Tap) _presence.Tapped(now);
+        if (_pads.InUse != was) _panel.PadSigns(_pads.PlayStation); // the overlay's hints; the app is told at its opening (Facts)
+        return _pads.Any;
+    }
+
+    /// <summary>Only with a controller connected, and closed: the Start menu shortcut found no window to ask and left its request
+    /// (<see cref="CouchSettings.TakeOpenAsked"/>). The app starts, and couch mode opens once it is ready, as for a kept tap that
+    /// isn't the button's.</summary>
+    bool Asked(long now)
+    {
+        if (!CouchSettings.TakeOpenAsked(DateTime.UtcNow)) return false;
+        Log.Info("Couch mode: asked for by its Start menu shortcut with KosCouch.exe closed; it starts.");
+        _presence.Tapped(now, byButton: false);
+        return true;
+    }
+
     /// <summary>Reads the connected controllers (and, every two seconds, the empty slots); true when one is connected. The buttons go
     /// to the quick panel while it is open as the overlay (<paramref name="overlay"/>), to the app while it is in front
     /// (<paramref name="forward"/>), and nowhere otherwise.</summary>
@@ -805,6 +859,7 @@ internal sealed class CouchHost : IDisposable
         {
             case CouchVerbKind.Ready:
                 _app!.Ready = true;
+                if (_presence.TakeTap(now, out var byButton)) Tap(now, byButton); // only with a controller connected: the press, or the shortcut's request, that came before it was ready
                 break;
             case CouchVerbKind.Open:
                 if (_app!.Ready) Tap(now, byButton: false);

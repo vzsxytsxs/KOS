@@ -88,8 +88,40 @@ public static class PartitionOps
 
         PartitionInfo? part = null;
         if (op.Partition is { } n && (part = disk.Partitions.FirstOrDefault(p => p.PartitionNumber == n)) is null) return Txt.PartsNoSuchPartition(disk.Number, n);
-        var windowsParts = disk.Partitions.Where(p => p.RunsWindows(systemDrive)).ToList();
+        if (KindRefusal(disk, op.Kind, part, systemDrive) is { } refused) return refused;
+        // What depends on the values typed in the form (a size, a file system, a style); the rest is in KindRefusal.
         switch (op.Kind)
+        {
+            case PartitionOpKind.ConvertStyle when disk.PartitionStyle == op.Style:
+                return Txt.PartsRefuseAlreadyStyle(op.Style);
+            case PartitionOpKind.Create when op.Size > disk.LargestFreeExtent:
+                return Txt.PartsRefuseNoSpace(DiskInfo.SizeText(disk.LargestFreeExtent));
+            case PartitionOpKind.Format when op.FileSystem == "FAT32" && part!.Size > 32L << 30:
+                return Txt.PartsRefuseFat32Format;
+            case PartitionOpKind.Create when op.FileSystem == "FAT32" && (op.Size ?? disk.LargestFreeExtent) > 32L << 30:
+                return Txt.PartsRefuseFat32Create;
+            case PartitionOpKind.Resize when op.Size == part!.Size:
+                return Txt.PartsRefuseSameSize;
+            case PartitionOpKind.Resize when op.Size > part!.Size && disk.Partitions.Any(p => p.Offset > part.Offset && p.Offset < part.Offset + op.Size):
+                return Txt.PartsRefuseExtendBlocked;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Why this kind of change is refused on this disk and partition whatever is typed in its form (null when the form decides): the
+    /// page greys the action out with this text. <see cref="Refusal"/> asks the same, so the tooltip and the rule are one.
+    /// </summary>
+    public static string? ActionRefusal(DiskInfo disk, PartitionOpKind kind, PartitionInfo? part, bool advanced, char? systemDrive) =>
+        DiskRefusal(disk, advanced, systemDrive) ?? KindRefusal(disk, kind, part, systemDrive);
+
+    static string? KindRefusal(DiskInfo disk, PartitionOpKind kind, PartitionInfo? part, char? systemDrive)
+    {
+        if (part is null && kind is PartitionOpKind.Delete or PartitionOpKind.Format or PartitionOpKind.Resize or PartitionOpKind.SetLetter or PartitionOpKind.SetLabel)
+            return Txt.PartsSelectPartition;
+        // Made by a pending change: Windows gives it its place and number only when that change runs.
+        if (part is { Planned: true }) return Txt.PartsRefusePlanned;
+        switch (kind)
         {
             case PartitionOpKind.Delete or PartitionOpKind.Format when part!.RunsWindows(systemDrive):
                 return Txt.PartsRefuseWindowsPartition;
@@ -101,27 +133,18 @@ public static class PartitionOps
                 return Txt.PartsRefuseNotInitialized;
             case PartitionOpKind.ConvertStyle when disk.Partitions.Count > 0:
                 return Txt.PartsRefuseConvertNotEmpty;
-            case PartitionOpKind.ConvertStyle when disk.PartitionStyle == op.Style:
-                return Txt.PartsRefuseAlreadyStyle(op.Style);
-            case PartitionOpKind.Clear when windowsParts.Count > 0:
+            case PartitionOpKind.Clear when disk.Partitions.Any(p => p.RunsWindows(systemDrive)):
                 return Txt.PartsRefuseClearWindows;
             case PartitionOpKind.CreateEsp when disk.PartitionStyle != "GPT":
                 return Txt.PartsRefuseEspNeedsGpt;
-            case PartitionOpKind.Create or PartitionOpKind.CreateEsp when (op.Kind == PartitionOpKind.CreateEsp ? EspSize : op.Size ?? 1L << 20) > disk.LargestFreeExtent:
+            // A new partition needs at least a megabyte (the smallest size a form can ask for); the ESP its own size.
+            case PartitionOpKind.Create or PartitionOpKind.CreateEsp when (kind == PartitionOpKind.CreateEsp ? EspSize : 1L << 20) > disk.LargestFreeExtent:
                 return Txt.PartsRefuseNoSpace(DiskInfo.SizeText(disk.LargestFreeExtent));
-            case PartitionOpKind.Format when op.FileSystem == "FAT32" && part!.Size > 32L << 30:
-                return Txt.PartsRefuseFat32Format;
-            case PartitionOpKind.Create when op.FileSystem == "FAT32" && (op.Size ?? disk.LargestFreeExtent) > 32L << 30:
-                return Txt.PartsRefuseFat32Create;
             case PartitionOpKind.Resize when disk.NoVolumeSnapshotFilter:
                 // L3: on a KOS image the storage provider and diskpart both fail every resize, even with volsnap put back (VDS 0x8031004A)
                 return Txt.PartsRefuseResizeKosImage;
             case PartitionOpKind.Resize when part!.FileSystem is { } fs && !fs.Equals("NTFS", StringComparison.OrdinalIgnoreCase):
                 return Txt.PartsRefuseResizeNotNtfs(fs);
-            case PartitionOpKind.Resize when op.Size == part!.Size:
-                return Txt.PartsRefuseSameSize;
-            case PartitionOpKind.Resize when op.Size > part!.Size && disk.Partitions.Any(p => p.Offset > part.Offset && p.Offset < part.Offset + op.Size):
-                return Txt.PartsRefuseExtendBlocked;
             case PartitionOpKind.SetLabel when part!.FileSystem is null:
                 return Txt.PartsRefuseNoFileSystem;
         }

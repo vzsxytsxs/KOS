@@ -11,6 +11,7 @@
 #include <utility>
 #include <cmath>
 #include "StartCore.h"
+#include "TaskbarPin.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -373,6 +374,456 @@ namespace KosStart
         return from;
     }
 
+    // ---------- the taskbar apps' right-click menu ----------
+    bool OnTaskbar(const BarWindow& w) { return w.Visible && !w.Cloaked && (w.AppWindow || (!w.Tool && !w.Owned)); }
+
+    std::vector<int> AppWindows(const std::wstring& appId, const std::vector<BarWindow>& windows)
+    {
+        std::vector<int> mine;
+        if (appId.empty()) return mine;
+        for (int i = 0; i < static_cast<int>(windows.size()); i++)
+            if (OnTaskbar(windows[i]) && CompareStringOrdinal(windows[i].AppId.c_str(), -1, appId.c_str(), -1, TRUE) == CSTR_EQUAL) mine.push_back(i);
+        return mine;
+    }
+
+    EndRefusal EndCheck(bool opened, unsigned long long created, unsigned long long createdNow, bool critical, const std::wstring& image, const std::wstring& windows, const std::wstring& kos)
+    {
+        if (!createdNow || createdNow != created) return EndRefusal::Gone;
+        if (critical) return EndRefusal::Critical;
+        if (image.empty()) return EndRefusal::Denied; // unreadable: it can't be told from Explorer or a KOS program
+        if (CompareStringOrdinal(image.c_str(), -1, (windows + L"\\explorer.exe").c_str(), -1, TRUE) == CSTR_EQUAL) return EndRefusal::Explorer;
+        if (!kos.empty() && InFolder(image, kos)) return EndRefusal::Kos;
+        return opened ? EndRefusal::None : EndRefusal::Denied;
+    }
+
+    int PinIndex(const Config& config, const std::wstring& id, const std::wstring& name)
+    {
+        const bool game = id.rfind(GamePrefix, 0) == 0;
+        const auto same = [](const std::wstring& a, const std::wstring& b) { return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL; };
+        for (size_t i = 0; i < config.Pins.size(); i++)
+            if (same(config.Pins[i], id) || (!game && !name.empty() && same(config.Pins[i], name))) return static_cast<int>(i);
+        return -1;
+    }
+
+    PinChange TogglePin(Config& config, const std::wstring& id, const std::wstring& name)
+    {
+        if (const int at = PinIndex(config, id, name); at >= 0) { config.Pins.erase(config.Pins.begin() + at); return PinChange::Unpinned; }
+        if (id.empty() || config.Pins.size() >= MaxPins) return PinChange::Full;
+        config.Pins.push_back(id);
+        return PinChange::Pinned;
+    }
+
+    PinRow PinFor(const Config& config, const std::wstring& id, const std::wstring& name, bool known)
+    {
+        if (PinIndex(config, id, name) >= 0) return PinRow::Unpin;
+        return !known || id.empty() ? PinRow::None : config.Pins.size() >= MaxPins ? PinRow::Full : PinRow::Pin;
+    }
+
+    std::vector<BarRow> BarRows(size_t windows, const std::vector<EndRefusal>& processes, PinRow pin)
+    {
+        std::vector<BarRow> rows;
+        rows.push_back(windows == 0 ? BarRow::NoWindows : windows == 1 ? BarRow::Close : BarRow::CloseAll);
+        if (windows > 0)
+        {
+            const auto any = [&](EndRefusal r) { return std::find(processes.begin(), processes.end(), r) != processes.end(); };
+            if (any(EndRefusal::None)) rows.push_back(BarRow::EndTask);
+            else if (any(EndRefusal::Denied)) rows.push_back(BarRow::EndDenied);
+        }
+        if (pin != PinRow::None) rows.push_back(pin == PinRow::Unpin ? BarRow::Unpin : pin == PinRow::Full ? BarRow::PinFull : BarRow::Pin);
+        return rows;
+    }
+
+    Spot BarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap)
+    {
+        const int x = (std::max)(left + gap, (std::min)(centerX - width / 2, right - gap - width));
+        const int above = top - gap - height;
+        return { x, above >= monitorTop + gap ? above : bottom + gap };
+    }
+
+    bool RunAsAdminFor(const std::wstring& appId, const std::wstring& exe, const std::wstring& kos)
+    {
+        if (appId.find(L'!') != std::wstring::npos || exe.size() < 5 || (!kos.empty() && InFolder(exe, kos))) return false;
+        return CompareStringOrdinal(exe.c_str() + exe.size() - 4, -1, L".exe", -1, TRUE) == CSTR_EQUAL;
+    }
+
+    std::vector<int> BarMenuRows(bool open, bool admin, PinRow pin, int taskbar, size_t windows, const std::vector<EndRefusal>& processes)
+    {
+        std::vector<int> rows;
+        if (open) rows.push_back(static_cast<int>(BarHead::AppName));
+        if (admin) rows.push_back(static_cast<int>(BarHead::RunAdmin));
+        if (pin != PinRow::None) rows.push_back(static_cast<int>(pin == PinRow::Unpin ? BarRow::Unpin : pin == PinRow::Full ? BarRow::PinFull : BarRow::Pin));
+        if (taskbar == 1 || taskbar == 2) rows.push_back(static_cast<int>(taskbar == 1 ? BarHead::TaskbarPin : BarHead::TaskbarUnpin));
+        if (windows > 0) // a pinned app that isn't open has no close or end task rows
+            for (const BarRow r : BarRows(windows, processes, PinRow::None)) rows.push_back(static_cast<int>(r));
+        return rows;
+    }
+
+    // ---------- the app's jump list ----------
+    unsigned long long JumpListHash(const std::wstring& appId)
+    {
+        std::wstring upper = appId;
+        if (!upper.empty()) CharUpperBuffW(upper.data(), static_cast<DWORD>(upper.size()));
+        unsigned long long crc = ~0ull;
+        for (const wchar_t c : upper)
+            for (const unsigned char byte : { static_cast<unsigned char>(c & 0xFF), static_cast<unsigned char>(c >> 8) })
+            {
+                crc ^= byte;
+                for (int bit = 0; bit < 8; bit++) crc = (crc & 1) ? (crc >> 1) ^ 0x92C64265D32139A4ull : crc >> 1;
+            }
+        return crc;
+    }
+
+    namespace
+    {
+        /// A value at offset o, only when the whole of it is inside the data.
+        template <class T> bool At(const unsigned char* data, size_t size, size_t o, T& value)
+        {
+            if (o > size || size - o < sizeof(T)) return false;
+            memcpy(&value, data + o, sizeof(T));
+            return true;
+        }
+
+        /// count UTF-16 characters at o (a trailing NUL dropped), only when they are inside the data.
+        bool Text16(const unsigned char* data, size_t size, size_t o, size_t count, std::wstring& text)
+        {
+            if (o > size || (size - o) / 2 < count) return false;
+            text.resize(count);
+            if (count) memcpy(text.data(), data + o, count * 2); // the data may be unaligned
+            if (const auto nul = text.find(L'\0'); nul != std::wstring::npos) text.resize(nul);
+            return true;
+        }
+
+        /// n bytes in the ANSI code page, as UTF-16 (up to a NUL).
+        std::wstring Ansi(const unsigned char* bytes, size_t n)
+        {
+            std::wstring text;
+            if (n == 0 || n > JumpMaxPath) return text;
+            const int length = MultiByteToWideChar(CP_ACP, 0, reinterpret_cast<const char*>(bytes), static_cast<int>(n), nullptr, 0);
+            text.resize(static_cast<size_t>(length));
+            MultiByteToWideChar(CP_ACP, 0, reinterpret_cast<const char*>(bytes), static_cast<int>(n), text.data(), length);
+            if (const auto nul = text.find(L'\0'); nul != std::wstring::npos) text.resize(nul);
+            return text;
+        }
+
+        /// A NUL-terminated string at o inside [o, end): UTF-16 when wide, else the ANSI code page's.
+        bool Terminated(const unsigned char* data, size_t end, size_t o, bool wide, std::wstring& text)
+        {
+            if (o >= end) return false;
+            if (wide)
+            {
+                size_t n = 0;
+                while (o + 2 * n + 1 < end && (data[o + 2 * n] || data[o + 2 * n + 1])) n++;
+                if (o + 2 * n + 1 >= end || n > JumpMaxPath) return false;
+                return Text16(data, end, o, n, text);
+            }
+            size_t n = 0;
+            while (o + n < end && data[o + n]) n++;
+            if (o + n >= end || n > JumpMaxPath) return false;
+            text = Ansi(data + o, n);
+            return true;
+        }
+
+        constexpr unsigned EndOfChain = 0xFFFFFFFE;
+
+        /// One stream of an OLE compound file (MS-CFB), by name; empty when the file isn't one or doesn't add up. Every sector
+        /// number is checked against the file, and a chain longer than the file's sectors (a loop) ends the read.
+        std::vector<unsigned char> CompoundStream(const unsigned char* data, size_t size, const wchar_t* name)
+        {
+            static const unsigned char signature[8] = { 0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1 };
+            unsigned short shift = 0, miniShift = 0;
+            if (size < 512 || memcmp(data, signature, 8) != 0 || !At(data, size, 0x1E, shift) || !At(data, size, 0x20, miniShift)) return {};
+            if ((shift != 9 && shift != 12) || miniShift != 6) return {};
+            const size_t sector = size_t{ 1 } << shift;
+            if (size < sector) return {};
+            const size_t sectors = (size - sector) / sector; // the header takes the first sector's place
+            const auto offset = [&](unsigned s) { return (static_cast<size_t>(s) + 1) * sector; };
+            unsigned dirStart = 0, cutoff = 0, miniFatStart = 0, difatStart = 0, difatCount = 0;
+            At(data, size, 0x30, dirStart); At(data, size, 0x38, cutoff); At(data, size, 0x3C, miniFatStart);
+            At(data, size, 0x44, difatStart); At(data, size, 0x48, difatCount);
+
+            std::vector<unsigned> fat; // the FAT's sectors, from the header's 109 entries and the DIFAT chain
+            for (size_t i = 0; i < 109; i++)
+            {
+                unsigned s = 0;
+                At(data, size, 0x4C + 4 * i, s);
+                if (s < sectors) fat.push_back(s);
+            }
+            for (unsigned s = difatStart, n = 0; s < sectors && n < difatCount && n <= sectors; n++)
+            {
+                for (size_t i = 0; i + 1 < sector / 4; i++)
+                {
+                    unsigned f = 0;
+                    At(data, size, offset(s) + 4 * i, f);
+                    if (f < sectors) fat.push_back(f);
+                }
+                At(data, size, offset(s) + sector - 4, s);
+            }
+            if (fat.size() > sectors) return {};
+            const size_t perSector = sector / 4;
+            const auto next = [&](unsigned s) -> unsigned
+            {
+                if (s / perSector >= fat.size()) return EndOfChain;
+                unsigned n = EndOfChain;
+                At(data, size, offset(fat[s / perSector]) + 4 * (s % perSector), n);
+                return n;
+            };
+            const auto chain = [&](unsigned start, std::vector<unsigned char>& out, size_t limit) -> bool
+            {
+                out.clear();
+                for (unsigned s = start, n = 0; s != EndOfChain; s = next(s), n++)
+                {
+                    if (s >= sectors || n > sectors || out.size() >= limit) return false;
+                    out.insert(out.end(), data + offset(s), data + offset(s) + sector);
+                }
+                return true;
+            };
+
+            std::vector<unsigned char> dir;
+            if (!chain(dirStart, dir, size)) return {};
+            unsigned rootStart = EndOfChain;
+            unsigned long long rootSize = 0;
+            for (size_t e = 0; e + 128 <= dir.size(); e += 128)
+            {
+                unsigned short nameBytes = 0;
+                const unsigned char type = dir[e + 66];
+                At(dir.data(), dir.size(), e + 64, nameBytes);
+                if (type == 5 && e == 0) { At(dir.data(), dir.size(), e + 116, rootStart); At(dir.data(), dir.size(), e + 120, rootSize); continue; }
+                if (type != 2 || nameBytes < 2 || nameBytes > 64) continue;
+                std::wstring entry;
+                Text16(dir.data(), dir.size(), e, nameBytes / 2 - 1, entry);
+                if (CompareStringOrdinal(entry.c_str(), -1, name, -1, TRUE) != CSTR_EQUAL) continue;
+                unsigned start = 0;
+                unsigned long long length = 0;
+                At(dir.data(), dir.size(), e + 116, start);
+                At(dir.data(), dir.size(), e + 120, length);
+                if (shift == 9) length &= 0xFFFFFFFF; // version 3 files keep only the low 32 bits
+                if (length > size) return {};
+                std::vector<unsigned char> out;
+                if (length >= cutoff)
+                {
+                    if (!chain(start, out, size) || out.size() < length) return {};
+                }
+                else // in the mini stream: 64-byte sectors, chained by the mini FAT
+                {
+                    std::vector<unsigned char> mini, miniFat;
+                    if (rootSize > size || !chain(rootStart, mini, size) || mini.size() < rootSize || !chain(miniFatStart, miniFat, size)) return {};
+                    const size_t miniSectors = static_cast<size_t>(rootSize) / 64;
+                    for (unsigned s = start, n = 0; s != EndOfChain && out.size() < length; n++)
+                    {
+                        if (s >= miniSectors || n > miniSectors) return {};
+                        out.insert(out.end(), mini.begin() + s * 64, mini.begin() + s * 64 + 64);
+                        unsigned following = EndOfChain;
+                        if (!At(miniFat.data(), miniFat.size(), size_t{ s } * 4, following)) return {};
+                        s = following;
+                    }
+                    if (out.size() < length) return {};
+                }
+                out.resize(static_cast<size_t>(length));
+                return out;
+            }
+            return {};
+        }
+
+        bool SameGuid(const unsigned char* data, size_t size, size_t o, const GUID& guid)
+        {
+            return o <= size && size - o >= sizeof(GUID) && memcmp(data + o, &guid, sizeof(GUID)) == 0;
+        }
+
+        constexpr GUID ShellLinkClass = { 0x00021401, 0, 0, { 0xC0, 0, 0, 0, 0, 0, 0, 0x46 } };
+        constexpr GUID TitleFormat = { 0xF29F85E0, 0x4FF9, 0x1068, { 0xAB, 0x91, 0x08, 0x00, 0x2B, 0x27, 0xB3, 0xD9 } };      // PKEY_Title (2)
+        constexpr GUID AppUserModelFormat = { 0x9F4C2855, 0x9F79, 0x4B39, { 0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3 } }; // IsDestListSeparator (6)
+
+        /// A link's property store block (MS-PROPSTORE): its title and whether it is a separator.
+        bool LinkProperties(const unsigned char* data, size_t end, size_t o, JumpLink& link)
+        {
+            for (int stores = 0; o + 4 <= end && stores < 16; stores++)
+            {
+                unsigned storeSize = 0, version = 0;
+                At(data, end, o, storeSize);
+                if (storeSize == 0) return true;
+                if (storeSize < 24 || storeSize > end - o || !At(data, end, o + 4, version) || version != 0x53505331) return false;
+                const bool title = SameGuid(data, end, o + 8, TitleFormat), model = SameGuid(data, end, o + 8, AppUserModelFormat);
+                const size_t storeEnd = o + storeSize;
+                for (size_t q = o + 24; (title || model) && q + 4 <= storeEnd;)
+                {
+                    unsigned valueSize = 0, id = 0;
+                    unsigned short type = 0;
+                    At(data, storeEnd, q, valueSize);
+                    if (valueSize == 0) break;
+                    if (valueSize < 13 || valueSize > storeEnd - q) return false;
+                    At(data, storeEnd, q + 4, id);
+                    At(data, storeEnd, q + 9, type);
+                    unsigned length = 0;
+                    if (title && id == 2 && type == 0x1F && At(data, q + valueSize, q + 13, length) && length <= JumpMaxText + 1)
+                        Text16(data, q + valueSize, q + 17, length, link.Title);
+                    short flag = 0;
+                    if (model && id == 6 && type == 0x0B && At(data, q + valueSize, q + 13, flag)) link.Separator = flag != 0;
+                    q += valueSize;
+                }
+                o = storeEnd;
+            }
+            return true;
+        }
+
+        /// A shell link (MS-SHLLINK) at o: its length and what the menu needs of it; false when it doesn't add up.
+        bool ParseLink(const unsigned char* data, size_t size, size_t o, JumpLink& link)
+        {
+            unsigned header = 0, flags = 0;
+            if (!At(data, size, o, header) || header != 0x4C || !At(data, size, o + 0x14, flags) || !At(data, size, o + 0x38, link.IconIndex)) return false;
+            size_t p = o + 0x4C;
+            if (flags & 0x1) // the target's IDList
+            {
+                unsigned short ids = 0;
+                if (!At(data, size, p, ids) || ids > size - p - 2) return false;
+                p += 2 + ids;
+            }
+            if (flags & 0x2) // LinkInfo: the target's local path
+            {
+                unsigned infoSize = 0, infoHeader = 0, infoFlags = 0, base = 0, suffix = 0, baseWide = 0, suffixWide = 0;
+                if (!At(data, size, p, infoSize) || infoSize < 0x1C || infoSize > size - p) return false;
+                const size_t end = p + infoSize;
+                At(data, end, p + 4, infoHeader); At(data, end, p + 8, infoFlags);
+                At(data, end, p + 16, base); At(data, end, p + 24, suffix);
+                const bool wide = infoHeader >= 0x24 && At(data, end, p + 28, baseWide) && At(data, end, p + 32, suffixWide);
+                std::wstring path, tail;
+                if ((infoFlags & 1) && Terminated(data, end, p + (wide ? baseWide : base), wide, path))
+                {
+                    Terminated(data, end, p + (wide ? suffixWide : suffix), wide, tail);
+                    link.Target = path + tail;
+                }
+                p = end;
+            }
+            const bool unicode = (flags & 0x80) != 0;
+            std::wstring name;
+            for (unsigned bit : { 0x4u, 0x8u, 0x10u, 0x20u, 0x40u }) // name, relative path, working folder, arguments, icon
+            {
+                if (!(flags & bit)) continue;
+                unsigned short count = 0;
+                if (!At(data, size, p, count)) return false;
+                const size_t bytes = size_t{ count } * (unicode ? 2 : 1);
+                if (bytes > size - p - 2) return false;
+                std::wstring text;
+                if (unicode) Text16(data, size, p + 2, count, text);
+                else text = Ansi(data + p + 2, bytes);
+                if (text.size() > JumpMaxPath) text.resize(JumpMaxPath);
+                if (bit == 0x4) name = text;
+                else if (bit == 0x20) link.Arguments = text;
+                else if (bit == 0x40) link.Icon = text;
+                p += 2 + bytes;
+            }
+            for (int blocks = 0;; blocks++) // the extra data blocks, until the terminal one (size under 4)
+            {
+                unsigned blockSize = 0, signature = 0;
+                if (blocks > 64 || !At(data, size, p, blockSize)) return false;
+                if (blockSize < 4) { p += 4; break; }
+                if (blockSize < 8 || blockSize > size - p || !At(data, size, p + 4, signature)) return false;
+                if (signature == 0xA0000009 && !LinkProperties(data, p + blockSize, p + 8, link)) return false;
+                if (signature == 0xA0000001 && link.Target.empty() && blockSize >= 8 + 260 + 520) // the target with environment variables
+                    Text16(data, p + blockSize, p + 8 + 260, 260, link.Target);
+                p += blockSize;
+            }
+            if (link.Title.empty()) link.Title = name;
+            if (link.Title.size() > JumpMaxText) link.Title.resize(JumpMaxText);
+            link.Offset = o;
+            link.Size = p - o;
+            return true;
+        }
+    }
+
+    std::vector<JumpEntry> ParseAutomaticDestinations(const unsigned char* data, size_t size)
+    {
+        const auto list = CompoundStream(data, size, L"DestList");
+        const unsigned char* d = list.data();
+        const size_t n = list.size();
+        unsigned version = 0, count = 0;
+        if (!At(d, n, 0, version) || !At(d, n, 4, count) || (version != 1 && version < 3) || version > 6 || count > JumpMaxEntries) return {};
+        // Version 1 (Windows 7/8): 114 bytes then the path; 3 and later: 130 bytes, the path, 4 more bytes.
+        const size_t fixed = version == 1 ? 114 : 130, tail = version == 1 ? 0 : 4;
+        std::vector<JumpEntry> entries;
+        for (size_t o = 32, i = 0; i < count; i++)
+        {
+            JumpEntry e;
+            unsigned short length = 0;
+            if (!At(d, n, o + 100, e.Time) || !At(d, n, o + 108, e.Pin) || !At(d, n, o + fixed - 2, length) || length > JumpMaxPath) return {};
+            if (version != 1) At(d, n, o + 116, e.Uses);
+            if (!Text16(d, n, o + fixed, length, e.Path) || n - (o + fixed + size_t{ length } * 2) < tail) return {};
+            if (e.Pin < -1) e.Pin = -1;
+            o += fixed + size_t{ length } * 2 + tail;
+            // A path goes quoted on the app's command line: one with a quote or a control character (no file name has them) is left out.
+            if (std::none_of(e.Path.begin(), e.Path.end(), [](wchar_t c) { return c == L'"' || c < 0x20; })) entries.push_back(std::move(e));
+        }
+        return entries;
+    }
+
+    std::vector<JumpCategory> ParseCustomDestinations(const unsigned char* data, size_t size)
+    {
+        unsigned version = 0, count = 0;
+        std::vector<JumpCategory> categories;
+        if (!At(data, size, 0, version) || version != 2 || !At(data, size, 4, count)) return categories;
+        size_t o = 12;
+        for (unsigned c = 0; c < count && c < JumpMaxCategories; c++)
+        {
+            JumpCategory category;
+            unsigned links = 0, footer = 0;
+            if (!At(data, size, o, category.Kind)) break;
+            o += 4;
+            if (category.Kind == 0)
+            {
+                unsigned short length = 0;
+                if (!At(data, size, o, length) || length > JumpMaxText || !Text16(data, size, o + 2, length, category.Name)) break;
+                o += 2 + size_t{ length } * 2;
+            }
+            if (category.Kind == 1)
+            {
+                if (!At(data, size, o, category.Known)) break;
+                o += 4;
+            }
+            else if (category.Kind == 0 || category.Kind == 2)
+            {
+                if (!At(data, size, o, links) || links > JumpMaxLinks) break;
+                o += 4;
+                bool ok = true;
+                for (unsigned l = 0; l < links && ok; l++)
+                {
+                    JumpLink link;
+                    ok = SameGuid(data, size, o, ShellLinkClass) && ParseLink(data, size, o + 16, link); // only shell links: another kind's length is unknown
+                    if (ok) { o = link.Offset + link.Size; category.Links.push_back(std::move(link)); }
+                }
+                if (!ok) break;
+            }
+            else break;
+            if (!At(data, size, o, footer) || footer != 0xBABFFBAB) break;
+            o += 4;
+            categories.push_back(std::move(category));
+        }
+        return categories;
+    }
+
+    JumpMenu JumpListMenu(const std::vector<JumpEntry>& entries, const std::vector<JumpCategory>& categories, size_t max, bool explorer)
+    {
+        JumpMenu menu;
+        menu.Frequent = explorer;
+        for (const auto& c : categories)
+        {
+            if (c.Kind == 1) menu.Frequent = c.Known == 1;
+            if (c.Kind == 2) for (const auto& l : c.Links) if (menu.Tasks.size() < JumpMaxLinks) menu.Tasks.push_back(l);
+            if (c.Kind == 0 && !c.Links.empty() && !c.Name.empty())
+            {
+                menu.Custom.push_back(c);
+                if (menu.Custom.back().Links.size() > max) menu.Custom.back().Links.resize(max);
+            }
+        }
+        for (const auto& e : entries)
+            if (!e.Path.empty()) (e.Pin >= 0 ? menu.Pinned : menu.Listed).push_back(e);
+        std::stable_sort(menu.Pinned.begin(), menu.Pinned.end(), [](const JumpEntry& a, const JumpEntry& b) { return a.Pin < b.Pin; });
+        if (menu.Frequent) std::stable_sort(menu.Listed.begin(), menu.Listed.end(), [](const JumpEntry& a, const JumpEntry& b) { return a.Uses != b.Uses ? a.Uses > b.Uses : a.Time > b.Time; });
+        else std::stable_sort(menu.Listed.begin(), menu.Listed.end(), [](const JumpEntry& a, const JumpEntry& b) { return a.Time > b.Time; });
+        if (menu.Listed.size() > max) menu.Listed.resize(max);
+        if (menu.Pinned.size() > JumpMaxLinks) menu.Pinned.resize(JumpMaxLinks);
+        while (!menu.Tasks.empty() && menu.Tasks.back().Separator) menu.Tasks.pop_back(); // a separator at the end separates nothing
+        return menu;
+    }
+
     // ---------- games (KOS Engine's library cache) ----------
     const wchar_t* const GameLaunchers[] = { L"steam:", L"epic:", L"ea:", L"ubisoft:", L"riot:", L"gog:", L"added:" };
 
@@ -584,6 +1035,185 @@ extern "C" int KosStartPopupNext(const int* disabled, int count, int from, int s
     for (int i = 0; i < count; i++) rows.push_back(disabled[i] != 0);
     return KosStart::PopupNext(rows, from, step);
 }
+
+extern "C" int KosStartBarWindows(const wchar_t* appId, const wchar_t* const* ids, const int* flags, int count, int* out)
+{
+    std::vector<KosStart::BarWindow> windows;
+    for (int i = 0; i < count; i++)
+        windows.push_back({ ids[i] ? ids[i] : L"", (flags[i] & 1) != 0, (flags[i] & 2) != 0, (flags[i] & 4) != 0, (flags[i] & 8) != 0, (flags[i] & 16) != 0 });
+    const auto mine = KosStart::AppWindows(appId ? appId : L"", windows);
+    std::copy(mine.begin(), mine.end(), out);
+    return static_cast<int>(mine.size());
+}
+
+extern "C" int KosStartEndCheck(int opened, unsigned long long created, unsigned long long createdNow, int critical, const wchar_t* image, const wchar_t* windows, const wchar_t* kos)
+{
+    return static_cast<int>(KosStart::EndCheck(opened != 0, created, createdNow, critical != 0, image ? image : L"", windows ? windows : L"", kos ? kos : L""));
+}
+
+extern "C" int KosStartTogglePin(const wchar_t* json, const wchar_t* id, const wchar_t* name, int known, int* change, wchar_t* out, int outLength)
+{
+    try
+    {
+        auto config = KosStart::ParseConfig(json ? json : L"");
+        const auto row = KosStart::PinFor(config, id ? id : L"", name ? name : L"", known != 0);
+        *change = static_cast<int>(KosStart::TogglePin(config, id ? id : L"", name ? name : L""));
+        const auto text = KosStart::WriteConfig(config);
+        if (static_cast<int>(text.size()) >= outLength) return -1;
+        wcscpy_s(out, outLength, text.c_str());
+        return static_cast<int>(row);
+    }
+    catch (...) { return -1; }
+}
+
+extern "C" int KosStartBarRows(int windows, const int* processes, int count, int pin, int* out)
+{
+    std::vector<KosStart::EndRefusal> refusals;
+    for (int i = 0; i < count; i++) refusals.push_back(static_cast<KosStart::EndRefusal>(processes[i]));
+    const auto rows = KosStart::BarRows(static_cast<size_t>(windows), refusals, static_cast<KosStart::PinRow>(pin));
+    for (size_t i = 0; i < rows.size() && i < 8; i++) out[i] = static_cast<int>(rows[i]);
+    return static_cast<int>(rows.size());
+}
+
+extern "C" void KosStartBarSpot(int centerX, int top, int bottom, int width, int height, int left, int monitorTop, int right, int gap, int* x, int* y)
+{
+    const auto spot = KosStart::BarSpot(centerX, top, bottom, width, height, left, monitorTop, right, gap);
+    *x = spot.X; *y = spot.Y;
+}
+
+extern "C" int KosStartBarMenuRows(int open, int admin, int pin, int taskbar, int windows, const int* processes, int count, int* out)
+{
+    std::vector<KosStart::EndRefusal> refusals;
+    for (int i = 0; i < count; i++) refusals.push_back(static_cast<KosStart::EndRefusal>(processes[i]));
+    const auto rows = KosStart::BarMenuRows(open != 0, admin != 0, static_cast<KosStart::PinRow>(pin), taskbar, static_cast<size_t>(windows), refusals);
+    for (size_t i = 0; i < rows.size() && i < 16; i++) out[i] = rows[i];
+    return static_cast<int>((std::min)(rows.size(), size_t{ 16 }));
+}
+
+extern "C" int KosStartRunAsAdmin(const wchar_t* appId, const wchar_t* exe, const wchar_t* kos) { return KosStart::RunAsAdminFor(appId ? appId : L"", exe ? exe : L"", kos ? kos : L"") ? 1 : 0; }
+
+extern "C" unsigned long long KosStartJumpHash(const wchar_t* appId) { return KosStart::JumpListHash(appId ? appId : L""); }
+
+bool KosStart::ResourceTitleAllowed(const std::wstring& text)
+{
+    if (text.rfind(L"@{", 0) == 0) return true; // a package's resource
+    if (text.empty() || text[0] != L'@') return false;
+    const auto comma = text.find(L',');
+    const auto raw = text.substr(1, comma == std::wstring::npos ? std::wstring::npos : comma - 1);
+    wchar_t file[MAX_PATH] = {};
+    const DWORD n = ExpandEnvironmentStringsW(raw.c_str(), file, MAX_PATH);
+    if (!n || n > MAX_PATH) return false;
+    for (auto& c : file) if (c == L'/') c = L'\\';
+    if (file[0] && file[1] == L':' && file[2] == L'\\') return GetDriveTypeW(std::wstring(file, 3).c_str()) == DRIVE_FIXED;
+    return !wcschr(file, L'\\') && !wcschr(file, L':'); // a bare file name (Windows' own search)
+}
+
+extern "C" int KosStartResourceTitle(const wchar_t* text) { return KosStart::ResourceTitleAllowed(text ? text : L"") ? 1 : 0; }
+
+bool KosStart::StraightAlpha(const unsigned char* bgra, size_t pixels)
+{
+    for (size_t i = 0; i < pixels; i++, bgra += 4)
+        if (bgra[0] > bgra[3] || bgra[1] > bgra[3] || bgra[2] > bgra[3]) return true;
+    return false;
+}
+
+bool KosStart::SearchEdit(std::wstring& query, bool& all, SearchKey key, wchar_t ch)
+{
+    if (key == SearchKey::Char && (ch < 32 || ch == 127)) return false;
+    const bool selected = all && !query.empty();
+    all = key == SearchKey::SelectAll && !query.empty();
+    if (selected && key != SearchKey::SelectAll && key != SearchKey::Other) query.clear();
+    switch (key)
+    {
+    case SearchKey::Char:
+        if (query.size() >= 100) return selected;
+        query += ch;
+        return true;
+    case SearchKey::Back:
+        if (selected) return true;
+        if (query.empty()) return false;
+        query.pop_back();
+        return true;
+    case SearchKey::WordBack:
+        if (selected) return true;
+        if (query.empty()) return false;
+        while (!query.empty() && query.back() == L' ') query.pop_back();
+        while (!query.empty() && query.back() != L' ') query.pop_back();
+        return true;
+    case SearchKey::Delete: return selected;
+    default: return false;
+    }
+}
+
+extern "C" int KosStartSearchEdit(wchar_t* query, int length, int* all, int key, wchar_t ch)
+{
+    if (!query || !all || length <= 0) return -1;
+    std::wstring q(query, wcsnlen(query, length));
+    bool a = *all != 0;
+    const bool changed = KosStart::SearchEdit(q, a, static_cast<KosStart::SearchKey>(key), ch);
+    if (q.size() >= static_cast<size_t>(length)) return -1;
+    wcscpy_s(query, length, q.c_str());
+    *all = a ? 1 : 0;
+    return changed ? 1 : 0;
+}
+
+extern "C" int KosStartStraightAlpha(const unsigned char* bgra, int pixels) { return bgra && pixels > 0 && KosStart::StraightAlpha(bgra, pixels) ? 1 : 0; }
+
+extern "C" int KosStartTaskbarIdPath(const wchar_t* appId) { return KosStart::TaskbarIdPath(appId ? appId : L""); }
+
+namespace
+{
+    int Lines(const std::wstring& text, wchar_t* out, int outLength, int count)
+    {
+        if (static_cast<int>(text.size()) >= outLength) return -2;
+        wcscpy_s(out, outLength, text.c_str());
+        return count;
+    }
+}
+
+extern "C" int KosStartParseAutomatic(const unsigned char* data, int size, wchar_t* out, int outLength)
+try
+{
+    const auto entries = KosStart::ParseAutomaticDestinations(data, size > 0 ? static_cast<size_t>(size) : 0);
+    std::wstring text;
+    for (const auto& e : entries) text += std::to_wstring(e.Pin) + L"\t" + std::to_wstring(e.Time) + L"\t" + std::to_wstring(e.Uses) + L"\t" + e.Path + L"\n";
+    return Lines(text, out, outLength, static_cast<int>(entries.size()));
+}
+catch (...) { return -3; }
+
+extern "C" int KosStartParseCustom(const unsigned char* data, int size, wchar_t* out, int outLength)
+try
+{
+    const auto categories = KosStart::ParseCustomDestinations(data, size > 0 ? static_cast<size_t>(size) : 0);
+    std::wstring text;
+    for (const auto& c : categories)
+    {
+        text += L"C\t" + std::to_wstring(c.Kind) + L"\t" + c.Name + L"\t" + std::to_wstring(c.Known) + L"\n";
+        for (const auto& l : c.Links)
+            text += L"L\t" + std::to_wstring(l.Offset) + L"\t" + std::to_wstring(l.Size) + L"\t" + l.Title + L"\t" + l.Target + L"\t" + l.Arguments + L"\t" +
+                l.Icon + L"\t" + std::to_wstring(l.IconIndex) + L"\t" + (l.Separator ? L"1" : L"0") + L"\n";
+    }
+    return Lines(text, out, outLength, static_cast<int>(categories.size()));
+}
+catch (...) { return -3; }
+
+extern "C" int KosStartJumpMenu(const unsigned char* automatic, int automaticSize, const unsigned char* custom, int customSize, int max, int explorer, wchar_t* out, int outLength)
+try
+{
+    const auto menu = KosStart::JumpListMenu(KosStart::ParseAutomaticDestinations(automatic, automaticSize > 0 ? static_cast<size_t>(automaticSize) : 0),
+        KosStart::ParseCustomDestinations(custom, customSize > 0 ? static_cast<size_t>(customSize) : 0), max > 0 ? static_cast<size_t>(max) : 0, explorer != 0);
+    std::wstring text = menu.Frequent ? L"F\n" : L"R\n";
+    for (const auto& e : menu.Pinned) text += L"P\t" + e.Path + L"\n";
+    for (const auto& c : menu.Custom)
+    {
+        text += L"C\t" + c.Name + L"\n";
+        for (const auto& l : c.Links) text += L"I\t" + l.Title + L"\n";
+    }
+    for (const auto& e : menu.Listed) text += L"L\t" + e.Path + L"\n";
+    for (const auto& t : menu.Tasks) text += (t.Separator ? L"S\t" : L"T\t") + t.Title + L"\n";
+    return Lines(text, out, outLength, static_cast<int>(menu.Pinned.size() + menu.Listed.size() + menu.Tasks.size()));
+}
+catch (...) { return -3; }
 
 extern "C" int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings)
 {

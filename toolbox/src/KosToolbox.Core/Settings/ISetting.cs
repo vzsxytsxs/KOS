@@ -32,4 +32,7 @@ public interface ISetting
     /// (a number for a DWORD, a single token for a BCD element); the default is no, and then only a value one of the tweak's own options writes comes back.
     /// </summary>
     bool AcceptsSavedValue(string? value) => false;
+
+    /// <summary>True for a setting every option sets the same way to fix something broken (a missing system file): its state from before is not saved, so a restore leaves it fixed.</summary>
+    bool OnlyRepairs => false;
 }

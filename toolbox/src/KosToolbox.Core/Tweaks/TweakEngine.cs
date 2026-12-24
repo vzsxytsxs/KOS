@@ -304,10 +304,11 @@ public sealed class TweakEngine
         catch (Exception ex) { Log.Warn($"History: {tweak.Id} wasn't recorded: {ex.Message}"); }
     }
 
-    static Snapshot TakeSnapshot(Tweak tweak, TweakState current)
+    internal static Snapshot TakeSnapshot(Tweak tweak, TweakState current)
     {
         var snap = new Snapshot { TakenAt = DateTime.Now, Option = current.Status == TweakStatus.Matched ? current.Option : null };
-        foreach (var spec in tweak.Specs.Where(s => s.Setting.Unavailable() is null))
+        // a repair (ISetting.OnlyRepairs) is not saved: putting the state from before back would break the system again
+        foreach (var spec in tweak.Specs.Where(s => !s.Setting.OnlyRepairs && s.Setting.Unavailable() is null))
         {
             try { snap.Values[spec.Setting.Key] = spec.Setting.Read(); }
             catch (Exception ex) { Log.Warn($"Backup skipped {spec.Setting.Display}: {ex.Message}"); }
