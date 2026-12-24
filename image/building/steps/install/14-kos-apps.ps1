@@ -15,3 +15,14 @@ foreach ($part in $KosApps.Keys) {
     if (-not (Test-Path -LiteralPath (Join-Path $dest $KosApps[$part]) -PathType Leaf)) { throw "$($KosApps[$part]) is not in $dest after the copy." }
     Write-Host "  $part -> Program Files\KOS\$part"
 }
+
+# KOS Video opens video on a new install (data\image\default-app-associations.xml): Windows gives a type to a program at the user's first
+# sign-in only if the program is already registered, and RunOnce (84-first-boot, KosVideo.exe --register) runs after that. The rest of the
+# registration is RunOnce's. No UserChoice is written, and an existing install's choice is never changed.
+$command = '"C:\Program Files\KOS\video\KosVideo.exe" "%1"'
+$videoType = @(
+    [pscustomobject]@{ key = 'Classes\KOS.Video.File\shell\open\command'; name = ''; type = 'string'; value = $command }
+    [pscustomobject]@{ key = 'Classes\KOS.Video.File\DefaultIcon'; name = ''; type = 'expandstring'; value = '%SystemRoot%\System32\imageres.dll,-23' }
+)
+Assert-NoLinkInPath (Join-Path $Mount 'Windows\System32\config\SOFTWARE')
+Edit-ImageRegistry $Mount 'SOFTWARE' { param($root) Set-ImageValues $root $videoType }

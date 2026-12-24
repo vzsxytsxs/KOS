@@ -1,6 +1,7 @@
 using System.IO;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Settings;
+using KosToolbox.Core.Text;
 using KosToolbox.Core.Tweaks;
 using KosToolbox.ViewModels;
 using Microsoft.Win32;
@@ -86,6 +87,21 @@ public sealed class RiskConfirmationTests : IDisposable
         var asked = Assert.Single(confirmer.Asked);
         Assert.Contains("The protection is removed.", asked.Message);
         Assert.Contains("Test protection", asked.Title);
+    }
+
+    [Fact]
+    public async Task ADownloadQuestionIsItsOwnDialog_AndCancelAppliesNothing()
+    {
+        var tweak = Entry(TweakRisk.Normal);
+        tweak.Ask = o => o == Tweak.Off ? "Download it?" : null;
+        var (confirmer, engine) = (new FakeConfirmer(false), new FakeEngine());
+        var vm = await Loaded(tweak, confirmer, engine);
+
+        Assert.False(await vm.ApplyAsync(Tweak.Off));
+
+        Assert.Empty(engine.Applied);
+        var asked = Assert.Single(confirmer.Asked);
+        Assert.Equal((Txt.OpenShellAskTitle, "Download it?", Txt.OpenShellAskApply), asked);
     }
 
     [Fact]

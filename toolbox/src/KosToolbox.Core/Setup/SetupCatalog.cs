@@ -124,8 +124,8 @@ public static class SetupCatalog
             Icon = "dotnet",
             Variants = new[]
             {
-                VcRuntime("vc14-x64", "2015-2022 (64-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x64 )?Redistributable( \(x64\))?", Silent14),
-                VcRuntime("vc14-x86", "2015-2022 (32-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x86 )?Redistributable( \(x86\))?", Silent14),
+                VcRuntime("vc14-x64", "2015-2022 (64-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x64 Redistributable|Redistributable \(x64\))", Silent14),
+                VcRuntime("vc14-x86", "2015-2022 (32-bit)", @"^Microsoft Visual C\+\+ (2015-20\d\d|v14) (x86 Redistributable|Redistributable \(x86\))", Silent14),
                 VcRuntime("vc2013-x64", "2013 (64-bit)", @"^Microsoft Visual C\+\+ 2013 Redistributable \(x64\)", Silent14),
                 VcRuntime("vc2013-x86", "2013 (32-bit)", @"^Microsoft Visual C\+\+ 2013 Redistributable \(x86\)", Silent14),
                 VcRuntime("vc2012-x64", "2012 (64-bit)", @"^Microsoft Visual C\+\+ 2012 Redistributable \(x64\)", Silent14),
@@ -189,6 +189,7 @@ public static class SetupCatalog
         new SetupApp("capframex", "CapFrameX", Tools, Txt.SetupDescCapframex) { Winget = "CXWorld.CapFrameX", FileName = "CapFrameX_installer.zip", ZipEntry = @"^CapFrameXBootstrapper\.exe$", Detect = new[] { "^CapFrameX" } }.Pinned(),
         new SetupApp("frameview", "NVIDIA FrameView", Tools, Txt.SetupDescFrameview) { Winget = "Nvidia.FrameView", FileName = "FrameViewSetup.exe", Detect = new[] { "^(NVIDIA )?FrameView" } }.Pinned(),
         new SetupApp("specialk", "Special K", Tools, Txt.SetupDescSpecialk) { Winget = "SpecialK.SpecialK", FileName = "SpecialK.exe", Detect = new[] { "^Special K" } }.Pinned(),
+        new SetupApp("vlc", "VLC media player", Tools, Txt.SetupDescVlc) { Winget = "VideoLAN.VLC", FileName = "vlc-setup.exe", Detect = new[] { "^VLC media player" } }.Pinned(),
         new SetupApp("notepadplusplus", "Notepad++", Tools, Txt.SetupDescNotepadpp) { Winget = "Notepad++.Notepad++", FileName = "npp-installer.exe", Detect = new[] { @"^Notepad\+\+" } }.Pinned(),
         new("libreoffice", "LibreOffice", Tools, Txt.SetupDescLibreoffice) { Winget = "TheDocumentFoundation.LibreOffice", LicenseUrl = "https://www.libreoffice.org/licenses/", Detect = new[] { "^LibreOffice" } },
         new("vscode", "Visual Studio Code", Tools, Txt.SetupDescVscode) { Winget = "Microsoft.VisualStudioCode", LicenseUrl = "https://code.visualstudio.com/license", Detect = new[] { "^Microsoft Visual Studio Code" } },
