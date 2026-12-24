@@ -47,6 +47,12 @@ if ($LASTEXITCODE -ne 0) {
     }
 }
 
+# Visual C++ and DirectX, if RunOnce had no network: before the assistant, so two installs never run at once. What is still missing keeps
+# trying at later sign-ins through its own Run entry (the assistant opens only once).
+$runtimes = Join-Path $here 'game-runtimes.ps1'
+& $ps -NoProfile -ExecutionPolicy Bypass -File $runtimes -AtSignIn | Out-Null
+if ($LASTEXITCODE -ne 0) { Set-ItemProperty -Path $runKey -Name 'KOSGameRuntimes' -Value "`"$ps`" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$runtimes`" -AtSignIn" }
+
 Start-Process -FilePath $toolbox -ArgumentList '--first-boot'
 Remove-ItemProperty -Path $runKey -Name 'KOSFirstBoot' -ErrorAction SilentlyContinue
 exit 0

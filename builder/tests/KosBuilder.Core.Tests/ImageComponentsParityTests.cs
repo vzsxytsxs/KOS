@@ -111,7 +111,7 @@ public class ImageComponentsParityTests
     public void LaterUsersGetTheAssociationsTheFirstUsersScriptsSet()
     {
         // default associations (every user after setup) = the extensions PhotoViewer-SetDefaults.ps1 and Notepad-SetDefaults.ps1 set for the
-        // first user, plus .zip -> 7-Zip (7zip-pexp.bat)
+        // first user, plus .zip -> 7-Zip (7zip-pexp.bat) and the video types -> KOS Video (no script: VideoPackagingTests)
         var bin2 = Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2"));
         static IEnumerable<string> Listed(string script) =>
             System.Text.RegularExpressions.Regex.Match(File.ReadAllText(script), @"\$extensions = ((?:'\.[a-z]+',?\s*)+)").Groups[1].Value
@@ -124,6 +124,7 @@ public class ImageComponentsParityTests
         var want = photo.ToDictionary(e => e, _ => "PhotoViewer.FileAssoc.Tiff");
         foreach (var e in notepad) want[e] = "txtfilelegacy";
         want[".zip"] = "7-Zip.zip";
+        foreach (var e in ".mp4 .m4v .mov .3gp .3g2 .mkv .webm .avi .wmv .ts .m2ts .mts .mpg .mpeg".Split(' ')) want[e] = "KOS.Video.File";
         Assert.Equal(want.OrderBy(p => p.Key), map.OrderBy(p => p.Key));
     }
 

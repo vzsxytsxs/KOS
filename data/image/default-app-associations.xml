@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Default file associations for every user who signs in after setup (DISM /Import-DefaultAppAssociations, build step 02).
      The first user gets the same through RunOnce's scripts (PhotoViewer-SetDefaults.ps1, Notepad-SetDefaults.ps1, 7zip-pexp.bat),
-     which write the per-user UserChoice; a copied UserChoice is invalid for another user (it is hashed with the user's SID). -->
+     which write the per-user UserChoice (video has no script: the first user gets KOS Video from this file too); a copied UserChoice is invalid for another user (it is hashed with the user's SID). -->
 <DefaultAssociations>
   <Association Identifier=".bmp" ProgId="PhotoViewer.FileAssoc.Tiff" ApplicationName="Windows Photo Viewer" />
   <Association Identifier=".dib" ProgId="PhotoViewer.FileAssoc.Tiff" ApplicationName="Windows Photo Viewer" />

@@ -4,8 +4,8 @@ namespace KosToolbox.Core.Tests;
 
 /// <summary>
 /// KOS Video is a part of KOS Setup of its own, installed by default (Program Files\KOS\video, also in the image), asks for no
-/// elevation, registers itself ("Open with", the Start menu) and takes that back before its folder goes. Nothing makes it the app
-/// that opens a video by default. Read from the checkout; the same checks KOS Photos' packaging has (PhotosPackagingTests).
+/// elevation, registers itself ("Open with", the Start menu) and takes that back before its folder goes. On a new image it opens
+/// video files by default; no existing choice is changed. Read from the checkout; the same checks KOS Photos' packaging has (PhotosPackagingTests).
 /// </summary>
 public class VideoPackagingTests
 {
@@ -154,14 +154,15 @@ public class VideoPackagingTests
         Assert.Contains("KOS.Video.File", Read("image", "tests", "verify-iso.ps1"));
     }
 
-    [Fact]
-    public void TheTwoToolsTheImageCarriesGetStartMenuShortcuts_AtTheFirstSignIn()
+    [Theory]
+    [InlineData("NVIDIA Profile Inspector", @"C:\ProgramData\TheKOS\tools\nvidiaProfileInspector\nvidiaProfileInspector.exe")]
+    [InlineData("Radeon Software Slimmer", @"C:\ProgramData\TheKOS\tools\RadeonSoftwareSlimmer\RadeonSoftwareSlimmer.exe")]
+    public void TheToolsTheImageCarriesHaveAStartMenuShortcut(string name, string target)
     {
-        Assert.Contains(@"bin\3\tool-shortcuts.ps1", Read("image", "src", "ProgramData", "TheKOS", "bin", "2", "RunOnce", "84-first-boot.cmd"));
-        var script = Read("image", "src", "ProgramData", "TheKOS", "bin", "3", "tool-shortcuts.ps1");
-        Assert.Contains(@"nvidiaProfileInspector\nvidiaProfileInspector.exe", script);
-        Assert.Contains(@"RadeonSoftwareSlimmer\RadeonSoftwareSlimmer.exe", script);
-        Assert.Contains("GetFolderPath('CommonPrograms')) 'Tools'", script);
+        var folder = Path.Combine(Repo(), "image", "src", "ProgramData", "Microsoft", "Windows", "Start Menu", "Programs", "Tools");
+        var link = File.ReadAllBytes(Path.Combine(folder, name + ".lnk"));
+        Assert.Contains(target, System.Text.Encoding.Latin1.GetString(link) + System.Text.Encoding.Unicode.GetString(link), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(2, Directory.GetFiles(folder, "*.lnk").Length); // one each, no second link under the program's file name
     }
 
     [Fact]

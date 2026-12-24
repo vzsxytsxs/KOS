@@ -70,7 +70,7 @@ public class DownloadTripwireTests
             var text = File.ReadAllText(f);
             if (DownloadPrimitives.Any(p => Regex.IsMatch(text, p, RegexOptions.IgnoreCase))) offenders.Add(Rel(f));
         }
-        Assert.Equal([FirefoxInstaller, DotnetRuntime], offenders.Order(StringComparer.Ordinal)); // the runtime's pin: FirstBootImageTests
+        Assert.Equal([FirefoxInstaller, DotnetRuntime, "bin/3/game-runtimes.ps1"], offenders.Order(StringComparer.Ordinal)); // the runtimes' pins: FirstBootImageTests
     }
 
     [Fact]

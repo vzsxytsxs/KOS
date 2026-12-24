@@ -22,18 +22,19 @@ echo [K?] KOS Video in "Open with"
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "video-register" "!KOS_RC!" "220" "KOS Video in Open with and the Start menu"
 
-:: Start menu shortcuts for the two tools the image carries (the Toolbox makes them for the ones it downloads).
-echo [K?] Start menu shortcuts for the tools
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\tool-shortcuts.ps1" >"!KOS_LOG_DIR!\tool-shortcuts.log" 2>&1
-set "KOS_RC=!errorlevel!"
-call "%KOS_LIB%" --lib :KOSResult "tool-shortcuts" "!KOS_RC!" "221" "Start menu shortcuts for the tools"
-
 :: Microsoft's .NET 8 Desktop Runtime, which the other KOS apps need: its license keeps it out of the image, so it is downloaded here (pinned
 :: link and SHA-256). Without a network now, first-boot.ps1 offers it again at the next sign-in.
 echo [K?] .NET 8 Desktop Runtime
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\dotnet-runtime.ps1" -Install >"!KOS_LOG_DIR!\dotnet-runtime.log" 2>&1
 set "KOS_RC=!errorlevel!"
 call "%KOS_LIB%" --lib :KOSResult "dotnet-runtime" "!KOS_RC!" "217" ".NET 8 Desktop Runtime"
+
+:: Microsoft's Visual C++ and DirectX runtimes: not in the image either, downloaded here (pinned links and SHA-256). Without a network now,
+:: first-boot.ps1 tries again at the next sign-in.
+echo [K?] Visual C++ and DirectX runtimes
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\game-runtimes.ps1" -Install >"!KOS_LOG_DIR!\game-runtimes.log" 2>&1
+set "KOS_RC=!errorlevel!"
+call "%KOS_LIB%" --lib :KOSResult "game-runtimes" "!KOS_RC!" "222" "Visual C++ and DirectX runtimes"
 
 :: The first-boot assistant (KOS Toolbox) at the first sign-in after the restart at the end of RunOnce.
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ProgramData%\TheKOS\bin\3\first-boot.ps1" -Register >nul 2>&1
