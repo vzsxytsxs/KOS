@@ -17,6 +17,8 @@
 #define NOMINMAX
 #include <windows.h>
 #include <windowsx.h>
+#include <winternl.h>
+#include <d3dkmthk.h>
 #include <dwmapi.h>
 #include <d2d1.h>
 #include <dwrite.h>
@@ -68,7 +70,7 @@ namespace
 {
     // ---------- basics ----------
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
-    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9, WmBarPin = WM_APP + 16;
+    const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9, WmBarPin = WM_APP + 16, WmGhostFrame = WM_APP + 20;
     // Messages of the hook thread.
     const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15, HookNoTap = WM_APP + 19;
     DWORD g_hookThread;
@@ -1737,7 +1739,7 @@ namespace
     float g_alpha = 1, g_slide = 0; // the menu's opacity, and its offset towards the taskbar (DIPs)
     int g_motion;          // 0 none, 1 opening, 2 a change of view
     LARGE_INTEGER g_motionAt, g_hoverAt0, g_ghostAt;
-    const UINT_PTR MotionTimer = 2, GhostTimer = 3, HoverTimer = 4, ThumbTimer = 5;
+    const UINT_PTR MotionTimer = 2, HoverTimer = 4, ThumbTimer = 5;
     HWND g_ghost; HDC g_ghostDc; HBITMAP g_ghostBmp; POINT g_ghostPos; SIZE g_ghostSize; float g_ghostScale; bool g_ghostDown;
 
     float Since(const LARGE_INTEGER& from)
@@ -1778,9 +1780,65 @@ namespace
         if (IsWindowVisible(g_menu)) Present();
     }
 
+    /// A frame message for a window at each refresh of a monitor while something moves there (a timer gives about 64 a second whatever
+    /// the monitor does). Its thread sleeps the rest of the time, and never has more than one message waiting.
+    struct FramePacer
+    {
+        const UINT Message;
+        std::atomic<HWND> Window{ nullptr };
+        std::atomic<bool> On{ false }, Waiting{ false };
+        HANDLE Wake = nullptr;
+        std::mutex Lock; std::wstring Device; // the monitor's GDI name
+        explicit FramePacer(UINT message) : Message(message) {}
+        void Start(HWND window, HMONITOR monitor)
+        {
+            if (On) return;
+            MONITORINFOEXW info{}; info.cbSize = sizeof info;
+            { std::lock_guard g(Lock); Device = GetMonitorInfoW(monitor, &info) ? info.szDevice : L""; }
+            Window = window; On = true;
+            if (!Wake)
+            {
+                Wake = CreateEventW(nullptr, TRUE, FALSE, nullptr);
+                std::thread([this] { Run(); }).detach();
+            }
+            SetEvent(Wake);
+        }
+        void Stop() { if (On) { On = false; ResetEvent(Wake); } }
+        /// The window took the message.
+        void Taken() { Waiting = false; }
+        void Run()
+        {
+            SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+            std::wstring opened;
+            D3DKMT_WAITFORVERTICALBLANKEVENT blank{};
+            for (;;)
+            {
+                WaitForSingleObject(Wake, INFINITE);
+                std::wstring device;
+                { std::lock_guard g(Lock); device = Device; }
+                if (device != opened || !blank.hAdapter)
+                {
+                    if (blank.hAdapter) { D3DKMT_CLOSEADAPTER close{ blank.hAdapter }; D3DKMTCloseAdapter(&close); }
+                    D3DKMT_OPENADAPTERFROMGDIDISPLAYNAME open{};
+                    wcsncpy_s(open.DeviceName, device.c_str(), _TRUNCATE);
+                    blank = {};
+                    if (D3DKMTOpenAdapterFromGdiDisplayName(&open) >= 0) { blank.hAdapter = open.hAdapter; blank.VidPnSourceId = open.VidPnSourceId; }
+                    opened = device;
+                }
+                if (!blank.hAdapter || D3DKMTWaitForVerticalBlankEvent(&blank) < 0) // the monitor went away: Windows' own composition
+                {
+                    if (blank.hAdapter) { D3DKMT_CLOSEADAPTER close{ blank.hAdapter }; D3DKMTCloseAdapter(&close); blank = {}; }
+                    if (FAILED(DwmFlush())) Sleep(8);
+                }
+                if (On && !Waiting.exchange(true) && !PostMessageW(Window, Message, 0, 0)) Waiting = false;
+            }
+        }
+    };
+    FramePacer& g_ghostPacer = *new FramePacer(WmGhostFrame); // never destroyed: its thread outlives wWinMain
+
     void GhostEnd()
     {
-        KillTimer(g_menu, GhostTimer);
+        g_ghostPacer.Stop();
         if (g_ghost) ShowWindow(g_ghost, SW_HIDE);
         if (g_ghostDc) DeleteDC(g_ghostDc);
         if (g_ghostBmp) DeleteObject(g_ghostBmp);
@@ -1814,14 +1872,15 @@ namespace
         QueryPerformanceCounter(&g_ghostAt);
         GhostPresent(alpha, 0);
         ShowWindow(g_ghost, SW_SHOWNOACTIVATE);
-        SetTimer(g_menu, GhostTimer, USER_TIMER_MINIMUM, nullptr);
+        g_ghostPacer.Start(g_menu, MonitorFromPoint({ at.x + size.cx / 2, at.y + size.cy / 2 }, MONITOR_DEFAULTTONEAREST));
     }
 
     void GhostStep()
     {
         const float t = Since(g_ghostAt) / 90.0f;
 #ifdef KOS_START_PROBE
-        if (t >= 1) Log(L"closing fade done in " + std::to_wstring(static_cast<int>(Since(g_ghostAt))) + L" ms");
+        static int frames; frames++;
+        if (t >= 1) { Log(L"closing fade done in " + std::to_wstring(static_cast<int>(Since(g_ghostAt))) + L" ms, frames " + std::to_wstring(frames)); frames = 0; }
 #endif
         if (t >= 1 || !g_ghostDc) { GhostEnd(); return; }
         GhostPresent(1 - EaseOut(t), 6 * EaseOut(t));
@@ -2936,6 +2995,7 @@ namespace
             if (w == 2 && GetTickCount64() - g_hiddenAt <= 300) return 0; // the click that closed it by taking the focus away isn't a reopen
             if (!Open(w)) WindowsStart();
             return 0;
+        case WmGhostFrame: g_ghostPacer.Taken(); if (g_ghostPacer.On) GhostStep(); return 0;
         case WmBarMenu: OpenBar(); return 0; // carries nothing: the click is in the hook thread's slot
         case WmBarIcons: MakeBarIcons(); return 0;
         case WmBarPin: BarPinDone(); return 0; // carries nothing: the answer is in the hook thread's slot
@@ -3073,7 +3133,6 @@ namespace
         case WM_TIMER:
             if (w == CaretTimer) { g_caretOn = !g_caretOn; if (!g_pop.Open && (g_focusAt.What == Act::None || g_focusAt.What == Act::Search)) Invalidate(); }
             else if (w == MotionTimer) MotionStep();
-            else if (w == GhostTimer) GhostStep();
             else if (w == ThumbTimer) { if (g_bar && GetForegroundWindow() == hwnd) HideThumbnail(); } // only while the menu is in front: never Alt+Tab's window
             else if (w == HoverTimer)
             {

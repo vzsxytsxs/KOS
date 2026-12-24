@@ -34,8 +34,11 @@ namespace
     ULONGLONG g_touched[2]; // when the user last moved the volume or the brightness: what was read before that doesn't move it back
     com_ptr<ID2D1Bitmap> g_cover; ID2D1RenderTarget* g_coverFor; bool g_coverNew = true;
     com_ptr<ID2D1Layer> g_pageLayer; ID2D1RenderTarget* g_pageLayerFor;
-    const UINT_PTR PanelMotion = 1, PanelTick = 2;
-    const UINT WmPanelPaint = WM_APP + 2;
+    const UINT_PTR PanelTick = 2;
+    const UINT WmPanelPaint = WM_APP + 2, WmPanelFrame = WM_APP + 3;
+    FramePacer& g_panelPacer = *new FramePacer(WmPanelFrame);
+    bool g_panelPlace; // the next drawing sizes and places the panel again (not needed for a value or the mouse)
+    bool g_panelDirty; // a dragged bar moved since the last frame
     bool g_panelPosted;
 
     // ---------- motion ----------
@@ -532,8 +535,47 @@ namespace
         g_panelSize = { w + 2 * margin, h + 2 * margin };
     }
 
+#ifdef KOS_START_PROBE
+    double g_paintFrom;
+    /// The frames of each movement, logged when it ends: how many, the time from one to the next, and what drawing one takes.
+    void FrameSeen(const wchar_t* what, bool more)
+    {
+        static std::vector<double> at, cost;
+        at.push_back(Now()); cost.push_back(g_paintFrom > 0 ? Now() - g_paintFrom : 0); g_paintFrom = 0; // 0: only moved, not drawn
+        if (more) return;
+        if (at.size() > 3)
+        {
+            std::vector<double> gaps;
+            for (size_t i = 1; i < at.size(); i++) gaps.push_back(at[i] - at[i - 1]);
+            std::sort(gaps.begin(), gaps.end()); std::sort(cost.begin(), cost.end());
+            wchar_t line[200];
+            swprintf_s(line, L"frames %s: %zu, median gap %.2f ms, 90%% %.2f, longest %.2f; drawing median %.2f ms, longest %.2f", what, at.size(), gaps[gaps.size() / 2], gaps[gaps.size() * 9 / 10], gaps.back(), cost[cost.size() / 2], cost.back());
+            Log(line);
+        }
+        at.clear(); cost.clear();
+    }
+#endif
+    /// The drawn picture on screen, where and as clear as the opening has it now.
+    bool PresentPanel()
+    {
+        const float open = GlideAt(g_openGlide, Now());
+        POINT src{}, pos = g_panelPos;
+        pos.y += static_cast<LONG>(10 * (1 - open) * g_panelScale) * (g_panelDown ? 1 : -1);
+        BLENDFUNCTION blend{ AC_SRC_OVER, 0, static_cast<BYTE>((0.35f + 0.65f * open) * 255), AC_SRC_ALPHA };
+        const bool shown = UpdateLayeredWindow(g_panel, nullptr, &pos, &g_panelSize, g_panelDc, &src, 0, &blend, ULW_ALPHA);
+        const bool more = PanelMoving() || g_drag >= 0;
+        if (more) g_panelPacer.Start(g_panel, MonitorFromWindow(g_panel, MONITOR_DEFAULTTONEAREST)); else g_panelPacer.Stop();
+#ifdef KOS_START_PROBE
+        FrameSeen(L"panel", more);
+#endif
+        return shown;
+    }
+
     bool PaintPanel()
     {
+#ifdef KOS_START_PROBE
+        g_paintFrom = Now();
+#endif
         if (!EnsureTarget() || !PanelSurface()) return false;
         RECT rc{ 0, 0, g_panelSize.cx, g_panelSize.cy };
         if (FAILED(g_rt->BindDC(g_panelDc, &rc))) return false;
@@ -558,20 +600,17 @@ namespace
         g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
         const HRESULT hr = g_rt->EndDraw();
         if (hr == D2DERR_RECREATE_TARGET) { g_rt = nullptr; g_brush = nullptr; g_clip = nullptr; return false; }
-        const float open = GlideAt(g_openGlide, Now());
-        POINT src{}, pos = g_panelPos;
-        pos.y += static_cast<LONG>(10 * (1 - open) * g_panelScale) * (g_panelDown ? 1 : -1);
-        BLENDFUNCTION blend{ AC_SRC_OVER, 0, static_cast<BYTE>((0.35f + 0.65f * open) * 255), AC_SRC_ALPHA };
-        const bool shown = SUCCEEDED(hr) && UpdateLayeredWindow(g_panel, nullptr, &pos, &g_panelSize, g_panelDc, &src, 0, &blend, ULW_ALPHA);
-        if (PanelMoving()) SetTimer(g_panel, PanelMotion, USER_TIMER_MINIMUM, nullptr); else KillTimer(g_panel, PanelMotion);
-#ifdef KOS_START_PROBE
-        static int frames; frames++;
-        if (!PanelMoving()) { Log(L"panel: still after " + std::to_wstring(frames) + L" frames"); frames = 0; }
-#endif
-        return shown;
+        if (FAILED(hr)) return false;
+        return PresentPanel();
     }
     /// Drawn once for all that changed in this turn of messages.
-    void PanelRedraw() { if (!g_panelPosted && IsWindowVisible(g_panel)) g_panelPosted = PostMessageW(g_panel, WmPanelPaint, 0, 0) != FALSE; }
+    /// place: its parts may have changed; a value or the mouse alone changes no size.
+    void PanelRedraw(bool place = true)
+    {
+        g_panelPlace |= place;
+        if (g_drag >= 0 && g_panelPacer.On) { g_panelDirty = true; return; } // the next frame draws it
+        if (!g_panelPosted && IsWindowVisible(g_panel)) g_panelPosted = PostMessageW(g_panel, WmPanelPaint, 0, 0) != FALSE;
+    }
 
     void PanelHide()
     {
@@ -579,7 +618,7 @@ namespace
         GhostStart(g_panelDc, g_panelPos, g_panelSize, g_panelScale, g_panelDown, g_panelAnimate);
         g_panelHiddenAt = GetTickCount64();
         ShowWindow(g_panel, SW_HIDE);
-        KillTimer(g_panel, PanelMotion); KillTimer(g_panel, PanelTick);
+        g_panelPacer.Stop(); KillTimer(g_panel, PanelTick);
         if (g_drag >= 0) { g_drag = -1; ReleaseCapture(); }
         g_glides.clear(); g_openGlide = g_pageGlide = { 1, 1 };
         PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
@@ -630,7 +669,7 @@ namespace
         if (bar == VolumeBar) { g_pd.Volume = value; g_pd.Mute = false; SetVolume(L"", value); }
         else if (IsLight(bar)) { if (const auto s = ScreenOf(bar); s != g_pd.Screens.end() && s->second.Value != value) { s->second.Value = value; SetLight(s->first, value); } }
         else if (i < g_pd.Apps.size()) { auto& a = g_pd.Apps[i].Sound; a.Volume = value; a.Mute = false; SetVolume(a.Path, value); }
-        PanelRedraw();
+        PanelRedraw(false);
     }
     void ToggleMute(int bar)
     {
@@ -737,7 +776,7 @@ namespace
         g_openGlide = g_panelAnimate ? Glide{ 0, 1, Now(), 120 } : Glide{ 1, 1 };
         g_pageGlide = { 1, 1 };
         PlacePanel();
-        if (!PaintPanel()) { g_openGlide = { 1, 1 }; KillTimer(g_panel, PanelMotion); return false; }
+        if (!PaintPanel()) { g_openGlide = { 1, 1 }; g_panelPacer.Stop(); return false; }
         ShowWindow(g_panel, SW_SHOW);
         const int shown = static_cast<int>(Since(from) * 10);
         if (!TakeForeground(3, g_panel)) Log(L"the quick panel didn't get the foreground: the keyboard stays with the window in front");
@@ -768,7 +807,7 @@ namespace
     {
         const int i = PanelHitAt(p);
         const PTarget t = i < 0 ? PTarget{} : PTarget{ g_panelHits[i].What, g_panelHits[i].Arg };
-        if (!(t == g_panelHover)) { g_panelHover = t; PanelRedraw(); }
+        if (!(t == g_panelHover)) { g_panelHover = t; PanelRedraw(false); }
     }
     void DragTo(int x) { SetBar(g_drag, BarValue(x / g_panelScale - Margin, g_dragX, g_dragW)); }
 
@@ -838,17 +877,30 @@ namespace
             g_panelPosted = false;
             if (IsWindowVisible(hwnd))
             {
-                PlacePanel(); PaintPanel();
+                if (g_panelPlace) PlacePanel();
+                g_panelPlace = g_panelDirty = false;
+                PaintPanel();
                 POINT p; // another page, or parts that moved: what is under the mouse now
                 if (g_drag < 0 && GetCursorPos(&p) && WindowFromPoint(p) == hwnd && ScreenToClient(hwnd, &p)) PanelHoverAt(p);
             }
             return 0;
         case WM_TIMER:
-            if (w == PanelMotion) PaintPanel();
             // shortcut: what plays, and the devices of the open page, are asked for once a second while the panel is open; Windows'
             // session events would spare that, if the once-a-second read ever shows up in a measure.
-            else if (w == PanelTick) { if (g_drag < 0) SoundSoon(); if (g_page == PPage::Bluetooth) { DevicesSoon(); PcSoon(); } }
+            if (w == PanelTick) { if (g_drag < 0) SoundSoon(); if (g_page == PPage::Bluetooth) { DevicesSoon(); PcSoon(); } }
             return 0;
+        case WmPanelFrame:
+        {
+            g_panelPacer.Taken();
+            if (!g_panelPacer.On || !IsWindowVisible(hwnd)) return 0;
+            const double now = Now();
+            const bool drawing = g_panelDirty || GlideBusy(g_pageGlide, now) || std::any_of(g_glides.begin(), g_glides.end(), [&](const auto& g) { return now < g.second.Start + g.second.Ms + 20; });
+            if (g_panelPlace && g_panelDirty) { PlacePanel(); g_panelPlace = false; }
+            g_panelDirty = false;
+            // Opening alone only moves the picture: it isn't drawn again. A held, still bar draws nothing.
+            if (drawing) PaintPanel(); else if (GlideBusy(g_openGlide, now) || g_drag < 0) PresentPanel();
+            return 0;
+        }
         case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) PanelHide(); return 0;
         case WM_MOUSEMOVE:
         {
@@ -888,7 +940,7 @@ namespace
         }
         case WM_LBUTTONUP:
         {
-            if (g_drag >= 0) { g_drag = -1; ReleaseCapture(); return 0; }
+            if (g_drag >= 0) { g_drag = -1; ReleaseCapture(); PanelRedraw(false); return 0; }
             const int i = PanelHitAt({ GET_X_LPARAM(l), GET_Y_LPARAM(l) });
             const auto pressed = g_panelPress;
             g_panelPress = {};
@@ -896,7 +948,7 @@ namespace
             return 0;
         }
         case WM_RBUTTONUP: if (g_page == PPage::Main && g_drag < 0) PanelDo({ PAct::Style }); return 0;
-        case WM_CAPTURECHANGED: g_drag = -1; return 0;
+        case WM_CAPTURECHANGED: g_drag = -1; PanelRedraw(false); return 0;
         case WM_MOUSEWHEEL:
         {
             POINT p{ GET_X_LPARAM(l), GET_Y_LPARAM(l) };
