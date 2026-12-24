@@ -113,6 +113,7 @@ public static class EngineHost
         engine.GamemodeStarted += _ => phone.Poke(); // the phone sees gamemode on at once, then the rest when it is done
         engine.GamemodeSwitched += _ => phone.Poke();
         engine.ConfigChanged += phone.Poke;
+        CouchTyping.Shared.Changed = phone.Poke; // the phone shows its field as soon as couch mode's opens
         engine.SessionEnded += report => phone.Session(report, engine.LastGameSession);
 
         using (TaskMeter.Measure(EngineTask.Library)) library.Start(); // reads the launchers on a pool thread

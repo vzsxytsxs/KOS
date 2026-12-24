@@ -56,6 +56,8 @@ public interface IPhoneHost
     PhoneShot? Shot(out string error);
     /// <summary>Saves the instant replay's last seconds: null when asked, else "replay-off", "replay-not-recording" or "replay-unavailable".</summary>
     string? SaveClip();
+    /// <summary>Text for couch mode's open field (already checked): null when taken, else "type-closed" or "type-busy".</summary>
+    string? Type(string text, bool enter);
     /// <summary>The MAC address (AA:BB:CC:DD:EE:FF) of the adapter that has <paramref name="local"/>; "" unknown.</summary>
     string Mac(IPAddress local);
 }
@@ -83,7 +85,7 @@ public sealed class PhoneFileStore : IPhoneStore
 /// </summary>
 public sealed class PhoneServer : IDisposable
 {
-    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 2, MaxGames = 300;
+    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 3, MaxGames = 300;
     /// <summary>The web page's port: a browser fetches the page's files on connections of their own, a few at once.</summary>
     public const int MaxWebConnections = 8, MaxWebUnsignedPerAddress = 6;
     /// <summary>A phone may ask for a screenshot at most this often.</summary>
@@ -478,6 +480,10 @@ public sealed class PhoneServer : IDisposable
                     return TakeShot(r);
                 case "clip":
                     return SaveClip(r);
+                case "type" when r.Enter is { } enter && CouchTyping.Valid(r.Text):
+                    // never logged: it is what the person typed
+                    Send(server._host.Type(r.Text!, enter) is { } notTyped ? new PhoneMessage { T = "error", N = r.N, Error = notTyped } : new PhoneMessage { T = "ok", N = r.N });
+                    return true;
                 case "deck" when r.Id is { } id:
                     // only an id: what runs is the button the toolbox saved, never a path or argument from the phone
                     if (PhoneDeck.Find(server._deck, id) is not { } button) { Send(new PhoneMessage { T = "error", N = r.N, Error = "deck-unknown" }); return true; }

@@ -21,6 +21,7 @@ public sealed class CouchPace
     public static int IntervalMs(CouchVerbKind kind) => kind switch
     {
         CouchVerbKind.Ready or CouchVerbKind.Left or CouchVerbKind.DisplayKeep or CouchVerbKind.DisplayBack => 0,
+        CouchVerbKind.Field => 0, // a field that closed must stop taking a phone's text at once
         CouchVerbKind.Shown or CouchVerbKind.Volume or CouchVerbKind.Mute or CouchVerbKind.Output => LightMs,
         _ => HeavyMs,
     };

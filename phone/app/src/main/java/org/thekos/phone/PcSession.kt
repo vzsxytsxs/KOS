@@ -96,6 +96,10 @@ class PcSession(private val context: Context) {
     var shotPending by mutableStateOf(false); private set
     /** What the last Wake PC did. */
     var woke by mutableStateOf<String?>(null); private set
+    /** Typing into the PC's couch field: paced, and sent in order on one thread (a held text never lands after its Enter). */
+    private val typePacer = TypePacer()
+    private val typeFlush = Runnable { typePacer.due(SystemClock.elapsedRealtime())?.let { sendType(it, false) } }
+    private val typeSender = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "kos-type").apply { isDaemon = true } }
 
     fun start() {
         started = true
@@ -227,6 +231,25 @@ class PcSession(private val context: Context) {
         io { if (c.shot() < 0) main.post { shotPending = false } }
     }
 
+    /** The couch field's text changed: sent at most once every 100 ms, always the latest. */
+    fun typeText(text: String) {
+        val now = SystemClock.elapsedRealtime()
+        val send = typePacer.change(Typing.clean(text), now)
+        if (send != null) sendType(send, false)
+        else if (typePacer.pending != null) { main.removeCallbacks(typeFlush); main.postDelayed(typeFlush, typePacer.waitMs(now)) }
+    }
+
+    /** Done or Send: the latest text with Enter, at once (it replaces what was held). */
+    fun typeEnter(text: String) {
+        main.removeCallbacks(typeFlush)
+        sendType(typePacer.enter(Typing.clean(text), SystemClock.elapsedRealtime()), true)
+    }
+
+    private fun sendType(text: String, enter: Boolean) {
+        val c = client ?: return
+        typeSender.execute { try { c.type(text, enter) } catch (_: Exception) { } } // a failed send shows as a dropped connection
+    }
+
     /** Asks the PC to save the instant replay's last seconds (the PC shows its own notice when the clip is written). */
     fun saveClip() {
         val c = client ?: return
@@ -283,6 +306,8 @@ class PcSession(private val context: Context) {
         terminalOpen = false // the PC ends the terminal with its connection
         coverQueue.reset() // one cover at a time per connection: what was in flight died with the old one
         shotPending = false
+        main.removeCallbacks(typeFlush)
+        typePacer.reset()
         link =if (link == Link.Off) Link.Connecting else Link.Retrying
         val c = KosClient(fingerprint, Events(hosts, port, fingerprint, pairing))
         client = c
@@ -371,6 +396,7 @@ class PcSession(private val context: Context) {
         override fun onState(state: PcState) = main.post {
             val before = this@PcSession.state
             this@PcSession.state = state
+            if (before.typing != state.typing) { main.removeCallbacks(typeFlush); typePacer.reset() } // a new field starts empty
             if (pendingGamemode == state.gamemode && before.gamemode != state.gamemode) {
                 gamemodeSeenMs = SystemClock.elapsedRealtime() - pressedAt
                 pendingGamemode = null
@@ -391,6 +417,7 @@ class PcSession(private val context: Context) {
         }.let {}
 
         override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = main.post {
+            if (what == "type") return@post // type-closed hid the card (KosClient); type-busy: that one is just dropped
             if (what == "gamemode") if (ok) gamemodeAckMs = ms else pendingGamemode = null
             if (what == "term-open" && ok) { terminalOpen = true; terminalActiveAt = SystemClock.elapsedRealtime(); message = null }
             if (what == "term-in" && ok) terminalActiveAt = SystemClock.elapsedRealtime() // the PC restarted its idle timer for this line

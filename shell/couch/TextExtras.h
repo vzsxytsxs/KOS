@@ -39,6 +39,11 @@ namespace KosCouch::Text
     inline const Pair AlertCrash{ L"%s closed with an error.", L"%s fechou com erro." };
     inline const Pair AlertDownload{ L"Steam finished downloading %s.", L"A Steam terminou de baixar %s." };
 
+    // the name search
+    inline const Pair Search{ L"Search", L"Buscar" };
+    inline const Pair TypeHint{ L"Type, paste with Ctrl+V, or write from a paired phone", L"Digite, cole com Ctrl+V ou escreva por um celular pareado" };
+    inline const Pair NoMatch{ L"No game with that name", L"Nenhum jogo com esse nome" };
+
     // a game hidden from the grid
     inline const Pair FilterHidden{ L"Hidden", L"Escondidos" };
     inline const Pair Hide{ L"Hide", L"Esconder" };

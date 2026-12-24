@@ -1,4 +1,4 @@
-// KOS web client: the page KOS Engine serves to phones on the local network (docs/phone-api.md, protocol version 2).
+// KOS web client: the page KOS Engine serves to phones on the local network (docs/phone-api.md, protocol version 3).
 // Rules this file keeps: text from the PC goes into the page only as text (textContent, text nodes, alt, aria-label), images only as
 // checked base64 data URLs, nothing is loaded from anywhere but this page's own origin, and the token lives only in localStorage.
 "use strict";
@@ -30,6 +30,7 @@
       hold_description: "%1: hold for a second", power_title: "Power", power_help: "Hold a button for a second.",
       power_shutdown: "Shut down", power_restart: "Restart", power_sleep: "Sleep", power_lock: "Lock",
       clip_button: "Save clip", clip_help: "The PC keeps the last seconds of the game: this saves them as a video on the PC.",
+      typing_title: "Write on the PC", typing_send: "Send",
       shot_pending: "Taking a screenshot…", shot_button: "Screenshot", shot_description: "The PC's screenshot",
       session_ended: "Session ended", session_played: "Played", session_minutes: "%1 min", session_fps: "Average FPS",
       session_low1: "1 % low", session_cpu: "CPU average", session_gpu: "GPU average",
@@ -118,6 +119,7 @@
       hold_description: "%1: segure por um segundo", power_title: "Energia", power_help: "Segure um botão por um segundo.",
       power_shutdown: "Desligar", power_restart: "Reiniciar", power_sleep: "Suspender", power_lock: "Bloquear",
       clip_button: "Salvar clipe", clip_help: "O PC guarda os últimos segundos do jogo: isto os salva como vídeo no PC.",
+      typing_title: "Escrever no PC", typing_send: "Enviar",
       shot_pending: "Capturando a tela…", shot_button: "Captura de tela", shot_description: "A captura de tela do PC",
       session_ended: "Sessão encerrada", session_played: "Tempo de jogo", session_minutes: "%1 min", session_fps: "FPS médio",
       session_low1: "1 % low", session_cpu: "Média da CPU", session_gpu: "Média da GPU",
@@ -241,6 +243,41 @@
     return [...new Set(list)].sort((a, b) => a - b);
   }
 
+  // ---- Typing into KOS couch mode's text field (protocol version 3): pure, the clock passed in ----
+  /** The PC takes at most 200 UTF-16 units, no control character (C0, DEL, C1), no line separator, no lone surrogate (else it disconnects). */
+  const TYPE_MAX = 200;
+  /** [s] as the PC takes it, cut at 200 without splitting an emoji (for...of walks code points; a lone surrogate comes alone). */
+  function cleanTyped(s) {
+    let out = "";
+    for (const ch of String(s)) {
+      const c = ch.codePointAt(0);
+      if (ch.length === 1 && (c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029 || (c >= 0xd800 && c <= 0xdfff))) continue;
+      if (out.length + ch.length > TYPE_MAX) break;
+      out += ch;
+    }
+    return out;
+  }
+  /** At most one "type" every [gap] ms: the first change goes at once, later ones are held and only the latest goes; Enter goes at once. */
+  function typePacer(gap = 100) {
+    let lastAt = -Infinity, sent = null;
+    const mark = (text, now) => { sent = text; lastAt = now; p.pending = null; return text; };
+    const p = {
+      pending: null,
+      /** The field changed: the text to send now, or null (held: call due() after waitMs(), or nothing new). */
+      change(text, now) {
+        if (text === sent) { p.pending = null; return null; }
+        if (now - lastAt >= gap) return mark(text, now);
+        p.pending = text;
+        return null;
+      },
+      waitMs: (now) => Math.max(0, lastAt + gap - now),
+      due: (now) => p.pending === null || now - lastAt < gap ? null : mark(p.pending, now),
+      enter: (text, now) => mark(text, now),
+      reset() { lastAt = -Infinity; sent = null; p.pending = null; },
+    };
+    return p;
+  }
+
   // ---- The pairing, kept in this browser only ----
   const KEY = "kos.web.v1";
   function loadSaved() {
@@ -262,7 +299,7 @@
   const DEF = {
     cpu: -1, cpuTemp: -1, gpu: -1, gpuTemp: -1, ramUsedMb: -1, ramTotalMb: -1, fps: -1, frameTimeUs: -1, vramUsedMb: -1, vramTotalMb: -1,
     gpuClockMhz: -1, gamemode: false, profile: -1, profiles: [], game: "", hung: false, gameProfile: "", running: [], director: {},
-    options: {}, held: [], gameId: "", replay: false,
+    options: {}, held: [], gameId: "", replay: false, typing: false, typingLabel: "",
   };
   const S = {
     saved: loadSaved(), link: "off", st: { ...DEF }, v: 1, power: false, shotOn: false, clipOn: false, pc: "", texts: [],
@@ -396,6 +433,7 @@
         S.power = flag(m.power);
         S.shotOn = flag(m.shot);
         S.clipOn = flag(m.clip);
+        typingOff(); // a new connection: the PC says again whether its field waits
         S.pc = str(m.pc, 64);
         S.texts = arr(m.optionTexts).map(obj).filter((o) => typeof o.key === "string" && o.key)
           .map((o) => ({ key: str(o.key, 40), group: str(o.group, 40), name: str(o.name, 80) || str(o.key, 40), help: str(o.help, 400) }));
@@ -405,9 +443,10 @@
         askForTab();
         break;
       case "state": {
-        const before = S.st.gamemode;
+        const before = S.st.gamemode, wasTyping = S.st.typing;
         mergeState(m);
         if (S.pending !== null && S.st.gamemode === S.pending && before !== S.st.gamemode) S.pending = null;
+        if (wasTyping !== S.st.typing) typingOff(S.st.typing); // a new field starts empty
         break;
       }
       case "deck":
@@ -466,6 +505,7 @@
       case "error": {
         const code = str(m.error, 64) || "?";
         if (!signedIn || code === "auth" || code === "expired") { refused(code); break; }
+        if (what === "type") { if (code === "type-closed") typingOff(); break; } // type-busy: that one is just dropped
         if (what === "cover") { coverAnswered(null); return; } // cover-none: the name shows instead
         if (what === "gamemode") S.pending = null;
         if (what === "shot") S.shotPending = false;
@@ -521,6 +561,35 @@
     clearTimeout(pendingTimer);
     pendingTimer = setTimeout(() => { if (S.pending === on) { S.pending = null; render(); } }, 15000); // the switch comes back even if the PC never confirms
     render();
+  }
+
+  // ---- Typing: one field for the page's whole visit, emptied each time the PC's field closes ----
+  const pacer = typePacer();
+  let typeTimer = 0, typingShown = false;
+  /** The PC's field closed (or a new one opened, [keep] true): the next one starts empty. */
+  function typingOff(keep = false) {
+    if (!keep) { S.st.typing = false; S.st.typingLabel = ""; }
+    clearTimeout(typeTimer);
+    pacer.reset();
+    typeField.value = "";
+  }
+  function sendType(text, enter) { if (S.v >= 3) send("type", { text: cleanTyped(text), enter }); }
+  function flushType() {
+    const now = Date.now(), s = pacer.due(now);
+    if (s !== null) sendType(s, false);
+    else if (pacer.pending !== null) typeTimer = setTimeout(flushType, pacer.waitMs(now)); // a timer that fired early
+  }
+  function typed() {
+    const v = cleanTyped(typeField.value);
+    if (v !== typeField.value) typeField.value = v;
+    const now = Date.now(), s = pacer.change(v, now);
+    if (s !== null) sendType(s, false);
+    else if (pacer.pending !== null) { clearTimeout(typeTimer); typeTimer = setTimeout(flushType, pacer.waitMs(now)); }
+  }
+  function typeEnter() {
+    if (!online()) return;
+    clearTimeout(typeTimer);
+    sendType(pacer.enter(cleanTyped(typeField.value), Date.now()), true);
   }
 
   // ---- DOM helpers (text only: never markup) ----
@@ -1016,6 +1085,17 @@
     connect(code, pairName.value.trim().slice(0, 40) || "iPhone");
   }
 
+  const typeField = h("input", "field");
+  typeField.type = "text";
+  typeField.maxLength = TYPE_MAX;
+  typeField.autocomplete = "off";
+  typeField.enterKeyHint = "done";
+  typeField.addEventListener("input", typed);
+  const typeSend = button(t("typing_send"), "btn primary", () => {});
+  typeSend.type = "submit";
+  const typeForm = h("form", "type", typeField, typeSend); // Return on the keyboard submits it, as Send does
+  typeForm.addEventListener("submit", (e) => { e.preventDefault(); typeEnter(); });
+
   // ---- The frame: title bar, content, tabs, sheets ----
   const root = document.getElementById("app");
   const top = h("header", "top"), main = h("main", "main"), nav = h("nav", "nav"), sheets = h("div", "sheets");
@@ -1062,6 +1142,13 @@
       const n = button(S.message, "notice", () => { S.message = null; render(); });
       return n;
     }]);
+    // on every tab while the PC's couch field waits for text (a version 2 PC never says typing)
+    const typing = paired && online() && S.v >= 3 && !!S.st.typing;
+    if (typing) {
+      const label = str(S.st.typingLabel, 60);
+      typeField.setAttribute("aria-label", label || t("typing_title"));
+      parts.push(["typing", sig(label), () => card(section(t("typing_title")), label ? muted(label) : null, typeForm)]);
+    }
     if (!paired) {
       pairButton.disabled = S.link !== "off";
       parts.push(["pair", "", () => pairForm]);
@@ -1070,6 +1157,8 @@
     else if (S.tab === 3) parts.push(...devicesParts());
     else parts.push(...deckParts());
     patch(main, parts);
+    if (typing && !typingShown) typeField.focus(); // iOS opens the keyboard only for a focus from a tap: there the field is tapped
+    typingShown = typing;
     if (S.tab === 2 && S.deckTab === 1) filterGames();
     // tabs
     nav.hidden = !paired;

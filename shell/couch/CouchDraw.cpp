@@ -747,18 +747,28 @@ namespace KosCouch
             for (int i = 0; i < static_cast<int>(filters.size()); i++)
             {
                 const auto& key = filters[i];
-                const bool star = key == FavoritesFilter, on = key == s.Filter, focus = s.In == Zone::Filters && s.Fi == i;
+                const bool star = key == FavoritesFilter, search = key == SearchFilter, focus = s.In == Zone::Filters && s.Fi == i;
+                const bool on = search ? s.Typing || !s.Query.empty() : key == s.Filter && s.Query.empty();
+                const wchar_t icon = static_cast<wchar_t>(star ? 0xE734 : search ? 0xE721 : 0);
+                // the search's chip holds its text (its end, when long) and, open, a caret
+                std::wstring typed = s.Query.size() > 32 ? L"\x2026" + s.Query.substr(s.Query.size() - 31) : s.Query;
+                if (s.Typing) typed += L"|";
                 const auto label = Lay(key.empty() ? std::wstring(Text::FilterAll()) : star ? std::wstring(Text::FilterFavorites())
-                    : key == HiddenFilter ? std::wstring(Text::FilterHidden()) : key, Face::Text, 20, SemiBold);
-                const float w = 24 + (star ? 30 : 0) + label.Width + 24;
+                    : search ? (typed.empty() ? std::wstring(Text::Search()) : typed) : key == HiddenFilter ? std::wstring(Text::FilterHidden()) : key, Face::Text, 20, SemiBold);
+                const float w = 24 + (icon ? 30 : 0) + label.Width + 24;
                 const D2D1_RECT_F r{ x, top, x + w, top + FilterHeight };
                 Fill(r, on ? Light : S1, 1, 8);
                 if (focus) Border(r, Light, Lit(Part::Filter), 8, 2);
                 if (focus && on) Ring(r, White, 0.333f * Lit(Part::Filter), 8, 4); // the light border can't be seen on the chosen filter's light box
-                if (star) Icon(0xE734, x + 24 + 10, top + FilterHeight / 2, 20, on ? Black : Soft);
-                Put(label, x + 24 + (star ? 30 : 0), top + (FilterHeight - label.Height) / 2, on ? Black : Soft);
+                if (icon) Icon(icon, x + 24 + 10, top + FilterHeight / 2, 20, on ? Black : Soft);
+                Put(label, x + 24 + (icon ? 30 : 0), top + (FilterHeight - label.Height) / 2, on ? Black : Soft);
                 Mark(Part::Filter, i, r, focus);
                 x += w + 12;
+            }
+            if (s.Typing)
+            {
+                const auto hint = Lay(Text::TypeHint(), Face::Text, 19, Normal);
+                if (x + 8 + hint.Width <= width - Margin) Put(hint, x + 8, top + (FilterHeight - hint.Height) / 2, S3); // a full row of stores leaves no room
             }
         }
 
@@ -802,7 +812,7 @@ namespace KosCouch
             }
             FilterRow(s, y);
             y += FilterHeight + BlockGap;
-            if (!count) Put(Lay(Text::NoGames(), Face::Text, 22, Normal), Margin, y + 40, S3);
+            if (!count) Put(Lay(s.Query.empty() ? Text::NoGames() : Text::NoMatch(), Face::Text, 22, Normal), Margin, y + 40, S3);
             const int focus = s.In == Zone::Grid ? s.Gi : -1;
             const auto cell = [&](int k)
             {

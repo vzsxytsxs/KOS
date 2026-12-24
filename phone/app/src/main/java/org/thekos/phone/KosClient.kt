@@ -138,6 +138,9 @@ class KosClient(
     fun shot(): Int = v2 { Requests.shot(it) }
     fun clip(): Int = v2 { Requests.clip(it) }
 
+    /** Protocol version 3: the couch field's whole text (cleaned); -1 (nothing sent) to an older PC. */
+    fun type(text: String, enter: Boolean): Int = if (version < 3) -1 else v2 { Requests.type(it, text, enter) }
+
     private fun v2(line: (Int) -> JSONObject?): Int {
         if (version < 2) return -1
         val n = take()
@@ -207,7 +210,11 @@ class KosClient(
                     "term-out" -> listener.onTermOut(m.optString("text"))
                     "term-end" -> listener.onTermEnd(m.optString("error"))
                     "ok" -> listener.onReply(n, what, true, null, ms)
-                    "error" -> if (signedIn) listener.onReply(n, what, false, m.optString("error"), ms) else refusal = m.optString("error")
+                    "error" -> if (signedIn) {
+                        // the PC's field is gone: closed here too, or the next "state" line (only what changed) would keep it open
+                        if (what == "type" && m.optString("error") == "type-closed" && state.typing) { state = state.copy(typing = false); listener.onState(state) }
+                        listener.onReply(n, what, false, m.optString("error"), ms)
+                    } else refusal = m.optString("error")
                     "pong" -> {}
                     "games" -> listener.onGames(Games.parse(m))
                     "cover" -> Games.cover(m).let { listener.onCover(it?.first ?: m.optString("id"), it?.second) }

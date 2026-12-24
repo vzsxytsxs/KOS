@@ -4,6 +4,8 @@ namespace KosToolbox.Core.Text;
 public static partial class Txt
 {
     public static string CouchTitle => L("Couch mode", "Modo sofá");
+    /// <summary>What the phone calls the couch's open text field.</summary>
+    public static string CouchSearchLabel => L("Search games", "Buscar jogos");
     public static string CouchStarting => L("Starting", "Iniciando");
     public static string CouchWaitingDesktop => L("Waiting for the desktop", "Esperando a área de trabalho");
     public static string CouchExeMissing => L("KosCouch.exe isn't beside the engine.", "O KosCouch.exe não está ao lado do engine.");

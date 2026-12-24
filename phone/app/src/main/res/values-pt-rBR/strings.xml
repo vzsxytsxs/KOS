@@ -85,6 +85,8 @@
     <string name="wake_button">Ligar o PC</string>
     <string name="clip_button">Salvar clipe</string>
     <string name="clip_help">O PC guarda os últimos segundos do jogo: isto os salva como vídeo no PC.</string>
+    <string name="typing_title">Escrever no PC</string>
+    <string name="typing_send">Enviar</string>
     <string name="shot_pending">Capturando a tela…</string>
     <string name="shot_button">Captura de tela</string>
     <string name="shot_description">A captura de tela do PC</string>
