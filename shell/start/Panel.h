@@ -975,19 +975,32 @@ namespace
     }
 
     std::atomic<ULONGLONG> g_windowsPanelAt; // when we last asked for it
+    /// Any program may use that class name.
+    bool ShellHostWindow(HWND window)
+    {
+        DWORD pid = 0;
+        wchar_t system[MAX_PATH];
+        return GetWindowThreadProcessId(window, &pid) && GetSystemDirectoryW(system, MAX_PATH)
+            && _wcsicmp(ImageOf(pid).c_str(), (std::wstring(system) + L"\\ShellHost.exe").c_str()) == 0;
+    }
     /// Windows' own quick settings on screen; null when they aren't.
     HWND WindowsPanelShown()
     {
-        const HWND panel = FindWindowW(L"ControlCenterWindow", nullptr);
-        DWORD cloaked = 1;
-        return panel && IsWindowVisible(panel) && SUCCEEDED(DwmGetWindowAttribute(panel, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && !cloaked ? panel : nullptr;
+        for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, L"ControlCenterWindow", nullptr)) != nullptr;)
+        {
+            DWORD cloaked = 1;
+            if (IsWindowVisible(w) && SUCCEEDED(DwmGetWindowAttribute(w, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && !cloaked && ShellHostWindow(w)) return w;
+        }
+        return nullptr;
     }
     /// Windows' own quick settings, by their own address (Win+A is KosStart.exe's).
     void WindowsPanel()
     {
         g_windowsPanelAt = GetTickCount64();
-        AllowSetForegroundWindow(ASFW_ANY); // the press gave KosStart.exe the right to the front: passed on
-        Launch([]
+        static std::atomic<int> last;
+        const int mine = ++last;
+        AllowSetForegroundWindow(ASFW_ANY); // the press gave KosStart.exe the right to the front: passed on, to a ShellHost.exe that may not run yet
+        Launch([mine]
         {
             OpenUriNow(L"ms-actioncenter:controlcenter/&showFooter=true");
             // Windows may refuse them the front (seen with the taskbar in front), and then going to another window wouldn't close them.
@@ -996,11 +1009,12 @@ namespace
             for (int i = 0; i < 600; i++)
             {
                 Sleep(100);
-                if (i < 10) g_windowsPanelAt = GetTickCount64(); // a slow ShellHost.exe shows them late: still the ones asked for
+                if (mine != last) return; // a later press watches them now
                 const HWND panel = WindowsPanelShown(), front = GetForegroundWindow();
-                if (!panel) { if (i < 10) continue; return; }
-                if (front == panel || SetForegroundWindow(panel)) return;
-                if (front != before || GetAsyncKeyState(VK_ESCAPE)) break;
+                if (!panel) { if (i < 10) { g_windowsPanelAt = GetTickCount64(); continue; } return; }
+                g_windowsPanelAt = GetTickCount64(); // shown late, or clicked later: still the ones asked for
+                if (front == panel || (i < 10 && SetForegroundWindow(panel))) return; // only at first: later the user may be typing
+                if ((front && front != before) || GetAsyncKeyState(VK_ESCAPE)) break;
             }
             if (const HWND panel = WindowsPanelShown()) PostMessageW(panel, WM_CLOSE, 0, 0);
         });
@@ -1013,17 +1027,13 @@ namespace
     }
 
     /// Windows' own quick settings came to the front without us asking for them: Win+A when the hotkey couldn't be had, or a way in
-    /// that isn't taken (the tray's button used from the keyboard). The KOS panel takes their place (they close when they lose the front); when
+    /// that isn't taken (the tray's button used from the keyboard). The KOS panel takes their place; when
     /// it was the panel that press meant to close, they are only closed.
     void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD time)
     {
         wchar_t name[64];
         if (object != OBJID_WINDOW || !GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0 || !XamlTaskbar()) return;
-        // Any program may use that name.
-        DWORD pid = 0;
-        wchar_t system[MAX_PATH];
-        if (!GetWindowThreadProcessId(window, &pid) || !GetSystemDirectoryW(system, MAX_PATH)
-            || _wcsicmp(ImageOf(pid).c_str(), (std::wstring(system) + L"\\ShellHost.exe").c_str()) != 0) return;
+        if (!ShellHostWindow(window)) return;
         const auto now = GetTickCount64();
         const auto asked = g_windowsPanelAt.load();
         // The event's own time: it may have waited for this thread, the reason Windows' own were asked for.
