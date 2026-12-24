@@ -1405,6 +1405,11 @@ extern "C"
         const auto r = back ? KosStart::AppOutId(text) : KosStart::AppOutName(text);
         return wcscpy_s(out, length, r.c_str()) == 0 ? static_cast<int>(r.size()) : -2;
     }
+    __declspec(dllexport) int KosPanelOutTitle(const wchar_t* name, const wchar_t* detail, int form, wchar_t* out, int length)
+    {
+        const auto r = KosStart::OutTitle({ L"", name, detail, form });
+        return wcscpy_s(out, length, r.c_str()) == 0 ? static_cast<int>(r.size()) : -2;
+    }
     __declspec(dllexport) unsigned KosPanelToMonitor(int percent, unsigned max) { return KosStart::ToMonitor(percent, max); }
     __declspec(dllexport) int KosPanelFromMonitor(unsigned value, unsigned max) { return KosStart::FromMonitor(value, max); }
     /// Events: a value 0-100 asked for, -1 the write that runs ends. Writes what is written to the monitor, in order, and 1000 where

@@ -124,6 +124,15 @@ namespace KosStart
 
     // ---------- sound ----------
     struct SoundOut { std::wstring Id, Name, Detail; int Form = 0; bool operator==(const SoundOut&) const = default; };
+    /// The name that tells an output apart, for the volume bar: the device's ("Pantera Pro V2", without the number Windows puts before a
+    /// second one: "2- "), since Windows calls most outputs just "Speakers" or "Headphones". A screen's own is its first name.
+    inline std::wstring OutTitle(const SoundOut& o)
+    {
+        if (o.Form == 9 || o.Detail.empty()) return o.Name; // 9: DigitalAudioDisplayDevice
+        size_t i = 0;
+        while (i < o.Detail.size() && o.Detail[i] >= L'0' && o.Detail[i] <= L'9') i++;
+        return i > 0 && o.Detail.compare(i, 2, L"- ") == 0 && o.Detail.size() > i + 2 ? o.Detail.substr(i + 2) : o.Detail;
+    }
     /// The output in use: the one with Windows' default id, -1 when there is none (or it isn't among the active ones).
     inline int DefaultOut(const std::vector<SoundOut>& outs, const std::wstring& id)
     {

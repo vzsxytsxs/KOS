@@ -94,7 +94,7 @@ namespace
         if (enabled) PHitAdd(r, what);
     }
 
-    /// A wide bar: light up to its value, with the icon and the number (and a small one's name) drawn twice, dark over the light part
+    /// A wide bar: light up to its value, with the icon the number and the name (an app's, the output's) drawn twice, dark over the light part
     /// and light over the rest, each clipped to its side.
     void WideBar(const D2D1_RECT_F& r, int arg, const std::wstring& key, wchar_t glyph, const std::wstring& image, const std::wstring& name, int value, bool mute, bool canMute)
     {
@@ -103,6 +103,7 @@ namespace
         if (!g_dry)
         {
             const float edge = r.left + (r.right - r.left) * shown / 100;
+            const float named = app || name.empty() ? 0 : r.left + 42 + (std::min)(Width(name, Size::Normal, false), r.right - r.left - 104) + 6; // the handle never covers the name
             const auto side = [&](float from, float to, UINT32 back, UINT32 front, bool on)
             {
                 if (to <= from) return;
@@ -112,9 +113,9 @@ namespace
                 ID2D1Bitmap* picture = image.empty() || mute ? nullptr : Icon(image, static_cast<int>(16 * g_panelScale + 0.5f));
                 if (picture) { const float cy = (r.top + r.bottom) / 2; g_rt->DrawBitmap(picture, { icon.left, cy - 8, icon.right, cy + 8 }); }
                 else GlyphAt(glyph, { icon.left - 4, icon.top, icon.right + 4, icon.bottom }, front, 16);
-                if (app) Write(name, { r.left + 42, r.top, r.right - 52, r.bottom }, Size::Normal, false, front);
+                if (!name.empty()) Write(name, { r.left + 42, r.top, r.right - (app ? 52 : 62), r.bottom }, Size::Normal, false, front);
                 Write(std::to_wstring(value), { r.right - 60, r.top, r.right - 14, r.bottom }, Size::Normal, !app, front, DWRITE_TEXT_ALIGNMENT_TRAILING);
-                if (on && !app && BarHandle(value)) { const float cy = (r.top + r.bottom) / 2; Fill({ edge - 9, cy - 8, edge - 6, cy + 8 }, front, 1.5f, 0.35f); }
+                if (on && !app && BarHandle(value) && edge - 9 > named) { const float cy = (r.top + r.bottom) / 2; Fill({ edge - 9, cy - 8, edge - 6, cy + 8 }, front, 1.5f, 0.35f); }
                 g_rt->PopAxisAlignedClip();
             };
             side(edge, r.right, S2, Light, false);
@@ -279,7 +280,7 @@ namespace
         const float x = 16, w = PanelW - 32;
         float y = 16;
         if (g_pd.Media.Present) y = DrawMedia(x, y, w) + 12;
-        if (g_pd.HasVolume) { WideBar({ x, y, x + w, y + 44 }, VolumeBar, L"volume", VolumeGlyph(g_pd.Volume, g_pd.Mute), L"", L"", g_pd.Volume, g_pd.Mute, true); y += 52; }
+        if (g_pd.HasVolume) { WideBar({ x, y, x + w, y + 44 }, VolumeBar, L"volume", VolumeGlyph(g_pd.Volume, g_pd.Mute), L"", g_pd.Out >= 0 ? OutTitle(g_pd.Outs[g_pd.Out]) : L"", g_pd.Volume, g_pd.Mute, true); y += 52; }
         if (const auto s = g_pd.Screens.find(g_panelScreen); s != g_pd.Screens.end()) { WideBar({ x, y, x + w, y + 44 }, LightBar, L"brightness", 0xE706, L"", L"", s->second.Value, false, false); y += 52; }
         const D2D1_RECT_F row{ x, y, x + w, y + 40 };
         const bool out = g_pd.Out >= 0;

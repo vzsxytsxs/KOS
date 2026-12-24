@@ -28,6 +28,7 @@ public class KosStartPanelTests
     [DllImport(Core)] static extern int KosPanelBrightnessShown(int own, int listed, int answered, uint max);
     [DllImport(Core)] static extern int KosPanelSilent(int asked, int read, int before);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelAppOut(string text, int back, char[] output, int length);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelOutTitle(string name, string detail, int form, char[] output, int length);
     [DllImport(Core)] static extern uint KosPanelToMonitor(int percent, uint max);
     [DllImport(Core)] static extern int KosPanelFromMonitor(uint value, uint max);
     [DllImport(Core)] static extern int KosPanelWrites(int[] events, int count, int[] output);
@@ -124,6 +125,19 @@ public class KosStartPanelTests
             (@"C:\w\System.exe", 1 | 2, 50),                                // Windows' own sounds
             (@"C:\k\KosReplay.exe", 1, 100)).Select(l => l.Replace("browser.EXE", "Browser.exe")));
         Assert.Equal(24, Apps([.. Enumerable.Range(0, 40).Select(i => ($@"C:\{i}\a{i}.exe", 1, 10))]).Length);
+    }
+
+    [Theory]
+    [InlineData("Speakers", "2- Pantera Pro V2", 1, "Pantera Pro V2")]
+    [InlineData("Headphones", "Soundcore Life Q30", 3, "Soundcore Life Q30")]
+    [InlineData("Odyssey G40B", "High Definition Audio Device", 9, "Odyssey G40B")] // a screen's own
+    [InlineData("Speakers", "7.1 Surround", 1, "7.1 Surround")]
+    [InlineData("Speakers", "2- ", 1, "2- ")]
+    [InlineData("Speakers", "", 1, "Speakers")]
+    public void Sound_TheNameOnTheVolumeBar(string name, string detail, int form, string shown)
+    {
+        var o = new char[256];
+        Assert.Equal(shown, new string(o, 0, KosPanelOutTitle(name, detail, form, o, o.Length)));
     }
 
     [Fact]
