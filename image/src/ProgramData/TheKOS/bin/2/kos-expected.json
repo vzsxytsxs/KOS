@@ -2483,6 +2483,7 @@
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Services\\Dnscache\\Parameters"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Services\\dosvc"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Services\\DPS"},
+    {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Services\\DsmSvc"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Services\\DsSvc"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Services\\DusmSvc"},
     {"root":"HKLM","key":"SYSTEM\\CurrentControlSet\\Services\\edgeupdate"},
