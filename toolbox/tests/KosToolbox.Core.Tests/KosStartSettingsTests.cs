@@ -119,6 +119,8 @@ public class KosStartSettingsTests
     [InlineData("{\"version\":1}", "monitor")]
     [InlineData("{\"version\":1,\"frames\":\"60\"}", "60")]
     [InlineData("{\"version\":1,\"frames\":60}", "monitor")]
+    [InlineData("{\"version\":1,\"frames\":\"monitor\"}", "monitor")]
+    [InlineData("{\"version\":1,\"frames\":\"120\"}", "monitor")]
     [InlineData("{\"version\":2,\"frames\":\"60\"}", "monitor")]
     public void TheFramesChoice_AsKosStartReadsIt(string? json, string frames) => Assert.Equal(frames, StartMenus.ReadFrames(json));
 

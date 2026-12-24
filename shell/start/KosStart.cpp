@@ -2118,6 +2118,9 @@ namespace
         if (reason != 3 || logged++ < 3) Log(std::wstring(reason == 3 ? L"the quick panel" : L"the menu") + L" wasn't given the foreground (" + std::wstring(reason == 3 ? L"tray or Win+A" : reason == 2 ? L"Start button" : L"key") + L"; in front: " + cls + L", pid "
             + std::to_wstring(pid) + L"): taking it through the front window's input state");
         if (!front || !frontThread || frontThread == me || IsHungAppWindow(front)) return false;
+        // The quick panel often comes this way: a window that just froze (not called hung yet) would hold this thread.
+        DWORD_PTR answer;
+        if (window != g_menu && !SendMessageTimeoutW(front, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 50, &answer)) return false;
         if (!AttachThreadInput(me, frontThread, TRUE)) return false;
         const bool taken = SetForegroundWindow(window) != FALSE;
         if (taken) { BringWindowToTop(window); SetFocus(window); }
@@ -3305,9 +3308,10 @@ namespace
         return ended;
     }
     /// The hook thread's. Without the hotkey Win+A opens Windows' quick settings, and the panel takes their place (ForegroundChanged).
+    std::atomic<bool> g_panelHotkey; // it is ours
     void TakePanelHotkey(HWND window)
     {
-        const auto take = [window] { return RegisterHotKey(window, PanelHotkey, MOD_WIN | MOD_NOREPEAT, 'A') != FALSE; };
+        const auto take = [window] { return g_panelHotkey = RegisterHotKey(window, PanelHotkey, MOD_WIN | MOD_NOREPEAT, 'A') != FALSE; };
         if (take()) return;
         const bool ended = EndShellHost();
         for (int i = 0; ended && i < 100; i++, Sleep(5)) if (take()) return;
@@ -3460,7 +3464,6 @@ namespace
         SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL); // wakes only for keys; must answer within 1 ms
         MSG m;
         PeekMessageW(&m, nullptr, WM_USER, WM_USER, PM_NOREMOVE); // the queue exists before the first post
-        InstallKeyHook();
         WNDCLASSW claimClass{ 0, ClaimProc, 0, 0, GetModuleHandleW(nullptr), nullptr, nullptr, nullptr, nullptr, L"KosStart.Claim" };
 #ifdef KOS_START_PROBE
         if (g_testBar) claimClass.lpszClassName = L"KosStart.Claim.Test"; // Explorer's clicks stay with the installed KosStart
@@ -3474,8 +3477,9 @@ namespace
 #endif
         {
             if (!claim || !RegisterRawInputDevices(&keyboards, 1, sizeof keyboards)) Log(L"no raw input (" + std::to_wstring(GetLastError()) + L"): the Windows key opens Windows' Start menu");
-            if (claim) TakePanelHotkey(claim);
+            if (claim) TakePanelHotkey(claim); // may wait half a second: before the hook, whose every call must be answered at once
         }
+        InstallKeyHook();
         UINT_PTR claimTimer = 0;
         bool claimPanel = false; // the press that waits is the quick panel's: a late one always goes to Windows' own panel, which is there
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
@@ -3616,11 +3620,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
         if (const auto thread = OpenThread(SYNCHRONIZE, FALSE, g_hookThread))
         {
             PostThreadMessageW(g_hookThread, WM_QUIT, 0, 0);
-            if (WaitForSingleObject(thread, 1000) == WAIT_OBJECT_0
-#ifdef KOS_START_PROBE
-                && !g_testBar
-#endif
-                ) EndShellHost();
+            if (WaitForSingleObject(thread, 1000) == WAIT_OBJECT_0 && g_panelHotkey) EndShellHost();
             CloseHandle(thread);
         }
     return 0;

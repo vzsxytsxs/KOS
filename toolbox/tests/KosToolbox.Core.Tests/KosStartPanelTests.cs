@@ -30,6 +30,7 @@ public class KosStartPanelTests
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelAppOut(string text, int back, char[] output, int length);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelOutTitle(string name, string detail, int form, char[] output, int length);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelScreenTitles(string[] names, int count, char[] output, int length);
+    [DllImport(Core)] static extern int KosPanelPicture(byte[] head);
     [DllImport(Core)] static extern uint KosPanelToMonitor(int percent, uint max);
     [DllImport(Core)] static extern int KosPanelFromMonitor(uint value, uint max);
     [DllImport(Core)] static extern int KosPanelWrites(int[] events, int count, int[] output);
@@ -154,6 +155,16 @@ public class KosStartPanelTests
         Assert.Equal("", Name(id, true));  // not a name of that kind
         Assert.Equal("", Name(name.Replace("e6327cad", "2eef81be"), true)); // a microphone's
     }
+
+    [Theory]
+    [InlineData("FF D8 FF E0 00 10 4A 46", 1)]
+    [InlineData("89 50 4E 47 0D 0A 1A 0A", 2)]
+    [InlineData("42 4D 36 00 0C 00 00 00", 3)]
+    [InlineData("89 50 4E 47 0D 0A 1A 0B", 0)] // nearly a PNG
+    [InlineData("47 49 46 38 39 61 01 00", 0)] // GIF, WebP, TIFF and the rest: no cover
+    [InlineData("52 49 46 46 24 00 00 00", 0)]
+    [InlineData("49 49 2A 00 08 00 00 00", 0)]
+    public void Media_OnlyPicturesWindowsOwnDecodersRead(string head, int kind) => Assert.Equal(kind, KosPanelPicture(Hex(head)));
 
     // ---------- the bars ----------
 

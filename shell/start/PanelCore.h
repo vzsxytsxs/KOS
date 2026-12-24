@@ -189,6 +189,16 @@ namespace KosStart
         return name.substr(head.size(), name.size() - head.size() - tail.size());
     }
 
+    /// A picture's kind by its first 8 bytes.
+    enum class Picture { Other = 0, Jpeg = 1, Png = 2, Bmp = 3 };
+    inline Picture PictureKind(const uint8_t (&head)[8])
+    {
+        static const uint8_t png[] = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
+        if (std::equal(png, png + 8, head)) return Picture::Png;
+        if (head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF) return Picture::Jpeg;
+        return head[0] == 'B' && head[1] == 'M' ? Picture::Bmp : Picture::Other;
+    }
+
     // ---------- Bluetooth ----------
     /// A paired device. Key: its container (the same for a device paired both ways). Major, Minor: its Bluetooth class. Battery -1: it
     /// doesn't say. Audio: Windows has a sound endpoint of it, which is what connecting it from here needs.

@@ -31,7 +31,7 @@ namespace
     com_ptr<ID2D1Bitmap> g_cover; ID2D1RenderTarget* g_coverFor; bool g_coverNew = true;
     com_ptr<ID2D1Layer> g_pageLayer; ID2D1RenderTarget* g_pageLayerFor;
     const UINT_PTR PanelTick = 2;
-    const UINT WmPanelPaint = WM_APP + 2, WmPanelFrame = WM_APP + 3;
+    const UINT WmPanelPaint = WM_APP + 2, WmPanelFrame = WM_APP + 3, WmPanelInstead = WM_APP + 4;
     FramePacer& g_panelPacer = *new FramePacer(WmPanelFrame);
     bool g_panelPlace; // the next drawing sizes and places the panel again (not needed for a value or the mouse)
     bool g_panelDirty; // a dragged bar moved since the last frame
@@ -841,6 +841,7 @@ namespace
         return false;
     }
 
+    bool PanelOpen(LONGLONG clicked);
     LRESULT CALLBACK PanelProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         switch (msg)
@@ -868,6 +869,7 @@ namespace
             // session events would spare that, if the once-a-second read ever shows up in a measure.
             if (w == PanelTick) { if (g_drag < 0) SoundSoon(); if (g_page == PPage::Bluetooth) { DevicesSoon(); PcSoon(); } }
             return 0;
+        case WmPanelInstead: if (!IsWindowVisible(hwnd)) PanelOpen(0); return 0; // Windows' own were closed for it
         case WmPanelFrame:
         {
             g_panelPacer.Taken();
@@ -965,11 +967,30 @@ namespace
     }
 
     std::atomic<ULONGLONG> g_windowsPanelAt; // when we last asked for it
+    bool EndShellHost();
+    /// Windows' own quick settings on screen; null when they aren't.
+    HWND WindowsPanelShown()
+    {
+        const HWND panel = FindWindowW(L"ControlCenterWindow", nullptr);
+        DWORD cloaked = 1;
+        return panel && IsWindowVisible(panel) && SUCCEEDED(DwmGetWindowAttribute(panel, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && !cloaked ? panel : nullptr;
+    }
     /// Windows' own quick settings, by their own address (Win+A is KosStart.exe's).
     void WindowsPanel()
     {
         g_windowsPanelAt = GetTickCount64();
-        OpenUri(L"ms-actioncenter:controlcenter/&showFooter=true");
+        AllowSetForegroundWindow(ASFW_ANY); // the press gave KosStart.exe the right to the front: passed on
+        Launch([]
+        {
+            OpenUriNow(L"ms-actioncenter:controlcenter/&showFooter=true");
+            // Opened without the front it would stay on screen: nothing it loses ever closes it.
+            for (int i = 0; i < 20; i++)
+            {
+                Sleep(50);
+                if (const HWND panel = WindowsPanelShown(); panel && (GetForegroundWindow() == panel || SetForegroundWindow(panel))) return;
+            }
+            Log(L"Windows' quick settings didn't come to the front");
+        });
     }
 
     bool XamlTaskbar()
@@ -985,23 +1006,45 @@ namespace
     {
         wchar_t name[64];
         if (object != OBJID_WINDOW || !GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0 || !XamlTaskbar()) return;
+        // Any program may use that name.
+        DWORD pid = 0;
+        wchar_t system[MAX_PATH];
+        if (!GetWindowThreadProcessId(window, &pid) || !GetSystemDirectoryW(system, MAX_PATH)
+            || _wcsicmp(ImageOf(pid).c_str(), (std::wstring(system) + L"\\ShellHost.exe").c_str()) != 0) return;
         const auto now = GetTickCount64();
         if (now - g_windowsPanelAt < 1500) return;
         static int logged;
         if (logged++ < 5) Log(L"Windows' quick settings opened by themselves: the quick panel takes their place");
         PostThreadMessageW(g_hookThread, HookNoTap, 0, 0);
         if (IsWindowVisible(g_menu)) Hide();
-        if (IsWindowVisible(g_panel) || now - g_panelHiddenAt < 500) 
+        const bool open = !IsWindowVisible(g_panel) && now - g_panelHiddenAt >= 500;
+        PanelHide();
+        // They are drawn above every other window, and one that never had the front never closes: they are closed with their own Esc,
+        // sent only while they are in front, and the panel opens once they are gone.
+        static std::atomic<bool> closing;
+        if (closing.exchange(true)) return;
+        Launch([window, open]
         {
-            PanelHide();
-            INPUT esc[2]{};
-            esc[0].type = esc[1].type = INPUT_KEYBOARD;
-            esc[0].ki.wVk = esc[1].ki.wVk = VK_ESCAPE;
-            esc[0].ki.dwExtraInfo = esc[1].ki.dwExtraInfo = OwnInput;
-            esc[1].ki.dwFlags = KEYEVENTF_KEYUP;
-            SendInput(2, esc, sizeof(INPUT));
-        }
-        else PanelOpen(0);
+            for (int i = 0; i < 20 && !WindowsPanelShown(); i++) Sleep(40); // the event comes before they are on screen
+            for (int i = 0; i < 8 && WindowsPanelShown() == window; i++)
+            {
+                if (GetForegroundWindow() == window || SetForegroundWindow(window))
+                {
+                    INPUT esc[2]{};
+                    esc[0].type = esc[1].type = INPUT_KEYBOARD;
+                    esc[0].ki.wVk = esc[1].ki.wVk = VK_ESCAPE;
+                    esc[0].ki.dwExtraInfo = esc[1].ki.dwExtraInfo = OwnInput;
+                    esc[1].ki.dwFlags = KEYEVENTF_KEYUP;
+                    if (GetForegroundWindow() == window) SendInput(2, esc, sizeof(INPUT));
+                }
+                Sleep(60);
+            }
+            // Windows may refuse them the front (another program has it) and then nothing closes them: their process ends instead, as at
+            // the start (TakePanelHotkey), and Windows starts it again with nothing on screen.
+            if (WindowsPanelShown() == window) EndShellHost();
+            closing = false;
+            if (open) PostMessageW(g_panel, WmPanelInstead, 0, 0);
+        });
     }
 
     /// The tray's click (key false) or Win+A, already claimed: opens or closes the panel. On a Windows 10-style taskbar Win+A stays Windows'.

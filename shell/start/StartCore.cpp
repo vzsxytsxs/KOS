@@ -1438,6 +1438,12 @@ extern "C"
         const auto r = KosStart::OutTitle({ L"", name, detail, form });
         return wcscpy_s(out, length, r.c_str()) == 0 ? static_cast<int>(r.size()) : -2;
     }
+    __declspec(dllexport) int KosPanelPicture(const unsigned char* head)
+    {
+        uint8_t h[8];
+        std::copy(head, head + 8, h);
+        return static_cast<int>(KosStart::PictureKind(h));
+    }
     __declspec(dllexport) int KosPanelScreenTitles(const wchar_t* const* names, int count, wchar_t* out, int length)
     {
         std::wstring text;

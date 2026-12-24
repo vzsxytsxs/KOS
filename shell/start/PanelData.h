@@ -77,7 +77,7 @@ namespace
         }
         void Run()
         {
-            try { winrt::init_apartment(winrt::apartment_type::multi_threaded); } catch (...) {}
+            try { winrt::init_apartment(winrt::apartment_type::multi_threaded); } catch (...) { Log(L"quick panel: a worker has no COM"); } // its jobs then fail one by one, each logged
             for (;;)
             {
                 std::function<void()> job;
@@ -265,6 +265,20 @@ namespace
         virtual HRESULT STDMETHODCALLTYPE Set(UINT pid, EDataFlow flow, ERole role, HSTRING name) = 0;
         virtual HRESULT STDMETHODCALLTYPE Get(UINT pid, EDataFlow flow, ERole role, HSTRING* name) = 0;
     };
+    // Calls by place in an interface nobody documents: an access violation there (a Windows that changed it) ends in the call, not in
+    // the only Start menu, and that part is off until KosStart.exe starts again. catch (...) can't see one with /EHsc, as KosStartHook.cpp's PinGuarded.
+    std::atomic<bool> g_appOutputsOff, g_outputOff;
+    int OnlyAccessViolation(DWORD code) { return code == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH; }
+    __declspec(noinline) HRESULT AppOutputCall(IAppOutputs* outputs, UINT pid, ERole role, HSTRING set, HSTRING* get)
+    {
+        __try { return get ? outputs->Get(pid, eRender, role, get) : outputs->Set(pid, eRender, role, set); }
+        __except (OnlyAccessViolation(GetExceptionCode())) { g_appOutputsOff = true; return E_UNEXPECTED; }
+    }
+    __declspec(noinline) HRESULT DefaultOutputCall(IPolicyConfig* policy, PCWSTR id, ERole role)
+    {
+        __try { return policy->SetDefaultEndpoint(id, role); }
+        __except (OnlyAccessViolation(GetExceptionCode())) { g_outputOff = true; return E_UNEXPECTED; }
+    }
     /// Null on a Windows without this very interface: the apps' output buttons aren't shown then. The sound worker's only.
     IAppOutputs* AppOutputs()
     {
@@ -277,13 +291,13 @@ namespace
             if (const HRESULT hr = RoGetActivationFactory(static_cast<HSTRING>(winrt::get_abi(name)), __uuidof(IAppOutputs), outputs.put_void()); FAILED(hr))
                 Log(L"quick panel: no output by app on this Windows (" + std::to_wstring(hr) + L")");
         }
-        return outputs.get();
+        return g_appOutputsOff ? nullptr : outputs.get();
     }
     std::wstring AppOutOf(unsigned pid)
     {
         winrt::hstring name;
         const auto outputs = AppOutputs();
-        return outputs && SUCCEEDED(outputs->Get(pid, eRender, eMultimedia, reinterpret_cast<HSTRING*>(winrt::put_abi(name)))) ? AppOutId(std::wstring(name)) : std::wstring();
+        return outputs && SUCCEEDED(AppOutputCall(outputs, pid, eMultimedia, nullptr, reinterpret_cast<HSTRING*>(winrt::put_abi(name)))) ? AppOutId(std::wstring(name)) : std::wstring();
     }
 
     /// The output and the microphone in use, the outputs, and the apps playing now.
@@ -370,8 +384,8 @@ namespace
         g_soundWorker.Post([id]
         {
             com_ptr<IPolicyConfig> policy;
-            HRESULT hr = CoCreateInstance(PolicyConfigClass, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(policy.put()));
-            for (int role = 0; role <= 2 && SUCCEEDED(hr); role++) hr = policy->SetDefaultEndpoint(id.c_str(), static_cast<ERole>(role)); // console, multimedia, communications
+            HRESULT hr = g_outputOff ? E_UNEXPECTED : CoCreateInstance(PolicyConfigClass, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(policy.put()));
+            for (int role = 0; role <= 2 && SUCCEEDED(hr); role++) hr = DefaultOutputCall(policy.get(), id.c_str(), static_cast<ERole>(role)); // console, multimedia, communications
             if (FAILED(hr)) Log(L"quick panel: the output wasn't changed (" + std::to_wstring(hr) + L")");
             ReadSound(); // what Windows says now
         });
@@ -386,7 +400,7 @@ namespace
             if (!outputs || !SameText(ImageOf(pid), path)) return; // that process is gone (its number may be another program's)
             const winrt::hstring name(AppOutName(id));
             for (const auto role : { eConsole, eMultimedia })
-                if (const HRESULT hr = outputs->Set(pid, eRender, role, static_cast<HSTRING>(winrt::get_abi(name))); FAILED(hr))
+                if (const HRESULT hr = AppOutputCall(outputs, pid, role, static_cast<HSTRING>(winrt::get_abi(name)), nullptr); FAILED(hr))
                     Log(L"quick panel: the output of " + FileName(path) + L" wasn't changed (" + std::to_wstring(hr) + L")");
             const auto now = AppOutOf(pid);
             if (!SameText(now, id)) Log(L"quick panel: the output of " + FileName(path) + L" reads back as another one");
@@ -401,6 +415,21 @@ namespace
     std::mutex g_sessionLock;
     struct SessionNow { MediaControl::GlobalSystemMediaTransportControlsSession Session{ nullptr }; };
     SessionNow& g_session = *new SessionNow;
+
+    /// Windows' own decoder for a picture, by its first bytes: JPEG, PNG or BMP. Any program can offer a picture, so no other codec
+    /// installed on the PC ever sees it, nor one over 16 MB.
+    com_ptr<IWICBitmapDecoder> CoverDecoder(IStream* stream)
+    {
+        com_ptr<IWICBitmapDecoder> decoder;
+        STATSTG stat{};
+        BYTE head[8]{}; ULONG read = 0;
+        if (FAILED(stream->Stat(&stat, STATFLAG_NONAME)) || stat.cbSize.QuadPart > 16u << 20 || FAILED(stream->Read(head, sizeof head, &read)) || read < sizeof head
+            || FAILED(stream->Seek({}, STREAM_SEEK_SET, nullptr))) return decoder;
+        const auto kind = PictureKind(head);
+        const CLSID* codec = kind == Picture::Jpeg ? &CLSID_WICJpegDecoder : kind == Picture::Png ? &CLSID_WICPngDecoder : kind == Picture::Bmp ? &CLSID_WICBmpDecoder : nullptr;
+        if (!codec || FAILED(CoCreateInstance(*codec, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(decoder.put()))) || FAILED(decoder->Initialize(stream, WICDecodeMetadataCacheOnDemand))) decoder = nullptr;
+        return decoder;
+    }
 
     /// The session's picture, its middle square at CoverPx (premultiplied BGRA); empty without one.
     std::vector<uint8_t> ReadCover(const MediaControl::GlobalSystemMediaTransportControlsSessionMediaProperties& props)
@@ -421,7 +450,7 @@ namespace
             UINT w = 0, h = 0;
             if (FAILED(CreateStreamOverRandomAccessStream(winrt::get_unknown(stream), IID_PPV_ARGS(native.put())))
                 || FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(wic.put())))
-                || FAILED(wic->CreateDecoderFromStream(native.get(), nullptr, WICDecodeMetadataCacheOnDemand, decoder.put())) || FAILED(decoder->GetFrame(0, frame.put()))
+                || !(decoder = CoverDecoder(native.get())) || FAILED(decoder->GetFrame(0, frame.put()))
                 || FAILED(frame->GetSize(&w, &h)) || !w || !h || w > 8192 || h > 8192) return pixels;
             const UINT side = (std::min)(w, h);
             const WICRect square{ static_cast<INT>((w - side) / 2), static_cast<INT>((h - side) / 2), static_cast<INT>(side), static_cast<INT>(side) };
