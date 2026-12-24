@@ -4,6 +4,7 @@
 #include <cwchar>
 #include "CouchCore.h"
 #include "Text.h"
+#include "TextExtras.h"
 #include "../start/StartCore.h"
 
 namespace KosCouch
@@ -70,8 +71,43 @@ namespace KosCouch
             return ToTab(s, (at + (b == Button::RB ? 1 : 2)) % 3);
         }
 
+        /// TV mode's setup: up and down go through its rows (the TV, the sound, HDR, then Save and Cancel side by side); left and right
+        /// change a row's value round and round, or go between the two buttons. Save sends the choice (a TV must be chosen first);
+        /// Cancel and B close it unchanged.
+        Action PressTvSetup(State& s, Button b)
+        {
+            const int screens = Count(s.TvScreens.size()), outputs = Count(s.Outputs.size());
+            const int d = b == Button::Left ? -1 : b == Button::Right ? 1 : 0;
+            switch (b)
+            {
+            case Button::Up: s.Ti = s.Ti >= 3 ? 2 : (std::max)(0, s.Ti - 1); break;
+            case Button::Down: if (s.Ti < 3) s.Ti++; break;
+            case Button::Left: case Button::Right:
+                if (s.Ti == 0 && screens > 0) s.TvScreen = s.TvScreen < 0 ? 0 : (s.TvScreen + d + screens) % screens;
+                else if (s.Ti == 1) s.TvOutput = (s.TvOutput + 1 + d + outputs + 1) % (outputs + 1) - 1; // -1 (leave it), then each output
+                else if (s.Ti == 2) s.TvHdr = (s.TvHdr + d + 3) % 3;
+                else if (s.Ti >= 3) s.Ti = d < 0 ? 3 : 4;
+                break;
+            case Button::A:
+                if (s.Ti < 3) { s.Ti = 3; break; } // A on a row goes to Save
+                if (s.Ti == 4) { s.Note = Notice::None; s.TvThen = false; break; }
+                if (s.TvScreen < 0 || s.TvScreen >= screens) break; // no TV chosen: nothing to save
+                s.Note = Notice::None;
+                return { Act::TvSetup, std::to_wstring(s.TvScreen) + L"," + std::to_wstring(s.TvOutput < 0 ? 99 : s.TvOutput) + L"," + std::to_wstring(s.TvHdr) };
+            case Button::B: case Button::Logo: s.Note = Notice::None; s.TvThen = false; break;
+            default: break;
+            }
+            return {};
+        }
+
         Action PressNotice(State& s, Button b)
         {
+            if (s.Note == Notice::TvSetup) return PressTvSetup(s, b);
+            if (s.Note == Notice::Alerts) // a list to read: A or B closes it
+            {
+                if (b == Button::A || b == Button::B || b == Button::Logo) s.Note = Notice::None;
+                return {};
+            }
             Action a;
             switch (b)
             {
@@ -164,19 +200,30 @@ namespace KosCouch
         {
             /* Volume   */ { Control::Volume, Control::Mute, Control::Volume, Control::Gamemode },
             /* Mute     */ { Control::Volume, Control::Output, Control::Mute, Control::Profile },
-            /* Output   */ { Control::Mute, Control::Sounds, Control::Output, Control::Profile },
+            /* Output   */ { Control::Mute, Control::Sounds, Control::Output, Control::Alerts },
             /* Gamemode */ { Control::Gamemode, Control::Profile, Control::Volume, Control::Gamemode },
-            /* Profile  */ { Control::Gamemode, Control::Sleep, Control::Mute, Control::Profile },
+            /* Profile  */ { Control::Gamemode, Control::Alerts, Control::Mute, Control::Profile },
             /* Where    */ { Control::OpenSound, Control::Hdr, Control::Where, Control::Sleep },
-            /* Hdr      */ { Control::Where, Control::Hdr, Control::Hdr, Control::Sleep },
-            /* Sleep    */ { Control::Profile, Control::Desktop, Control::Where, Control::Restart },
-            /* Restart  */ { Control::Profile, Control::Desktop, Control::Sleep, Control::Shutdown },
-            /* Shutdown */ { Control::Profile, Control::Desktop, Control::Restart, Control::Lock },
-            /* Lock     */ { Control::Profile, Control::Desktop, Control::Shutdown, Control::Lock },
-            /* Desktop  */ { Control::Sleep, Control::Desktop, Control::Hdr, Control::Desktop },
-            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Profile },
-            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Sleep }, // nearer the first tile than the profile's row
+            /* Hdr      */ { Control::Where, Control::Tv, Control::Hdr, Control::Sleep },
+            /* Sleep    */ { Control::Alerts, Control::Desktop, Control::Where, Control::Restart },
+            /* Restart  */ { Control::Alerts, Control::Desktop, Control::Sleep, Control::Shutdown },
+            /* Shutdown */ { Control::Alerts, Control::Desktop, Control::Restart, Control::Lock },
+            /* Lock     */ { Control::Alerts, Control::Desktop, Control::Shutdown, Control::Lock },
+            /* Desktop  */ { Control::Sleep, Control::TvSetup, Control::Tv, Control::Desktop },
+            /* Sounds   */ { Control::Output, Control::OpenSound, Control::Sounds, Control::Alerts },
+            /* OpenSound*/ { Control::Sounds, Control::Where, Control::OpenSound, Control::Alerts },
+            /* Tv       */ { Control::Hdr, Control::TvSetup, Control::Tv, Control::Desktop },
+            /* TvSetup  */ { Control::Tv, Control::TvSetup, Control::TvSetup, Control::Desktop },
+            /* Alerts   */ { Control::Profile, Control::Sleep, Control::Output, Control::Alerts },
         };
+
+        /// TV mode's setup opens (on the TV row, or on Tv before a TV was chosen): the engine is asked for the screens.
+        Action OpenTvSetup(State& s)
+        {
+            s.Note = Notice::TvSetup;
+            s.Ti = 0;
+            return { Act::TvScreens };
+        }
 
         /// A value (Steps) one step down (-1) or up (1): the volume by five, a choice to the one before or after, round and round.
         Action Nudge(State& s, Control at, int d)
@@ -228,6 +275,10 @@ namespace KosCouch
                 if (at == Control::Gamemode) { s.Gamemode = !s.Gamemode; return { Act::Gamemode, {}, s.Gamemode ? 1 : 0 }; }
                 if (at == Control::Hdr && s.Hdr >= 0) { s.Hdr = 1 - s.Hdr; return { Act::Hdr, {}, s.Hdr }; } // a screen without HDR: nothing to turn on
                 if (at == Control::Sounds) { s.Sounds = !s.Sounds; return { Act::Sounds, {}, s.Sounds ? 1 : 0 }; }
+                // TV mode: on or off once a TV is chosen; before that, its setup (the engine says what is true: tv line)
+                if (at == Control::Tv && s.TvConfigured) return { Act::Tv, {}, s.Tv ? 0 : 1 };
+                if (at == Control::Tv || at == Control::TvSetup) { const auto ask = OpenTvSetup(s); s.TvThen = at == Control::Tv; return ask; }
+                if (at == Control::Alerts) { s.Note = Notice::Alerts; break; }
                 if (at == Control::Desktop) return { Act::Exit };
                 if (tile) return { Act::Power, at == Control::Sleep ? L"sleep" : at == Control::Restart ? L"restart" : at == Control::Shutdown ? L"shutdown" : L"lock" };
                 break;
@@ -366,6 +417,10 @@ namespace KosCouch
         s.Volume = std::clamp(s.Volume, 0, 100);
         s.Profile = std::clamp(s.Profile, 0, (std::max)(0, Count(s.Profiles.size()) - 1));
         s.Out = std::clamp(s.Out, 0, (std::max)(0, Count(s.Outputs.size()) - 1));
+        s.Ti = std::clamp(s.Ti, 0, 4);
+        s.TvScreen = std::clamp(s.TvScreen, -1, Count(s.TvScreens.size()) - 1);
+        s.TvOutput = std::clamp(s.TvOutput, -1, Count(s.Outputs.size()) - 1);
+        s.TvHdr = std::clamp(s.TvHdr, 0, 2);
         // Nothing stays taken out of sight or with nothing to change: another tab, a notice over it, a choice that lost its others.
         if (s.On != Screen::Controls || s.Note != Notice::None || !Steps(s, static_cast<Control>(s.Ci))) s.Held = false;
     }
@@ -381,10 +436,10 @@ namespace KosCouch
         /// What a press changes by itself: where the focus is and what is open.
         struct Place
         {
-            Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail;
+            Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr;
             bool operator==(const Place&) const = default;
         };
-        Place PlaceOf(const State& s) { return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail }; }
+        Place PlaceOf(const State& s) { return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr }; }
 
         /// The sound of a press: by what it did, then by the button. One that changed nothing and asked for nothing is denied.
         Cue Heard(Button b, const Place& before, const State& after, const Action& action)
@@ -404,6 +459,7 @@ namespace KosCouch
 
     Action Press(State& state, Button button)
     {
+        if (Wake(state)) { state.Sound = Cue::None; return {}; } // the first press on a dark window only brings it back
         Clamp(state);
         const auto before = PlaceOf(state);
         const auto action = state.Note != Notice::None ? PressNotice(state, button)
@@ -631,6 +687,8 @@ namespace KosCouch
             // A value is taken with A, changed with left and right, and let go. One with nothing else to choose has nothing for A.
             const auto at = static_cast<Control>(s.Ci);
             const auto what = at >= Control::Sleep && at <= Control::Desktop ? Text::HintChoose()
+                : at == Control::Tv ? (s.TvConfigured ? Text::HintOnOff() : Text::HintSetUp()) : at == Control::TvSetup ? Text::HintSetUp()
+                : at == Control::Alerts ? Text::HintSee()
                 : at == Control::Mute || at == Control::Gamemode || at == Control::Hdr || at == Control::Sounds ? Text::HintOnOff()
                 : !Steps(s, at) ? nullptr : s.Held ? Text::HintDone() : Text::HintAdjust();
             if (!what) return { back, gap, tabs, logo };
@@ -697,7 +755,7 @@ namespace KosCouch
     {
         const auto of = [](int part, int index) { return part * 10000 + index; }; // a part holds fewer things than that (MaxGames)
         Look look;
-        look.Focus = state.Note != Notice::None ? of(0, state.Ni) // a notice takes every press
+        look.Focus = state.Note != Notice::None ? of(0, state.Note == Notice::TvSetup ? state.Ti : state.Ni) // a notice takes every press
             : state.On == Screen::Detail ? of(1, state.Di) : state.On == Screen::Controls ? of(2, state.Ci) : state.On == Screen::Captures ? of(3, state.Ki)
             : state.On == Screen::Viewer ? of(7, state.Ki)
             : state.In == Zone::Hero ? of(4, state.Hi) : state.In == Zone::Filters ? of(5, state.Fi) : of(6, state.Gi);
@@ -795,6 +853,7 @@ namespace KosCouch
         const size_t n = f.size();
         const auto note = s.Note;
         long long v = 0;
+        if (what == L"show" || what == L"hide") s.Dim = false; // a window that opens isn't dark, nor one that isn't seen
         if (what == L"show")
         {
             // With a game open behind: "playing now". After a game closed ("closed") the focus stays where it was; a new opening
@@ -884,9 +943,51 @@ namespace KosCouch
             s.Screens = static_cast<int>(screens);
             s.Hdr = static_cast<int>(hdr);
         }
+        else if (what == L"tv" && n == 4 && Number(f[1], 0, 1, v))
+        {
+            long long configured = 0, atStart = 0;
+            if (!Number(f[2], 0, 1, configured) || !Number(f[3], 0, 1, atStart)) return step;
+            s.Tv = v == 1;
+            s.TvConfigured = configured == 1;
+            s.TvAtStart = atStart == 1;
+        }
+        else if (what == L"tv-screens" && n >= 4 && n <= 4 + 8 && Number(f[1], -1, 7, v))
+        {
+            long long output = 0, hdr = 0;
+            if (!Number(f[2], -1, 15, output) || !Number(f[3], 0, 2, hdr)) return step;
+            s.TvScreens.assign(f.begin() + 4, f.end());
+            s.TvScreen = static_cast<int>(v);
+            s.TvOutput = static_cast<int>(output);
+            s.TvHdr = static_cast<int>(hdr);
+        }
+        else if (what == L"notice" && n == 4 && (f[1] == L"battery" || f[1] == L"crash" || f[1] == L"download") && Number(f[3], -1, 100, v))
+        {
+            const Alert alert{ f[1] == L"battery" ? AlertKind::Battery : f[1] == L"crash" ? AlertKind::Crash : AlertKind::Download, f[2].substr(0, 120), static_cast<int>(v) };
+            if (alert.Kind != AlertKind::Battery && alert.Name.empty()) return step;
+            s.Alerts.insert(s.Alerts.begin(), alert);
+            if (s.Alerts.size() > MaxAlerts) s.Alerts.resize(MaxAlerts);
+            step.Corner = AlertText(alert);
+            s.Sound = Cue::Notice;
+            step.Changed = true;
+            return step; // in a corner: nothing of the focus or of an open notice changes
+        }
+        else if (what == L"done" && n == 3 && f[1] == L"tv-missed")
+        {
+            // each of the three names once, however often the line says it: the text below has a fixed size
+            const std::wstring said = L"," + f[2] + L",";
+            std::wstring missed;
+            const std::pair<const wchar_t*, const wchar_t*> parts[] = { { L",screen,", Text::TvMissedScreen() }, { L",sound,", Text::TvMissedSound() }, { L",hdr,", Text::TvMissedHdr() } };
+            for (const auto& [part, name] : parts)
+                if (said.find(part) != std::wstring::npos) missed += (missed.empty() ? L"" : L", ") + std::wstring(name);
+            if (missed.empty()) return step;
+            wchar_t text[400]{};
+            swprintf_s(text, Text::TvMissed(), missed.c_str());
+            step.Said = text;
+        }
         else if (what == L"note" && n == 2 && (f[1] == L"gamebar" || f[1] == L"stuck"))
         {
             if (s.Note == Notice::Display) return step; // the count's question stays up: its time is running
+            if (s.Note == Notice::TvSetup || s.Note == Notice::Alerts) s.Note = Notice::None; // a question about the game comes first
             s.Note = f[1] == L"gamebar" ? Notice::GameBar : Notice::Stuck;
             s.Ni = s.Note == Notice::GameBar ? 1 : 0; // on the recommended button; never on "Force"
         }
@@ -902,7 +1003,14 @@ namespace KosCouch
         {
             step.Toast = f[1] == L"closed" ? Text::GameClosed() : f[1] == L"force-refused" ? Text::ForceRefused() : f[1] == L"gamebar-closed" ? Text::GameBarClosed()
                 : f[1] == L"play-failed" ? Text::PlayFailed() : f[1] == L"capture-failed" ? Text::CaptureFailed() : f[1] == L"display-back" ? Text::DisplayWentBack()
-                : f[1] == L"hold-needs-game" ? Text::HoldNeedsGame() : f[1] == L"failed" ? Text::ActionFailed() : nullptr;
+                : f[1] == L"hold-needs-game" ? Text::HoldNeedsGame() : f[1] == L"failed" ? Text::ActionFailed()
+                : f[1] == L"tv-saved" ? Text::TvSaved() : f[1] == L"shot-saved" ? Text::ShotSaved() : f[1] == L"shot-failed" ? Text::ShotFailed()
+                : f[1] == L"clip-saved" ? Text::ClipSaved() : f[1] == L"replay-off" ? Text::ReplayOff()
+                : f[1] == L"replay-not-recording" || f[1] == L"replay-unavailable" ? Text::ReplayNotRecording() : nullptr;
+            // The setup opened by TV mode's first press: saved, TV mode goes on (the engine reads the choice it just saved); not
+            // saved, it doesn't.
+            if (f[1] == L"tv-saved" && s.TvThen) step.Do = { Act::Tv, {}, 1 };
+            if (f[1] == L"tv-saved" || f[1] == L"failed") s.TvThen = false;
             if (!step.Toast) return step;
         }
         else return step;
@@ -933,8 +1041,45 @@ namespace KosCouch
         case Act::Hdr: return L"hdr\t" + std::to_wstring(a.Value);
         case Act::DisplayKeep: return L"display-keep";
         case Act::DisplayBack: return L"display-back";
+        case Act::Tv: return L"tv\t" + std::to_wstring(a.Value);
+        case Act::TvScreens: return L"tv-screens";
+        case Act::TvSetup: return L"tv-setup\t" + a.Text;
         default: return {};
         }
+    }
+
+    std::wstring AlertText(const Alert& a)
+    {
+        wchar_t text[400]{};
+        if (a.Kind == AlertKind::Battery)
+        {
+            if (a.Value >= 0) swprintf_s(text, Text::AlertBatteryPercent(), a.Value);
+            else wcscpy_s(text, Text::AlertBattery());
+        }
+        else swprintf_s(text, a.Kind == AlertKind::Crash ? Text::AlertCrash() : Text::AlertDownload(), a.Name.c_str());
+        return text;
+    }
+
+    bool Idle(State& state, long long idleMs, long long afterMs, bool front)
+    {
+        if (state.Dim || afterMs <= 0 || !front || idleMs < afterMs) return false;
+        return state.Dim = true;
+    }
+
+    bool Wake(State& state)
+    {
+        if (!state.Dim) return false;
+        state.Dim = false;
+        return true;
+    }
+
+    long long DimAfterMs(int minutes, long long windowsSeconds)
+    {
+        const long long mine = minutes > 0 ? minutes * 60000LL : 0;
+        const long long off = windowsSeconds > 0 ? windowsSeconds * 1000 : 0;
+        const long long before = off > 0 ? (std::max)(1000LL, off - (std::min)(30000LL, off / 2)) : 0; // 30 s before, or halfway when that is sooner
+        if (!mine) return 0; // the user turned it off: Windows' own time still applies to the screen
+        return before && before < mine ? before : mine;
     }
 
     std::vector<std::wstring> FavoriteIds(const std::wstring& startConfig)

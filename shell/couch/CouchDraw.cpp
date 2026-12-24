@@ -16,6 +16,7 @@
 #include <tuple>
 #include "CouchDraw.h"
 #include "Text.h"
+#include "TextExtras.h"
 #include "../start/StartCore.h"
 #include "../media/Theme.h"
 
@@ -896,6 +897,16 @@ namespace KosCouch
                 Pick(right, mid, s.Where == 1 ? Text::WhereExtend() : s.Where == 2 ? Text::WhereDuplicate() : Text::WhereOne(), room, steps, held);
             else if (control == Control::Sounds) Switch(right, mid, s.Sounds);
             else if (control == Control::OpenSound) Pick(right, mid, s.OpenDeep ? Text::OpenSoundOther() : Text::OpenSoundDefault(), room, steps, held);
+            // TV mode: on or off once a TV is chosen; its setup row shows the TV chosen; the notices' row how many there are
+            else if (control == Control::Tv) { if (s.TvConfigured) Switch(right, mid, s.Tv); else Pick(right, mid, Text::TvNotSetUp(), room, false, false); }
+            else if (control == Control::TvSetup)
+                Pick(right, mid, s.TvScreen >= 0 && s.TvScreen < static_cast<int>(s.TvScreens.size()) ? s.TvScreens[s.TvScreen] : std::wstring(), room, false, false);
+            else if (control == Control::Alerts)
+            {
+                wchar_t count[16]{};
+                swprintf_s(count, Text::AlertsCount(), static_cast<int>(s.Alerts.size()));
+                Pick(right, mid, s.Alerts.empty() ? Text::AlertsNone() : count, room, false, false);
+            }
             else if (s.Hdr >= 0) Switch(right, mid, s.Hdr == 1);
             else Pick(right, mid, Text::NotAvailable(), room, false, false); // this screen has no HDR
             Mark(Part::Control, static_cast<int>(control), r, focus);
@@ -933,7 +944,8 @@ namespace KosCouch
         void Controls(const State& s)
         {
             const float column = (width - 2 * Margin - 26) / 2, head = 24.7f + 12, top = MainTop, second = Margin + column + 26;
-            const float rowsHigh = 19 + head + 5 * 68 + 15, tilesHigh = 19 + head + 120 + 12 + 70 + 15, inner = column - 38;
+            // The Sound block has five rows; the second row of blocks is as tall as Display's four (TV mode's two, phase 26d).
+            const float rowsHigh = 19 + head + 5 * 68 + 15, tilesHigh = 19 + head + 4 * 68 + 15, inner = column - 38;
             BlockAt({ Margin, top, Margin + column, top + rowsHigh }, 0xE767, Text::BlockSound());
             BlockAt({ second, top, second + column, top + rowsHigh }, 0xE7FC, Text::BlockGame()); // as tall as its neighbour, as a grid row is
             float y = top + 19 + head;
@@ -944,6 +956,7 @@ namespace KosCouch
             ControlRow(s, Control::OpenSound, Text::OpenSound(), Margin + 19, y + 272, inner);
             ControlRow(s, Control::Gamemode, Text::Gamemode(), second + 19, y, inner);
             ControlRow(s, Control::Profile, Text::Profile(), second + 19, y + 68, inner);
+            ControlRow(s, Control::Alerts, Text::AlertsRow(), second + 19, y + 136, inner);
             // The second row, as the preview's grid lays its four blocks: Display at the left, as tall as Power beside it.
             const float below = top + rowsHigh + 26, tile = (inner - 36) / 4;
             BlockAt({ Margin, below, Margin + column, below + tilesHigh }, 0xE7F4, Text::BlockDisplay());
@@ -951,6 +964,8 @@ namespace KosCouch
             y = below + 19 + head;
             ControlRow(s, Control::Where, Text::Where(), Margin + 19, y, inner);
             ControlRow(s, Control::Hdr, Text::Hdr(), Margin + 19, y + 68, inner);
+            ControlRow(s, Control::Tv, Text::TvMode(), Margin + 19, y + 136, inner);
+            ControlRow(s, Control::TvSetup, Text::TvSetUp(), Margin + 19, y + 204, inner);
             const struct { Control What; wchar_t Icon; const wchar_t* Name; } tiles[] = { { Control::Sleep, 0xE708, Text::Sleep() },
                 { Control::Restart, 0xE72C, Text::Restart() }, { Control::Shutdown, 0xE7E8, Text::Shutdown() }, { Control::Lock, 0xE72E, Text::Lock() } };
             for (int i = 0; i < 4; i++)
@@ -1000,6 +1015,83 @@ namespace KosCouch
             if (shelf) shelf->Wake.notify_one();
         }
 
+        /// A card in the notice's place, as wide as one, with its title and text; returns the card and where its content starts.
+        D2D1_RECT_F CardAt(const wchar_t* title, wchar_t icon, const wchar_t* text, float contentHigh, float& y)
+        {
+            const float w = 900, x = (width - w) / 2, left = x + 35;
+            const auto heading = Lay(title, Face::Display, 30, Bold);
+            const auto body = Lay(text, Face::Text, 22, Normal, 28.6f, w - 70, 6);
+            const float h = 31 + heading.Height + 8 + body.Height + 24 + contentHigh + 31;
+            y = 1080 - 120 - h;
+            const D2D1_RECT_F r{ x, y, x + w, y + h };
+            Shadow(r, 14, 30, 80, 0.93f);
+            Fill(r, Card, 1, 14);
+            Border(r, Line2, 1, 14, 1);
+            y += 31;
+            Icon(icon, left + 14, y + heading.Height / 2, 28, Light);
+            Put(heading, left + 28 + 14, y, Light);
+            y += heading.Height + 8;
+            Put(body, left, y, Soft);
+            y += body.Height + 24;
+            return r;
+        }
+
+        /// TV mode's setup: the TV, the sound and HDR, each changed with left and right, then Save and Cancel.
+        void TvSetupNote(const State& s)
+        {
+            float y = 0;
+            const auto r = CardAt(Text::TvSetupTitle(), 0xE7F4, Text::TvSetupText(), 3 * 68 + 20 + 62, y);
+            const float x = r.left + 20, w = r.right - r.left - 40;
+            const std::wstring screen = s.TvScreens.empty() ? Text::TvNoScreen() : s.TvScreen < 0 ? L"\u2014" : s.TvScreens[s.TvScreen];
+            const std::wstring sound = s.TvOutput < 0 || s.TvOutput >= static_cast<int>(s.Outputs.size()) ? Text::TvLeaveSound() : s.Outputs[s.TvOutput].Name;
+            const std::wstring hdr = s.TvHdr == 1 ? Text::TvHdrOn() : s.TvHdr == 0 ? Text::TvHdrOff() : Text::TvHdrAsIs();
+            const struct { const wchar_t* Name; const std::wstring& Value; } rows[] = { { Text::TvScreen(), screen }, { Text::TvSound(), sound }, { Text::TvHdr(), hdr } };
+            for (int i = 0; i < 3; i++)
+            {
+                const D2D1_RECT_F row{ x, y, x + w, y + 68 };
+                const bool focus = s.Ti == i;
+                if (focus) { Fill(row, S2, Lit(Part::NoticeButton), 9); Border(row, Light, Lit(Part::NoticeButton), 9, 2); }
+                const auto label = Lay(rows[i].Name, Face::Text, 23, Normal, 0, 270);
+                Put(label, x + 20, y + 34 - label.Height / 2, Light);
+                Pick(row.right - 20, y + 34, rows[i].Value, w - 330, i != 0 || s.TvScreens.size() > 1 || s.TvScreen < 0, focus);
+                Mark(Part::NoticeButton, i, row, focus);
+                y += 68;
+            }
+            y += 20;
+            const float first = Button(r.left + 35, y, 0xE74E, Text::TvSave(), true, s.Ti == 3, Part::NoticeButton, 3);
+            Button(r.left + 35 + first + 16, y, 0xE711, Text::TvCancel(), false, s.Ti == 4, Part::NoticeButton, 4);
+        }
+
+        /// The notices' list, the newest first (as many as fit); A or B closes it.
+        void AlertsNote(const State& s)
+        {
+            const int rows = (std::min)(8, static_cast<int>(s.Alerts.size()));
+            float y = 0;
+            const auto r = CardAt(Text::AlertsTitle(), 0xEA8F, s.Alerts.empty() ? Text::AlertsEmpty() : L"", rows * 40.0f + (rows ? 16 : 0) + 62, y);
+            for (int i = 0; i < rows; i++)
+            {
+                const auto line = Lay(AlertText(s.Alerts[i]), Face::Text, 22, Normal, 0, r.right - r.left - 110);
+                Icon(s.Alerts[i].Kind == AlertKind::Battery ? 0xEBA0 : s.Alerts[i].Kind == AlertKind::Crash ? 0xE783 : 0xE896, r.left + 35 + 11, y + 20, 22, Soft);
+                Put(line, r.left + 35 + 22 + 14, y + 20 - line.Height / 2, Light);
+                y += 40;
+            }
+            if (rows) y += 16;
+            Button(r.left + 35, y, 0xE711, Text::AlertsClose(), true, true, Part::NoticeButton, 0);
+        }
+
+        /// A notice in the bottom right corner: no focus, nothing to press; it goes by itself.
+        void Corner(const std::wstring& text)
+        {
+            const auto laid = Lay(text, Face::Text, 21, Normal, 27.3f, 560, 3);
+            const float w = laid.Width + 46 + 34, h = (std::max)(laid.Height, 24.0f) + 30, x = width - Margin - w, y = 1080 - 120 - h;
+            const D2D1_RECT_F r{ x, y, x + w, y + h };
+            Shadow(r, 10, 20, 50, 0.8f);
+            Fill(r, Card, 1, 10);
+            Border(r, Line2, 1, 10, 1);
+            Icon(0xEA8F, x + 23 + 11, y + h / 2, 22, Soft);
+            Put(laid, x + 23 + 34, y + 15, Light);
+        }
+
         /// One capture over the whole screen, on black. A screenshot: the whole of it, as large as fits, never cut (the hints lie
         /// over its foot). A clip is the window's to play, above ViewBottom: here only how far it has played, under that line.
         /// One that can't be shown says so.
@@ -1039,6 +1131,8 @@ namespace KosCouch
 
         void Note(const State& s)
         {
+            if (s.Note == Notice::TvSetup) { TvSetupNote(s); return; }
+            if (s.Note == Notice::Alerts) { AlertsNote(s); return; }
             const bool bar = s.Note == Notice::GameBar, display = s.Note == Notice::Display;
             const float w = 900, x = (width - w) / 2, left = x + 35;
             wchar_t count[200]{}; // the Display notice's text says the seconds left
@@ -1108,6 +1202,8 @@ namespace KosCouch
             Foot(s);
             if (s.Note != Notice::None) Coming(Moved::Note, 24, [&] { Note(s); });
             if (!sc.Toast.empty()) Coming(Moved::Toast, -12, [&] { Toast(sc.Toast); });
+            if (!sc.Corner.empty()) Corner(sc.Corner);
+            if (sc.Dim > 0) Fill({ 0, 0, width, 1080 }, Dark, 0.85f * sc.Dim); // idle: the window darkens over itself (never the screen's own brightness)
             // Couch mode opening comes out of the dark; after Play the scene goes into it.
             if (const float dark = (std::max)(1 - At(Moved::Open), sc.Leaving); dark > 0) Fill({ 0, 0, width, 1080 }, Dark, dark);
             rt->SetTransform(D2D1::Matrix3x2F::Identity());

@@ -85,8 +85,26 @@ public sealed class CouchInputTests
         Assert.Equal(new[] { "alternative", "default" }, opening.Keys.Order());
         Assert.Equal((1, 0, "default"), (Written(opening["alternative"]), Written(opening["default"]), NeverWritten(opening)));
 
-        // the switch first, then what it has to adjust, then the sound
-        Assert.Equal(new[] { "kos-couch", "kos-couch-hold", "kos-couch-combo", "kos-couch-open-sound" },KosToolbox.Core.Catalog.KosCatalog.Tweaks.Where(t => t.Id.StartsWith("kos-couch", StringComparison.Ordinal)).Select(t => t.Id));
+        // phase 26d: the capture button and opening in TV mode, read by the engine; TV mode's HDR, read as CouchTvChoice
+        var (_, capture) = Of("kos-couch-capture", "Capture");
+        Assert.True(CouchSettings.From(1, null, null, capture: Written(capture["on"])).Capture);
+        Assert.False(CouchSettings.From(1, null, null, capture: Written(capture["off"])).Capture);
+        Assert.Equal(none.Capture ? "on" : "off", NeverWritten(capture));
+        var (_, tvStart) = Of("kos-couch-tv-start", "TvAtStart");
+        Assert.True(CouchSettings.From(1, null, null, tvAtStart: Written(tvStart["on"])).TvAtStart);
+        Assert.False(CouchSettings.From(1, null, null, tvAtStart: Written(tvStart["off"])).TvAtStart);
+        Assert.Equal(none.TvAtStart ? "on" : "off", NeverWritten(tvStart));
+        var (_, tvHdr) = Of("kos-couch-tv-hdr", "TvHdr");
+        Assert.Equal(1, CouchTvChoice.From("TV|x", null, Written(tvHdr["on"])).Hdr);
+        Assert.Equal(0, CouchTvChoice.From("TV|x", null, Written(tvHdr["off"])).Hdr);
+        Assert.Null(tvHdr["as-is"].Value); // deleted: as it is
+        Assert.Equal(-1, CouchTvChoice.From("TV|x", null, null).Hdr);
+        var (_, dim) = Of("kos-couch-dim", "DimMinutes"); // read by the app itself (CouchCore's DimAfterMs)
+        Assert.Equal("5", NeverWritten(dim));
+
+        // the switch first, then what it has to adjust, then the sound and phase 26d's extras
+        Assert.Equal(new[] { "kos-couch", "kos-couch-hold", "kos-couch-combo", "kos-couch-open-sound", "kos-couch-capture", "kos-couch-dim", "kos-couch-tv-start", "kos-couch-tv-hdr" },
+            KosToolbox.Core.Catalog.KosCatalog.Tweaks.Where(t => t.Id.StartsWith("kos-couch", StringComparison.Ordinal)).Select(t => t.Id));
     }
 
     // ---- XInput ----
