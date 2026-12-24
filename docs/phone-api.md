@@ -133,7 +133,7 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 
 | From the phone | Meaning |
 |---|---|
-| `{"t":"type","n":12,"text":"zelda","enter":false}` | The whole text of the field (not a key press), and with `enter` true, confirm it. Answered `ok`, `type-closed` (no field open) or `type-busy` (four texts still waiting for the PC: that one is dropped) |
+| `{"t":"type","n":12,"text":"zelda","enter":false}` | The whole text of the field (not a key press), and with `enter` true, confirm it (an empty text with `enter` confirms what the PC has and erases nothing). Answered `ok`, `type-closed` (no field open) or `type-busy` (four texts still waiting for the PC: that one is dropped) |
 
 `text` is one line of at most 200 UTF-16 units: no control character (C0, DEL, C1, so no tab or line break), no U+2028 or U+2029, no surrogate without its pair (the whole line still fits the 1024 bytes). `text` or `enter` missing, or a text outside these limits, is refused as `unknown-action` and the connection closed. The text goes to couch mode's own field over the engine's pipe to the couch app and nowhere else: no key is sent to Windows (no `SendInput`), so it can't reach another program; it is not written to the log. It takes a paired, signed-in phone (app or web page), like every other request.
 

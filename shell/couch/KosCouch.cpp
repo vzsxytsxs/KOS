@@ -908,7 +908,14 @@ namespace
             // meanwhile is listed
             if (g_state.On == Screen::Captures || g_state.On == Screen::Viewer) Send(L"captures");
             break;
-        case WM_KEYDOWN: if (Key(wParam)) return 0; break;
+        case WM_KEYDOWN:
+        {
+            const bool was = FieldOpen(g_state);
+            if (!Key(wParam)) break;
+            // the key that opened the search (Space, on its chip) has its character on the way (TranslateMessage): it is no text
+            if (MSG typed; !was && FieldOpen(g_state)) PeekMessageW(&typed, window, WM_CHAR, WM_CHAR, PM_REMOVE);
+            return 0;
+        }
         case WM_CHAR:
             if (!FieldOpen(g_state) || Leaves()) break;
             if (wParam == 22) Paste();
