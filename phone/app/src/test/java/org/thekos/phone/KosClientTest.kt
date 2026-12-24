@@ -31,9 +31,17 @@ class KosClientTest {
         private lateinit var context: SSLContext
         private lateinit var fingerprint: String
 
-        @BeforeClass @JvmStatic fun certificate() {
+        /** Another device's: the same kind of certificate, not the pinned one. */
+        private lateinit var stranger: SSLContext
+
+        @BeforeClass @JvmStatic fun certificates() {
             dir = File(System.getProperty("java.io.tmpdir"), "kos-phone-test-" + System.nanoTime()).apply { mkdirs() }
-            val store = File(dir, "test.p12")
+            stranger = make("other").first
+            make("test").let { (made, print) -> context = made; fingerprint = print }
+        }
+
+        private fun make(name: String): Pair<SSLContext, String> {
+            val store = File(dir, "$name.p12")
             val keytool = File(System.getProperty("java.home"), "bin/" + if (System.getProperty("os.name").orEmpty().startsWith("Windows")) "keytool.exe" else "keytool")
             val p = ProcessBuilder(keytool.path, "-genkeypair", "-alias", "kos", "-keyalg", "EC", "-groupname", "secp256r1", "-sigalg", "SHA256withECDSA",
                 "-dname", "CN=KOS test", "-validity", "2", "-storetype", "PKCS12", "-keystore", store.path, "-storepass", "testpass", "-keypass", "testpass")
@@ -41,17 +49,17 @@ class KosClientTest {
             p.inputStream.readBytes()
             assertEquals(0, p.waitFor())
             val ks = KeyStore.getInstance("PKCS12").apply { FileInputStream(store).use { load(it, "testpass".toCharArray()) } }
-            fingerprint = PinnedTrust.sha256Hex((ks.getCertificate("kos") as X509Certificate).encoded)
+            val print = PinnedTrust.sha256Hex((ks.getCertificate("kos") as X509Certificate).encoded)
             val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(ks, "testpass".toCharArray()) }
-            context = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+            return SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) } to print
         }
 
         @AfterClass @JvmStatic fun cleanup() { dir.deleteRecursively() }
     }
 
     /** One connection: [script] gets each line the app sends and returns the lines to answer (null, or a last line "CLOSE", closes). */
-    private class FakePc(private val idleMs: Int = 0, script: (JSONObject) -> List<String>?) : AutoCloseable {
-        val server = context.serverSocketFactory.createServerSocket(0, 1, InetAddress.getLoopbackAddress()) as SSLServerSocket
+    private class FakePc(private val idleMs: Int = 0, address: String = "127.0.0.1", port: Int = 0, with: SSLContext = context, script: (JSONObject) -> List<String>?) : AutoCloseable {
+        val server = with.serverSocketFactory.createServerSocket(port, 1, InetAddress.getByName(address)) as SSLServerSocket
         val received = LinkedBlockingQueue<JSONObject>()
         val port get() = server.localPort
         private val thread = Thread {
@@ -536,5 +544,119 @@ class KosClientTest {
             val sent = generateSequence { pc.received.poll() }.filter { it.getString("t") == "type" }.toList()
             assertEquals(listOf("halflife" to false, "half life 3" to true), sent.map { it.getString("text") to it.getBoolean("enter") })
         }
+    }
+
+    /** The router gave the PC another address: the search finds it by its certificate and the saved token signs in, no pairing. */
+    @Test fun a_pc_at_another_address_is_found_and_signed_in_without_pairing() {
+        FakePc(address = "127.0.0.3") { m -> if (m.getString("t") == "auth") listOf("""{"t":"hello","n":${m.getInt("n")},"v":1,"pc":"PC"}""") else null }.use { pc ->
+            FakePc(address = "127.0.0.2", port = pc.port, with = stranger) { listOf() }.use { other ->
+                val r = Recorder()
+                val client = KosClient(fingerprint, r)
+                var searching = 0
+                val host = client.reach(listOf("127.0.0.4"), pc.port, { (1..9).map { Place("127.0.0.$it") } }) { searching++ }
+                assertEquals("127.0.0.3", host)
+                assertEquals(1, searching)
+                client.auth("dev1", "tok1")
+                assertEquals("hello PC", r.next())
+                client.close()
+                assertEquals(listOf("auth"), pc.received.map { it.getString("t") })
+                assertTrue("the other device got a line", other.received.isEmpty())
+            }
+        }
+    }
+
+    @Test fun the_saved_address_answering_means_no_search() {
+        FakePc { m -> listOf("""{"t":"hello","n":${m.getInt("n")},"v":1,"pc":"PC"}""") }.use { pc ->
+            val client = KosClient(fingerprint, Recorder())
+            assertEquals("127.0.0.1", client.reach(listOf("127.0.0.1"), pc.port, { fail("looked for places").let { emptyList() } }) { fail("searched") })
+            client.close()
+        }
+    }
+
+    /** Another device took the PC's old address, with the same port open: refused at the handshake, never sent the token. */
+    @Test fun another_device_on_the_port_is_refused_and_gets_nothing() {
+        FakePc(with = stranger) { listOf() }.use { other ->
+            val client = KosClient(fingerprint, Recorder())
+            try {
+                client.reach(listOf("127.0.0.1"), other.port, { listOf(Place("127.0.0.1")) })
+                fail("connected to another device")
+            } catch (e: Exception) {
+                assertTrue(e.toString(), e is javax.net.ssl.SSLException || e.cause is java.security.cert.CertificateException)
+            }
+            other.close()
+            assertTrue(other.received.isEmpty())
+        }
+    }
+
+    @Test fun nobody_on_the_network_ends_the_search_with_the_first_failure() {
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        val client = KosClient(fingerprint, Recorder(), connectTimeoutMs = 300)
+        assertNull(client.search((1..9).map { Place("127.0.0.$it") }, port, connectMs = 300))
+        try {
+            client.reach(listOf("127.0.0.1"), port, { listOf(Place("127.0.0.2")) })
+            fail("connected to nobody")
+        } catch (e: java.io.IOException) {
+            assertFalse(e.message.isNullOrEmpty())
+        }
+    }
+
+    /** A device that takes the connection and says nothing can't hold the search past its limit, and closing the app ends it at once. */
+    @Test fun a_silent_device_never_holds_the_search_and_close_ends_it() {
+        java.net.ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { silent ->
+            val started = System.nanoTime()
+            assertNull(KosClient(fingerprint, Recorder()).search(listOf(Place("127.0.0.1")), silent.localPort, deadlineMs = 400))
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 3000)
+
+            val client = KosClient(fingerprint, Recorder())
+            val done = CountDownLatch(1)
+            Thread { client.search(listOf(Place("127.0.0.1")), silent.localPort, deadlineMs = 60_000); done.countDown() }.start()
+            Thread.sleep(300)
+            client.close()
+            assertTrue("the search outlived close()", done.await(2, TimeUnit.SECONDS))
+        }
+    }
+
+    /** A device on the PC's old address that sends a byte now and then: each read is in time, the whole handshake isn't, so the search still runs. */
+    @Test fun a_slow_dripping_device_on_the_old_address_never_stops_the_search() {
+        java.net.ServerSocket(0, 5, InetAddress.getByName("127.0.0.2")).use { drip ->
+            Thread {
+                try {
+                    val s = drip.accept()
+                    val record = byteArrayOf(0x16, 3, 3, 0x40, 0) + ByteArray(100)
+                    for (x in record) { s.getOutputStream().write(x.toInt()); Thread.sleep(1000) }
+                } catch (_: Exception) { } // cut off, as it should be
+            }.apply { isDaemon = true }.start()
+            FakePc(address = "127.0.0.3", port = drip.localPort) { null }.use { pc ->
+                val client = KosClient(fingerprint, Recorder(), connectTimeoutMs = 500)
+                val started = System.nanoTime()
+                assertEquals("127.0.0.3", client.reach(listOf("127.0.0.2"), pc.port, { listOf(Place("127.0.0.3")) }))
+                assertTrue((System.nanoTime() - started) / 1_000_000 < 9000)
+                client.close()
+            }
+        }
+    }
+
+    /** Another KOS PC blocks a phone after five refused handshakes in five minutes: it is asked at most three times in that window. */
+    @Test fun an_address_with_another_certificate_is_left_alone_for_two_minutes() {
+        var now = 0L
+        val strangers = Strangers { now }
+        FakePc(with = stranger) { listOf() }.use { other ->
+            val tried = LinkedBlockingQueue<String>()
+            fun search() = KosClient(fingerprint, Recorder(), strangers = strangers).search(listOf(Place("127.0.0.1") { tried.add("x") }), other.port)
+            assertNull(search())
+            assertNull(search())
+            assertEquals(1, tried.size)
+            try { KosClient(fingerprint, Recorder(), strangers = strangers).connect(listOf("127.0.0.1"), other.port); fail("tried") } catch (_: IllegalArgumentException) { }
+            now = 120_000
+            assertNull(search())
+            assertEquals(2, tried.size)
+        }
+    }
+
+    @Test fun a_search_never_tries_a_public_address_or_a_name_and_ties_each_socket_to_its_network() {
+        val tied = LinkedBlockingQueue<String>()
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        KosClient(fingerprint, Recorder()).search(listOf("8.8.8.8", "example.com", "127.0.0.1").map { h -> Place(h) { tied.add(h) } }, port)
+        assertEquals(listOf("127.0.0.1"), tied.toList())
     }
 }

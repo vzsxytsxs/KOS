@@ -18,7 +18,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 
 /** The paired PC, kept in the app's private storage only (no backup: see the manifest); [mac] from "hello", for Wake-on-LAN ("" none). */
-data class SavedPc(val hosts: List<String>, val port: Int, val fingerprint: String, val id: String, val token: String, val name: String, val mac: String = "")
+data class SavedPc(val hosts: List<String>, val port: Int, val fingerprint: String, val id: String, val token: String, val name: String, val mac: String = "") {
+    /** With [host], where the PC just answered, first; the older ones stay behind it, at most four in all. */
+    fun answeredAt(host: String) = copy(hosts = (listOf(host) + hosts).distinct().take(4))
+}
 
 object Saved {
     private const val FILE = "pc"
@@ -41,14 +44,17 @@ object Saved {
     fun forget(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().clear().commit()
 }
 
-enum class Link { Off, Connecting, Online, Retrying }
+enum class Link { Off, Connecting, Online, Retrying, Searching }
+
+/** Why there is no PC on screen: no answer from it on this network, or the phone is on no Wi-Fi to look in. Never a reason to pair again. */
+enum class Missing { NoAnswer, NoWifi }
 
 /** The PC closes a terminal with no line typed for this long (PhoneTerminal.IdleTime on the PC). */
 const val TERMINAL_IDLE_MS = 5 * 60_000L
 
 /**
  * The connection while the app is in front: connects on start (pairing with a QR link, or signing in with the saved token), reconnects
- * after a drop, closes on stop. No background work: nothing runs when the app isn't open.
+ * after a drop, looks for the PC on the phone's local network when its saved addresses don't answer, closes on stop. No background work: nothing runs when the app isn't open.
  */
 class PcSession(private val context: Context) {
     /** The app's texts in its language ([context] is wrapped with it). */
@@ -57,9 +63,14 @@ class PcSession(private val context: Context) {
     private var client: KosClient? = null
     private var started = false
     private var retryMs = 1000L
+    private val lans = Lans(context) { main.post { lansChanged() } }
+    private val finding = Finding(SystemClock::elapsedRealtime) { Saved.save(context, it) }
+    private val reconnect = Runnable { if (started && client == null) saved?.let { connect(it.hosts, it.port, it.fingerprint, null) } }
 
     var saved by mutableStateOf(Saved.load(context)); private set
     var link by mutableStateOf(Link.Off); private set
+    /** The PC didn't answer the last attempt: what to tell the user (null while connected, or before the first attempt ended). */
+    var missing by mutableStateOf<Missing?>(null); private set
     var state by mutableStateOf(PcState()); private set
     var deck by mutableStateOf<List<DeckItem>>(emptyList()); private set
     /** The gamemode options' names and explanations, as the PC's Gamemode page shows them (the app's copy until the PC sends them). */
@@ -103,11 +114,31 @@ class PcSession(private val context: Context) {
 
     fun start() {
         started = true
+        finding.again()
+        finding.network(lans.now())
+        lans.start()
+        reconnect.run()
+    }
+
+    /** "Search now": the saved addresses and a search at once, whatever the wait was. */
+    fun searchNow() {
+        finding.again()
+        retryMs = 1000
+        main.removeCallbacks(reconnect)
         saved?.let { connect(it.hosts, it.port, it.fingerprint, null) }
+    }
+
+    /** The phone joined, left or changed a local network: the PC may answer there, so a waiting retry runs now. */
+    private fun lansChanged() {
+        if (!started || !finding.network(lans.now())) return
+        retryMs = 1000
+        main.removeCallbacks(reconnect)
+        reconnect.run() // nothing when a connection is open or being made
     }
 
     fun stop() {
         started = false
+        lans.stop()
         main.removeCallbacksAndMessages(null)
         client?.close()
         client = null
@@ -120,6 +151,7 @@ class PcSession(private val context: Context) {
         val l = PairLink.parse(text)
         if (l == null) { message = r.s(R.string.msg_not_a_pairing_code); return }
         message = null
+        finding.strangers.clear() // the new code may be for one of them
         connect(l.hosts, l.port, l.fingerprint, l)
     }
 
@@ -136,7 +168,9 @@ class PcSession(private val context: Context) {
         shot = null
         summary = null
         woke = null
+        missing = null
         started = true
+        lans.start() // still in front: pairing again watches the networks too
     }
 
     fun gamemode(on: Boolean) {
@@ -280,6 +314,7 @@ class PcSession(private val context: Context) {
     fun wake() {
         val pc = saved ?: return
         val packet = WakeOnLan.packet(pc.mac) ?: return
+        finding.again() // the router may give it another address as it wakes: searched again soon
         io {
             val nets = try {
                 java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
@@ -309,31 +344,40 @@ class PcSession(private val context: Context) {
         main.removeCallbacks(typeFlush)
         typePacer.reset()
         link =if (link == Link.Off) Link.Connecting else Link.Retrying
-        val c = KosClient(fingerprint, Events(hosts, port, fingerprint, pairing))
+        val began = finding.begin()
+        val search = pairing == null && began.first
+        val events = Events(hosts, port, fingerprint, pairing)
+        val c = KosClient(fingerprint, events, strangers = finding.strangers)
+        events.owner = c
         client = c
         Thread({
             try {
-                val host = c.connect(hosts, port)
-                val ordered = listOf(host) + hosts.filter { it != host } // the address that answered first, next time
+                val host = c.reach(hosts, port, { if (search) lans.places() else emptyList() }) { main.post { if (client === c) link = Link.Searching } }
+                // the address that answered first, next time (on the main thread before "paired" or "hello" get there)
+                main.post { if (client === c) if (pairing != null) events.host = host else saved = saved?.let { finding.answered(it, host) } }
                 if (pairing != null) c.pair(pairing.code, deviceName()) else saved?.let { c.auth(it.id, it.token) }
-                main.post { if (client === c) saved = saved?.copy(hosts = ordered) }
             } catch (e: Exception) {
-                main.post { if (client === c) dropped(if (pairing != null) r.s(R.string.msg_no_answer, e.message.toString()) else null) }
+                main.post {
+                    if (client !== c) return@post
+                    if (pairing != null) { dropped(r.s(R.string.msg_no_answer, e.message.toString())); return@post }
+                    missing = finding.failed(began)
+                    dropped(null)
+                }
             }
         }, "kos-connect").start()
     }
 
     private fun dropped(text: String?) {
+        client?.close() // whatever it still had open
         client = null
         terminalOpen = false
         coverQueue.reset()
         shotPending = false
         link = Link.Off
         if (text != null) { message = text; return }
-        val pc = saved ?: return
-        if (!started) return
+        if (saved == null || !started) return
         link = Link.Retrying
-        main.postDelayed({ if (started && client == null) connect(pc.hosts, pc.port, pc.fingerprint, null) }, retryMs)
+        main.postDelayed(reconnect, retryMs)
         retryMs = minOf(retryMs * 2, 10_000)
     }
 
@@ -348,23 +392,35 @@ class PcSession(private val context: Context) {
     }
 
     private inner class Events(val hosts: List<String>, val port: Int, val fingerprint: String, val pairing: PairLink?) : KosClient.Listener {
+        var owner: KosClient? = null
+
+        /** On the main thread, and only while this connection is still the session's: one replaced meanwhile changes nothing. */
+        private fun mine(work: () -> Unit) { main.post { if (client === owner) work() } }
+
+        /** Where the PC answered (main thread). */
+        var host: String? = null
+
+        /** Saved even when the app left the front meanwhile: the PC already counts this phone as paired. */
         override fun onPaired(id: String, token: String) = main.post {
-            val pc = SavedPc(hosts, port, fingerprint, id, token, "PC")
+            if (client != null && client !== owner) return@post
+            val pc = SavedPc(hosts, port, fingerprint, id, token, "PC").let { p -> host?.let { p.answeredAt(it) } ?: p }
             Saved.save(context, pc)
             saved = pc
         }.let {}
 
-        override fun onHello(pcName: String) = main.post {
+        override fun onHello(pcName: String) = mine {
             link = Link.Online
             retryMs = 1000
+            finding.again()
+            missing = null
             message = null
             this@PcSession.pcName = pcName
             saved?.let { if (it.name != pcName) { val renamed = it.copy(name = pcName); Saved.save(context, renamed); saved = renamed } }
-        }.let {}
+        }
 
-        override fun onOptionTexts(texts: List<OptionText>) = main.post { optionTexts = texts }.let {}
+        override fun onOptionTexts(texts: List<OptionText>) = mine { optionTexts = texts }
 
-        override fun onPcInfo(info: PcInfo) = main.post {
+        override fun onPcInfo(info: PcInfo) = mine {
             pcVersion = info.version
             power = info.power
             shotAllowed = info.shot
@@ -372,28 +428,28 @@ class PcSession(private val context: Context) {
             woke = null
             // kept with the pairing, for waking the PC when it doesn't answer; a PC that doesn't know it leaves the last one
             saved?.let { if (info.mac.isNotEmpty() && it.mac != info.mac) { val withMac = it.copy(mac = info.mac); Saved.save(context, withMac); saved = withMac } }
-        }.let {}
+        }
 
-        override fun onGames(games: List<Game>) = main.post { this@PcSession.games = games }.let {}
+        override fun onGames(games: List<Game>) = mine { this@PcSession.games = games }
 
         override fun onCover(id: String, image: ByteArray?) {
             val bitmap = image?.let { decode(it, 480, 720, Bitmap.Config.RGB_565) } // off the main thread
-            main.post { coverDone(id.takeIf { Games.isId(it) }, bitmap) }
+            mine { coverDone(id.takeIf { Games.isId(it) }, bitmap) }
         }
 
-        override fun onAudio(audio: Audio) = main.post { this@PcSession.audio = audio }.let {}
+        override fun onAudio(audio: Audio) = mine { this@PcSession.audio = audio }
 
-        override fun onSession(summary: SessionSummary) = main.post { this@PcSession.summary = summary }.let {}
+        override fun onSession(summary: SessionSummary) = mine { this@PcSession.summary = summary }
 
         override fun onShot(shot: Shot?) {
             val bitmap = shot?.let { decode(it.image, 4096, 4096, Bitmap.Config.ARGB_8888) }
-            main.post {
+            mine {
                 shotPending = false
                 if (shot != null && bitmap != null) this@PcSession.shot = shot to bitmap else message = Replies.text(r, "shot-failed")
             }
         }
 
-        override fun onState(state: PcState) = main.post {
+        override fun onState(state: PcState) = mine {
             val before = this@PcSession.state
             this@PcSession.state = state
             if (before.typing != state.typing) { main.removeCallbacks(typeFlush); typePacer.reset() } // a new field starts empty
@@ -401,43 +457,43 @@ class PcSession(private val context: Context) {
                 gamemodeSeenMs = SystemClock.elapsedRealtime() - pressedAt
                 pendingGamemode = null
             }
-        }.let {}
+        }
 
-        override fun onDeck(deck: List<DeckItem>) = main.post { this@PcSession.deck = deck }.let {}
+        override fun onDeck(deck: List<DeckItem>) = mine { this@PcSession.deck = deck }
 
-        override fun onDevices(devices: List<Peripheral>, partial: Boolean) = main.post {
+        override fun onDevices(devices: List<Peripheral>, partial: Boolean) = mine {
             this@PcSession.devices = if (!partial) devices else this@PcSession.devices?.map { d -> devices.firstOrNull { it.id == d.id } ?: d }
-        }.let {}
+        }
 
-        override fun onTermOut(text: String) = main.post { terminal = TermScreen.append(terminal, text) }.let {}
+        override fun onTermOut(text: String) = mine { terminal = TermScreen.append(terminal, text) }
 
-        override fun onTermEnd(why: String) = main.post {
+        override fun onTermEnd(why: String) = mine {
             terminalOpen = false
             terminal = TermScreen.append(terminal, "\n" + r.s(R.string.term_closed, why) + "\n")
-        }.let {}
+        }
 
-        override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = main.post {
-            if (what == "type") return@post // type-closed hid the card (KosClient); type-busy: that one is just dropped
+        override fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) = mine {
+            if (what == "type") return@mine // type-closed hid the card (KosClient); type-busy: that one is just dropped
             if (what == "gamemode") if (ok) gamemodeAckMs = ms else pendingGamemode = null
             if (what == "term-open" && ok) { terminalOpen = true; terminalActiveAt = SystemClock.elapsedRealtime(); message = null }
             if (what == "term-in" && ok) terminalActiveAt = SystemClock.elapsedRealtime() // the PC restarted its idle timer for this line
-            if (what == "cover") { if (!ok) coverDone(null, null); return@post } // cover-none: the name shows instead
+            if (what == "cover") { if (!ok) coverDone(null, null); return@mine } // cover-none: the name shows instead
             if (what == "shot" && !ok) shotPending = false
             if (what == "mute" && ok) refreshAudio() // the PC answers volume and output with "audio" itself, not mute
             if (!ok) message = Replies.text(r, error)
-        }.let {}
+        }
 
-        override fun onEnded(how: Ended, error: String?) = main.post {
-            if (how == Ended.Closed) return@post
+        override fun onEnded(how: Ended, error: String?) = mine {
+            if (how == Ended.Closed) return@mine
             if (how == Ended.Refused) {
-                val text = when (error) {
-                    "expired", "auth" -> { Saved.forget(context); saved = null; r.s(R.string.msg_access_ended) }
+                missing = null // it did answer
+                val text = if (pairingEnded(how, error)) { Saved.forget(context); saved = null; r.s(R.string.msg_access_ended) } else when (error) {
                     "pair-code", "pair-closed", "pair-expired" -> r.s(R.string.msg_code_used)
                     "full" -> r.s(R.string.msg_full)
                     else -> r.s(R.string.msg_refused, error.toString())
                 }
                 dropped(text)
             } else dropped(if (saved == null) r.s(R.string.msg_lost) else null)
-        }.let {}
+        }
     }
 }

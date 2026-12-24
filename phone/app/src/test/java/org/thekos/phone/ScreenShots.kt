@@ -161,6 +161,19 @@ class ScreenShots(private val device: String) {
         PcScreen(PcState(), false, null, {}, {})
     }
 
+    @Test fun pc_searching() = shot(0, "SKZ", "Looking for the PC…") {
+        MissingCard(null, true) {}
+        PcScreen(PcState(), false, null, {}, {})
+    }
+
+    @Test fun pc_not_found() = shot(0, "SKZ", "Reconnecting…") {
+        MissingCard(Missing.NoAnswer, false) {}
+        WakeCard(null) {}
+        PcScreen(PcState(), false, null, {}, {})
+    }
+
+    @Test fun pc_no_wifi() = shot(3, "Devices", "") { MissingCard(Missing.NoWifi, false) {} }
+
     @Test fun session_summary() = paparazzi.snapshot {
         KosTheme {
             Box(Modifier.fillMaxSize()) {

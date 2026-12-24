@@ -167,12 +167,31 @@ namespace KosCouch
             return a;
         }
 
+        /// A press on the keyboard on the screen: the directions move over the keys (round a row's ends), A types, X erases, Y is a
+        /// space, LB and RB change the letters' order. Done, B and the logo button are the field's own (PressGames).
+        Action PressKeys(State& s, Button b)
+        {
+            const int row = s.Key / 10, col = s.Key < CharKeys ? s.Key % 10 : s.Key - CharKeys, wide = s.Key < CharKeys ? 10 : KeyCount - CharKeys;
+            if (b == Button::Left) s.Key = row * 10 + (col + wide - 1) % wide;
+            else if (b == Button::Right) s.Key = row * 10 + (col + 1) % wide;
+            else if (b == Button::Up && row == 4) s.Key = 30 + ActionColumns[col];
+            else if (b == Button::Up && row > 0) s.Key -= 10;
+            else if (b == Button::Down && row < 3) s.Key += 10;
+            else if (b == Button::Down && row == 3) { int k = 0; while (col >= ActionColumns[k + 1]) k++; s.Key = CharKeys + k; }
+            else if (b == Button::LB || b == Button::RB || (b == Button::A && s.Key == KeyOrder)) { s.Abc = !s.Abc; return { Act::KeyLayout, {}, s.Abc ? 1 : 0 }; }
+            else if (b == Button::X || (b == Button::A && s.Key == KeyErase)) TypeChar(s, 8);
+            else if (b == Button::Y || (b == Button::A && s.Key == KeySpace)) TypeChar(s, L' ');
+            else if (b == Button::A && s.Key < CharKeys) TypeChar(s, KeyRows[s.Abc][row][col]);
+            return {};
+        }
+
         Action PressGames(State& s, Button b)
         {
             const auto list = List(s);
             const int count = Count(list.size()), cols = s.Cols;
             if (s.Typing)
             {
+                if (s.Keys && b != Button::B && b != Button::Logo && !(b == Button::A && s.Key == KeyDone)) return PressKeys(s, b);
                 // the field open: A or Down to what it found, B gives the search up; the tabs and the logo button close it and do as always
                 if (b == Button::A || b == Button::Down) { s.Typing = false; if (count) { s.In = Zone::Grid; s.Gi = 0; } return {}; }
                 if (b == Button::B) { s.Typing = false; s.Query.clear(); return {}; }
@@ -528,6 +547,8 @@ namespace KosCouch
         // The field stays only on the games in sight, with the focus on its chip (the last one).
         if (s.On != Screen::Games || s.Note != Notice::None) s.Typing = false;
         if (s.Typing) { s.In = Zone::Filters; s.Fi = Count(filters.size()) - 1; }
+        else s.Keys = false;
+        s.Key = std::clamp(s.Key, 0, KeyCount - 1);
         const int count = Count(List(s).size());
         s.Gi = std::clamp(s.Gi, 0, (std::max)(0, count - 1));
         s.Hi = std::clamp(s.Hi, 0, s.Running ? 1 : 0);
@@ -573,12 +594,12 @@ namespace KosCouch
         struct Place
         {
             Screen On; Zone In; int Gi, Fi, Hi, Di, Ci, Ni, Ki; bool Held; Notice Note; std::wstring Filter, Detail; int Ti, TvScreen, TvOutput, TvHdr, Pi;
-            bool Typing; std::wstring Query;
+            bool Typing; std::wstring Query; bool Keys, Abc; int Key;
             bool operator==(const Place&) const = default;
         };
         Place PlaceOf(const State& s)
         {
-            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi, s.Typing, s.Query };
+            return { s.On, s.In, s.Gi, s.Fi, s.Hi, s.Di, s.Ci, s.Ni, s.Ki, s.Held, s.Note, s.Filter, s.Detail, s.Ti, s.TvScreen, s.TvOutput, s.TvHdr, s.Pi, s.Typing, s.Query, s.Keys, s.Abc, s.Key };
         }
 
         /// The sound of a press: by what it did, then by the button. One that changed nothing and asked for nothing is denied.
@@ -851,6 +872,7 @@ namespace KosCouch
             if (!capture || !s.Captures[s.Ki].Clip || s.Clip.Failed) return { back, app, gap, other, logo };
             return { { Glyph::A, s.Clip.Paused ? Text::HintPlayClip() : Text::HintPause() }, back, app, gap, other, logo };
         }
+        if (s.Keys) return { { Glyph::A, Text::HintType() }, back, { Glyph::X, Text::HintErase() }, { Glyph::Y, Text::HintSpace() }, gap, { Glyph::Tabs, s.Abc ? L"QWERTY" : L"ABC" }, logo };
         if (s.Typing) return { { Glyph::A, Text::HintDone() }, back, gap, logo };
         const auto filters = Filters(s);
         const auto a = s.In == Zone::Filters ? (filters[std::clamp(s.Fi, 0, Count(filters.size()) - 1)] == SearchFilter ? Text::Search() : Text::HintFilter()) : s.In == Zone::Grid ? Text::HintOpen()
@@ -879,6 +901,8 @@ namespace KosCouch
         // (the viewer keeps the tab's push: back from it the tiles are where they were, the one that was shown among them)
         if (state.On == Screen::Detail) return state.Di >= SheetSessions ? (state.Di - SheetSessions + 1) * SheetRow + SheetPush : 0;
         if (state.On == Screen::Captures || state.On == Screen::Viewer) return (std::max)(0, state.Ki / (std::max)(1, state.CaptureCols) - 1) * (CaptureHeight + CaptureGap);
+        // the keyboard takes the foot of the screen: the hero goes up and what was found shows above it
+        if (state.On == Screen::Games && state.Keys) return HeroOn(state) ? HeroHeight + BlockGap : 0;
         if (state.On != Screen::Games || state.In != Zone::Grid) return 0;
         const int row = state.Gi / (std::max)(1, state.Cols);
         return row >= 1 ? (std::max)(0.0f, GridTop(state) + row * RowPitch - FocusRow) : 0;
@@ -1024,7 +1048,7 @@ namespace KosCouch
             s.Dim = false;
             // Enter on the phone's untouched (empty) field confirms what is here: it erases nothing
             if (v == 0 || !f[2].empty()) SetQuery(s, f[2]);
-            if (v == 1) step.Do = Press(s, Button::A);
+            if (v == 1) { s.Keys = false; step.Do = Press(s, Button::A); }
             step.Changed = true;
         }
         else if (what == L"quit") step.Quit = true;
@@ -1032,7 +1056,9 @@ namespace KosCouch
         {
             Button button;
             if (!ButtonOf(f[1], button)) return step;
+            const bool typing = s.Typing;
             step.Do = Press(s, button);
+            if (!typing && s.Typing) { s.Keys = true; s.Key = FirstLetter; } // the controller has no keys of its own
         }
         else if (what == L"sheet-begin" && n == 2) { s.PageIncoming = {}; s.PageIncoming.Id = f[1]; s.PageArriving = true; return step; }
         else if (what == L"session" && n == 7)

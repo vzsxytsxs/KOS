@@ -99,6 +99,7 @@ fun LinkLabel(link: Link) {
         Link.Online -> Kos.Go to R.string.link_online
         Link.Connecting -> Kos.Muted to R.string.link_connecting
         Link.Retrying -> Kos.Warn to R.string.link_retrying
+        Link.Searching -> Kos.Warn to R.string.link_searching
         Link.Off -> Kos.Muted to R.string.link_off
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {

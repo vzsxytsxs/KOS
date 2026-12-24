@@ -725,6 +725,8 @@ namespace
         const bool soundsFound = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"Sounds", RRF_RT_REG_DWORD, nullptr, &sounds, &soundsSize) == ERROR_SUCCESS;
         const bool openingFound = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"OpenSound", RRF_RT_REG_DWORD, nullptr, &opening, &openingSize) == ERROR_SUCCESS;
         Kept(g_state, soundsFound, sounds, openingFound, opening); // the rule is the model's, where the tests reach it
+        DWORD abc = 0, abcSize = sizeof abc; // the keyboard's letters as ABC (absent: QWERTY)
+        g_state.Abc = RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"KeysAbc", RRF_RT_REG_DWORD, nullptr, &abc, &abcSize) == ERROR_SUCCESS && abc == 1;
         DWORD dim = 5, dimSize = sizeof dim; // the toolbox's "darken when idle", in minutes (absent: 5; 0: never)
         if (RegGetValueW(HKEY_CURRENT_USER, CouchKey, L"DimMinutes", RRF_RT_REG_DWORD, nullptr, &dim, &dimSize) != ERROR_SUCCESS || dim > 120) dim = 5;
         g_dimAfter = DimAfterMs(static_cast<int>(dim), ScreenOffSeconds());
@@ -884,10 +886,10 @@ namespace
         case Act::GameBarRemove: RemoveGameBar(); break;
         case Act::SteamOverlay: SwitchSteamOverlay(action.Value != 0); break;
         case Act::SteamBusy: Toast(Text::OverlayWait()); break;
-        case Act::Sounds: case Act::OpenSound: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
+        case Act::Sounds: case Act::OpenSound: case Act::KeyLayout: // kept for the next time couch mode opens (Refresh); where it can't be written, the default is back then
         {
             const DWORD on = action.Value != 0;
-            RegSetKeyValueW(HKEY_CURRENT_USER, CouchKey, action.What == Act::Sounds ? L"Sounds" : L"OpenSound", REG_DWORD, &on, sizeof on);
+            RegSetKeyValueW(HKEY_CURRENT_USER, CouchKey, action.What == Act::Sounds ? L"Sounds" : action.What == Act::OpenSound ? L"OpenSound" : L"KeysAbc", REG_DWORD, &on, sizeof on);
             break;
         }
         case Act::ClipPlay: // A on a clip: play or pause; from its end, again from its start
@@ -978,11 +980,11 @@ namespace
             if (x < box->Left || x >= box->Right || y < box->Top || y >= box->Bottom) continue;
             if (g_state.Note != Notice::None && box->What != Part::NoticeButton) return; // an open notice takes every press
             auto button = Button::A;
-            g_state.Typing = false; // a click elsewhere leaves the search field (on its chip, A opens it again)
+            if (box->What != Part::Key) g_state.Typing = false; // a click elsewhere leaves the search field (on its chip, A opens it again)
             switch (box->What)
             {
             case Part::Tab:
-                if (box->Focus) return;
+                if (box->Focus) { Changed(); return; } // the search field may have just closed
                 Do(OpenTab(g_state, box->Index));
                 Changed();
                 Hear();
@@ -997,6 +999,10 @@ namespace
                 if (box->Index >= SheetFps && box->Index < SheetCaptures) button = x >= box->Left + (box->Right - box->Left) * 0.75f ? Button::Right : Button::Left;
                 break;
             case Part::NoticeButton: g_state.*NoteRow(g_state) = box->Index; break;
+            case Part::Key:
+                if (box->Index < 0) return;
+                g_state.Key = box->Index;
+                break;
             case Part::Control:
                 Do(ClickControl(g_state, box->Index, x >= box->Left + (box->Right - box->Left) * 0.75f));
                 Changed();
@@ -1012,18 +1018,21 @@ namespace
     {
         // in the search field these are text, or erase it (WM_CHAR takes them)
         if (FieldOpen(g_state) && (key == VK_BACK || key == VK_SPACE || key == 'X' || key == 'Y' || key == 'Q' || key == 'E')) return true;
+        // a real keyboard's key puts the one on the screen away (it types by itself, and its arrows and Enter go to the games);
+        // a key that does nothing here (Shift, a volume key) leaves it up
+        const auto press = [](Button button) { g_state.Keys = false; Pressed(button); return true; };
         switch (key)
         {
-        case VK_UP: Pressed(Button::Up); return true;
-        case VK_DOWN: Pressed(Button::Down); return true;
-        case VK_LEFT: Pressed(Button::Left); return true;
-        case VK_RIGHT: Pressed(Button::Right); return true;
-        case VK_RETURN: case VK_SPACE: Pressed(Button::A); return true;
-        case VK_ESCAPE: case VK_BACK: Pressed(Button::B); return true;
-        case 'X': Pressed(Button::X); return true;
-        case 'Y': Pressed(Button::Y); return true;
-        case 'Q': case VK_PRIOR: Pressed(Button::LB); return true;
-        case 'E': case VK_NEXT: case VK_TAB: Pressed(Button::RB); return true;
+        case VK_UP: return press(Button::Up);
+        case VK_DOWN: return press(Button::Down);
+        case VK_LEFT: return press(Button::Left);
+        case VK_RIGHT: return press(Button::Right);
+        case VK_RETURN: case VK_SPACE: return press(Button::A);
+        case VK_ESCAPE: case VK_BACK: return press(Button::B);
+        case 'X': return press(Button::X);
+        case 'Y': return press(Button::Y);
+        case 'Q': case VK_PRIOR: return press(Button::LB);
+        case 'E': case VK_NEXT: case VK_TAB: return press(Button::RB);
         default: return false;
         }
     }
@@ -1074,9 +1083,10 @@ namespace
         }
         case WM_CHAR:
             if (!FieldOpen(g_state) || Leaves()) break;
+            if (wParam != 22 && wParam != 8 && wParam < 32) return 0; // another Ctrl shortcut: nothing changes
+            g_state.Keys = false;
             if (wParam == 22) Paste();
-            else if (wParam == 8 || wParam >= 32) TypeChar(g_state, static_cast<wchar_t>(wParam));
-            else return 0;
+            else TypeChar(g_state, static_cast<wchar_t>(wParam));
             Touched(false);
             Changed();
             return 0;

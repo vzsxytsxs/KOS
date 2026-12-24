@@ -132,10 +132,12 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
     Frame(tab, { tab = it }, title, right, session.message, session::dismissMessage, scroll = !(tab == 4 && session.terminalOpen) && !gamesShown) {
         // on every tab while the PC's couch field waits; leaving it clears the field (a version 2 PC never says typing)
         if (online && session.pcVersion >= 3 && s.typing) TypeCard(s.typingLabel, online, session::typeText, session::typeEnter)
+        val searching = session.link == Link.Searching
+        if (!online && (searching || session.missing != null)) MissingCard(session.missing, searching, session::searchNow)
         when (tab) {
             0 -> {
                 val pc = session.saved
-                if (pc != null && pc.mac.isNotEmpty() && (session.link == Link.Off || session.link == Link.Retrying)) WakeCard(session.woke, session::wake)
+                if (pc != null && pc.mac.isNotEmpty() && session.link in setOf(Link.Off, Link.Retrying, Link.Searching)) WakeCard(session.woke, session::wake)
                 PcScreen(s, online, session.pendingGamemode, session::gamemode, session::profile)
                 if (online && session.power) PowerCard(online, session::powerAction)
                 if (v2 && s.replay && session.clipAllowed) ClipCard(online, session::saveClip)

@@ -99,6 +99,14 @@ fun PowerCard(online: Boolean, onPower: (String) -> Unit) = KCard(gap = 10.dp) {
     }
 }
 
+/** The PC didn't answer: why that may be, and a search at once. Never "pair again": the pairing is still good. */
+@Composable
+fun MissingCard(why: Missing?, searching: Boolean, onSearch: () -> Unit) = KCard(gap = 10.dp) {
+    Section(stringResource(if (searching) R.string.link_searching else R.string.missing_title))
+    why?.let { T(stringResource(if (it == Missing.NoWifi) R.string.missing_no_wifi else R.string.missing_help), color = Kos.Muted) }
+    KButton(stringResource(R.string.missing_search), enabled = !searching, onClick = onSearch)
+}
+
 /** While the PC doesn't answer: send it the Wake-on-LAN packet (the MAC it sent when it was last connected). */
 @Composable
 fun WakeCard(woke: String?, onWake: () -> Unit) = KCard(gap = 10.dp) {

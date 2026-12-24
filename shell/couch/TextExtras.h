@@ -42,6 +42,9 @@ namespace KosCouch::Text
     // the name search
     inline const Pair Search{ L"Search", L"Buscar" };
     inline const Pair TypeHint{ L"Type, paste with Ctrl+V, or write from a paired phone", L"Digite, cole com Ctrl+V ou escreva por um celular pareado" };
+    inline const Pair HintType{ L"Type", L"Digitar" };
+    inline const Pair HintErase{ L"Erase", L"Apagar" };
+    inline const Pair HintSpace{ L"Space", L"Espa\u00E7o" };
     inline const Pair NoMatch{ L"No game with that name", L"Nenhum jogo com esse nome" };
 
     // a game hidden from the grid
