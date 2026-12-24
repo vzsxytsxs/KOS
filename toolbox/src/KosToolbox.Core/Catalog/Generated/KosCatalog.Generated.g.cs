@@ -88,6 +88,7 @@ public static partial class KosCatalog
         "kos-couch",
         "kos-couch-hold",
         "kos-couch-combo",
+        "kos-couch-open-sound",
         "gpu-tdr",
         "hags",
         "hags-experimental",

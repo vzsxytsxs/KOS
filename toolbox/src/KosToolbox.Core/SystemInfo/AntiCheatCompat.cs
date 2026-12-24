@@ -211,7 +211,7 @@ public static class AntiCheatCompat
 
         Guard("kos-couch", Txt.AntiCheatWhatKosCouch, () =>
         {
-            if (r.UserDword(CouchKey, "Enabled") == 1) Add("kos-couch", AntiCheatSeverity.Info, Txt.AntiCheatKosCouch, NoOne, null, SrcKosCouch);
+            if (r.UserDword(CouchKey, "Enabled") is 1 or 2) Add("kos-couch", AntiCheatSeverity.Info, Txt.AntiCheatKosCouch, NoOne, null, SrcKosCouch);
         });
 
         Guard("kos-start", Txt.AntiCheatWhatKosStart, () =>

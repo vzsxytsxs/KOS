@@ -6202,20 +6202,21 @@ tweak kos-couch
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. While this is on, KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once; turned off, both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running."
+  Description = "A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. On: KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once. Only with a controller connected: KosCouch.exe stays closed while no controller is connected (the engine still looks for one every two seconds), starts when one is connected, and closes 10 minutes after the last one is gone, unless couch mode is open; KOS Couch in the Start menu still opens it, within a couple of seconds. Off: both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Couch mode"
   Id = "kos-couch"
-  Kind = Toggle
+  Kind = Choice
   KosDefault = null
   LessSecureOption = null
   Measurable = False
   Name = "Couch mode (KOS Couch)"
   NeedsAdmin = False
   Options = [
-    TweakOption { Key = off, Label = Disabled }
-    TweakOption { Key = on, Label = Enabled }
+    TweakOption { Key = off, Label = Off }
+    TweakOption { Key = on, Label = On }
+    TweakOption { Key = controller, Label = Only with a controller connected }
   ]
   Page = "windows"
   Prepare = null
@@ -6229,7 +6230,7 @@ tweak kos-couch
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode (KOS Couch) A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. While this is on, KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once; turned off, both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running. Gaming Couch mode"
+  SearchText = "Couch mode (KOS Couch) A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. On: KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once. Only with a controller connected: KosCouch.exe stays closed while no controller is connected (the engine still looks for one every two seconds), starts when one is connected, and closes 10 minutes after the last one is gone, unless couch mode is open; KOS Couch in the Start menu still opens it, within a couple of seconds. Off: both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running. Gaming Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchHost) and shell\\couch (KosCouch.exe)"
@@ -6248,6 +6249,7 @@ tweak kos-couch
             RequiredKeyMessage = null
           }
         Targets = {
+          controller: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
           on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
         }
@@ -6370,6 +6372,63 @@ tweak kos-couch-combo
           off: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
           sticks: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
           view-menu: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+        }
+      }
+  ]
+  Tab = "Gaming"
+  WindowsDefault = null
+tweak kos-couch-open-sound
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode\u0027s Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu\u0027s sounds are turned off there, on the row above it."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Couch mode"
+  Id = "kos-couch-open-sound"
+  Kind = Choice
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "Couch mode: opening sound"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = default, Label = Default }
+    TweakOption { Key = alternative, Label = Alternative }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Couch mode: opening sound The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode\u0027s Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu\u0027s sounds are turned off there, on the row above it. Gaming Couch mode"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\couch (KosCouch.exe reads it each time couch mode opens; CouchCore.h, Kept)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Couch \u2192 OpenSound"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Couch\\OpenSound"
+            Kind = DWord
+            MachineWide = False
+            Name = "OpenSound"
+            Path = "Software\\TheKOS\\Couch"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          alternative: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          default: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
         }
       }
   ]
