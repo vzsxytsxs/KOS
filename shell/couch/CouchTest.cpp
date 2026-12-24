@@ -23,12 +23,12 @@ namespace
     {
         static const wchar_t* const names[] = { L"None", L"Play", L"Back", L"CloseGame", L"ForceClose", L"Volume", L"Mute", L"Output", L"Gamemode", L"Profile", L"Power",
             L"Exit", L"Favorite", L"GameBarClose", L"GameBarRemove", L"Captures", L"OpenCapture", L"Where", L"Hdr", L"DisplayKeep", L"DisplayBack", L"Sounds", L"OpenSound",
-            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures", L"Light", L"PadTest" };
-        static_assert(std::size(names) == static_cast<size_t>(Act::PadTest) + 1, "a name for each thing asked"); // read by the number
+            L"ClipPlay", L"ClipSeek", L"Tv", L"TvScreens", L"TvSetup", L"Hide", L"Sheet", L"GameSet", L"GameCaptures", L"Light", L"PadTest", L"KeyLayout" };
+        static_assert(std::size(names) == static_cast<size_t>(Act::KeyLayout) + 1, "a name for each thing asked"); // read by the number
         std::wstring text = names[static_cast<int>(a.What)];
         if (!a.Text.empty()) text += L" " + a.Text;
         if (a.What == Act::Volume || a.What == Act::Mute || a.What == Act::Gamemode || a.What == Act::Profile || a.What == Act::Where || a.What == Act::Hdr || a.What == Act::Sounds
-            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv || a.What == Act::Light || a.What == Act::PadTest)
+            || a.What == Act::OpenSound || a.What == Act::ClipSeek || a.What == Act::Tv || a.What == Act::Light || a.What == Act::PadTest || a.What == Act::KeyLayout)
             text += L" " + std::to_wstring(a.Value);
         return text;
     }
@@ -93,7 +93,7 @@ namespace
             + L" tv=" + n(s.Tv) + L" tvconf=" + n(s.TvConfigured) + L" tvstart=" + n(s.TvAtStart) + L" tvthen=" + n(s.TvThen) + L" ti=" + n(s.Ti)
             + L" tvscreen=" + n(s.TvScreen) + L" tvscreens=" + n(static_cast<long long>(s.TvScreens.size())) + L" tvoutput=" + n(s.TvOutput) + L" tvhdr=" + n(s.TvHdr)
             + L" alerts=" + n(static_cast<long long>(s.Alerts.size())) + L" dim=" + n(s.Dim)
-            + L" light=" + n(s.Light) + L"," + n(s.LightColor) + L" pi=" + n(s.Pi) + L" typing=" + n(FieldOpen(s)) + L" query=" + s.Query
+            + L" keys=" + n(s.Keys) + L" key=" + n(s.Key) + L" abc=" + n(s.Abc) + L" light=" + n(s.Light) + L"," + n(s.LightColor) + L" pi=" + n(s.Pi) + L" typing=" + n(FieldOpen(s)) + L" query=" + s.Query
             + L" test=" + test
             // the game's page: whose rows arrived, its settings as shown (and which are grey), its sessions' lines, a game's captures shown
             + L" page=" + (PageOn(s) ? s.Page.Id : L"") + L" sets=" + sets + L" rows=" + rows + L" frompage=" + (s.FromPage ? n(s.PageSession) : L"")
@@ -124,6 +124,7 @@ namespace
                     + L" do=" + Said(step.Do) + L" verb=" + Verb(step.Do) + L" toast=" + (step.Toast ? step.Toast : L"")
                     + (step.Corner.empty() ? L"" : L" corner=" + step.Corner) + (step.Said.empty() ? L"" : L" said=" + step.Said) + L"\n";
             }
+            else if (command == L"keyboard") state.Keys = false; // a real keyboard's key, as the window takes it
             else if (command == L"char") TypeChar(state, static_cast<wchar_t>(_wtoi(rest.c_str()))); // "char <code>": a key typed on a keyboard
             else if (command == L"press")
             {

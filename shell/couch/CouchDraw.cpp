@@ -765,7 +765,7 @@ namespace KosCouch
                 Mark(Part::Filter, i, r, focus);
                 x += w + 12;
             }
-            if (s.Typing)
+            if (s.Typing && !s.Keys)
             {
                 const auto hint = Lay(Text::TypeHint(), Face::Text, 19, Normal);
                 if (x + 8 + hint.Width <= width - Margin) Put(hint, x + 8, top + (FilterHeight - hint.Height) / 2, S3); // a full row of stores leaves no room
@@ -797,6 +797,29 @@ namespace KosCouch
             Mark(Part::Cover, index, r, focus);
         }
 
+        /// The keyboard on the screen, over the foot: Done is the last key. A click between its keys reaches nothing under it.
+        void Keyboard(const State& s)
+        {
+            constexpr float key = 86, tall = 60, gap = 8, pad = 20, wide = 10 * key + 9 * gap, high = 5 * tall + 4 * gap;
+            const float left = (width - wide) / 2, top = 1080 - 96 - high - 2 * pad;
+            const D2D1_RECT_F panel{ left - pad, top, left + wide + pad, top + high + 2 * pad };
+            Fill(panel, S1, 1, 16);
+            Mark(Part::Key, -1, panel, false);
+            for (int i = 0; i < KeyCount; i++)
+            {
+                const int from = i < CharKeys ? i % 10 : ActionColumns[i - CharKeys], to = i < CharKeys ? from + 1 : ActionColumns[i - CharKeys + 1];
+                const float x = left + from * (key + gap), y = top + pad + (i / 10) * (tall + gap);
+                const D2D1_RECT_F r{ x, y, x + (to - from) * (key + gap) - gap, y + tall };
+                const bool focus = s.Key == i;
+                Fill(r, focus ? Light : S2, 1, 8);
+                const std::wstring text = i < CharKeys ? std::wstring(1, KeyRows[s.Abc][i / 10][i % 10])
+                    : i == KeyOrder ? std::wstring(s.Abc ? L"QWERTY" : L"ABC") : i == KeySpace ? Text::HintSpace() : i == KeyErase ? Text::HintErase() : Text::HintDone();
+                const auto label = Lay(text, Face::Text, 24, SemiBold);
+                Put(label, x + (r.right - x - label.Width) / 2, y + (tall - label.Height) / 2, focus ? Black : Soft);
+                Mark(Part::Key, i, r, focus);
+            }
+        }
+
         void Games(const State& s)
         {
             const auto list = List(s);
@@ -822,6 +845,7 @@ namespace KosCouch
             for (int k = 0; k < count; k++) if (k != focus) cell(k);
             if (focus >= 0 && focus < count) cell(focus); // last: its shadow and ring lie over its neighbours
             rt->PopAxisAlignedClip();
+            if (s.Keys) Keyboard(s);
         }
 
         void Detail(const State& s)
