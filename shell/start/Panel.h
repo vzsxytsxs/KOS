@@ -735,7 +735,7 @@ namespace
                 + L" (" + std::to_wstring(shown / 10) + L"." + std::to_wstring(shown % 10) + L" ms from the message), animations " + (g_panelAnimate ? L"on" : L"off"));
         }
         // What may have changed since: read now, on the workers.
-        SoundSoon(); PcSoon(); ReadLightSoon(g_panelScreen);
+        SoundSoon(); PcSoon(); DevicesSoon(); ReadLightSoon(g_panelScreen);
         SetTimer(g_panel, PanelTick, 1000, nullptr);
         return true;
     }

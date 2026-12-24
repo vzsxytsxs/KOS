@@ -1115,7 +1115,7 @@ namespace
             catch (...) { Log(L"quick panel: a block's change failed"); }
             g_changing[static_cast<int>(tile)]--;
             PcSoon();
-            if (tile == Tile::Bluetooth) DevicesSoon();
+            if (tile == Tile::Bluetooth) { ReadRadios(); DevicesSoon(); } // the list is read only with the radio on
         };
         if (tile == Tile::Vpn) std::thread(work).detach(); // dialing takes as long as the server does: the other blocks don't wait
         else g_pcWorker.Post(work);
