@@ -10,8 +10,8 @@
 namespace
 {
     enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo,
-        PhRing, PhDnd, PhNote, PhX, PhClear, PhReply, PhSend, PhPlay, PhNext }; // the phone's (PhonePanel.h)
-    enum class PPage { Main, Sound, Bluetooth, AppOut };
+        PhRing, PhDnd, PhNote, PhX, PhClear, PhReply, PhSend, PhPlay, PhNext, PhOpen }; // the phone's (PhonePanel.h)
+    enum class PPage { Main, Sound, Bluetooth, AppOut, Phone };
     struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false, Phone = false; }; // List: inside the page's (or the phone's) scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
     const int VolumeBar = 0, LightBar = 1, AppBar = 100; // a bar's Arg; a screen's is LightBar + its place in Screens, an app's AppBar + its place in Apps
@@ -78,6 +78,9 @@ namespace
     float Hot(PAct what, int arg) { return Moving(L"hover " + PKey(what, arg), g_panelHover == PTarget{ what, arg } ? 1.0f : 0.0f, 80); }
     bool Focused(PAct what, int arg) { return g_panelKeys && g_panelFocus == PTarget{ what, arg }; }
     extern float g_hitX;
+    extern bool g_phonePage;
+    void DrawPhoneWay(const D2D1_RECT_F& r);
+    void DrawPhone(float height);
     void PHitAdd(const D2D1_RECT_F& r, PAct what, int arg = 0) { g_panelHits.push_back({ { r.left + g_hitX, r.top, r.right + g_hitX, r.bottom }, what, arg, false }); }
 
     /// A square button (36) with one glyph.
@@ -275,6 +278,7 @@ namespace
     {
         const float x = 16, w = PanelW - 32;
         float y = 16;
+        if (g_phonePage) { DrawPhoneWay({ x, y, x + w, y + 56 }); y += 68; }
         if (g_pd.Media.Present) y = DrawMedia(x, y, w) + 12;
         if (g_pd.HasVolume) { WideBar({ x, y, x + w, y + 44 }, VolumeBar, L"volume", VolumeGlyph(g_pd.Volume, g_pd.Mute), L"", g_pd.Out >= 0 ? OutTitle(g_pd.Outs[g_pd.Out]) : L"", g_pd.Volume, g_pd.Mute, true); y += 52; }
         // One brightness bar per screen that takes one, wherever the panel is; with a single one it has no name.
@@ -461,6 +465,7 @@ namespace
     float DrawPage(PPage page, float height)
     {
         if (page == PPage::Main) return DrawMain(height);
+        if (page == PPage::Phone) { DrawHead(Text::PhoneTitle(), false); DrawPhone(height); return height; }
         wchar_t title[160];
         _snwprintf_s(title, _TRUNCATE, Text::PanelAppOutFormat(), g_outApp.Name.c_str());
         DrawHead(page == PPage::Sound ? Text::PanelSound() : page == PPage::AppOut ? title : Text::Bluetooth(), page == PPage::Bluetooth && !g_pd.BluetoothLocked && g_pd.Bluetooth >= 0);
@@ -510,24 +515,30 @@ namespace
         g_panelScale = GetDpiForWindow(g_panel) / 96.0f;
         const auto& wa = g_panelMonitor.rcWork;
         const float room = (wa.bottom - wa.top) / g_panelScale - 24;
+        APPBARDATA bar{ sizeof bar };
+        const UINT edge = SHAppBarMessage(ABM_GETTASKBARPOS, &bar) ? bar.uEdge : ABE_BOTTOM;
+        // The phone beside it, when the screen has room for both; the quick panel stays where it is either way. No room: a page of it.
+        const int w = static_cast<int>(PanelW * g_panelScale), gap = static_cast<int>(PhoneGap * g_panelScale), away = static_cast<int>(PhoneAway * g_panelScale), edgeGap = static_cast<int>(12 * g_panelScale);
+        g_phoneLeft = edge != ABE_LEFT;
+        bool fits = PhoneFits(g_phoneLeft, PanelSpot(edge, wa.left, wa.top, wa.right, wa.bottom, w, 1, edgeGap).X, w, gap, wa.left, wa.right);
+#ifdef KOS_START_PROBE
+        if (wcsstr(GetCommandLineW(), L"--test-narrow")) fits = false;
+#endif
+        g_phoneShown = g_phoneWanted && fits;
+        g_phonePage = g_phoneWanted && !fits;
+        if (g_page == PPage::Phone && !g_phonePage) g_page = PPage::Main; // the phone left, or there is room now
         g_dry = true;
         const auto hits = g_panelHits;
         g_mainH = DrawMain(0);
-        const float asked = g_page == PPage::Main ? g_mainH : (std::max)(g_mainH, DrawPage(g_page, 0));
+        const float asked = g_page == PPage::Main ? g_mainH : g_page == PPage::Phone ? (std::max)(g_mainH, 420.0f) : (std::max)(g_mainH, DrawPage(g_page, 0));
         g_panelHits = hits;
         g_dry = false;
         g_panelH = (std::min)(asked, room);
-        g_listMax = g_page == PPage::Main ? 0 : (std::max)(0.0f, asked - g_panelH);
+        g_listMax = g_page == PPage::Main || g_page == PPage::Phone ? 0 : (std::max)(0.0f, asked - g_panelH);
         g_listScroll = std::clamp(g_listScroll, 0.0f, g_listMax);
-        APPBARDATA bar{ sizeof bar };
-        const UINT edge = SHAppBarMessage(ABM_GETTASKBARPOS, &bar) ? bar.uEdge : ABE_BOTTOM;
         g_panelDown = edge != ABE_TOP;
-        const int w = static_cast<int>(PanelW * g_panelScale), h = static_cast<int>(g_panelH * g_panelScale + 0.5f), margin = static_cast<int>(Margin * g_panelScale);
-        const auto at = PanelSpot(edge, wa.left, wa.top, wa.right, wa.bottom, w, h, static_cast<int>(12 * g_panelScale));
-        // The phone's half beside it, when the screen has room for both; the quick panel stays where it is either way.
-        const int gap = static_cast<int>(PhoneGap * g_panelScale), away = static_cast<int>(PhoneAway * g_panelScale);
-        g_phoneLeft = edge != ABE_LEFT;
-        g_phoneShown = g_phoneWanted && PhoneFits(g_phoneLeft, at.X, w, gap, wa.left, wa.right);
+        const int h = static_cast<int>(g_panelH * g_panelScale + 0.5f), margin = static_cast<int>(Margin * g_panelScale);
+        const auto at = PanelSpot(edge, wa.left, wa.top, wa.right, wa.bottom, w, h, edgeGap);
         const bool before = g_phoneShown && g_phoneLeft;
         g_quickX = Margin + (before ? static_cast<float>(away) / g_panelScale : 0); // whole pixels, as the window's place
         g_panelPos = { at.X - margin - (before ? away : 0), at.Y - margin };
@@ -570,6 +581,7 @@ namespace
         return shown;
     }
 
+    void PanelRedraw(bool place = true);
     bool PaintPanel()
     {
 #ifdef KOS_START_PROBE
@@ -594,6 +606,7 @@ namespace
         g_rt->SetTransform(D2D1::Matrix3x2F::Translation(g_quickX + g_pageFrom * 12 * (1 - page), Margin));
         g_panelHits.clear();
         DrawPage(g_page, g_panelH);
+        if (g_page == PPage::Phone && g_phoneScroll > g_phoneMax) { g_phoneScroll = g_phoneMax; PanelRedraw(false); } // the list got shorter
         if (sliding) g_rt->PopLayer();
         if (shape) g_rt->PopLayer();
         g_rt->SetTransform(D2D1::Matrix3x2F::Identity());
@@ -623,7 +636,7 @@ namespace
     }
     /// Drawn once for all that changed in this turn of messages.
     /// place: its parts may have changed; a value or the mouse alone changes no size.
-    void PanelRedraw(bool place = true)
+    void PanelRedraw(bool place)
     {
         g_panelPlace |= place;
         if (g_drag >= 0 && g_panelPacer.On) { g_panelDirty = true; return; } // the next frame draws it
@@ -702,7 +715,7 @@ namespace
         g_page = page;
         g_listScroll = 0;
         g_panelHover = {};
-        g_panelFocus = page != PPage::Main ? PTarget{ PAct::Back } : PTarget{ from == PPage::Bluetooth ? PAct::Devices : PAct::Sound };
+        g_panelFocus = page != PPage::Main ? PTarget{ PAct::Back } : PTarget{ from == PPage::Bluetooth ? PAct::Devices : from == PPage::Phone ? PAct::PhOpen : PAct::Sound };
         g_pageFrom = page == PPage::Main || from == PPage::AppOut ? -1 : 1;
         g_pageGlide = g_panelAnimate ? Glide{ 0, 1, Now(), 100 } : Glide{ 1, 1 };
         std::erase_if(g_glides, [](const auto& g) { return g.first != L"media"; }); // the new page's parts are there at once
@@ -743,6 +756,7 @@ namespace
         case PAct::Next: MediaCommand(1); break;
         case PAct::Mute: ToggleMute(t.Arg); break;
         case PAct::Sound: PanelGo(PPage::Sound); break;
+        case PAct::PhOpen: g_phoneScroll = 0; PanelGo(PPage::Phone); break;
         case PAct::Devices: PanelGo(PPage::Bluetooth); break;
         case PAct::Back: PanelBack(); break;
         case PAct::AppOutput: if (i < g_pd.Apps.size()) { g_outApp = g_pd.Apps[i]; PanelGo(PPage::AppOut); } break;
@@ -815,7 +829,7 @@ namespace
         for (int i = static_cast<int>(g_panelHits.size()) - 1; i >= 0; i--)
         {
             const auto& h = g_panelHits[i];
-            if (x >= h.R.left && x < h.R.right && y >= h.R.top && y < h.R.bottom && (!h.List || (y >= (h.Phone ? PhoneListTop : HeadH) && y < g_panelH))) return i;
+            if (x >= h.R.left && x < h.R.right && y >= h.R.top && y < h.R.bottom && (!h.List || (y >= (h.Phone ? PhoneList() : HeadH) && y < g_panelH))) return i;
         }
         return -1;
     }
@@ -983,7 +997,7 @@ namespace
             ScreenToClient(hwnd, &p);
             const int i = PanelHitAt(p), delta = GET_WHEEL_DELTA_WPARAM(w);
             const bool bar = i >= 0 && (g_panelHits[i].What == PAct::Bar || g_panelHits[i].What == PAct::Mute);
-            if (g_phoneShown && (g_phoneLeft ? PanelX(p.x) < -PhoneGap : PanelX(p.x) >= PanelW + PhoneGap)) { if (g_phoneMax > 0) { g_phoneScroll = std::clamp(g_phoneScroll - delta / 120.0f * 60, 0.0f, g_phoneMax); PanelRedraw(false); } }
+            if (g_page == PPage::Phone || (g_phoneShown && (g_phoneLeft ? PanelX(p.x) < -PhoneGap : PanelX(p.x) >= PanelW + PhoneGap))) { if (g_phoneMax > 0) { g_phoneScroll = std::clamp(g_phoneScroll - delta / 120.0f * 60, 0.0f, g_phoneMax); PanelRedraw(false); } }
             else if (g_listMax > 0) { g_listScroll = std::clamp(g_listScroll - delta / 120.0f * 60, 0.0f, g_listMax); PanelRedraw(); } // a list longer than the page scrolls
             else if (bar) { const int now = BarNow(g_panelHits[i].Arg), next = WheelValue(now, delta, g_wheelRest); if (next != now) SetBar(g_panelHits[i].Arg, next); }
             return 0;

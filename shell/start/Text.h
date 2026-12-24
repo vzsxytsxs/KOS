@@ -117,6 +117,7 @@ namespace KosStart::Text
     inline const Pair PanelOpenToolbox{ L"Open KOS Toolbox", L"Abrir o KOS Toolbox" };
 
     // The phone's panel (PhonePanel.h).
+    inline const Pair PhoneTitle{ L"Phone", L"Celular" };
     inline const Pair PhoneConnected{ L"Connected over Wi-Fi", L"Conectado pelo Wi-Fi" };
     inline const Pair PhoneCharging{ L"Charging", L"Carregando" };
     inline const Pair PhoneFullFormat{ L"Charging, full in %d min", L"Carregando, cheio em %d min" };

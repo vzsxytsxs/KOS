@@ -5,10 +5,15 @@
 
 namespace
 {
-    const float PhoneGap = 12, PhoneListTop = 160, PhoneAway = PanelW + PhoneGap;
+    const float PhoneGap = 12, PhoneAway = PanelW + PhoneGap;
+    extern bool g_phoneShown;
+    /// How much lower its parts stand as a page of the quick panel: under the page's head.
+    float PhoneDown() { return g_phoneShown ? 0 : HeadH - 12; }
+    float PhoneList() { return 160 + PhoneDown(); }
     PhoneView g_phone;                  // the menu thread's copy, with what was just asked already done
     unsigned g_phoneSeq;
-    bool g_phoneWanted, g_phoneShown;   // a phone was there at the opening; and the screen has room
+    bool g_phoneWanted, g_phoneShown;   // a phone was there at the opening; and it stands beside the quick panel
+    bool g_phonePage;                   // the screen has no room for both: a bar on the quick panel's main page opens it as a page
     bool g_phoneLeft = true;            // to the quick panel's left
     float g_quickX = Margin, g_hitX;    // where the quick panel starts in the window; what PHitAdd moves a part by
     float g_phoneScroll, g_phoneMax;
@@ -106,6 +111,7 @@ namespace
     /// The battery as the wide bars are: light up to its charge, with the phone's name, what it is doing and the number over both sides.
     void DrawPhoneBattery(const D2D1_RECT_F& r)
     {
+        if (g_dry) return;
         std::wstring state = g_phone.Charging ? Text::PhoneCharging() : Text::PhoneConnected();
         if (g_phone.Charging && g_phone.FullMin > 0) state = Counted(g_phone.FullMin >= 60 ? Text::PhoneFullHoursFormat : Text::PhoneFullFormat, g_phone.FullMin >= 60 ? (g_phone.FullMin + 30) / 60 : g_phone.FullMin);
         const float edge = r.left + (r.right - r.left) * Moving(L"phone battery", static_cast<float>(g_phone.Battery), 100) / 100;
@@ -151,7 +157,7 @@ namespace
         }
         const float title = n.Title.empty() ? 0.0f : 20.0f, head = 10 + 16 + 2 + title + text + 10, height = head + (open && n.Reply ? 44.0f : 0.0f);
         const D2D1_RECT_F card{ x, y, x + w, y + height };
-        if (y + height > PhoneListTop && y < bottom) // on screen
+        if (y + height > PhoneList() && y < bottom) // on screen
         {
             Fill(card, S1, 8);
             Fill({ x, y, x + w, y + head }, S2, 8, 0.6f * Hot(PAct::PhNote, arg));
@@ -203,18 +209,27 @@ namespace
         return y + height + 6;
     }
 
-    /// The phone's half, as high as the quick panel; its own coordinates start at its left.
+    /// On the quick panel's main page when both don't fit: the battery, which opens the phone's page.
+    void DrawPhoneWay(const D2D1_RECT_F& r)
+    {
+        DrawPhoneBattery(r);
+        Outline(r, 8, Mix(S3, Light, Hot(PAct::PhOpen, 0)), 1.5f, -1);
+        if (Focused(PAct::PhOpen, 0)) Outline(r, 8, Light, 2, 2);
+        PHitAdd(r, PAct::PhOpen);
+    }
+
+    /// The phone's half, as high as the quick panel, or its page; its own coordinates start at its left.
     void DrawPhone(float height)
     {
-        const float x = 16, w = PanelW - 32;
-        DrawPhoneBattery({ x, 16, x + w, 72 });
+        const float x = 16, w = PanelW - 32, top = PhoneDown();
+        DrawPhoneBattery({ x, 16 + top, x + w, 72 + top });
         const bool dnd = g_phone.Dnd >= 0;
         const float bw = dnd ? (w - 8) / 2 : w;
-        PhoneButton(x, 84, bw, 0xE767, g_phone.Ring ? Text::PhoneStop() : Text::PhoneFind(), PAct::PhRing, g_phone.Ring);
-        if (dnd) PhoneButton(x + bw + 8, 84, bw, 0xE708, Text::PhoneSilence(), PAct::PhDnd, g_phone.Dnd == 1);
+        PhoneButton(x, 84 + top, bw, 0xE767, g_phone.Ring ? Text::PhoneStop() : Text::PhoneFind(), PAct::PhRing, g_phone.Ring);
+        if (dnd) PhoneButton(x + bw + 8, 84 + top, bw, 0xE708, Text::PhoneSilence(), PAct::PhDnd, g_phone.Dnd == 1);
 
-        g_rt->PushAxisAlignedClip({ 0, PhoneListTop, PanelW, height }, D2D1_ANTIALIAS_MODE_ALIASED);
-        float y = PhoneListTop - g_phoneScroll;
+        g_rt->PushAxisAlignedClip({ 0, PhoneList(), PanelW, height }, D2D1_ANTIALIAS_MODE_ALIASED);
+        float y = PhoneList() - g_phoneScroll;
         if (g_phone.NotesOn)
         {
             Write(Text::PhoneNotes(), { x, y + 6, x + w, y + 22 }, Size::Small, false, S3);
@@ -268,7 +283,7 @@ namespace
         g_phoneMax = (std::max)(0.0f, y + g_phoneScroll + 8 - height);
         if (g_phoneMax > 0)
         {
-            const float room = height - PhoneListTop - 8, bar = (std::max)(24.0f, room * room / (room + g_phoneMax)), at = PhoneListTop + (room - bar) * (std::min)(1.0f, g_phoneScroll / g_phoneMax);
+            const float room = height - PhoneList() - 8, bar = (std::max)(24.0f, room * room / (room + g_phoneMax)), at = PhoneList() + (room - bar) * (std::min)(1.0f, g_phoneScroll / g_phoneMax);
             Fill({ PanelW - 6, at, PanelW - 3, at + bar }, S2, 1.5f);
         }
         if (!g_said.empty() && GetTickCount64() < g_saidUntil)
@@ -286,7 +301,7 @@ namespace
     /// The part's own place in the phone's list, brought into sight.
     void PhoneIntoSight(const D2D1_RECT_F& r)
     {
-        if (r.top < PhoneListTop) g_phoneScroll += r.top - PhoneListTop;
+        if (r.top < PhoneList()) g_phoneScroll += r.top - PhoneList();
         if (r.bottom > g_panelH - 8) g_phoneScroll += r.bottom - g_panelH + 8;
         g_phoneScroll = std::clamp(g_phoneScroll, 0.0f, g_phoneMax);
     }

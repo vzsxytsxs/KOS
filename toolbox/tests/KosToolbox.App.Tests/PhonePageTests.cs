@@ -448,8 +448,8 @@ public sealed partial class PhonePageTests : IDisposable
         Assert.Equal(Txt.PhonePanelTurnOn, page.PanelToggleText);
 
         page.PanelToggleCommand.Execute(null);
-        await WaitUntil(() => page.PanelOn);
-        Assert.Contains((Txt.PhonePanelTurnedOn, ToastKind.Success), Toasted());
+        await WaitUntil(() => Toasted().Contains((Txt.PhonePanelTurnedOn, ToastKind.Success))); // the toast comes after the switch
+        Assert.True(page.PanelOn);
         Assert.Equal(Txt.PhonePanelWaiting, page.PanelStatus);
         svc.State.PanelDevice = "dev1";
         await page.RefreshAsync();
@@ -459,7 +459,8 @@ public sealed partial class PhonePageTests : IDisposable
         Assert.Equal(Txt.PhonePanelWaiting, page.PanelStatus);
 
         page.PanelToggleCommand.Execute(null);
-        await WaitUntil(() => !page.PanelOn);
+        await WaitUntil(() => Toasted().Contains((Txt.PhonePanelTurnedOff, ToastKind.Success)));
+        Assert.False(page.PanelOn);
         Assert.Equal(["panel True", "panel False"], svc.Calls);
     }
 
