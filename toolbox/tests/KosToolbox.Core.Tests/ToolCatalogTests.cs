@@ -92,6 +92,8 @@ public sealed class ToolCatalogTests : IDisposable
         DownloadManifest.Reset();
         Assert.Equal("good", ToolCatalog.Validate("good").Id);
         new ElevatedJob { ToolInstall = "good" }.Validate();
+        new ElevatedJob { ToolRemove = "good" }.Validate();
+        Assert.Throws<InvalidOperationException>(() => new ElevatedJob { ToolRemove = "nope" }.Validate());
         foreach (var id in new[] { "linkonly", "unpinned", "dotdot", "slash", "up", "rooted", "plain", "not-in-the-manifest" })
         {
             Assert.Throws<InvalidOperationException>(() => ToolCatalog.Validate(id));
@@ -190,7 +192,7 @@ public sealed class ToolCatalogTests : IDisposable
     {
         var tools = Root();
         ToolCatalog.SignerOf = _ => throw new InvalidOperationException("an unsigned pin asks no signer");
-        ToolCatalog.InstallFrom(Single("s", null, new ToolSpec("S", "https://example.com/", "Single.exe")), Encoding.ASCII.GetBytes("MZ"));
+        ToolCatalog.InstallFrom(Single("s", null, new ToolSpec("S", "https://example.com/", "Single.exe") { Unsigned = true }), Encoding.ASCII.GetBytes("MZ"));
         var exe = Path.Combine(tools, "S", "Single.exe");
         Assert.Equal("MZ", File.ReadAllText(exe));
         Assert.Equal(new[] { Path.Combine(tools, "S") }, Directory.GetDirectories(tools)); // no stage left
@@ -223,10 +225,11 @@ public sealed class ToolCatalogTests : IDisposable
     public void AnInstallerRunsWithItsSilentSwitches_AndOnlyCountsIfItsProgramIsThere()
     {
         var tools = Root();
+        ToolCatalog.SignerOf = _ => "Pub Inc";
         var spec = new ToolSpec("I", "https://example.com/", "%ProgramFiles%/kos-test-not-there-" + Guid.NewGuid().ToString("N") + "/i.exe") { Install = ["/S"] };
         string[]? args = null;
         ToolCatalog.RunInstaller = (setup, a) => { args = a; Assert.Equal("single-1.exe", Path.GetFileName(setup)); Assert.StartsWith(tools, setup); return 5; };
-        var ex = Assert.Throws<InvalidDataException>(() => ToolCatalog.InstallFrom(Single("i", null, spec), [1]));
+        var ex = Assert.Throws<InvalidDataException>(() => ToolCatalog.InstallFrom(Single("i", "Pub Inc", spec), [1]));
         Assert.Contains("exit code 5", ex.Message);
         Assert.Equal(["/S"], args);
         Assert.Empty(Directory.GetDirectories(tools)); // the setup and its stage are gone
@@ -239,7 +242,7 @@ public sealed class ToolCatalogTests : IDisposable
     [InlineData("x.exe")]
     public void AnInstalledProgramOutsideProgramFilesIsRefused(string exe)
     {
-        DownloadManifest.Source = () => Manifest($"{{\"id\":\"i\",\"url\":\"https://example.com/i-1.exe\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"I\",\"page\":\"https://example.com/\",\"exe\":\"{exe}\",\"install\":[\"/S\"]}}}}");
+        DownloadManifest.Source = () => Manifest($"{{\"id\":\"i\",\"url\":\"https://example.com/i-1.exe\",\"publisher\":\"Pub\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"I\",\"page\":\"https://example.com/\",\"exe\":\"{exe}\",\"install\":[\"/S\"]}}}}");
         DownloadManifest.Reset();
         Assert.Throws<InvalidOperationException>(() => ToolCatalog.Validate("i"));
     }
@@ -249,7 +252,7 @@ public sealed class ToolCatalogTests : IDisposable
     [InlineData("C:/up.exe")]
     public void AProgramShortcutOutsideTheFolderIsRefused(string path)
     {
-        DownloadManifest.Source = () => Manifest($"{{\"id\":\"m\",\"url\":\"https://example.com/m-1.zip\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"M\",\"page\":\"https://example.com/\",\"exe\":\"a.exe\",\"programs\":[{{\"name\":\"Up\",\"path\":\"{path}\"}}]}}}}");
+        DownloadManifest.Source = () => Manifest($"{{\"id\":\"m\",\"url\":\"https://example.com/m-1.zip\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"M\",\"unsigned\":true,\"page\":\"https://example.com/\",\"exe\":\"a.exe\",\"programs\":[{{\"name\":\"Up\",\"path\":\"{path}\"}}]}}}}");
         DownloadManifest.Reset();
         Assert.Throws<InvalidOperationException>(() => ToolCatalog.Validate("m"));
     }
@@ -268,10 +271,29 @@ public sealed class ToolCatalogTests : IDisposable
     }
 
     [Fact]
+    public void AToolInUseStaysRemovable_WithItsShortcut()
+    {
+        var tools = Root();
+        ToolCatalog.SignerOf = _ => "Pub";
+        DownloadManifest.Source = () => Manifest(Entry("good", "Good", "Good.exe"));
+        DownloadManifest.Reset();
+        var entry = DownloadManifest.Find("good")!;
+        ToolCatalog.InstallFrom(entry, Zip(("Good.exe", "x"), ("a/b.txt", "b")));
+        var link = Directory.GetFiles(ToolShortcuts.Folder, "*.lnk").Single();
+        using (new FileStream(Path.Combine(tools, "Good", "Good.exe"), FileMode.Open, FileAccess.Read, FileShare.None))
+            Assert.Throws<InvalidOperationException>(() => ToolCatalog.Remove("good"));
+        Assert.True(ToolCatalog.CanRemove(entry));
+        Assert.True(File.Exists(link));
+        ToolCatalog.Remove("good");
+        Assert.False(Directory.Exists(Path.Combine(tools, "Good")));
+        Assert.False(File.Exists(link));
+    }
+
+    [Fact]
     public void APackageGetsOneShortcutPerProgram_RemovingItDeletesThemAndTheFolder_AndAnotherProgramsShortcutIsLeft()
     {
         var tools = Root();
-        var spec = new ToolSpec("M", "https://example.com/", "a.exe") { Programs = [new("Alpha", "a.exe"), new("Beta", "sub/b.exe")] };
+        var spec = new ToolSpec("M", "https://example.com/", "a.exe") { Unsigned = true, Programs = [new("Alpha", "a.exe"), new("Beta", "sub/b.exe")] };
         var entry = new DownloadEntry("m", "Pack", "https://example.com/m-1.zip", "1", Sha, null, null, null, null) { Tool = spec };
         var start = Path.Combine(_dir, "Start", "Tools");
         Directory.CreateDirectory(start);
@@ -282,7 +304,7 @@ public sealed class ToolCatalogTests : IDisposable
         Assert.Equal(Path.Combine(tools, "M", "a.exe"), ShellLink.Read(Path.Combine(start, "Alpha.lnk")).Target);
         Assert.Equal(other, ShellLink.Read(Path.Combine(start, "Beta.lnk")).Target);
 
-        DownloadManifest.Source = () => Manifest($"{{\"id\":\"m\",\"name\":\"Pack\",\"url\":\"https://example.com/m-1.zip\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"M\",\"page\":\"https://example.com/\",\"exe\":\"a.exe\",\"programs\":[{{\"name\":\"Alpha\",\"path\":\"a.exe\"}},{{\"name\":\"Beta\",\"path\":\"sub/b.exe\"}}]}}}}");
+        DownloadManifest.Source = () => Manifest($"{{\"id\":\"m\",\"name\":\"Pack\",\"url\":\"https://example.com/m-1.zip\",\"sha256\":\"{Sha}\",\"tool\":{{\"folder\":\"M\",\"unsigned\":true,\"page\":\"https://example.com/\",\"exe\":\"a.exe\",\"programs\":[{{\"name\":\"Alpha\",\"path\":\"a.exe\"}},{{\"name\":\"Beta\",\"path\":\"sub/b.exe\"}}]}}}}");
         DownloadManifest.Reset();
         ToolCatalog.Remove("m");
         Assert.False(Directory.Exists(Path.Combine(tools, "M")));
@@ -401,7 +423,7 @@ public sealed class ToolCatalogTests : IDisposable
             $"--format 7zip -cf \"{archive}\" -C \"{Path.Combine(_dir, "src")}\" 64", TimeSpan.FromMinutes(1));
         Assert.Equal(0, made.ExitCode);
         var tools = Root();
-        ToolCatalog.InstallFrom(new DownloadEntry("z", "Z", "https://example.com/z-1.7z", "1", Sha, null, null, null, null) { Tool = new ToolSpec("Z", "https://example.com/", "64/T.exe") }, File.ReadAllBytes(archive));
+        ToolCatalog.InstallFrom(new DownloadEntry("z", "Z", "https://example.com/z-1.7z", "1", Sha, null, null, null, null) { Tool = new ToolSpec("Z", "https://example.com/", "64/T.exe") { Unsigned = true } }, File.ReadAllBytes(archive));
         Assert.Equal("x", File.ReadAllText(Path.Combine(tools, "Z", "64", "T.exe")));
         Assert.Empty(Directory.GetFiles(Path.Combine(tools, "Z"), "*.7z"));
     }

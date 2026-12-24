@@ -125,7 +125,7 @@ public sealed class ToolsPageTests
         Assert.Equal(Txt.ToolOfficialPage, offer.ActionText); // nothing of ours to remove
         // a downloaded pinned tool offers Remove; one its developer didn't sign says so once clicked
         var pinned = new ToolOfferViewModel(new DownloadEntry("y", "Y tool", "https://example.com/y-1.zip", "1", new string('0', 64), null, null, null, "Draws things")
-            { Tool = new ToolSpec("Y", "https://example.com/", "Y.exe") });
+            { Tool = new ToolSpec("Y", "https://example.com/", "Y.exe") { Unsigned = true } });
         Assert.Equal((Txt.ToolDownload, "Draws things"), (pinned.ActionText, pinned.Status));
         pinned.Clicked();
         Assert.Equal(Txt.ToolNotSigned, pinned.Status);

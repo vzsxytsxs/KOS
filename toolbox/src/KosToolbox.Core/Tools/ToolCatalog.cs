@@ -29,7 +29,8 @@ public static class ToolCatalog
     internal const string Marker = ".kos-download";
 
     // shortcut: a setup's program isn't removable here (no uninstaller is run); no pin is a setup today, add its uninstaller when one is.
-    public static bool CanRemove(DownloadEntry entry) => entry.Tool is { Install: null } && File.Exists(Path.Combine(FolderOf(entry), Marker));
+    public static bool CanRemove(DownloadEntry entry) => entry.Tool is { Install: null } && File.Exists(Path.Combine(FolderOf(entry), Marker))
+        && File.ReadAllText(Path.Combine(FolderOf(entry), Marker)).StartsWith(entry.Id + " ", StringComparison.Ordinal);
 
     /// <summary>Null when the tool can be downloaded here; otherwise why only its page is offered.</summary>
     public static string? Unavailable(DownloadEntry entry) => entry.Tool?.Exe is null ? Txt.ToolLinkOnly(entry.Name) : entry.Problem;
@@ -137,19 +138,27 @@ public static class ToolCatalog
 
     static void CheckSigner(DownloadEntry entry, string file)
     {
-        if (entry.Publisher is null) return; // not signed by its developer: the pinned SHA-256 is the check, and the file sits in an admin-only folder
+        if (entry.Publisher is null && entry.Tool!.Unsigned) return; // not signed by its developer: the pinned SHA-256 is the check, and the file sits in an admin-only folder
         var signer = SignerOf(file);
-        if (signer != entry.Publisher) throw new InvalidDataException(Txt.ToolWrongSigner(entry.Name, entry.Publisher, signer));
+        if (entry.Publisher is null || signer != entry.Publisher) throw new InvalidDataException(Txt.ToolWrongSigner(entry.Name, entry.Publisher, signer));
     }
 
-    /// <summary>Elevated: deletes the tool's shortcuts and folder.</summary>
+    /// <summary>Elevated: deletes the tool's folder and shortcuts. The marker goes last: a file in use leaves the tool removable, to try again.</summary>
     public static void Remove(string id)
     {
         var entry = Validate(id);
         if (!CanRemove(entry)) throw new InvalidOperationException(Txt.ToolNotOurs(entry.Name, FolderOf(entry)));
-        ToolShortcuts.Remove(entry);
+        PrepareFolder(ToolDiscovery.Root); // refuses a link, keeps the tools folder writable by administrators only
         var folder = FolderOf(entry);
-        if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); // a link inside is removed, not followed
+        try
+        {
+            // a link inside is removed, not followed
+            foreach (var sub in Directory.GetDirectories(folder)) Directory.Delete(sub, recursive: true);
+            foreach (var file in Directory.GetFiles(folder).Where(f => !Path.GetFileName(f).Equals(Marker, StringComparison.OrdinalIgnoreCase))) File.Delete(file);
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { throw new InvalidOperationException(Txt.ToolInUse(entry.Name), ex); }
+        ToolShortcuts.Remove(entry);
         Log.Info($"[elevated] Tools: {entry.Name} removed");
     }
 
