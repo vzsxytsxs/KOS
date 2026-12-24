@@ -335,7 +335,6 @@ namespace
             {
                 if (e.Pointer().PointerDeviceType() == winrt::Windows::Devices::Input::PointerDeviceType::Mouse
                     && !e.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed()) return; // the right button keeps Windows' own menu
-                if (which == 3 && GetKeyState(VK_SHIFT) < 0) return; // Shift + click: Windows' own quick settings
                 if (Forward(which)) { *taken = true; e.Handled(true); }
             }
             catch (...) { /* inside Explorer: never throw out of a handler; the press goes on to Windows' Start menu */ }

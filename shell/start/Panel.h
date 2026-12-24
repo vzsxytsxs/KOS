@@ -454,7 +454,7 @@ namespace
         KillTimer(g_panel, PanelMotion); KillTimer(g_panel, PanelTick);
         if (g_drag >= 0) { g_drag = -1; ReleaseCapture(); }
         g_glides.clear(); g_openGlide = g_pageGlide = { 1, 1 };
-        PostThreadMessageW(g_hookThread, HookPanel, 0, 0);
+        PostThreadMessageW(g_hookThread, HookFront, 0, 0);
     }
 
     /// The newest of what the workers read. A bar the user is moving, or moved just now, keeps its value (what was read is older).
@@ -586,7 +586,7 @@ namespace
         if (!PaintPanel()) { g_openGlide = { 1, 1 }; KillTimer(g_panel, PanelMotion); return false; }
         ShowWindow(g_panel, SW_SHOW);
         const int shown = static_cast<int>(Since(from) * 10);
-        PostThreadMessageW(g_hookThread, HookPanel, 1, 0);
+        PostThreadMessageW(g_hookThread, HookFront, 1, 0);
         if (!TakeForeground(3, g_panel)) Log(L"the quick panel didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
@@ -752,7 +752,11 @@ namespace
             else if (bar) { const int now = BarNow(g_panelHits[i].Arg), next = WheelValue(now, delta, g_wheelRest); if (next != now) SetBar(g_panelHits[i].Arg, next); }
             return 0;
         }
-        case WM_KEYDOWN: if (PanelKey(w)) return 0; break;
+        case WM_KEYUP: if (w == VK_LWIN || w == VK_RWIN) PostThreadMessageW(g_hookThread, HookOwnKey, 0, 0); break;
+        case WM_KEYDOWN:
+            if (w == VK_LWIN || w == VK_RWIN) { if (!(l & 0x40000000)) PostThreadMessageW(g_hookThread, HookOwnKey, 1, 0); return 0; }
+            if (PanelKey(w)) return 0;
+            break;
         case WM_DPICHANGED: case WM_SETTINGCHANGE: PanelRedraw(); return 0;
         case WM_DISPLAYCHANGE: // HDR switched, another resolution or monitor: it stays, where that screen is now
             FindScreensSoon();
@@ -779,8 +783,10 @@ namespace
     }
 
     /// Windows' own quick settings: a tagged Win+A, which the keyboard hook lets through (only the A when Win is still held).
+    std::atomic<ULONGLONG> g_windowsPanelAt; // when we last asked for it
     void WindowsPanel()
     {
+        g_windowsPanelAt = GetTickCount64();
         const bool held = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
         INPUT in[4]{};
         const WORD keys[] = { VK_LWIN, 'A', 'A', VK_LWIN };
@@ -795,13 +801,35 @@ namespace
         if (SendInput(n, held ? in + 1 : in, sizeof(INPUT)) != n) Log(L"Windows' quick settings: the Win+A was refused (" + std::to_wstring(GetLastError()) + L")");
     }
 
+    bool XamlTaskbar()
+    {
+        const auto tray = FindWindowW(L"Shell_TrayWnd", nullptr);
+        return tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
+    }
+
+    /// Windows' own quick settings came to the front without us asking for them: a Win+A the hook missed, or a way in that isn't
+    /// taken (the tray's button used from the keyboard). The KOS panel takes their place (they close when they lose the front); when
+    /// it was the panel that press meant to close, they are only closed.
+    void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD)
+    {
+        wchar_t name[64];
+        if (object != OBJID_WINDOW || !GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0 || !XamlTaskbar()) return;
+        const auto now = GetTickCount64();
+        if (now - g_windowsPanelAt < 1500) return;
+        static int logged;
+        if (logged++ < 5) Log(L"Windows' quick settings opened by themselves: the quick panel takes their place");
+        PostThreadMessageW(g_hookThread, HookNoTap, 0, 0);
+        if (IsWindowVisible(g_menu)) Hide();
+        if (IsWindowVisible(g_panel) || now - g_panelHiddenAt < 500) { PanelHide(); WindowsPanel(); } // the same key closes them
+        else PanelOpen(0);
+    }
+
     /// The tray's click (key false) or Win+A, already claimed: opens or closes the panel. On a Windows 10-style taskbar Win+A stays Windows'.
     void PanelToggle(bool key, LONGLONG pressed)
     {
         if (g_panel && IsWindowVisible(g_panel)) { PanelHide(); return; }
         if (!key && GetTickCount64() - g_panelHiddenAt <= 300) return; // the click that closed it by taking the focus away isn't a reopen
-        const auto tray = FindWindowW(L"Shell_TrayWnd", nullptr);
-        if (key && !(tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr))) { WindowsPanel(); return; }
+        if (key && !XamlTaskbar()) { WindowsPanel(); return; }
         if (!g_panel || !PanelOpen(pressed)) { Log(L"the quick panel can't be drawn: Windows' own"); WindowsPanel(); }
     }
 }

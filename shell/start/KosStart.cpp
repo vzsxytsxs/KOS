@@ -68,7 +68,7 @@ namespace
     const UINT g_toggle = RegisterWindowMessageW(L"KosStart.Toggle");
     const UINT WmShow = WM_APP + 1, WmFilesDone = WM_APP + 2, WmAppsDone = WM_APP + 3, WmStatesDone = WM_APP + 4, WmLog = WM_APP + 6, WmFolderPicked = WM_APP + 7, WmBarMenu = WM_APP + 8, WmBarIcons = WM_APP + 9, WmBarPin = WM_APP + 16;
     // Messages of the hook thread.
-    const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15, HookPanel = WM_APP + 17;
+    const UINT HookMask = WM_APP + 10, HookMouseOn = WM_APP + 11, HookMouseOff = WM_APP + 12, HookReinstall = WM_APP + 13, HookOpen = WM_APP + 14, HookLogKey = WM_APP + 15, HookFront = WM_APP + 17, HookOwnKey = WM_APP + 18, HookNoTap = WM_APP + 19;
     DWORD g_hookThread;
     // A Windows key press or a Start button click handed to the menu: the menu claims it (Pending to Taken) when it acts on it; the hook thread abandons it after
     // ClaimMs (Pending to Abandoned) and opens Windows' Start menu instead. Exactly one of them wins, so a menu that is slow, stuck or
@@ -1950,7 +1950,7 @@ namespace
         KillTimer(g_menu, MotionTimer); KillTimer(g_menu, HoverTimer); KillTimer(g_menu, ThumbTimer);
         g_motion = 0; g_alpha = 1; g_slide = 0; g_hoverT = 1;
         g_hiddenAt = GetTickCount64();
-        PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
+        PostThreadMessageW(g_hookThread, HookFront, 0, 0);
         SendMessageW(g_tip, TTM_POP, 0, 0);
     }
 
@@ -2030,6 +2030,7 @@ namespace
         const int paintedMs = static_cast<int>(Since(from));
         ShowWindow(g_menu, SW_SHOW);
         const int visibleMs = static_cast<int>(Since(from));
+        PostThreadMessageW(g_hookThread, HookFront, 1, 0);
         if (!TakeForeground(reason)) Log(L"the menu didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
@@ -3085,10 +3086,14 @@ namespace
             if (SearchEdit(g_query, g_queryAll, w == 1 ? SearchKey::SelectAll : SearchKey::Char, static_cast<wchar_t>(w))) Typed(); // 1: Ctrl+A
             else if (w == 1) Invalidate();
             return 0;
+        case WM_KEYUP:
+            if (w == VK_LWIN || w == VK_RWIN) PostThreadMessageW(g_hookThread, HookOwnKey, 0, 0);
+            break;
         case WM_SYSKEYDOWN: // F10 comes as a system key
             if (w != VK_F10) break;
             [[fallthrough]];
         case WM_KEYDOWN:
+            if (w == VK_LWIN || w == VK_RWIN) { if (!(l & 0x40000000)) PostThreadMessageW(g_hookThread, HookOwnKey, 1, 0); return 0; }
             if (g_pop.Open)
             {
                 if (w == VK_ESCAPE) ClosePopup();
@@ -3160,9 +3165,10 @@ namespace
     const WORD MaskKey = 0xE8; // unassigned
     HHOOK g_keyboard, g_mouse;
     WinA g_winA;       // Win+A, from the hook (the hook thread's only)
-    // While the quick panel is in front the keys come from the hook alone: Windows doesn't call a process's low-level hook when that
-    // process takes raw input and is in front, and a Win+A there would open Windows' own panel over it (HookPanel turns raw input
-    // off and on again). A hook Windows drops meanwhile is back when the panel closes. The hook thread's only.
+    // While the menu or the quick panel is in front the keys come from the hook alone: Windows doesn't call a process's low-level hook
+    // when that process takes raw input and is in front, and a Win+A there would open Windows' own quick settings (and its Win, seen
+    // alone, the menu again: a loop). HookFront turns raw input off and on again. A hook Windows dropped meanwhile is noticed by the
+    // Windows key reaching our own window (HookOwnKey) and installed again. The hook thread's only.
     bool g_rawOff;
     HWND g_claimWindow;
     void RawInput(bool on)
@@ -3194,12 +3200,17 @@ namespace
     LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l)
     {
         if (code == HC_ACTION) HookSaw(g_watch, GetTickCount64());
-        if (code == HC_ACTION && g_rawOff && reinterpret_cast<KBDLLHOOKSTRUCT*>(l)->vkCode != VK_ESCAPE) // the quick panel is in front: the Windows key's steps, as from raw input
+#ifdef KOS_START_PROBE
+        if (const auto p = reinterpret_cast<KBDLLHOOKSTRUCT*>(l); code == HC_ACTION && (p->vkCode == 'A' || p->vkCode == VK_LWIN))
+            PostThreadMessageW(g_hookThread, HookLogKey, p->vkCode | (w == WM_KEYDOWN || w == WM_SYSKEYDOWN ? 0x10000 : 0) | (g_rawOff ? 0x40000 : 0), -1);
+#endif
+        if (code == HC_ACTION && g_rawOff && reinterpret_cast<KBDLLHOOKSTRUCT*>(l)->vkCode != VK_ESCAPE) // one of our windows is in front: the Windows key's steps, as from raw input
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
             const bool down = w == WM_KEYDOWN || w == WM_SYSKEYDOWN, win = k->vkCode == VK_LWIN || k->vkCode == VK_RWIN, wasDown = g_keys.Down;
             KeyStepDone(WinKeyStep(g_keys, k->vkCode, down, OwnKey((k->flags & LLKHF_INJECTED) != 0, k->dwExtraInfo), win && down && MenuThere(), g_maskSent), wasDown);
         }
+        if (const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l); code == HC_ACTION && (k->vkCode == VK_LWIN || k->vkCode == VK_RWIN) && w == WM_KEYDOWN) g_winA = {}; // another Win+A: an up that never came is forgotten
         if (code == HC_ACTION && reinterpret_cast<KBDLLHOOKSTRUCT*>(l)->vkCode == 'A') // Win+A: the quick panel
         {
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
@@ -3390,17 +3401,32 @@ namespace
             }
 #ifdef KOS_START_PROBE
             else if (m.message == HookLogKey)
-                Log(L"hook key " + std::to_wstring(m.wParam & 0xFFFF) + (m.wParam & 0x10000 ? L" down" : L" up") + (m.wParam & 0x20000 ? L" injected" : L"") + L" action " + std::to_wstring(m.lParam)
+                Log(L"hook key " + std::to_wstring(m.wParam & 0xFFFF) + (m.wParam & 0x10000 ? L" down" : L" up") + (m.wParam & 0x20000 ? L" injected" : L"") + (m.wParam & 0x40000 ? L" raw off" : L"") + L" action " + std::to_wstring(m.lParam)
                     + L" menu there " + std::to_wstring(MenuThere()) + L" mask sent " + std::to_wstring(g_maskSent.load()));
 #endif
-            else if (m.message == HookPanel) // the quick panel is in front (1), or closed
+            else if (m.message == HookFront) // the menu or the quick panel is in front (1), or closed
             {
 #ifdef KOS_START_PROBE
+                Log(L"in front " + std::to_wstring(m.wParam));
                 if (g_testBar) continue;
 #endif
                 if (g_claimWindow) RawInput(m.wParam == 0);
-                if (m.wParam == 0) { g_winA = {}; if (!g_keys.Down) Unhook(g_mouse); InstallKeyHook(); }
+                if (m.wParam == 0) PostThreadMessageW(g_hookThread, HookReinstall, 0, 0);
+#ifdef KOS_START_TEST_DEADHOOK // failure build: Windows drops the hook each time one of our windows comes to the front
+                else Unhook(g_keyboard);
+#endif
             }
+            else if (m.message == HookOwnKey) // the Windows key reached our own window (wParam: down): the hook must have been called for it
+            {
+                if (!g_rawOff || GetTickCount64() - g_watch.Seen < 100) continue;
+                Log(L"the keyboard hook wasn't called for the Windows key over our own window: installed again");
+                InstallKeyHook();
+                if (m.wParam) g_winA = {};
+                HookSaw(g_watch, GetTickCount64());
+                const bool wasDown = g_keys.Down;
+                KeyStepDone(WinKeyStep(g_keys, VK_LWIN, m.wParam != 0, false, m.wParam != 0 && MenuThere(), g_maskSent), wasDown);
+            }
+            else if (m.message == HookNoTap) { if (g_keys.Down) g_keys.Other = true; InstallKeyHook(); } // a Win+A the hook missed: its Win isn't a tap
             else if (m.message == HookMouseOn) { if (!g_mouse) g_mouse = SetWindowsHookExW(WH_MOUSE_LL, MouseHook, GetModuleHandleW(nullptr), 0); }
             else if (m.message == HookMouseOff) Unhook(g_mouse);
             else if (m.message == HookReinstall)
@@ -3410,6 +3436,7 @@ namespace
                 if (m.wParam == 1 || !g_keys.Down) { g_keys = {}; Unhook(g_mouse); }
                 else g_keys.Other = true; // closed while Win is held: a Win+ shortcut took the foreground (its key never got here), not a tap
                 g_escKeys = {};
+                g_winA = {};
                 InstallKeyHook();
             }
             else DispatchMessageW(&m);
@@ -3462,7 +3489,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     g_windowsStart = WindowsStartThere();
     Log(g_windowsStart ? L"Windows' Start menu is in place: it takes a press the menu is late for" : L"Windows' Start menu is off: a late press waits for this menu");
     if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
-    CreatePanel(instance);
+    if (CreatePanel(instance)
+#ifdef KOS_START_PROBE
+        && !g_testBar
+#endif
+        ) SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, ForegroundChanged, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS); // for the process's life
     WTSRegisterSessionNotification(g_menu, NOTIFY_FOR_THIS_SESSION);
     {
         // Drawn once, hidden, right away: a first press that comes before the apps are listed still finds the render target, the
