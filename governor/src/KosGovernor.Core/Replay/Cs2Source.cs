@@ -13,7 +13,7 @@ namespace KosGovernor.Core;
 /// file of that name that isn't KOS's is never touched. The password is kept nowhere else: CS2 reads the file only as it starts, so an
 /// engine that starts later takes the one already there.
 /// </summary>
-internal static class Cs2Config
+public static class Cs2Config
 {
     public const string FileName = "gamestate_integration_kos.cfg";
     public const int Port = 47918, AppId = 730;
