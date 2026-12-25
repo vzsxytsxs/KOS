@@ -55,7 +55,8 @@ public sealed class GameSettingsPage : ObservableObject
     GamemodePeripheral? _peripherals;
     List<(GameDevice Device, bool Connected, NumberField? Dpi, ChoiceField? Polling, LightingField? Light)> _devices = new();
     List<(EqOutput Output, ChoiceField Field)> _outputs = new();
-    ChoiceField? _profile, _gpu, _gpuOff, _replay, _hdr, _mode, _eq;
+    ChoiceField? _profile, _gpu, _gpuOff, _replay, _hdr, _mode, _eq, _latency;
+    KosToolbox.Core.Gpu.LowLatency _latencyNow;
     NumberField? _fps;
     SliderField? _vibrance;
 
@@ -237,7 +238,7 @@ public sealed class GameSettingsPage : ObservableObject
     /// <summary>What the page is built from, read off the UI thread (devices are asked what they can do).</summary>
     sealed record Snapshot(GovernorConfig Config, (IReadOnlyList<string> Names, string? Unavailable) Gpu, (string? On, string? Off) GamemodeGpu,
         string? VibranceWhy, string? HdrWhy, IReadOnlyList<DisplayModeSetting> Modes, IReadOnlyList<GameDevice> Devices, GamemodePeripheral? Peripherals,
-        IReadOnlyList<EqOutput> Outputs, IReadOnlyList<string> EqProfiles, (bool Installed, bool Running) Rtss);
+        IReadOnlyList<EqOutput> Outputs, IReadOnlyList<string> EqProfiles, (bool Installed, bool Running) Rtss, (KosToolbox.Core.Gpu.LowLatency Now, IReadOnlyList<KosToolbox.Core.Gpu.LowLatency> Offers)? LowLatency);
 
     Snapshot Read()
     {
@@ -245,7 +246,7 @@ public sealed class GameSettingsPage : ObservableObject
         try { config = _host.LoadGovernor(); }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { config = new GovernorConfig(); Log.Warn($"Games: the Governor config can't be read: {ex.Message}"); }
         return new(config, _host.GpuProfiles(), _host.GamemodeGpu(), _host.VibranceUnavailable(), _host.HdrUnavailable(), _host.DisplayModes(), _host.Devices(),
-            _host.PeripheralConfig(), _host.EqOutputs(), _host.EqualizerProfiles(), _host.Rtss());
+            _host.PeripheralConfig(), _host.EqOutputs(), _host.EqualizerProfiles(), _host.Rtss(), Program is { } p ? _host.LowLatency(p) : null);
     }
 
     /// <summary>Reads everything and builds the tabs (the tab that was open stays open).</summary>
@@ -278,7 +279,7 @@ public sealed class GameSettingsPage : ObservableObject
         var perf = new List<GameField>();
         var gpuWhy = s.Gpu.Unavailable ?? (s.Gpu.Names.Count == 0 ? Txt.GameGpuNoProfiles : null);
         var gpus = s.Gpu.Names.Select(n => new GameChoice(n, n)).ToList();
-        _profile = _gpuOff = _replay = null;
+        _profile = _gpuOff = _replay = _latency = null;
         _fps = null;
         if (game)
         {
@@ -291,6 +292,14 @@ public sealed class GameSettingsPage : ObservableObject
             perf.Add(_fps);
             _replay = new ChoiceField(Txt.GameReplayLabel, true, Txt.GameReplayAsSet, [new(Txt.GameReplayOn, true), new(Txt.GameReplayOff, false)], own.Replay);
             perf.Add(_replay);
+            // Kept in the driver, not in the Governor's config, so it doesn't count among the game's own settings; no NVIDIA card, no line.
+            if (s.LowLatency is { } latency)
+            {
+                _latencyNow = latency.Now;
+                _latency = new ChoiceField(Txt.GameLowLatencyLabel, false, Txt.GameLowLatencyDefault, latency.Offers.Where(m => m != KosToolbox.Core.Gpu.LowLatency.Default).Select(m => new GameChoice(m == KosToolbox.Core.Gpu.LowLatency.On ? Txt.GameLowLatencyOn : "Ultra", m)),
+                    latency.Now == KosToolbox.Core.Gpu.LowLatency.Default ? null : latency.Now);
+                perf.Add(_latency);
+            }
         }
         else
         {
@@ -299,7 +308,8 @@ public sealed class GameSettingsPage : ObservableObject
             perf.Add(_gpu);
             perf.Add(_gpuOff);
         }
-        tabs.Add(new GameTab("performance", Txt.TabPerformance, [new FieldGroup(null, null, perf)], Txt.PerfFooter));
+        var perfNote = s.LowLatency is { } l && _latency is not null ? Txt.GameLowLatencyNote(Program + ".exe", l.Offers.Contains(KosToolbox.Core.Gpu.LowLatency.Ultra)) + "\n\n" + Txt.PerfFooter : Txt.PerfFooter;
+        tabs.Add(new GameTab("performance", Txt.TabPerformance, [new FieldGroup(null, null, perf)], perfNote));
 
         // Display
         string Pct(int? v) => v is { } x ? $"{x} %" : Txt.DontChange;
@@ -454,6 +464,10 @@ public sealed class GameSettingsPage : ObservableObject
         if (Program is null) { Toasts.Show(Txt.GameNeedsProgram, ToastKind.Warning); return; }
         if (GameSettings(out var problem) is not { } s) { Toasts.Show(problem!, ToastKind.Warning); return; }
         if (Store(s) is { } failed) { Toasts.Show(failed, ToastKind.Error); return; }
+        var latency = _latency?.Value as KosToolbox.Core.Gpu.LowLatency? ?? KosToolbox.Core.Gpu.LowLatency.Default;
+        if (_latency is not null && latency != _latencyNow)
+            try { _host.SetLowLatency(Program, latency); _latencyNow = latency; }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Toasts.Show(ex.Message, ToastKind.Error); _page.Recount(); _ = LoadAsync(); return; } // the rest is saved; the page shows what the driver has
         Toasts.Show(Txt.GamePanelSaved(Title), ToastKind.Success);
         _page.Recount();
         Loaded();

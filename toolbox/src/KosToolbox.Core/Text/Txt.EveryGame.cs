@@ -3,6 +3,13 @@ namespace KosToolbox.Core.Text;
 /// <summary>Texts for Games › Every game and each game's own page (Phase 17): the tabs, the inherit pattern and the summary lines elsewhere.</summary>
 public static partial class Txt
 {
+    // ---------- a game's NVIDIA low latency mode (the game's page, Performance) ----------
+    public static string GameLowLatencyLabel => L("NVIDIA low latency", "Baixa latência da NVIDIA");
+    public static string GameLowLatencyDefault => L("Default", "Padrão");
+    public static string GameLowLatencyOn => L("On", "Ligado");
+    public static string GameLowLatencyNote(string program, bool ultra) => L($"NVIDIA low latency is for DirectX 9 and 11 games; in DirectX 12 and Vulkan the game decides. Set in the driver for every program named {program}, with gamemode on or off, from the next time it opens. Default puts back what was there.{(ultra ? "" : " This driver doesn't take Ultra from KOS: look for it in NVIDIA's own Control Panel.")}", $"A baixa latência da NVIDIA é para jogos DirectX 9 e 11; em DirectX 12 e Vulkan quem decide é o jogo. Fica no driver para todo programa chamado {program}, com o Gamemode ligado ou não, a partir da próxima vez que ele abrir. Padrão devolve o que havia antes.{(ultra ? "" : " Este driver não aceita o Ultra vindo do KOS: procure no Painel de Controle da própria NVIDIA.")}");
+    public static string GameLowLatencyNotKept => L("The NVIDIA driver didn't keep the low latency setting.", "O driver da NVIDIA não manteve o ajuste de baixa latência.");
+    public static string GameLowLatencyRefused => L("The NVIDIA driver refused the low latency setting.", "O driver da NVIDIA recusou o ajuste de baixa latência.");
     public static string EveryGame => L("Every game", "Todos os jogos");
     public static string EveryGameSubtitle => L("What gamemode changes when it turns on, for any game, and puts back when it turns off. A game's own page can differ.",
         "O que o Gamemode muda quando liga, em qualquer jogo, e devolve quando desliga. A página de um jogo pode ser diferente.");

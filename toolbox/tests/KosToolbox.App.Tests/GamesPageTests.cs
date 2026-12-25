@@ -2,6 +2,7 @@ using System.IO;
 using System.Text.Json;
 using System.Windows.Media;
 using KosGovernor.Core;
+using KosToolbox.Core.Gpu;
 using KosToolbox.Core.Peripherals;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Text;
@@ -101,6 +102,16 @@ public sealed class GamesPageTests : IDisposable
         public string? StartRtss() { Calls.Add("start rtss"); return RtssWhy; }
         public bool IsAdmin => Admin;
         public void OpenGovernor() => Calls.Add("governor");
+        public LowLatency? Latency = Core.Gpu.LowLatency.Default;
+        public string? LatencyWhy;
+        public LowLatency[] Offers = [Core.Gpu.LowLatency.Default, Core.Gpu.LowLatency.On, Core.Gpu.LowLatency.Ultra];
+        public (LowLatency Now, IReadOnlyList<LowLatency> Offers)? LowLatency(string program) => Latency is { } now ? (now, Offers) : null;
+        public void SetLowLatency(string program, LowLatency mode)
+        {
+            Calls.Add($"latency {program} {mode}");
+            if (LatencyWhy is not null) throw new InvalidOperationException(LatencyWhy);
+            Latency = mode;
+        }
         public GameAntiCheatState AntiCheatNow = new(KosToolbox.Core.SystemInfo.AntiCheatMode.Auto, new([], null), []);
         public GameAntiCheatState AntiCheat(LibraryGame game) => AntiCheatNow;
     }
@@ -135,6 +146,55 @@ public sealed class GamesPageTests : IDisposable
         var c = host.LoadGovernor();
         change(c);
         host.Config = JsonSerializer.Serialize(c, GovernorJson.Default.GovernorConfig);
+    }
+
+    // ---------- NVIDIA low latency ----------
+
+    [Fact]
+    public async Task LowLatencyIsWrittenToTheDriverOnlyWhenItChangedAndNeverToTheConfig()
+    {
+        var (page, host) = await Open();
+        var p = await Game(page, "Counter-Strike 2");
+        p.Save();
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("latency"));
+        var f = Field<ChoiceField>(p, "performance", Txt.GameLowLatencyLabel);
+        Assert.Contains("DirectX 9 and 11", Tab(p, "performance").Note);
+        Assert.DoesNotContain("Control Panel", Tab(p, "performance").Note);
+        Pick(f, LowLatency.Ultra);
+        Assert.Equal(1, p.PendingCount);
+        Assert.Equal(0, p.OwnCount);
+        p.Save();
+        Assert.Contains("latency cs2 Ultra", host.Calls);
+        Assert.Null(host.Saved.AutoGamemode.PerGame);
+        f.Reset();
+        p.Save();
+        Assert.Contains("latency cs2 Default", host.Calls);
+    }
+
+    [Fact]
+    public async Task WithoutAnNvidiaCardThereIsNoLineAndARefusalIsShown()
+    {
+        var (page, host) = await Open();
+        host.Latency = null;
+        var p = await Game(page, "Counter-Strike 2");
+        Assert.DoesNotContain(Tab(p, "performance").Fields, f => f.Label == Txt.GameLowLatencyLabel);
+        host.Latency = LowLatency.On;
+        p = await Game(page, "Counter-Strike 2");
+        var f = Field<ChoiceField>(p, "performance", Txt.GameLowLatencyLabel);
+        Assert.Equal(LowLatency.On, f.Value); // what the driver has, whoever set it
+        host.Offers = [LowLatency.Default, LowLatency.On]; // a driver that takes no Ultra from KOS
+        p = await Game(page, "Counter-Strike 2");
+        Assert.Equal([null, LowLatency.On], Field<ChoiceField>(p, "performance", Txt.GameLowLatencyLabel).Choices.Select(c => c.Value));
+        Assert.Contains("Control Panel", Tab(p, "performance").Note);
+        host.Latency = LowLatency.Ultra; // set there: shown
+        p = await Game(page, "Counter-Strike 2");
+        f = Field<ChoiceField>(p, "performance", Txt.GameLowLatencyLabel);
+        Assert.Equal(LowLatency.Ultra, f.Value);
+        Assert.Contains(LowLatency.Ultra, f.Choices.Select(c => c.Value));
+        host.LatencyWhy = "refused";
+        Pick(f, LowLatency.On);
+        p.Save();
+        lock (_toasts) Assert.Contains(("refused", ToastKind.Error), _toasts);
     }
 
     // ---------- the game has no anti-cheat ----------

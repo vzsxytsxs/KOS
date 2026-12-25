@@ -65,6 +65,10 @@ internal interface IGamesHost
     string? StartRtss();
     bool IsAdmin { get; }
     void OpenGovernor();
+    /// <summary>The driver's low latency mode for the program, and the modes it takes; null = no NVIDIA card (or its driver takes none, or can't be asked).</summary>
+    (KosToolbox.Core.Gpu.LowLatency Now, IReadOnlyList<KosToolbox.Core.Gpu.LowLatency> Offers)? LowLatency(string program);
+    /// <summary>Sets it, read back; throws with the reason.</summary>
+    void SetLowLatency(string program, KosToolbox.Core.Gpu.LowLatency mode);
     /// <summary>What the engine decides anti-cheat compatibility on, read now: the switch, what is in the game's folder, which anti-cheats are loaded.</summary>
     GameAntiCheatState AntiCheat(LibraryGame game);
 }
@@ -617,6 +621,12 @@ internal sealed class GamesHost : IGamesHost
 
     public (bool Installed, bool Running) Rtss() => KosGovernor.Core.Rtss.State();
     public string? StartRtss() => KosGovernor.Core.Rtss.EnsureRunning();
+    public (KosToolbox.Core.Gpu.LowLatency Now, IReadOnlyList<KosToolbox.Core.Gpu.LowLatency> Offers)? LowLatency(string program)
+    {
+        try { return GpuTuner.List().Count == 0 || KosToolbox.Core.Gpu.GameLowLatency.Offers() is not { Count: > 0 } offers ? null : (KosToolbox.Core.Gpu.GameLowLatency.Read(program), offers); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Games: the low latency mode of {program} wasn't read: {ex.Message}"); return null; }
+    }
+    public void SetLowLatency(string program, KosToolbox.Core.Gpu.LowLatency mode) => KosToolbox.Core.Gpu.GameLowLatency.Set(program, mode);
     public GameAntiCheatState AntiCheat(LibraryGame game) => new(KosToolbox.Core.SystemInfo.AntiCheatCompat.Mode(), GameAntiCheats.ScanGame(game), GameAntiCheats.Loaded());
     public bool IsAdmin => Core.Execution.Elevation.IsAdmin;
     public void OpenGovernor() => Core.Execution.KosApps.Start("governor", "KosGovernor.exe");
