@@ -37,6 +37,8 @@ public sealed class GamemodeSystemSettings
     public bool WifiLowLatency { get; set; }
     /// <summary>Background programs that keep using a lot of CPU drop to Below normal priority until they calm down.</summary>
     public bool RestrainBackground { get; set; }
+    /// <summary>Programs behind the game get Low disk (I/O) and memory (page) priority (<see cref="BackgroundChanges.DiskAndMemory"/>). Off by default.</summary>
+    public bool BackgroundLowDiskMemory { get; set; }
     /// <summary>The default playback device runs at the driver's smallest shared buffer (lower audio latency).</summary>
     public bool LowLatencyAudio { get; set; }
     /// <summary>The desktop compositor (DWM) runs in the MMCSS scheduling class (DwmEnableMMCSS), for the engine's lifetime: a crash undoes it.</summary>
@@ -82,7 +84,7 @@ public sealed class GamemodeSystemSettings
     public GamemodeSystemSettings Copy() => (GamemodeSystemSettings)MemberwiseClone();
 
     [JsonIgnore] public bool Any => PowerPlan || StopWindowsUpdate || StopSearch || TransparencyOff || CStatesOff || CleanMemory || BackgroundEfficiency
-        || PurgeStandby || KeepAwake || WifiLowLatency || RestrainBackground || LowLatencyAudio || DwmMmcss || ThreadDirector || RtssOsd || RtssFrameLimit > 0
+        || PurgeStandby || KeepAwake || WifiLowLatency || RestrainBackground || BackgroundLowDiskMemory || LowLatencyAudio || DwmMmcss || ThreadDirector || RtssOsd || RtssFrameLimit > 0
         || RtssLimiterMode != RtssLimiterMode.Own || RtssGameLimits.Count > 0;
 }
 
@@ -148,6 +150,8 @@ public sealed class GamemodeSystemState
     public List<ThrottledProcess> Throttled { get; set; } = new();
     /// <summary>Background programs lowered to Below normal for using too much CPU: back to Normal on disable.</summary>
     public List<ThrottledProcess> Restrained { get; set; } = new();
+    /// <summary>Background programs whose disk and memory priority was lowered from Normal to Low.</summary>
+    public List<LoweredProcess> LoweredDiskMemory { get; set; } = new();
     /// <summary>Wi-Fi interfaces (GUID) whose background scan was turned off: turned back on on disable.</summary>
     public List<Guid> Wifi { get; set; } = new();
     /// <summary>Thread director: the game's threads given a core of their own.</summary>
@@ -380,6 +384,7 @@ public static class GamemodeSystem
             var restored = state.Restrained.Count(t => Restraint.Release(t.Pid, t.Create));
             if (state.Restrained.Count > 0) Log.Info($"Gamemode: Normal priority back on {restored} background program(s) ({state.Restrained.Count - restored} closed or changed since).");
         });
+        Step("disk and memory priority", () => BackgroundChanges.DiskAndMemory().Undo(state));
         Step("Wi-Fi", () =>
         {
             if (state.Wifi.Count == 0) return;

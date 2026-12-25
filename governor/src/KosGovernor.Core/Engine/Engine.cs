@@ -26,6 +26,9 @@ public sealed class Engine
     readonly CpuLimiter _limiter = new();
     readonly Restraint _restraint = new();
     readonly ThreadDirector _director = new(CpuTopology.Current);
+    readonly BackgroundSweep<LoweredProcess> _lowDisk = BackgroundChanges.DiskAndMemory();
+    /// <summary>Only while an option that slows background programs down works: the one that comes to the front is put back at once.</summary>
+    ForegroundWatch? _front;
     // The Director page's channel (DirectorChannel, one way: published here, read by the governor) and the session's Director section.
     DirectorSummary _directorSummary = new();
     long _directorPublishedMs = long.MinValue;
@@ -290,6 +293,7 @@ public sealed class Engine
             try { _restraint.Tick(restrain, snapshot, _usage, p => Throttleable(p, byPid) && !GamemodeSystem.NeverThrottled(p.Name), nowMs); }
             catch (Exception ex) { Log.Warn($"Gamemode: lowering busy background programs failed: {ex.Message}"); }
         }
+        Behind(snapshot);
         if (Gamemode && _system is { } directed)
         {
             try
@@ -327,6 +331,35 @@ public sealed class Engine
         var mode = KosToolbox.Core.Text.Txt.EngTooltipMode(Gamemode, _auto.TurnedOnByAuto ? _autoGame : null);
         var tip = $"KOS Engine\n{Current.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
         Tooltip = tip.Length > 127 ? tip[..127] : tip;
+    }
+
+    /// <summary>What gamemode changes in the programs behind the game (<see cref="BackgroundSweep{T}"/>), and the watch that ends it for the one that comes to the front.</summary>
+    void Behind(List<ProcessEntry> snapshot)
+    {
+        if (!Gamemode || _system is not { } state) { StopWatching(); return; }
+        var s = Sys;
+        try
+        {
+            if (s.BackgroundLowDiskMemory) _lowDisk.Tick(state, snapshot, Behindable(snapshot));
+            else _lowDisk.Stop(state);
+        }
+        catch (Exception ex) { Log.Warn($"Gamemode: disk and memory priority of background programs failed: {ex.Message}"); }
+        if (s.BackgroundLowDiskMemory) _front ??= new ForegroundWatch(() => Wake.Set()); else StopWatching();
+    }
+
+    void StopWatching()
+    {
+        _front?.Dispose();
+        _front = null;
+    }
+
+    /// <summary>The same programs as efficiency mode, and nothing a game opened, at any depth.</summary>
+    Func<ProcessEntry, bool> Behindable(List<ProcessEntry> snapshot)
+    {
+        var byPid = new Dictionary<int, ProcessEntry>(snapshot.Count);
+        foreach (var p in snapshot) byPid[p.Pid] = p;
+        var games = GameTree(snapshot, IsGame, launchers: false);
+        return p => !games.Contains(p.Pid) && Throttleable(p, byPid);
     }
 
     readonly CompositorMonitor _compositor = new();
@@ -461,7 +494,8 @@ public sealed class Engine
     /// <summary>Listed games, everything they opened (at any depth) and what opened them (a launcher): left alone by the memory clean.</summary>
     internal HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot) => GameTree(snapshot, IsGame);
 
-    internal static HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot, Func<string, bool> isGame)
+    /// <param name="launchers">Also what opened them.</param>
+    internal static HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot, Func<string, bool> isGame, bool launchers = true)
     {
         var byPid = new Dictionary<int, ProcessEntry>(snapshot.Count);
         foreach (var p in snapshot) byPid[p.Pid] = p;
@@ -473,7 +507,7 @@ public sealed class Engine
             foreach (var p in snapshot)
                 if (!set.Contains(p.Pid) && set.Contains(p.ParentPid) && byPid[p.ParentPid].CreateTime <= p.CreateTime && set.Add(p.Pid)) added = true;
         }
-        foreach (var g in games)
+        if (launchers) foreach (var g in games)
             if (byPid.TryGetValue(g.ParentPid, out var parent) && parent.CreateTime <= g.CreateTime) set.Add(parent.Pid);
         return set;
     }
@@ -856,7 +890,9 @@ public sealed class Engine
     void RestoreSystem()
     {
         _director.Reset();
+        StopWatching();
         if (_system is null) return;
+        GamemodeSystem.Step("disk and memory priority", () => _lowDisk.Stop(_system));
         GamemodeSystem.Restore(_system);
         _system = null;
     }
