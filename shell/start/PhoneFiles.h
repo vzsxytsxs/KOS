@@ -121,6 +121,7 @@ namespace
 
     // ---------- a picture of the phone (the reading thread's; under g_phoneLock) ----------
     HANDLE g_pictureFile = INVALID_HANDLE_VALUE; // its own file, not finished yet
+    std::wstring& g_picturePath = *new std::wstring; // and where it is
     void PictureDrop()
     {
         if (g_pictureFile == INVALID_HANDLE_VALUE) return;
@@ -147,6 +148,7 @@ namespace
             g_pictureFile = CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (g_pictureFile == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS) return false;
             if (g_pictureFile == INVALID_HANDLE_VALUE) continue;
+            g_picturePath = path;
             // the mark of a file from elsewhere, as a browser leaves it: its bytes are the phone's. A disk without streams (FAT) can't have it.
             const HANDLE mark = CreateFileW((path + L":Zone.Identifier").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, 0, nullptr);
             if (mark == INVALID_HANDLE_VALUE) break;
@@ -174,6 +176,8 @@ namespace
         g_pictureFile = INVALID_HANDLE_VALUE;
         m = {};
         PhoneSaid(L"photo", true);
+        // whole, and only because it was clicked here: opened by the person's own viewer (PictureName let no ending through that Windows would run)
+        Launch([path = g_picturePath] { ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
     }
 
     // ---------- copied text ----------

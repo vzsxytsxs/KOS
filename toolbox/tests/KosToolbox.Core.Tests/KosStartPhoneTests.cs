@@ -244,6 +244,7 @@ public class KosStartPhoneTests
         Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW").Count);
         Assert.Contains("CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING", code);
         Assert.Contains("CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ, nullptr, CREATE_NEW", code);
+        Assert.Contains("ShellExecuteW", Assert.Single(code.Split('\n'), l => l.Contains("g_picturePath]"))); // the one thing opened from there: the picture just saved
         Assert.Contains(@"CreateFileW((path + L"":Zone.Identifier"").c_str()", code); // the bytes are the phone's: marked as a download is
     }
 
