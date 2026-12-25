@@ -580,6 +580,7 @@ namespace
     LRESULT CALLBACK TextProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
     {
         if (message == WM_ERASEBKGND) return 1;
+        if (message == WM_SETTEXT) return DefWindowProcW(window, message, wParam, lParam); // kept, without the static's own light painting at once
         if (message != WM_PAINT) return DefSubclassProc(window, message, wParam, lParam);
         wchar_t text[1024];
         GetWindowTextW(window, text, ARRAYSIZE(text));
@@ -1066,6 +1067,7 @@ namespace
     void MakeChildren()
     {
         // in the order Tab goes through them
+        Child(WC_STATICW, T::Search(), SS_LEFT | SS_NOPREFIX, 0); // never shown: a screen reader names a box after the text before it
         g_search = Child(WC_EDITW, L"", WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, IdSearch);
         SendMessageW(g_search, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(T::Search()));
         SendMessageW(g_search, EM_SETLIMITTEXT, 200, 0);
@@ -1079,7 +1081,7 @@ namespace
         g_strip = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdStrip);
         g_list = Child(WC_LISTVIEWW, T::Processes(), WS_VISIBLE | WS_TABSTOP | WS_GROUP | LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL | LVS_SHOWSELALWAYS, IdList);
         g_detail = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdDetail);
-        Child(WC_STATICW, T::Resources(), SS_LEFT, 0); // never shown: a list is called what the text before it says
+        Child(WC_STATICW, T::Resources(), SS_LEFT, 0); // the same, for the list
         g_resources = Child(WC_LISTBOXW, T::Resources(), WS_TABSTOP | WS_GROUP | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, IdResources);
         g_chart = Child(L"KosTasksChart", L"", WS_TABSTOP | WS_GROUP, IdChart);
         g_header = ListView_GetHeader(g_list);
