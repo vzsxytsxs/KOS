@@ -1,0 +1,461 @@
+// KOS Tasks' readings (Sampler.h says from where).
+#include <winsock2.h> // before windows.h, for iphlpapi's types only: no socket is opened and ws2_32 isn't linked
+#include <algorithm>
+#include "Sampler.h"
+#include <ws2ipdef.h>
+#include <iphlpapi.h>
+#include <winternl.h>
+#include <d3dkmthk.h>
+#include <dxgi.h>
+#include <dwmapi.h>
+#include <pdh.h>
+#include <pdhmsg.h>
+#include <psapi.h>
+#include <sddl.h>
+#include <winioctl.h>
+#include <wrl/client.h>
+#include <wtsapi32.h>
+#include <cwchar>
+#include <set>
+#include <thread>
+
+using Microsoft::WRL::ComPtr;
+
+namespace KosTasks
+{
+    namespace
+    {
+        using QuerySystem = NTSTATUS(NTAPI*)(ULONG, void*, ULONG, ULONG*);
+        constexpr NTSTATUS LengthMismatch = static_cast<NTSTATUS>(0xC0000004);
+        constexpr ULONG ProcessTable = 5, ImagePathByPid = 88;
+        QuerySystem g_query;
+
+        int64_t Now() // 100 ns
+        {
+            ULONGLONG time;
+            QueryInterruptTimePrecise(&time);
+            return static_cast<int64_t>(time);
+        }
+
+        /// The path Windows keeps for a process, asked by its number: no handle to the process is opened.
+        std::wstring KernelPath(uint32_t pid)
+        {
+            struct { void* Pid; UNICODE_STRING Name; } ask{};
+            std::vector<wchar_t> text(512);
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                ask.Pid = reinterpret_cast<void*>(static_cast<uintptr_t>(pid));
+                ask.Name = { 0, static_cast<USHORT>((std::min)(text.size() * 2, size_t{ 65534 })), text.data() };
+                const NTSTATUS status = g_query(ImagePathByPid, &ask, sizeof ask, nullptr);
+                if (status == LengthMismatch && ask.Name.MaximumLength > text.size() * 2) { text.resize(ask.Name.MaximumLength / 2 + 1); continue; }
+                return status >= 0 && ask.Name.Buffer ? std::wstring(text.data(), ask.Name.Length / 2) : L"";
+            }
+            return L"";
+        }
+
+        std::vector<std::pair<std::wstring, std::wstring>> Drives()
+        {
+            std::vector<std::pair<std::wstring, std::wstring>> drives;
+            for (wchar_t letter = L'A'; letter <= L'Z'; letter++)
+            {
+                const wchar_t drive[] = { letter, L':', 0 };
+                wchar_t device[512];
+                if (QueryDosDeviceW(drive, device, ARRAYSIZE(device))) { drives.emplace_back(device, drive); continue; }
+                // a token with few rights isn't told the names: the drive's own folder says where it is
+                const wchar_t root[] = { letter, L':', L'\\', 0 };
+                if (GetDriveTypeW(root) != DRIVE_FIXED) continue;
+                const HANDLE folder = CreateFileW(root, 0, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+                if (folder == INVALID_HANDLE_VALUE) continue;
+                const DWORD length = GetFinalPathNameByHandleW(folder, device, ARRAYSIZE(device), VOLUME_NAME_NT);
+                CloseHandle(folder);
+                if (length > 1 && length < ARRAYSIZE(device)) { device[length - 1] = 0; drives.emplace_back(device, drive); } // without its last backslash
+            }
+            return drives;
+        }
+
+        BOOL CALLBACK AddWindow(HWND window, LPARAM lParam)
+        {
+            // a window of an app: on screen, named, nobody's tool or owned dialog, and not one Windows keeps hidden (cloaked)
+            DWORD cloaked = 0, pid = 0;
+            const LONG_PTR style = GetWindowLongPtrW(window, GWL_EXSTYLE);
+            if (!IsWindowVisible(window) || (style & WS_EX_TOOLWINDOW) || (GetWindow(window, GW_OWNER) && !(style & WS_EX_APPWINDOW)) || GetWindowTextLengthW(window) == 0) return TRUE;
+            if (SUCCEEDED(DwmGetWindowAttribute(window, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked) return TRUE;
+            auto& pids = *reinterpret_cast<std::set<uint32_t>*>(lParam);
+            GetWindowThreadProcessId(window, &pid);
+            wchar_t name[64] = L"";
+            GetClassNameW(window, name, ARRAYSIZE(name));
+            if (wcscmp(name, L"ApplicationFrameWindow") != 0) { pids.insert(pid); return TRUE; }
+            // a Store app's frame belongs to Windows; the app's own window is inside it
+            for (HWND inside = nullptr; (inside = FindWindowExW(window, inside, nullptr, nullptr)) != nullptr;)
+            {
+                DWORD owner = 0;
+                GetWindowThreadProcessId(inside, &owner);
+                if (owner != pid) pids.insert(owner);
+            }
+            return TRUE;
+        }
+
+        std::map<uint32_t, std::wstring> Services()
+        {
+            std::map<uint32_t, std::wstring> byPid;
+            const SC_HANDLE manager = OpenSCManagerW(nullptr, nullptr, SC_MANAGER_ENUMERATE_SERVICE);
+            if (!manager) return byPid;
+            std::vector<uint8_t> buffer(256 * 1024);
+            for (DWORD needed = 0, count = 0, resume = 0;;)
+            {
+                const BOOL ok = EnumServicesStatusExW(manager, SC_ENUM_PROCESS_INFO, SERVICE_WIN32, SERVICE_ACTIVE, buffer.data(), static_cast<DWORD>(buffer.size()), &needed, &count, &resume, nullptr);
+                if (!ok && GetLastError() != ERROR_MORE_DATA) break;
+                const auto* services = reinterpret_cast<const ENUM_SERVICE_STATUS_PROCESSW*>(buffer.data());
+                for (DWORD i = 0; i < count; i++)
+                {
+                    std::wstring& names = byPid[services[i].ServiceStatusProcess.dwProcessId];
+                    names += (names.empty() ? L"" : L", ") + std::wstring(services[i].lpServiceName);
+                }
+                if (ok) break;
+            }
+            CloseServiceHandle(manager);
+            return byPid;
+        }
+
+        std::wstring Trimmed(const char* text) { std::wstring out; for (; text && *text; text++) out += static_cast<wchar_t>(static_cast<unsigned char>(*text)); while (!out.empty() && out.back() == L' ') out.pop_back(); return out; }
+
+        /// The disk's own name for itself. Asked without any right on the disk (no reading, no writing).
+        std::wstring DiskModel(int number)
+        {
+            const HANDLE disk = CreateFileW((L"\\\\.\\PhysicalDrive" + std::to_wstring(number)).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
+            if (disk == INVALID_HANDLE_VALUE) return L"";
+            STORAGE_PROPERTY_QUERY query{ StorageDeviceProperty, PropertyStandardQuery, {} };
+            std::vector<uint8_t> answer(1024);
+            DWORD size = 0;
+            std::wstring model;
+            if (DeviceIoControl(disk, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof query, answer.data(), static_cast<DWORD>(answer.size() - 1), &size, nullptr) && size >= sizeof(STORAGE_DEVICE_DESCRIPTOR))
+            {
+                const DWORD offset = reinterpret_cast<const STORAGE_DEVICE_DESCRIPTOR*>(answer.data())->ProductIdOffset;
+                if (offset && offset < size) model = Trimmed(reinterpret_cast<const char*>(answer.data()) + offset);
+            }
+            CloseHandle(disk);
+            return model;
+        }
+    }
+
+    struct Sampler::State
+    {
+        std::vector<uint8_t> Buffer = std::vector<uint8_t>(1 << 20);
+        CpuMeter Meter;
+        int64_t LastTime = 0, LastDay = 0;
+        uint64_t LastIdle = 0, LastBusy = 0;
+        struct Known { std::wstring Path, User; };
+        std::map<Key, Known> Seen; // what never changes while a process lives
+        std::map<uint32_t, std::wstring> ServiceNames;
+        ULONGLONG ServicesAt = 0;
+        std::map<std::wstring, std::wstring> Users; // by SID
+        std::wstring CpuName;
+
+        PDH_HQUERY Query = nullptr;
+        PDH_HCOUNTER GpuUse = nullptr, GpuMemory = nullptr, CardMemory = nullptr, DiskIdle = nullptr, DiskRead = nullptr, DiskWrite = nullptr, DiskTime = nullptr, Frequency = nullptr, Turbo = nullptr;
+        bool Collected = false;
+        std::vector<uint8_t> Counters;
+        std::vector<GpuCard> Cards;
+        std::map<uint32_t, D3DKMT_HANDLE> Adapters;
+        std::map<int, std::wstring> Models;
+        struct Octets { uint64_t In, Out; };
+        std::map<uint64_t, Octets> LastOctets;
+        int64_t LastNetwork = 0;
+
+        HWND Window = nullptr;
+        UINT Message = 0;
+        std::thread Thread;
+        HANDLE Stop = CreateEventW(nullptr, TRUE, FALSE, nullptr), Run = CreateEventW(nullptr, TRUE, TRUE, nullptr);
+
+        void ReadUsers(const std::set<uint32_t>& pids, std::map<uint32_t, std::wstring>& out)
+        {
+            WTS_PROCESS_INFOW* list = nullptr;
+            DWORD count = 0;
+            if (!WTSEnumerateProcessesW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &list, &count)) return;
+            for (DWORD i = 0; i < count; i++)
+            {
+                LPWSTR sid = nullptr;
+                if (!pids.contains(list[i].ProcessId) || !list[i].pUserSid || !ConvertSidToStringSidW(list[i].pUserSid, &sid)) continue;
+                const auto [user, added] = Users.try_emplace(sid);
+                if (added)
+                {
+                    wchar_t name[256] = L"", domain[256] = L"";
+                    DWORD nameSize = ARRAYSIZE(name), domainSize = ARRAYSIZE(domain);
+                    SID_NAME_USE use;
+                    user->second = LookupAccountSidW(nullptr, list[i].pUserSid, name, &nameSize, domain, &domainSize, &use) ? name : sid;
+                }
+                out[list[i].ProcessId] = user->second;
+                LocalFree(sid);
+            }
+            WTSFreeMemory(list);
+        }
+
+        void ReadProcesses(Sample& sample, bool users)
+        {
+            NTSTATUS status;
+            ULONG needed = 0;
+            while ((status = g_query(ProcessTable, Buffer.data(), static_cast<ULONG>(Buffer.size()), &needed)) == LengthMismatch && Buffer.size() < (256u << 20))
+                Buffer.resize((std::max)(static_cast<size_t>(needed) + 65536, Buffer.size() * 2));
+            const int64_t now = Now();
+            FILETIME day;
+            GetSystemTimePreciseAsFileTime(&day);
+            if (status < 0) { sample.Error = status; return; }
+            ParseProcesses(Buffer.data(), Buffer.size(), sample.Processes);
+            Meter.Apply(sample.Processes, LastTime ? now - LastTime : 0, GetActiveProcessorCount(ALL_PROCESSOR_GROUPS), LastDay);
+            LastDay = static_cast<int64_t>(day.dwHighDateTime) << 32 | day.dwLowDateTime;
+            LastTime = now;
+
+            std::set<uint32_t> windows, fresh;
+            EnumWindows(AddWindow, reinterpret_cast<LPARAM>(&windows));
+            std::map<Key, Known> seen;
+            std::vector<std::pair<std::wstring, std::wstring>> drives;
+            bool changed = Seen.size() != sample.Processes.size();
+            for (Process& p : sample.Processes)
+            {
+                const auto known = Seen.find(p.Id);
+                if (known != Seen.end()) { seen.insert(Seen.extract(known)); continue; }
+                changed = true;
+                if (drives.empty()) drives = Drives();
+                seen.emplace(p.Id, Known{ DosPath(KernelPath(p.Id.Pid), drives), L"" });
+                fresh.insert(p.Id.Pid);
+            }
+            const bool ask = users && (!fresh.empty() || !UsersRead);
+            if (ask && !UsersRead) for (const Process& p : sample.Processes) fresh.insert(p.Id.Pid); // the first frame didn't wait for them
+            std::map<uint32_t, std::wstring> names;
+            if (ask) { ReadUsers(fresh, names); UsersRead = true; }
+            const ULONGLONG tick = GetTickCount64();
+            if (changed || tick - ServicesAt > 10000) { ServiceNames = Services(); ServicesAt = tick; } // a svchost may take in a service without a new process
+            for (Process& p : sample.Processes)
+            {
+                Known& known = seen[p.Id];
+                if (const auto user = names.find(p.Id.Pid); user != names.end()) known.User = user->second;
+                p.Path = known.Path; p.User = known.User;
+                p.Window = windows.contains(p.Id.Pid);
+                if (const auto service = ServiceNames.find(p.Id.Pid); service != ServiceNames.end()) p.Services = service->second;
+                sample.Threads += p.Threads;
+            }
+            Seen = std::move(seen);
+        }
+        bool UsersRead = false;
+
+        /// Every instance of a counter and its value. Windows leaves out the ones that closed meanwhile.
+        template <typename F> void Each(PDH_HCOUNTER counter, F use)
+        {
+            DWORD size = static_cast<DWORD>(Counters.size()), count = 0;
+            PDH_STATUS status;
+            for (int attempt = 0;; attempt++)
+            {
+                status = counter ? PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100, &size, &count, Counters.empty() ? nullptr : reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(Counters.data())) : PDH_INVALID_HANDLE;
+                if (status != static_cast<PDH_STATUS>(PDH_MORE_DATA) || attempt == 3) break;
+                Counters.resize(size + 16384);
+                size = static_cast<DWORD>(Counters.size());
+            }
+            if (status != ERROR_SUCCESS) return;
+            const auto* items = reinterpret_cast<const PDH_FMT_COUNTERVALUE_ITEM_W*>(Counters.data());
+            for (DWORD i = 0; i < count; i++)
+                if (items[i].FmtValue.CStatus == PDH_CSTATUS_VALID_DATA || items[i].FmtValue.CStatus == PDH_CSTATUS_NEW_DATA) use(items[i].szName, items[i].FmtValue.doubleValue);
+        }
+
+        void OpenCounters()
+        {
+            if (PdhOpenQueryW(nullptr, 0, &Query) != ERROR_SUCCESS) { Query = nullptr; return; }
+            const std::pair<const wchar_t*, PDH_HCOUNTER*> counters[] = {
+                { L"\\GPU Engine(*)\\Utilization Percentage", &GpuUse }, { L"\\GPU Process Memory(*)\\Dedicated Usage", &GpuMemory }, { L"\\GPU Adapter Memory(*)\\Dedicated Usage", &CardMemory },
+                { L"\\PhysicalDisk(*)\\% Idle Time", &DiskIdle }, { L"\\PhysicalDisk(*)\\Disk Read Bytes/sec", &DiskRead }, { L"\\PhysicalDisk(*)\\Disk Write Bytes/sec", &DiskWrite },
+                { L"\\PhysicalDisk(*)\\Avg. Disk sec/Transfer", &DiskTime }, { L"\\Processor Information(_Total)\\Processor Frequency", &Frequency },
+                { L"\\Processor Information(_Total)\\% Processor Performance", &Turbo } };
+            for (const auto& [path, counter] : counters) if (PdhAddEnglishCounterW(Query, path, 0, counter) != ERROR_SUCCESS) *counter = nullptr;
+
+            ComPtr<IDXGIFactory1> factory;
+            if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return;
+            ComPtr<IDXGIAdapter1> adapter;
+            for (UINT i = 0; factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf()) == S_OK; i++)
+            {
+                DXGI_ADAPTER_DESC1 d{};
+                if (FAILED(adapter->GetDesc1(&d)) || (d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) continue;
+                if (std::any_of(Cards.begin(), Cards.end(), [&](const GpuCard& c) { return c.Luid == d.AdapterLuid.LowPart; })) continue;
+                GpuCard card;
+                card.Luid = d.AdapterLuid.LowPart; card.Name = d.Description; card.Memory = d.DedicatedVideoMemory;
+                Cards.push_back(card);
+                D3DKMT_OPENADAPTERFROMLUID open{};
+                open.AdapterLuid = d.AdapterLuid;
+                if (D3DKMTOpenAdapterFromLuid(&open) >= 0) Adapters[card.Luid] = open.hAdapter;
+            }
+        }
+
+        void ReadCounters(Sample& sample)
+        {
+            sample.Cards = Cards;
+            if (!Query || PdhCollectQueryData(Query) != ERROR_SUCCESS) return;
+            std::map<uint32_t, Process*> byPid;
+            for (Process& p : sample.Processes) byPid[p.Id.Pid] = &p;
+            const auto card = [&](uint32_t luid) -> GpuCard* { for (GpuCard& c : sample.Cards) if (c.Luid == luid) return &c; return nullptr; };
+            GpuInstance g;
+            Each(GpuMemory, [&](const wchar_t* name, double value)
+            {
+                if (!ParseGpuInstance(name, g) || !card(g.Adapter)) return;
+                if (const auto p = byPid.find(g.Pid); p != byPid.end()) p->second->GpuMemory += static_cast<uint64_t>(value);
+            });
+            Each(CardMemory, [&](const wchar_t* name, double value) { if (ParseGpuInstance(name, g)) if (GpuCard* c = card(g.Adapter)) c->Used += static_cast<uint64_t>(value); });
+            const bool rates = Collected; // a rate needs two collections
+            Collected = true;
+            if (!rates) return;
+            std::map<uint64_t, double> engines;
+            Each(GpuUse, [&](const wchar_t* name, double value)
+            {
+                if (value <= 0 || !ParseGpuInstance(name, g) || !g.HasEngine) return;
+                engines[g.Engine] += value;
+                if (const auto p = byPid.find(g.Pid); p != byPid.end()) p->second->Gpu.push_back({ g.Engine, value });
+            });
+            for (const auto& [engine, use] : engines) if (GpuCard* c = card(static_cast<uint32_t>(engine >> 32))) c->Use = (std::min)(100.0, (std::max)(c->Use, use));
+            std::map<int, Disk> disks; // "0 C: D:"
+            const auto disk = [&](const wchar_t* name) -> Disk*
+            {
+                if (*name < L'0' || *name > L'9') return nullptr; // _Total
+                wchar_t* rest = nullptr;
+                const int number = static_cast<int>(wcstol(name, &rest, 10));
+                Disk& d = disks[number];
+                d.Number = number;
+                d.Letters = *rest == L' ' ? rest + 1 : rest;
+                return &d;
+            };
+            Each(DiskIdle, [&](const wchar_t* name, double value) { if (Disk* d = disk(name)) d->Active = std::clamp(100 - value, 0.0, 100.0); });
+            Each(DiskRead, [&](const wchar_t* name, double value) { if (Disk* d = disk(name)) d->Read = value; });
+            Each(DiskWrite, [&](const wchar_t* name, double value) { if (Disk* d = disk(name)) d->Write = value; });
+            Each(DiskTime, [&](const wchar_t* name, double value) { if (Disk* d = disk(name)) d->Response = value * 1000; });
+            for (auto& [number, d] : disks)
+            {
+                const auto [model, added] = Models.try_emplace(number);
+                if (added) model->second = DiskModel(number);
+                d.Model = model->second;
+                sample.Disks.push_back(d);
+            }
+            double base = 0, percent = 100;
+            Each(Frequency, [&](const wchar_t*, double value) { base = value; });
+            Each(Turbo, [&](const wchar_t*, double value) { percent = value; });
+            sample.Mhz = base * percent / 100;
+        }
+
+        void ReadTotals(Sample& sample)
+        {
+            FILETIME idle, kernel, user;
+            if (GetSystemTimes(&idle, &kernel, &user))
+            {
+                const auto of = [](FILETIME t) { return static_cast<uint64_t>(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
+                const uint64_t idleNow = of(idle), all = of(kernel) + of(user); // the kernel's time counts the idle one
+                if (LastBusy && all > LastBusy) { sample.Cpu = std::clamp(100.0 * (1 - static_cast<double>(idleNow - LastIdle) / static_cast<double>(all - LastBusy)), 0.0, 100.0); sample.Measured = true; }
+                LastIdle = idleNow; LastBusy = all;
+            }
+            MEMORYSTATUSEX memory{ sizeof memory };
+            if (GlobalMemoryStatusEx(&memory)) { sample.MemoryTotal = memory.ullTotalPhys; sample.MemoryAvailable = memory.ullAvailPhys; }
+            PERFORMANCE_INFORMATION p{ sizeof p };
+            if (GetPerformanceInfo(&p, sizeof p)) { sample.Committed = static_cast<uint64_t>(p.CommitTotal) * p.PageSize; sample.CommitLimit = static_cast<uint64_t>(p.CommitLimit) * p.PageSize; sample.Cached = static_cast<uint64_t>(p.SystemCache) * p.PageSize; }
+            if (CpuName.empty())
+            {
+                wchar_t name[128] = L"";
+                DWORD size = sizeof name;
+                RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"ProcessorNameString", RRF_RT_REG_SZ, nullptr, name, &size);
+                CpuName = name;
+                while (!CpuName.empty() && CpuName.back() == L' ') CpuName.pop_back();
+            }
+            sample.CpuName = CpuName;
+        }
+
+        void ReadRest(Sample& sample)
+        {
+            for (GpuCard& c : sample.Cards)
+                if (const auto adapter = Adapters.find(c.Luid); adapter != Adapters.end())
+                {
+                    D3DKMT_ADAPTER_PERFDATA data{};
+                    D3DKMT_QUERYADAPTERINFO ask{};
+                    ask.hAdapter = adapter->second; ask.Type = KMTQAITYPE_ADAPTERPERFDATA;
+                    ask.pPrivateDriverData = &data; ask.PrivateDriverDataSize = sizeof data;
+                    if (D3DKMTQueryAdapterInfo(&ask) >= 0 && data.Temperature > 0 && data.Temperature < 1500) c.Celsius = data.Temperature / 10.0; // tenths of a degree
+                }
+
+            MIB_IF_TABLE2* table = nullptr;
+            if (GetIfTable2(&table) != NO_ERROR) return;
+            const int64_t now = Now();
+            const double seconds = LastNetwork ? static_cast<double>(now - LastNetwork) / 1e7 : 0;
+            LastNetwork = now;
+            std::map<uint64_t, Octets> octets;
+            for (ULONG i = 0; i < table->NumEntries; i++)
+            {
+                const MIB_IF_ROW2& row = table->Table[i];
+                // the real adapters that are connected: a VPN's traffic goes through one of them and would count twice
+                if (!row.InterfaceAndOperStatusFlags.HardwareInterface || row.InterfaceAndOperStatusFlags.FilterInterface || row.OperStatus != IfOperStatusUp) continue;
+                Network n;
+                n.Luid = row.InterfaceLuid.Value; n.Name = row.Alias; n.Adapter = row.Description;
+                n.Link = static_cast<double>((std::max)(row.ReceiveLinkSpeed, row.TransmitLinkSpeed));
+                if (const auto last = LastOctets.find(n.Luid); last != LastOctets.end() && seconds > 0 && row.InOctets >= last->second.In && row.OutOctets >= last->second.Out)
+                {
+                    n.Receive = static_cast<double>(row.InOctets - last->second.In) * 8 / seconds;
+                    n.Send = static_cast<double>(row.OutOctets - last->second.Out) * 8 / seconds;
+                }
+                octets[n.Luid] = { row.InOctets, row.OutOctets };
+                sample.Networks.push_back(std::move(n));
+            }
+            LastOctets = std::move(octets);
+            FreeMibTable(table);
+        }
+
+        void Loop()
+        {
+            CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+            const HANDLE run[] = { Stop, Run };
+            DWORD wait = 300; // the first numbers come soon after the first frame
+            bool opened = false;
+            while (WaitForSingleObject(Stop, wait) == WAIT_TIMEOUT && WaitForMultipleObjects(2, run, FALSE, INFINITE) == WAIT_OBJECT_0 + 1)
+            {
+                const int64_t started = Now();
+                auto sample = std::make_unique<Sample>();
+                ReadProcesses(*sample, opened);
+                ReadTotals(*sample);
+                if (opened)
+                {
+                    ReadCounters(*sample);
+                    ReadRest(*sample);
+                }
+                if (PostMessageW(Window, Message, 0, reinterpret_cast<LPARAM>(sample.get()))) sample.release();
+                if (!opened) { OpenCounters(); opened = true; } // the slow part, once the first CPU numbers are on their way
+                const int64_t took = (Now() - started) / 10000;
+                wait = static_cast<DWORD>(std::clamp<int64_t>(1000 - took, 200, 1000));
+            }
+        }
+    };
+
+    Sampler::Sampler() : _state(std::make_unique<State>())
+    {
+        g_query = reinterpret_cast<QuerySystem>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
+    }
+
+    Sampler::~Sampler()
+    {
+        SetEvent(_state->Stop);
+        if (_state->Thread.joinable()) _state->Thread.join();
+        for (const auto& [luid, adapter] : _state->Adapters) { D3DKMT_CLOSEADAPTER close{ adapter }; D3DKMTCloseAdapter(&close); }
+        if (_state->Query) PdhCloseQuery(_state->Query);
+        CloseHandle(_state->Stop);
+        CloseHandle(_state->Run);
+    }
+
+    std::unique_ptr<Sample> Sampler::First()
+    {
+        auto sample = std::make_unique<Sample>();
+        _state->ReadProcesses(*sample, false);
+        _state->ReadTotals(*sample);
+        return sample;
+    }
+
+    void Sampler::Start(HWND window, UINT message)
+    {
+        _state->Window = window;
+        _state->Message = message;
+        _state->Thread = std::thread([state = _state.get()] { state->Loop(); });
+    }
+
+    void Sampler::Pause(bool paused)
+    {
+        if (paused) ResetEvent(_state->Run); else SetEvent(_state->Run);
+    }
+}
