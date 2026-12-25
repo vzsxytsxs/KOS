@@ -6,7 +6,7 @@
 // (Windows' audio engine: the whole output, or only chosen programs, and a microphone) is kept as PCM and encoded to AAC by
 // Windows' AAC encoder only when a clip is saved. No network: this program opens no socket and makes no network call.
 // Talks to the engine through two named pipes the engine made (their names on the command line): commands in, one line each
-// ("save", "stats", "quit"); replies out ("ready ...", "saved ...", "error ...", "unavailable ...", "ended ...").
+// ("save", "save <an automatic clip's label>", "stats", "quit"); replies out ("ready ...", "saved ...", "error ...", "unavailable ...", "ended ...").
 // "KosReplay.exe --probe" prints the hardware encoders, the microphones and the programs playing sound, for KOS Governor's settings.
 #define NOMINMAX
 #include <unknwn.h>
@@ -68,6 +68,15 @@ namespace
         std::string s(static_cast<size_t>(n), '\0');
         WideCharToMultiByte(CP_UTF8, 0, w.data(), static_cast<int>(w.size()), s.data(), n, nullptr, nullptr);
         return s;
+    }
+
+    std::wstring Wide(const std::string& s)
+    {
+        if (s.empty()) return {};
+        const int n = MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), nullptr, 0);
+        std::wstring w(static_cast<size_t>(n), L'\0');
+        MultiByteToWideChar(CP_UTF8, 0, s.data(), static_cast<int>(s.size()), w.data(), n);
+        return w;
     }
 
     std::string Hex(HRESULT hr) { char b[16]; sprintf_s(b, "0x%08X", static_cast<unsigned>(hr)); return b; }
@@ -798,11 +807,11 @@ namespace
         Check(w->WriteSample(stream, sample.get()), "save", "writing the clip");
     }
 
-    std::wstring NewPath()
+    std::wstring NewPath(const std::wstring& label)
     {
         SYSTEMTIME t;
         GetLocalTime(&t);
-        const auto base = ClipName(t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+        const auto base = ClipName(t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, label);
         auto folder = g_options.Folder;
         if (folder.back() != L'\\') folder += L'\\';
         auto path = folder + base;
@@ -832,7 +841,8 @@ namespace
         for (auto& name : ToDelete(files, static_cast<uint64_t>(g_options.MaxMb) * 1024 * 1024, keep)) DeleteFileW((folder + name).c_str());
     }
 
-    void Save()
+    /// The answer for the engine.
+    std::string Save(const std::wstring& label)
     {
         Sleep(300); // the sound is committed 200 ms late: the clip's last moment has its sound
         std::vector<std::shared_ptr<const Frame>> frames;
@@ -865,7 +875,7 @@ namespace
         }
 
         SHCreateDirectoryExW(nullptr, g_options.Folder.c_str(), nullptr);
-        const auto path = NewPath();
+        const auto path = NewPath(label);
         const auto part = path + L".part";
         com_ptr<IMFAttributes> attributes;
         Check(MFCreateAttributes(attributes.put(), 2), "save", "MFCreateAttributes");
@@ -911,19 +921,21 @@ namespace
         Prune(name);
         char seconds[32];
         sprintf_s(seconds, "%.1f", static_cast<double>(end - start) / Hns);
-        Send(std::string("saved ") + seconds + "\t" + Utf8(path));
+        return std::string("saved ") + seconds + "\t" + Utf8(path);
     }
 
-    void SaveAsync()
+    void SaveAsync(const std::wstring& label)
     {
         if (g_saving.exchange(true)) { Send("error busy\tA clip is being saved."); return; }
-        std::thread([] {
+        std::thread([label] {
             winrt::init_apartment(winrt::apartment_type::multi_threaded);
-            try { Save(); }
-            catch (const Failure& f) { Send("error " + f.Code + "\t" + f.what()); }
-            catch (const std::exception& e) { Send(std::string("error save\t") + e.what()); }
-            catch (const winrt::hresult_error& e) { Send("error save\t" + Hex(e.code())); }
-            g_saving = false;
+            std::string answer;
+            try { answer = Save(label); }
+            catch (const Failure& f) { answer = "error " + f.Code + "\t" + f.what(); }
+            catch (const std::exception& e) { answer = std::string("error save\t") + e.what(); }
+            catch (const winrt::hresult_error& e) { answer = "error save\t" + Hex(e.code()); }
+            g_saving = false; // before the answer: the engine may send the next save as soon as it reads it
+            Send(answer);
         }).detach();
     }
 
@@ -938,7 +950,8 @@ namespace
             {
                 if (buffer[i] == '\r') continue;
                 if (buffer[i] != '\n') { if (line.size() < 64) line += buffer[i]; continue; }
-                if (line == "save") SaveAsync();
+                if (line == "save") SaveAsync(L"");
+                else if (line.rfind("save ", 0) == 0) SaveAsync(Wide(line.substr(5)));
                 else if (line == "quit") { g_quit = true; return; }
                 else if (line == "stats")
                 {

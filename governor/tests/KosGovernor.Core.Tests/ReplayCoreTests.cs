@@ -44,7 +44,7 @@ public sealed class ReplayCoreTests
     [DllImport(D)] static extern long KosReplayHnsSince(long counter, long start, long frequency);
     [DllImport(D)] static extern void KosReplayToPcm16(float[] input, short[] output, int count);
     [DllImport(D)] static extern int KosReplayParameterSets(byte[] data, int size, int hevc, byte[] output, int length);
-    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayClipName(int y, int mo, int d, int h, int mi, int s, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayClipName(int y, int mo, int d, int h, int mi, int s, string? label, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayIsClipName(string name);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayToDelete(string names, ulong[] bytes, ulong[] times, ulong limit, string keep, char[] output, int length);
 
@@ -217,8 +217,20 @@ public sealed class ReplayCoreTests
     public void ClipNamesAndOnlyThemAreTheProgramsOwn()
     {
         var buffer = new char[64];
-        var n = KosReplayClipName(2026, 12, 8, 7, 4, 5, buffer, buffer.Length);
-        Assert.Equal("KOS Replay 2026-12-08 07-04-05.mp4", new string(buffer, 0, n));
+        string Name(string? label) => new(buffer, 0, KosReplayClipName(2026, 12, 8, 7, 4, 5, label, buffer, buffer.Length));
+        Assert.Equal("KOS Replay 2026-12-08 07-04-05.mp4", Name(null));
+        // An automatic clip's label is in the name, counts for the folder's limit, and is the engine's own pattern (AutoClipName).
+        foreach (var label in new[] { "CS2 3 kills", "CS2 12 abates", "LoL 5 kills win", "LoL vitória", "CS2 win" })
+        {
+            Assert.Equal($"KOS Replay 2026-12-08 07-04-05 {label}.mp4", Name(label));
+            Assert.True(AutoClipName.IsAuto(Name(label)));
+            Assert.Equal(1, KosReplayIsClipName($"KOS Replay 2026-12-08 07-04-05 {label} (2).mp4"));
+        }
+        foreach (var label in new[] { "..\\x", "CS2", "CS2 best", "CS2 3 kills best", "Dota 3 kills", "CS2 123 kills" })
+        {
+            Assert.Equal("KOS Replay 2026-12-08 07-04-05.mp4", Name(label)); // no such label: left out, never a path
+            Assert.Equal(0, KosReplayIsClipName($"KOS Replay 2026-12-08 07-04-05 {label}.mp4")); // a name the user gave: never deleted
+        }
         Assert.Equal(1, KosReplayIsClipName("KOS Replay 2026-12-08 07-04-05.mp4"));
         Assert.Equal(1, KosReplayIsClipName("KOS Replay 2026-12-08 07-04-05 (2).mp4"));
         foreach (var other in new[] { "KOS Replay 2026-12-08 07-04-05.mp4.part", "KOS Replay 2026-12-08 07-04-05 (x).mp4", "KOS Replay holiday.mp4",
