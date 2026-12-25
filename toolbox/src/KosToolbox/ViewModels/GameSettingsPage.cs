@@ -255,10 +255,10 @@ public sealed class GameSettingsPage : ObservableObject
             // the same settings as KOS Governor's replay page (config.json Replay.AutoClips), not one of the game's own over a default
             var cs2 = clips == _config.Replay.AutoClips.Cs2;
             var kills = Enumerable.Range(AutoClipGame.MinKills, AutoClipGame.MaxKills - AutoClipGame.MinKills + 1).Select(n => new GameChoice(cs2 ? Txt.AutoClipKillsInRound(n) : Txt.AutoClipKillsInRow(n), n));
-            var on = new ChoiceField(Txt.AutoClipTitle, false, Txt.Off, [new(Txt.On, true)], clips.On ? true : null) { Note = cs2 ? null : Txt.AutoClipRiotNotice };
+            var on = new ChoiceField(Txt.AutoClipTitle, false, Txt.Off, [new(Txt.On, true)], clips.On ? true : null);
             _clips = (on, new ChoiceField(Txt.AutoClipKills, false, Txt.AutoClipKillsNever, kills, clips.Kills == 0 ? null : clips.Kills),
                 new ChoiceField(Txt.AutoClipWin, false, Txt.AutoClipNo, [new(Txt.AutoClipYes, true)], clips.Win ? true : null));
-            perfGroups.Add(new FieldGroup(Txt.AutoClipTitle, _host.AutoClips(_config.Replay, cs2), [on, _clips.Value.Kills, _clips.Value.Win]));
+            perfGroups.Add(new FieldGroup(Txt.AutoClipTitle, _host.AutoClips(_config.Replay, cs2) + (cs2 ? "" : "\n" + Txt.AutoClipRiotNotice), [on, _clips.Value.Kills, _clips.Value.Win]));
         }
         tabs.Add(new GameTab("performance", Txt.TabPerformance, perfGroups, Txt.PerfFooter));
 
