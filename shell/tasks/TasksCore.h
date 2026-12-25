@@ -19,6 +19,17 @@ namespace KosTasks
         auto operator<=>(const Key&) const = default;
     };
 
+    /// Lets six things through that come within two seconds of each other, then none until two seconds pass: any program can make
+    /// windows without end, and they don't get a reading each.
+    class Burst
+    {
+    public:
+        bool Allow(uint64_t milliseconds);
+    private:
+        uint64_t _last = 0;
+        int _count = 0;
+    };
+
     /// One engine of a graphics card (3D, copy, video...) and how much of it a process uses.
     struct EngineUse
     {
@@ -202,6 +213,8 @@ extern "C"
     __declspec(dllexport) int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength);
     __declspec(dllexport) int KosTasksIsDrivePath(const wchar_t* path);
     __declspec(dllexport) int KosTasksHeat(int column, double value);
+    /// What a Burst answers to these times, one after another: a "1" or a "0" each.
+    __declspec(dllexport) int KosTasksBurst(const long long* times, int count, wchar_t* out, int outLength);
     /// Registers (remove 0) or unregisters (1): the shortcut in this folder. Returns 1 when it worked.
     __declspec(dllexport) int KosTasksRegister(const wchar_t* exe, const wchar_t* programs, int remove);
     /// What a command line asks (Register.h).

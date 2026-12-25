@@ -1008,6 +1008,8 @@ namespace
     /// Where the search box's frame is (Classic: at the right of the tabs; Rounded: in the middle of a band of its own; Compact: in
     /// the middle of the only band), and where the page's card starts.
     struct Places { RECT Search, Sheet, Title; };
+    int g_buttonsWidth; // the views, Columns and Options side by side
+    int LeastWidth() { return g_look.Is == Style::Classic ? 560 : 820; }
     Places PlacesNow()
     {
         RECT c;
@@ -1016,15 +1018,19 @@ namespace
         if (g_look.Is == Style::Classic) return { { width - Px(232), Px(3), width - Px(6), Px(25) }, { 0, Px(28), c.right, c.bottom }, {} };
         const int box = (std::min)(Px(360), width * 34 / 100), middle = width / 2;
         if (g_look.Is == Style::Rounded) return { { middle - box / 2, Px(8), middle + box / 2, Px(40) }, { Px(188), Px(92), c.right - Px(8), c.bottom - Px(8) }, { Px(196), Px(50), Px(420), Px(84) } };
-        return { { middle - box / 2 - Px(40), Px(11), middle + box / 2 - Px(40), Px(43) }, { Px(52), Px(54), c.right, c.bottom }, { Px(64), Px(8), Px(230), Px(46) } };
+        // in the one band, the title at its left and the buttons at its right come first
+        const int right = (std::min)(middle + box / 2 - Px(40), width - g_buttonsWidth - Px(24)), left = (std::max)(right - box, Px(200));
+        return { { left, Px(11), right, Px(43) }, { Px(52), Px(54), c.right, c.bottom }, { Px(64), Px(8), Px(230), Px(46) } };
     }
 
     void Place()
     {
-        const Places places = PlacesNow();
         const bool classic = g_look.Is == Style::Classic;
         const HDC dc = GetDC(g_window);
         const auto width = [&](HWND button, int space) { wchar_t text[64]; GetWindowTextW(button, text, ARRAYSIZE(text)); return WidthOf(dc, text, g_bold) + Px(space); };
+        g_buttonsWidth = Px(20);
+        for (const HWND button : { g_options, g_columns, g_views[1], g_views[0] }) g_buttonsWidth += width(button, 22);
+        const Places places = PlacesNow();
         const auto put = [](HWND window, int x, int y, int w, int h) { SetWindowPos(window, nullptr, x, y, (std::max)(w, 0), (std::max)(h, 0), SWP_NOZORDER | SWP_NOACTIVATE); };
         const RECT& s = places.Search;
         const int line = Px(g_look.Text + 6);
@@ -1108,6 +1114,10 @@ namespace
         for (const HWND window : { g_list, g_resources, g_search }) SetWindowTheme(window, look.Dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
         MakeFonts();
         MakeColumns();
+        RECT now;
+        GetWindowRect(g_window, &now);
+        if (!IsZoomed(g_window) && !IsIconic(g_window) && now.right - now.left < Px(LeastWidth())) // a narrow window that was fine for Classic
+            SetWindowPos(g_window, nullptr, 0, 0, Px(LeastWidth()), now.bottom - now.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         Place();
         ShowPage(g_performance);
         RedrawWindow(g_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
@@ -1177,6 +1187,22 @@ namespace
             default: break;
         }
         return DefSubclassProc(window, message, wParam, lParam);
+    }
+
+    /// The search box's hint. Windows' own is one fixed gray, hard to read on a dark box.
+    LRESULT CALLBACK SearchProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR)
+    {
+        const LRESULT result = DefSubclassProc(window, message, wParam, lParam);
+        if (message == WM_PAINT && GetWindowTextLengthW(window) == 0)
+        {
+            RECT r;
+            GetClientRect(window, &r);
+            const HDC dc = GetDC(window);
+            r.left += Px(1);
+            Write(dc, T::Search(), r, g_text, Muted);
+            ReleaseDC(window, dc);
+        }
+        return result;
     }
 
     void SetHot(int row)
@@ -1326,7 +1352,7 @@ namespace
         // in the order Tab goes through them
         Child(WC_STATICW, T::Search(), SS_LEFT | SS_NOPREFIX, 0); // never shown: a screen reader names a box after the text before it
         g_search = Child(WC_EDITW, L"", WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, IdSearch);
-        SendMessageW(g_search, EM_SETCUEBANNER, TRUE, reinterpret_cast<LPARAM>(T::Search()));
+        SetWindowSubclass(g_search, SearchProc, 1, 0);
         SendMessageW(g_search, EM_SETLIMITTEXT, 200, 0);
         constexpr DWORD choice = WS_VISIBLE | BS_AUTORADIOBUTTON | BS_PUSHLIKE;
         g_tabs[0] = Child(WC_BUTTONW, T::Processes(), choice | WS_GROUP | WS_TABSTOP, IdProcesses);
@@ -1435,7 +1461,7 @@ namespace
                 Place();
                 return 0;
             }
-            case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(g_look.Is == Style::Classic ? 560 : 820), Px(400) }; return 0;
+            case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(LeastWidth()), Px(400) }; return 0;
             case WM_APP_SAMPLE: if (auto sample = g_sampler ? g_sampler->Take() : nullptr) TakeSample(std::move(sample)); return 0;
             case WM_APP_FILE:
             {
@@ -1479,6 +1505,7 @@ namespace
                     if (g_performance && *text) ShowPage(false);
                     g_processes.SetFilter(text);
                     ShowRows();
+                    InvalidateRect(g_search, nullptr, TRUE); // the hint comes or goes
                 }
                 if (id == IDCANCEL && Focused(g_search)) SetWindowTextW(g_search, L"");
                 if (id == IdResources && code == LBN_SELCHANGE)
@@ -1530,13 +1557,8 @@ namespace
     void CALLBACK WindowAppeared(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD)
     {
         if (object != OBJID_WINDOW || child != CHILDID_SELF || g_minimized || GetAncestor(window, GA_ROOT) != window || (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) || GetWindow(window, GW_OWNER)) return;
-        // windows that come one after another without end (any program can do that) don't get a reading each: six, then a pause
-        static ULONGLONG last = 0;
-        static int burst = 0;
-        const ULONGLONG now = GetTickCount64();
-        if (now - last > 2000) burst = 0;
-        if (++burst > 6) return;
-        last = now;
+        static Burst burst;
+        if (!burst.Allow(GetTickCount64())) return;
         g_sampler->Soon();
         SetTimer(g_window, TimerAgain, 400, nullptr);
     }

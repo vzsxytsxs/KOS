@@ -95,6 +95,15 @@ namespace KosTasks
         }
     }
 
+    bool Burst::Allow(uint64_t milliseconds)
+    {
+        if (milliseconds - _last > 2000) _count = 0;
+        if (_count == 6) return false;
+        _count++;
+        _last = milliseconds;
+        return true;
+    }
+
     void CpuMeter::Apply(std::vector<Process>& processes, int64_t elapsed, unsigned processors, int64_t since)
     {
         std::map<Key, int64_t> now;
@@ -596,6 +605,14 @@ extern "C"
             for (const Column c : { Column::Cpu, Column::Memory, Column::Gpu, Column::GpuMemory }) text += L"|" + l.Text(row, c);
             text += L"\n";
         }
+        return Give(text, out, outLength);
+    }
+
+    int KosTasksBurst(const long long* times, int count, wchar_t* out, int outLength)
+    {
+        Burst burst;
+        std::wstring text;
+        for (int i = 0; i < count; i++) text += burst.Allow(static_cast<uint64_t>(times[i])) ? L"1" : L"0";
         return Give(text, out, outLength);
     }
 

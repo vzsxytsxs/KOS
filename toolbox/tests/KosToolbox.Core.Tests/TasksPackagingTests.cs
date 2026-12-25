@@ -72,6 +72,19 @@ public class TasksPackagingTests
         Assert.InRange(same, 0, main.IndexOf("PostMessageW(open", StringComparison.Ordinal));
     }
 
+    /// <summary>A reading asked for between two seconds (a window appeared) is for the list alone: the charts have one point a second. And
+    /// what tells of the window runs in this process, never in another.</summary>
+    [Fact]
+    public void AnEarlyReadingIsNotAPointOfTheCharts_AndNothingGoesIntoAnotherProgram()
+    {
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        Assert.Contains("void MeasureAll(const Sample& s)\n    {\n        if (!s.Measured || s.Early) return;", app);
+        Assert.Contains("sample->Early = woken == WAIT_OBJECT_0 + 1 && started < next;", Read("shell", "tasks", "Sampler.cpp"));
+        Assert.All(app.Split('\n').Where(l => l.Contains("SetWinEventHook(")), l => Assert.Contains("WINEVENT_OUTOFCONTEXT", l));
+        Assert.Contains("SetWinEventHook(", app);
+        Assert.DoesNotContain("SetWindowsHookEx", app);
+    }
+
     /// <summary>Everything comes from the system's own tables: no handle to another process, for reading or anything else, is opened.</summary>
     [Fact]
     public void ItOpensNoProcess()

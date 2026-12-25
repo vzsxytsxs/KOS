@@ -28,6 +28,7 @@ public sealed class KosTasksCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern void KosTasksFilter(IntPtr list, string text);
     [DllImport(D)] static extern void KosTasksToggle(IntPtr list, int row);
     [DllImport(D)] static extern int KosTasksWaiting(IntPtr list);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksBurst(long[] times, int count, char[] output, int length);
     [DllImport(D)] static extern void KosTasksExpand(IntPtr list, int what);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMegabytes(long bytes, int comma, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRows(IntPtr list, char[] output, int length);
@@ -290,6 +291,16 @@ public sealed class KosTasksCoreTests : IDisposable
         Assert.Equal(["+a.exe (2)", "b.exe"], Names());
         KosTasksExpand(_list, 1);
         Assert.Equal(["-a.exe (2)", " h.exe", "b.exe"], Names());
+    }
+
+    [Theory]
+    [InlineData(new long[] { 5000, 5001, 5002, 5003, 5004, 5005, 5006, 6000 }, "11111100")] // six, then none
+    [InlineData(new long[] { 5000, 5001, 5002, 5003, 5004, 5005, 6000, 7005, 7006, 7007 }, "1111110011")] // refused ones don't make the wait longer
+    [InlineData(new long[] { 5000, 7001, 9002, 11003, 13004, 15005, 17006, 19007 }, "11111111")] // apart: all of them
+    public void WindowsWithoutEndDontGetAReadingEach(long[] times, string expected)
+    {
+        var n = KosTasksBurst(times, times.Length, _buffer, _buffer.Length);
+        Assert.Equal(expected, new string(_buffer, 0, n));
     }
 
     // ---------- searching ----------
