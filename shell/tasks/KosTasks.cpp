@@ -1079,6 +1079,7 @@ namespace
         g_strip = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdStrip);
         g_list = Child(WC_LISTVIEWW, T::Processes(), WS_VISIBLE | WS_TABSTOP | WS_GROUP | LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL | LVS_SHOWSELALWAYS, IdList);
         g_detail = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdDetail);
+        Child(WC_STATICW, T::Resources(), SS_LEFT, 0); // never shown: a list is called what the text before it says
         g_resources = Child(WC_LISTBOXW, T::Resources(), WS_TABSTOP | WS_GROUP | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, IdResources);
         g_chart = Child(L"KosTasksChart", L"", WS_TABSTOP | WS_GROUP, IdChart);
         g_header = ListView_GetHeader(g_list);
