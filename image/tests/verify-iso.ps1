@@ -156,7 +156,7 @@ Invoke-Check 'Installers' {
 # ---------- the KOS apps and the first boot ----------
 Invoke-Check 'KOS apps' {
     # Copied by the build (steps\install\14-kos-apps.ps1) into KOS Setup's folders, without debug symbols.
-    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; builder = 'KosBuilder.exe'; photos = 'KosPhotos.exe'; video = 'KosVideo.exe' }.GetEnumerator()) {
+    foreach ($app in @{ toolbox = 'KosToolbox.exe'; governor = 'KosGovernor.exe'; engine = 'KosEngine.exe'; firewall = 'KosFirewall.exe'; builder = 'KosBuilder.exe'; photos = 'KosPhotos.exe'; video = 'KosVideo.exe'; tasks = 'KosTasks.exe' }.GetEnumerator()) {
         Test-Item 'KOS apps' (Test-Path "$env:ProgramFiles\KOS\$($app.Key)\$($app.Value)") "Program Files\KOS\$($app.Key)\$($app.Value)"
     }
     # KOS Photos registered by RunOnce (84-first-boot: KosPhotos.exe --register): in "Open with" and in the Start menu, and not the app that opens .jpg.
@@ -169,6 +169,7 @@ Invoke-Check 'KOS apps' {
     $videoOpenWith = (Get-Item 'HKLM:\SOFTWARE\Classes\.mp4\OpenWithProgids' -ErrorAction SilentlyContinue).Property -contains 'KOS.Video.File'
     Test-Item 'KOS apps' ($videoOpenWith -and (Test-Path 'HKLM:\SOFTWARE\Classes\Applications\KosVideo.exe')) 'KOS Video in "Open with" (.mp4)'
     Test-Item 'KOS apps' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\KOS Video.lnk") 'KOS Video in the Start menu'
+    Test-Item 'KOS apps' (Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\KOS Tasks.lnk") 'KOS Tasks in the Start menu'
     foreach ($tool in 'NVIDIA Profile Inspector', 'Radeon Software Slimmer') {
         $link = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Tools\$tool.lnk"
         $target = if (Test-Path -LiteralPath $link) { (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath }
