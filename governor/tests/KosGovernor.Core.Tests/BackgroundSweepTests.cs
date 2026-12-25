@@ -12,7 +12,7 @@ namespace KosGovernor.Core.Tests;
 public sealed class BackgroundSweepTests : IDisposable
 {
     readonly List<Process> _started = new();
-    public void Dispose() { foreach (var p in _started) using (p) { try { p.Kill(); } catch (InvalidOperationException) { /* already closed */ } } }
+    public void Dispose() { foreach (var p in _started) using (p) { try { p.Kill(); } catch (InvalidOperationException) { /* already closed */ } p.WaitForExit(5000); } try { Directory.Delete(_folder, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp cleanup: left to Windows */ } }
 
     static ProcessEntry P(int pid, string name, long create = 100, int parent = 1) => new(pid, parent, name, create, 8, 0, 1, 0, Array.Empty<ThreadEntry>());
 
@@ -42,6 +42,8 @@ public sealed class BackgroundSweepTests : IDisposable
     [InlineData("obs64.exe", @"D:\Apps\o.exe", false)]
     [InlineData("AttackShark.exe", @"D:\Apps\a.exe", false)]           // a peripheral maker's app
     [InlineData("TP3Helper.exe", @"D:\Apps\e.exe", false)]
+    [InlineData("BlackCipher64.aes", @"D:\Apps\e.exe", false)]
+    [InlineData("BlackCall64.aes", @"D:\Apps\e.exe", false)]
     [InlineData("alone.exe", @"D:\Apps\a.exe", false)]
     [InlineData("steam.exe", @"D:\Steam\steam.exe", false)]            // what opens games: a game gets its opener's priority
     [InlineData("steamwebhelper.exe", @"D:\Steam\bin\w.exe", false)]
@@ -401,6 +403,7 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.True(ThreadDirector.Moves(new() { MoveBackground = true })); // as before
         Assert.True(ThreadDirector.Moves(new() { MoveBackground = false, MoveBackgroundAlone = true }));
         Assert.False(ThreadDirector.Moves(new() { MoveBackground = false }));
+        Assert.Contains("if (Moves(s)) changed |= Move(", File.ReadAllText(Path.Combine(Path.GetDirectoryName(Source())!, "..", "..", "src", "KosGovernor.Core", "Director", "ThreadDirector.cs")));
     }
 
     static readonly int Session = Process.GetCurrentProcess().SessionId;
@@ -420,6 +423,155 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.Equal(kept ? CpuTopology.Current.AllMask & ~first : 0UL, engine.LeftOver(s, open));
     }
 
+    // ---------- the engine, with a real program behind a made-up game ----------
+
+    readonly string _folder = Directory.CreateTempSubdirectory("kos-behind-").FullName;
+
+    /// <summary>A program outside the Windows folder (Windows' own are left alone) that waits for its input.</summary>
+    ProcessEntry Program_()
+    {
+        var exe = Path.Combine(_folder, "kostestbehind.exe");
+        if (!File.Exists(exe)) File.Copy(Path.Combine(Environment.SystemDirectory, "cmd.exe"), exe);
+        var p = Process.Start(new ProcessStartInfo(exe, "/k") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true })!;
+        _started.Add(p);
+        Normally(p.Id);
+        return Entry(p.Id, "kostestbehind.exe", p.StartTime.ToUniversalTime().ToFileTimeUtc());
+    }
+
+    static ProcessEntry Entry(int pid, string name, long create = 100, int parent = 1) => new(pid, parent, name, create, 8, 0, Process.GetCurrentProcess().SessionId, 0, Array.Empty<ThreadEntry>());
+
+    static string Source([System.Runtime.CompilerServices.CallerFilePath] string self = "") => self;
+
+    static GovernorConfig Playing(Action<GamemodeSystemSettings> set, params ProcessRule[] rules)
+    {
+        var profile = new Profile { Rules = [.. rules] };
+        set(profile.System);
+        return new GovernorConfig { Profiles = [profile], AutoGamemode = new() { Games = [new GameEntry("kostestgame", "Game", false)] } };
+    }
+
+    [Fact]
+    public void TheEngineChangesThemWhileTheOptionIsOnAndPutsThemBackWhenItGoesOff()
+    {
+        var p = Program_();
+        List<ProcessEntry> open = [Entry(int.MaxValue - 3, "kostestgame.exe"), p];
+        var engine = new Engine { SystemEffects = false, Gamemode = true, _system = new(), _snapshot = open };
+        engine.Use(Playing(s => s.BackgroundLowDiskMemory = true));
+        engine.Behind(open);
+        Assert.Equal(Low, Read(p));
+        Assert.NotNull(engine._front);
+        engine.Use(Playing(s => s.BackgroundLowDiskMemory = false));
+        engine.Behind(open);
+        Assert.Equal(Normal, Read(p));
+        Assert.Null(engine._front);
+        Assert.Empty(engine._system.LoweredDiskMemory);
+
+        engine.Use(Playing(s => s.BackgroundLowDiskMemory = true));
+        engine.Behind(open);
+        engine.Use(Playing(s => s.BackgroundLowDiskMemory = true, new ProcessRule { Exe = p.Name, Priority = CpuPriority.BelowNormal })); // a rule covers it from now on
+        Assert.Equal(Normal, Read(p));
+        engine.Behind(open);
+        Assert.Equal(Normal, Read(p));
+
+        engine.Use(Playing(s => s.BackgroundLowDiskMemory = false)); // each program is decided once while the option is on
+        engine.Behind(open);
+        engine.Use(Playing(s => s.BackgroundLowDiskMemory = true));
+        engine.Behind(open);
+        Assert.Equal(Low, Read(p));
+        engine._tree[1] = (50, new ProcessRule { Exe = "opener.exe", Io = IoPriority.VeryLow, IncludeChildren = true }); // the rule of the one that opened it
+        Assert.True(engine.Inherit(p, new() { [1] = 50, [p.Pid] = p.CreateTime }, DateTime.UtcNow.ToFileTimeUtc()));
+        Assert.Equal((IoPriority.VeryLow, MemoryPriority.Normal), Read(p));
+        Assert.Empty(engine._system.LoweredDiskMemory);
+
+        engine.Gamemode = false;
+        engine.Behind(open);
+        Assert.Null(engine._front);
+    }
+
+    [Fact]
+    public void TheEngineKeepsThemOffTheCoresOfTheGameWhileTheOptionIsOn()
+    {
+        if (CpuTopology.Current.Cores.Count() < 3) return; // nowhere to move it
+        ulong Off(int cpu) => CpuTopology.Current.AllMask & ~CpuTopology.Current.Cores.First(c => c.Any(l => l.Index == cpu)).Aggregate(0UL, (m, l) => m | 1UL << l.Index);
+        var (one, other) = (CpuTopology.Current.Cores.First().First().Index, CpuTopology.Current.Cores.Last().First().Index);
+        void Cores(GamemodeSystemSettings s, int cpu, bool director = false) => (s.MoveBackgroundAlone, s.GameCores, s.GameCoresSpec, s.ThreadDirector) = (true, true, cpu.ToString(), director);
+        var p = Program_();
+        List<ProcessEntry> open = [Entry(int.MaxValue - 3, "kostestgame.exe"), p];
+        var engine = new Engine { SystemEffects = false, Gamemode = true, _system = new(), _snapshot = open };
+        engine.Use(Playing(s => Cores(s, one)));
+        engine.Behind(open);
+        Assert.Equal(Off(one), Sets(p));
+        Assert.NotNull(engine._front);
+        engine.Use(Playing(s => Cores(s, other))); // other cores chosen during the game
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        engine.Behind([p]); // the game closed
+        Assert.Equal(0UL, Sets(p));
+        Assert.Null(engine._front);
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        engine.Use(Playing(s => Cores(s, other, director: true))); // the director moves them itself
+        engine.Behind(open);
+        Assert.Equal(0UL, Sets(p));
+        engine.Use(Playing(s => Cores(s, other)));
+        engine.Behind(open);
+        engine.Use(Playing(s => Cores(s, other), new ProcessRule { Exe = p.Name, Priority = CpuPriority.BelowNormal })); // a rule covers it from now on
+        Assert.Equal(0UL, Sets(p));
+        engine.Use(Playing(s => s.MoveBackgroundAlone = false));
+        engine.Behind(open);
+        engine.Use(Playing(s => Cores(s, other)));
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        GamemodeSystem.Restore(engine._system); // what the next engine does with the journal
+        Assert.Equal(0UL, Sets(p));
+    }
+
+    /// <summary>Unlike the disk and memory priority, so what a moved program opens needs nothing put back.</summary>
+    [Fact]
+    public void AProgramDoesNotGetItsOpenersCpuSets()
+    {
+        var signal = $"KosSets{Environment.ProcessId}";
+        var cmd = Process.Start(new ProcessStartInfo("cmd.exe", $"/c waitfor /t 2 {signal}a >nul 2>nul & waitfor /t 60 {signal}b >nul 2>nul") { CreateNoWindow = true })!;
+        _started.Add(cmd);
+        Assert.Empty(ProcessControl.Apply(cmd.Id, new ProcessRule { Exe = "x", CpuSets = "0" }, [], CpuTopology.Current));
+        var since = cmd.StartTime.ToUniversalTime().ToFileTimeUtc() + 15_000_000;
+        ProcessEntry? child = null;
+        for (var i = 0; i < 100 && child is null; i++)
+        {
+            Thread.Sleep(100);
+            child = Snapshot.Take().FirstOrDefault(p => p.ParentPid == cmd.Id && p.Name.Equals("waitfor.exe", StringComparison.OrdinalIgnoreCase) && p.CreateTime > since);
+        }
+        Assert.NotNull(child);
+        _started.Add(Process.GetProcessById(child!.Pid));
+        Assert.NotEqual(0UL, ProcessControl.Read(cmd.Id, false, CpuTopology.Current).CpuSets);
+        Assert.Equal(0UL, Sets(child));
+    }
+
+    [Fact]
+    public void TheNextEnginesRestoreBringsThemBack()
+    {
+        var p = Waiting();
+        var state = new GamemodeSystemState();
+        Real().Tick(state, [p], _ => Behind.Changed);
+        Assert.Equal(Low, Read(p));
+        GamemodeSystem.Restore(JsonSerializer.Deserialize(JsonSerializer.Serialize(state, GovernorJson.Default.GamemodeSystemState), GovernorJson.Default.GamemodeSystemState)!);
+        Assert.Equal(Normal, Read(p));
+    }
+
+    /// <summary>"It never opens the game": who is in front comes from the window, and no path of a game is asked for.</summary>
+    [Fact]
+    public void TheGameInFrontIsNeverOpened()
+    {
+        var asked = new List<int>();
+        var sweep = new BackgroundSweep<LoweredProcess>("test", s => s.LoweredDiskMemory, (p, _) => new LoweredProcess { Pid = p.Pid, Create = p.CreateTime }, _ => true, _ => true)
+        { Front = () => 10, ImagePath = pid => { asked.Add(pid); return @"D:\Apps\x.exe"; }, Save = _ => { } };
+        var engine = new Engine { SystemEffects = false };
+        engine.Use(Playing(_ => { }));
+        ProcessEntry[] open = [Entry(10, "kostestgame.exe"), Entry(11, "plain.exe")];
+        sweep.Tick(new(), open, engine.Behindable(open, pid => { asked.Add(pid); return @"D:\Apps\x.exe"; }));
+        Assert.Equal([11], asked.Distinct());
+        Assert.DoesNotContain("ProcessControl", File.ReadAllText(Path.Combine(Path.GetDirectoryName(Source())!, "..", "..", "src", "KosGovernor.Core", "Gamemode", "ForegroundWatch.cs")));
+    }
+
     [Fact]
     public void ItIsOffByDefaultAndCountsAsAGamemodeChange()
     {
@@ -430,8 +582,20 @@ public sealed class BackgroundSweepTests : IDisposable
     }
 
     [Fact]
-    public void TheWatchCanBeStartedAndEndedAgainAndAgain()
+    public void TheWatchCallsWhenAWindowComesToTheFrontAndEndsAtOnce()
     {
-        for (var i = 0; i < 3; i++) using (new ForegroundWatch(() => { })) { } // Dispose waits for its thread: a lost quit message would take 2 s each
+        for (var i = 0; i < 3; i++)
+        {
+            using var called = new ManualResetEventSlim();
+            var watch = new ForegroundWatch(called.Set);
+            NotifyWinEvent(3, GetDesktopWindow(), 0, 0); // EVENT_SYSTEM_FOREGROUND, as Windows sends it: no window is moved
+            Assert.True(called.Wait(5000));
+            var ending = Stopwatch.StartNew();
+            watch.Dispose();
+            Assert.True(ending.ElapsedMilliseconds < 1500, "the quit message was lost: Dispose gave up waiting for its thread");
+        }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern void NotifyWinEvent(uint @event, IntPtr window, int objectId, int childId);
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern IntPtr GetDesktopWindow();
 }

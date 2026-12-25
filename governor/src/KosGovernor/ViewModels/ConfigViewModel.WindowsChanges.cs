@@ -134,10 +134,10 @@ public sealed partial class ConfigViewModel
     }
 
     /// <summary>Why <see cref="SysKeepOff"/> does nothing here: no core is left over with the game's cores as chosen now; null when some are.</summary>
-    public string? KeepOffProblem => KeepOffNote(Sys, _config.Masks, CpuTopology.Current);
-    internal static string? KeepOffNote(GamemodeSystemSettings s, IReadOnlyList<CpuMask> masks, CpuTopology topo)
+    public string? KeepOffProblem => KeepOffNote(Sys, _config.Masks, CpuTopology.Current, KosToolbox.Core.SystemInfo.AntiCheatCompat.Mode() == KosToolbox.Core.SystemInfo.AntiCheatMode.On);
+    internal static string? KeepOffNote(GamemodeSystemSettings s, IReadOnlyList<CpuMask> masks, CpuTopology topo, bool safeMode = false)
     {
-        if (s.ThreadDirector) return null; // the director moves them, also off its busiest threads' cores
+        if (s.ThreadDirector && !safeMode) return null; // the director moves them, also off its busiest threads' cores
         var chosen = s.GameCores && s.GameCoresSpec is { } spec ? CpuSpec.Resolve(spec, topo, masks, out _) : null;
         return BackgroundChanges.LeftOver(topo, chosen) != 0 ? null : chosen is null ? Txt.GmKeepOffNone : Txt.GmKeepOffTaken;
     }

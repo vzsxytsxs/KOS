@@ -32,7 +32,7 @@ public sealed class Engine
     ulong _leftOver;
     bool _saidNoneLeft;
     /// <summary>Only while an option that slows background programs down works: the one that comes to the front is put back at once.</summary>
-    ForegroundWatch? _front;
+    internal ForegroundWatch? _front;
     // The Director page's channel (DirectorChannel, one way: published here, read by the governor) and the session's Director section.
     DirectorSummary _directorSummary = new();
     long _directorPublishedMs = long.MinValue;
@@ -53,7 +53,7 @@ public sealed class Engine
     Dictionary<string, ProcessRule> _active = new(StringComparer.OrdinalIgnoreCase);
     GameList _games = new(Array.Empty<GameEntry>());
     string? _game, _autoGame;
-    GamemodeSystemState? _system;
+    internal GamemodeSystemState? _system;
     SessionRecorder? _recorder;
     RtssOsd? _osd;
     DateTime _stamp;
@@ -79,7 +79,7 @@ public sealed class Engine
     internal AntiCheatGuard Guard { get; init; } = new();
     internal Func<AntiCheatMode> CompatMode { get; init; } = AntiCheatCompat.Mode;
     /// <summary>The processes as this tick read them: what the guard decides on, also when a configuration reload or the hotkey asks.</summary>
-    IReadOnlyList<ProcessEntry> _snapshot = [];
+    internal IReadOnlyList<ProcessEntry> _snapshot = [];
     /// <summary>The RTSS this engine started; null = none, or it is closed again.</summary>
     (int Pid, long Create)? _rtssStarted;
     long _holdRetryMs;
@@ -134,7 +134,7 @@ public sealed class Engine
     internal bool AntiCheatHolds(LibraryGame game) => _compat == AntiCheatMode.Auto ? Config.AutoGamemode.NoAntiCheat?.Contains(game.Id) != true || Guard.OnThePc(_snapshot) is not null : _compat != AntiCheatMode.Off;
     /// <summary>The thread director's last snapshot (the phone's live view); null before the first.</summary>
     internal DirectorSnapshot? LastDirector { get; private set; }
-    public bool Gamemode { get; private set; }
+    public bool Gamemode { get; internal set; }
     public string Tooltip { get; private set; } = "KOS Engine";
     // For the status window (read from the tray's thread: plain values, a stale one is fine)
     public int RuleCount => _active.Count;
@@ -343,7 +343,7 @@ public sealed class Engine
     }
 
     /// <summary>What gamemode changes in the programs behind the game (<see cref="BackgroundSweep{T}"/>), and the watch that ends it for the one that comes to the front.</summary>
-    void Behind(List<ProcessEntry> snapshot)
+    internal void Behind(List<ProcessEntry> snapshot)
     {
         if (!Gamemode || _system is not { } state) { StopWatching(); return; }
         var s = Sys;
@@ -685,7 +685,7 @@ public sealed class Engine
     /// program is covered by mistake.
     /// </summary>
     /// <returns>Whether the program is covered by a parent's rule (even if that rule is still waiting its delay).</returns>
-    bool Inherit(ProcessEntry p, Dictionary<int, long> alive, long now)
+    internal bool Inherit(ProcessEntry p, Dictionary<int, long> alive, long now)
     {
         if (!_tree.TryGetValue(p.ParentPid, out var parent) || !Opened(parent.Create, p, alive)) return false;
         _tree[p.Pid] = (p.CreateTime, parent.Rule);
