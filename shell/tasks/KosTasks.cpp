@@ -10,13 +10,10 @@
 #include "Sampler.h" // windows.h, the way it needs it
 #include <windowsx.h>
 #include <commctrl.h>
-#include <d2d1.h>
-#include <d2d1helper.h>
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
 #include <uxtheme.h>
-#include <wrl/client.h>
 #include <algorithm>
 #include <cmath>
 #include <condition_variable>
@@ -27,12 +24,13 @@
 #include <queue>
 #include <set>
 #include <thread>
+namespace Gdiplus { using std::max; using std::min; } // its header wants the macros NOMINMAX takes away
+#include <gdiplus.h>
 #include "Register.h"
 #include "Text.h"
 
 namespace
 {
-    using Microsoft::WRL::ComPtr;
     using namespace KosTasks;
     namespace T = KosTasks::Text;
 
@@ -96,8 +94,6 @@ namespace
     Group g_chosenGroup = Group::Apps;
     int g_hot = -1;                     // the row under the mouse
     std::wstring g_resource = L"cpu";
-    ComPtr<ID2D1Factory> g_d2d;
-    ComPtr<ID2D1DCRenderTarget> g_target;
 
     /// Shared with the thread that reads files. Never destroyed: that thread may be waiting for a slow file when the app ends.
     struct FileWork
@@ -693,56 +689,39 @@ namespace
         return nullptr;
     }
 
-    /// The last minute as a line, the newest second at the right edge; a second without a reading is a break in it.
-    /// (Drawn by the processor: a few lines a second don't pay for a graphics device's memory.)
+    /// The last minute as a line, the newest second at the right edge; a second without a reading is a break in it. GDI+ smooths it: a
+    /// few lines a second don't pay for the tens of megabytes a Direct2D device takes.
     void DrawHistory(HDC dc, const RECT& r, const Resource& resource, bool big)
     {
-        if (!g_d2d && FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.GetAddressOf()))) return;
-        const auto properties = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_IGNORE), 96, 96);
-        if (!g_target && FAILED(g_d2d->CreateDCRenderTarget(&properties, &g_target))) return;
-        ComPtr<ID2D1SolidColorBrush> brush;
-        if (FAILED(g_target->BindDC(dc, &r)) || FAILED(g_target->CreateSolidColorBrush(D2D1::ColorF(0xECECEE), &brush))) return;
+        static const bool started = [] { ULONG_PTR token; const Gdiplus::GdiplusStartupInput input; return Gdiplus::GdiplusStartup(&token, &input, nullptr) == Gdiplus::Ok; }();
+        Rounded(dc, r, Px(big ? 10 : 4), RGB(11, 11, 14), Line);
+        if (!started) return;
         const auto width = static_cast<float>(r.right - r.left), height = static_cast<float>(r.bottom - r.top);
-        g_target->BeginDraw();
-        g_target->Clear(D2D1::ColorF(big ? 0x0E0E11 : 0x0B0B0E));
-        const auto box = D2D1::RoundedRect({ 0.5f, 0.5f, width - 0.5f, height - 0.5f }, static_cast<float>(Px(big ? 10 : 4)), static_cast<float>(Px(big ? 10 : 4)));
-        brush->SetColor(D2D1::ColorF(0x0B0B0E));
-        g_target->FillRoundedRectangle(box, brush.Get());
-        brush->SetColor(D2D1::ColorF(0x1C1C21));
-        if (big) for (const float part : { 0.25f, 0.5f, 0.75f }) g_target->DrawLine({ 1, std::round(height * part) + 0.5f }, { width - 1, std::round(height * part) + 0.5f }, brush.Get());
+        if (big) for (const int part : { 1, 2, 3 }) { const LONG y = r.top + (r.bottom - r.top) * part / 4; Fill(dc, { r.left + 1, y, r.right - 1, y + 1 }, RGB(28, 28, 33)); }
+        Gdiplus::Graphics graphics(dc);
+        graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        graphics.SetClip(Gdiplus::Rect(r.left + 1, r.top + 1, r.right - r.left - 2, r.bottom - r.top - 2));
+        const Gdiplus::Pen pen(Gdiplus::Color(255, 236, 236, 238), big ? 1.6f * static_cast<float>(g_dpi) / 96 : 1.2f);
+        const Gdiplus::SolidBrush under(Gdiplus::Color(15, 236, 236, 238));
         const size_t span = big ? Seconds : Seconds / 2, count = (std::min)(resource.History.size(), span);
-        const auto point = [&](size_t i) // i: from the oldest shown
-        {
-            const double value = resource.History[resource.History.size() - count + i];
-            return D2D1::Point2F(width - static_cast<float>(count - 1 - i) * width / static_cast<float>(span - 1), (height - 2) - static_cast<float>(std::clamp(value / resource.Max, 0.0, 1.0)) * (height - 4));
-        };
+        const auto value = [&](size_t i) { return resource.History[resource.History.size() - count + i]; }; // from the oldest shown
         for (size_t i = 0; i < count;)
         {
-            if (std::isnan(resource.History[resource.History.size() - count + i])) { i++; continue; }
-            size_t end = i;
-            while (end + 1 < count && !std::isnan(resource.History[resource.History.size() - count + end + 1])) end++;
-            ComPtr<ID2D1PathGeometry> line, area;
-            for (const bool fill : { true, false })
+            std::vector<Gdiplus::PointF> line;
+            for (; i < count && !std::isnan(value(i)); i++)
+                line.emplace_back(static_cast<float>(r.right) - static_cast<float>(count - 1 - i) * width / static_cast<float>(span - 1),
+                                  static_cast<float>(r.bottom) - 2 - static_cast<float>(std::clamp(value(i) / resource.Max, 0.0, 1.0)) * (height - 4));
+            if (line.size() > 1)
             {
-                auto& geometry = fill ? area : line;
-                ComPtr<ID2D1GeometrySink> sink;
-                if (FAILED(g_d2d->CreatePathGeometry(&geometry)) || FAILED(geometry->Open(&sink))) continue;
-                sink->BeginFigure(point(i), fill ? D2D1_FIGURE_BEGIN_FILLED : D2D1_FIGURE_BEGIN_HOLLOW);
-                for (size_t k = i + 1; k <= end; k++) sink->AddLine(point(k));
-                if (fill) { sink->AddLine({ point(end).x, height - 1 }); sink->AddLine({ point(i).x, height - 1 }); }
-                sink->EndFigure(fill ? D2D1_FIGURE_END_CLOSED : D2D1_FIGURE_END_OPEN);
-                sink->Close();
-                brush->SetColor(D2D1::ColorF(0xECECEE, fill ? 0.06f : 1));
-                if (fill) g_target->FillGeometry(geometry.Get(), brush.Get());
-                else g_target->DrawGeometry(geometry.Get(), brush.Get(), big ? 1.6f * static_cast<float>(g_dpi) / 96 : 1.2f);
+                std::vector<Gdiplus::PointF> area = line;
+                area.emplace_back(line.back().X, static_cast<float>(r.bottom));
+                area.emplace_back(line.front().X, static_cast<float>(r.bottom));
+                graphics.FillPolygon(&under, area.data(), static_cast<INT>(area.size()));
+                graphics.DrawLines(&pen, line.data(), static_cast<INT>(line.size()));
             }
-            i = end + 1;
+            if (line.empty()) i++; // a second without a reading
         }
-        brush->SetColor(D2D1::ColorF(0x232327));
-        g_target->DrawRoundedRectangle(box, brush.Get());
-        if (g_target->EndDraw() == D2DERR_RECREATE_TARGET) g_target.Reset(); // the graphics device went away: made again at the next second
     }
-
     void DrawResource(const DRAWITEMSTRUCT& item)
     {
         if (item.itemID >= g_resourceList.size()) return;
