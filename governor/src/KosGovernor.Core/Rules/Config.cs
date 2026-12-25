@@ -160,6 +160,17 @@ public sealed class AutoGamemodeSettings
         if (own.IsEmpty) PerGame!.Remove(own);
         if (PerGame is { Count: 0 }) PerGame = null;
     }
+
+    /// <summary>The user says the game has no anti-cheat, or takes it back; its other settings stay. An entry left empty is removed.</summary>
+    public void SetNoAntiCheat(string processName, bool none)
+    {
+        var own = SettingsFor(processName);
+        if (own is null && !none) return;
+        if (own is null) (PerGame ??= new()).Add(own = new PerGameSettings { Name = GameList.Key(processName) });
+        own.NoAntiCheat = none ? true : null;
+        if (own.IsEmpty) PerGame!.Remove(own);
+        if (PerGame is { Count: 0 }) PerGame = null;
+    }
 }
 
 /// <summary>
@@ -200,6 +211,10 @@ public sealed class PerGameSettings
     /// <summary>Instant replay while this game has gamemode on: true = always for this game (also with the replay off), false = never; null = as the replay settings say.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? Replay { get; set; }
 
+    /// <summary>The user says this game has no anti-cheat. With anti-cheat compatibility on Automatic it is needed, but not enough, for the game to run without
+    /// safe mode (<see cref="AntiCheatGuard"/>); null (not written) = not said, safe mode.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public bool? NoAntiCheat { get; set; }
+
     /// <summary>Anything on top of the profile.</summary>
     [JsonIgnore] public bool HasExtras => HasOldDeviceValues || Devices is { Count: > 0 } || Equalizer is not null || FpsLimit is not null || DisplayMode is not null
         || GpuProfile is not null || Vibrance is not null || Hdr is not null || Replay is not null || LightBar is not null;
@@ -239,7 +254,7 @@ public sealed class PerGameSettings
         return true;
     }
 
-    [JsonIgnore] public bool IsEmpty => Profile is null && !HasExtras;
+    [JsonIgnore] public bool IsEmpty => Profile is null && !HasExtras && NoAntiCheat != true;
 }
 
 /// <summary>What gamemode does to the main screen for any game (null = don't change): written when gamemode turns on, by hand too, and put

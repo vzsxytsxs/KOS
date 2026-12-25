@@ -12,14 +12,14 @@ public sealed class AntiCheatState
     string? _logged;
     GamemodeSystemSettings? _effective;
 
-    /// <summary>The switch as last read.</summary>
+    /// <summary>The switch as last read; on Automatic, whether the games open now run in safe mode.</summary>
     public bool On => _on;
 
     /// <summary>
     /// Reads the switch with <paramref name="read"/> (a read that throws counts as on, and says so through <paramref name="warn"/>), drops the settings built for the
-    /// previous state, and logs through <paramref name="info"/> what is skipped, once per change.
+    /// previous state, and logs through <paramref name="info"/> what is skipped, and on Automatic why (<paramref name="reason"/>), once per change.
     /// </summary>
-    public void Refresh(Func<bool> read, GamemodeSystemSettings profile, Action<string> info, Action<string>? warn = null)
+    public void Refresh(Func<bool> read, GamemodeSystemSettings profile, Action<string> info, Action<string>? warn = null, Func<string?>? reason = null)
     {
         try { _on = read(); }
         catch (Exception ex)
@@ -28,7 +28,7 @@ public sealed class AntiCheatState
             warn?.Invoke($"Anti-cheat compatibility: the switch couldn't be read ({ex.Message}); it counts as on.");
         }
         _effective = null;
-        var line = _on ? AntiCheatPolicy.LogLine(AntiCheatPolicy.Skipped(profile)) : null;
+        var line = _on ? AntiCheatPolicy.LogLine(AntiCheatPolicy.Skipped(profile), reason?.Invoke()) : null;
         if (line == _logged) return;
         info(line ?? "Anti-cheat compatibility is off: RTSS control, the thread director and the memory clean work as configured.");
         _logged = line;

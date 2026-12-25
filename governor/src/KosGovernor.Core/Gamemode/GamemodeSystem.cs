@@ -235,6 +235,13 @@ public static class GamemodeSystem
             Native.BroadcastSettingChange("ImmersiveColorSet");
             Log.Info("Gamemode: transparency effects off.");
         });
+        ApplyRtss(state, s);
+        return state;
+    }
+
+    /// <summary>The RTSS part of <see cref="Apply"/>: at gamemode on, and again when safe mode ends while gamemode is on (<see cref="RestoreRtss"/> undid it).</summary>
+    internal static void ApplyRtss(GamemodeSystemState state, GamemodeSystemSettings s)
+    {
         Step("RTSS frame limit", () =>
         {
             if (s.RtssFrameLimit <= 0) return;
@@ -281,7 +288,6 @@ public static class GamemodeSystem
             Rtss.WriteMode(want);
             Log.Info($"Gamemode: RTSS limiter mode {Rtss.ModeName(want)} (was {Rtss.ModeName(before)}).");
         });
-        return state;
     }
 
     /// <summary>Every interval while gamemode is on: Windows turns on-demand services back on; stop them again.</summary>
@@ -355,32 +361,7 @@ public static class GamemodeSystem
     /// </summary>
     public static void Restore(GamemodeSystemState state)
     {
-        Step("RTSS limiter mode", () =>
-        {
-            // The journal is admin-only, but the value still goes to the elevated DLL call: only RTSS's own modes.
-            if (state.RtssModeSet is not { } set || state.RtssModeBefore is not { } before || before > Rtss.MaxMode || Rtss.ReadMode() != set) return;
-            Rtss.WriteMode(before);
-            Log.Info($"Gamemode: RTSS limiter mode back to {Rtss.ModeName(before)}.");
-        });
-        Step("RTSS game frame limits", () =>
-        {
-            foreach (var g in state.RtssGames.ToList())
-                Step($"RTSS frame limit of {g.Exe}", () =>
-                {
-                    // The journal is admin-only, but the name still goes to the elevated DLL call and a file delete: only a program name.
-                    if (!Rtss.IsGameName(g.Exe) || Rtss.ReadLimit(g.Exe) != new Rtss.FrameLimit(g.LimitSet, 1)) return; // changed since: left as it is
-                    if (g.Created) Rtss.DeleteProfile(g.Exe);
-                    else Rtss.WriteLimit(new Rtss.FrameLimit(g.LimitBefore, g.DenominatorBefore), g.Exe);
-                    Log.Info($"Gamemode: RTSS frame limit of {g.Exe} back.");
-                });
-        });
-        Step("RTSS frame limit", () =>
-        {
-            if (state.RtssLimitSet is not { } set || Rtss.ReadLimit() != new Rtss.FrameLimit(set, 1)) return;
-            var before = new Rtss.FrameLimit(state.RtssLimitBefore ?? 0, state.RtssDenominatorBefore ?? 1);
-            Rtss.WriteLimit(before);
-            Log.Info($"Gamemode: RTSS frame limit back to {before}.");
-        });
+        RestoreRtss(state);
         Step("thread director", () => ThreadDirector.Restore(state));
         Step("efficiency mode", () =>
         {
@@ -434,6 +415,41 @@ public static class GamemodeSystem
             else File.Delete(StatePath);
         }
         catch (Exception ex) { Log.Warn($"Gamemode: {StatePath} wasn't deleted: {ex.Message}"); }
+    }
+
+    /// <summary>The RTSS part of <see cref="Restore"/>, on its own when safe mode begins while gamemode is on. What is put back (or was changed since) leaves the journal.</summary>
+    internal static void RestoreRtss(GamemodeSystemState state)
+    {
+        Step("RTSS limiter mode", () =>
+        {
+            // The journal is admin-only, but the value still goes to the elevated DLL call: only RTSS's own modes.
+            if (state.RtssModeSet is not { } set || state.RtssModeBefore is not { } before || before > Rtss.MaxMode || Rtss.ReadMode() != set) { (state.RtssModeSet, state.RtssModeBefore) = (null, null); return; }
+            Rtss.WriteMode(before);
+            (state.RtssModeSet, state.RtssModeBefore) = (null, null);
+            Log.Info($"Gamemode: RTSS limiter mode back to {Rtss.ModeName(before)}.");
+        });
+        Step("RTSS game frame limits", () =>
+        {
+            foreach (var g in state.RtssGames.ToList())
+                Step($"RTSS frame limit of {g.Exe}", () =>
+                {
+                    // The journal is admin-only, but the name still goes to the elevated DLL call and a file delete: only a program name.
+                    if (!Rtss.IsGameName(g.Exe) || Rtss.ReadLimit(g.Exe) != new Rtss.FrameLimit(g.LimitSet, 1)) { state.RtssGames.Remove(g); return; } // changed since: left as it is
+                    if (g.Created) Rtss.DeleteProfile(g.Exe);
+                    else Rtss.WriteLimit(new Rtss.FrameLimit(g.LimitBefore, g.DenominatorBefore), g.Exe);
+                    state.RtssGames.Remove(g);
+                    Log.Info($"Gamemode: RTSS frame limit of {g.Exe} back.");
+                });
+        });
+        Step("RTSS frame limit", () =>
+        {
+            if (state.RtssLimitSet is not { } set) return;
+            if (Rtss.ReadLimit() != new Rtss.FrameLimit(set, 1)) { state.RtssLimitSet = null; return; }
+            var before = new Rtss.FrameLimit(state.RtssLimitBefore ?? 0, state.RtssDenominatorBefore ?? 1);
+            Rtss.WriteLimit(before);
+            state.RtssLimitSet = null;
+            Log.Info($"Gamemode: RTSS frame limit back to {before}.");
+        });
     }
 
     /// <summary>Engine starting: a saved state belongs to a gamemode that didn't turn off (crash, PC shut down). Undo it.</summary>
@@ -539,10 +555,11 @@ public static class GamemodeSystem
     }
 
     // ---------- services (SCM) ----------
-    static class Scm
+    internal static class Scm
     {
         const uint Connect = 0x0001, QueryStatus = 0x0004, StartAccess = 0x0010, StopAccess = 0x0020, ControlStop = 1;
-        const uint Stopped = 1, StartPending = 2, Running = 4;
+        public const uint Stopped = 1;
+        const uint StartPending = 2, Running = 4;
 
         [StructLayout(LayoutKind.Sequential)]
         struct ServiceStatus { public uint Type, State, Accepted, ExitCode, SpecificExitCode, CheckPoint, WaitHint; }

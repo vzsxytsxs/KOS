@@ -421,6 +421,18 @@ public static class Rtss
         catch (Exception ex) { return ex.Message; }
     }
 
+    /// <summary>Closes the RTSS that started from <paramref name="since"/> on: its hook leaves the games with it.</summary>
+    internal static void Close(DateTime since)
+    {
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName("RTSS"))
+            using (p)
+            {
+                if (p.StartTime < since) continue; // the user's own
+                p.Kill();
+                Log.Info("RTSS, started by KOS, was closed: anti-cheat compatibility.");
+            }
+    }
+
     /// <summary>Whether RTSS is installed (where the engine would load it from) and running; reads only.</summary>
     public static (bool Installed, bool Running) State()
     {

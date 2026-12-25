@@ -3,33 +3,64 @@
 Two things, both about the same question: *does this PC show something an anti-cheat may object to?*
 
 - a **check** (read only, in KOS Toolbox: Home › *Anti-cheat compatibility*) that lists what it finds and what to do about it;
-- a **switch** (machine-wide, Tweaks › Security › *Anti-cheat compatibility*) that makes KOS skip the features that could conflict.
+- a **switch** (machine-wide, Tweaks › Security › *Anti-cheat compatibility*: *Automatic*, *Always on* or *Off*) that puts games in **safe mode**, where KOS skips the features that could conflict.
 
-It does **not** guarantee that any anti-cheat accepts this PC. Nothing here knows which game or anti-cheat you play; the project's own text names only two anti-cheats (Riot Vanguard and FACEIT) and what they can ask for. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text), or, for the requirements checklist, is what the anti-cheat's official support page states (its URL is the source).
+It does **not** guarantee that any anti-cheat accepts this PC. The check doesn't know which game or anti-cheat you play (*Automatic* looks in the games' folders, below); the project's own text names only two anti-cheats (Riot Vanguard and FACEIT) and what they can ask for. Every statement below is either quoted from this project's own text (marked *project text*) or is a general caution that names no vendor (marked **GENERIC**: "kernel anti-cheats may refuse X", with no source in the project's text), or, for the requirements checklist, is what the anti-cheat's official support page states (its URL is the source).
 
 ## The switch
 
-`HKLM\SOFTWARE\TheKOS\AntiCheatCompat`. KOS reads it in one place (`AntiCheatCompat.IsOn`, and the same rule drives the catalog card and Home). Every case:
+`HKLM\SOFTWARE\TheKOS\AntiCheatCompat`. KOS reads it in one place (`AntiCheatCompat.ModeOf`, and the same rule drives the catalog card and Home). Every case:
 
 | The value | Basic | Advanced |
 |---|---|---|
-| absent (key or value) | on | off |
+| absent (key or value) | automatic | off |
 | DWORD `0` | off | off |
-| DWORD `1` | on | on |
-| any other DWORD (`2`, `-1`, ...) | on | on |
-| present but not a DWORD (text `"1"` or `"0"`, QWORD, binary, multi-string) | on | on |
+| DWORD `1` | always on | always on |
+| DWORD `2` | automatic | automatic |
+| any other DWORD (`3`, `-1`, ...) | always on | always on |
+| present but not a DWORD (text `"1"`, `"0"` or `"2"`, QWORD, binary, multi-string) | always on | always on |
 
-A value somebody wrote is never read like an absent one: the only way to turn the switch off is a DWORD `0` (or the toggle, which writes it). Only an absent value follows the profile.
+What looks at the whole PC (`AntiCheatCompat.IsOn`: the RW option and Home's check) counts automatic as **on**. A KOS from before *Automatic* reads the `2` as on, and a PC where `1` or `0` was already written keeps it.
+
+A value somebody wrote is never read like an absent one: the only way to turn the switch off is a DWORD `0` (or the card's *Off*, which writes it). Only an absent value follows the profile.
 
 **The profile.** `HKLM\SOFTWARE\TheKOS\Profile`: `basic` is Basic; any other text, a missing `Profile` value (KOS 4.0.0 or earlier, which behave like Advanced) or the old name `extreme` is parsed as **Advanced** (`KosProfiles.Parse`). That is different from a profile that **couldn't be read at all** (an exception reading the key): then the profile is unknown and an absent switch counts as **on**. The profile is read once per process (a profile change needs a restart).
 
 **Failures.** `IsOn` fails closed: any exception while reading the value or the profile, whatever its type, counts as on. KOS Governor's state (`AntiCheatState`) does the same if its read throws (and logs a warning), so the engine's configuration reload never stops because of it, and a state that has never read the switch is on.
 
-The catalog entry (`anticheat-compat`, Tweaks › Security, group *Anti-cheat compatibility*) shows the effective option (a small setting reads the value as above, so the card says *Enabled* or *Disabled*, not *Not configured*) and writes the explicit DWORD `1` / `0`. Home shows the same state with where it comes from (*On (the Basic profile's default)*). The image sets nothing: the absent rule needs no image change. It needs no restart; KOS Governor reads it when its configuration loads (a profile switch is a reload) and when gamemode turns on, so a change takes effect the next time either happens. It is a Normal-risk entry (no confirmation): turning it on only makes KOS do less.
+The catalog entry (`anticheat-compat`, Tweaks › Security, group *Anti-cheat compatibility*) shows the effective option (a small setting reads the value as above, so the card shows one of the three, not *Not configured*) and writes the explicit DWORD `2` / `1` / `0`. Home shows the same state with where it comes from (*Automatic (the Basic profile's default)*). The image sets nothing: the absent rule needs no image change. It needs no restart; KOS Governor reads it when its configuration loads (a profile switch is a reload) and when gamemode turns on, so a change takes effect the next time either happens. It is a Normal-risk entry (no confirmation): turning it on only makes KOS do less.
+
+### Automatic: per game
+
+Safe mode is the default for every game. The games open now run **without** it only while all of this holds (`AntiCheatGuard`, asked by the engine every tick before it changes anything else):
+
+1. The user marked each of them on its page in Games (*This game has no anti-cheat*, `AutoGamemode.PerGame[].NoAntiCheat`). An imported `.kosprofile` never brings the mark.
+2. KOS found no anti-cheat in its folder (`GameAntiCheats`): the names below, anywhere in the install folder the launcher gives. For a program that isn't in a launcher's library, its own folder and, by name only, up to three folders above it. A folder that can't be read whole counts as **found**: an access error, a link to another folder (not followed), over 500,000 entries, or a folder that isn't the game's own (a drive's root, Windows, Program Files). The user's mark never wins over a find.
+3. No service or driver of Riot Vanguard (`vgc`, `vgk`) or FACEIT is loaded (any state but stopped; a state Windows doesn't tell counts as loaded), and no anti-cheat's program is running (`GamemodeSystem.IsAntiCheat`). Either puts **every** game in safe mode.
+
+With several games open the strictest one decides. A library game the user took out of automatic gamemode needs no mark, but one found in its folder still counts. With no game open it is safe mode too.
+
+The search only reads names. It runs once per opening of the game, so a game that updated is looked at again, on a thread of its own with Windows' background priority: the game starts in safe mode without waiting and leaves it when the answer is in. The log says why safe mode holds.
+
+When a protected game opens beside or after a free one with gamemode on, the same tick first undoes what safe mode doesn't allow: the thread director's changes, the RTSS limits and limiter mode (only where still as KOS left them), the on-screen display, and RTSS itself if this engine started it. The engine sees a new game at its next tick (3 s by default, 1 s while the thread director works), so there is that moment between the opening and the undo. The memory clean can't be undone; it just doesn't run. When the protected game closes, a free game still open gets them back.
+
+| Anti-cheat | Folder names | File names |
+|---|---|---|
+| Easy Anti-Cheat | `EasyAntiCheat` | `EasyAntiCheat_Setup.exe`, `EasyAntiCheat_EOS_Setup.exe`, `EasyAntiCheat.dll`, `EasyAntiCheat_x64.dll`, `eac_server64.dll` |
+| BattlEye | `BattlEye` | `BEService.exe`, `BEService_x64.exe` |
+| nProtect GameGuard | `GameGuard` | `gameguard.des` |
+| XIGNCODE3 | `XIGNCODE` | `*.xem` |
+| EA Javelin | | `EAAntiCheat.Installer.exe` |
+| Ricochet | | `Randgrid.sys` |
+| Anti-Cheat Expert | `AntiCheatExpert`, `AceAntibotClient` | |
+| PunkBuster | `Punkbuster` | `PnkBstrA.exe`, `pbsvc.exe`, `pbsv.dll` |
+| Others | `HShield`, `FredaikisAntiCheat` | `anybrainSDK.dll`, `Cerebro.dll`, `BlackCall.aes`, `BlackCall64.aes`, `BlackCat64.sys`, `equ8_conf.json`, `HSInst.dll`, `NeacSafe64.sys`, `NeacSafe64_ex.sys`, `NEP2.dll`, `TP3Helper.exe` |
+
+Source of the file names: SteamDB's public detection rules ([FileDetectionRuleSets](https://github.com/SteamDatabase/FileDetectionRuleSets), `rules.ini`, `[AntiCheat]`, MIT; read 2026-12-25). The folder names are the ones those files sit in. **A clean folder proves nothing**: Steam's VAC, for one, leaves nothing there. That is why the user's mark is needed too, and why no text says a game is safe.
 
 ### What it skips
 
-When it is on, KOS Governor acts on the profile's settings without these (`AntiCheatPolicy.Effective`, kept by `AntiCheatState`, which the engine reads through one property); nothing is removed from the profile, and with the switch off they work again.
+In safe mode, KOS Governor acts on the profile's settings without these (`AntiCheatPolicy.Effective`, kept by `AntiCheatState`, which the engine reads through one property); nothing is removed from the profile, and without safe mode they work again.
 
 | Skipped | Where it is decided | Source of the claim |
 |---|---|---|
@@ -44,7 +75,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 
 - It does not guarantee that any anti-cheat accepts the PC.
 - It does not touch rules for a game's own priority, affinity or CPU sets (README: games get CPU sets "and anti-cheats accept it better"), *Game cores*, the power plan, service stops, efficiency mode, the standby purge, low-latency audio or the other gamemode changes.
-- It does not close an RTSS you started yourself, and it does not unload an RW that is already installed: the pinned sign-in script (`bin\3\XHCI-IMOD-Interval.ps1`, hash-pinned) loads the driver at sign-in whatever the switch says. The check reports that (`rw-installed`; fix: turn *USB interrupt moderation off* off).
+- It does not close an RTSS you started yourself (or one an engine that has restarted since had started), and it does not unload an RW that is already installed: the pinned sign-in script (`bin\3\XHCI-IMOD-Interval.ps1`, hash-pinned) loads the driver at sign-in whatever the switch says. The check reports that (`rw-installed`; fix: turn *USB interrupt moderation off* off).
 - It does not change a Windows protection (VBS, memory integrity, the driver blocklist, KOS Firewall, test signing): those are the user's own switches; the check lists them.
 - It does not touch KOS Shell: its DLL goes into Explorer and some Windows programs, never into games (`DarkApps.cs`); the check reports it as information only.
 

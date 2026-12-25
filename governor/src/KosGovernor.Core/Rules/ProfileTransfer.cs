@@ -26,7 +26,7 @@ public static class ProfileTransfer
 
     /// <summary>The per-game settings section: each game's settings as the Governor stores them.</summary>
     public static List<string> ExportGames(GovernorConfig config) =>
-        (config.AutoGamemode.PerGame ?? []).Select(g => JsonSerializer.Serialize(g, GovernorJson.Default.PerGameSettings)).ToList();
+        (config.AutoGamemode.PerGame ?? []).Where(g => g.Profile is not null || g.HasExtras).Select(g => JsonSerializer.Serialize(g, GovernorJson.Default.PerGameSettings)).ToList();
 
     /// <summary>
     /// The configuration with the file's per-game settings added (a copy) after <see cref="Plan"/> added its profiles: a profile the file
@@ -54,6 +54,7 @@ public static class ProfileTransfer
             g.Name = GameList.Key(name);
             g.GpuProfile = null; // a GPU profile is written for this card only (gamemode-gpu.json): it is chosen again on the Games page
             var trial = Clone(result);
+            g.NoAntiCheat = trial.AutoGamemode.SettingsFor(g.Name)?.NoAntiCheat; // only this PC's user says it: a file never lifts safe mode, nor loses what was said here
             var replaces = trial.AutoGamemode.PerGame?.RemoveAll(x => GameList.Key(x.Name).Equals(g.Name, StringComparison.OrdinalIgnoreCase)) > 0;
             (trial.AutoGamemode.PerGame ??= new()).Add(g);
             if (g.IsEmpty) { items.Add(new(program, "", false, Txt.ProfileItemBad("games"))); continue; }
