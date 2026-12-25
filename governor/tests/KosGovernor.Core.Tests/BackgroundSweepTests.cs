@@ -313,6 +313,8 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.Equal(0x01UL, BackgroundChanges.LeftOver(Alike, 0x3E));
         Assert.Equal(0xFFUL, BackgroundChanges.LeftOver(X3d, 0xFF00));   // the chosen ones win
         Assert.Equal(0UL, BackgroundChanges.LeftOver(Alike, 0x3F));
+        Assert.Equal(0UL, BackgroundChanges.LeftOver(X3d, 0x5555));      // one thread of every core: no whole core is free
+        Assert.Equal(0xFFF0UL, BackgroundChanges.LeftOver(X3d, 0x5));    // two cores, by one thread each
     }
 
     static ulong? Sets(ProcessEntry p) => ProcessControl.Read(p.Pid, false, CpuTopology.Current).CpuSets;
@@ -371,6 +373,24 @@ public sealed class BackgroundSweepTests : IDisposable
     }
 
     [Fact]
+    public void AGameWithARuleIsWhereItsRuleSaysAndSeveralGamesAddUp()
+    {
+        var engine = new Engine { SystemEffects = false };
+        engine.Use(new GovernorConfig
+        {
+            Profiles = [new Profile { Rules = [new ProcessRule { Exe = "kostestruled.exe", CpuSets = "1" }] }],
+            AutoGamemode = new() { Games = [new GameEntry("kostestgame", "Game", false), new GameEntry("kostestruled", "Ruled", false)] },
+        });
+        var topo = CpuTopology.Current;
+        ulong Core(int cpu) => topo.Cores.First(c => c.Any(l => l.Index == cpu)).Aggregate(0UL, (m, l) => m | 1UL << l.Index);
+        ProcessEntry G(int pid, string name) => new(pid, 1, name, 100, 8, 0, Session, 0, Array.Empty<ThreadEntry>());
+        var s = new GamemodeSystemSettings { MoveBackgroundAlone = true, GameCores = true, GameCoresSpec = "0" };
+        Assert.Equal(topo.AllMask & ~Core(0), engine.LeftOver(s, [G(10, "kostestgame.exe")]));
+        Assert.Equal(topo.AllMask & ~Core(1), engine.LeftOver(s, [G(11, "kostestruled.exe")])); // its rule, not Game cores
+        Assert.Equal(topo.AllMask & ~Core(0) & ~Core(1), engine.LeftOver(s, [G(10, "kostestgame.exe"), G(11, "kostestruled.exe")]));
+    }
+
+    [Fact]
     public void WithTheDirectorOnEitherOptionMakesItMoveThem()
     {
         Assert.True(ThreadDirector.Moves(new() { MoveBackground = true })); // as before
@@ -390,7 +410,7 @@ public sealed class BackgroundSweepTests : IDisposable
         var engine = new Engine { SystemEffects = false };
         engine.Use(new GovernorConfig { AutoGamemode = new() { Games = [new GameEntry("kostestgame", "Game", false)] } });
         List<ProcessEntry> open = game ? [new(10, 1, "kostestgame.exe", 100, 8, 0, Session, 0, Array.Empty<ThreadEntry>())] : [];
-        var first = CpuTopology.Current.AllMask & (~CpuTopology.Current.AllMask + 1);
+        var first = CpuTopology.Current.Cores.First(c => c.Any(l => l.Index == 0)).Aggregate(0UL, (m, l) => m | 1UL << l.Index); // the whole core
         var s = new GamemodeSystemSettings { MoveBackgroundAlone = alone, ThreadDirector = director, GameCores = true, GameCoresSpec = "0" };
         Assert.Equal(kept ? CpuTopology.Current.AllMask & ~first : 0UL, engine.LeftOver(s, open));
     }

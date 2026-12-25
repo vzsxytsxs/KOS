@@ -123,7 +123,8 @@ public sealed class GamemodePageTests
         Assert.Equal(none, ConfigViewModel.KeepOffNote(new(), [], topo));
         Assert.Equal(none, ConfigViewModel.KeepOffNote(new() { GameCores = false, GameCoresSpec = "0" }, [], topo)); // chosen, but off
         Assert.Null(ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = "0" }, [], topo));          // some cores chosen for the game: the rest are left over
-        Assert.Equal(Txt.GmKeepOffNone, ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = CpuSpec.All }, [], topo));
+        Assert.Equal(Txt.GmKeepOffTaken, ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = CpuSpec.All }, [], topo));
+        Assert.Null(ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = CpuSpec.All, ThreadDirector = true }, [], topo)); // the director does it
         Assert.Contains("Visibility=\"{Binding KeepOffProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}\"", Rows(Changes).Single(r => r.Bind == "SysKeepOff").Header);
     }
 

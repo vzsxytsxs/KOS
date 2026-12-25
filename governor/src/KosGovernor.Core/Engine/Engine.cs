@@ -299,6 +299,8 @@ public sealed class Engine
             try { _restraint.Tick(restrain, snapshot, _usage, p => Throttleable(p, byPid) && !GamemodeSystem.NeverThrottled(p.Name), nowMs); }
             catch (Exception ex) { Log.Warn($"Gamemode: lowering busy background programs failed: {ex.Message}"); }
         }
+        // Turned off during a game: undone before the programs are looked at below, or they would still have the director's cores and count as having their own.
+        if (Gamemode && _system is { } stopped && !Sys.ThreadDirector) GamemodeSystem.Step("thread director", () => _director.Stop(stopped));
         Behind(snapshot);
         if (Gamemode && _system is { } directed)
         {
@@ -362,9 +364,22 @@ public sealed class Engine
 
     /// <summary>The processors for the programs behind the game; 0 while a thread director works (it moves them itself), no game is open or this CPU has none to spare.
     /// The game is only looked up in the process list: neither it nor its threads are opened.</summary>
-    internal ulong LeftOver(GamemodeSystemSettings s, List<ProcessEntry> snapshot) =>
-        !s.MoveBackgroundAlone || s.ThreadDirector || !snapshot.Any(p => p.SessionId == _session && IsGame(p.Name)) ? 0
-        : BackgroundChanges.LeftOver(_topo, s.GameCores && s.GameCoresSpec is { } spec ? CpuSpec.Resolve(spec, _topo, Config.Masks, out _) : null);
+    internal ulong LeftOver(GamemodeSystemSettings s, List<ProcessEntry> snapshot)
+    {
+        if (!s.MoveBackgroundAlone || s.ThreadDirector) return 0;
+        var left = _topo.AllMask;
+        var any = false;
+        foreach (var p in snapshot)
+        {
+            if (p.SessionId != _session || !IsGame(p.Name)) continue;
+            any = true;
+            // Where this game runs: its own rule's cores, else Game cores (which a game with any rule doesn't get), else the director's rule.
+            var rule = _active.GetValueOrDefault(p.Name);
+            var spec = rule is null ? s.GameCores ? s.GameCoresSpec : null : rule.CpuSets ?? rule.Affinity;
+            left &= BackgroundChanges.LeftOver(_topo, spec is null ? null : CpuSpec.Resolve(spec, _topo, Config.Masks, out _));
+        }
+        return any ? left : 0;
+    }
 
     void StopWatching()
     {

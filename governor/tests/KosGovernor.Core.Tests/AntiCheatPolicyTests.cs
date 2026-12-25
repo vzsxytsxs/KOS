@@ -146,6 +146,9 @@ public class AntiCheatPolicyTests
         var tick = source[source.IndexOf("public void Tick()", StringComparison.Ordinal)..];
         Assert.InRange(tick.IndexOf("SyncCompat(snapshot);", StringComparison.Ordinal), 1, tick.IndexOf("if (_toggle)", StringComparison.Ordinal));
         Assert.InRange(tick.IndexOf("if (_toggle)", StringComparison.Ordinal), 1, tick.IndexOf("Automatic(snapshot);", StringComparison.Ordinal));
+        // The director's changes go before the programs behind the game are looked at, and theirs before the director moves any.
+        Assert.InRange(tick.IndexOf("_director.Stop(stopped)", StringComparison.Ordinal), 1, tick.IndexOf("Behind(snapshot);", StringComparison.Ordinal));
+        Assert.InRange(tick.IndexOf("Behind(snapshot);", StringComparison.Ordinal), 1, tick.IndexOf("Direct(directed,", StringComparison.Ordinal));
         // Every gated feature reads Sys.
         foreach (var gated in new[] { "!Sys.RtssKeepRunning", "Gamemode && Sys.RtssOsd", "if (Sys.ThreadDirector) Direct(", "GamemodeSystem.Apply(Sys)", "_director.Tick(state, Sys,", "var s = Sys;" })
             Assert.Contains(gated, source);
