@@ -802,7 +802,7 @@ namespace
         if (!s.Measured || s.Early) return;
         for (Resource& r : g_resourceList) r.Seen = false;
         const ULONGLONG up = GetTickCount64() / 1000;
-        Measure(L"cpu", T::Cpu(), s.CpuName, s.Cpu, FormatPercent(s.Cpu), T::PercentUse(), L"100%",
+        Measure(L"cpu", T::Cpu(), s.CpuName, s.Cpu, FormatPercent(s.Cpu), Fmt(T::PercentUse()), L"100%",
             { { T::Utilization(), FormatPercent(s.Cpu) }, { T::Speed(), s.Mhz > 0 ? Fmt(L"%.2f GHz", s.Mhz / 1000) : L"\u2013" }, { T::Processes(), std::to_wstring(s.Processes.size()) }, { T::Threads(), std::to_wstring(s.Threads) },
               { T::UpTime(), Fmt(L"%llu:%02llu:%02llu", up / 3600, up / 60 % 60, up % 60) } });
         const uint64_t used = s.MemoryTotal - s.MemoryAvailable;
@@ -812,7 +812,7 @@ namespace
         {
             std::vector<std::pair<std::wstring, std::wstring>> stats{ { T::Utilization(), FormatPercent(c.Use) }, { T::GpuMemory(), GigaText(c.Used) + L" / " + GigaText(c.Memory) } };
             if (c.Celsius > 0) stats.emplace_back(T::Temperature(), Fmt(L"%.0f \u00B0C", c.Celsius));
-            Measure(L"gpu:" + std::to_wstring(c.Luid), T::Gpu(), c.Name, c.Use, FormatPercent(c.Use), T::PercentUse(), L"100%", std::move(stats));
+            Measure(L"gpu:" + std::to_wstring(c.Luid), T::Gpu(), c.Name, c.Use, FormatPercent(c.Use), Fmt(T::PercentUse()), L"100%", std::move(stats));
         }
         for (const Disk& d : s.Disks)
             Measure(L"disk:" + std::to_wstring(d.Number), Fmt(T::DiskN(), d.Number) + (d.Letters.empty() ? L"" : L" (" + d.Letters + L")"), d.Model, d.Active, FormatPercent(d.Active), T::ActiveTime(), L"100%",
