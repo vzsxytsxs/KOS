@@ -359,8 +359,15 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.Equal((IoPriority.VeryLow, MemoryPriority.Normal), Read(p));
         Assert.Empty(engine._system.LoweredDiskMemory);
 
-        engine.Gamemode = false;
+        // gamemode off, and on again: every program is looked at anew
+        Normally(p.Pid);
+        engine._tree.Clear();
+        engine.RestoreSystem();
+        engine._system = new();
         engine.Behind(open);
+        Assert.Equal(Low, Read(p));
+        engine.RestoreSystem();
+        Assert.Equal(Normal, Read(p));
         Assert.Null(engine._front);
     }
 

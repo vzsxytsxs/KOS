@@ -895,7 +895,7 @@ public sealed class Engine
         catch (Exception ex) { Log.Warn($"Gamemode: turning low-latency audio off failed: {ex.Message}"); }
     }
 
-    void RestoreSystem()
+    internal void RestoreSystem()
     {
         _director.Reset();
         StopWatching();
