@@ -149,13 +149,14 @@ public sealed class GamesPageTests : IDisposable
         Assert.True(p.CanSayNoAntiCheat);
         Assert.Equal(Txt.GameAntiCheatNoneSafe, p.AntiCheatText);
         p.NoAntiCheat = true;
-        Assert.True(host.Saved.AutoGamemode.SettingsFor("cs2")!.NoAntiCheat);
+        Assert.Equal(["steam:730"], host.Saved.AutoGamemode.NoAntiCheat);
         Assert.Equal(Txt.GameAntiCheatNoneFree, p.AntiCheatText);
         Field<NumberField>(p, "performance", Txt.GameFpsLabel).Text = "240";
         p.Save();
-        Assert.Equal((240, true), (host.Saved.AutoGamemode.SettingsFor("cs2")!.FpsLimit, host.Saved.AutoGamemode.SettingsFor("cs2")!.NoAntiCheat));
+        Assert.Equal(240, host.Saved.AutoGamemode.SettingsFor("cs2")!.FpsLimit);
+        Assert.Equal(["steam:730"], host.Saved.AutoGamemode.NoAntiCheat);
         p.NoAntiCheat = false;
-        Assert.Equal((240, null), (host.Saved.AutoGamemode.SettingsFor("cs2")!.FpsLimit, host.Saved.AutoGamemode.SettingsFor("cs2")!.NoAntiCheat));
+        Assert.Null(host.Saved.AutoGamemode.NoAntiCheat);
     }
 
     [Fact]
@@ -166,7 +167,7 @@ public sealed class GamesPageTests : IDisposable
         host.FailSave = true;
         p.NoAntiCheat = true;
         Assert.False(p.NoAntiCheat);
-        Assert.Null(host.Saved.AutoGamemode.PerGame);
+        Assert.Null(host.Saved.AutoGamemode.NoAntiCheat);
     }
 
     [Fact]

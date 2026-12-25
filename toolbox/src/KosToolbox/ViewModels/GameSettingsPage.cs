@@ -164,23 +164,23 @@ public sealed class GameSettingsPage : ObservableObject
     bool _noAntiCheat;
     GameAntiCheatState? _antiCheat;
     string _antiCheatText = Txt.GameAntiCheatChecking;
-    /// <summary>The user says the game has none (PerGameSettings.NoAntiCheat); saved at once, like the switch above.</summary>
+    /// <summary>The user says this library game has none (AutoGamemode.NoAntiCheat); saved at once, like the switch above.</summary>
     public bool NoAntiCheat
     {
         get => _noAntiCheat;
         set
         {
-            if (_noAntiCheat == value || Program is not { } program) return;
-            if (_page.Mutate(c => c.AutoGamemode.SetNoAntiCheat(program, value)) is { } problem) { Toasts.Show(problem, ToastKind.Error); Raise(); return; }
+            if (_noAntiCheat == value || Game is null) return;
+            var id = Game.Id;
+            if (_page.Mutate(c => c.AutoGamemode.SetNoAntiCheat(id, value)) is { } problem) { Toasts.Show(problem, ToastKind.Error); Raise(); return; }
             _noAntiCheat = value;
-            if (value || _own is not null) { (_own ??= new PerGameSettings { Name = GameList.Key(program) }).NoAntiCheat = value ? true : null; }
             Raise();
             ShowAntiCheat();
             Toasts.Show(Txt.GameAntiCheatSaved(Title, value), ToastKind.Success);
         }
     }
     /// <summary>It can always be taken back; it is asked for only where it can matter (nothing found in the folder).</summary>
-    public bool CanSayNoAntiCheat => Program is not null && (_noAntiCheat || _antiCheat?.Scan.Clean == true);
+    public bool CanSayNoAntiCheat => Game is not null && (_noAntiCheat || _antiCheat?.Scan.Clean == true);
     public string AntiCheatText { get => _antiCheatText; private set => Set(ref _antiCheatText, value); }
 
     void ShowAntiCheat()
@@ -267,7 +267,7 @@ public sealed class GameSettingsPage : ObservableObject
         // an old one-for-every-device value is shown and saved per device (the devices it reached); where they can't be read it stays as it is
         _ownConverted = _own?.Migrate(_peripherals?.Devices) == true;
         _auto = Game is null || _config.AutoGamemode.LibraryOff?.Contains(Game.Id) != true;
-        _noAntiCheat = _own?.NoAntiCheat == true;
+        _noAntiCheat = Game is not null && _config.AutoGamemode.NoAntiCheat?.Contains(Game.Id) == true;
         var every = _config.EveryGame ?? new();
         var own = _own ?? new PerGameSettings();
 
@@ -430,7 +430,6 @@ public sealed class GameSettingsPage : ObservableObject
             Vibrance = _vibrance!.Available ? _vibrance.Value : null, Hdr = _hdr!.Available ? _hdr.Value as bool? : null,
             DisplayMode = _mode!.Value as DisplayModeSetting, Equalizer = _eq?.Value as string,
         };
-        s.NoAntiCheat = _own?.NoAntiCheat; // said on the Overview tab, not one of these fields
         if (!_ownConverted && _own?.HasOldDeviceValues == true) (s.Dpi, s.PollingHz, s.Lighting, s.Color) = (_own.Dpi, _own.PollingHz, _own.Lighting, _own.Color); // couldn't be converted: kept as they were
         foreach (var (d, connected, dpi, polling, light) in _devices)
         {

@@ -66,8 +66,9 @@ public sealed class Engine
     internal Func<AntiCheatMode> CompatMode { get; init; } = AntiCheatCompat.Mode;
     /// <summary>The processes as this tick read them: what the guard decides on, also when a configuration reload or the hotkey asks.</summary>
     IReadOnlyList<ProcessEntry> _snapshot = [];
-    /// <summary>When this engine started RTSS itself; null = it didn't, or closed it again.</summary>
-    DateTime? _rtssStarted;
+    /// <summary>The RTSS this engine started; null = none, or it is closed again.</summary>
+    (int Pid, long Create)? _rtssStarted;
+    long _holdRetryMs;
     internal GamemodeSystemSettings Sys => _anti.Effective(_sessionSystem ?? Config.Active.System);
     /// <summary>False only in tests: gamemode switches the engine's own state (profile, rules, game settings) but nothing in Windows
     /// (system changes, named event, RTSS, session report, programs).</summary>
@@ -114,7 +115,7 @@ public sealed class Engine
     /// <summary>Anti-cheat compatibility holds RTSS and the rest off now (the quick panel says why its frame limit can't change).</summary>
     internal bool AntiCheatOn => _anti.On;
     /// <summary>Whether it would hold them off in <paramref name="game"/>, which may not be open (its page in couch mode): on Automatic, as far as the user's mark says.</summary>
-    internal bool AntiCheatHolds(LibraryGame game) => _compat == AntiCheatMode.Auto ? game.Program is not { } p || !AntiCheatGuard.Marked(Config.AutoGamemode, p, game) : _compat != AntiCheatMode.Off;
+    internal bool AntiCheatHolds(LibraryGame game) => _compat == AntiCheatMode.Auto ? Config.AutoGamemode.NoAntiCheat?.Contains(game.Id) != true : _compat != AntiCheatMode.Off;
     /// <summary>The thread director's last snapshot (the phone's live view); null before the first.</summary>
     internal DirectorSnapshot? LastDirector { get; private set; }
     public bool Gamemode { get; private set; }
@@ -752,6 +753,9 @@ public sealed class Engine
     {
         _snapshot = snapshot;
         if (_compat == AntiCheatMode.Auto) Compat(starting: false);
+        // What couldn't be undone when safe mode began (RTSS busy, its DLL refused) is tried again while it lasts.
+        if (!SystemEffects || !_anti.On || _rtssStarted is null && _system is not { RtssHeld: true } || Environment.TickCount64 - _holdRetryMs < 5000) return;
+        HoldOff();
     }
 
     void Compat(bool starting)
@@ -772,6 +776,7 @@ public sealed class Engine
     /// <summary>Safe mode begins: what it doesn't allow and gamemode already did is undone now, the game's threads first.</summary>
     void HoldOff()
     {
+        _holdRetryMs = Environment.TickCount64;
         if (_system is { } system)
         {
             GamemodeSystem.Step("thread director", () => _director.Stop(system));
@@ -781,8 +786,7 @@ public sealed class Engine
         SyncOsd();
         // Running, it would go into the next game too. Only one this engine started: the user's own stays.
         // shortcut: an engine that restarted no longer knows it started RTSS, so that one stays open; keep it in the journal if that turns out to matter.
-        if (_rtssStarted is { } since) GamemodeSystem.Step("closing RTSS", () => Rtss.Close(since));
-        _rtssStarted = null;
+        if (_rtssStarted is { } rtss) GamemodeSystem.Step("closing RTSS", () => { if (Rtss.Close(rtss.Pid, rtss.Create)) _rtssStarted = null; });
     }
 
     /// <summary>Safe mode ends while gamemode is on: what it held off is done now, as when gamemode turns on.</summary>
@@ -800,10 +804,8 @@ public sealed class Engine
         if (!Sys.RtssKeepRunning) return;
         try
         {
-            if (Rtss.State().Running) return;
-            var now = DateTime.Now;
-            if (Rtss.EnsureRunning() is { } why) Log.Warn($"RTSS wasn't started: {why}.");
-            else _rtssStarted = now;
+            if (Rtss.EnsureRunning(out var started) is { } why) Log.Warn($"RTSS wasn't started: {why}.");
+            if (started is not null) _rtssStarted = started;
         }
         catch (Exception ex) { Log.Warn($"RTSS wasn't started: {ex.Message}"); }
     }

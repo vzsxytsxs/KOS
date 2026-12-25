@@ -271,6 +271,7 @@ AntiCheatRwInstalled = "RW (the pinned Rw.exe and its driver, which Microsoft li
 AntiCheatScanLink(String) = "[p0] leads to another folder"
 AntiCheatScanLink(String)[name=null] = " leads to another folder"
 AntiCheatScanNoFolder = "its folder isn't known"
+AntiCheatScanNotLocal = "it isn't on a drive of this PC"
 AntiCheatScanShared = "it isn't in a folder of its own"
 AntiCheatScanTooBig = "it has too many files"
 AntiCheatSecureBootOff = "Secure Boot is off or not available on this PC. The anti-cheat requirements below say which anti-cheats ask for it."

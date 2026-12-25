@@ -412,25 +412,36 @@ public static class Rtss
     /// With "Keep RTSS running" on: starts RTSS (as the normal user, like the Start menu would; it sits in the tray) when it isn't
     /// running, because it has to be up before a game opens to hook it. Null when it runs or was started, else the reason.
     /// </summary>
-    public static string? EnsureRunning()
+    public static string? EnsureRunning() => EnsureRunning(out _);
+
+    /// <param name="started">The process, when this call started it; null when it ran already or wasn't started.</param>
+    internal static string? EnsureRunning(out (int Pid, long Create)? started)
     {
+        started = null;
         if (System.Diagnostics.Process.GetProcessesByName("RTSS").Length > 0) return null;
         var exe = InstallFile("RTSS.exe", out var problem);
         if (exe is null) return problem;
-        try { UserLaunch.StartProgram(exe); return null; }
+        try { started = UserLaunch.StartProgram(exe); return null; }
         catch (Exception ex) { return ex.Message; }
     }
 
-    /// <summary>Closes the RTSS that started from <paramref name="since"/> on: its hook leaves the games with it.</summary>
-    internal static void Close(DateTime since)
+    /// <summary>
+    /// Closes the RTSS this engine started (that very process, by its start time) with the loaders it opened: its hook leaves the games with them. True when it is
+    /// gone; false = it still runs, to be tried again. The user's own RTSS is another process, so it stays.
+    /// </summary>
+    internal static bool Close(int pid, long created)
     {
-        foreach (var p in System.Diagnostics.Process.GetProcessesByName("RTSS"))
-            using (p)
-            {
-                if (p.StartTime < since) continue; // the user's own
-                p.Kill();
-                Log.Info("RTSS, started by KOS, was closed: anti-cheat compatibility.");
-            }
+        using (var h = ProcessControl.Open(pid, Native.ProcessQueryLimited))
+            if (h is null || !Affinity.Same(h, created)) return true; // closed already (its pid may be another program's)
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById(pid);
+            p.Kill(entireProcessTree: true);
+            if (!p.WaitForExit(2000)) return false;
+        }
+        catch (ArgumentException) { return true; } // it closed meanwhile
+        Log.Info("RTSS, started by KOS, was closed: anti-cheat compatibility.");
+        return true;
     }
 
     /// <summary>Whether RTSS is installed (where the engine would load it from) and running; reads only.</summary>

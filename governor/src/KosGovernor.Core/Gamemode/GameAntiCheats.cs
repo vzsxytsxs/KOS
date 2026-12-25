@@ -36,6 +36,8 @@ public static class GameAntiCheats
 
     /// <summary>More entries than any game has; past it the folder counts as not checked.</summary>
     internal const int MaxEntries = 500_000;
+    /// <summary>Folders waiting to be looked at, and how long a path may be: a folder made to exhaust the engine's memory isn't followed to its end.</summary>
+    const int MaxWaiting = 50_000, MaxPath = 1024;
     /// <summary>Folders above the program's own looked at by name when no launcher says where the game starts (Unreal: Game\Binaries\Win64\game.exe).</summary>
     const int Above = 3;
 
@@ -51,9 +53,11 @@ public static class GameAntiCheats
     public static AntiCheatScan ScanGame(LibraryGame game) { var (folder, above) = Where(game); return Scan(folder, above); }
 
     /// <summary>Looks through the whole of <paramref name="folder"/>. <paramref name="above"/>: it is only the program's own folder, so the ones over it are looked at too (their own entries, not what is inside).</summary>
-    public static AntiCheatScan Scan(string? folder, bool above = false, int max = MaxEntries)
+    /// <param name="stop">The answer isn't needed anymore (the game closed).</param>
+    public static AntiCheatScan Scan(string? folder, bool above = false, int max = MaxEntries, Func<bool>? stop = null)
     {
         if (string.IsNullOrEmpty(folder)) return new([], Txt.AntiCheatScanNoFolder);
+        if (SteamLibrary.LocalFolder(folder) is null) return new([], Txt.AntiCheatScanNotLocal); // never a share: it would get this PC's credentials
         if (GameLibrary.SharedFolder(folder)) return new([], Txt.AntiCheatScanShared);
         var found = new SortedSet<string>(StringComparer.Ordinal);
         string? problem = null;
@@ -63,18 +67,25 @@ public static class GameAntiCheats
         try
         {
             while (problem is null && left >= 0 && folders.TryPop(out var dir))
-                foreach (var (path, isLink) in Look(dir, found, () => --left >= 0))
+                foreach (var (path, isLink) in Look(dir, found, More))
                 {
                     // Not followed (it could lead anywhere, or in circles), so what is behind it wasn't checked.
-                    if (isLink) problem ??= Txt.AntiCheatScanLink(Path.GetFileName(path)); else folders.Push(path);
+                    if (isLink) problem ??= Txt.AntiCheatScanLink(Path.GetFileName(path)); else if (path.Length > MaxPath || folders.Count >= MaxWaiting) problem ??= Txt.AntiCheatScanTooBig;
+                    else folders.Push(path);
                 }
             var up = above ? Path.GetDirectoryName(folder.TrimEnd('\\')) : null;
             for (var i = 0; i < Above && up is not null && !GameLibrary.SharedFolder(up); i++, up = Path.GetDirectoryName(up))
-                foreach (var _ in Look(up, found, () => --left >= 0)) { }
+                foreach (var _ in Look(up, found, More)) { }
             if (left < 0) problem ??= Txt.AntiCheatScanTooBig;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or System.Security.SecurityException) { problem ??= ex.Message; }
         return new(found.ToList(), problem);
+
+        bool More()
+        {
+            if (stop?.Invoke() == true) left = 0; // counts as not checked
+            return --left >= 0;
+        }
     }
 
     /// <summary>The folders in <paramref name="dir"/>; what matches goes to <paramref name="found"/>. A folder that can't be read throws.</summary>

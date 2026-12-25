@@ -56,6 +56,7 @@ public static partial class Txt
     public static string GameAntiCheatSaved(string game, bool none) => none ? L($"{game}: marked as having no anti-cheat.", $"{game}: marcado como sem anticheat.") : L($"{game}: safe mode.", $"{game}: modo seguro.");
     /// <summary>Why a folder couldn't be checked whole (the engine's log and the game's page).</summary>
     public static string AntiCheatScanNoFolder => L("its folder isn't known", "a pasta dele não é conhecida");
+    public static string AntiCheatScanNotLocal => L("it isn't on a drive of this PC", "ela não fica em uma unidade deste PC");
     public static string AntiCheatScanShared => L("it isn't in a folder of its own", "ele não está em uma pasta só dele");
     public static string AntiCheatScanLink(string name) => L($"{name} leads to another folder", $"{name} leva a outra pasta");
     public static string AntiCheatScanTooBig => L("it has too many files", "ela tem arquivos demais");

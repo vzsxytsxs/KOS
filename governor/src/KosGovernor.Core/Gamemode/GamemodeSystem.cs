@@ -166,6 +166,8 @@ public sealed class GamemodeSystemState
     public uint? RtssModeSet { get; set; }
     /// <summary>Per-game RTSS profiles written while gamemode is on; put back (or removed when gamemode created them) on disable.</summary>
     public List<RtssGameState> RtssGames { get; set; } = new();
+    /// <summary>Something of RTSS's is still as gamemode set it (or couldn't be put back yet).</summary>
+    [JsonIgnore] public bool RtssHeld => RtssLimitSet is not null || RtssModeSet is not null || RtssGames.Count > 0;
 }
 
 /// <summary>Applies and undoes the <see cref="GamemodeSystemSettings"/>. Each step continues even if another fails (it goes to the log).</summary>
@@ -248,7 +250,9 @@ public static class GamemodeSystem
             var before = Rtss.ReadLimit();
             var want = new Rtss.FrameLimit((uint)s.RtssFrameLimit, 1);
             if (before == want) return;
-            (state.RtssLimitBefore, state.RtssDenominatorBefore, state.RtssLimitSet) = (before.Limit, before.Denominator, want.Limit);
+            // Still journaled: an undo that failed. What RTSS had before gamemode stays the value to go back to.
+            if (state.RtssLimitSet is null) (state.RtssLimitBefore, state.RtssDenominatorBefore) = (before.Limit, before.Denominator);
+            state.RtssLimitSet = want.Limit;
             Save(state);
             Rtss.WriteLimit(want);
             Log.Info($"Gamemode: RTSS frame limit {want} (was {before}).");
@@ -268,7 +272,8 @@ public static class GamemodeSystem
                         if (created) Rtss.DeleteProfile(g.Exe);
                         return;
                     }
-                    state.RtssGames.Add(new RtssGameState { Exe = g.Exe, Created = created, LimitBefore = before.Limit, DenominatorBefore = before.Denominator, LimitSet = want.Limit });
+                    if (state.RtssGames.Find(x => x.Exe.Equals(g.Exe, StringComparison.OrdinalIgnoreCase)) is { } open) open.LimitSet = want.Limit; // an undo that failed: its "before" stays
+                    else state.RtssGames.Add(new RtssGameState { Exe = g.Exe, Created = created, LimitBefore = before.Limit, DenominatorBefore = before.Denominator, LimitSet = want.Limit });
                     Save(state);
                     Rtss.WriteLimit(want, g.Exe);
                     Log.Info($"Gamemode: RTSS frame limit of {g.Exe} {want} (was {before}).");
@@ -283,7 +288,7 @@ public static class GamemodeSystem
             if (before == want) return;
             // A mode this version doesn't know (a newer RTSS) couldn't be put back: leave it.
             if (before > Rtss.MaxMode) { Log.Warn($"Gamemode: RTSS limiter mode left as it is ({Rtss.ModeName(before)}, unknown to the governor)."); return; }
-            (state.RtssModeBefore, state.RtssModeSet) = (before, want);
+            (state.RtssModeBefore, state.RtssModeSet) = (state.RtssModeSet is null ? before : state.RtssModeBefore, want);
             Save(state);
             Rtss.WriteMode(want);
             Log.Info($"Gamemode: RTSS limiter mode {Rtss.ModeName(want)} (was {Rtss.ModeName(before)}).");

@@ -113,7 +113,13 @@ public sealed class AntiCheatGuardTests : IDisposable
         public readonly Queue<Action> Pending = new();
         public bool Slow;
         public readonly AntiCheatGuard Guard;
-        public World() => Guard = new(pid => Paths.GetValueOrDefault(pid), (f, _) => { Scans.Add(f); return Folders.GetValueOrDefault(f, Nothing); }, () => Loaded, a => { if (Slow) Pending.Enqueue(a); else a(); });
+        public World() => Guard = new(pid => Paths.GetValueOrDefault(pid), (f, _, _) => { Scans.Add(f); return Folders.GetValueOrDefault(f, Nothing); }, () => Loaded, a => { if (Slow) Pending.Enqueue(a); else a(); });
+        /// <summary>The two games as the launcher lists them; the tests mark them by id.</summary>
+        public static readonly IReadOnlyList<LibraryGame> Library =
+        [
+            new() { Id = "steam:1", Launcher = "Steam", Name = "Free", Folder = @"D:\G\kostestfree", Programs = ["kostestfree"] },
+            new() { Id = "steam:2", Launcher = "Steam", Name = "Guarded", Folder = @"D:\G\kostestguarded", Programs = ["kostestguarded"] },
+        ];
         public ProcessEntry Run(int pid, string name, string? folder = null, long create = 100)
         {
             Paths[pid] = $@"{folder ?? @"D:\G\" + Path.GetFileNameWithoutExtension(name)}\{name}";
@@ -124,10 +130,10 @@ public sealed class AntiCheatGuardTests : IDisposable
     static AutoGamemodeSettings Settings(params string[] marked) => new()
     {
         OffDelaySeconds = 0, Games = [new GameEntry("kostestfree", "Free", false), new GameEntry("kostestguarded", "Guarded", false)],
-        PerGame = marked.Length == 0 ? null : marked.Select(m => new PerGameSettings { Name = m, NoAntiCheat = true }).ToList(),
+        NoAntiCheat = marked.Length == 0 ? null : [.. marked],
     };
     static bool IsGame(string name) => name is Free or Guarded;
-    static string? Reason(World w, AutoGamemodeSettings s, params ProcessEntry[] open) => w.Guard.Reason(open, Session, IsGame, s, []);
+    static string? Reason(World w, AutoGamemodeSettings s, params ProcessEntry[] open) => w.Guard.Reason(open, Session, IsGame, s, World.Library);
 
     [Theory]
     // marked, found, unreadable, on the PC -> free only when marked and nothing at all is against it
@@ -145,7 +151,7 @@ public sealed class AntiCheatGuardTests : IDisposable
     {
         var w = new World { Loaded = onPc ? [AntiCheats.Vanguard] : [] };
         w.Folders[@"D:\G\kostestfree"] = found ? Eac : unread ? Unread : Nothing;
-        Assert.Equal(free, Reason(w, marked ? Settings("kostestfree") : Settings(), w.Run(10, Free)) is null);
+        Assert.Equal(free, Reason(w, marked ? Settings("steam:1") : Settings(), w.Run(10, Free)) is null);
     }
 
     [Fact]
@@ -154,20 +160,20 @@ public sealed class AntiCheatGuardTests : IDisposable
         var w = new World();
         w.Folders[@"D:\G\kostestguarded"] = Eac;
         var (a, b) = (w.Run(10, Free), w.Run(20, Guarded));
-        Assert.Null(Reason(w, Settings("kostestfree", "kostestguarded"), a));
-        Assert.Contains("Easy Anti-Cheat", Reason(w, Settings("kostestfree", "kostestguarded"), a, b));
-        Assert.Contains("isn't marked", Reason(w, Settings("kostestfree"), a, b));
-        Assert.Null(Reason(w, Settings("kostestfree", "kostestguarded"), a)); // it closed
+        Assert.Null(Reason(w, Settings("steam:1", "steam:2"), a));
+        Assert.Contains("Easy Anti-Cheat", Reason(w, Settings("steam:1", "steam:2"), a, b));
+        Assert.Contains("isn't a game marked", Reason(w, Settings("steam:1"), a, b));
+        Assert.Null(Reason(w, Settings("steam:1", "steam:2"), a)); // it closed
     }
 
     [Fact]
     public void NoGameOpenAnUnknownPathAndAnotherSessionsGameAreNotFree()
     {
         var w = new World();
-        Assert.NotNull(Reason(w, Settings("kostestfree")));
-        Assert.NotNull(Reason(w, Settings("kostestfree"), P(10, Free, session: Session + 1)));
+        Assert.NotNull(Reason(w, Settings("steam:1")));
+        Assert.NotNull(Reason(w, Settings("steam:1"), P(10, Free, session: Session + 1)));
         w.Paths[11] = null;
-        Assert.Contains("couldn't be read", Reason(w, Settings("kostestfree"), P(11, Free)));
+        Assert.Contains("couldn't be read", Reason(w, Settings("steam:1"), P(11, Free)));
     }
 
     [Fact]
@@ -175,9 +181,9 @@ public sealed class AntiCheatGuardTests : IDisposable
     {
         var w = new World();
         var game = w.Run(10, Free);
-        Assert.Contains("BEService", Reason(w, Settings("kostestfree"), game, P(99, "BEService.exe", session: 0)));
-        var broken = new AntiCheatGuard(_ => @"D:\G\a\a.exe", (_, _) => Nothing, () => throw new InvalidOperationException("no SCM"), a => a());
-        Assert.Contains("no SCM", broken.Reason([game], Session, IsGame, Settings("kostestfree"), []));
+        Assert.Contains("BEService", Reason(w, Settings("steam:1"), game, P(99, "BEService.exe", session: 0)));
+        var broken = new AntiCheatGuard(_ => @"D:\G\kostestfree\a.exe", (_, _, _) => Nothing, () => throw new InvalidOperationException("no SCM"), a => a());
+        Assert.Contains("no SCM", broken.Reason([game], Session, IsGame, Settings("steam:1"), World.Library));
     }
 
     [Fact]
@@ -187,43 +193,88 @@ public sealed class AntiCheatGuardTests : IDisposable
         var answered = 0;
         w.Guard.Answered += () => answered++;
         var game = w.Run(10, Free);
-        for (var i = 0; i < 5; i++) Assert.Contains("still being looked", Reason(w, Settings("kostestfree"), game)); // nothing waits for it
+        for (var i = 0; i < 5; i++) Assert.Contains("still being looked", Reason(w, Settings("steam:1"), game)); // nothing waits for it
         Assert.Single(w.Pending);
         w.Pending.Dequeue()();
         Assert.Equal(1, answered);
-        for (var i = 0; i < 5; i++) Assert.Null(Reason(w, Settings("kostestfree"), game, w.Run(11, Free))); // a second process of it: the same opening
+        for (var i = 0; i < 5; i++) Assert.Null(Reason(w, Settings("steam:1"), game, w.Run(11, Free))); // a second process of it: the same opening
         Assert.Single(w.Scans);
         // It closes, updates (an anti-cheat came with it) and opens again: looked at again.
-        Reason(w, Settings("kostestfree"));
+        Reason(w, Settings("steam:1"));
         w.Folders[@"D:\G\kostestfree"] = Eac;
         var again = w.Run(12, Free, create: 200);
-        Reason(w, Settings("kostestfree"), again);
+        Reason(w, Settings("steam:1"), again);
         w.Pending.Dequeue()();
-        Assert.Contains("Easy Anti-Cheat", Reason(w, Settings("kostestfree"), again));
+        Assert.Contains("Easy Anti-Cheat", Reason(w, Settings("steam:1"), again));
         Assert.Equal(2, w.Scans.Count);
     }
 
     [Fact]
-    public void ALibraryGameIsLookedThroughFromItsInstallFolderAndItsOtherProgramsShareTheMark()
+    public void TheMarkIsTheGamesNotItsProgramsName()
     {
+        // Many games run as hl2.exe: marking one says nothing about another.
+        LibraryGame[] library =
+        [
+            new() { Id = "steam:220", Launcher = "Steam", Name = "Half-Life 2", Folder = @"D:\Lib\Half-Life 2", Programs = ["kostestfree"] },
+            new() { Id = "steam:440", Launcher = "Steam", Name = "Team Fortress 2", Folder = @"D:\Lib\Team Fortress 2", Programs = ["kostestfree"] },
+        ];
         var w = new World();
-        var lib = new LibraryGame { Id = "steam:1", Launcher = "Steam", Name = "Free", Folder = @"D:\Lib\Free", Programs = ["kostestmain", "kostestfree"] };
-        var other = w.Run(10, Free, @"D:\Lib\Free\bin");
-        Assert.Null(w.Guard.Reason([other], Session, IsGame, Settings("kostestmain"), [lib]));
-        Assert.Equal([@"D:\Lib\Free"], w.Scans);
+        string? With(ProcessEntry p) => w.Guard.Reason([p], Session, IsGame, Settings("steam:220"), library);
+        Assert.Null(With(w.Run(10, Free, @"D:\Lib\Half-Life 2\bin")));
+        Assert.Equal([@"D:\Lib\Half-Life 2"], w.Scans); // from the install folder
+        Assert.Contains("isn't a game marked", With(w.Run(11, Free, @"D:\Lib\Team Fortress 2")));
+        Assert.Contains("isn't a game marked", With(w.Run(12, Free, @"D:\Elsewhere"))); // in no library: nothing it could be marked by
     }
 
     [Fact]
     public void ALibraryGameThatDoesNotTurnGamemodeOnHoldsOnlyWhenOneIsFound()
     {
+        LibraryGame[] library = [.. World.Library, new LibraryGame { Id = "steam:3", Launcher = "Steam", Name = "Hidden", Folder = @"D:\Lib\Hidden", Programs = [] }];
+        foreach (var (found, name) in new[] { (Nothing, "kostesthidden.exe"), (Eac, "kostesthidden.exe"), (Eac, "kostestupdatehidden.exe") })
+        {
+            var w = new World();
+            w.Folders[@"D:\Lib\Hidden"] = found;
+            var open = new[] { w.Run(10, Free), w.Run(20, name, @"D:\Lib\Hidden") };
+            Assert.Equal(found == Nothing, w.Guard.Reason(open, Session, IsGame, Settings("steam:1"), library) is null); // no mark asked: it isn't a game to gamemode
+        }
+    }
+
+    [Fact]
+    public void AGameThatReopensIsLookedAtAgainWhileItsLauncherStaysOpen()
+    {
         var w = new World();
-        var hidden = new LibraryGame { Id = "steam:2", Launcher = "Steam", Name = "Hidden", Folder = @"D:\Lib\Hidden", Programs = ["kosteshidden"] };
-        var open = new[] { w.Run(10, Free), w.Run(20, "kostesthidden.exe", @"D:\Lib\Hidden") };
-        Assert.Null(w.Guard.Reason(open, Session, IsGame, Settings("kostestfree"), [hidden])); // no mark asked: it isn't a game to gamemode
-        var w2 = new World();
-        w2.Folders[@"D:\Lib\Hidden"] = Eac;
-        open = [w2.Run(10, Free), w2.Run(20, "kostesthidden.exe", @"D:\Lib\Hidden")];
-        Assert.NotNull(w2.Guard.Reason(open, Session, IsGame, Settings("kostestfree"), [hidden]));
+        var launcher = w.Run(5, "kostestlauncher.exe", @"D:\G\kostestfree");
+        bool Game(string n) => IsGame(n) || n == "kostestlauncher.exe";
+        string? Ask(IReadOnlyList<LibraryGame> library, params ProcessEntry[] open) => w.Guard.Reason(open, Session, Game, Settings("steam:1"), library);
+        Assert.Null(Ask(World.Library, launcher, w.Run(10, Free)));
+        Assert.Single(w.Scans); // opened together: one look
+        w.Folders[@"D:\G\kostestfree"] = Eac; // the game closed and updated; the library is read again in the same tick
+        Ask([.. World.Library], launcher);
+        Assert.Contains("Easy Anti-Cheat", Ask([.. World.Library], launcher, w.Run(11, Free, create: DateTime.UtcNow.AddMinutes(1).ToFileTimeUtc()))); // opened after that look began
+    }
+
+    [Fact]
+    public void ALookNobodyNeedsAnymoreIsNotStartedOrEndsEarly()
+    {
+        var w = new World { Slow = true };
+        Reason(w, Settings("steam:1"), w.Run(10, Free));
+        Reason(w, Settings("steam:1")); // closed before its turn
+        w.Pending.Dequeue()();
+        Assert.Empty(w.Scans);
+        File_(@"game\game.exe");
+        Assert.False(GameAntiCheats.Scan(Path.Combine(_root, "game"), stop: () => true).Clean);
+    }
+
+    [Fact]
+    public void APathThatCouldNotBeReadIsAskedForAgain()
+    {
+        var w = new World();
+        var game = w.Run(10, Free);
+        var path = w.Paths[10];
+        w.Paths[10] = null;
+        Assert.NotNull(Reason(w, Settings("steam:1"), game));
+        w.Paths[10] = path;
+        Assert.Null(Reason(w, Settings("steam:1"), game));
     }
 
     // ---------- the engine ----------
@@ -235,7 +286,9 @@ public sealed class AntiCheatGuardTests : IDisposable
 
     static Engine Engine(World w, GovernorConfig config, AntiCheatMode mode = AntiCheatMode.Auto)
     {
-        var engine = new Engine { SystemEffects = false, Guard = w.Guard, CompatMode = () => mode };
+        var library = new GameLibraryHost(() => new GovernorConfig(), save: _ => true);
+        library.Use(new GameLibraryFile { Games = [.. World.Library] });
+        var engine = new Engine { SystemEffects = false, Guard = w.Guard, CompatMode = () => mode, Library = library };
         engine.Use(config);
         return engine;
     }
@@ -248,7 +301,7 @@ public sealed class AntiCheatGuardTests : IDisposable
     public void SwitchingFromAFreeGameToAProtectedOneGoesBackToSafeModeWithGamemodeOn()
     {
         var w = new World();
-        var engine = Engine(w, Config("kostestfree"));
+        var engine = Engine(w, Config("steam:1"));
         Assert.True(Safe(engine)); // no game yet
         var (free, guarded) = (w.Run(10, Free), w.Run(20, Guarded));
         Tick(engine, free);
@@ -265,7 +318,7 @@ public sealed class AntiCheatGuardTests : IDisposable
     public void TakingTheMarkBackCountsAtTheReload()
     {
         var w = new World();
-        var engine = Engine(w, Config("kostestfree"));
+        var engine = Engine(w, Config("steam:1"));
         Tick(engine, w.Run(10, Free));
         Assert.True(Everything(engine));
         engine.Use(Config());
@@ -278,7 +331,7 @@ public sealed class AntiCheatGuardTests : IDisposable
     public void AlwaysOnAndOffStayTheSameForEveryGameAndLookThroughNothing(AntiCheatMode mode, bool safe)
     {
         var w = new World();
-        var engine = Engine(w, Config("kostestfree"), mode);
+        var engine = Engine(w, Config("steam:1"), mode);
         foreach (var open in new[] { new[] { w.Run(10, Free) }, [w.Run(20, Guarded)], [] })
         {
             Tick(engine, open);
@@ -290,25 +343,64 @@ public sealed class AntiCheatGuardTests : IDisposable
     [Fact]
     public void CouchModesPageAsksPerGame()
     {
-        var (free, guarded) = (new LibraryGame { Programs = ["kostestfree"] }, new LibraryGame { Programs = ["kostestguarded"] });
-        var auto = Engine(new World(), Config("kostestfree"));
+        var (free, guarded) = (World.Library[0], World.Library[1]);
+        var auto = Engine(new World(), Config("steam:1"));
         Assert.Equal((false, true), (auto.AntiCheatHolds(free), auto.AntiCheatHolds(guarded)));
-        Assert.True(Engine(new World(), Config("kostestfree"), AntiCheatMode.On).AntiCheatHolds(free));
+        Assert.True(Engine(new World(), Config("steam:1"), AntiCheatMode.On).AntiCheatHolds(free));
         Assert.False(Engine(new World(), Config(), AntiCheatMode.Off).AntiCheatHolds(guarded));
     }
 
     // ---------- the mark ----------
 
     [Fact]
-    public void AFileFromSomeoneElseNeverLiftsSafeModeNorLosesWhatWasSaidHere()
+    public void AFileFromSomeoneElseNeverCarriesTheMark()
     {
-        var there = Config("kostestfree");
-        there.AutoGamemode.PerGame![0].FpsLimit = 60;
-        var (here, _) = ProfileTransfer.PlanGames(Config(), ProfileTransfer.ExportGames(there), []);
-        Assert.Equal((60, null), (here.AutoGamemode.SettingsFor("kostestfree")!.FpsLimit, here.AutoGamemode.SettingsFor("kostestfree")!.NoAntiCheat));
-        there.AutoGamemode.PerGame![0].NoAntiCheat = null;
-        (here, _) = ProfileTransfer.PlanGames(Config("kostestfree"), ProfileTransfer.ExportGames(there), []);
-        Assert.True(here.AutoGamemode.SettingsFor("kostestfree")!.NoAntiCheat);
-        Assert.Empty(ProfileTransfer.ExportGames(Config("kostestfree"))); // nothing but the mark: nothing to share
+        var there = Config("steam:1");
+        there.AutoGamemode.PerGame = [new PerGameSettings { Name = "kostestfree", FpsLimit = 60 }];
+        var file = ProfileTransfer.ExportGames(there);
+        Assert.DoesNotContain("steam:1", string.Join("", file));
+        Assert.Null(ProfileTransfer.PlanGames(Config(), file, []).Result.AutoGamemode.NoAntiCheat);
+        Assert.Equal(["steam:2"], ProfileTransfer.PlanGames(Config("steam:2"), file, []).Result.AutoGamemode.NoAntiCheat); // and what was said here stays
+    }
+
+    [Fact]
+    public void TheMarkIsKeptOnceAndLeavesNothingBehind()
+    {
+        var a = new AutoGamemodeSettings();
+        a.SetNoAntiCheat("steam:1", true);
+        a.SetNoAntiCheat("steam:1", true);
+        Assert.Equal(["steam:1"], a.NoAntiCheat);
+        a.SetNoAntiCheat("steam:1", false);
+        Assert.Null(a.NoAntiCheat);
+    }
+
+    // ---------- threads, RTSS ----------
+
+    [Fact]
+    public void SettingsReadWhileTheEngineRefreshesAreNeverTheOnesOfTheOtherState()
+    {
+        var raw = AntiCheatPolicyTests.Everything();
+        var state = new AntiCheatState();
+        using var stop = new CancellationTokenSource();
+        var reader = Task.Run(() => { while (!stop.IsCancellationRequested) _ = state.Effective(raw); });
+        for (var i = 0; i < 20_000; i++)
+        {
+            state.Refresh(() => false, raw, _ => { });
+            state.Refresh(() => true, raw, _ => { });
+            Assert.False(state.Effective(raw).ThreadDirector);
+        }
+        stop.Cancel();
+        reader.Wait();
+    }
+
+    [Fact]
+    public void OnlyTheVeryRtssThatWasStartedIsClosed()
+    {
+        using var p = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        var created = p.StartTime.ToUniversalTime().ToFileTimeUtc();
+        Assert.True(Rtss.Close(p.Id, created - 1)); // that one is gone: this is another process with its pid
+        Assert.False(p.HasExited);
+        Assert.True(Rtss.Close(p.Id, created));
+        Assert.True(p.HasExited);
     }
 }
