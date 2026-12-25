@@ -27,7 +27,8 @@ internal sealed class StutterWatch : IDisposable
     readonly StutterLog _log = new();
     readonly List<FoundStutter> _waiting = new();
     readonly ManualResetEventSlim _stop = new();
-    readonly List<Thread> _threads = new();
+    /// <summary>Owns the trace, the counters and the sensors: it opens nothing after <see cref="_stop"/> and closes them itself, however late it ends.</summary>
+    readonly Thread _thread;
     readonly object _dropGate = new();
     readonly double _startMs = StutterTrace.Now;
     readonly DateTime _start = DateTime.Now;
@@ -36,7 +37,8 @@ internal sealed class StutterWatch : IDisposable
     readonly Pdh? _pdh;
     readonly IntPtr _pagesIn;
     readonly SystemLoad _load = new();
-    readonly bool _ping;
+    volatile string? _pingHost;
+    bool _pinged;
     readonly List<Probe> _probes = new();
     volatile bool _pingWorked;
     volatile HashSet<int> _tree = new();
@@ -44,6 +46,8 @@ internal sealed class StutterWatch : IDisposable
 
     // Only the watch's thread:
     int _followed;
+    bool _sawGame;
+    HashSet<int> _gameThreads = new();
     bool _cursor;
     ulong _chain;
     double _frontSince = double.NaN, _lastRead = double.NegativeInfinity;
@@ -52,9 +56,8 @@ internal sealed class StutterWatch : IDisposable
     IReadOnlyList<ProcessEntry> _snapshot = [];
     double _snapshotAt;
 
-    /// <param name="folder">An administrators-only folder: the ring's file is there for a moment.</param>
-    /// <param name="pingHost">Null = no ping (the default).</param>
-    public StutterWatch(string folder, string? pingHost)
+    /// <param name="folder">Where the ring's file is for a moment; null = the engine's administrators-only folder.</param>
+    public StutterWatch(string? folder = null)
     {
         _trace = new StutterTrace(folder);
         try { _bus = GpuTuner.FirstLight()?.BusId; } catch (Exception ex) { Log.Warn($"Stutters: the card isn't watched ({ex.Message})."); }
@@ -62,25 +65,35 @@ internal sealed class StutterWatch : IDisposable
             try { _cpuSensors = CpuSensors.Open(); } catch (Exception ex) { Log.Warn($"Stutters: the CPU's heat isn't watched ({ex.Message})."); }
         try { _pdh = new Pdh(); _pagesIn = _pdh.Add(@"\Memory\Pages Input/sec"); _pdh.Collect(); }
         catch (Exception ex) { Log.Warn($"Stutters: paging isn't watched ({ex.Message})."); }
-        _ping = pingHost is not null;
-        Run("Stutter watch", Loop);
-        if (pingHost is null) return;
-        Run("Stutter ping: router", () => Pings("", () => PingTest.Gateways().FirstOrDefault()));
-        Run("Stutter ping: internet", () => Pings(pingHost, () => PingTest.ResolveAsync(pingHost, CancellationToken.None).GetAwaiter().GetResult()));
+        _thread = Run("Stutter watch", () =>
+        {
+            try { Loop(); if (_waiting.Count > 0) Judge(StutterTrace.Now); }
+            finally { _trace.Dispose(); _cpuSensors?.Dispose(); _pdh?.Dispose(); }
+        });
     }
 
-    void Run(string name, Action body)
+    /// <summary>The engine's tick: the address to ping while a game is open, or null for no ping. It can change during a session.</summary>
+    public void Ping(string? host)
+    {
+        _pingHost = host;
+        if (host is null || _pinged) return;
+        _pinged = true;
+        Run("Stutter ping: router", () => Pings(_ => "", _ => PingTest.Gateways().FirstOrDefault()));
+        Run("Stutter ping: internet", () => Pings(h => h, h => PingTest.ResolveAsync(h, CancellationToken.None).GetAwaiter().GetResult()));
+    }
+
+    static Thread Run(string name, Action body)
     {
         var t = new Thread(() =>
         {
             try { body(); }
             catch (Exception ex) { Log.Warn($"{name}: stopped ({ex.Message})."); }
         }) { IsBackground = true, Name = name };
-        _threads.Add(t);
         t.Start();
+        return t;
     }
 
-    /// <summary>The engine's tick: the game's process, and it with its launcher and what they opened.</summary>
+    /// <summary>The engine's tick: the game's process (0 = closed), and it with its launcher and what they opened.</summary>
     public void Game(int pid, HashSet<int> tree) { _tree = tree; _pid = pid; }
 
     /// <summary>A device or network link the engine saw missing: it dropped some time since its last look.</summary>
@@ -96,7 +109,11 @@ internal sealed class StutterWatch : IDisposable
         while (!_stop.Wait(StepMs))
         {
             var now = StutterTrace.Now;
-            if (_pid != _followed && _pid != 0) Follow(_pid, kernel: false, now);
+            if (_pid is var pid && pid != _followed)
+            {
+                if (_waiting.Count > 0) Judge(now); // of the game that closed
+                Follow(pid, kernel: false, now);
+            }
             if (_followed == 0) continue;
             if (now - focus >= FocusMs) { focus = now; Focus(now); }
             if (now - programs >= ProgramsMs) { programs = now; Programs(now); }
@@ -111,6 +128,7 @@ internal sealed class StutterWatch : IDisposable
     void Follow(int pid, bool kernel, double now)
     {
         _followed = pid;
+        _sawGame |= pid != 0;
         _trace.Follow(pid, kernel);
         _finder.Restart(now);
         _chain = 0;
@@ -134,6 +152,7 @@ internal sealed class StutterWatch : IDisposable
     {
         var (before, from) = (_snapshot, _snapshotAt);
         (_snapshot, _snapshotAt) = (Snapshot.Take(), now);
+        if (_snapshot.FirstOrDefault(p => p.Pid == _followed) is { } game) _gameThreads = game.Threads.Select(t => t.Tid).ToHashSet();
         var total = _load.CpuPercent();
         if (before.Count == 0) return;
         _evidence.Cpu.Add(new(from, now, total, Busiest(before, _snapshot, (now - from) * Environment.ProcessorCount, _tree)));
@@ -156,7 +175,7 @@ internal sealed class StutterWatch : IDisposable
         GpuSensors? gpu = null;
         try { if (_bus is not null) gpu = GpuTuner.ReadSensorsLight(_bus); } catch (Exception) { } // a driver reset makes the card unreadable for a moment
         bool? hot = null;
-        try { hot = _cpuSensors?.Read().ThermalThrottling; } catch (Exception) { }
+        try { hot = _cpuSensors?.Read().ThermalThrottling; } catch (Exception) { } // not read this second: null, never evidence
         double pages = 0;
         if (_pdh is not null && _pagesIn != IntPtr.Zero) { _pdh.Collect(); pages = _pdh.Values(_pagesIn).Values.FirstOrDefault(); }
         var m = new Native.MemoryStatus { Length = (uint)Marshal.SizeOf<Native.MemoryStatus>() };
@@ -191,8 +210,7 @@ internal sealed class StutterWatch : IDisposable
     void Judge(double now)
     {
         _lastRead = now;
-        var threads = _snapshot.Where(p => p.Pid == _followed).SelectMany(p => p.Threads).Select(t => t.Tid).ToHashSet();
-        try { _trace.Read(_evidence, threads); }
+        try { _trace.Read(_evidence, _gameThreads); }
         catch (Exception ex) { Log.Warn($"Stutters: the interrupts and disk around a stutter couldn't be read ({ex.Message})."); }
         lock (_probes) { _evidence.Probes.AddRange(_probes); _probes.Clear(); }
         foreach (var s in _waiting)
@@ -203,15 +221,17 @@ internal sealed class StutterWatch : IDisposable
         _waiting.Clear();
     }
 
-    /// <summary>One echo every <see cref="PingMs"/> while a game is followed.</summary>
-    void Pings(string name, Func<IPAddress?> find)
+    /// <summary>One echo every <see cref="PingMs"/> while a game is open and the option is on.</summary>
+    void Pings(Func<string, string> name, Func<string, IPAddress?> find)
     {
         using var ping = new Ping();
         IPAddress? address = null;
+        string? of = null;
         while (!_stop.Wait(address is null ? 5000 : PingMs))
         {
-            if (_pid == 0) continue;
-            try { address ??= find(); }
+            if (_pid == 0 || _pingHost is not { } host) continue;
+            if (host != of) (of, address) = (host, null);
+            try { address ??= find(host); }
             catch (Exception ex) when (ex is System.Net.Sockets.SocketException or InvalidOperationException) { continue; } // no network now: tried again
             if (address is null) continue;
             var at = StutterTrace.Now;
@@ -219,7 +239,7 @@ internal sealed class StutterWatch : IDisposable
             if (ms is not null) _pingWorked = true;
             lock (_probes)
             {
-                _probes.Add(new(at, name, ms));
+                _probes.Add(new(at, name(host), ms));
                 if (_probes.Count > 1000) _probes.RemoveRange(0, 500); // about a minute of two targets
             }
         }
@@ -229,27 +249,15 @@ internal sealed class StutterWatch : IDisposable
     /// <param name="driverResets">From the System log.</param>
     public SessionStutters? Finish(IEnumerable<DateTime> driverResets)
     {
-        End();
-        if (_followed == 0) return null;
-        // The last seconds can't be judged as usual (nothing came after them): only what already waits.
-        if (_waiting.Count > 0) Judge(StutterTrace.Now);
-        return _log.Report(_sawFrames, !_ping ? StutterPing.Off : _pingWorked ? StutterPing.Worked : StutterPing.Failed,
+        _stop.Set();
+        // Stuck (a display driver that doesn't answer): what it found is still its own, and the engine doesn't wait for it.
+        if (!_thread.Join(2000)) { Log.Warn("Stutters: the watch didn't stop in time; this session's are lost."); return new(); }
+        return !_sawGame ? null : _log.Report(_sawFrames, !_pinged ? StutterPing.Off : _pingWorked ? StutterPing.Worked : StutterPing.Failed,
             driverResets.Select(d => _startMs + (d - _start).TotalMilliseconds).ToList(), ms => _start.AddMilliseconds(ms - _startMs));
     }
 
-    void End()
-    {
-        _stop.Set();
-        foreach (var t in _threads) t.Join(3000);
-    }
-
-    public void Dispose()
-    {
-        End();
-        _trace.Dispose();
-        _cpuSensors?.Dispose();
-        _pdh?.Dispose();
-    }
+    /// <summary>Only asks: the watch's thread closes what it uses, and the ping's ends with its last reply.</summary>
+    public void Dispose() => _stop.Set();
 
     [StructLayout(LayoutKind.Sequential)] struct CursorInfo { public int Size, Flags; public IntPtr Cursor; public int X, Y; }
     [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);

@@ -295,6 +295,7 @@ public sealed class Engine
         }
         if (Gamemode && _recorder is not null)
         {
+            _recorder.Ping(Config.General.StutterPing ? Config.General.StutterPingHost : null);
             try { _recorder.Tick(snapshot, _usage, IsGame, GameLabel); }
             catch (Exception ex) { Log.Warn($"Session report: sampling failed: {ex.Message}"); }
         }
@@ -657,7 +658,7 @@ public sealed class Engine
             if (_system is null) _system = GamemodeSystem.Apply(Sys);
             _directorSummary = new DirectorSummary();
             _directorIdlePublished = false;
-            try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name, stutters: WatchStutters); }
+            try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name, stutters: () => new StutterWatch()); }
             catch (Exception ex) { Log.Warn($"Session report: recording didn't start: {ex.Message}"); }
             _gamemodeSinceMs = Environment.TickCount64;
             _memoryCleaned = false;
@@ -769,14 +770,8 @@ public sealed class Engine
         _system = null;
     }
 
-    StutterWatch WatchStutters()
-    {
-        ConfigStore.PrepareDirectory();
-        return new StutterWatch(ConfigStore.Directory, Config.General.StutterPing ? Config.General.StutterPingHost : null);
-    }
-
-    /// <summary>Saves the running session's report (once).</summary>
-    void EndSession()
+    /// <summary>Saves the running session's report (once). At exit the host calls it last: nothing that must be put back waits for it.</summary>
+    public void EndSession()
     {
         if (_recorder is not { } recorder) return;
         _recorder = null;
@@ -806,7 +801,6 @@ public sealed class Engine
         catch (Exception ex) { Log.Error("Restoring gamemode's system changes at exit failed", ex); }
         try { _limiter.Release(); _extras.Release(); TimerResolution.Release(); }
         catch (Exception ex) { Log.Error("Undoing the rules' CPU limits, power plan, screen mode or timer resolution at exit failed", ex); }
-        EndSession();
     }
 
     void ApplyProcess(ProcessEntry p, ProcessRule rule, Dictionary<int, List<HostedService>>? services)

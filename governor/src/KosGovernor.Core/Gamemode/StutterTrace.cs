@@ -39,13 +39,30 @@ internal sealed unsafe class StutterTrace : IDisposable
     StutterEvidence? _into;
     HashSet<int>? _gameThreads;
 
-    /// <summary>Sessions an engine that crashed left running.</summary>
-    public static void StopLeftovers() { Control(FramesName, null, Stop); Control(RingName, null, Stop); }
+    /// <summary>Only administrators read it: the ring's file holds addresses of the kernel, which Windows hides from everybody else.</summary>
+    static string Folder => Path.Combine(ConfigStore.Directory, "Stutters");
+    static string FileIn(string folder) => Path.Combine(folder, "ring.etl");
 
-    public StutterTrace(string folder)
+    /// <summary>What an engine that crashed left: its sessions and the ring's file.</summary>
+    public static void CleanUp()
     {
-        _file = Path.Combine(folder, "stutters.etl");
-        StopLeftovers();
+        StopSessions();
+        Delete(FileIn(Folder));
+    }
+
+    static void StopSessions() { Control(FramesName, null, Stop); Control(RingName, null, Stop); }
+    static void Delete(string file) { try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Stutters: {file} couldn't be deleted ({ex.Message})."); } }
+
+    /// <param name="folder">Null = the engine's own folder, made here.</param>
+    public StutterTrace(string? folder = null)
+    {
+        if (folder is null)
+        {
+            ConfigStore.PrepareDirectory();
+            KosToolbox.Core.Persistence.AdminFolder.Prepare(KosToolbox.Core.Persistence.AppPaths.TheKosRoot, folder = Folder, usersRead: false);
+        }
+        _file = FileIn(folder);
+        StopSessions();
         _current = this;
         _framesHandle = Start(FramesName, RealTime, 0, null, 0);
         try
@@ -60,14 +77,16 @@ internal sealed unsafe class StutterTrace : IDisposable
         catch (Win32Exception ex) { Log.Warn($"Stutters: interrupts and disk aren't recorded ({ex.Message})."); }
     }
 
-    /// <summary>The game whose frames are read; <paramref name="kernel"/>: from the graphics kernel instead of DXGI.</summary>
+    /// <summary>The game whose frames are read (0 = none); <paramref name="kernel"/>: from the graphics kernel instead of DXGI.</summary>
     public void Follow(int pid, bool kernel)
     {
-        Enable(Dxgi, DxgiPresent, (uint)pid); // stays on beside the kernel's: frames there turn it off again
+        if (pid == 0) Disable(Dxgi); else Enable(Dxgi, DxgiPresent, (uint)pid); // stays on beside the kernel's: frames there turn it off again
         if (kernel) Enable(DxgKrnl, KernelPresent, 0);
-        else if (Kernel) { var g = DxgKrnl; EnableTraceEx2(_framesHandle, &g, 0, 0, 0, 0, 0, null); }
+        else if (Kernel) Disable(DxgKrnl);
         lock (_gate) { _pid = pid; Kernel = kernel; _frames.Clear(); }
     }
+
+    void Disable(Guid provider) => EnableTraceEx2(_framesHandle, &provider, 0, 0, 0, 0, 0, null);
 
     void Enable(Guid provider, ushort id, uint pid)
     {
@@ -110,12 +129,17 @@ internal sealed unsafe class StutterTrace : IDisposable
             if (*(Guid*)(r + 24) == Dxgi)
             {
                 var data = *(byte**)(r + 96);
-                if (*(ushort*)(r + 86) < 12 || (*(uint*)(data + 8) & DxgiPresentTest) != 0) return;
-                chain = *(ulong*)data;
+                var wide = (*(ushort*)(r + 4) & 0x20) == 0; // EVENT_HEADER_FLAG_32_BIT_HEADER: a 32-bit game's pointers are 4 bytes
+                if (*(ushort*)(r + 86) < 12 || (*(uint*)(data + (wide ? 8 : 4)) & DxgiPresentTest) != 0) return;
+                chain = wide ? *(ulong*)data : *(uint*)data;
             }
             lock (t._gate)
             {
-                if (!t._frames.TryGetValue(chain, out var list)) t._frames[chain] = list = new();
+                if (!t._frames.TryGetValue(chain, out var list))
+                {
+                    if (t._frames.Count >= 32) return; // no game has that many: a program making events up
+                    t._frames[chain] = list = new();
+                }
                 if (list.Count < 100_000) list.Add(*(long*)(r + 16) * MsPerTick);
             }
         }
@@ -131,7 +155,7 @@ internal sealed unsafe class StutterTrace : IDisposable
         if (!Ring) return;
         try
         {
-            File.Delete(_file); // could be a link: a new file is written, never what it names
+            File.Delete(_file);
             if (Control(RingName, _file, Flush) < 0) return;
             var trace = Open(null, _file, OnRingCallback);
             (_into, _gameThreads) = (into, gameThreads);
@@ -141,7 +165,7 @@ internal sealed unsafe class StutterTrace : IDisposable
         finally
         {
             (_into, _gameThreads) = (null, null);
-            try { File.Delete(_file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            Delete(_file);
         }
     }
 
@@ -165,16 +189,17 @@ internal sealed unsafe class StutterTrace : IDisposable
             else if (provider == DiskIo && opcode is 10 or 11 && length >= 52 && t._gameThreads!.Contains(*(int*)(data + 48))) // read, write: response time at 40, thread at 48
                 into.Disk.Add(new(end - *(long*)(data + 40) * MsPerTick, end));
         }
-        catch { }
+        catch { } // never let an exception reach ETW's native caller
     }
 
     public void Dispose()
     {
-        StopLeftovers(); // ProcessTrace returns once its session ends
-        _consumer?.Join(5000);
+        if (!ReferenceEquals(_current, this)) return; // a newer one took the sessions over (this one's thread was stuck)
+        StopSessions(); // ProcessTrace returns once its session ends
+        _consumer?.Join(1000);
         if (_framesTrace != 0) CloseTrace(_framesTrace);
         _framesTrace = 0;
-        if (ReferenceEquals(_current, this)) _current = null;
+        _current = null;
     }
 
     // ---------- ETW ----------

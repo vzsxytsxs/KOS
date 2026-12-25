@@ -142,7 +142,7 @@ internal sealed class SessionRecorder : IDisposable
         var tree = Engine.GameTree(snapshot, isGame);
         if (_game is null && snapshot.FirstOrDefault(p => isGame(p.Name)) is { } game) (_game, Program, _gamePid) = (label(game.Name), GameList.Key(game.Name), game.Pid);
         Focus(snapshot, tree);
-        if (GamePid(snapshot) is > 0 and var pid) _stutters?.Game(pid, tree);
+        _stutters?.Game(GamePid(snapshot), tree);
         var nowMs = Environment.TickCount64;
         if (nowMs - _lastMs < 1000) return;
         var dt = (nowMs - _lastMs) / 1000.0;
@@ -165,6 +165,9 @@ internal sealed class SessionRecorder : IDisposable
     {
         if (GamePid(snapshot) is > 0 and var pid && FpsOf(pid) is > 0 and var fps) FpsCounts[Math.Min(fps, MaxFps)]++;
     }
+
+    /// <summary>The address to ping at the game's stutters; null = no ping (the engine passes the setting on every tick).</summary>
+    public void Ping(string? host) => _stutters?.Ping(host);
 
     int GamePid(IReadOnlyList<ProcessEntry> snapshot)
     {
