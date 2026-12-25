@@ -23,6 +23,7 @@ namespace KosTasks
     {
         std::vector<Process> Processes;
         long Error = 0;       // the process list couldn't be read: Windows' status
+        bool Early = false;    // asked for between two regular readings: the charts, one point a second, leave it out
         bool Measured = false; // the second reading on: CPU, disk and network have numbers
         double Cpu = 0, Mhz = 0;
         std::wstring CpuName;
@@ -50,6 +51,8 @@ namespace KosTasks
         void Start(HWND window, UINT message);
         /// The newest reading; null when it was taken already.
         std::unique_ptr<Sample> Take();
+        /// Something on screen changed: read now, not at the next second (at most four times a second).
+        void Soon();
         /// Minimized: the thread waits, and nothing is read until it is false again.
         void Pause(bool paused);
     private:

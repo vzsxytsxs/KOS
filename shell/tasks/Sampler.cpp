@@ -174,7 +174,7 @@ namespace KosTasks
         std::mutex Lock;
         std::unique_ptr<Sample> Newest; // under Lock
         std::thread Thread;
-        HANDLE Stop = CreateEventW(nullptr, TRUE, FALSE, nullptr), Run = CreateEventW(nullptr, TRUE, TRUE, nullptr);
+        HANDLE Stop = CreateEventW(nullptr, TRUE, FALSE, nullptr), Run = CreateEventW(nullptr, TRUE, TRUE, nullptr), Kick = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
         void ReadUsers(const std::set<uint32_t>& pids, std::map<uint32_t, std::wstring>& out)
         {
@@ -411,13 +411,21 @@ namespace KosTasks
         void Loop()
         {
             CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-            const HANDLE run[] = { Stop, Run };
-            DWORD wait = 300; // the first numbers come soon after the first frame
+            constexpr int64_t Millisecond = 10000;
+            const HANDLE run[] = { Stop, Run }, wake[] = { Stop, Kick };
+            int64_t next = Now() + 300 * Millisecond, last = Now(); // the first numbers come soon after the first frame
             bool opened = false;
-            while (WaitForSingleObject(Stop, wait) == WAIT_TIMEOUT && WaitForMultipleObjects(2, run, FALSE, INFINITE) == WAIT_OBJECT_0 + 1)
+            for (;;)
             {
-                const int64_t started = Now();
+                const DWORD woken = WaitForMultipleObjects(2, wake, FALSE, static_cast<DWORD>((std::max)(next - Now(), int64_t{ 0 }) / Millisecond));
+                if (woken == WAIT_OBJECT_0) break;
+                // a reading right after another would say little about the processor: a quarter of a second between two
+                if (WaitForSingleObject(Stop, static_cast<DWORD>((std::max)(last + 250 * Millisecond - Now(), int64_t{ 0 }) / Millisecond)) == WAIT_OBJECT_0) break;
+                if (WaitForMultipleObjects(2, run, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) break;
+                const int64_t started = last = Now();
                 auto sample = std::make_unique<Sample>();
+                sample->Early = woken == WAIT_OBJECT_0 + 1 && started < next;
+                const bool early = sample->Early;
                 ReadProcesses(*sample, opened);
                 ReadTotals(*sample);
                 if (opened)
@@ -431,8 +439,7 @@ namespace KosTasks
                 }
                 PostMessageW(Window, Message, 0, 0);
                 if (!opened) { OpenCounters(); opened = true; } // the slow part, once the first CPU numbers are on their way
-                const int64_t took = (Now() - started) / 10000;
-                wait = static_cast<DWORD>(std::clamp<int64_t>(1000 - took, 200, 1000));
+                if (!early) next = (std::max)(started + 1000 * Millisecond, Now() + 200 * Millisecond);
             }
         }
     };
@@ -453,6 +460,7 @@ namespace KosTasks
         if (_state->Query) PdhCloseQuery(_state->Query);
         CloseHandle(_state->Stop);
         CloseHandle(_state->Run);
+        CloseHandle(_state->Kick);
     }
 
     std::unique_ptr<Sample> Sampler::First()
@@ -469,6 +477,8 @@ namespace KosTasks
         _state->Message = message;
         _state->Thread = std::thread([state = _state.get()] { state->Loop(); });
     }
+
+    void Sampler::Soon() { SetEvent(_state->Kick); }
 
     void Sampler::Pause(bool paused)
     {
