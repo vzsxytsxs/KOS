@@ -177,6 +177,17 @@ namespace KosTasks
         return text;
     }
 
+    std::wstring FormatMegabytes(uint64_t bytes, bool comma)
+    {
+        wchar_t text[40];
+        swprintf_s(text, L"%.1f", static_cast<double>(bytes) / (1024 * 1024));
+        std::wstring number = text;
+        const size_t point = number.find(L'.');
+        if (comma) number[point] = L',';
+        for (size_t at = point; at > 3; at -= 3) number.insert(at - 3, 1, comma ? L'.' : L',');
+        return number + L" MB";
+    }
+
     int Heat(Column column, double value)
     {
         static const double cpu[] = { 1, 4, 10, 25 }, gpu[] = { 2, 10, 25, 50 }, memory[] = { 300, 800, 2000, 4000 }, video[] = { 150, 500, 2000, 4000 }; // bytes in MB
@@ -272,7 +283,8 @@ namespace KosTasks
             Node& node = _nodes[i];
             for (int p = static_cast<int>(i); p >= 0 && !IsShell(_nodes[p]); p = _nodes[p].ParentNode) // the shell itself isn't one either
                 if (climbs[p] >= 0) { node.App = top(p); break; }
-            node.Of = node.App >= 0 ? Group::Apps : node.Path.empty() || InWindows(node.Path) ? Group::Windows : Group::Background;
+            // no file at all (System), or a name instead of one (Registry, Memory Compression): the kernel's own
+            node.Of = node.App >= 0 ? Group::Apps : node.Path.find(L'\\') == std::wstring::npos || InWindows(node.Path) ? Group::Windows : Group::Background;
         }
     }
 
@@ -423,6 +435,25 @@ namespace KosTasks
         Build(); // the ranks stay: opening a row never sorts the others
     }
 
+    void ProcessList::OpenGroups()
+    {
+        for (bool& open : _groupOpen) open = true;
+        Build();
+    }
+
+    void ProcessList::ExpandAll(bool open)
+    {
+        _openApps.clear();
+        _closedBranches.clear();
+        for (size_t i = 0; i < _nodes.size(); i++)
+        {
+            if (_children[i].empty()) continue;
+            if (_view == KosTasks::View::Grouped && open) _openApps.insert(_nodes[i].Id);
+            if (_view == KosTasks::View::Tree && !open) _closedBranches.insert(_nodes[i].Id);
+        }
+        OpenGroups();
+    }
+
     std::vector<size_t> ProcessList::Members(const Row& row) const
     {
         std::vector<size_t> members;
@@ -544,6 +575,12 @@ extern "C"
     void KosTasksView(void* list, int view) { static_cast<TestList*>(list)->List.SetView(static_cast<KosTasks::View>(view)); }
     void KosTasksFilter(void* list, const wchar_t* text) { static_cast<TestList*>(list)->List.SetFilter(text); }
     void KosTasksToggle(void* list, int row) { static_cast<TestList*>(list)->List.Toggle(static_cast<size_t>(row)); }
+    void KosTasksExpand(void* list, int what)
+    {
+        ProcessList& l = static_cast<TestList*>(list)->List;
+        if (what == 0) l.OpenGroups(); else l.ExpandAll(what == 1);
+    }
+    int KosTasksMegabytes(long long bytes, int comma, wchar_t* out, int outLength) { return Give(FormatMegabytes(static_cast<uint64_t>(bytes), comma != 0), out, outLength); }
     int KosTasksWaiting(void* list) { return static_cast<int>(static_cast<TestList*>(list)->List.Waiting()); }
 
     int KosTasksRows(void* list, wchar_t* out, int outLength)

@@ -25,6 +25,21 @@ namespace KosTasks::Text
     inline const Pair Columns{ L"Columns", L"Colunas" };
     inline const Pair SortBy{ L"Sort by", L"Ordenar por" };
 
+    // the menus (& marks the key)
+    inline const Pair MenuFile{ L"&File", L"&Arquivo" };
+    inline const Pair MenuOptions{ L"&Options", L"&Op\u00E7\u00F5es" };
+    inline const Pair MenuView{ L"&View", L"&Exibir" };
+    inline const Pair Options{ L"Options", L"Op\u00E7\u00F5es" };
+    inline const Pair Exit{ L"E&xit", L"Sai&r" };
+    inline const Pair AlwaysOnTop{ L"&Always on top", L"&Sempre vis\u00EDvel" };
+    inline const Pair Style{ L"&Style", L"&Estilo" };
+    inline const Pair StyleClassic{ L"Classic", L"Cl\u00E1ssico" };
+    inline const Pair StyleRounded{ L"Rounded", L"Arredondado" };
+    inline const Pair StyleCompact{ L"Compact", L"Compacto" };
+    inline const Pair SortNow{ L"&Sort now\tF5", L"&Ordenar agora\tF5" };
+    inline const Pair ExpandAll{ L"&Expand all", L"E&xpandir tudo" };
+    inline const Pair CollapseAll{ L"&Collapse all", L"&Recolher tudo" };
+
     // the columns
     inline const Pair Name{ L"Name", L"Nome" };
     inline const Pair Pid{ L"PID", L"PID" };
@@ -38,9 +53,9 @@ namespace KosTasks::Text
     inline const Pair Path{ L"Path", L"Caminho" };
 
     // the groups
-    inline const Pair Apps{ L"Apps", L"Apps abertos" };
-    inline const Pair Background{ L"Background", L"Segundo plano" };
-    inline const Pair Windows{ L"Windows", L"Windows" };
+    inline const Pair Apps{ L"Apps", L"Aplicativos" };
+    inline const Pair Background{ L"Background processes", L"Processos em segundo plano" };
+    inline const Pair Windows{ L"Windows processes", L"Processos do Windows" };
 
     // what a screen reader hears after a row's name
     inline const Pair Opened{ L"expanded", L"expandido" };
@@ -67,7 +82,11 @@ namespace KosTasks::Text
     // performance
     inline const Pair Resources{ L"Resources", L"Recursos" };
     inline const Pair DiskN{ L"Disk %d", L"Disco %d" };
-    inline const Pair LastMinute{ L"Last 60 seconds", L"\u00DAltimos 60 segundos" };
+    inline const Pair LastMinute{ L"60 seconds", L"60 segundos" };
+    inline const Pair PercentUse{ L"% Utilization", L"% de utiliza\u00E7\u00E3o" };
+    inline const Pair MemoryUse{ L"Memory usage", L"Uso da mem\u00F3ria" };
+    inline const Pair Throughput{ L"Throughput", L"Taxa de transfer\u00EAncia" };
+    inline const Pair Utilization{ L"Utilization", L"Utiliza\u00E7\u00E3o" };
     inline const Pair Speed{ L"Speed", L"Velocidade" };
     inline const Pair UpTime{ L"Up time", L"Tempo ligado" };
     inline const Pair InUse{ L"In use", L"Em uso" };

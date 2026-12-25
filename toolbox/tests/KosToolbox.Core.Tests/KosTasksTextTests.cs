@@ -11,7 +11,7 @@ namespace KosToolbox.Core.Tests;
 public sealed class KosTasksTextTests
 {
     /// <summary>English texts that are rightly the same in Portuguese.</summary>
-    static readonly HashSet<string> SameInBoth = ["KOS Tasks", "PID", "CPU", "GPU", "Threads", "Windows", "PID %u"];
+    static readonly HashSet<string> SameInBoth = ["KOS Tasks", "PID", "CPU", "GPU", "Threads", "PID %u"];
 
     const string Literal = "L\"((?:[^\"\\\\]|\\\\.)*)\"";
     static readonly Regex PairPattern = new($"\\{{\\s*{Literal}\\s*,\\s*{Literal}\\s*\\}}");

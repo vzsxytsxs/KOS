@@ -28,6 +28,8 @@ public sealed class KosTasksCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern void KosTasksFilter(IntPtr list, string text);
     [DllImport(D)] static extern void KosTasksToggle(IntPtr list, int row);
     [DllImport(D)] static extern int KosTasksWaiting(IntPtr list);
+    [DllImport(D)] static extern void KosTasksExpand(IntPtr list, int what);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMegabytes(long bytes, int comma, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRows(IntPtr list, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGpuInstance(string name, uint[] info);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksDosPath(string path, string devices, char[] output, int length);
@@ -99,6 +101,14 @@ public sealed class KosTasksCoreTests : IDisposable
     {
         Update(P(10, 0, path));
         Assert.Contains($"+{group} (1)", Names());
+    }
+
+    /// <summary>The kernel's own processes have a name where others have a file ("Registry").</summary>
+    [Fact]
+    public void WhatHasNoFileIsWindows()
+    {
+        Update($"100|4|1|Registry|Registry|||0|0|0|0|");
+        Assert.Contains("+[Windows] (1)", Names());
     }
 
     [Fact]
@@ -196,6 +206,18 @@ public sealed class KosTasksCoreTests : IDisposable
     [InlineData(Pid, 9999, 0)]
     public void ABusierNumberIsBrighter(int column, double value, int heat) => Assert.Equal(heat, KosTasksHeat(column, value));
 
+    [Theory]
+    [InlineData(0L, 0, "0.0 MB")]
+    [InlineData(100L * Mb, 0, "100.0 MB")]
+    [InlineData(1234L * Mb + Mb / 2, 0, "1,234.5 MB")]
+    [InlineData(1234L * Mb + Mb / 2, 1, "1.234,5 MB")]
+    [InlineData(1234567L * Mb, 0, "1,234,567.0 MB")]
+    public void MemoryIsAlwaysInMegabytes(long bytes, int comma, string expected)
+    {
+        var n = KosTasksMegabytes(bytes, comma, _buffer, _buffer.Length);
+        Assert.Equal(expected, new string(_buffer, 0, n));
+    }
+
     // ---------- the order ----------
 
     static string[] Three(long a, long b, long c) => [P(10, 0, @"C:\a.exe", window: true, memory: a * Mb), P(20, 0, @"C:\b.exe", window: true, memory: b * Mb), P(30, 0, @"C:\c.exe", window: true, memory: c * Mb)];
@@ -249,6 +271,25 @@ public sealed class KosTasksCoreTests : IDisposable
         Assert.Equal(["a.exe", "b.exe", "c.exe"], Names()[1..4]);
         KosTasksSort(_list, Name, 1);
         Assert.Equal(["c.exe", "b.exe", "a.exe"], Names()[1..4]);
+    }
+
+    [Fact]
+    public void EverythingOpensAndCloses_AndTheGroupsOnlyOpen()
+    {
+        string[] processes = [P(10, 0, @"C:\x\a.exe", window: true), P(11, 10, @"C:\x\h.exe"), P(20, 0, @"C:\y\b.exe")];
+        Update(processes);
+        KosTasksExpand(_list, 0);
+        Assert.Equal(["-[Apps] (1)", "+a.exe (2)", "-[Background] (1)", "b.exe", "[Windows] (0)"], Names());
+        KosTasksExpand(_list, 1);
+        Assert.Equal(["-[Apps] (1)", "-a.exe (2)", " h.exe", "-[Background] (1)", "b.exe", "[Windows] (0)"], Names());
+        KosTasksExpand(_list, 2);
+        Assert.Equal(["-[Apps] (1)", "+a.exe (2)", "-[Background] (1)", "b.exe", "[Windows] (0)"], Names());
+        KosTasksView(_list, 1);
+        KosTasksSort(_list, Pid, 0);
+        KosTasksExpand(_list, 2);
+        Assert.Equal(["+a.exe (2)", "b.exe"], Names());
+        KosTasksExpand(_list, 1);
+        Assert.Equal(["-a.exe (2)", " h.exe", "b.exe"], Names());
     }
 
     // ---------- searching ----------

@@ -90,6 +90,8 @@ namespace KosTasks
 
     std::wstring FormatPercent(double percent);
     std::wstring FormatBytes(uint64_t bytes);
+    /// Always in MB, with one decimal, as a task manager's columns are read down: "1,234.5 MB", or "1.234,5 MB" with a decimal comma.
+    std::wstring FormatMegabytes(uint64_t bytes, bool comma);
     /// How busy a number is, 0 (nothing to see) to 4: the cell's brightness.
     int Heat(Column column, double value);
 
@@ -128,6 +130,10 @@ namespace KosTasks
         void SetFilter(const std::wstring& text);
         /// Opens or closes a row that has children. The rows that stay keep their order.
         void Toggle(size_t row);
+        /// Opens the three groups (their apps stay as they are).
+        void OpenGroups();
+        /// Opens or closes every row that has something in it; the groups themselves only ever open.
+        void ExpandAll(bool open);
 
         const std::vector<Row>& Rows() const { return _rows; }
         const std::vector<Node>& Nodes() const { return _nodes; }
@@ -184,6 +190,9 @@ extern "C"
     __declspec(dllexport) void KosTasksView(void* list, int view);
     __declspec(dllexport) void KosTasksFilter(void* list, const wchar_t* text);
     __declspec(dllexport) void KosTasksToggle(void* list, int row);
+    /// what: 0 opens the groups, 1 opens everything, 2 closes everything but the groups.
+    __declspec(dllexport) void KosTasksExpand(void* list, int what);
+    __declspec(dllexport) int KosTasksMegabytes(long long bytes, int comma, wchar_t* out, int outLength);
     __declspec(dllexport) int KosTasksWaiting(void* list);
     /// One row a line: depth spaces, "+" closed, "-" open or nothing, the name, " (count)", " x" when ended, then "|cpu|memory|gpu|gpu memory".
     __declspec(dllexport) int KosTasksRows(void* list, wchar_t* out, int outLength);
