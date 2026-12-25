@@ -967,14 +967,14 @@ public sealed partial class PhoneServerTests : IDisposable
     }
 
     [Fact]
-    public void Hello_says_version_4_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
+    public void Hello_says_version_5_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
     {
         _host.Now = _host.Now with { GameId = "steam:730" };
         using var c = new Client(_server.Port);
         c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
         c.Expect("paired");
         var hello = c.Expect("hello");
-        Assert.Equal(4, hello.GetProperty("v").GetInt32());
+        Assert.Equal(5, hello.GetProperty("v").GetInt32());
         Assert.Equal("AA:BB:CC:DD:EE:FF", hello.GetProperty("mac").GetString());
         Assert.False(hello.GetProperty("power").GetBoolean());
         Assert.Equal("steam:730", c.Expect("state").GetProperty("gameId").GetString());

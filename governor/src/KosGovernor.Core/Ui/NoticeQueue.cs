@@ -3,10 +3,10 @@ namespace KosGovernor.Core;
 /// <summary>
 /// One notice of the engine. <paramref name="Click"/>: what a click on it does besides closing it (null = only closes).
 /// <paramref name="StillValid"/>: for an information held back over an exclusive full-screen game, whether it is still worth showing
-/// once the game leaves full screen (null = it is dropped then). <paramref name="HoldOverGame"/>: a warning that waits for the game too
+/// once the game leaves full screen (null = it is dropped then). <paramref name="Private"/>: what it says goes to no log (who is calling). <paramref name="HoldOverGame"/>: a warning that waits for the game too
 /// (low battery, killswitch on: the user's choice, decision 0059); other warnings show at once.
 /// </summary>
-internal sealed record Notice(string Title, string Text, bool Warning, Action? Click = null, Func<bool>? StillValid = null, bool HoldOverGame = false)
+internal sealed record Notice(string Title, string Text, bool Warning, Action? Click = null, Func<bool>? StillValid = null, bool HoldOverGame = false, bool Private = false)
 {
     /// <summary>Held over an exclusive full-screen game rather than shown over it.</summary>
     public bool WaitsForGame => !Warning || HoldOverGame;

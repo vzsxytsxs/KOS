@@ -142,7 +142,32 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
 /// Starts and stops the phone API as its saved state says, at the engine's start and when the toolbox signals a change (the engine's
 /// reload event). No state file, or "off": no server, no socket, no thread.
 /// </summary>
-internal sealed class PhoneApiRunner(Engine engine) : IDisposable
+/// <summary>
+/// "… is calling" while the panel isn't on screen: the engine's own notice (<see cref="NoticePopup"/>), held over a full-screen game as the
+/// others are, gone when the phone stops ringing. Any thread.
+/// </summary>
+internal sealed class PhoneCallNotice(Action<Notice> show, Action<string> end)
+{
+    readonly object _lock = new();
+    volatile string _id = "";
+    string? _title;
+
+    public void Look(PanelCall? call, bool panelOpen)
+    {
+        lock (_lock)
+        {
+            var id = call?.Id ?? "";
+            if (id == _id) return;
+            _id = id;
+            if (_title is { } title) { end(title); _title = null; }
+            if (call is null || panelOpen) return;
+            _title = KosToolbox.Core.Text.Txt.EngPhoneCall(call.Name);
+            show(new Notice(_title, KosToolbox.Core.Text.Txt.EngPhoneCallText, false, StillValid: () => _id == id, Private: true));
+        }
+    }
+}
+
+internal sealed class PhoneApiRunner(Engine engine, Action<Notice>? notice = null, Action<string>? endNotice = null) : IDisposable
 {
     PhoneServer? _server;
     int _port;
@@ -236,12 +261,22 @@ internal sealed class PhoneApiRunner(Engine engine) : IDisposable
         if (!wanted || _server is null) { ClosePanel(); return; }
         if (_panel is not null) return;
         _panel = new PhonePanelHost(_server, () => engine.Gamemode);
-        (_server.PanelChanged, _server.PanelDone) = (_panel.Poke, _panel.Done);
+        var (server, panel) = (_server, _panel);
+        _server.PanelChanged = () => { panel.Poke(); _calls.Look(((IPanelPhones)server).Current(out var _)?.Call, panel.Open); };
+        _server.PanelDone = _panel.Done;
+        _server.PanelTell = (line, then) =>
+        {
+            panel.Tell(line, then);
+            if (line.T == "text" && !panel.Open) notice?.Invoke(new Notice(KosToolbox.Core.Text.Txt.EngPhoneText, KosToolbox.Core.Text.Txt.EngPhoneTextCopied, false));
+        };
     }
+
+    readonly PhoneCallNotice _calls = new(notice ?? (_ => { }), endNotice ?? (_ => { }));
 
     void ClosePanel()
     {
-        if (_server is not null) (_server.PanelChanged, _server.PanelDone) = (null, null);
+        if (_server is not null) (_server.PanelChanged, _server.PanelDone, _server.PanelTell) = (null, null, null);
+        _calls.Look(null, false);
         _panel?.Dispose();
         _panel = null;
     }

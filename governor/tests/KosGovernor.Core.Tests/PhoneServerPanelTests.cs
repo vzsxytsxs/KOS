@@ -593,7 +593,12 @@ public class PhoneLinkTests
             for (var i = 0; i < 100 && phones.Asked.Count < 15; i++) Thread.Sleep(10);
             Thread.Sleep(200);
             Assert.InRange(phones.Asked.Count(a => a.T == "clear"), 15, 25); // 20 at once and 5 a second, the junk counted too
-            _ = Record.Exception(() => pipe.Write(Encoding.UTF8.GetBytes(new string('x', 5000)))); // the engine may close it before it is all written
+            Thread.Sleep(500); // two more may be asked now
+            var before = phones.Asked.Count;
+            pipe.Write(Encoding.UTF8.GetBytes("{\"t\":\"clear\",\"text\":\"" + new string('x', 5000) + "\"}\n")); // only a transfer's part and a text to copy may be that long
+            Thread.Sleep(200);
+            Assert.Equal(before, phones.Asked.Count);
+            _ = Record.Exception(() => pipe.Write(Encoding.UTF8.GetBytes(new string('x', PhoneLinkState.MaxDataLine + 1)))); // the engine may close it before it is all written
             Assert.True(offered.TryTake(out var _, 6000)); // too long a line: closed, and offered again
         }
     }
