@@ -1279,9 +1279,12 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         {
             DWORD pid = 0;
             GetWindowThreadProcessId(open, &pid);
-            AllowSetForegroundWindow(pid);
             // only a window of this same program counts: another program's with its name would keep KOS Tasks from ever opening
-            if (SameProgram(pid) && PostMessageW(open, WM_APP_SHOW, 0, 0)) return 0;
+            if (SameProgram(pid))
+            {
+                AllowSetForegroundWindow(pid);
+                if (PostMessageW(open, WM_APP_SHOW, 0, 0)) return 0;
+            }
         }
 
     ReadSettings();

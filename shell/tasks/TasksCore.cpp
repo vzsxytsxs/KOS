@@ -150,7 +150,7 @@ namespace KosTasks
         return path.size() > 3 && ((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) && path[1] == L':' && path[2] == L'\\';
     }
 
-    bool Unshowable(wchar_t c) { return c < 32 || c == 127 || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069) || c == 0xFEFF; }
+    bool Unshowable(wchar_t c) { return c < 32 || (c >= 127 && c < 0xA0) || c == 0xAD || c == 0x61C || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2060 && c <= 0x206F) || c == 0xFEFF; }
 
     std::wstring Shown(std::wstring text)
     {
@@ -193,7 +193,7 @@ namespace KosTasks
     {
         if (!Inside(path, _windows)) return false;
         for (const wchar_t* open : { L"\\Temp", L"\\Tasks", L"\\Tracing", L"\\Registration\\CRMLog", L"\\System32\\Tasks", L"\\SysWOW64\\Tasks", L"\\System32\\FxsTmp", L"\\SysWOW64\\FxsTmp",
-                                     L"\\System32\\Com\\dmp", L"\\SysWOW64\\Com\\dmp", L"\\System32\\Microsoft\\Crypto\\RSA\\MachineKeys", L"\\System32\\spool\\PRINTERS",
+                                     L"\\System32\\Com\\dmp", L"\\SysWOW64\\Com\\dmp", L"\\System32\\Microsoft\\Crypto\\RSA\\MachineKeys", L"\\System32\\Microsoft\\Crypto\\DSS\\MachineKeys", L"\\debug\\WIA", L"\\System32\\spool\\PRINTERS",
                                      L"\\System32\\spool\\SERVERS", L"\\System32\\spool\\drivers\\color" })
             if (Inside(path, _windows + open)) return false;
         return true;

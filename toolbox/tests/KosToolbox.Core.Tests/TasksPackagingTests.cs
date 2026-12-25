@@ -53,7 +53,7 @@ public class TasksPackagingTests
         foreach (var library in new[] { "ws2_32", "winhttp", "wininet", "urlmon" }) Assert.DoesNotContain(library, exe, StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>The app may run as administrator, and any program can post it a message: none may carry a pointer it follows. Nor may a DLL
+    /// <summary>The app may run as administrator, and any program can post it a message: none of its own may carry a pointer it follows. Nor may a DLL
     /// it loads late come from the folder it is in (security review, round 1).</summary>
     [Fact]
     public void AMessageCarriesNoPointer_AndLateDllsComeFromSystem32()
@@ -67,7 +67,9 @@ public class TasksPackagingTests
         }
         var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
         Assert.InRange(main.IndexOf("SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);", StringComparison.Ordinal), 0, main.IndexOf("CoInitializeEx(", StringComparison.Ordinal));
-        Assert.Contains("SameProgram(pid) && PostMessageW", main);
+        var same = main.IndexOf("if (SameProgram(pid))", StringComparison.Ordinal); // a stranger's window neither stops it nor gets the front
+        Assert.InRange(same, 0, main.IndexOf("AllowSetForegroundWindow(pid);", StringComparison.Ordinal));
+        Assert.InRange(same, 0, main.IndexOf("PostMessageW(open", StringComparison.Ordinal));
     }
 
     /// <summary>Everything comes from the system's own tables: no handle to another process, for reading or anything else, is opened.</summary>

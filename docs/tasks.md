@@ -16,7 +16,8 @@ keyboard; a click on a column's name sorts by it, a second one the other way.
 
 - **Grouped**: Apps, Background, Windows. An app is a process with a window, with the processes it opened inside it; closed, its row adds
   them up. When the window belongs to a helper in the program's own folder, the app is the program. File Explorer opens nearly everything,
-  so it is nobody's app. A game in a Steam library is its own app, not a piece of Steam.
+  so it is nobody's app. A game in a Steam library is its own app, not a piece of Steam. The Windows
+  group is about where a program runs from (Windows' folder, without the parts of it any user can write to): it doesn't prove who made it.
 - **Tree**: who opened whom. Windows gives the number of a closed process to a new one, so a parent counts only when it is older than its
   child.
 - Each `svchost` shows the services it runs.

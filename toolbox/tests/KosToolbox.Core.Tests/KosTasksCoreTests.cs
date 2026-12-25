@@ -333,11 +333,16 @@ public sealed class KosTasksCoreTests : IDisposable
         Assert.Equal($"4|0|1004|System|42|{7 * Mb}|2|55|0\n88|4|1088|app.exe|42|{7 * Mb}|2|55|1\n", t.Read()); // suspended: every thread is
     }
 
-    [Fact]
-    public void ANameThatHidesOrTurnsItsLettersShowsIt()
+    [Theory]
+    [InlineData('\u202E')] // turns what follows
+    [InlineData('\u061C')]
+    [InlineData('\u2060')] // isn't seen
+    [InlineData('\u00AD')]
+    [InlineData('\u0085')]
+    public void ANameThatHidesOrTurnsItsLettersShowsIt(char hidden)
     {
         using var t = new Table();
-        t.Add(8, 0, "a\u202Egpj.exe", [(5, 0)]);
+        t.Add(8, 0, $"a{hidden}gpj.exe", [(5, 0)]);
         Assert.Contains("|a\uFFFDgpj.exe|", t.Read());
     }
 
