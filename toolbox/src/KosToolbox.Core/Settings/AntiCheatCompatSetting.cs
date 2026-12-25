@@ -4,8 +4,8 @@ using Microsoft.Win32;
 namespace KosToolbox.Core.Settings;
 
 /// <summary>
-/// The anti-cheat compatibility switch for the catalog: reads the EFFECTIVE value ("1" on, "0" off) as KOS programs read it (<see cref="AntiCheatCompat.Effective"/>:
-/// absent follows the security profile, a DWORD 0 is off, any other value that is present is on), so the card shows the option that is really in force instead of
+/// The anti-cheat compatibility switch for the catalog: reads the EFFECTIVE option ("2" automatic, "1" on, "0" off) as KOS programs read it (<see cref="AntiCheatCompat.ModeOf"/>:
+/// absent follows the security profile, a DWORD 0 is off, 2 automatic, any other value that is present is on), so the card shows the option that is really in force instead of
 /// "not configured" when the registry value is absent. Writing writes the explicit DWORD (or deletes the value for a restore to absent). Same registry value and key
 /// as a plain <see cref="RegistrySetting"/>.
 /// </summary>
@@ -32,7 +32,7 @@ public sealed class AntiCheatCompatSetting : ISetting
     public string? Unavailable() => null;
 
     /// <summary>Throws when the registry can't be read (the caller shows "Unknown"); the profile unreadable counts as Basic, as the engine reads it.</summary>
-    public string? Read() => AntiCheatCompat.Effective(_read(), _profile()) ? "1" : "0";
+    public string? Read() => ((int)AntiCheatCompat.ModeOf(_read(), _profile())).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     public void Write(string? value) => _write(value);
     public bool ValueEquals(string? a, string? b) => _registry.ValueEquals(a, b);

@@ -19,7 +19,7 @@ public sealed class AntiCheatViewModelTests
         new(id, s, "text of " + id, applies ?? [], fix, generic ? "GENERIC: a caution" : "the project's text", generic);
 
     static AntiCheatReport Report(IEnumerable<AntiCheatFinding> findings, string[]? installed = null, bool on = true, bool set = true) =>
-        new(installed ?? [], findings.ToList(), on, set);
+        new(installed ?? [], findings.ToList(), on, set, Mode: on ? AntiCheatMode.On : AntiCheatMode.Off);
 
     static AntiCheatViewModel Make(Func<AntiCheatReport> check, KosProfile? profile = KosProfile.Basic, TweakViewModel? sw = null) => new(check, sw, () => profile);
 
@@ -38,7 +38,7 @@ public sealed class AntiCheatViewModelTests
         var vm = Make(() => Report([F("none-installed", AntiCheatSeverity.Info), F("secure-boot-off", AntiCheatSeverity.Info)]));
         await vm.RunAsync();
         Assert.Equal(HomeLevel.Muted, vm.Level);
-        Assert.Equal(Txt.AntiCheatRowSub(0, 0, false, true), vm.Sub);
+        Assert.Equal(Txt.AntiCheatRowSub(0, 0, false, AntiCheatMode.On), vm.Sub);
         Assert.Contains("No anti-cheat installed", vm.Sub);
         Assert.Equal(2, vm.Findings.Count);
         Assert.All(vm.Findings, f => Assert.Equal(HomeLevel.Muted, f.Level));
@@ -59,7 +59,7 @@ public sealed class AntiCheatViewModelTests
         var vm = Make(() => Report([F("a", AntiCheatSeverity.MayBlock, ["FACEIT"]), F("b", AntiCheatSeverity.Info), F("c", AntiCheatSeverity.MayBlock, ["FACEIT"])], installed: ["FACEIT"], on: false));
         await vm.RunAsync();
         Assert.Equal(HomeLevel.Warning, vm.Level);
-        Assert.Equal(Txt.AntiCheatRowSub(0, 2, true, false), vm.Sub);
+        Assert.Equal(Txt.AntiCheatRowSub(0, 2, true, AntiCheatMode.Off), vm.Sub);
         Assert.Contains("2 may block", vm.Sub);
         Assert.Equal(["a", "b", "c"], vm.Findings.Select(f => f.Id)); // the order of the report (it sorts worst first itself)
     }
@@ -81,6 +81,15 @@ public sealed class AntiCheatViewModelTests
         var vm = Make(() => Report([], on: on, set: set), profile);
         await vm.RunAsync();
         Assert.Equal(on ? Txt.AntiCheatSwitchOnSet : Txt.AntiCheatSwitchOffSet, vm.SwitchText);
+    }
+
+    [Fact]
+    public async Task AutomaticIsShownAsAutomatic()
+    {
+        var vm = Make(() => new([], [], true, true, Mode: AntiCheatMode.Auto), KosProfile.Advanced);
+        await vm.RunAsync();
+        Assert.Equal(Txt.AntiCheatSwitchAutoSet, vm.SwitchText);
+        Assert.EndsWith("switch automatic", vm.Sub);
     }
 
     [Theory]

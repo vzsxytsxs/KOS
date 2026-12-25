@@ -145,19 +145,24 @@
   {
     "type": "tweak",
     "id": "anticheat-compat",
-    "kind": "toggle",
+    "kind": "choice",
     "name": "@Txt.AntiCheatToggleName",
     "description": "@Txt.AntiCheatToggleDescription",
     "page": "windows",
     "tab": "Security",
     "group": "@Txt.AntiCheatToggleName",
-    "settings": [
-      {"type": "custom", "class": "AntiCheatCompatSetting", "args": [], "targets": {"on": "1", "off": "0"}}
+    "options": [
+      {"key": "auto", "label": "@Txt.AntiCheatOptionAuto"},
+      {"key": "on", "label": "@Txt.AntiCheatOptionOn"},
+      {"key": "off", "label": "@Txt.AntiCheatOptionOff"}
     ],
-    "profileDefaults": {"basic": "on", "advanced": "off"},
+    "settings": [
+      {"type": "custom", "class": "AntiCheatCompatSetting", "args": [], "targets": {"auto": "2", "on": "1", "off": "0"}}
+    ],
+    "profileDefaults": {"basic": "auto", "advanced": "off"},
     "source": "@Txt.AntiCheatToggleSource",
     "notes": [
-      "Anti-cheat compatibility (docs/anticheat.md): Basic on, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.",
+      "Anti-cheat compatibility (docs/anticheat.md): Basic automatic, Advanced off; an absent value follows the profile (IsOn). Applies at once, no restart: KOS Governor reads it when gamemode turns on.",
       "reads the effective value: absent follows the profile"
     ]
   },

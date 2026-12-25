@@ -115,7 +115,7 @@ public sealed class AntiCheatViewModel : ObservableObject
         Findings = report.Findings.Select(f => new AntiCheatFindingItem(f)).ToList();
         Platform = (report.Platform ?? []).Select(AntiCheatCheckRow.Of).ToList();
         Checklists = (report.Checklists ?? []).Select(c => new AntiCheatChecklistCard(c)).ToList();
-        SwitchText = report.SwitchSet ? (report.SwitchOn ? Txt.AntiCheatSwitchOnSet : Txt.AntiCheatSwitchOffSet)
+        SwitchText = report.SwitchSet ? report.Mode switch { AntiCheatMode.Off => Txt.AntiCheatSwitchOffSet, AntiCheatMode.Auto => Txt.AntiCheatSwitchAutoSet, _ => Txt.AntiCheatSwitchOnSet }
             : _profile() switch
             {
                 KosProfile.Basic => Txt.AntiCheatSwitchOnDefaultBasic,
@@ -123,6 +123,6 @@ public sealed class AntiCheatViewModel : ObservableObject
                 _ => Txt.AntiCheatSwitchOnUnknown,
             };
         Level = report.Worst switch { AntiCheatSeverity.Blocks => HomeLevel.Error, AntiCheatSeverity.MayBlock => HomeLevel.Warning, _ => report.Installed.Count > 0 ? HomeLevel.Normal : HomeLevel.Muted };
-        Sub = Txt.AntiCheatRowSub(blocks, may, report.Installed.Count > 0, report.SwitchOn);
+        Sub = Txt.AntiCheatRowSub(blocks, may, report.Installed.Count > 0, report.Mode);
     }
 }

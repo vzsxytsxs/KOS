@@ -13,7 +13,7 @@ public sealed class AntiCheatCompatSettingTests
         new(() => stored, () => profile, v => writes?.Add(v));
 
     [Theory]
-    [InlineData(KosProfile.Basic, "1")]
+    [InlineData(KosProfile.Basic, "2")]
     [InlineData(KosProfile.Advanced, "0")]
     [InlineData(null, "1")] // the profile couldn't be read: the cautious side, as the engine reads it
     public void WithTheValueAbsentItReadsTheProfilesDefault(KosProfile? profile, string expected) => Assert.Equal(expected, Make(null, profile).Read());
@@ -21,14 +21,15 @@ public sealed class AntiCheatCompatSettingTests
     [Theory]
     [InlineData(KosProfile.Basic)]
     [InlineData(KosProfile.Advanced)]
-    public void AWrittenOneIsOnAndAWrittenZeroIsOffWhateverTheProfile(KosProfile profile)
+    public void AWrittenOptionIsReadWhateverTheProfile(KosProfile profile)
     {
         Assert.Equal("1", Make(1, profile).Read());
         Assert.Equal("0", Make(0, profile).Read());
+        Assert.Equal("2", Make(2, profile).Read()); // Automatic, written
     }
 
     [Theory]
-    [InlineData(2)]
+    [InlineData(3)]
     [InlineData(-1)]
     [InlineData("1")]
     [InlineData("0")]
@@ -72,14 +73,13 @@ public sealed class AntiCheatCompatSettingTests
     [Fact]
     public void TheCardMatchesTheOptionThatIsInForce()
     {
-        // The catalog entry's targets against what the setting reads: absent under Basic is "on", under Advanced "off", so the card shows an option, never "not configured".
+        // The catalog entry's targets against what the setting reads: absent under Basic is "auto", under Advanced "off", so the card shows an option, never "not configured".
         var spec = Assert.Single(KosCatalog.Tweaks.Single(t => t.Id == AntiCheatCompat.TweakId).Specs);
-        foreach (var (profile, option) in new[] { (KosProfile.Basic, Tweak.On), (KosProfile.Advanced, Tweak.Off) })
+        foreach (var (profile, option) in new[] { (KosProfile.Basic, "auto"), (KosProfile.Advanced, Tweak.Off) })
         {
             var read = Make(null, profile).Read();
             Assert.True(spec.Targets[option].Matches(spec.Setting, read), $"{profile} with the value absent should read as {option}");
-            var other = option == Tweak.On ? Tweak.Off : Tweak.On;
-            Assert.False(spec.Targets[other].Matches(spec.Setting, read));
+            foreach (var other in new[] { "auto", Tweak.On, Tweak.Off }.Where(o => o != option)) Assert.False(spec.Targets[other].Matches(spec.Setting, read));
         }
     }
 }
