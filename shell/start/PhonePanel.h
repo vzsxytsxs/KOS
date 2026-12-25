@@ -45,10 +45,11 @@ namespace
         for (const auto& [what, ok] : done)
             if (!ok) PhoneSay(what == L"dnd" && g_phone.Dnd == 1 ? Text::PhoneDndKept() : Text::PhoneFailed());
             else if (what == L"reply") PhoneSay(Text::PhoneSent());
-        if (!g_noteOpen.empty() && std::none_of(g_phone.Notes.begin(), g_phone.Notes.end(), [](const PhoneNote& n) { return n.Id == g_noteOpen; })) { g_noteOpen.clear(); g_reply.clear(); }
+        if (!g_noteOpen.empty() && std::none_of(g_phone.Notes.begin(), g_phone.Notes.end(), [](const PhoneNote& n) { return n.Id == g_noteOpen; })) { g_noteOpen.clear(); g_reply.clear(); if (g_panelFocus.What == PAct::PhReply) g_panelFocus = {}; } // its field is gone: the keys are the panel's again
         if (!g_phone.There)
         {
             g_phoneWanted = false;
+            if (g_panelFocus.What >= PAct::PhRing) g_panelFocus = {}; // it was on one of the phone's parts
             g_noteNumbers.clear(); g_phoneIcons.clear(); g_said.clear(); g_phoneScroll = 0;
             if (!IsWindowVisible(g_panel) && g_panelDib) // the last picture, with its notifications
             {

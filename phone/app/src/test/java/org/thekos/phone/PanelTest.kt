@@ -80,7 +80,7 @@ class PanelTest {
         assertEquals(30, PanelStatus.fullMin(1_800_000))
         assertEquals(1, PanelStatus.fullMin(1))
         assertEquals(720, PanelStatus.fullMin(12 * 3_600_000L))
-        for (ms in listOf(-1L, 0L, 12 * 3_600_000L + 1, 1_800_000_000L /* 30 min in µs: seen as "100 h" on a real phone */, Long.MAX_VALUE, Long.MIN_VALUE)) assertEquals("$ms", -1, PanelStatus.fullMin(ms))
+        for (ms in listOf(-1L, 0L, 12 * 3_600_000L + 1, 1_800_000_000L /* a real phone gave something over 100 h for some 30 min; its number isn't known */, Long.MAX_VALUE, Long.MIN_VALUE)) assertEquals("$ms", -1, PanelStatus.fullMin(ms))
     }
 
     @Test fun what_is_left_out() {
