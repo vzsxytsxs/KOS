@@ -30,6 +30,7 @@ public sealed class ReplayPanelSettingsTests
     [Theory]
     [InlineData("Replay", "GvReplayIntro", 1, 1)]          // the page's paragraph; the switch reads it to a screen reader too
     [InlineData("Replay", "GvReplayLeaveOut", 1, 0)]
+    [InlineData("Replay", "AutoClipIntro", 1, 0)]
     [InlineData("Panel", "GvPanelIntro", 1, 1)]
     [InlineData("Settings", "GvCloseHint", 1, 0)]
     [InlineData("Settings", "GvRefreshHelp", 1, 0)]
@@ -59,7 +60,7 @@ public sealed class ReplayPanelSettingsTests
             Assert.NotEmpty(boxes);
             Assert.All(boxes, b => Assert.Contains("Style=\"{StaticResource Switch}\"", b.Value));
         }
-        Assert.Equal(new[] { "ReplayOn", "ReplayOnlyGame", "ReplaySeparateTracks" }, Regex.Matches(Replay, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
+        Assert.Equal(new[] { "ReplayOn", "ReplayOnlyGame", "IsOn", "Win", "AutoClipNotices", "ReplaySeparateTracks" }, Regex.Matches(Replay, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
         Assert.Equal(new[] { "PanelOn", "IsShown", "PanelInCaptures" }, Regex.Matches(Panel, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
         Assert.Equal(new[] { "StartWithWindows", "SessionReport", "ScreenshotsOn" }, Regex.Matches(Settings, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
     }
@@ -68,10 +69,10 @@ public sealed class ReplayPanelSettingsTests
         Regex.Matches(page, @"<TextBlock Style=""\{StaticResource SectionLabel\}""(?: Margin=""0"")? Text=""(?:\{x:Static t:Txt\.)?(\w+)\}?"" />").Select(m => m.Groups[1].Value);
 
     [Fact]
-    public void Replay_is_four_cards_and_what_can_record_stays_in_sight()
+    public void Replay_is_five_cards_and_what_can_record_stays_in_sight()
     {
-        Assert.Equal(new[] { "GvWhenItRecords", "GvPicture", "GvSound", "GvClips" }, Titles(Replay));
-        Assert.Equal(4, Count(Replay, "<Border Style=\"{StaticResource GmCard}\""));
+        Assert.Equal(new[] { "GvWhenItRecords", "GvPicture", "AutoClipTitle", "GvSound", "GvClips" }, Titles(Replay));
+        Assert.Equal(5, Count(Replay, "<Border Style=\"{StaticResource GmCard}\""));
         // Which encoder records, or why none can: a state, over the cards. With none, both columns are disabled as before.
         var top = Replay[..Replay.IndexOf("<Border Style=\"{StaticResource GmCard}\"", StringComparison.Ordinal)];
         Assert.Contains("<TextBlock Text=\"{Binding ReplayEncoderText}\"", top);

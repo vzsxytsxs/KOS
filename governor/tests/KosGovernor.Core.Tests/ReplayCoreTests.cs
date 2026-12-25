@@ -44,7 +44,7 @@ public sealed class ReplayCoreTests
     [DllImport(D)] static extern long KosReplayHnsSince(long counter, long start, long frequency);
     [DllImport(D)] static extern void KosReplayToPcm16(float[] input, short[] output, int count);
     [DllImport(D)] static extern int KosReplayParameterSets(byte[] data, int size, int hevc, byte[] output, int length);
-    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayClipName(int y, int mo, int d, int h, int mi, int s, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayClipName(int y, int mo, int d, int h, int mi, int s, string? label, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayIsClipName(string name);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosReplayToDelete(string names, ulong[] bytes, ulong[] times, ulong limit, string keep, char[] output, int length);
 
@@ -217,8 +217,20 @@ public sealed class ReplayCoreTests
     public void ClipNamesAndOnlyThemAreTheProgramsOwn()
     {
         var buffer = new char[64];
-        var n = KosReplayClipName(2026, 12, 8, 7, 4, 5, buffer, buffer.Length);
-        Assert.Equal("KOS Replay 2026-12-08 07-04-05.mp4", new string(buffer, 0, n));
+        string Name(string? label) => new(buffer, 0, KosReplayClipName(2026, 12, 8, 7, 4, 5, label, buffer, buffer.Length));
+        Assert.Equal("KOS Replay 2026-12-08 07-04-05.mp4", Name(null));
+        // An automatic clip's label is in the name, counts for the folder's limit, and is the engine's own pattern (AutoClipName).
+        foreach (var label in new[] { "CS2 3 kills", "CS2 12 abates", "LoL 5 kills win", "LoL vitória", "CS2 win" })
+        {
+            Assert.Equal($"KOS Replay 2026-12-08 07-04-05 {label}.mp4", Name(label));
+            Assert.True(AutoClipName.IsAuto(Name(label)));
+            Assert.Equal(1, KosReplayIsClipName($"KOS Replay 2026-12-08 07-04-05 {label} (2).mp4"));
+        }
+        foreach (var label in new[] { "..\\x", "CS2", "CS2 best", "CS2 3 kills best", "Dota 3 kills", "CS2 123 kills" })
+        {
+            Assert.Equal("KOS Replay 2026-12-08 07-04-05.mp4", Name(label)); // no such label: left out, never a path
+            Assert.Equal(0, KosReplayIsClipName($"KOS Replay 2026-12-08 07-04-05 {label}.mp4")); // a name the user gave: never deleted
+        }
         Assert.Equal(1, KosReplayIsClipName("KOS Replay 2026-12-08 07-04-05.mp4"));
         Assert.Equal(1, KosReplayIsClipName("KOS Replay 2026-12-08 07-04-05 (2).mp4"));
         foreach (var other in new[] { "KOS Replay 2026-12-08 07-04-05.mp4.part", "KOS Replay 2026-12-08 07-04-05 (x).mp4", "KOS Replay holiday.mp4",
@@ -239,6 +251,18 @@ public sealed class ReplayCoreTests
         // The clip just saved stays even when it alone is over the limit.
         n = KosReplayToDelete(names[4], [5000 * Mb], [9], 1000 * Mb, names[4], output, output.Length);
         Assert.Equal("", new string(output, 0, n));
+        // An automatic clip goes before any the user asked for, however new it is; with none left, the oldest of the others go.
+        string[] mixed = ["KOS Replay 2026-12-01 10-00-00.mp4", "KOS Replay 2026-12-02 10-00-00 CS2 3 kills.mp4", "KOS Replay 2026-12-03 10-00-00.mp4", "KOS Replay 2026-12-04 10-00-00 LoL win (2).mp4"];
+        ulong[] sizes = [300 * Mb, 300 * Mb, 300 * Mb, 300 * Mb], order = [1, 2, 3, 4];
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 600 * Mb, "", output, output.Length);
+        Assert.Equal($"{mixed[1]}|{mixed[3]}", new string(output, 0, n));
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 300 * Mb, "", output, output.Length);
+        Assert.Equal($"{mixed[1]}|{mixed[3]}|{mixed[0]}", new string(output, 0, n));
+        // For an automatic clip just saved, none the user asked for goes, even with the folder over its limit; for one asked for, the oldest does.
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 100 * Mb, mixed[3], output, output.Length);
+        Assert.Equal(mixed[1], new string(output, 0, n));
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 300 * Mb, mixed[2], output, output.Length);
+        Assert.Equal($"{mixed[1]}|{mixed[3]}|{mixed[0]}", new string(output, 0, n));
         // Under the limit: nothing.
         n = KosReplayToDelete(string.Join('|', names), bytes, times, 1200 * Mb, names[4], output, output.Length);
         Assert.Equal(0, n);

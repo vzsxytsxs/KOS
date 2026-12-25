@@ -1229,6 +1229,42 @@
                                                     </DockPanel>
                                                 </StackPanel>
                                             </Border>
+                                            <Border Style="{StaticResource GmCard}" Margin="0,10,0,0">
+                                                <StackPanel>
+                                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                                        <TextBlock Style="{StaticResource SectionLabel}" Margin="0" Text="{x:Static t:Txt.AutoClipTitle}" />
+                                                        <TextBlock Text="&#xE946;" FontFamily="{StaticResource IconFont}" FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="6,1,0,0" Cursor="Help" Focusable="True" VerticalAlignment="Center" ToolTipService.ShowsToolTipOnKeyboardFocus="True" ToolTipService.ShowDuration="60000" AutomationProperties.Name="{x:Static t:Txt.MoreInformation}" AutomationProperties.HelpText="{x:Static t:Txt.AutoClipIntro}"><TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.AutoClipIntro}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip></TextBlock>
+                                                    </StackPanel>
+                                                    <ItemsControl ItemsSource="{Binding AutoClipGames}" Focusable="False">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <StackPanel Margin="0,0,0,14">
+                                                                    <DockPanel>
+                                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding IsOn}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding State}" />
+                                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                                    </DockPanel>
+                                                                    <TextBlock Text="{Binding State}" Style="{StaticResource Secondary}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                                    <StackPanel Visibility="{Binding IsOn, Converter={StaticResource BoolToVis}}" Margin="0,8,0,0">
+                                                                        <DockPanel>
+                                                                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding KillChoices}" SelectedItem="{Binding Kills}" Width="190" AutomationProperties.Name="{Binding KillsName}" />
+                                                                            <TextBlock Text="{x:Static t:Txt.AutoClipKills}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                                        </DockPanel>
+                                                                        <DockPanel Margin="0,8,0,0">
+                                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding Win}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{Binding WinName}" />
+                                                                            <TextBlock Text="{x:Static t:Txt.AutoClipWin}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                                        </DockPanel>
+                                                                    </StackPanel>
+                                                                    <TextBlock Text="{Binding Notice}" Visibility="{Binding HasNotice, Converter={StaticResource BoolToVis}}" Style="{StaticResource Secondary}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
+                                                                </StackPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <DockPanel>
+                                                        <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding AutoClipNotices}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.AutoClipNotice}" />
+                                                        <TextBlock Text="{x:Static t:Txt.AutoClipNotice}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
 
                                         <StackPanel Grid.Row="1" Grid.Column="2" IsEnabled="{Binding ReplayAvailable}">

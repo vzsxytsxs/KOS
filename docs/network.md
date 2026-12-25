@@ -2,7 +2,7 @@
 
 KOS has no telemetry. This page lists every host the KOS programs and the image scripts can contact, why, what is sent and how what comes back is checked. A test (`NetworkDocTests`) fails when a host appears in the source and is missing here, so the list cannot drift; a new call is documented in the same change.
 
-Nothing runs by itself in the background: the Toolbox contacts a host only when its page is opened or a button is pressed (the equalizer only for *Find my headphones*, below), KOS Governor, KOS Firewall and KOS Shell make no requests, KOS Engine none unless its cover download is turned on (opt-in, below), and the update check is opt-in (see below). KOS Engine **listens** on the local network only when its phone API or its web page for iPhones is turned on (below).
+Nothing runs by itself in the background: the Toolbox contacts a host only when its page is opened or a button is pressed (the equalizer only for *Find my headphones*, below), KOS Governor, KOS Firewall and KOS Shell make no requests, KOS Engine none unless its cover download is turned on (opt-in, below), and the update check is opt-in (see below). KOS Engine **listens** on the local network only when its phone API or its web page for iPhones is turned on (below), and on this PC alone (127.0.0.1) for Counter-Strike 2's automatic clips when they are on.
 
 ## KOS Engine's phone API (opt-in, local network only)
 
@@ -24,6 +24,15 @@ Off by default; turned on in KOS Toolbox › Games › *Download missing covers 
 | `shared.cloudflare.steamstatic.com` (`/store_item_assets/steam/apps/<app id>/library_600x900.jpg`), or the `*.steamstatic.com` address the store's details name | The app id in the address; the IP address and user agent | Same limits, at most 4 MB; kept only when it starts like a JPEG or a PNG; saved (not decoded) in `%ProgramData%\TheKOS\Governor\Covers` (administrators' folder, not a link); each reader decodes it with its own checks, as a launcher's cover |
 
 No flood: one request at a time, 1.5 s apart, at most 40 games per round; a round that saved covers is followed by the next one once the library has been read again (so a large library is gone through 40 games at a time, never faster); a game the store doesn't have is asked again only after 7 days; no answer, 429, a 5xx or a file that can't be written ends the round and nothing is asked for an hour. The folder must be the administrators' (not a link, no other owner), checked before every read and write. Turned off: nothing is asked and the covers kept aren't shown (they stay in the folder until it is deleted).
+
+## KOS Engine's automatic clips (opt-in, this PC only)
+
+Off by default, a switch per game (KOS Governor › Instant replay, or the game's page in the Toolbox). Nothing leaves the PC and no host on the internet is involved. Both work only while the switch is on, the instant replay records and that game is open.
+
+| Who | Direction | What is sent | How it is protected |
+|---|---|---|---|
+| KOS Engine, for Counter-Strike 2 | Listens on TCP 47918 of `127.0.0.1` only (no other device can reach it; no firewall rule is made). CS2 posts there because of `gamestate_integration_kos.cfg`, which KOS puts in the game's `cfg` folder when the switch is turned on and removes when it is turned off or KOS is uninstalled | From the game: the map and score, and the state of the player being shown. KOS answers with an empty response | A password made on this PC (32 random bytes, in that file, which programs of the same user can read); one request at a time, each within 2 s, at most 4 KB of headers and 64 KB of body, 20 a second; a request with an `Origin` or another `Host` (a web page) is refused. Any program of the user can read that password and forge posts: what it gains is automatic clips, at most 20 an hour by the engine's own clock, and in the clip folder the automatic clips are the first to go: one never takes the place of a clip the user asked for (the folder may then be over its limit by that one clip). If the file couldn't be removed (it is tried again every minute; an uninstall from another Windows account doesn't find it), CS2 keeps posting to that port of this PC, where another local program could then read those posts |
+| KOS Engine, for League of Legends | Asks the game on `https://127.0.0.1:2999` once a second (`/liveclientdata/eventdata`, and `/liveclientdata/activeplayername` until the game says who plays) | Two GET requests with nothing in them | The certificate must come from Riot's own root (built into the engine from `static.developer.riotgames.com/docs/lol/riotgames.pem`, never fetched), trusted for this connection only: nothing is installed in Windows. The game holds that certificate's key on this PC, so a local program could still pose as the game: the answer is untrusted, with the same limits as above. No proxy, no redirect, 2 s, at most 1 MB |
 
 ## What the Toolbox downloads and runs: the download manifest
 

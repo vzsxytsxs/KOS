@@ -97,6 +97,7 @@ public sealed class GamesPageTests : IDisposable
         }
         public (bool Installed, bool Running) RtssState = (true, true);
         public (bool Installed, bool Running) Rtss() => RtssState;
+        public string AutoClips(ReplaySettings replay, bool cs2) => cs2 ? "cs2 state" : "lol state";
         public string? RtssWhy;
         public string? StartRtss() { Calls.Add("start rtss"); return RtssWhy; }
         public bool IsAdmin => Admin;
@@ -121,6 +122,29 @@ public sealed class GamesPageTests : IDisposable
     {
         await page.OpenEveryGameAsync();
         return page.Detail!;
+    }
+
+    [Fact]
+    public async Task A_game_KOS_has_a_source_for_chooses_its_automatic_clips_and_no_other_does()
+    {
+        var (page, host) = await Open();
+        var game = await Game(page, "Counter-Strike 2");
+        var group = Tab(game, "performance").Groups[1];
+        Assert.Equal((Txt.AutoClipTitle, "cs2 state"), (group.Title, group.Subtitle));
+        Assert.Equal(0, game.OwnCount); // the replay's own settings: not one of the game's over a default
+        Field<ChoiceField>(game, "performance", Txt.GameReplayLabel);
+        game.Save();
+        Assert.False(host.Saved.Replay.AutoClips.Cs2.On);
+        Pick(Field<ChoiceField>(game, "performance", Txt.AutoClipTitle, 1), true);
+        Pick(Field<ChoiceField>(game, "performance", Txt.AutoClipKills, 1), 4);
+        Field<ChoiceField>(game, "performance", Txt.AutoClipWin, 1).Reset();
+        Assert.Equal(3, game.PendingCount);
+        game.Save();
+        var saved = host.Saved.Replay.AutoClips;
+        Assert.Equal((true, 4, false), (saved.Cs2.On, saved.Cs2.Kills, saved.Cs2.Win));
+        Assert.False(saved.Lol.On);
+        Assert.Equal(0, game.PendingCount);
+        Assert.Single(Tab(await Game(page, "Alan Wake 2"), "performance").Groups);
     }
 
     static GameTab Tab(GameSettingsPage p, string key) => p.Tabs.Single(t => t.Key == key);

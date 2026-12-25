@@ -18,4 +18,5 @@ namespace KosGovernor.Core;
 [JsonSerializable(typeof(GamemodeDisplayState))]
 [JsonSerializable(typeof(GameHistoryFile))]
 [JsonSerializable(typeof(CouchDisplayState))]
+[JsonSerializable(typeof(AutoClipStatus))]
 public sealed partial class GovernorJson : JsonSerializerContext { }

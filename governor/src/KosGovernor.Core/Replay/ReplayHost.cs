@@ -26,7 +26,7 @@ internal sealed class ReplayHost : IDisposable
     readonly HotkeyThread _keys;
     readonly object _lock = new();
     readonly List<DateTime> _starts = new();
-    Running? _running;
+    internal Running? _running; // the tests put a pipe of their own here
     bool _starting, _disposed;
     string? _unavailable, _unavailableFor;
     DateTime? _waitingForWindow;
@@ -156,7 +156,51 @@ internal sealed class ReplayHost : IDisposable
         public required string Signature;
         public required int Pid;
         public volatile bool Ready, Ended, Stopping;
+        /// <summary>The clip being written, for <see cref="NextSave"/>; under the host's lock.</summary>
+        public Saving Saving;
+        public long SavingSince;
+        public bool AskedMeanwhile;
         public readonly ManualResetEventSlim Gone = new();
+    }
+
+    internal enum Saving { None, Asked, Auto }
+    const long SavingLimitMs = 60_000; // KosReplay.exe never said how it went: the next one isn't held for ever
+
+    /// <summary>
+    /// Whether "save" goes to KosReplay.exe now; it writes one clip at a time. One the user asks for while an automatic one is written
+    /// waits for it and goes next; an automatic one never goes while another is written.
+    /// </summary>
+    internal static bool NextSave(Running r, bool auto, long now)
+    {
+        if (r.Saving != Saving.None && now - r.SavingSince < SavingLimitMs)
+        {
+            if (auto) return false;
+            if (r.Saving == Saving.Auto) { r.AskedMeanwhile = true; return false; }
+        }
+        (r.Saving, r.SavingSince, r.AskedMeanwhile) = (auto ? Saving.Auto : Saving.Asked, now, false);
+        return true;
+    }
+
+    /// <summary>The clip being written is done or failed: which it was, and whether one the user asked for goes now.</summary>
+    internal static (bool Auto, bool SendNext) SaveDone(Running r, long now)
+    {
+        var (auto, next) = (r.Saving == Saving.Auto, r.AskedMeanwhile);
+        (r.Saving, r.SavingSince, r.AskedMeanwhile) = (next ? Saving.Asked : Saving.None, now, false);
+        return (auto, next);
+    }
+
+    (bool Auto, bool SendNext) Done(Running r) { lock (_lock) return SaveDone(r, Environment.TickCount64); }
+
+    /// <summary>Saves an automatic clip with its label in the name; false when the replay can't now (not recording, or writing another).</summary>
+    public bool SaveAuto(string label)
+    {
+        Running? r;
+        lock (_lock)
+        {
+            r = _running;
+            if (r is not { Ready: true } || !NextSave(r, auto: true, Environment.TickCount64)) return false;
+        }
+        return Send(r, "save " + label);
     }
 
     Running Start(ReplaySettings s, string signature, IntPtr window)
@@ -295,7 +339,7 @@ internal sealed class ReplayHost : IDisposable
         if (!r.Stopping) { Log.Warn("Instant replay: KosReplay.exe ended."); _state = () => KosToolbox.Core.Text.Txt.EngReplayEnded; }
     }
 
-    void Handle(Running r, string line)
+    internal void Handle(Running r, string line)
     {
         var (kind, code, text) = ParseLine(line);
         switch (kind)
@@ -307,11 +351,20 @@ internal sealed class ReplayHost : IDisposable
                 break;
             case "saved":
                 Log.Info($"Instant replay: clip saved ({code} s): {text}");
+                var (auto, next) = Done(r);
+                if (next) Send(r, "save");
+                if (auto && !_config().Replay.AutoClips.Notice) break;
                 var seconds = double.TryParse(code, NumberStyles.Float, CultureInfo.InvariantCulture, out var sec) ? $" ({Math.Round(sec)} s)" : "";
                 _notice(KosToolbox.Core.Text.Txt.EngClipSavedTitle, KosToolbox.Core.Text.Txt.EngClipSaved(Path.GetFileName(text), seconds, Path.GetDirectoryName(text) ?? ""), false);
                 break;
             case "error":
                 Log.Warn($"Instant replay: {code}: {text}");
+                if (code is not ("mic" or "audio" or "busy")) // the clip being written failed
+                {
+                    var (failed, waiting) = Done(r);
+                    if (waiting) Send(r, "save");
+                    if (failed && !_config().Replay.AutoClips.Notice) break;
+                }
                 _notice(code is "mic" or "audio" ? KosToolbox.Core.Text.Txt.GameReplayLabel : KosToolbox.Core.Text.Txt.EngClipNotSaved, text, true);
                 break;
             case "unavailable":
@@ -335,6 +388,7 @@ internal sealed class ReplayHost : IDisposable
         var s = _config().Replay;
         string? why;
         Running? running;
+        var send = false;
         lock (_lock)
         {
             running = _running;
@@ -342,8 +396,9 @@ internal sealed class ReplayHost : IDisposable
                 : _unavailable is not null ? "replay-unavailable"
                 : running is not { Ready: true } ? "replay-not-recording"
                 : null;
+            if (why is null) send = NextSave(running!, auto: false, Environment.TickCount64);
         }
-        if (why is null && !Send(running!, "save")) why = "replay-not-recording"; // outside the lock: the engine's loop never waits on the pipe
+        if (send && !Send(running!, "save")) why = "replay-not-recording"; // outside the lock: the engine's loop never waits on the pipe
         if (why is not null && fromKey)
             _notice(KosToolbox.Core.Text.Txt.EngClipNotSaved, why switch
             {
