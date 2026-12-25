@@ -482,15 +482,22 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.Equal((IoPriority.VeryLow, MemoryPriority.Normal), Read(p));
         Assert.Empty(engine._system.LoweredDiskMemory);
 
-        engine.Gamemode = false;
+        // gamemode off, and on again: every program is looked at anew
+        Normally(p.Pid);
+        engine._tree.Clear();
+        engine.RestoreSystem();
+        engine._system = new();
         engine.Behind(open);
+        Assert.Equal(Low, Read(p));
+        engine.RestoreSystem();
+        Assert.Equal(Normal, Read(p));
         Assert.Null(engine._front);
     }
 
     [Fact]
     public void TheEngineKeepsThemOffTheCoresOfTheGameWhileTheOptionIsOn()
     {
-        if (CpuTopology.Current.Cores.Count() < 3) return; // nowhere to move it
+        if (CpuTopology.Current.Cores.Count() < 2) return; // nowhere to move it
         ulong Off(int cpu) => CpuTopology.Current.AllMask & ~CpuTopology.Current.Cores.First(c => c.Any(l => l.Index == cpu)).Aggregate(0UL, (m, l) => m | 1UL << l.Index);
         var (one, other) = (CpuTopology.Current.Cores.First().First().Index, CpuTopology.Current.Cores.Last().First().Index);
         void Cores(GamemodeSystemSettings s, int cpu, bool director = false) => (s.MoveBackgroundAlone, s.GameCores, s.GameCoresSpec, s.ThreadDirector) = (true, true, cpu.ToString(), director);
@@ -519,6 +526,15 @@ public sealed class BackgroundSweepTests : IDisposable
         engine.Use(Playing(s => s.MoveBackgroundAlone = false));
         engine.Behind(open);
         engine.Use(Playing(s => Cores(s, other)));
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        engine._tree[1] = (50, new ProcessRule { Exe = "opener.exe", Priority = CpuPriority.BelowNormal, IncludeChildren = true }); // the rule of the one that opened it
+        Assert.True(engine.Inherit(p, new() { [1] = 50, [p.Pid] = p.CreateTime }, DateTime.UtcNow.ToFileTimeUtc()));
+        Assert.Equal(0UL, Sets(p));
+        // gamemode off, and on again: every program is looked at anew
+        engine._tree.Clear();
+        engine.RestoreSystem();
+        engine._system = new();
         engine.Behind(open);
         Assert.Equal(Off(other), Sets(p));
         GamemodeSystem.Restore(engine._system); // what the next engine does with the journal
