@@ -8,13 +8,13 @@ public enum LowLatency { Default, On, Ultra }
 /// <summary>What the driver had before KOS changed a program's low latency mode, so Default puts it back (nvidia-low-latency.json).</summary>
 public sealed class LowLatencyFile
 {
-    public Dictionary<string, LowLatencyEntry> Programs { get; set; } = new();
+    /// <summary>By driver profile, which can hold several programs.</summary>
+    public Dictionary<string, LowLatencyEntry> Profiles { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public sealed class LowLatencyEntry
 {
-    public LowLatency Set { get; set; }
-    /// <summary>KOS made the program's driver profile: it goes with the setting when nothing else is in it.</summary>
+    /// <summary>KOS made the driver profile: it goes with the setting when nothing else is in it.</summary>
     public bool ProfileCreated { get; set; }
     /// <summary>The profile's own values before (setting id → value); one that isn't here had none of its own.</summary>
     public Dictionary<uint, uint> Before { get; set; } = new();
@@ -34,12 +34,17 @@ public static class GameLowLatency
 
     static Dictionary<uint, uint> Values(LowLatency mode) => mode == LowLatency.Ultra
         ? new() { [PreRendered] = 1, [UltraEnabled] = 1, [PanelState] = 2 } : new() { [PreRendered] = 1, [UltraEnabled] = 0, [PanelState] = 1 };
+    /// <summary>A value one of the two modes sets; any other is the user's own.</summary>
+    static bool OfAMode(uint id, uint value) => Values(LowLatency.On)[id] == value || Values(LowLatency.Ultra)[id] == value;
+
+    /// <summary>The driver profile that names a program, and the settings asked for that it holds itself (one NVIDIA ships in it isn't among them).</summary>
+    internal sealed record Held(string Profile, Dictionary<uint, uint> Own);
 
     /// <summary>The driver, as this needs it; the tests hand in another.</summary>
     internal interface IDriver
     {
-        /// <summary>The settings among <paramref name="ids"/> the program's profile holds itself; null = no profile names the program.</summary>
-        Dictionary<uint, uint>? Read(string program, uint[] ids);
+        /// <summary>null = no profile names the program.</summary>
+        Held? Read(string program, uint[] ids);
         /// <summary>Writes (null = back to the driver's default) and saves; makes the profile when there is none. Whether it made it.</summary>
         bool Write(string program, IReadOnlyDictionary<uint, uint?> values);
         /// <summary>The settings among <paramref name="ids"/> this driver doesn't take; nothing is saved to find out.</summary>
@@ -50,8 +55,22 @@ public static class GameLowLatency
 
     public static string FilePath => Path.Combine(GovernorFanCurve.Directory, "nvidia-low-latency.json");
 
-    /// <summary>A file that can't be trusted is an error, not an empty one: what the driver had before would be lost.</summary>
-    static LowLatencyFile Load() => !File.Exists(FilePath) ? new() : GovernorFanCurve.Problem(FilePath) is { } problem ? throw new InvalidOperationException(problem) : JsonFile.Load(FilePath, KosJson.Default.LowLatencyFile) ?? new();
+    static LowLatencyFile Load() => File.Exists(FilePath) && GovernorFanCurve.Problem(FilePath) is { } problem ? throw new InvalidOperationException(problem) : Load(FilePath);
+
+    /// <summary>A file that can't be read is an error, not an empty one: the next save would lose what the driver had before.</summary>
+    internal static LowLatencyFile Load(string path)
+    {
+        if (!File.Exists(path)) return new();
+        try
+        {
+            var file = System.Text.Json.JsonSerializer.Deserialize(File.ReadAllText(path), KosJson.Default.LowLatencyFile);
+            return new() { Profiles = new((file ?? throw new System.Text.Json.JsonException("null")).Profiles, StringComparer.OrdinalIgnoreCase) };
+        }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            throw new InvalidOperationException(Text.Txt.GameLowLatencyJournal(path), ex);
+        }
+    }
     static void Save(LowLatencyFile file)
     {
         GpuTuner.PrepareDirectory(GovernorFanCurve.Directory);
@@ -70,7 +89,7 @@ public static class GameLowLatency
     /// <summary>What the driver has for the program now, whoever set it.</summary>
     public static LowLatency Read(string program) => Read(program, Nvidia.Instance);
     internal static LowLatency Read(string program, IDriver driver) =>
-        driver.Read(program, Ids) is not { } own || own.GetValueOrDefault(PreRendered) != 1 ? LowLatency.Default
+        driver.Read(program, Ids)?.Own is not { } own || own.GetValueOrDefault(PreRendered) != 1 ? LowLatency.Default
         : own.GetValueOrDefault(UltraEnabled) == 1 ? LowLatency.Ultra : LowLatency.On;
 
     /// <summary>Sets the mode, or with Default puts back what was there. Throws with the reason when the driver refuses or reads something else back.</summary>
@@ -78,44 +97,44 @@ public static class GameLowLatency
 
     internal static void Set(string program, LowLatency mode, IDriver driver, Func<LowLatencyFile> load, Action<LowLatencyFile> save)
     {
-        var key = GamemodeGpu.GameKey(program);
         var file = load();
-        var entry = file.Programs.GetValueOrDefault(key);
-        var own = driver.Read(program, Ids);
+        var held = driver.Read(program, Ids);
+        // A profile made for a program is named after its file (DriverSettings.ProfileForProgram).
+        var key = held?.Profile ?? (program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? program : program + ".exe");
+        var entry = file.Profiles.GetValueOrDefault(key);
         if (mode == LowLatency.Default)
         {
-            if (own is not null)
+            if (held is not null)
             {
-                // Only what is still as KOS left it; without a record (set in NVIDIA's own panel) the mode is simply taken off.
-                var left = Values(entry?.Set ?? Read(program, driver));
-                var back = Ids.Where(id => own.TryGetValue(id, out var v) && v == left[id])
-                    .ToDictionary(id => id, id => entry?.Before.TryGetValue(id, out var was) == true ? was : (uint?)null);
+                // Only what is still a mode's; without a record (set in NVIDIA's own panel) the mode is simply taken off.
+                var back = held.Own.Where(v => OfAMode(v.Key, v.Value)).ToDictionary(v => v.Key, v => entry?.Before.TryGetValue(v.Key, out var was) == true ? was : (uint?)null);
                 if (back.Count > 0) driver.Write(program, back);
-                var now = driver.Read(program, Ids) ?? new();
+                var now = driver.Read(program, Ids)?.Own ?? new();
                 if (back.Any(b => (now.TryGetValue(b.Key, out var v) ? v : (uint?)null) != b.Value)) throw new InvalidOperationException(Text.Txt.GameLowLatencyNotKept);
                 if (entry?.ProfileCreated == true) driver.DeleteIfEmpty(program);
             }
-            if (file.Programs.Remove(key)) save(file);
+            if (file.Profiles.Remove(key)) save(file);
             return;
         }
         if (!Offers(driver).Contains(mode)) throw new InvalidOperationException(Text.Txt.GameLowLatencyRefused);
         var refused = driver.Refused(Ids);
         var want = Values(mode).Where(v => !refused.Contains(v.Key)).ToDictionary(v => v.Key, v => v.Value);
-        var first = entry is null;
-        entry ??= new LowLatencyEntry { Before = own ?? new(), ProfileCreated = own is null };
-        entry.Set = mode;
-        file.Programs[key] = entry;
+        var next = new LowLatencyEntry { ProfileCreated = held is null || entry?.ProfileCreated == true };
+        // What KOS set keeps what was recorded for it; what the user set since then (or before the first change) is what goes back.
+        foreach (var id in held is null ? [] : Ids)
+            if ((entry is not null && held.Own.TryGetValue(id, out var v) && OfAMode(id, v) ? entry.Before : held.Own).TryGetValue(id, out var was)) next.Before[id] = was;
+        file.Profiles[key] = next;
         save(file); // before the driver: what was there is never lost
         try { driver.Write(program, want.ToDictionary(v => v.Key, v => (uint?)v.Value)); }
-        catch (InvalidOperationException) when (first)
+        catch (InvalidOperationException) when (entry is null)
         {
             // Nothing was set: no profile and no record are left behind.
-            if (entry.ProfileCreated && driver.Read(program, Ids) is not null) driver.DeleteIfEmpty(program);
-            file.Programs.Remove(key);
+            if (held is null && driver.Read(program, Ids) is not null) driver.DeleteIfEmpty(program);
+            file.Profiles.Remove(key);
             save(file);
             throw;
         }
-        var read = driver.Read(program, Ids);
+        var read = driver.Read(program, Ids)?.Own;
         if (read is null || want.Any(w => !read.TryGetValue(w.Key, out var v) || v != w.Value)) throw new InvalidOperationException(Text.Txt.GameLowLatencyNotKept);
     }
 
@@ -127,10 +146,11 @@ public static class GameLowLatency
             Nvapi.DrsFindApplication(s.Handle, FileName(program)) is { } f ? new DrsProfile(f.Profile, f.ProfileName, f.Predefined, false) : null;
         static string FileName(string program) => program.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? program : program + ".exe";
 
-        public Dictionary<uint, uint>? Read(string program, uint[] ids)
+        public Held? Read(string program, uint[] ids)
         {
             using var s = DriverSettings.Open();
-            return Find(s, program) is not { } p ? null : DriverSettings.Stored(s, p).Values.Where(v => ids.Contains(v.Id) && v.Type == DrsType.Dword && v.Location == 0).ToDictionary(v => v.Id, v => v.Dword);
+            return Find(s, program) is not { } p ? null
+                : new(p.Name, DriverSettings.Stored(s, p).Values.Where(v => ids.Contains(v.Id) && v.Type == DrsType.Dword && v.Location == 0 && !v.IsCurrentPredefined).ToDictionary(v => v.Id, v => v.Dword));
         }
 
         public bool Write(string program, IReadOnlyDictionary<uint, uint?> values)

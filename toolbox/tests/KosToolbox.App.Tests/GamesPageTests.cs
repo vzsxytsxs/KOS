@@ -164,11 +164,25 @@ public sealed class GamesPageTests : IDisposable
         Assert.Equal(1, p.PendingCount);
         Assert.Equal(0, p.OwnCount);
         p.Save();
+        await p.Driving;
         Assert.Contains("latency cs2 Ultra", host.Calls);
         Assert.Null(host.Saved.AutoGamemode.PerGame);
         f.Reset();
         p.Save();
+        await p.Driving;
         Assert.Contains("latency cs2 Default", host.Calls);
+
+        Pick(f, LowLatency.On);
+        p.Save();
+        await p.Driving;
+        host.Calls.Clear();
+        p.ResetAllCommand.Execute(null); // "Put everything back to default" is this one too
+        await p.Driving;
+        Assert.Contains("latency cs2 Default", host.Calls);
+        host.Calls.Clear();
+        p.ResetAllCommand.Execute(null); // nothing to put back: the driver isn't asked
+        await p.Driving;
+        Assert.DoesNotContain(host.Calls, c => c.StartsWith("latency"));
     }
 
     [Fact]
@@ -194,6 +208,7 @@ public sealed class GamesPageTests : IDisposable
         host.LatencyWhy = "refused";
         Pick(f, LowLatency.On);
         p.Save();
+        await p.Driving;
         lock (_toasts) Assert.Contains(("refused", ToastKind.Error), _toasts);
     }
 
