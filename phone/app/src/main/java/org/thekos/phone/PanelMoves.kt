@@ -103,7 +103,9 @@ class FileIn(private val open: (name: String, size: Long) -> FilePlace?, private
     /** Stopped on the PC: it knows, so nothing is answered. */
     @Synchronized fun stop(n: Int) { if (n == this.n) drop() }
 
-    /** The connection is gone, or this part was turned off. */
+    /** This part was turned off, or the connection is gone: the PC, if it is there, doesn't wait for the rest. Not on the main thread. */
+    @Synchronized fun off() { if (place != null) { drop(); done(false) } }
+
     @Synchronized fun drop() {
         val p = place ?: return
         place = null
@@ -130,7 +132,11 @@ class PictureOut(private val send: (JSONObject) -> Unit) {
 
     fun got(m: JSONObject) = synchronized(lock) { if (m.optInt("n", -1) == n) { got = m.optLong("size", got); lock.notifyAll() } }
     fun stop(n: Int) = synchronized(lock) { if (n == this.n) end() }
-    fun drop() = synchronized(lock) { end() }
+    /** As [FileIn.off]. */
+    fun off() {
+        val was = synchronized(lock) { n.also { end() } }
+        if (was >= 0) send(JSONObject().put("t", "l-done").put("n", was).put("ok", false))
+    }
     private fun end() { n = -1; lock.notifyAll() }
 
     /** Blocking, on a thread of its own. */
@@ -227,7 +233,7 @@ class PanelStore(private val context: Context) {
         return null
     }
 
-    /** The picture itself, for the PC that asked: its name, its size and its bytes (without where it was taken: Android leaves that out). */
+    /** The picture itself, for the PC that asked: its name, its size and its bytes (from Android 10 without where it was taken: Android leaves that out). */
     fun open(id: String): Triple<String, Long, InputStream>? {
         val uri = uris[id] ?: return null
         val name = resolver.query(uri, arrayOf(MediaStore.Images.Media.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } ?: return null

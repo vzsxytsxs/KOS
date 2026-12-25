@@ -162,8 +162,6 @@ class PhonePanelService : Service() {
         running = null
         ringer.stop()
         if (PanelChoice.hushed(this)) hush(false)
-        fileIn.drop()
-        pictureOut.drop()
         if (watching) contentResolver.unregisterContentObserver(photoWatch)
         getSystemService(AlarmManager::class.java).cancel(retryIntent())
         main.removeCallbacksAndMessages(null)
@@ -171,7 +169,7 @@ class PhonePanelService : Service() {
         unregisterReceiver(events)
         val c = client
         client = null
-        sender.execute { c?.close() } // closing a socket is network work: not on the main thread; the PC forgets the phone at once
+        sender.execute { c?.close(); movesOff() } // closing a socket is network work: not on the main thread; the PC forgets the phone at once
         sender.shutdown()
         KosNotifications.current?.requestUnbind()
         getSystemService(NotificationManager::class.java).cancel(RING_NOTE)
@@ -198,10 +196,8 @@ class PhonePanelService : Service() {
         if (c != null && before.any { it !in now }) { // its network is gone: a dead connection would only show minutes later
             client = null
             online = false
-            fileIn.drop()
-            pictureOut.drop()
             showNotification()
-            sender.execute { c.close() }
+            sender.execute { c.close(); movesOff() }
         }
         if (now.isNotEmpty() && client == null) attempt(atHome())
     }
@@ -230,8 +226,7 @@ class PhonePanelService : Service() {
     private fun lost() {
         client = null
         online = false
-        fileIn.drop()
-        pictureOut.drop()
+        sender.execute { movesOff() }
         showNotification()
         val wait = retry.failed(atHome()) ?: return
         // inexact, and allowed while the phone sleeps: no exact-alarm permission
@@ -291,9 +286,14 @@ class PhonePanelService : Service() {
     fun itemsChanged() {
         photosNew = true
         watchPhotos()
-        if (PanelItem.FILES !in PanelChoice.items(this)) fileIn.drop()
-        if (PanelItem.PHOTOS !in PanelChoice.items(this)) pictureOut.drop()
+        val on = can()
+        sender.execute { movesOff(PanelItem.FILES !in on, PanelItem.PHOTOS !in on) }
         changed()
+    }
+
+    /** On the sending thread: it may wait for the network and the storage. */
+    private fun movesOff(file: Boolean = true, picture: Boolean = true) {
+        try { if (file) fileIn.off(); if (picture) pictureOut.off() } catch (_: Exception) { } // nobody there to hear it
     }
 
     private fun watchPhotos() {

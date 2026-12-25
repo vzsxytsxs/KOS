@@ -87,6 +87,27 @@ class PanelMovesTest {
         Inbox().let { it.file(1, 5); it.files.drop(); assertTrue(it.place!!.dropped) }
     }
 
+    @Test fun turned_off_in_the_middle_the_PC_hears_it_instead_of_waiting() {
+        val i = Inbox()
+        i.files.off()
+        assertTrue(i.sent.isEmpty()) // nothing under way
+        i.file(3, 5); i.data(3, byteArrayOf(1))
+        i.files.off()
+        assertTrue(i.place!!.dropped)
+        assertEquals("l-done false", i.last())
+        assertEquals(3, i.sent.last().getInt("n"))
+        val sent = LinkedBlockingQueue<JSONObject>()
+        val out = PictureOut { sent.add(it) }
+        out.off()
+        assertTrue(sent.isEmpty())
+        val t = Thread { out.run(7, "a.jpg", 10L * PanelParts.WINDOW, ByteArrayInputStream(ByteArray(10 * PanelParts.WINDOW))) }.apply { start() }
+        repeat(9) { sent.poll(5, TimeUnit.SECONDS) }
+        out.off()
+        t.join(3000)
+        assertFalse(t.isAlive)
+        sent.single().let { assertEquals("l-done", it.getString("t")); assertEquals(7, it.getInt("n")); assertFalse(it.getBoolean("ok")) }
+    }
+
     @Test fun a_name_from_the_PC_is_only_a_name() {
         assertEquals("b.txt", PanelParts.name("../../a/b.txt"))
         assertEquals("b.txt", PanelParts.name("C:\\a\\b.txt"))
