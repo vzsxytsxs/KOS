@@ -105,6 +105,8 @@ public sealed partial class PhoneLinkState
     /// <summary>The longest line taken once signed in on the background connection; before that <see cref="PhoneServer.MaxLine"/> holds.</summary>
     public const int MaxLine = 16 * 1024;
     public const int MaxNotes = 50, MaxIcons = 60, MaxIconBytes = 8 * 1024, MaxIconPx = 96, MaxApp = 40, MaxTitle = 100, MaxText = 1000, MaxReply = 500;
+    /// <summary>A longer time to full can't be true (some makers' Android gives a wrong number, and the first app sent it): not shown.</summary>
+    public const int MaxFullMin = 12 * 60;
 
     readonly object _lock = new();
     readonly Dictionary<string, PanelNote> _notes = new(StringComparer.Ordinal);
@@ -155,7 +157,7 @@ public sealed partial class PhoneLinkState
             if (_status is not { } s) return null;
             return new PanelLine
             {
-                T = "phone", Name = name, Battery = s.Battery, Charging = s.Charging, FullMin = s.Charging == true ? s.FullMin : -1, Dnd = s.Dnd, Ring = s.Ring, NotesOn = s.Notes,
+                T = "phone", Name = name, Battery = s.Battery, Charging = s.Charging, FullMin = s.Charging == true && s.FullMin is > 0 and <= MaxFullMin ? s.FullMin : -1, Dnd = s.Dnd, Ring = s.Ring, NotesOn = s.Notes,
                 Held = gamemode ? _notes.Count : 0, Notes = gamemode ? [] : _notes.Values.OrderByDescending(n => n.When).ToArray(), Media = _media,
             };
         }

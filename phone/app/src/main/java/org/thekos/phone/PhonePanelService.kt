@@ -266,7 +266,7 @@ class PhonePanelService : Service() {
         val scale = (b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
         val charging = b?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING
         val full = if (charging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() else -1
-        return PanelStatus(level * 100 / scale, charging, if (full > 0) ((full + 30_000) / 60_000).toInt().coerceIn(1, 6000) else -1, dnd(), ringer.ringing, KosNotifications.current != null)
+        return PanelStatus(level * 100 / scale, charging, PanelStatus.fullMin(full), dnd(), ringer.ringing, KosNotifications.current != null)
     }
 
     private fun dnd(): Int {

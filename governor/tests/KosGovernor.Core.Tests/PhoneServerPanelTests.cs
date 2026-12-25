@@ -505,6 +505,11 @@ public class PhoneLinkTests
         Assert.Equal(-1, s.View("p", false)!.FullMin);
         s.Take(Line(Status.Replace("\"fullMin\":-1", "\"fullMin\":30").Replace("\"charging\":false", "\"charging\":true")));
         Assert.Equal(30, s.View("p", false)!.FullMin);
+        foreach (var (said, shown) in new[] { (720, 720), (721, -1), (6000, -1), (0, -1) }) // 6000: what the first app sent for a phone whose Android gives a wrong number ("100 h")
+        {
+            Assert.True(s.Take(Line(Status.Replace("\"fullMin\":-1", $"\"fullMin\":{said}").Replace("\"charging\":false", "\"charging\":true"))));
+            Assert.Equal(shown, s.View("p", false)!.FullMin);
+        }
     }
 
     [Fact]

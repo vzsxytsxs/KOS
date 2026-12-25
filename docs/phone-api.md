@@ -147,7 +147,7 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 
 | From the phone | Meaning |
 |---|---|
-| `{"t":"l-status","battery":64,"charging":true,"fullMin":40,"dnd":0,"ring":false,"notes":true}` | Its state: battery %, minutes until full (-1 when Android doesn't say), Do Not Disturb (1, 0, or -1: the app may not change it), ringing for *Find*, and whether the app may read notifications (false: the engine forgets the ones it had) |
+| `{"t":"l-status","battery":64,"charging":true,"fullMin":40,"dnd":0,"ring":false,"notes":true}` | Its state: battery %, minutes until full (-1 when Android doesn't say; over 12 hours can't be true, some makers' Android gives a wrong number, and isn't shown), Do Not Disturb (1, 0, or -1: the app may not change it), ringing for *Find*, and whether the app may read notifications (false: the engine forgets the ones it had) |
 | `{"t":"l-note","id":"…","app":"Chat","icon":"…","title":"…","text":"…","when":1766600000000,"clear":true,"reply":true}` | A notification, new or changed (the same `id` replaces it). `id` and `icon` are 16 hex digits (hashes made on the phone); app 40, title 100, text 1000 characters at most |
 | `{"t":"l-gone","id":"…"}` | It is gone from the phone |
 | `{"t":"l-icon","id":"…","image":"…"}` | An app's icon, once: a PNG of at most 96×96 and 8 KB, base64 |

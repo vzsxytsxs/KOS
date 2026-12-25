@@ -76,6 +76,13 @@ class PanelTest {
         assertNotEquals(PanelLimits.id("a"), PanelLimits.id("b"))
     }
 
+    @Test fun a_time_to_full_that_cannot_be_true_is_not_shown() {
+        assertEquals(30, PanelStatus.fullMin(1_800_000))
+        assertEquals(1, PanelStatus.fullMin(1))
+        assertEquals(720, PanelStatus.fullMin(12 * 3_600_000L))
+        for (ms in listOf(-1L, 0L, 12 * 3_600_000L + 1, 1_800_000_000L /* 30 min in µs: seen as "100 h" on a real phone */, Long.MAX_VALUE, Long.MIN_VALUE)) assertEquals("$ms", -1, PanelStatus.fullMin(ms))
+    }
+
     @Test fun what_is_left_out() {
         val plain = NoteFacts(own = false, ongoing = false, foregroundService = false, groupSummary = false, group = "g", media = false, empty = false)
         assertTrue(PanelFilter.shows(plain, setOf("g")))

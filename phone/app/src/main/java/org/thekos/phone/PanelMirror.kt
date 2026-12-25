@@ -42,6 +42,14 @@ object PanelFilter {
 data class PanelStatus(val battery: Int, val charging: Boolean, val fullMin: Int, val dnd: Int, val ring: Boolean, val notes: Boolean) {
     fun line() = JSONObject().put("t", "l-status").put("battery", battery.coerceIn(0, 100)).put("charging", charging).put("fullMin", fullMin.coerceIn(-1, 6000))
         .put("dnd", dnd.coerceIn(-1, 1)).put("ring", ring).put("notes", notes)
+
+    companion object {
+        /** Longer than any phone takes: some makers' Android answers with a number that isn't the milliseconds it should be. */
+        private const val MAX_FULL_MIN = 12 * 60L
+
+        /** Android's time to full (ms) in minutes; -1, not shown, when it doesn't know or the number can't be true. */
+        fun fullMin(ms: Long): Int = if (ms <= 0 || ms > MAX_FULL_MIN * 60_000) -1 else ((ms + 30_000) / 60_000).toInt().coerceAtLeast(1)
+    }
 }
 
 data class PanelMedia(val title: String, val artist: String, val playing: Boolean, val next: Boolean) {
