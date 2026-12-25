@@ -83,7 +83,7 @@ public sealed partial class PhonePageTests : IDisposable
         Assert.EndsWith("dir", page.History[0]);
 
         page.TerminalToggleCommand.Execute(null);
-        await WaitUntil(() => page.TerminalOn);
+        await WaitUntil(() => page.TerminalOn && Toasted().Count == 1); // the toast comes after the state
         Assert.Equal(Txt.TermStateBlocked, page.TerminalState); // what the closed group says at its right: on, and what is inside warns
         Assert.Contains("no PIN", page.TerminalStatus);
 
@@ -91,7 +91,7 @@ public sealed partial class PhonePageTests : IDisposable
         await WaitUntil(() => Toasted().Count > 0 && Toasted()[^1].Message == PhoneTerminal.PinProblem("12345"));
         Assert.Null(svc.State.TerminalPin);
         page.SetPinCommand.Execute("482916");
-        await WaitUntil(() => svc.State.TerminalPin is not null);
+        await WaitUntil(() => svc.State.TerminalPin is not null && Toasted().Count == 3);
         Assert.DoesNotContain("482916", svc.State.TerminalPin);
         Assert.Equal(Txt.TermStateBlocked, page.TerminalState); // a PIN, but no phone is allowed yet
 
@@ -385,11 +385,11 @@ public sealed partial class PhonePageTests : IDisposable
         Assert.False(page.PowerOn);
         Assert.Equal(Txt.PhonePowerOffText, page.PowerStatus);
         page.PowerToggleCommand.Execute(null);
-        await WaitUntil(() => page.PowerOn);
+        await WaitUntil(() => page.PowerOn && Toasted().Count == 1); // the toast comes after the state
         Assert.Equal(Txt.PhonePowerOnText, page.PowerStatus);
         Assert.Contains((Txt.PhonePowerTurnedOn, ToastKind.Success), Toasted());
         page.PowerToggleCommand.Execute(null);
-        await WaitUntil(() => !page.PowerOn);
+        await WaitUntil(() => !page.PowerOn && Toasted().Count == 2);
         Assert.Equal(["power True", "power False"], svc.Calls);
     }
 
@@ -403,11 +403,11 @@ public sealed partial class PhonePageTests : IDisposable
         Assert.Equal(Txt.PhoneShotOffText, page.ShotStatus);
         Assert.Equal(Txt.PhoneShotTurnOn, page.ShotToggleText);
         page.ShotToggleCommand.Execute(null);
-        await WaitUntil(() => page.ShotOn);
+        await WaitUntil(() => page.ShotOn && Toasted().Count == 1); // the toast comes after the state
         Assert.Equal(Txt.PhoneShotOnText, page.ShotStatus);
         Assert.Contains((Txt.PhoneShotTurnedOn, ToastKind.Success), Toasted());
         page.ShotToggleCommand.Execute(null);
-        await WaitUntil(() => !page.ShotOn);
+        await WaitUntil(() => !page.ShotOn && Toasted().Count == 2);
         Assert.Equal(["shot True", "shot False"], svc.Calls);
         Assert.False(page.PowerOn);
     }
@@ -422,11 +422,11 @@ public sealed partial class PhonePageTests : IDisposable
         Assert.Equal(Txt.PhoneClipOffText, page.ClipStatus);
         Assert.Equal(Txt.PhoneClipTurnOn, page.ClipToggleText);
         page.ClipToggleCommand.Execute(null);
-        await WaitUntil(() => page.ClipOn);
+        await WaitUntil(() => page.ClipOn && Toasted().Count == 1); // the toast comes after the state
         Assert.Equal(Txt.PhoneClipOnText, page.ClipStatus);
         Assert.Contains((Txt.PhoneClipTurnedOn, ToastKind.Success), Toasted());
         page.ClipToggleCommand.Execute(null);
-        await WaitUntil(() => !page.ClipOn);
+        await WaitUntil(() => !page.ClipOn && Toasted().Count == 2);
         Assert.Equal(["clip True", "clip False"], svc.Calls);
         Assert.False(page.ShotOn); // a switch of its own
     }
