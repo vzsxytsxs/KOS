@@ -14,6 +14,7 @@
 #include "TaskbarPin.h"
 #include "BarClick.h"
 #include "PanelCore.h"
+#include "PhoneCore.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -1377,6 +1378,103 @@ extern "C" int KosStartNextFocus(const float* boxes, int count, int from, int di
     std::vector<KosStart::Box> parts;
     for (int i = 0; i < count; i++) parts.push_back({ boxes[4 * i], boxes[4 * i + 1], boxes[4 * i + 2], boxes[4 * i + 3] });
     return KosStart::NextFocus(parts, from, dir);
+}
+
+// ---------- the phone's panel (PhoneCore.h) ----------
+namespace KosStart
+{
+    PhoneLine ParsePhoneLine(const std::wstring& json, PhoneView& view, std::wstring& id, std::wstring& data, bool& ok)
+    {
+        JsonObject o{ nullptr };
+        if (json.empty() || json.size() > MaxPhoneLine || !DepthOk(json, 4) || !JsonObject::TryParse(json, o)) return PhoneLine::Bad;
+        try // GetNamed* throws on a missing field or another type: such a line is bad as a whole
+        {
+            const auto text = [](const JsonObject& from, const wchar_t* name, size_t max)
+            {
+                std::wstring s{ from.GetNamedString(name) };
+                if (s.size() > max) throw winrt::hresult_invalid_argument();
+                return s;
+            };
+            const auto number = [](const JsonObject& from, const wchar_t* name, double low, double high)
+            {
+                const double n = from.GetNamedNumber(name);
+                if (!(n >= low && n <= high)) throw winrt::hresult_invalid_argument();
+                return n;
+            };
+            const std::wstring t = text(o, L"t", 16);
+            if (t == L"none") { view = {}; return PhoneLine::None; }
+            if (t == L"icon") { id = text(o, L"id", 16); data = text(o, L"image", (MaxPhoneIcon + 2) / 3 * 4); return PhoneLine::Icon; }
+            if (t == L"done") { id = text(o, L"what", 16); ok = o.GetNamedBoolean(L"ok"); return PhoneLine::Done; }
+            if (t != L"phone") return PhoneLine::Bad;
+            PhoneView v;
+            v.There = true;
+            v.Name = text(o, L"name", 64);
+            v.Battery = static_cast<int>(number(o, L"battery", 0, 100));
+            v.Charging = o.GetNamedBoolean(L"charging");
+            v.FullMin = static_cast<int>(number(o, L"fullMin", -1, 6000));
+            v.Dnd = static_cast<int>(number(o, L"dnd", -1, 1));
+            v.Ring = o.GetNamedBoolean(L"ring");
+            v.NotesOn = o.GetNamedBoolean(L"notesOn");
+            v.Held = static_cast<int>(number(o, L"held", 0, MaxPhoneNotes));
+            for (const auto& item : o.GetNamedArray(L"notes"))
+            {
+                if (v.Notes.size() >= MaxPhoneNotes) return PhoneLine::Bad;
+                const auto n = item.GetObject();
+                v.Notes.push_back({ text(n, L"id", 16), text(n, L"app", 40), text(n, L"icon", 16), text(n, L"title", 100), text(n, L"text", 1000),
+                    static_cast<long long>(number(n, L"when", 0, 253402300799999.0)), n.GetNamedBoolean(L"clear"), n.GetNamedBoolean(L"reply") });
+            }
+            if (o.HasKey(L"media"))
+            {
+                const auto m = o.GetNamedObject(L"media");
+                v.Media = true;
+                v.Title = text(m, L"title", 100); v.Artist = text(m, L"artist", 100);
+                v.Playing = m.GetNamedBoolean(L"playing"); v.Next = m.GetNamedBoolean(L"next");
+            }
+            view = std::move(v);
+            return PhoneLine::Phone;
+        }
+        catch (const winrt::hresult_error&) { return PhoneLine::Bad; }
+    }
+
+    std::wstring PhoneAskLine(const std::wstring& what, bool on, const std::wstring& id, const std::wstring& text)
+    {
+        JsonObject o;
+        o.SetNamedValue(L"t", JsonValue::CreateStringValue(what));
+        if (what == L"ring" || what == L"dnd") o.SetNamedValue(L"on", JsonValue::CreateBooleanValue(on));
+        if (!id.empty()) o.SetNamedValue(L"id", JsonValue::CreateStringValue(id));
+        if (!text.empty()) o.SetNamedValue(what == L"media" ? L"key" : L"text", JsonValue::CreateStringValue(text));
+        return std::wstring(o.Stringify());
+    }
+}
+
+extern "C"
+{
+    /// Reads the lines one after another; writes what is known at the end and returns the last line's PhoneLine.
+    __declspec(dllexport) int KosPhoneLines(const wchar_t* const* lines, int count, wchar_t* out, int length)
+    {
+        KosStart::PhoneView v;
+        std::wstring id, data;
+        bool ok = false;
+        int last = 0;
+        for (int i = 0; i < count; i++) last = static_cast<int>(KosStart::ParsePhoneLine(lines[i], v, id, data, ok));
+        std::wstring text = (v.There ? L"there|" : L"gone|") + v.Name + L"|" + std::to_wstring(v.Battery) + L"|" + std::to_wstring(v.FullMin) + L"|" + std::to_wstring(v.Dnd) + L"|" + std::to_wstring(v.Held)
+            + L"|" + (v.Media ? v.Title : L"-") + L"|" + id + L"|" + (ok ? L"ok" : L"no");
+        for (const auto& n : v.Notes) text += L"\n" + n.Id + L"|" + n.Title + L"|" + n.Text + (n.Clear ? L"|x" : L"|") + (n.Reply ? L"|r" : L"|");
+        return wcscpy_s(out, length, text.c_str()) == 0 ? last : -2;
+    }
+    __declspec(dllexport) int KosPhoneAsk(const wchar_t* what, int on, const wchar_t* id, const wchar_t* text, wchar_t* out, int length)
+    {
+        const auto line = KosStart::PhoneAskLine(what, on != 0, id, text);
+        return wcscpy_s(out, length, line.c_str()) == 0 ? static_cast<int>(line.size()) : -2;
+    }
+    __declspec(dllexport) int KosPhoneFits(int toTheLeft, int x, int width, int gap, int left, int right) { return KosStart::PhoneFits(toTheLeft != 0, x, width, gap, left, right) ? 1 : 0; }
+    __declspec(dllexport) int KosPhonePipeId(const wchar_t* text) { return KosStart::PhonePipeId(text, wcslen(text)) ? 1 : 0; }
+    __declspec(dllexport) int KosPhoneType(const wchar_t* keys, wchar_t* out, int length)
+    {
+        std::wstring text;
+        for (; *keys; keys++) KosStart::ReplyType(text, *keys);
+        return wcscpy_s(out, length, text.c_str()) == 0 ? static_cast<int>(text.size()) : -2;
+    }
 }
 
 // ---------- tests of the quick panel's logic (PanelCore.h; declared here only: nothing but the tests calls them) ----------

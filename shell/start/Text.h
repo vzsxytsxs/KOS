@@ -116,6 +116,28 @@ namespace KosStart::Text
     inline const Pair PanelBtLockedHow{ L"To use Bluetooth again, turn it on in KOS Toolbox.", L"Para usar o Bluetooth de novo, ligue-o no KOS Toolbox." };
     inline const Pair PanelOpenToolbox{ L"Open KOS Toolbox", L"Abrir o KOS Toolbox" };
 
+    // The phone's panel (PhonePanel.h).
+    inline const Pair PhoneTitle{ L"Phone", L"Celular" };
+    inline const Pair PhoneConnected{ L"Connected over Wi-Fi", L"Conectado pelo Wi-Fi" };
+    inline const Pair PhoneCharging{ L"Charging", L"Carregando" };
+    inline const Pair PhoneFullFormat{ L"Charging, full in %d min", L"Carregando, cheio em %d min" };
+    inline const Pair PhoneFullHoursFormat{ L"Charging, full in about %d h", L"Carregando, cheio em cerca de %d h" };
+    inline const Pair PhoneFind{ L"Find", L"Achar" };
+    inline const Pair PhoneStop{ L"Stop", L"Parar" };
+    inline const Pair PhoneSilence{ L"Silence", L"Sil\u00EAncio" };
+    inline const Pair PhoneNotes{ L"Notifications", L"Notifica\u00E7\u00F5es" };
+    inline const Pair PhoneClear{ L"Clear all", L"Limpar todas" };
+    inline const Pair PhoneNoNotes{ L"No notifications.", L"Nenhuma notifica\u00E7\u00E3o." };
+    inline const Pair PhoneHeldOne{ L"1 held back", L"1 guardada" };
+    inline const Pair PhoneHeldFormat{ L"%d held back", L"%d guardadas" };
+    inline const Pair PhoneHeldHow{ L"They show when gamemode turns off.", L"Aparecem quando o modo jogo desligar." };
+    inline const Pair PhoneReply{ L"Reply", L"Responder" };
+    inline const Pair PhoneSend{ L"Send", L"Enviar" };
+    inline const Pair PhoneSent{ L"Sent.", L"Enviado." };
+    inline const Pair PhoneFailed{ L"The phone couldn't do that.", L"O celular n\u00E3o conseguiu fazer isso." };
+    inline const Pair PhoneDndKept{ L"Do Not Disturb was turned on in the phone itself: turn it off there.", L"O N\u00E3o perturbe foi ligado no pr\u00F3prio celular: desligue-o l\u00E1." };
+    inline const Pair PhonePlaying{ L"Playing on the phone", L"Tocando no celular" };
+
     /// Name as Windows calls the page in each language; the search finds a page by either language's name or keywords, whatever
     /// the language shown (the search doesn't fold accents: the Portuguese keywords repeat accented words without them).
     struct Setting { Pair Name; const wchar_t* Uri; Pair Keys; };

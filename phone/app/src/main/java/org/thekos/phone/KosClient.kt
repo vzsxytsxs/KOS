@@ -73,6 +73,8 @@ class KosClient(
     /** Once signed in, a ping this often: the PC closes a connection silent for 45 s. */
     private val pingMs: Long = 15_000,
     private val strangers: Strangers = Strangers(),
+    /** The background connection for the PC's panel: the PC asks whether it is there, so it sets no timer of its own. */
+    private val link: Boolean = false,
 ) {
     interface Listener {
         fun onPaired(id: String, token: String) {}
@@ -92,6 +94,12 @@ class KosClient(
         /** The answer to request [n] ("gamemode", "profile", "ping") after [ms] milliseconds (sent to answered). */
         fun onReply(n: Int, what: String, ok: Boolean, error: String?, ms: Long) {}
         fun onEnded(how: Ended, error: String?) {}
+        // protocol version 4
+        /** The PC's panel was turned on or off in its toolbox. */
+        fun onPanel(on: Boolean) {}
+        /** The PC asked whether the background connection is there (answered already). */
+        fun onPing() {}
+        fun onAsk(ask: PanelAsk) {}
         // protocol version 2
         fun onGames(games: List<Game>) {}
         /** A game's cover (JPEG), or a null image when the PC's answer isn't one. */
@@ -186,7 +194,7 @@ class KosClient(
             ssl.enabledProtocols = ssl.supportedProtocols.filter { it == "TLSv1.3" || it == "TLSv1.2" }.toTypedArray()
             ssl.soTimeout = HANDSHAKE_MS
             ssl.startHandshake()
-            ssl.soTimeout = 45_000 // the PC sends a line at least once per ping (pong) and the readings every second while they change
+            ssl.soTimeout = if (link) LINK_SILENCE_MS else 45_000 // the PC sends a line at least once per ping (pong) and the readings every second while they change
             return ssl
         } catch (e: Exception) {
             if (trust.stranger) strangers.add(host)
@@ -207,7 +215,7 @@ class KosClient(
     private fun abortOpening() { for (s in opening) try { s.close() } catch (_: Exception) { } } // already closed
 
     fun pair(code: String, name: String) = start(Requests.pair(take(), code, name))
-    fun auth(id: String, token: String) = start(Requests.auth(take(), id, token))
+    fun auth(id: String, token: String) = start(Requests.auth(take(), id, token, link))
 
     /** Gamemode on or off; returns the request's number (its answer comes to [Listener.onReply]). */
     fun gamemode(on: Boolean): Int = take().also { send(Requests.gamemode(it, on)) }
@@ -221,6 +229,9 @@ class KosClient(
     /** -1 when the line is too long to send. */
     fun termIn(text: String): Int { val n = take(); val m = Requests.termIn(n, text) ?: return -1; send(m); return n }
     fun termClose(): Int = take().also { send(Requests.termClose(it)) }
+
+    /** A line of the background connection ([PanelMirror], [PanelAsk.done]). */
+    fun line(m: JSONObject) = send(m)
 
     // protocol version 2: -1 (nothing sent) to a version 1 PC, or when the line wouldn't fit
     fun games(): Int = v2 { Requests.games(it) }
@@ -293,7 +304,7 @@ class KosClient(
                 when (m.optString("t")) {
                     "paired" -> listener.onPaired(m.optString("id"), m.optString("token"))
                     "hello" -> {
-                        if (!signedIn) keepAlive()
+                        if (!signedIn && !link) keepAlive()
                         signedIn = true
                         Options.parse(m)?.let { listener.onOptionTexts(it) }
                         val info = PcInfo.parse(m)
@@ -319,6 +330,9 @@ class KosClient(
                     "audio" -> listener.onAudio(Audio.parse(m))
                     "session" -> listener.onSession(SessionSummary.parse(m))
                     "shot" -> listener.onShot(Shot.parse(m))
+                    "panel" -> listener.onPanel(flag(m, "panel"))
+                    "ping" -> if (link) { send(JSONObject().put("t", "pong")); listener.onPing() }
+                    else -> if (link) PanelAsk.parse(m)?.let { listener.onAsk(it) }
                 }
             }
         } catch (_: Exception) {
@@ -335,6 +349,8 @@ class KosClient(
         /** The whole TLS handshake; and the addresses a search tries at the same time. */
         private const val HANDSHAKE_MS = 5000
         private const val PARALLEL = 64
+        /** The PC asks once a minute; silent this long, it is gone. */
+        private const val LINK_SILENCE_MS = 200_000
         private val watchdog = Executors.newSingleThreadScheduledExecutor { Thread(it, "kos-limit").apply { isDaemon = true } }
 
         /** Loopback (the tests' PC) or a private address, as an IPv4 literal: never a name, never the internet. */

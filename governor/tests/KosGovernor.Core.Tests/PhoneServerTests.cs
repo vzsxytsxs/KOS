@@ -26,8 +26,9 @@ public sealed partial class PhoneServerTests : IDisposable
         public readonly List<int> Profiles = new();
         public readonly List<(string Path, string Arguments, bool Hold)> Pressed = new();
         public volatile string[] RunningIds = [];
-        public PhoneSnapshot Read() => Now;
-        public void Sampling(bool on) { }
+        public volatile int Reads, SamplingOn;
+        public PhoneSnapshot Read() { Interlocked.Increment(ref Reads); return Now; }
+        public void Sampling(bool on) { if (on) Interlocked.Increment(ref SamplingOn); }
         public void SetGamemode(bool on) { lock (Gamemode) Gamemode.Add(on); }
         public string? SetProfile(int index) { lock (Profiles) Profiles.Add(index); return index is 0 or 1 ? null : "no such profile"; }
         public string[] Running(IReadOnlyList<DeckButton> deck) => RunningIds.Where(id => deck.Any(b => b.Id == id)).ToArray();
@@ -966,14 +967,14 @@ public sealed partial class PhoneServerTests : IDisposable
     }
 
     [Fact]
-    public void Hello_says_version_3_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
+    public void Hello_says_version_4_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
     {
         _host.Now = _host.Now with { GameId = "steam:730" };
         using var c = new Client(_server.Port);
         c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
         c.Expect("paired");
         var hello = c.Expect("hello");
-        Assert.Equal(3, hello.GetProperty("v").GetInt32());
+        Assert.Equal(4, hello.GetProperty("v").GetInt32());
         Assert.Equal("AA:BB:CC:DD:EE:FF", hello.GetProperty("mac").GetString());
         Assert.False(hello.GetProperty("power").GetBoolean());
         Assert.Equal("steam:730", c.Expect("state").GetProperty("gameId").GetString());

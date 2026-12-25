@@ -32,12 +32,24 @@ public sealed partial class PhonePageViewModel
     public ICommand ClipToggleCommand => _clipToggle ??= new AsyncCommand(() => Change(() => _svc.SetClip(!ClipOn), () => ClipOn ? Txt.PhoneClipTurnedOn : Txt.PhoneClipTurnedOff), () => !_busy && !NeedsAdmin);
     ICommand? _clipToggle;
 
+    public bool PanelOn => _state.PanelEnabled;
+    public string PanelToggleText => PanelOn ? Txt.PhonePanelTurnOff : Txt.PhonePanelTurnOn;
+    /// <summary>What was read back: what is missing first, then off, waiting for the app, or the phone connected.</summary>
+    public string PanelStatus =>
+        !IsOn ? Txt.PhonePanelNoApi
+        : !_svc.KosStartChosen() ? Txt.PhonePanelNoStart
+        : !PanelOn ? Txt.PhonePanelOffText
+        : _check is { Listening: true } && _state.Devices.FirstOrDefault(d => d.Id == _state.PanelDevice) is { } phone ? Txt.PhonePanelConnected(phone.Name)
+        : Txt.PhonePanelWaiting;
+    public ICommand PanelToggleCommand => _panelToggle ??= new AsyncCommand(() => Change(() => _svc.SetPanel(!PanelOn), () => PanelOn ? Txt.PhonePanelTurnedOn : Txt.PhonePanelTurnedOff), () => !_busy && !NeedsAdmin);
+    ICommand? _panelToggle;
+
     public IReadOnlyList<WakeRow> Wake { get => _wake; private set { Set(ref _wake, value); Raise(nameof(NoWake)); } }
     public bool NoWake => _wake.Count == 0;
 
     void ShowPower()
     {
-        foreach (var name in new[] { nameof(PowerOn), nameof(PowerToggleText), nameof(PowerStatus), nameof(ShotOn), nameof(ShotToggleText), nameof(ShotStatus), nameof(ClipOn), nameof(ClipToggleText), nameof(ClipStatus) }) Raise(name);
+        foreach (var name in new[] { nameof(PowerOn), nameof(PowerToggleText), nameof(PowerStatus), nameof(ShotOn), nameof(ShotToggleText), nameof(ShotStatus), nameof(ClipOn), nameof(ClipToggleText), nameof(ClipStatus), nameof(PanelOn), nameof(PanelToggleText), nameof(PanelStatus) }) Raise(name);
     }
 
     /// <summary>Read once with the page (each adapter's properties take a moment), again after turning one on.</summary>

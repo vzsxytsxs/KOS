@@ -18,6 +18,13 @@ object LanSearch {
     fun isLan(has: (Int) -> Boolean) = (has(NetworkCapabilities.TRANSPORT_WIFI) || has(NetworkCapabilities.TRANSPORT_ETHERNET)) &&
         !has(NetworkCapabilities.TRANSPORT_CELLULAR) && !has(NetworkCapabilities.TRANSPORT_VPN)
 
+    /** "192.168.0.0/24 192.168.0.1"; null for an address that isn't private. */
+    fun key(phone: LocalNet, router: String): String? {
+        if (!PairLink.isPrivateIpv4(phone.address) || phone.prefix !in 8..30) return null
+        val bits = phone.address.split('.').fold(0L) { all, part -> all shl 8 or part.toLong() } and (0xFFFFFFFFL shl (32 - phone.prefix))
+        return listOf(24, 16, 8, 0).joinToString(".") { (bits shr it and 255).toString() } + "/" + phone.prefix + " " + router
+    }
+
     /**
      * The other addresses of the phone's network, at most 253: a private one only, and of a network larger than a /24 only the /24 that
      * holds the phone's own address.
@@ -108,6 +115,15 @@ class Lans(context: Context, private val changed: () -> Unit) {
         if (!lan) emptyList()
         else manager.getLinkProperties(n)?.linkAddresses.orEmpty().filter { it.address is Inet4Address }.map { n to LocalNet(it.address.hostAddress ?: "", it.prefixLength) }
     }
+
+    /** Each local network by its range and router: enough to know a network again without asking for the location (its name needs that). */
+    @Suppress("DEPRECATION") // as now()
+    fun keys(): List<String> = manager.allNetworks.flatMap { n ->
+        if (manager.getNetworkCapabilities(n)?.let { c -> LanSearch.isLan(c::hasTransport) } != true) return@flatMap emptyList()
+        val p = manager.getLinkProperties(n) ?: return@flatMap emptyList()
+        val router = p.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }?.gateway?.hostAddress ?: ""
+        p.linkAddresses.filter { it.address is Inet4Address }.mapNotNull { a -> LanSearch.key(LocalNet(a.address.hostAddress ?: "", a.prefixLength), router) }
+    }.sorted()
 
     fun places(): List<Place> = now().flatMap { (n, net) -> LanSearch.hosts(net).map { h -> Place(h) { n.bindSocket(it) } } }.distinctBy { it.host }
 }

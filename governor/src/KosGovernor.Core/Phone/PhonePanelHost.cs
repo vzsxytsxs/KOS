@@ -1,0 +1,174 @@
+using System.IO.Pipes;
+using System.Runtime.InteropServices;
+using System.Text;
+using Microsoft.Win32.SafeHandles;
+
+namespace KosGovernor.Core;
+
+/// <summary>What the panel's channel needs of the phone server (a fake one in the tests).</summary>
+internal interface IPanelPhones
+{
+    /// <summary>The phone the panel shows now (the last one connected), or null.</summary>
+    PhoneLinkState? Current(out string name);
+    /// <summary>Hands a request to that phone; false when it isn't one it may get.</summary>
+    bool Ask(PanelAsk ask);
+}
+
+/// <summary>
+/// The channel between KOS Engine and KosStart.exe for the phone's panel (docs/phone-api.md). Only while the panel is on in the toolbox and
+/// KOS Start is the Start menu. A named pipe with a random name, made first-instance-only, that only the signed-in user, SYSTEM and
+/// Administrators may open; its name is handed to KosStart.exe's window, and each end checks which program the other is (here: the
+/// KosStart.exe beside the engine). Nothing of it is written to disk or to the log. One thread, asleep until something changes.
+/// </summary>
+internal sealed class PhonePanelHost : IDisposable
+{
+    /// <summary>The tag of the message that carries the pipe's name to KosStart.exe (shell\start\PhoneData.h).</summary>
+    internal const nuint PipeTag = 0x4B4F5350; // "KOSP"
+    internal const string PipePrefix = "KOS-phone-";
+    const int MaxAskLine = 4096, OfferMs = 2000, GatherMs = 200;
+
+    readonly IPanelPhones _phones;
+    readonly Func<bool> _gamemode;
+    readonly Func<string, bool> _offer;
+    readonly Func<int, bool> _isStart;
+    readonly AutoResetEvent _changed = new(false);
+    readonly ManualResetEvent _stop = new(false);
+    readonly System.Collections.Concurrent.ConcurrentQueue<PanelLine> _done = new();
+    readonly Thread _thread;
+
+    public PhonePanelHost(IPanelPhones phones, Func<bool> gamemode) : this(phones, gamemode, Offer, IsStart) { }
+
+    /// <param name="offer">Hands the pipe's name to KosStart.exe; false when it isn't there.</param>
+    /// <param name="isStart">Whether that process is KosStart.exe.</param>
+    internal PhonePanelHost(IPanelPhones phones, Func<bool> gamemode, Func<string, bool> offer, Func<int, bool> isStart)
+    {
+        (_phones, _gamemode, _offer, _isStart) = (phones, gamemode, offer, isStart);
+        _thread = new Thread(Loop) { IsBackground = true, Name = "KOS phone panel" };
+        _thread.Start();
+    }
+
+    /// <summary>The phone, or gamemode, changed.</summary>
+    public void Poke() => _changed.Set();
+
+    /// <summary>What a request came to: the panel says so.</summary>
+    public void Done(string what, bool ok)
+    {
+        _done.Enqueue(new PanelLine { T = "done", What = what, Ok = ok });
+        _changed.Set();
+    }
+
+    void Loop()
+    {
+        while (!_stop.WaitOne(0))
+        {
+            try { Serve(); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or ObjectDisposedException or AggregateException)
+            {
+                Log.Warn($"Phone panel: the channel to KOS Start closed ({ex.GetType().Name}).");
+            }
+            _stop.WaitOne(OfferMs);
+        }
+    }
+
+    void Serve()
+    {
+        var id = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+        using var user = System.Security.Principal.WindowsIdentity.GetCurrent(); // the engine runs as the logged-in user (its task's interactive token)
+        using var pipe = PhoneTerminalProcess.Pipe(PipePrefix + id, PipeDirection.InOut, user.User!);
+        using var cancel = new CancellationTokenSource();
+        var connect = pipe.WaitForConnectionAsync(cancel.Token);
+        while (!connect.IsCompleted)
+        {
+            _offer(id); // KosStart.exe may start later, or again
+            if (WaitHandle.WaitAny([((IAsyncResult)connect).AsyncWaitHandle, _stop], OfferMs) == 1)
+            {
+                cancel.Cancel();
+                return;
+            }
+        }
+        connect.GetAwaiter().GetResult();
+        if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var pid) || !_isStart(pid))
+        {
+            Log.Warn($"Phone panel: another program (pid {pid}) opened the channel; refused.");
+            return;
+        }
+        var ended = new ManualResetEvent(false);
+        new Thread(() => { try { Read(pipe); } finally { ended.Set(); } }) { IsBackground = true, Name = "KOS phone panel asks" }.Start();
+        var icons = new HashSet<string>(StringComparer.Ordinal);
+        PhoneLinkState? shown = null;
+        string? last = null;
+        while (true)
+        {
+            var phone = _phones.Current(out var name);
+            if (phone != shown) { icons.Clear(); shown = phone; last = null; Write(pipe, new PanelLine { T = "none" }); }
+            if (phone?.View(name, _gamemode()) is { } view)
+            {
+                foreach (var icon in view.Notes!.Select(n => n.Icon).Distinct())
+                    if (icon.Length > 0 && !icons.Contains(icon) && phone.Icon(icon) is { } image) { icons.Add(icon); Write(pipe, new PanelLine { T = "icon", Id = icon, Image = image }); }
+                var json = PhoneJson.Write(view);
+                if (json != last) { last = json; Write(pipe, json); }
+            }
+            while (_done.TryDequeue(out var done)) Write(pipe, done);
+            var why = WaitHandle.WaitAny([_stop, ended, _changed]);
+            if (why != 2) return; // the pipe goes: KosStart.exe forgets the phone
+            if (_stop.WaitOne(GatherMs)) return; // a burst of notifications is one picture
+        }
+    }
+
+    static void Write(NamedPipeServerStream pipe, PanelLine line) => Write(pipe, PhoneJson.Write(line));
+
+    static void Write(NamedPipeServerStream pipe, string json)
+    {
+        using var late = new CancellationTokenSource(TimeSpan.FromSeconds(5)); // a KosStart.exe that hangs: closed, offered again
+        try { pipe.WriteAsync(Encoding.UTF8.GetBytes(json + "\n"), late.Token).AsTask().GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { throw new IOException("KosStart.exe doesn't read."); }
+    }
+
+    /// <summary>What KosStart.exe asks: each line at most <see cref="MaxAskLine"/> bytes, paced, and checked against the closed list.</summary>
+    void Read(NamedPipeServerStream pipe)
+    {
+        var pace = new Allowance(20, 5);
+        try
+        {
+            var reader = new PhoneServer.LineReader(pipe, MaxAskLine);
+            while (reader.Next() is { } line)
+            {
+                if (pace.Take(Environment.TickCount64) != 0) continue; // faster than a hand: dropped
+                if (PhoneJson.ParseAsk(line) is not { } ask || !_phones.Ask(ask)) Log.Warn("Phone panel: a request from KOS Start was refused.");
+            }
+        }
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException or InvalidOperationException or OperationCanceledException) { } // the pipe closed (a read under way ends as cancelled)
+    }
+
+    /// <summary>Hands the name to the KosStart.exe beside the engine (its message-only window, KosStart.Claim).</summary>
+    static bool Offer(string id)
+    {
+        if (!StartHost.Wanted()) return false;
+        for (var w = IntPtr.Zero; (w = FindWindowEx(new IntPtr(-3), w, "KosStart.Claim", null)) != IntPtr.Zero;) // HWND_MESSAGE
+        {
+            if (GetWindowThreadProcessId(w, out var pid) == 0 || !IsStart(pid)) continue;
+            var text = Marshal.StringToHGlobalUni(id);
+            try
+            {
+                var data = new CopyData { Tag = PipeTag, Size = id.Length * 2, Data = text };
+                return SendMessageTimeout(w, 0x004A, IntPtr.Zero, ref data, 0x2, 500, out _) != IntPtr.Zero; // WM_COPYDATA, SMTO_ABORTIFHUNG
+            }
+            finally { Marshal.FreeHGlobal(text); }
+        }
+        return false;
+    }
+
+    static bool IsStart(int pid) => string.Equals(ProcessControl.ImagePath(pid), StartHost.ExePath, StringComparison.OrdinalIgnoreCase);
+
+    public void Dispose()
+    {
+        _stop.Set();
+        _thread.Join(3000);
+    }
+
+    [StructLayout(LayoutKind.Sequential)] struct CopyData { public nuint Tag; public int Size; public IntPtr Data; }
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? name);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr w, ref CopyData data, uint flags, uint ms, out IntPtr result);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetNamedPipeClientProcessId(SafePipeHandle pipe, out int pid);
+}
