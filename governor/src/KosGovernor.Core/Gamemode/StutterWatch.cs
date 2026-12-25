@@ -15,11 +15,13 @@ namespace KosGovernor.Core;
 /// </summary>
 internal sealed class StutterWatch : IDisposable
 {
-    const int StepMs = 50, FocusMs = 100, ProgramsMs = 250, SecondMs = 1000, PingMs = 250;
+    const int StepMs = 50, FocusMs = 100, ProgramsMs = 250, SecondMs = 1000, PingMs = 250, PingTimeoutMs = 500;
     /// <summary>The ring is read at most this often: a game that stutters all the time isn't slowed further by asking why.</summary>
     const double ReadEveryMs = 5000;
     /// <summary>In front this long without a DXGI frame: the graphics kernel is asked instead (Vulkan, OpenGL, Direct3D 9).</summary>
     const double KernelAfterMs = 10_000;
+    /// <summary>Less of the game than this (a launcher's window) isn't enough to say it didn't stutter.</summary>
+    const double MinJudgedMs = 10_000;
 
     readonly StutterTrace _trace;
     readonly StutterFinder _finder = new();
@@ -40,7 +42,8 @@ internal sealed class StutterWatch : IDisposable
     volatile string? _pingHost;
     bool _pinged;
     readonly List<Probe> _probes = new();
-    volatile bool _pingWorked;
+    volatile bool _routerAnswered, _hostAnswered;
+    volatile bool _failed;
     volatile HashSet<int> _tree = new();
     volatile int _pid;
 
@@ -52,7 +55,6 @@ internal sealed class StutterWatch : IDisposable
     ulong _chain;
     double _frontSince = double.NaN, _lastRead = double.NegativeInfinity;
     long _lost;
-    bool _sawFrames;
     IReadOnlyList<ProcessEntry> _snapshot = [];
     double _snapshotAt;
 
@@ -68,6 +70,7 @@ internal sealed class StutterWatch : IDisposable
         _thread = Run("Stutter watch", () =>
         {
             try { Loop(); if (_waiting.Count > 0) Judge(StutterTrace.Now); }
+            catch { _failed = true; throw; }
             finally { _trace.Dispose(); _cpuSensors?.Dispose(); _pdh?.Dispose(); }
         });
     }
@@ -97,10 +100,10 @@ internal sealed class StutterWatch : IDisposable
     public void Game(int pid, HashSet<int> tree) { _tree = tree; _pid = pid; }
 
     /// <summary>A device or network link the engine saw missing: it dropped some time since its last look.</summary>
-    public void Dropped(string name, double withinMs)
+    public void Dropped(string name, double withinMs, bool link)
     {
         var now = StutterTrace.Now;
-        lock (_dropGate) _log.Dropped(now - withinMs, now, name);
+        lock (_dropGate) _log.Dropped(now - withinMs, now, name, link);
     }
 
     void Loop()
@@ -198,7 +201,6 @@ internal sealed class StutterWatch : IDisposable
             if (chain != _chain && frames.GetValueOrDefault(_chain) is { } mine && mine.Count * 2 >= times.Count) (chain, times) = (_chain, mine);
             if (chain != _chain) { _chain = chain; _finder.Restart(now); }
             foreach (var t in times) _finder.Add(t);
-            _sawFrames = true;
         }
         var lost = _trace.Lost();
         if (lost != _lost) { _lost = lost; _finder.Disturb(now); _finder.Disturb(now - SecondMs); }
@@ -235,8 +237,10 @@ internal sealed class StutterWatch : IDisposable
             catch (Exception ex) when (ex is System.Net.Sockets.SocketException or InvalidOperationException) { continue; } // no network now: tried again
             if (address is null) continue;
             var at = StutterTrace.Now;
-            var ms = PingTest.ProbeAsync(ping, address).GetAwaiter().GetResult();
-            if (ms is not null) _pingWorked = true;
+            double? ms;
+            try { ms = ping.Send(address, PingTimeoutMs) is { Status: IPStatus.Success } ? StutterTrace.Now - at : null; } // Windows reports whole ms: timed here
+            catch (PingException) { ms = null; }
+            if (ms is not null) { if (name(host).Length == 0) _routerAnswered = true; else _hostAnswered = true; }
             lock (_probes)
             {
                 _probes.Add(new(at, name(host), ms));
@@ -252,8 +256,13 @@ internal sealed class StutterWatch : IDisposable
         _stop.Set();
         // Stuck (a display driver that doesn't answer): what it found is still its own, and the engine doesn't wait for it.
         if (!_thread.Join(2000)) { Log.Warn("Stutters: the watch didn't stop in time; this session's are lost."); return new(); }
-        return !_sawGame ? null : _log.Report(_sawFrames, !_pinged ? StutterPing.Off : _pingWorked ? StutterPing.Worked : StutterPing.Failed,
+        if (!_sawGame) return null;
+        var report = _log.Report(!_failed && _finder.JudgedMs >= MinJudgedMs, !_pinged ? StutterPing.Off : _routerAnswered && _hostAnswered ? StutterPing.Worked : StutterPing.Failed,
             driverResets.Select(d => _startMs + (d - _start).TotalMilliseconds).ToList(), ms => _start.AddMilliseconds(ms - _startMs));
+        if (!_trace.Ring) report.NotWatched.AddRange([StutterCause.Interrupts, StutterCause.Disk]);
+        if (_bus is null) report.NotWatched.Add(StutterCause.GpuLimit);
+        if (_cpuSensors is null) report.NotWatched.Add(StutterCause.CpuLimit);
+        return report;
     }
 
     /// <summary>Only asks: the watch's thread closes what it uses, and the ping's ends with its last reply.</summary>

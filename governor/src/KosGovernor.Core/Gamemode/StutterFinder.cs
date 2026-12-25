@@ -24,6 +24,9 @@ internal sealed class StutterFinder
     double _last = double.NaN, _judged = double.NegativeInfinity;
     FoundStutter? _pending;
 
+    /// <summary>How much of the game's time was looked at: without it, "no stutters" would say more than is known.</summary>
+    public double JudgedMs { get; private set; }
+
     /// <summary>A frame was presented.</summary>
     public void Add(double at)
     {
@@ -44,7 +47,9 @@ internal sealed class StutterFinder
         var until = now - SettleMs;
         foreach (var f in _frames)
         {
-            if (f.End <= _judged || f.End > until || Judge(f) is not { } s) continue;
+            if (f.End <= _judged || f.End > until) continue;
+            JudgedMs += Math.Min(f.Ms, FrozenMs);
+            if (Judge(f) is not { } s) continue;
             if (_pending is { } p && s.Start - p.End <= MergeMs) _pending = new(p.Start, s.End, Math.Max(p.Ms, s.Ms), p.Frozen || s.Frozen);
             else { if (_pending is not null) found.Add(_pending); _pending = s; }
         }

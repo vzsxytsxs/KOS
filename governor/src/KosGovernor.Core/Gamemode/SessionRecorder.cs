@@ -323,7 +323,7 @@ internal sealed class SessionRecorder : IDisposable
                          .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
             {
                 Count(Removed, name);
-                _stutters?.Dropped(name, seconds * 1000);
+                _stutters?.Dropped(name, seconds * 1000, link: false);
             }
             _present = now;
         }
@@ -343,7 +343,7 @@ internal sealed class SessionRecorder : IDisposable
             {
                 if (n.NetworkInterfaceType is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.Wireless80211)) continue;
                 var up = n.OperationalStatus == OperationalStatus.Up;
-                if (_links.TryGetValue(n.Id, out var was) && was && !up) { Count(LinkDrops, n.Name); _stutters?.Dropped(n.Name, seconds * 1000); }
+                if (_links.TryGetValue(n.Id, out var was) && was && !up) { Count(LinkDrops, n.Name); _stutters?.Dropped(n.Name, seconds * 1000, link: true); }
                 _links[n.Id] = up;
             }
         }

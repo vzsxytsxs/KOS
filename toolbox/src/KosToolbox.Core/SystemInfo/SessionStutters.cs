@@ -3,7 +3,7 @@ namespace KosToolbox.Core.SystemInfo;
 /// <summary>What was happening while a game stuttered. "At the same time", not proof: the texts say so.</summary>
 public enum StutterCause { Interrupts, Network, Disk, Memory, GpuLimit, CpuLimit, Program, Device, DriverReset }
 
-/// <param name="Name">The driver, program or device; empty when there is none to name.</param>
+/// <param name="Name">The driver, program or device; empty when there is none to name. Network: "" the router, else the address, with "|slow" for a late reply, or a link's name with "|down".</param>
 /// <param name="Value">The number its text shows: ms (interrupts, disk), % of the CPU (program), probes lost or ms (network), MB free (memory).</param>
 public sealed record StutterReason(StutterCause Cause, string Name = "", double Value = 0);
 
@@ -32,6 +32,8 @@ public sealed class SessionStutters
     /// <summary>Stutters per cause, most first; one with two causes counts in both.</summary>
     public List<StutterCount> Causes { get; set; } = new();
     public StutterPing Ping { get; set; }
+    /// <summary>Causes that couldn't be seen in this session (no sensor, a trace Windows refused).</summary>
+    public List<StutterCause> NotWatched { get; set; } = new();
     /// <summary>The longest ones, in the order they happened.</summary>
     public List<SessionStutter> List { get; set; } = new();
 

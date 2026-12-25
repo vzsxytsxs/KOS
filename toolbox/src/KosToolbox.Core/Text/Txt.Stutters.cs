@@ -6,12 +6,14 @@ namespace KosToolbox.Core.Text;
 public static partial class Txt
 {
     public static string GameStutterTitle => L("Why did it stutter?", "Por que travou?");
-    public static string GameStutterNote => L("Moments when a frame of the game took far longer than the ones around it, and what KOS Engine saw at the same time. At the same time isn't proof that it was the cause. Loading screens, menus opening or closing and the game out of front don't count.",
-        "Momentos em que um quadro do jogo demorou muito mais que os vizinhos, e o que o KOS Engine viu na mesma hora. Ter acontecido junto não prova que foi a causa. Telas de carregamento, menus abrindo ou fechando e o jogo fora da frente não contam.");
+    public static string GameStutterNote => L("Moments when a frame of the game took far longer than the ones around it, and what KOS Engine saw at the same time. At the same time isn't proof that it was the cause. KOS leaves out what looks like loading, a menu opening with the mouse pointer or the game out of front, but some of those can still be listed.",
+        "Momentos em que um quadro do jogo demorou muito mais que os vizinhos, e o que o KOS Engine viu na mesma hora. Ter acontecido junto não prova que foi a causa. O KOS deixa de fora o que parece carregamento, um menu abrindo com o ponteiro do mouse ou o jogo fora da frente, mas alguns desses ainda podem aparecer.");
     public static string GameStutterCountOf(int n) => n == 1 ? L("1 stutter", "1 travamento") : L($"{n} stutters", $"{n} travamentos");
     public static string GameStutterNone => L("No stutters.", "Nenhum travamento.");
     public static string GameStutterNotMeasured => L("The game's frame times couldn't be read, so stutters can't be found.", "Não deu para ler o tempo dos quadros do jogo, então não dá para achar travamentos.");
-    public static string GameStutterPingFailed => L("The network couldn't be watched: no ping was answered (a firewall or the router can refuse them).", "Não deu para observar a rede: nenhum ping teve resposta (um firewall ou o roteador pode recusar).");
+    public static string GameStutterPingFailed => L("The network couldn't be fully watched: the router or the address never answered a ping (a firewall can refuse them).", "Não deu para observar a rede por completo: o roteador ou o endereço nunca respondeu a um ping (um firewall pode recusar).");
+    public static string GameStutterPingOff => L("The network wasn't watched (KOS Governor › Settings has the option).", "A rede não foi observada (a opção está em KOS Governor › Configurações).");
+    public static string GameStutterNotWatched(string causes) => L($"Couldn't be watched: {causes}.", $"Não deu para observar: {causes}.");
     public static string GameStutterListed(int listed, int count) => L($"The {listed} longest of {count}.", $"Os {listed} mais longos de {count}.");
 
     /// <summary>"4 stutters; 3 together with network loss": the count and the most common cause.</summary>
@@ -40,7 +42,7 @@ public static partial class Txt
         _ => L("something else", "outra coisa"),
     };
 
-    public static string GameStutterUnknown => L("Couldn't tell: nothing KOS watches was out of the ordinary.", "Não deu para saber: nada do que o KOS observa saiu do normal.");
+    public static string GameStutterUnknown => L("Couldn't tell: nothing KOS was watching then was out of the ordinary.", "Não deu para saber: nada do que o KOS estava observando na hora saiu do normal.");
 
     /// <summary>One sentence: what was happening.</summary>
     public static string GameStutterWhat(StutterReason r) => r.Cause switch
@@ -60,11 +62,12 @@ public static partial class Txt
 
     static string GameStutterNetwork(StutterReason r)
     {
+        if (r.Name.EndsWith("|down", StringComparison.Ordinal)) return L($"The network link {r.Name[..^5]} went down.", $"A conexão de rede {r.Name[..^5]} caiu.");
         var slow = r.Name.EndsWith("|slow", StringComparison.Ordinal);
         var target = slow ? r.Name[..^5] : r.Name;
         var where = target.Length == 0 ? L("the router", "o roteador") : target;
         return slow ? L($"The network was slow: {where} took {r.Value:0} ms to answer.", $"A rede estava lenta: {where} levou {r.Value:0} ms para responder.")
-            : L($"The network lost packets: {where} didn't answer {r.Value:0} times.", $"A rede perdeu pacotes: {where} não respondeu {r.Value:0} vezes.");
+            : L($"The network lost packets: {where} didn't answer in time {r.Value:0} times.", $"A rede perdeu pacotes: {where} não respondeu a tempo {r.Value:0} vezes.");
     }
 
     /// <summary>What to try.</summary>

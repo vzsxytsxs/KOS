@@ -119,20 +119,23 @@ internal sealed unsafe class StutterTrace : IDisposable
     /// <summary>Frame events Windows dropped so far: a hole in them looks like a stutter.</summary>
     public long Lost() => Control(FramesName, null, Query);
 
+    /// <summary>The swap chain a Present event of the game is for (0 = the graphics kernel's); null for another process or a Present that shows nothing.</summary>
+    internal static ulong? Present(byte* r, int pid)
+    {
+        // EVENT_RECORD (x64): Flags 4, ProcessId 12, TimeStamp 16, ProviderId 24, Id 40, UserDataLength 86, UserData 96
+        if (*(int*)(r + 12) != pid) return null;
+        if (*(Guid*)(r + 24) != Dxgi) return 0;
+        var data = *(byte**)(r + 96);
+        var wide = (*(ushort*)(r + 4) & 0x20) == 0; // EVENT_HEADER_FLAG_32_BIT_HEADER: a 32-bit game's pointers are 4 bytes
+        if (*(ushort*)(r + 86) < 12 || (*(uint*)(data + (wide ? 8 : 4)) & DxgiPresentTest) != 0) return null;
+        return wide ? *(ulong*)data : *(uint*)data;
+    }
+
     static void OnFrame(IntPtr record)
     {
         try
         {
-            var r = (byte*)record; // EVENT_RECORD (x64): ProcessId 12, TimeStamp 16, ProviderId 24, Id 40, UserDataLength 86, UserData 96
-            if (_current is not { } t || *(int*)(r + 12) != t._pid) return;
-            ulong chain = 0;
-            if (*(Guid*)(r + 24) == Dxgi)
-            {
-                var data = *(byte**)(r + 96);
-                var wide = (*(ushort*)(r + 4) & 0x20) == 0; // EVENT_HEADER_FLAG_32_BIT_HEADER: a 32-bit game's pointers are 4 bytes
-                if (*(ushort*)(r + 86) < 12 || (*(uint*)(data + (wide ? 8 : 4)) & DxgiPresentTest) != 0) return;
-                chain = wide ? *(ulong*)data : *(uint*)data;
-            }
+            if (_current is not { } t || Present((byte*)record, t._pid) is not { } chain) return;
             lock (t._gate)
             {
                 if (!t._frames.TryGetValue(chain, out var list))
@@ -140,7 +143,7 @@ internal sealed unsafe class StutterTrace : IDisposable
                     if (t._frames.Count >= 32) return; // no game has that many: a program making events up
                     t._frames[chain] = list = new();
                 }
-                if (list.Count < 100_000) list.Add(*(long*)(r + 16) * MsPerTick);
+                if (list.Count < 100_000) list.Add(*(long*)((byte*)record + 16) * MsPerTick);
             }
         }
         catch { } // never let an exception reach ETW's native caller

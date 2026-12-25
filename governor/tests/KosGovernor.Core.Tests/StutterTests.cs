@@ -190,19 +190,45 @@ public class StutterTests
         e.Cpu.Add(new(99_950, 100_200, 99, [("backup.exe", 45), ("Discord.exe", 3)]));
         Assert.Equal(new StutterReason(StutterCause.Program, "backup.exe", 45), Assert.Single(e.Judge(S)));
         Assert.Empty(e.Judge(new(103_000, 103_100, 100))); // it was over by then
+
+        e.Cpu = e.Cpu.Where(c => c.From >= 99_950).ToList();
+        Assert.Empty(e.Judge(S)); // nothing before to compare with
+        for (double t = 90_000; t < 99_900; t += 250) e.Cpu.Add(new(t, t + 250, 99, [("backup.exe", 40)]));
+        Assert.Empty(e.Judge(S)); // like that all session
     }
 
     [Fact]
     public void LostPingsAreNamedTheRouterFirstAndOneAloneIsNot()
     {
         var e = Quiet();
-        e.Probes.Add(new(100_050, "1.1.1.1", null));
+        Lose(e, "1.1.1.1", 100_050);
         Assert.Empty(e.Judge(S));
-        e.Probes.Add(new(100_300, "1.1.1.1", null));
+        Lose(e, "1.1.1.1", 100_050, 100_800); // as the watch sends them: half a second waiting, then a quarter
         Assert.Equal(new StutterReason(StutterCause.Network, "1.1.1.1", 2), Assert.Single(e.Judge(S)));
-        e.Probes.Add(new(100_050, "", null));
-        e.Probes.Add(new(100_300, "", null));
+        Lose(e, "", 100_050, 100_800);
         Assert.Equal("", Assert.Single(e.Judge(S)).Name);
+    }
+
+    /// <summary>The replies of the seconds around the stutter gone, and these probes without one instead.</summary>
+    static void Lose(StutterEvidence e, string target, params double[] at)
+    {
+        e.Probes.RemoveAll(p => p.Target == target && p.At >= at[0] && p.At <= at[^1] + 750);
+        e.Probes.AddRange(at.Select(t => new Probe(t, target, null)));
+    }
+
+    [Fact]
+    public void AConnectionThatIsAlwaysLikeThatIsNotNamed()
+    {
+        var e = Quiet();
+        e.Probes = e.Probes.Select((p, i) => i % 12 < 2 ? p with { Ms = null } : p).ToList(); // one in six lost, all along
+        Assert.True(e.Probes.Count(p => p.Target == "" && p.At is >= 99_000 and <= 101_180 && p.Ms is null) >= 1);
+        e.Probes.Add(new(100_060, "", null));
+        Assert.Empty(e.Judge(S));
+
+        e = Quiet();
+        e.Probes.Add(new(95_000, "1.1.1.1", 230)); // it was that slow a moment ago too
+        e.Probes.Add(new(100_050, "1.1.1.1", 240));
+        Assert.Empty(e.Judge(S));
     }
 
     [Fact]
@@ -250,7 +276,7 @@ public class StutterTests
         Assert.Equal(Day.AddSeconds(12), r.List[^1].Time);
         Assert.Equal(180, r.List[^1].Ms);
         Assert.Equal("4 stutters; 3 together with a network drop", Txt.GameStutterSummary(r));
-        Assert.Equal("The network lost packets: the router didn't answer 3 times.", Txt.GameStutterWhat(r.List[0].Reasons[0]));
+        Assert.Equal("The network lost packets: the router didn't answer in time 3 times.", Txt.GameStutterWhat(r.List[0].Reasons[0]));
     }
 
     [Fact]
@@ -271,11 +297,59 @@ public class StutterTests
         var log = new StutterLog();
         log.Add(S, []);
         log.Add(new(200_000, 200_100, 100), []);
-        log.Dropped(97_000, 100_050, "Headphones");
+        log.Dropped(40_000, 100_050, "Mouse", link: false); // some time in a minute says nothing
+        log.Dropped(97_000, 100_050, "Headphones", link: false);
         var r = Report(log, resets: 203_000);
         Assert.Equal(new StutterReason(StutterCause.Device, "Headphones"), Assert.Single(r.List[0].Reasons));
         Assert.Equal(StutterCause.DriverReset, Assert.Single(r.List[1].Reasons).Cause);
         Assert.Empty(Report(log, resets: 150_000).List[1].Reasons);
+    }
+
+    [Fact]
+    public void ALinkThatWentDownIsTheNetworkNotADevice()
+    {
+        var log = new StutterLog();
+        log.Add(S, []);
+        log.Dropped(99_000, 100_050, "Wi-Fi", link: true);
+        var why = Assert.Single(Report(log).List[0].Reasons);
+        Assert.Equal((StutterCause.Network, "The network link Wi-Fi went down."), (why.Cause, Txt.GameStutterWhat(why)));
+    }
+
+    [Fact]
+    public unsafe void APresentIsReadFromBothKindsOfGameAndATestPresentIsNoFrame()
+    {
+        var data = stackalloc byte[16];
+        var record = stackalloc byte[112];
+        ulong? Read(bool wide, uint flags, int pid = 7, bool dxgi = true)
+        {
+            new Span<byte>(data, 16).Clear(); new Span<byte>(record, 112).Clear();
+            *(uint*)data = 0x1234;
+            *(uint*)(data + (wide ? 8 : 4)) = flags;
+            *(int*)(data + (wide ? 12 : 8)) = 1; // vsync: next to the flags, and not one of them
+            *(ushort*)(record + 4) = (ushort)(wide ? 0x40 : 0x20);
+            *(int*)(record + 12) = 7;
+            *(Guid*)(record + 24) = dxgi ? new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9") : new("802EC45A-1E99-4B83-9920-87C98277BA9D");
+            *(ushort*)(record + 86) = (ushort)(wide ? 16 : 12);
+            *(byte**)(record + 96) = data;
+            return StutterTrace.Present(record, pid);
+        }
+        foreach (var wide in new[] { true, false })
+        {
+            Assert.Equal(0x1234ul, Read(wide, 0));
+            Assert.Equal(0x1234ul, Read(wide, 0x200)); // tearing allowed
+            Assert.Null(Read(wide, 1));
+            Assert.Null(Read(wide, 0, pid: 8));
+        }
+        Assert.Equal(0ul, Read(true, 1, dxgi: false));
+    }
+
+    [Fact]
+    public void HowMuchWasLookedAtIsKnown()
+    {
+        var f = Play(10, 9_000);
+        f.Take(9_000);
+        Assert.InRange(f.JudgedMs, 5_000, 6_000);
+        Assert.Equal(0, new StutterFinder().JudgedMs);
     }
 
     [Fact]

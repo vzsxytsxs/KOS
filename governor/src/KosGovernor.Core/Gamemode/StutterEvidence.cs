@@ -115,15 +115,20 @@ internal sealed class StutterEvidence
         return before.Count >= 3 && near.Any(p => p.CpuHot == true) && before.Count(p => p.CpuHot == true) * 2 < before.Count ? new(StutterCause.CpuLimit) : null;
     }
 
-    /// <summary>The processor was full and a program outside the game had a fifth of it.</summary>
+    /// <summary>The processor was full, and a program outside the game had a fifth of it, at least twice what it had before. One that is like
+    /// that all session isn't about this stutter: the report's busy programs already show it.</summary>
     StutterReason? Program(FoundStutter s)
     {
+        var before = Cpu.Where(c => c.To <= s.Start && c.From >= s.Start - FarMs).ToList();
+        if (before.Count < 4) return null;
+        double Usual(string name) => StutterFinder.Median(before.Select(c => c.Programs.FirstOrDefault(p => p.Name == name).Percent).ToList());
         var top = Cpu.Where(c => Overlap(c.From, c.To, s.Start, s.End) > 0 && c.Total >= 90).SelectMany(c => c.Programs)
-            .Where(p => p.Percent >= 20).OrderByDescending(p => p.Percent).FirstOrDefault();
+            .Where(p => p.Percent >= 20 && p.Percent >= Usual(p.Name) * 2).OrderByDescending(p => p.Percent).FirstOrDefault();
         return top.Name is null ? null : new(StutterCause.Program, top.Name, Math.Round(top.Percent));
     }
 
-    /// <summary>Replies that came until then stopped, or took far longer. A ping that never worked (a firewall, a router that doesn't answer) is no loss.</summary>
+    /// <summary>Replies that came until then stopped, or one took longer than any before it. A connection that loses or delays packets all the
+    /// time isn't about this stutter, and a ping that never worked (a firewall, a router that doesn't answer) is no loss.</summary>
     StutterReason? Network(FoundStutter s)
     {
         foreach (var target in Probes.GroupBy(p => p.Target).OrderBy(g => g.Key.Length)) // the router first: a loss there explains the one behind it
@@ -133,9 +138,9 @@ internal sealed class StutterEvidence
             if (before.Count < 8 || replies.Count < before.Count * 0.8) continue;
             var near = target.Where(p => p.At >= s.Start - 1000 && p.At <= s.End + 1000).ToList();
             var lost = near.Count(p => p.Ms is null);
-            if (lost >= 2) return new(StutterCause.Network, target.Key, lost);
-            var normal = StutterFinder.Median(replies);
-            if (near.Max(p => p.Ms) is { } slow && slow >= normal * Unusual && slow - normal >= 50) return new(StutterCause.Network, target.Key + "|slow", Math.Round(slow));
+            if (lost >= 2 && (double)lost / near.Count >= (double)(before.Count - replies.Count) / before.Count * Unusual) return new(StutterCause.Network, target.Key, lost);
+            var worst = replies.Max();
+            if (near.Max(p => p.Ms) is { } slow && slow > worst && slow >= StutterFinder.Median(replies) * Unusual && slow - worst >= 50) return new(StutterCause.Network, target.Key + "|slow", Math.Round(slow));
         }
         return null;
     }
@@ -156,7 +161,7 @@ internal sealed class StutterLog
     /// <summary>Stutters kept with their causes while playing (more are only counted), and those the report lists.</summary>
     internal const int MaxKept = 500, MaxListed = 40;
     readonly List<(FoundStutter At, List<StutterReason> Reasons)> _all = new();
-    readonly List<(double From, double To, string Name)> _drops = new();
+    readonly List<(double From, double To, StutterReason What)> _drops = new();
     int _more;
 
     public void Add(FoundStutter s, List<StutterReason> reasons)
@@ -165,8 +170,14 @@ internal sealed class StutterLog
         else if (!s.Frozen) _more++;
     }
 
+    /// <summary>Between two looks further apart than this, a drop can't be placed near a stutter.</summary>
+    internal const double DropMs = 5000;
+
     /// <summary>A device or network link that dropped some time between the two moments.</summary>
-    public void Dropped(double from, double to, string name) { if (_drops.Count < MaxKept) _drops.Add((from, to, name)); }
+    public void Dropped(double from, double to, string name, bool link)
+    {
+        if (_drops.Count < MaxKept && to - from <= DropMs) _drops.Add((from, to, link ? new(StutterCause.Network, name + "|down") : new(StutterCause.Device, name)));
+    }
 
     /// <param name="driverResets">When the display driver was reset, on the same clock.</param>
     public SessionStutters Report(bool measured, StutterPing ping, IReadOnlyList<double> driverResets, Func<double, DateTime> clock)
@@ -178,9 +189,9 @@ internal sealed class StutterLog
         {
             var reasons = seen.ToList();
             if (driverResets.Any(r => r >= s.Start - 1000 && r <= s.End + 5000)) reasons.Insert(0, new(StutterCause.DriverReset)); // logged once it recovered
-            if (_drops.FirstOrDefault(d => d.To >= s.Start - 500 && d.From <= s.End + 500) is { Name: not null } drop) reasons.Add(new(StutterCause.Device, drop.Name));
+            if (_drops.FirstOrDefault(d => d.To >= s.Start - 500 && d.From <= s.End + 500) is { What: not null } drop) reasons.Add(drop.What);
             // Seconds without a frame are what a loading screen looks like: only something that did break makes it a stutter.
-            if (s.Frozen && !reasons.Any(r => r.Cause is StutterCause.DriverReset or StutterCause.Device)) continue;
+            if (s.Frozen && !reasons.Any(r => r.Cause is StutterCause.DriverReset or StutterCause.Device || r.Name.EndsWith("|down", StringComparison.Ordinal))) continue;
             list.Add(new SessionStutter { Time = clock(s.Start), Ms = (int)Math.Round(s.Ms), Reasons = reasons });
         }
         report.Count = list.Count + _more;

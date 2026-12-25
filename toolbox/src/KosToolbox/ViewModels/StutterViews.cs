@@ -49,6 +49,7 @@ public sealed class StutterReportView(SessionStutters report)
     public string Note { get; } = string.Join(" ", new[]
     {
         report.Count > report.List.Count ? Txt.GameStutterListed(report.List.Count, report.Count) : "",
-        report.Ping == StutterPing.Failed ? Txt.GameStutterPingFailed : "",
+        report.NotWatched.Count > 0 ? Txt.GameStutterNotWatched(string.Join(", ", report.NotWatched.Select(Txt.GameStutterCauseName))) : "",
+        report.Count == 0 ? "" : report.Ping switch { StutterPing.Failed => Txt.GameStutterPingFailed, StutterPing.Off => Txt.GameStutterPingOff, _ => "" },
     }.Where(t => t.Length > 0));
 }

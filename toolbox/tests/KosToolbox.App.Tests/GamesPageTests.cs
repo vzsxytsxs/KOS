@@ -729,6 +729,29 @@ public sealed class GamesPageTests : IDisposable
         Assert.Equal(new[] { 146.0 / 150 * 48, 48, 98.0 / 150 * 48, 100.0 / 150 * 48 }.Select(h => Math.Round(h, 6)), game.Trend.Select(b => Math.Round(b.Height, 6))); // oldest first, sessions without FPS left out
         Assert.Equal([false, false, true, false], game.Trend.Select(b => b.Marked)); // the first session after the change
         Assert.False((await Game(page, "Alan Wake 2")).HasHistory);
+        Assert.Equal("", game.LastStutters); // sessions from before they were recorded
+    }
+
+    [Fact]
+    public async Task TheGamesPageSaysHowOftenItStutteredAndWhatWithInTheLastSession()
+    {
+        var host = new FakeHost();
+        var last = new KosToolbox.Core.SystemInfo.SessionStutters { Measured = true, Count = 4, Causes = [new() { Cause = KosToolbox.Core.SystemInfo.StutterCause.Network, Count = 3 }] };
+        host.HistoryFile.Games["cs2"] = [new() { Start = new DateTime(2026, 12, 25), Minutes = 40, Stutters = last }, new() { Start = new DateTime(2026, 12, 24), Minutes = 40, Stutters = new() { Measured = true } }];
+        var (page, _) = await Open(host);
+        var game = await Game(page, "Counter-Strike 2");
+        Assert.EndsWith(" · 4 stutters", game.HistoryLines[0]);
+        Assert.EndsWith("40 min", game.HistoryLines[1]);
+        Assert.Equal("Last session: 4 stutters; 3 together with a network drop", game.LastStutters);
+        var before = SlowPageViewModel.OpenStability;
+        try
+        {
+            var opened = false;
+            SlowPageViewModel.OpenStability = () => opened = true;
+            game.OpenStabilityCommand.Execute(null);
+            Assert.True(opened);
+        }
+        finally { SlowPageViewModel.OpenStability = before; }
     }
 
     [Fact]
