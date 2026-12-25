@@ -5,3 +5,4 @@ WhatsNewBarTitle
 WhatsNewFirewallTitle
 WhatsNewPhotosTitle
 WhatsNewVideoTitle
+WhatsNewTasksTitle
