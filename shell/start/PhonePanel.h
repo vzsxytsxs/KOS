@@ -9,7 +9,13 @@ namespace
     extern bool g_phoneShown;
     /// How much lower its parts stand as a page of the quick panel: under the page's head.
     float PhoneDown() { return g_phoneShown ? 0 : HeadH - 12; }
-    float PhoneList() { return 160 + PhoneDown(); }
+    struct PhoneCard { std::wstring Name; long long Size = 0, Moved = 0; bool On = false, Out = false; bool operator==(const PhoneCard&) const = default; };
+    extern PhoneView g_phone;
+    extern PhoneCard g_phoneMove;
+    /// The call's card and the transfer's stand above the list while there is one.
+    float PhoneCallH() { return g_phone.CallId.empty() ? 0.0f : g_phone.CallDecline || g_phone.CallSilence ? 100.0f : 68.0f; }
+    float PhoneList() { return 160 + PhoneDown() + PhoneCallH() + (g_phoneMove.On ? 56 : 0); }
+    PhoneCard g_phoneMove;              // the file going, else the picture coming
     PhoneView g_phone;                  // the menu thread's copy, with what was just asked already done
     unsigned g_phoneSeq;
     bool g_phoneWanted, g_phoneShown;   // a phone was there at the opening; and it stands beside the quick panel
@@ -28,6 +34,11 @@ namespace
         for (const auto& n : g_phone.Notes) if (const auto it = g_noteNumbers.find(n.Id); it != g_noteNumbers.end() && it->second == number) return &n;
         return nullptr;
     }
+    const UINT_PTR DropTick = 3;
+    bool g_dropOver; // files are held over the phone's panel
+    /// Files may be dropped: the phone takes them, and its panel is on screen.
+    bool DropMay() { return g_phone.Files && (g_phoneShown || g_page == PPage::Phone); }
+
     void PhoneSay(const wchar_t* text) { g_said = text; g_saidUntil = GetTickCount64() + 3000; }
 
     /// The newest of what the engine said; true when it is something new. A phone that left takes its half of the panel with it; one that
@@ -40,10 +51,17 @@ namespace
             if (g_phoneShared.Seq == g_phoneSeq) return false;
             g_phoneSeq = g_phoneShared.Seq;
             g_phone = g_phoneShared.View;
+            const auto& m = g_phoneShared.Out.On ? g_phoneShared.Out : g_phoneShared.In;
+            g_phoneMove = { m.Name, m.Size, m.Moved, m.On && !m.Name.empty(), g_phoneShared.Out.On };
             done.swap(g_phoneShared.Done);
         }
         for (const auto& [what, ok] : done)
-            if (!ok) PhoneSay(what == L"dnd" && g_phone.Dnd == 1 ? Text::PhoneDndKept() : Text::PhoneFailed());
+            if (what == L"file") PhoneSay(ok ? Text::PhoneFileSent() : Text::PhoneFileFailed());
+            else if (what == L"big") PhoneSay(Text::PhoneFileBig());
+            else if (what == L"photo") PhoneSay(ok ? Text::PhonePhotoSaved() : Text::PhonePhotoFailed());
+            else if (what == L"text") PhoneSay(ok ? Text::PhoneTextHere() : Text::PhoneTextFailed());
+            else if (what == L"clip") PhoneSay(ok ? Text::PhoneClipSent() : Text::PhoneFailed());
+            else if (!ok) PhoneSay(what == L"dnd" && g_phone.Dnd == 1 ? Text::PhoneDndKept() : Text::PhoneFailed());
             else if (what == L"reply") PhoneSay(Text::PhoneSent());
         if (!g_noteOpen.empty() && std::none_of(g_phone.Notes.begin(), g_phone.Notes.end(), [](const PhoneNote& n) { return n.Id == g_noteOpen; })) { g_noteOpen.clear(); g_reply.clear(); if (g_panelFocus.What == PAct::PhReply) g_panelFocus = {}; } // its field is gone: the keys are the panel's again
         if (!g_phone.There)
@@ -60,23 +78,24 @@ namespace
         return true;
     }
 
-    /// The app's icon (its PNG decoded once, small ones only), or null.
-    ID2D1Bitmap* PhoneIcon(const std::wstring& id)
+    /// The app's icon (a PNG) or a picture's small copy (a JPEG), decoded once, small ones only; or null.
+    ID2D1Bitmap* PhoneIcon(const std::wstring& id, bool photo = false)
     {
         if (id.empty() || g_dry) return nullptr;
         if (g_phoneIconsFor != g_rt.get()) { g_phoneIcons.clear(); g_phoneIconsFor = g_rt.get(); }
         if (const auto it = g_phoneIcons.find(id); it != g_phoneIcons.end()) return it->second.get();
         std::wstring text;
-        { std::lock_guard g(g_phoneLock); if (const auto it = g_phoneShared.Icons.find(id); it != g_phoneShared.Icons.end()) text = it->second; }
+        { std::lock_guard g(g_phoneLock); const auto& from = photo ? g_phoneShared.Photos : g_phoneShared.Icons; if (const auto it = from.find(id); it != from.end()) text = it->second; }
         if (text.empty()) return nullptr; // it may still come
         com_ptr<ID2D1Bitmap> bitmap;
-        BYTE png[MaxPhoneIcon]; DWORD size = sizeof png;
+        BYTE png[MaxPhoneThumb + 3]; DWORD size = sizeof png;
+        const UINT most = photo ? 320 : 96;
         com_ptr<IWICStream> stream; com_ptr<IWICBitmapDecoder> decoder; com_ptr<IWICBitmapFrameDecode> frame; com_ptr<IWICFormatConverter> converter;
         UINT w = 0, h = 0;
         if (g_wic && CryptStringToBinaryW(text.c_str(), static_cast<DWORD>(text.size()), CRYPT_STRING_BASE64, png, &size, nullptr, nullptr)
             && SUCCEEDED(g_wic->CreateStream(stream.put())) && SUCCEEDED(stream->InitializeFromMemory(png, size))
-            && SUCCEEDED(g_wic->CreateDecoder(GUID_ContainerFormatPng, nullptr, decoder.put())) && SUCCEEDED(decoder->Initialize(stream.get(), WICDecodeMetadataCacheOnLoad)) // PNG only, whatever the bytes say
-            && SUCCEEDED(decoder->GetFrame(0, frame.put())) && SUCCEEDED(frame->GetSize(&w, &h)) && w >= 1 && w <= 96 && h >= 1 && h <= 96
+            && SUCCEEDED(g_wic->CreateDecoder(photo ? GUID_ContainerFormatJpeg : GUID_ContainerFormatPng, nullptr, decoder.put())) && SUCCEEDED(decoder->Initialize(stream.get(), WICDecodeMetadataCacheOnLoad)) // that kind only, whatever the bytes say
+            && SUCCEEDED(decoder->GetFrame(0, frame.put())) && SUCCEEDED(frame->GetSize(&w, &h)) && w >= 1 && w <= most && h >= 1 && h <= most
             && SUCCEEDED(g_wic->CreateFormatConverter(converter.put())) && SUCCEEDED(converter->Initialize(frame.get(), GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0, WICBitmapPaletteTypeCustom)))
             g_rt->CreateBitmapFromWicBitmap(converter.get(), nullptr, bitmap.put());
         return (g_phoneIcons[id] = bitmap).get();
@@ -219,15 +238,60 @@ namespace
         PHitAdd(r, PAct::PhOpen);
     }
 
+    void DrawDrop(float height);
     /// The phone's half, as high as the quick panel, or its page; its own coordinates start at its left.
     void DrawPhone(float height)
     {
         const float x = 16, w = PanelW - 32, top = PhoneDown();
         DrawPhoneBattery({ x, 16 + top, x + w, 72 + top });
-        const bool dnd = g_phone.Dnd >= 0;
-        const float bw = dnd ? (w - 8) / 2 : w;
-        PhoneButton(x, 84 + top, bw, 0xE767, g_phone.Ring ? Text::PhoneStop() : Text::PhoneFind(), PAct::PhRing, g_phone.Ring);
-        if (dnd) PhoneButton(x + bw + 8, 84 + top, bw, 0xE708, Text::PhoneSilence(), PAct::PhDnd, g_phone.Dnd == 1);
+        float at = 84 + top;
+        if (!g_phone.CallId.empty())
+        {
+            const D2D1_RECT_F card{ x, at, x + w, at + PhoneCallH() - 12 };
+            Fill(card, Light, 8);
+            wchar_t who[160];
+            _snwprintf_s(who, _TRUNCATE, Text::PhoneCallFormat(), g_phone.Caller.c_str());
+            Write(g_phone.Caller.empty() ? std::wstring(Text::PhoneCallNobody()) : who, { x + 12, at + 8, x + w - 12, at + 28 }, Size::Normal, true, Dark);
+            Write(Text::PhoneCallHow(), { x + 12, at + 28, x + w - 12, at + 46 }, Size::Small, false, 0x55555B);
+            const int n = g_phone.CallDecline + g_phone.CallSilence;
+            const float each = n ? (w - 24 - 8 * (n - 1)) / n : 0;
+            const auto button = [&](float bx, const wchar_t* text, PAct what, UINT32 back, UINT32 front, bool on)
+            {
+                const D2D1_RECT_F r{ bx, at + 52, bx + each, at + 80 };
+                Fill(r, on ? Mix(back, S3, 0.3f * Hot(what, 0)) : 0xDCDCDE, 6);
+                Write(text, r, Size::Normal, false, on ? front : 0x55555B, DWRITE_TEXT_ALIGNMENT_CENTER);
+                if (Focused(what, 0)) Outline(r, 6, Dark, 2, 1);
+                if (on) PhoneHit(r, what, 0, false);
+            };
+            if (g_phone.CallSilence) button(x + 12, g_phone.CallSilenced ? Text::PhoneCallHushed() : Text::PhoneCallHush(), PAct::PhHush, Dark, Light, !g_phone.CallSilenced);
+            if (g_phone.CallDecline) button(x + w - 12 - each, Text::PhoneCallDecline(), PAct::PhDecline, 0xDCDCDE, Dark, true);
+            at += PhoneCallH();
+        }
+        const int buttons4 = 1 + (g_phone.Dnd >= 0) + g_phone.Files + g_phone.Clip;
+        const float bw = (w - 8 * (buttons4 - 1)) / buttons4;
+        float bx4 = x;
+        const auto act = [&](wchar_t glyph, const wchar_t* name, PAct what, bool on) { PhoneButton(bx4, at, bw, glyph, name, what, on); bx4 += bw + 8; };
+        act(0xE767, g_phone.Ring ? Text::PhoneStop() : Text::PhoneFind(), PAct::PhRing, g_phone.Ring);
+        if (g_phone.Files) act(0xE8E5, Text::PhoneFile(), PAct::PhFile, false);
+        if (g_phone.Clip) act(0xE77F, Text::PhonePaste(), PAct::PhClip, false);
+        if (g_phone.Dnd >= 0) act(0xE708, Text::PhoneSilence(), PAct::PhDnd, g_phone.Dnd == 1);
+        at += 76;
+        if (g_phoneMove.On)
+        {
+            const D2D1_RECT_F card{ x, at, x + w, at + 48 };
+            const int percent = g_phoneMove.Size > 0 ? static_cast<int>(100 * g_phoneMove.Moved / g_phoneMove.Size) : 0;
+            Fill(card, S1, 8);
+            GlyphAt(g_phoneMove.Out ? 0xE898 : 0xE896, { x + 10, at, x + 34, at + 40 }, Light, 16);
+            Write(g_phoneMove.Name, { x + 42, at + 6, x + w - 88, at + 34 }, Size::Normal, false, Light);
+            Write(std::to_wstring(percent) + L"%", { x + w - 88, at + 6, x + w - 40, at + 34 }, Size::Normal, true, Light, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            Fill({ x + 12, at + 38, x + w - 12, at + 41 }, S2, 1.5f);
+            Fill({ x + 12, at + 38, x + 12 + (w - 24) * Moving(L"phone move", static_cast<float>(percent), 100) / 100, at + 41 }, Light, 1.5f);
+            const D2D1_RECT_F cross{ x + w - 34, at + 6, x + w - 6, at + 34 };
+            Fill(cross, 0x3A3A40, 6, Hot(PAct::PhStop, 0));
+            GlyphAt(0xE711, cross, Light, 10);
+            if (Focused(PAct::PhStop, 0)) Outline(cross, 6, Light, 2, -1);
+            PhoneHit(cross, PAct::PhStop, 0, false);
+        }
 
         g_rt->PushAxisAlignedClip({ 0, PhoneList(), PanelW, height }, D2D1_ANTIALIAS_MODE_ALIASED);
         float y = PhoneList() - g_phoneScroll;
@@ -280,12 +344,37 @@ namespace
             if (g_phone.Next) button(buttons + 36, 0xE893, PAct::PhNext);
             y += 60;
         }
+        if (!g_phone.Photos.empty())
+        {
+            Write(Text::PhonePhotos(), { x, y + 10, x + w, y + 26 }, Size::Small, false, S3);
+            y += 32;
+            const float each = (w - 18) / 4;
+            for (size_t i = 0; i < g_phone.Photos.size(); i++)
+            {
+                const int arg = NoteNumber(g_phone.Photos[i]);
+                const D2D1_RECT_F r{ x + i * (each + 6), y, x + i * (each + 6) + each, y + each };
+                Fill(r, S1, 6);
+                com_ptr<ID2D1BitmapBrush> picture;
+                if (const auto thumb = PhoneIcon(g_phone.Photos[i], true); thumb && SUCCEEDED(g_rt->CreateBitmapBrush(thumb, picture.put())))
+                {
+                    const auto size = thumb->GetSize(); // its middle square
+                    const float scale = each / (std::min)(size.width, size.height);
+                    picture->SetTransform(D2D1::Matrix3x2F::Scale(scale, scale) * D2D1::Matrix3x2F::Translation(r.left - (size.width * scale - each) / 2, r.top - (size.height * scale - each) / 2));
+                    g_rt->FillRoundedRectangle(D2D1::RoundedRect(r, 6, 6), picture.get());
+                }
+                else GlyphAt(0xE91B, r, S3, 20);
+                Fill(r, Light, 6, 0.15f * Hot(PAct::PhPhoto, arg));
+                if (Focused(PAct::PhPhoto, arg)) Outline(r, 6, Light, 2, 1);
+                PhoneHit(r, PAct::PhPhoto, arg);
+            }
+            y += each + 8;
+        }
         g_rt->PopAxisAlignedClip();
         g_phoneMax = (std::max)(0.0f, y + g_phoneScroll + 8 - height);
         if (g_phoneMax > 0)
         {
-            const float room = height - PhoneList() - 8, bar = (std::max)(24.0f, room * room / (room + g_phoneMax)), at = PhoneList() + (room - bar) * (std::min)(1.0f, g_phoneScroll / g_phoneMax);
-            Fill({ PanelW - 6, at, PanelW - 3, at + bar }, S2, 1.5f);
+            const float room = height - PhoneList() - 8, bar = (std::max)(24.0f, room * room / (room + g_phoneMax)), barY = PhoneList() + (room - bar) * (std::min)(1.0f, g_phoneScroll / g_phoneMax);
+            Fill({ PanelW - 6, barY, PanelW - 3, barY + bar }, S2, 1.5f);
         }
         if (!g_said.empty() && GetTickCount64() < g_saidUntil)
         {
@@ -297,6 +386,97 @@ namespace
             g_brush->SetColor(Color(Dark));
             if (text) g_rt->DrawTextLayout({ 24, r.top + 9 }, text.get(), g_brush.get());
         }
+        DrawDrop(height);
+    }
+
+    void DrawDrop(float height)
+    {
+        if (!g_dropOver) return;
+        const D2D1_RECT_F r{ 8, 8, PanelW - 8, height - 8 };
+        Fill(r, Dark, 8, 0.94f);
+        Outline(r, 8, S3, 2, -1);
+        GlyphAt(0xE898, { 0, height / 2 - 40, PanelW, height / 2 - 8 }, Light, 24);
+        Write(Text::PhoneDrop(), { 16, height / 2, PanelW - 16, height / 2 + 24 }, Size::Normal, true, Light, DWRITE_TEXT_ALIGNMENT_CENTER);
+    }
+
+    void PanelRedraw(bool place);
+    bool TakeForeground(WPARAM reason, HWND window);
+
+    /// Files dragged onto the phone's panel. Only files, only while the phone takes them, and only over its half.
+    struct PhoneDrop : winrt::implements<PhoneDrop, IDropTarget>
+    {
+        bool Files = false;
+        static FORMATETC Format() { return { CF_HDROP, nullptr, DVASPECT_CONTENT, -1, TYMED_HGLOBAL }; }
+        HRESULT Over(POINTL at, DWORD* effect)
+        {
+            RECT window{};
+            GetWindowRect(g_panel, &window);
+            const float x = (at.x - window.left) / g_panelScale - g_quickX;
+            const bool over = Files && DropMay() && (g_page == PPage::Phone || (g_phoneLeft ? x < -PhoneGap : x >= PanelW + PhoneGap));
+            *effect = over ? *effect & DROPEFFECT_COPY : DROPEFFECT_NONE;
+            if (over != g_dropOver) { g_dropOver = over; PanelRedraw(false); }
+            return S_OK;
+        }
+        HRESULT STDMETHODCALLTYPE DragEnter(IDataObject* data, DWORD, POINTL at, DWORD* effect) noexcept override
+        {
+            auto format = Format();
+            Files = data && data->QueryGetData(&format) == S_OK;
+            return Over(at, effect);
+        }
+        HRESULT STDMETHODCALLTYPE DragOver(DWORD, POINTL at, DWORD* effect) noexcept override { return Over(at, effect); }
+        HRESULT STDMETHODCALLTYPE DragLeave() noexcept override { if (g_dropOver) { g_dropOver = false; PanelRedraw(false); } return S_OK; }
+        HRESULT STDMETHODCALLTYPE Drop(IDataObject* data, DWORD, POINTL at, DWORD* effect) noexcept override
+        {
+            Over(at, effect);
+            const bool over = g_dropOver;
+            g_dropOver = false;
+            PanelRedraw(false);
+            auto format = Format();
+            STGMEDIUM medium{};
+            if (!over || !data || FAILED(data->GetData(&format, &medium))) { *effect = DROPEFFECT_NONE; return S_OK; }
+            const auto drop = static_cast<HDROP>(medium.hGlobal);
+            std::vector<std::wstring> paths;
+            for (UINT i = 0, n = (std::min)(DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0), 50u); i < n; i++)
+            {
+                std::wstring path(DragQueryFileW(drop, i, nullptr, 0), L'\0');
+                if (DragQueryFileW(drop, i, path.data(), static_cast<UINT>(path.size() + 1))) paths.push_back(path);
+            }
+            ReleaseStgMedium(&medium);
+            SendFiles(paths);
+            TakeForeground(3, g_panel); // it stays open, with the progress
+            return S_OK;
+        }
+    };
+
+    /// "File": Windows' own picker, on a worker; the panel closes for it, and what is chosen goes on its way.
+    void PickFiles()
+    {
+#ifdef KOS_START_PROBE // --test-send=<path>: that file, without the dialog
+        if (const auto at = wcsstr(GetCommandLineW(), L"--test-send=")) { SendFiles({ at + 12 }); return; }
+#endif
+        std::thread([]
+        {
+            const bool com = SUCCEEDED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE));
+            {
+                com_ptr<IFileOpenDialog> dialog;
+                com_ptr<IShellItemArray> items;
+                FILEOPENDIALOGOPTIONS options = 0;
+                DWORD n = 0;
+                std::vector<std::wstring> paths;
+                if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dialog.put()))) && SUCCEEDED(dialog->GetOptions(&options))
+                    && SUCCEEDED(dialog->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)) && SUCCEEDED(dialog->SetTitle(Text::PhonePick()))
+                    && SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResults(items.put())) && SUCCEEDED(items->GetCount(&n)))
+                    for (DWORD i = 0; i < n && i < 50; i++)
+                    {
+                        com_ptr<IShellItem> item;
+                        wchar_t* path = nullptr;
+                        if (SUCCEEDED(items->GetItemAt(i, item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path))) paths.push_back(path);
+                        CoTaskMemFree(path);
+                    }
+                SendFiles(paths);
+            }
+            if (com) CoUninitialize();
+        }).detach();
     }
 
     /// The part's own place in the phone's list, brought into sight.
@@ -344,6 +524,30 @@ namespace
         case PAct::PhSend: PhoneSendReply(); break;
         case PAct::PhPlay: g_phone.Playing = !g_phone.Playing; PhoneAsk(L"media", false, L"", L"playpause"); break;
         case PAct::PhNext: PhoneAsk(L"media", false, L"", L"next"); break;
+        case PAct::PhFile: PickFiles(); break;
+        case PAct::PhStop: StopMoving(); break;
+        case PAct::PhClip:
+        {
+            bool tooLong;
+            const auto text = CopiedText(tooLong);
+            if (text.empty()) PhoneSay(tooLong ? Text::PhoneClipLong() : Text::PhoneClipNone());
+            else PhoneAsk(L"clip", false, L"", text);
+            break;
+        }
+        case PAct::PhPhoto:
+            for (const auto& id : g_phone.Photos)
+                if (NoteNumber(id) == t.Arg)
+                {
+                    std::lock_guard g(g_phoneLock);
+                    if (g_phoneShared.In.On) break; // one at a time
+                    g_phoneShared.In = {};
+                    g_phoneShared.In.On = true;
+                    PhoneAsk(L"photo", false, id);
+                    break;
+                }
+            break;
+        case PAct::PhHush: g_phone.CallSilenced = true; PhoneAsk(L"call", false, L"", L"silence"); break;
+        case PAct::PhDecline: PhoneAsk(L"call", false, L"", L"decline"); break;
         default: return false;
         }
         return true;

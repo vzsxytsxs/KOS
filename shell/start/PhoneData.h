@@ -7,8 +7,12 @@
 namespace
 {
     const ULONG_PTR PhonePipeTag = 0x4B4F5350; // "KOSP" (PhonePanelHost.PipeTag)
+    /// A file on its way to the phone, or a picture on its way here (PhoneFiles.h).
+    struct PhoneMove { bool On = false, Go = false, Ended = false, Ok = false; std::wstring Name; long long Size = 0, Moved = 0; bool Stop = false; };
     struct PhoneShared
     {
+        PhoneMove Out, In;
+        std::map<std::wstring, std::wstring> Photos; // by id: a small JPEG, base64
         PhoneView View; std::map<std::wstring, std::wstring> Icons; // by id: a PNG, base64
         std::vector<std::pair<std::wstring, bool>> Done; // what requests came to, not shown yet
         unsigned Seq = 0; // counts the lines taken
@@ -19,7 +23,7 @@ namespace
     std::atomic<bool> g_phoneReading;
     Worker& g_phoneWorker = *new Worker;
 
-    /// An overlapped read or write waited for; false when the pipe broke (or a write took over 5 s).
+    /// An overlapped read or write waited for; false when the pipe broke (or a write took over 30 s: the engine waits on the phone's network for a file's parts).
     bool PhoneIo(HANDLE pipe, void* data, DWORD size, DWORD& done, bool write)
     {
         OVERLAPPED o{};
@@ -28,7 +32,7 @@ namespace
         bool ok = write ? WriteFile(pipe, data, size, nullptr, &o) : ReadFile(pipe, data, size, nullptr, &o);
         if (!ok && GetLastError() == ERROR_IO_PENDING)
         {
-            if (write && WaitForSingleObject(o.hEvent, 5000) != WAIT_OBJECT_0) CancelIoEx(pipe, &o);
+            if (write && WaitForSingleObject(o.hEvent, 30000) != WAIT_OBJECT_0) CancelIoEx(pipe, &o);
             ok = true;
         }
         if (ok) ok = GetOverlappedResult(pipe, &o, &done, TRUE) != FALSE;
@@ -46,19 +50,22 @@ namespace
         return SameText(ImageOf(pid), exe.substr(0, exe.find_last_of(L'\\') + 1) + L"KosEngine.exe");
     }
 
+    void PhoneMovedLine(PhoneLine kind, const PhoneExtra& extra);
+    void PhoneMovedOver();
     void PhoneTake(const std::wstring& json)
     {
-        std::wstring id, data;
-        bool ok = false;
+        PhoneExtra x;
         std::lock_guard g(g_phoneLock);
         auto& s = g_phoneShared;
-        switch (ParsePhoneLine(json, s.View, id, data, ok))
+        const auto kind = ParsePhoneLine(json, s.View, x);
+        switch (kind)
         {
-        case PhoneLine::None: s.Icons.clear(); s.Done.clear(); break;
-        case PhoneLine::Icon: if (s.Icons.size() < 60) s.Icons[id] = data; break;
-        case PhoneLine::Done: if (s.Done.size() < 8) s.Done.push_back({ id, ok }); break;
+        case PhoneLine::None: s.Icons.clear(); s.Photos.clear(); s.Done.clear(); PhoneMovedOver(); break;
+        case PhoneLine::Icon: if (s.Icons.size() < 60) s.Icons[x.Id] = x.Data; break;
+        case PhoneLine::Photo: s.Photos[x.Id] = x.Data; break;
+        case PhoneLine::Phone: std::erase_if(s.Photos, [&](const auto& p) { return std::find(s.View.Photos.begin(), s.View.Photos.end(), p.first) == s.View.Photos.end(); }); break;
         case PhoneLine::Bad: return;
-        default: break;
+        default: PhoneMovedLine(kind, x); break;
         }
         s.Seq++;
     }
@@ -79,7 +86,7 @@ namespace
                 {
                     std::lock_guard g(g_phoneLock);
                     g_phonePipe = INVALID_HANDLE_VALUE;
-                    g_phoneShared.View = {}; g_phoneShared.Icons.clear(); g_phoneShared.Done.clear();
+                    g_phoneShared.View = {}; g_phoneShared.Icons.clear(); g_phoneShared.Photos.clear(); g_phoneShared.Done.clear(); PhoneMovedOver();
                     g_phoneShared.Seq++;
                 }
                 CloseHandle(Pipe);
@@ -118,22 +125,25 @@ namespace
         return true;
     }
 
-    void PhoneAsk(const std::wstring& what, bool on = false, const std::wstring& id = L"", const std::wstring& text = L"")
+    /// One line to the engine, on the caller's thread (never the menu's): false when it isn't there.
+    bool PhoneSend(const std::wstring& line)
     {
-        g_phoneWorker.Post([line = PhoneAskLine(what, on, id, text)]
-        {
             HANDLE pipe = INVALID_HANDLE_VALUE;
             {
                 std::lock_guard g(g_phoneLock); // its own handle: the reader may close the other one meanwhile
-                if (g_phonePipe == INVALID_HANDLE_VALUE || !DuplicateHandle(GetCurrentProcess(), g_phonePipe, GetCurrentProcess(), &pipe, 0, FALSE, DUPLICATE_SAME_ACCESS)) return;
+                if (g_phonePipe == INVALID_HANDLE_VALUE || !DuplicateHandle(GetCurrentProcess(), g_phonePipe, GetCurrentProcess(), &pipe, 0, FALSE, DUPLICATE_SAME_ACCESS)) return false;
             }
             const int n = WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), nullptr, 0, nullptr, nullptr);
             std::string utf8(n, '\0');
             WideCharToMultiByte(CP_UTF8, 0, line.c_str(), static_cast<int>(line.size()), utf8.data(), n, nullptr, nullptr);
             utf8 += '\n';
-            DWORD done;
-            PhoneIo(pipe, utf8.data(), static_cast<DWORD>(utf8.size()), done, true);
+            DWORD done = 0;
+            const bool ok = PhoneIo(pipe, utf8.data(), static_cast<DWORD>(utf8.size()), done, true);
             CloseHandle(pipe);
-        });
+            return ok;
+    }
+    void PhoneAsk(const std::wstring& what, bool on = false, const std::wstring& id = L"", const std::wstring& text = L"")
+    {
+        g_phoneWorker.Post([line = PhoneAskLine(what, on, id, text)] { PhoneSend(line); });
     }
 }

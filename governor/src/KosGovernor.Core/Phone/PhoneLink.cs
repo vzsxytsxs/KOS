@@ -259,13 +259,15 @@ public sealed partial class PhoneLinkState
         }
     }
 
-    /// <summary>The phone said the request is over (done or not).</summary>
-    public void Ended(int n)
+    /// <summary>The phone said the transfer is over (done or not); false when it was over here already (stopped, or the picture whole).</summary>
+    public bool Ended(int n)
     {
         lock (_lock)
         {
+            var was = _file?.N == n || _picture?.N == n;
             if (_file?.N == n) _file = null;
             if (_picture?.N == n) _picture = null;
+            return was;
         }
     }
 

@@ -205,7 +205,8 @@ public class PhoneLinkTransferTests
         Assert.False(Take(s, new { t = "l-data", n = 3, data = part }));
         Assert.Equal(PhoneLinkState.MaxPart, s.PictureTaken(PhoneLinkState.MaxPart)!.Size);
         Assert.True(Take(s, new { t = "l-data", n = 3, data = part }));
-        s.Ended(3); // the phone couldn't go on
+        Assert.True(s.Ended(3)); // the phone couldn't go on
+        Assert.False(s.Ended(3)); // its answer crossed ours: not the next one's
         Assert.Null(s.PictureTaken(1));
         Assert.NotNull(s.Ask(new PanelAsk { T = "photo", Id = Id }, 4));
     }

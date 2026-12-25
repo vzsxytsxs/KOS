@@ -1383,9 +1383,13 @@ extern "C" int KosStartNextFocus(const float* boxes, int count, int from, int di
 // ---------- the phone's panel (PhoneCore.h) ----------
 namespace KosStart
 {
-    PhoneLine ParsePhoneLine(const std::wstring& json, PhoneView& view, std::wstring& id, std::wstring& data, bool& ok)
+    static const wchar_t* const PictureEnds[] = { L".jpg", L".jpeg", L".png", L".webp", L".heic", L".heif", L".gif", L".bmp", L".avif", L".dng" };
+
+    PhoneLine ParsePhoneLine(const std::wstring& json, PhoneView& view, PhoneExtra& extra)
     {
         JsonObject o{ nullptr };
+        PhoneExtra x;
+        const auto take = [&](PhoneLine kind) { extra = std::move(x); return kind; };
         if (json.empty() || json.size() > MaxPhoneLine || !DepthOk(json, 4) || !JsonObject::TryParse(json, o)) return PhoneLine::Bad;
         try // GetNamed* throws on a missing field or another type: such a line is bad as a whole
         {
@@ -1403,8 +1407,14 @@ namespace KosStart
             };
             const std::wstring t = text(o, L"t", 16);
             if (t == L"none") { view = {}; return PhoneLine::None; }
-            if (t == L"icon") { id = text(o, L"id", 16); data = text(o, L"image", (MaxPhoneIcon + 2) / 3 * 4); return PhoneLine::Icon; }
-            if (t == L"done") { id = text(o, L"what", 16); ok = o.GetNamedBoolean(L"ok"); return PhoneLine::Done; }
+            if (t == L"icon") { x.Id = text(o, L"id", 16); x.Data = text(o, L"image", (MaxPhoneIcon + 2) / 3 * 4); return take(PhoneLine::Icon); }
+            if (t == L"done") { x.Id = text(o, L"what", 16); x.Ok = o.GetNamedBoolean(L"ok"); return take(PhoneLine::Done); }
+            if (t == L"photo") { x.Id = text(o, L"id", 16); x.Data = text(o, L"image", (MaxPhoneThumb + 2) / 3 * 4); return take(PhoneLine::Photo); }
+            if (t == L"file-go") return take(PhoneLine::FileGo);
+            if (t == L"file-got") { x.Size = static_cast<long long>(number(o, L"size", 0, static_cast<double>(MaxPhoneFile))); return take(PhoneLine::FileGot); }
+            if (t == L"photo-send") { x.Id = text(o, L"name", 120); x.Size = static_cast<long long>(number(o, L"size", 1, static_cast<double>(MaxPhonePicture))); return take(PhoneLine::PhotoSend); }
+            if (t == L"photo-data") { x.Data = text(o, L"data", (PhonePart + 2) / 3 * 4); return take(PhoneLine::PhotoData); }
+            if (t == L"text") { x.Data = text(o, L"text", 4000); return take(PhoneLine::Text); }
             if (t != L"phone") return PhoneLine::Bad;
             PhoneView v;
             v.There = true;
@@ -1430,6 +1440,21 @@ namespace KosStart
                 v.Title = text(m, L"title", 100); v.Artist = text(m, L"artist", 100);
                 v.Playing = m.GetNamedBoolean(L"playing"); v.Next = m.GetNamedBoolean(L"next");
             }
+            if (o.HasKey(L"can"))
+                for (const auto& item : o.GetNamedArray(L"can")) { const std::wstring can{ item.GetString() }; v.Files |= can == L"files"; v.Clip |= can == L"clip"; }
+            if (o.HasKey(L"photos"))
+                for (const auto& item : o.GetNamedArray(L"photos"))
+                {
+                    const std::wstring photo{ item.GetString() };
+                    if (v.Photos.size() >= MaxPhonePhotos || photo.empty() || photo.size() > 16) return PhoneLine::Bad;
+                    v.Photos.push_back(photo);
+                }
+            if (o.HasKey(L"call"))
+            {
+                const auto c = o.GetNamedObject(L"call");
+                v.CallId = text(c, L"id", 16); v.Caller = text(c, L"name", 100);
+                v.CallDecline = c.GetNamedBoolean(L"decline"); v.CallSilence = c.GetNamedBoolean(L"silence"); v.CallSilenced = c.GetNamedBoolean(L"silenced");
+            }
             view = std::move(v);
             return PhoneLine::Phone;
         }
@@ -1440,10 +1465,38 @@ namespace KosStart
     {
         JsonObject o;
         o.SetNamedValue(L"t", JsonValue::CreateStringValue(what));
-        if (what == L"ring" || what == L"dnd") o.SetNamedValue(L"on", JsonValue::CreateBooleanValue(on));
+        if (what == L"ring" || what == L"dnd" || what == L"open") o.SetNamedValue(L"on", JsonValue::CreateBooleanValue(on));
         if (!id.empty()) o.SetNamedValue(L"id", JsonValue::CreateStringValue(id));
-        if (!text.empty()) o.SetNamedValue(what == L"media" ? L"key" : L"text", JsonValue::CreateStringValue(text));
+        if (!text.empty()) o.SetNamedValue(what == L"media" || what == L"call" ? L"key" : L"text", JsonValue::CreateStringValue(text));
         return std::wstring(o.Stringify());
+    }
+
+    std::wstring PhoneFileLine(const std::wstring& name, long long size)
+    {
+        JsonObject o;
+        o.SetNamedValue(L"t", JsonValue::CreateStringValue(L"file"));
+        o.SetNamedValue(L"name", JsonValue::CreateStringValue(name));
+        o.SetNamedValue(L"size", JsonValue::CreateNumberValue(static_cast<double>(size))); // exact: under 2^53
+        return std::wstring(o.Stringify());
+    }
+
+    std::wstring PictureName(const std::wstring& name)
+    {
+        std::wstring n;
+        for (const wchar_t c : name) if (c >= 32 && c != 127 && !wcschr(L"<>:\"/\\|?*", c)) n += c;
+        while (!n.empty() && (n.back() == L' ' || n.back() == L'.')) n.pop_back();
+        const auto dot = n.find_last_of(L'.');
+        if (dot == std::wstring::npos) return {};
+        const auto end = n.substr(dot);
+        if (std::none_of(std::begin(PictureEnds), std::end(PictureEnds), [&](const wchar_t* e) { return _wcsicmp(end.c_str(), e) == 0; })) return {};
+        auto stem = n.substr(0, (std::min)(dot, static_cast<size_t>(100)));
+        while (!stem.empty() && (stem.front() == L' ' || stem.front() == L'.')) stem.erase(0, 1);
+        while (!stem.empty() && (stem.back() == L' ' || stem.back() == L'.')) stem.pop_back();
+        // A device's name (CON, COM1...), also before a first dot, is no file's: with a mark before it, it is.
+        const auto first = stem.substr(0, stem.find(L'.'));
+        const bool device = _wcsicmp(first.c_str(), L"CON") == 0 || _wcsicmp(first.c_str(), L"PRN") == 0 || _wcsicmp(first.c_str(), L"AUX") == 0 || _wcsicmp(first.c_str(), L"NUL") == 0
+            || (first.size() == 4 && (_wcsnicmp(first.c_str(), L"COM", 3) == 0 || _wcsnicmp(first.c_str(), L"LPT", 3) == 0));
+        return (stem.empty() ? L"Photo" : device ? L"_" + stem : stem) + end;
     }
 }
 
@@ -1453,18 +1506,29 @@ extern "C"
     __declspec(dllexport) int KosPhoneLines(const wchar_t* const* lines, int count, wchar_t* out, int length)
     {
         KosStart::PhoneView v;
-        std::wstring id, data;
-        bool ok = false;
+        KosStart::PhoneExtra x;
         int last = 0;
-        for (int i = 0; i < count; i++) last = static_cast<int>(KosStart::ParsePhoneLine(lines[i], v, id, data, ok));
+        for (int i = 0; i < count; i++) last = static_cast<int>(KosStart::ParsePhoneLine(lines[i], v, x));
         std::wstring text = (v.There ? L"there|" : L"gone|") + v.Name + L"|" + std::to_wstring(v.Battery) + L"|" + std::to_wstring(v.FullMin) + L"|" + std::to_wstring(v.Dnd) + L"|" + std::to_wstring(v.Held)
-            + L"|" + (v.Media ? v.Title : L"-") + L"|" + id + L"|" + (ok ? L"ok" : L"no");
+            + L"|" + (v.Media ? v.Title : L"-") + L"|" + x.Id + L"|" + (x.Ok ? L"ok" : L"no");
+        if (v.Files || v.Clip || !v.Photos.empty() || !v.CallId.empty() || x.Size) text += std::wstring(L"|") + (v.Files ? L"F" : L"") + (v.Clip ? L"C" : L"") + L"|" + std::to_wstring(v.Photos.size()) + L"|" + v.Caller
+            + (v.CallDecline ? L"/decline" : L"") + (v.CallSilence ? L"/silence" : L"") + (v.CallSilenced ? L"/silenced" : L"") + L"|" + std::to_wstring(x.Size);
         for (const auto& n : v.Notes) text += L"\n" + n.Id + L"|" + n.Title + L"|" + n.Text + (n.Clear ? L"|x" : L"|") + (n.Reply ? L"|r" : L"|");
         return wcscpy_s(out, length, text.c_str()) == 0 ? last : -2;
     }
     __declspec(dllexport) int KosPhoneAsk(const wchar_t* what, int on, const wchar_t* id, const wchar_t* text, wchar_t* out, int length)
     {
         const auto line = KosStart::PhoneAskLine(what, on != 0, id, text);
+        return wcscpy_s(out, length, line.c_str()) == 0 ? static_cast<int>(line.size()) : -2;
+    }
+    __declspec(dllexport) int KosPhonePictureName(const wchar_t* name, wchar_t* out, int length)
+    {
+        const auto n = KosStart::PictureName(name);
+        return wcscpy_s(out, length, n.c_str()) == 0 ? static_cast<int>(n.size()) : -2;
+    }
+    __declspec(dllexport) int KosPhoneFile(const wchar_t* name, long long size, wchar_t* out, int length)
+    {
+        const auto line = KosStart::PhoneFileLine(name, size);
         return wcscpy_s(out, length, line.c_str()) == 0 ? static_cast<int>(line.size()) : -2;
     }
     __declspec(dllexport) int KosPhoneFits(int toTheLeft, int x, int width, int gap, int left, int right) { return KosStart::PhoneFits(toTheLeft != 0, x, width, gap, left, right) ? 1 : 0; }

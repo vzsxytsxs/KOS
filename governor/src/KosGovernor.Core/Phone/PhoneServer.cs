@@ -721,8 +721,8 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                     case "l-done" when l is { N: { } n, Ok: { } ok }:
                         string? what;
                         lock (_asked) _asked.Remove(n, out what);
-                        link.Ended(n);
-                        if (what is not null) server.PanelDone?.Invoke(what, ok);
+                        var moved = link.Ended(n);
+                        if (what is not null && (moved || what is not ("file" or "photo"))) server.PanelDone?.Invoke(what, ok);
                         return true;
                 }
                 if (l is null || !link.Take(l))

@@ -19,6 +19,8 @@ public class KosStartPhoneTests
     const string Core = "KosStartCore.dll";
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPhoneLines(string[] lines, int count, char[] output, int length);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPhoneAsk(string what, int on, string id, string text, char[] output, int length);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPhonePictureName(string name, char[] output, int length);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPhoneFile(string name, long size, char[] output, int length);
     [DllImport(Core)] static extern int KosPhoneFits(int toTheLeft, int x, int width, int gap, int left, int right);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPhonePipeId(string text);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPhoneType(string keys, char[] output, int length);
@@ -97,6 +99,85 @@ public class KosStartPhoneTests
     }
 
     [Fact]
+    public void What_the_app_turned_on_the_pictures_and_a_call_are_read()
+    {
+        var line = Line();
+        line["can"] = new JsonArray("files", "clip", "calls", "something new");
+        line["photos"] = new JsonArray("00000000000000d1", "00000000000000d2");
+        line["call"] = JsonNode.Parse("""{"id":"00000000000000e1","name":"Marina","decline":true,"silence":true,"silenced":false}""");
+        var (kind, text) = Read(line.ToJsonString());
+        Assert.Equal(Phone, kind);
+        Assert.StartsWith("there|Pixel 8|64|40|0|0|Song||no|FC|2|Marina/decline/silence|0\n", text);
+        foreach (var bad in new Action<JsonObject>[] { l => l["can"] = "files", l => l["can"] = new JsonArray(1), l => l["photos"] = new JsonArray("a", "b", "c", "d", "e"), l => l["photos"] = new JsonArray(""), l => l["photos"] = new JsonArray(new string('a', 17)), l => l["call"]!.AsObject().Remove("decline"), l => l["call"]!["name"] = new string('a', 101) })
+        {
+            var l = JsonNode.Parse(line.ToJsonString())!.AsObject();
+            bad(l);
+            Assert.Equal((Bad, text), Read(line.ToJsonString(), l.ToJsonString()));
+        }
+    }
+
+    [Theory]
+    [InlineData("""{"t":"photo","id":"00000000000000d1","image":"AAAA"}""", 5)]
+    [InlineData("""{"t":"file-go"}""", 6)]
+    [InlineData("""{"t":"file-got","size":2147483648}""", 7)]
+    [InlineData("""{"t":"photo-send","name":"a.jpg","size":5}""", 8)]
+    [InlineData("""{"t":"photo-data","data":"AAAA"}""", 9)]
+    [InlineData("""{"t":"text","text":"hi"}""", 10)]
+    [InlineData("""{"t":"file-got"}""", 0)]
+    [InlineData("""{"t":"file-got","size":2147483649}""", 0)]
+    [InlineData("""{"t":"photo-send","name":"a.jpg"}""", 0)]
+    [InlineData("""{"t":"photo-send","name":"a.jpg","size":0}""", 0)]
+    [InlineData("""{"t":"photo-send","name":"a.jpg","size":104857601}""", 0)]
+    [InlineData("""{"t":"photo-data"}""", 0)]
+    [InlineData("""{"t":"text"}""", 0)]
+    [InlineData("""{"t":"photo","id":"00000000000000d1"}""", 0)]
+    public void A_transfer_s_lines(string line, int kind) => Assert.Equal(kind, Read(line).Kind);
+
+    [Fact]
+    public void Parts_and_texts_past_their_limit_are_bad()
+    {
+        Assert.Equal(9, Read($$"""{"t":"photo-data","data":"{{new string('A', 65536)}}"}""").Kind);
+        Assert.Equal(Bad, Read($$"""{"t":"photo-data","data":"{{new string('A', 65537)}}"}""").Kind);
+        Assert.Equal(10, Read($$"""{"t":"text","text":"{{new string('a', 4000)}}"}""").Kind);
+        Assert.Equal(Bad, Read($$"""{"t":"text","text":"{{new string('a', 4001)}}"}""").Kind);
+        Assert.Equal(Bad, Read($$"""{"t":"photo","id":"a","image":"{{new string('A', 20_000)}}"}""").Kind);
+    }
+
+    [Theory] // what the phone calls its picture, and the name it gets in Pictures\KOS (empty: refused)
+    [InlineData("IMG_1.jpg", "IMG_1.jpg")]
+    [InlineData("a.JPEG", "a.JPEG")]
+    [InlineData("foto da praia.heic", "foto da praia.heic")]
+    [InlineData(@"..\..\Start Menu\x.png", "Start Menux.png")]
+    [InlineData("/etc/a:b*c?.png", "etcabc.png")]
+    [InlineData("a.jpg.exe", "")]
+    [InlineData("a.lnk", "")]
+    [InlineData("a.jpg::$DATA", "")]
+    [InlineData("a.exe .jpg", "a.exe.jpg")]
+    [InlineData("jpg", "")]
+    [InlineData("", "")]
+    [InlineData(".jpg", "Photo.jpg")]
+    [InlineData("CON.jpg", "_CON.jpg")]
+    [InlineData("com1.tar.png", "_com1.tar.png")]
+    [InlineData("a.jpg. . ", "a.jpg")]
+    public void A_picture_s_name_here(string asked, string name)
+    {
+        var b = new char[400];
+        KosPhonePictureName(asked, b, b.Length);
+        Assert.Equal(name, new string(b, 0, Array.IndexOf(b, '\0')));
+    }
+
+    [Fact]
+    public void A_long_picture_name_keeps_its_ending_and_a_file_says_its_exact_size()
+    {
+        var b = new char[4000];
+        KosPhonePictureName(new string('a', 300) + ".webp", b, b.Length);
+        Assert.Equal(new string('a', 100) + ".webp", new string(b, 0, Array.IndexOf(b, '\0')));
+        KosPhoneFile("a \"b\" é.bin", 2147483647, b, b.Length);
+        var line = JsonDocument.Parse(new string(b, 0, Array.IndexOf(b, '\0'))).RootElement;
+        Assert.Equal(("file", "a \"b\" é.bin", 2147483647L), (line.GetProperty("t").GetString(), line.GetProperty("name").GetString(), line.GetProperty("size").GetInt64()));
+    }
+
+    [Fact]
     public void Icons_and_answers_are_read()
     {
         Assert.Equal((Icon, "gone||0|-1|-1|0|-|00000000000000cc|no"), Read("""{"t":"icon","id":"00000000000000cc","image":"AAAA"}"""));
@@ -146,11 +227,14 @@ public class KosStartPhoneTests
     public void KOS_Start_s_phone_code_logs_fixed_texts_only_and_opens_only_the_pipe()
     {
         var folder = Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "shell", "start");
-        var code = string.Concat(new[] { "PhoneCore.h", "PhoneData.h", "PhonePanel.h" }.Select(f => File.ReadAllText(Path.Combine(folder, f))));
+        var code = string.Concat(new[] { "PhoneCore.h", "PhoneData.h", "PhonePanel.h", "PhoneFiles.h" }.Select(f => File.ReadAllText(Path.Combine(folder, f))));
         foreach (System.Text.RegularExpressions.Match log in System.Text.RegularExpressions.Regex.Matches(code, @"\bLog\((.*?)\);")) Assert.Matches("^L\"[^\"]*\"$", log.Groups[1].Value);
         Assert.DoesNotMatch(@"\bWriteText\(|WriteLogLine|RegSet|OutputDebugString|ofstream|_wfopen", code);
         Assert.Contains(@"CreateFileW((L""\\\\.\\pipe\\KOS-phone-"" + name).c_str()", code);
-        Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW"));
+        // the pipe, the file the person sends (read), and a picture's own new file: nothing there is ever written over
+        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW").Count);
+        Assert.Contains("CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING", code);
+        Assert.Contains("CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ, nullptr, CREATE_NEW", code);
     }
 
     [Fact]
