@@ -76,7 +76,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 ### What it does not do
 
 - It does not guarantee that any anti-cheat accepts the PC.
-- It does not touch rules for a game's own priority, affinity or CPU sets (README: games get CPU sets "and anti-cheats accept it better"), *Game cores*, the power plan, service stops, efficiency mode, the standby purge, low-latency audio or the other gamemode changes.
+- It does not touch rules for a game's own priority, affinity or CPU sets (README: games get CPU sets "and anti-cheats accept it better"), *Game cores*, the power plan, service stops, efficiency mode and low disk and memory priority for background programs (both change only other programs, never the game, what it opened or an anti-cheat), the standby purge, low-latency audio or the other gamemode changes.
 - It does not close an RTSS you started yourself (or one an engine that has restarted since had started), and it does not unload an RW that is already installed: the pinned sign-in script (`bin\3\XHCI-IMOD-Interval.ps1`, hash-pinned) loads the driver at sign-in whatever the switch says. The check reports that (`rw-installed`; fix: turn *USB interrupt moderation off* off).
 - It does not change a Windows protection (VBS, memory integrity, the driver blocklist, KOS Firewall, test signing): those are the user's own switches; the check lists them.
 - It does not touch KOS Shell: its DLL goes into Explorer and some Windows programs, never into games (`DarkApps.cs`); the check reports it as information only.

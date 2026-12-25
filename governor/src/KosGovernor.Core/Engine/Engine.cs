@@ -15,7 +15,7 @@ public sealed class Engine
     readonly Dictionary<int, long> _seen = new(), _seenThreads = new();
     readonly Dictionary<int, (long Create, ModuleMap Map)> _modules = new();
     /// <summary>Processes whose rule also covers the programs they open, and those programs (pid → start, rule).</summary>
-    readonly Dictionary<int, (long Create, ProcessRule Rule)> _tree = new();
+    internal readonly Dictionary<int, (long Create, ProcessRule Rule)> _tree = new();
     /// <summary>Games given the gamemode cores (pid → start): back to all cores when gamemode turns off.</summary>
     readonly Dictionary<int, long> _gameCores = new();
     /// <summary>CPU sets for games without a rule while gamemode is on; null = off.</summary>
@@ -26,6 +26,9 @@ public sealed class Engine
     readonly CpuLimiter _limiter = new();
     readonly Restraint _restraint = new();
     readonly ThreadDirector _director = new(CpuTopology.Current);
+    readonly BackgroundSweep<LoweredProcess> _lowDisk = BackgroundChanges.DiskAndMemory();
+    /// <summary>Only while an option that slows background programs down works: the one that comes to the front is put back at once.</summary>
+    internal ForegroundWatch? _front;
     // The Director page's channel (DirectorChannel, one way: published here, read by the governor) and the session's Director section.
     DirectorSummary _directorSummary = new();
     long _directorPublishedMs = long.MinValue;
@@ -46,7 +49,7 @@ public sealed class Engine
     Dictionary<string, ProcessRule> _active = new(StringComparer.OrdinalIgnoreCase);
     GameList _games = new(Array.Empty<GameEntry>());
     string? _game, _autoGame;
-    GamemodeSystemState? _system;
+    internal GamemodeSystemState? _system;
     SessionRecorder? _recorder;
     RtssOsd? _osd;
     DateTime _stamp;
@@ -69,7 +72,7 @@ public sealed class Engine
     internal AntiCheatGuard Guard { get; init; } = new();
     internal Func<AntiCheatMode> CompatMode { get; init; } = AntiCheatCompat.Mode;
     /// <summary>The processes as this tick read them: what the guard decides on, also when a configuration reload or the hotkey asks.</summary>
-    IReadOnlyList<ProcessEntry> _snapshot = [];
+    internal IReadOnlyList<ProcessEntry> _snapshot = [];
     /// <summary>The RTSS this engine started; null = none, or it is closed again.</summary>
     (int Pid, long Create)? _rtssStarted;
     long _holdRetryMs;
@@ -124,7 +127,7 @@ public sealed class Engine
     internal bool AntiCheatHolds(LibraryGame game) => _compat == AntiCheatMode.Auto ? Config.AutoGamemode.NoAntiCheat?.Contains(game.Id) != true || Guard.OnThePc(_snapshot) is not null : _compat != AntiCheatMode.Off;
     /// <summary>The thread director's last snapshot (the phone's live view); null before the first.</summary>
     internal DirectorSnapshot? LastDirector { get; private set; }
-    public bool Gamemode { get; private set; }
+    public bool Gamemode { get; internal set; }
     public string Tooltip { get; private set; } = "KOS Engine";
     // For the status window (read from the tray's thread: plain values, a stale one is fine)
     public int RuleCount => _active.Count;
@@ -290,6 +293,7 @@ public sealed class Engine
             try { _restraint.Tick(restrain, snapshot, _usage, p => Throttleable(p, byPid) && !GamemodeSystem.NeverThrottled(p.Name), nowMs); }
             catch (Exception ex) { Log.Warn($"Gamemode: lowering busy background programs failed: {ex.Message}"); }
         }
+        Behind(snapshot);
         if (Gamemode && _system is { } directed)
         {
             try
@@ -327,6 +331,41 @@ public sealed class Engine
         var mode = KosToolbox.Core.Text.Txt.EngTooltipMode(Gamemode, _auto.TurnedOnByAuto ? _autoGame : null);
         var tip = $"KOS Engine\n{Current.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
         Tooltip = tip.Length > 127 ? tip[..127] : tip;
+    }
+
+    /// <summary>What gamemode changes in the programs behind the game (<see cref="BackgroundSweep{T}"/>), and the watch that ends it for the one that comes to the front.</summary>
+    internal void Behind(List<ProcessEntry> snapshot)
+    {
+        if (!Gamemode || _system is not { } state) { StopWatching(); return; }
+        var s = Sys;
+        try
+        {
+            if (s.BackgroundLowDiskMemory) _lowDisk.Tick(state, snapshot, Behindable(snapshot));
+            else _lowDisk.Stop(state);
+        }
+        catch (Exception ex) { Log.Warn($"Gamemode: disk and memory priority of background programs failed: {ex.Message}"); }
+        if (s.BackgroundLowDiskMemory) _front ??= new ForegroundWatch(() => Wake.Set()); else StopWatching();
+    }
+
+    void StopWatching()
+    {
+        _front?.Dispose();
+        _front = null;
+    }
+
+    /// <summary>The same programs as efficiency mode, without what opens games: a process gets its disk and memory priority from the one that opened it.</summary>
+    internal Func<ProcessEntry, Behind> Behindable(IReadOnlyList<ProcessEntry> snapshot, Func<int, string?>? imagePath = null)
+    {
+        imagePath ??= ProcessControl.ImagePath;
+        var byPid = new Dictionary<int, ProcessEntry>(snapshot.Count);
+        foreach (var p in snapshot) byPid[p.Pid] = p;
+        var (games, openers) = (GameTree(snapshot, IsGame, launchers: false), GameTree(snapshot, IsGame));
+        var library = Library?.Games ?? [];
+        return p =>
+            p.SessionId != _session || games.Contains(p.Pid) || _active.ContainsKey(p.Name) || _tree.ContainsKey(p.Pid) ? Core.Behind.Never
+            : library.Count > 0 && imagePath(p.Pid) is { } path && GameLibrary.Owner(library, path) is not null ? Core.Behind.Never // a game's own launcher or anti-cheat
+            : openers.Contains(p.Pid) || !Throttleable(p, byPid) ? Core.Behind.LeftAlone
+            : Core.Behind.Changed;
     }
 
     readonly CompositorMonitor _compositor = new();
@@ -461,7 +500,8 @@ public sealed class Engine
     /// <summary>Listed games, everything they opened (at any depth) and what opened them (a launcher): left alone by the memory clean.</summary>
     internal HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot) => GameTree(snapshot, IsGame);
 
-    internal static HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot, Func<string, bool> isGame)
+    /// <param name="launchers">Also what opened them.</param>
+    internal static HashSet<int> GameTree(IReadOnlyList<ProcessEntry> snapshot, Func<string, bool> isGame, bool launchers = true)
     {
         var byPid = new Dictionary<int, ProcessEntry>(snapshot.Count);
         foreach (var p in snapshot) byPid[p.Pid] = p;
@@ -473,7 +513,7 @@ public sealed class Engine
             foreach (var p in snapshot)
                 if (!set.Contains(p.Pid) && set.Contains(p.ParentPid) && byPid[p.ParentPid].CreateTime <= p.CreateTime && set.Add(p.Pid)) added = true;
         }
-        foreach (var g in games)
+        if (launchers) foreach (var g in games)
             if (byPid.TryGetValue(g.ParentPid, out var parent) && parent.CreateTime <= g.CreateTime) set.Add(parent.Pid);
         return set;
     }
@@ -596,6 +636,7 @@ public sealed class Engine
         _seen.Clear();
         _seenThreads.Clear();
         _tree.Clear();
+        if (_system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => _lowDisk.Leave(changed, _snapshot, _active.ContainsKey));
     }
 
     /// <summary>
@@ -606,12 +647,13 @@ public sealed class Engine
     /// program is covered by mistake.
     /// </summary>
     /// <returns>Whether the program is covered by a parent's rule (even if that rule is still waiting its delay).</returns>
-    bool Inherit(ProcessEntry p, Dictionary<int, long> alive, long now)
+    internal bool Inherit(ProcessEntry p, Dictionary<int, long> alive, long now)
     {
         if (!_tree.TryGetValue(p.ParentPid, out var parent) || !Opened(parent.Create, p, alive)) return false;
         _tree[p.Pid] = (p.CreateTime, parent.Rule);
         if (Waiting(parent.Rule, p.CreateTime, now) || _seen.TryGetValue(p.Pid, out var created) && created == p.CreateTime) return true;
         _seen[p.Pid] = p.CreateTime;
+        if (!parent.Rule.IsEmpty && _system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => _lowDisk.Leave(changed, [p], _ => true));
         if (!parent.Rule.IsEmpty) Report(p, $"{parent.Rule.Exe} (opened {p.Name})", ProcessControl.Apply(p.Pid, parent.Rule, Config.Masks, _topo, p.CreateTime));
         return true;
     }
@@ -853,10 +895,12 @@ public sealed class Engine
         catch (Exception ex) { Log.Warn($"Gamemode: turning low-latency audio off failed: {ex.Message}"); }
     }
 
-    void RestoreSystem()
+    internal void RestoreSystem()
     {
         _director.Reset();
+        StopWatching();
         if (_system is null) return;
+        GamemodeSystem.Step("disk and memory priority", () => _lowDisk.Stop(_system));
         GamemodeSystem.Restore(_system);
         _system = null;
     }
