@@ -12,7 +12,7 @@ public class AntiCheatPolicyTests
     internal static GamemodeSystemSettings Everything() => new()
     {
         PowerPlan = true, StopWindowsUpdate = true, StopSearch = true, TransparencyOff = true, CStatesOff = true, PurgeStandby = true, KeepAwake = true, WifiLowLatency = true,
-        RestrainBackground = true, BackgroundLowDiskMemory = true, LowLatencyAudio = true, DwmMmcss = true, BackgroundEfficiency = true, GameCores = true, GameCoresSpec = "p-cores",
+        RestrainBackground = true, BackgroundLowDiskMemory = true, MoveBackgroundAlone = true, LowLatencyAudio = true, DwmMmcss = true, BackgroundEfficiency = true, GameCores = true, GameCoresSpec = "p-cores",
         HeavyThreads = 3, MoveBackground = true, NormalizePriorities = true, AvoidInterrupts = true,
         // what the switch skips
         CleanMemory = true, ThreadDirector = true,
@@ -53,7 +53,7 @@ public class AntiCheatPolicyTests
         foreach (var p in props) Assert.Equal(p.GetValue(s), p.GetValue(e));
         // The ones a game's own rules and the other gamemode changes rely on, by name.
         Assert.True(e.GameCores); Assert.Equal("p-cores", e.GameCoresSpec); Assert.True(e.PowerPlan); Assert.True(e.BackgroundEfficiency);
-        Assert.True(e.BackgroundLowDiskMemory); // it never touches the game
+        Assert.True(e.BackgroundLowDiskMemory && e.MoveBackgroundAlone); // they never touch the game
         Assert.True(e.RestrainBackground); Assert.True(e.PurgeStandby); Assert.True(e.DwmMmcss); Assert.True(e.LowLatencyAudio); Assert.True(e.KeepAwake);
     }
 
@@ -146,6 +146,9 @@ public class AntiCheatPolicyTests
         var tick = source[source.IndexOf("public void Tick()", StringComparison.Ordinal)..];
         Assert.InRange(tick.IndexOf("SyncCompat(snapshot);", StringComparison.Ordinal), 1, tick.IndexOf("if (_toggle)", StringComparison.Ordinal));
         Assert.InRange(tick.IndexOf("if (_toggle)", StringComparison.Ordinal), 1, tick.IndexOf("Automatic(snapshot);", StringComparison.Ordinal));
+        // The director's changes go before the programs behind the game are looked at, and theirs before the director moves any.
+        Assert.InRange(tick.IndexOf("_director.Stop(stopped)", StringComparison.Ordinal), 1, tick.IndexOf("Behind(snapshot);", StringComparison.Ordinal));
+        Assert.InRange(tick.IndexOf("Behind(snapshot);", StringComparison.Ordinal), 1, tick.IndexOf("Direct(directed,", StringComparison.Ordinal));
         // Every gated feature reads Sys.
         foreach (var gated in new[] { "!Sys.RtssKeepRunning", "Gamemode && Sys.RtssOsd", "if (Sys.ThreadDirector) Direct(", "GamemodeSystem.Apply(Sys)", "_director.Tick(state, Sys,", "var s = Sys;" })
             Assert.Contains(gated, source);

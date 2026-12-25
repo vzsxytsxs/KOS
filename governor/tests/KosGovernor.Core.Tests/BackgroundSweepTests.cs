@@ -300,6 +300,129 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.Equal((IoPriority.VeryLow, MemoryPriority.Normal), Read(p));
     }
 
+    // ---------- off the game's cores ----------
+
+    static readonly CpuTopology X3d = new(Enumerable.Range(0, 16).Select(i => new LogicalCpu(i, (uint)(256 + i), i / 2, 0, i < 8 ? 0 : 8)), new Dictionary<int, long> { [0] = 96L << 20, [8] = 32L << 20 });
+    static readonly CpuTopology Hybrid = new(Enumerable.Range(0, 12).Select(i => new LogicalCpu(i, (uint)(256 + i), i, i < 6 ? 1 : 0)));
+    static readonly CpuTopology Alike = new(Enumerable.Range(0, 6).Select(i => new LogicalCpu(i, (uint)(256 + i), i, 0)));
+
+    [Fact]
+    public void WhatIsLeftOverFollowsTheChosenCoresElseTheDirectorsOwnRule()
+    {
+        Assert.Equal(0xFF00UL, BackgroundChanges.LeftOver(X3d, null));   // the CCD without the V-Cache
+        Assert.Equal(0xFC0UL, BackgroundChanges.LeftOver(Hybrid, null)); // the E-cores
+        Assert.Equal(0UL, BackgroundChanges.LeftOver(Alike, null));      // nothing to spare
+        Assert.Equal(0x01UL, BackgroundChanges.LeftOver(Alike, 0x3E));
+        Assert.Equal(0xFFUL, BackgroundChanges.LeftOver(X3d, 0xFF00));   // the chosen ones win
+        Assert.Equal(0UL, BackgroundChanges.LeftOver(Alike, 0x3F));
+        Assert.Equal(0UL, BackgroundChanges.LeftOver(X3d, 0x5555));      // one thread of every core: no whole core is free
+        Assert.Equal(0xFFF0UL, BackgroundChanges.LeftOver(X3d, 0x5));    // two cores, by one thread each
+    }
+
+    static ulong? Sets(ProcessEntry p) => ProcessControl.Read(p.Pid, false, CpuTopology.Current).CpuSets;
+
+    [Fact]
+    public void AProgramIsKeptOffTheGamesCoresAndGetsThemBack()
+    {
+        var topo = CpuTopology.Current;
+        if (topo.Cpus.Count < 2) return; // nowhere to move it
+        var p = Waiting();
+        var target = topo.AllMask & (~topo.AllMask + 1); // one processor
+        var (state, front) = (new GamemodeSystemState(), 0);
+        ulong? atSave = null;
+        string? file = null;
+        var sweep = BackgroundChanges.OffGameCores(topo, () => target, () => front, s => { atSave ??= Sets(p); file = JsonSerializer.Serialize(s, GovernorJson.Default.GamemodeSystemState); }, _ => @"D:\Apps\ping.exe");
+        sweep.Tick(state, [p], _ => Behind.Changed);
+        Assert.Equal(0UL, atSave); // journaled first
+        Assert.Equal(target, Sets(p));
+        // after a crash the journal alone brings it back
+        Assert.Equal(1, BackgroundChanges.OffGameCores(topo, () => 0).Undo(JsonSerializer.Deserialize(file!, GovernorJson.Default.GamemodeSystemState)!));
+        Assert.Equal(0UL, Sets(p));
+
+        sweep.Stop(state);
+        sweep.Tick(state, [p], _ => Behind.Changed);
+        Assert.Equal(target, Sets(p));
+        front = p.Pid;
+        sweep.Tick(state, [p], _ => Behind.Changed);
+        Assert.Equal(0UL, Sets(p)); // in front: every core again
+    }
+
+    [Fact]
+    public void CoresTheProgramHasOrTheUserGaveItMeanwhileStay()
+    {
+        var topo = CpuTopology.Current;
+        if (topo.Cpus.Count < 3) return;
+        var p = Waiting();
+        void Give(string spec) => Assert.Empty(ProcessControl.Apply(p.Pid, new ProcessRule { Exe = "x", CpuSets = spec }, [], topo));
+        var state = new GamemodeSystemState();
+        var sweep = BackgroundChanges.OffGameCores(topo, () => 1UL, () => 0, _ => { }, _ => @"D:\Apps\ping.exe");
+        Give("1");
+        sweep.Tick(state, [p], _ => Behind.Changed);
+        Assert.Empty(state.KeptOff);
+        Assert.Equal(2UL, Sets(p));
+        Give("0"); // its own choice is the very one gamemode would make: still its own afterwards
+        sweep.Stop(state);
+        sweep.Tick(state, [p], _ => Behind.Changed);
+        sweep.Stop(state);
+        Assert.Equal(1UL, Sets(p));
+        Give(CpuSpec.All);
+        sweep.Stop(state);
+        sweep.Tick(state, [p], _ => Behind.Changed);
+        Assert.Equal(1UL, Sets(p));
+        Give("2"); // during the game
+        sweep.Stop(state);
+        Assert.Equal(4UL, Sets(p));
+    }
+
+    [Fact]
+    public void AGameWithARuleIsWhereItsRuleSaysAndSeveralGamesAddUp()
+    {
+        var engine = new Engine { SystemEffects = false };
+        engine.Use(new GovernorConfig
+        {
+            Profiles = [new Profile { Rules = [new ProcessRule { Exe = "kostestruled.exe", CpuSets = "1" }] }],
+            AutoGamemode = new() { Games = [new GameEntry("kostestgame", "Game", false), new GameEntry("kostestruled", "Ruled", false)] },
+        });
+        var topo = CpuTopology.Current;
+        ulong Core(int cpu) => topo.Cores.First(c => c.Any(l => l.Index == cpu)).Aggregate(0UL, (m, l) => m | 1UL << l.Index);
+        ProcessEntry G(int pid, string name) => new(pid, 1, name, 100, 8, 0, Session, 0, Array.Empty<ThreadEntry>());
+        var s = new GamemodeSystemSettings { MoveBackgroundAlone = true, GameCores = true, GameCoresSpec = "0" };
+        Assert.Equal(topo.AllMask & ~Core(0), engine.LeftOver(s, [G(10, "kostestgame.exe")]));
+        Assert.Equal(topo.AllMask & ~Core(1), engine.LeftOver(s, [G(11, "kostestruled.exe")])); // its rule, not Game cores
+        Assert.Equal(topo.AllMask & ~Core(0) & ~Core(1), engine.LeftOver(s, [G(10, "kostestgame.exe"), G(11, "kostestruled.exe")]));
+        var opened = G(12, "kostestgame.exe"); // by a launcher whose rule includes what it opens
+        engine._tree[12] = (opened.CreateTime, new ProcessRule { Exe = "launcher.exe", CpuSets = "2", IncludeChildren = true });
+        Assert.Equal(topo.AllMask & ~Core(2), engine.LeftOver(s, [opened]));
+        engine._tree[12] = (opened.CreateTime + 1, new ProcessRule { Exe = "launcher.exe", CpuSets = "2" }); // another program's number, used again
+        Assert.Equal(topo.AllMask & ~Core(0), engine.LeftOver(s, [opened]));
+    }
+
+    [Fact]
+    public void WithTheDirectorOnEitherOptionMakesItMoveThem()
+    {
+        Assert.True(ThreadDirector.Moves(new() { MoveBackground = true })); // as before
+        Assert.True(ThreadDirector.Moves(new() { MoveBackground = false, MoveBackgroundAlone = true }));
+        Assert.False(ThreadDirector.Moves(new() { MoveBackground = false }));
+        Assert.Contains("if (Moves(s)) changed |= Move(", File.ReadAllText(Path.Combine(Path.GetDirectoryName(Source())!, "..", "..", "src", "KosGovernor.Core", "Director", "ThreadDirector.cs")));
+    }
+
+    static readonly int Session = Process.GetCurrentProcess().SessionId;
+
+    [Theory]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, false, true, false)] // not turned on
+    [InlineData(true, true, true, false)]   // the director does it
+    [InlineData(true, false, false, false)] // no game open
+    public void TheEngineKeepsThemOffOnlyWithoutTheDirectorAndWithAGameOpen(bool alone, bool director, bool game, bool kept)
+    {
+        var engine = new Engine { SystemEffects = false };
+        engine.Use(new GovernorConfig { AutoGamemode = new() { Games = [new GameEntry("kostestgame", "Game", false)] } });
+        List<ProcessEntry> open = game ? [new(10, 1, "kostestgame.exe", 100, 8, 0, Session, 0, Array.Empty<ThreadEntry>())] : [];
+        var first = CpuTopology.Current.Cores.First(c => c.Any(l => l.Index == 0)).Aggregate(0UL, (m, l) => m | 1UL << l.Index); // the whole core
+        var s = new GamemodeSystemSettings { MoveBackgroundAlone = alone, ThreadDirector = director, GameCores = true, GameCoresSpec = "0" };
+        Assert.Equal(kept ? CpuTopology.Current.AllMask & ~first : 0UL, engine.LeftOver(s, open));
+    }
+
     // ---------- the engine, with a real program behind a made-up game ----------
 
     readonly string _folder = Directory.CreateTempSubdirectory("kos-behind-").FullName;
@@ -372,6 +495,74 @@ public sealed class BackgroundSweepTests : IDisposable
     }
 
     [Fact]
+    public void TheEngineKeepsThemOffTheCoresOfTheGameWhileTheOptionIsOn()
+    {
+        if (CpuTopology.Current.Cores.Count() < 2) return; // nowhere to move it
+        ulong Off(int cpu) => CpuTopology.Current.AllMask & ~CpuTopology.Current.Cores.First(c => c.Any(l => l.Index == cpu)).Aggregate(0UL, (m, l) => m | 1UL << l.Index);
+        var (one, other) = (CpuTopology.Current.Cores.First().First().Index, CpuTopology.Current.Cores.Last().First().Index);
+        void Cores(GamemodeSystemSettings s, int cpu, bool director = false) => (s.MoveBackgroundAlone, s.GameCores, s.GameCoresSpec, s.ThreadDirector) = (true, true, cpu.ToString(), director);
+        var p = Program_();
+        List<ProcessEntry> open = [Entry(int.MaxValue - 3, "kostestgame.exe"), p];
+        var engine = new Engine { SystemEffects = false, Gamemode = true, _system = new(), _snapshot = open };
+        engine.Use(Playing(s => Cores(s, one)));
+        engine.Behind(open);
+        Assert.Equal(Off(one), Sets(p));
+        Assert.NotNull(engine._front);
+        engine.Use(Playing(s => Cores(s, other))); // other cores chosen during the game
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        engine.Behind([p]); // the game closed
+        Assert.Equal(0UL, Sets(p));
+        Assert.Null(engine._front);
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        engine.Use(Playing(s => Cores(s, other, director: true))); // the director moves them itself
+        engine.Behind(open);
+        Assert.Equal(0UL, Sets(p));
+        engine.Use(Playing(s => Cores(s, other)));
+        engine.Behind(open);
+        engine.Use(Playing(s => Cores(s, other), new ProcessRule { Exe = p.Name, Priority = CpuPriority.BelowNormal })); // a rule covers it from now on
+        Assert.Equal(0UL, Sets(p));
+        engine.Use(Playing(s => s.MoveBackgroundAlone = false));
+        engine.Behind(open);
+        engine.Use(Playing(s => Cores(s, other)));
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        engine._tree[1] = (50, new ProcessRule { Exe = "opener.exe", Priority = CpuPriority.BelowNormal, IncludeChildren = true }); // the rule of the one that opened it
+        Assert.True(engine.Inherit(p, new() { [1] = 50, [p.Pid] = p.CreateTime }, DateTime.UtcNow.ToFileTimeUtc()));
+        Assert.Equal(0UL, Sets(p));
+        // gamemode off, and on again: every program is looked at anew
+        engine._tree.Clear();
+        engine.RestoreSystem();
+        engine._system = new();
+        engine.Behind(open);
+        Assert.Equal(Off(other), Sets(p));
+        GamemodeSystem.Restore(engine._system); // what the next engine does with the journal
+        Assert.Equal(0UL, Sets(p));
+    }
+
+    /// <summary>Unlike the disk and memory priority, so what a moved program opens needs nothing put back.</summary>
+    [Fact]
+    public void AProgramDoesNotGetItsOpenersCpuSets()
+    {
+        var signal = $"KosSets{Environment.ProcessId}";
+        var cmd = Process.Start(new ProcessStartInfo("cmd.exe", $"/c waitfor /t 2 {signal}a >nul 2>nul & waitfor /t 60 {signal}b >nul 2>nul") { CreateNoWindow = true })!;
+        _started.Add(cmd);
+        Assert.Empty(ProcessControl.Apply(cmd.Id, new ProcessRule { Exe = "x", CpuSets = "0" }, [], CpuTopology.Current));
+        var since = cmd.StartTime.ToUniversalTime().ToFileTimeUtc() + 15_000_000;
+        ProcessEntry? child = null;
+        for (var i = 0; i < 100 && child is null; i++)
+        {
+            Thread.Sleep(100);
+            child = Snapshot.Take().FirstOrDefault(p => p.ParentPid == cmd.Id && p.Name.Equals("waitfor.exe", StringComparison.OrdinalIgnoreCase) && p.CreateTime > since);
+        }
+        Assert.NotNull(child);
+        _started.Add(Process.GetProcessById(child!.Pid));
+        Assert.NotEqual(0UL, ProcessControl.Read(cmd.Id, false, CpuTopology.Current).CpuSets);
+        Assert.Equal(0UL, Sets(child));
+    }
+
+    [Fact]
     public void TheNextEnginesRestoreBringsThemBack()
     {
         var p = Waiting();
@@ -400,7 +591,8 @@ public sealed class BackgroundSweepTests : IDisposable
     [Fact]
     public void ItIsOffByDefaultAndCountsAsAGamemodeChange()
     {
-        Assert.False(new GamemodeSystemSettings().BackgroundLowDiskMemory);
+        Assert.False(new GamemodeSystemSettings().BackgroundLowDiskMemory || new GamemodeSystemSettings().MoveBackgroundAlone);
+        Assert.True(new GamemodeSystemSettings { BackgroundEfficiency = false, MoveBackgroundAlone = true }.Any);
         Assert.True(new GamemodeSystemSettings { BackgroundEfficiency = false, BackgroundLowDiskMemory = true }.Any);
         Assert.False(new GamemodeSystemSettings { BackgroundEfficiency = false }.Any);
     }

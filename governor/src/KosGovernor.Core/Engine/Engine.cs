@@ -27,6 +27,10 @@ public sealed class Engine
     readonly Restraint _restraint = new();
     readonly ThreadDirector _director = new(CpuTopology.Current);
     readonly BackgroundSweep<LoweredProcess> _lowDisk = BackgroundChanges.DiskAndMemory();
+    readonly BackgroundSweep<PlacedProcess> _offCores;
+    /// <summary>The processors background programs are kept on now (without the director); 0 = not kept anywhere.</summary>
+    ulong _leftOver;
+    bool _saidNoneLeft;
     /// <summary>Only while an option that slows background programs down works: the one that comes to the front is put back at once.</summary>
     internal ForegroundWatch? _front;
     // The Director page's channel (DirectorChannel, one way: published here, read by the governor) and the session's Director section.
@@ -58,6 +62,9 @@ public sealed class Engine
     EventWaitHandle? _gamemodeFlag;
 
     public GovernorConfig Config { get; private set; } = new();
+
+    public Engine() => _offCores = BackgroundChanges.OffGameCores(_topo, () => _leftOver);
+
     /// <summary>
     /// Anti-cheat compatibility as read when the configuration loads and when gamemode turns on (docs/anticheat.md), and the profile's gamemode settings with it
     /// applied: this is what every gamemode feature below reads, so what the switch skips is decided in one place.
@@ -293,6 +300,8 @@ public sealed class Engine
             try { _restraint.Tick(restrain, snapshot, _usage, p => Throttleable(p, byPid) && !GamemodeSystem.NeverThrottled(p.Name), nowMs); }
             catch (Exception ex) { Log.Warn($"Gamemode: lowering busy background programs failed: {ex.Message}"); }
         }
+        // Turned off during a game: undone before the programs are looked at below, or they would still have the director's cores and count as having their own.
+        if (Gamemode && _system is { } stopped && !Sys.ThreadDirector) GamemodeSystem.Step("thread director", () => _director.Stop(stopped));
         Behind(snapshot);
         if (Gamemode && _system is { } directed)
         {
@@ -344,7 +353,36 @@ public sealed class Engine
             else _lowDisk.Stop(state);
         }
         catch (Exception ex) { Log.Warn($"Gamemode: disk and memory priority of background programs failed: {ex.Message}"); }
-        if (s.BackgroundLowDiskMemory) _front ??= new ForegroundWatch(() => Wake.Set()); else StopWatching();
+        try
+        {
+            var leftOver = LeftOver(s, snapshot);
+            var none = leftOver == 0 && s.MoveBackgroundAlone && !s.ThreadDirector && snapshot.Any(p => p.SessionId == _session && IsGame(p.Name));
+            if (none && !_saidNoneLeft) Log.Info("Gamemode: background programs stay where they are: the game's cores leave no whole core for them");
+            _saidNoneLeft = none;
+            if (leftOver != _leftOver) { _offCores.Stop(state); _leftOver = leftOver; } // turned off, other cores chosen, the game closed, or the director took over
+            if (leftOver != 0) _offCores.Tick(state, snapshot, Behindable(snapshot));
+        }
+        catch (Exception ex) { Log.Warn($"Gamemode: keeping background programs off the game's cores failed: {ex.Message}"); }
+        if (s.BackgroundLowDiskMemory || _leftOver != 0) _front ??= new ForegroundWatch(() => Wake.Set()); else StopWatching();
+    }
+
+    /// <summary>The processors for the programs behind the game; 0 while a thread director works (it moves them itself), no game is open or this CPU has none to spare.
+    /// The game is only looked up in the process list: neither it nor its threads are opened.</summary>
+    internal ulong LeftOver(GamemodeSystemSettings s, List<ProcessEntry> snapshot)
+    {
+        if (!s.MoveBackgroundAlone || s.ThreadDirector) return 0;
+        var left = _topo.AllMask;
+        var any = false;
+        foreach (var p in snapshot)
+        {
+            if (p.SessionId != _session || !IsGame(p.Name)) continue;
+            any = true;
+            // Where this game runs: the cores of its own rule or of the one its opener passed on, else Game cores (which a game with any rule doesn't get), else the director's rule.
+            var rule = _active.GetValueOrDefault(p.Name) ?? (_tree.TryGetValue(p.Pid, out var passed) && passed.Create == p.CreateTime ? passed.Rule : null);
+            var spec = rule is null ? s.GameCores ? s.GameCoresSpec : null : rule.CpuSets ?? rule.Affinity;
+            left &= BackgroundChanges.LeftOver(_topo, spec is null ? null : CpuSpec.Resolve(spec, _topo, Config.Masks, out _));
+        }
+        return any ? left : 0;
     }
 
     void StopWatching()
@@ -636,7 +674,7 @@ public sealed class Engine
         _seen.Clear();
         _seenThreads.Clear();
         _tree.Clear();
-        if (_system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => _lowDisk.Leave(changed, _snapshot, _active.ContainsKey));
+        if (_system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => { _lowDisk.Leave(changed, _snapshot, _active.ContainsKey); _offCores.Leave(changed, _snapshot, _active.ContainsKey); });
     }
 
     /// <summary>
@@ -653,7 +691,7 @@ public sealed class Engine
         _tree[p.Pid] = (p.CreateTime, parent.Rule);
         if (Waiting(parent.Rule, p.CreateTime, now) || _seen.TryGetValue(p.Pid, out var created) && created == p.CreateTime) return true;
         _seen[p.Pid] = p.CreateTime;
-        if (!parent.Rule.IsEmpty && _system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => _lowDisk.Leave(changed, [p], _ => true));
+        if (!parent.Rule.IsEmpty && _system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => { _lowDisk.Leave(changed, [p], _ => true); _offCores.Leave(changed, [p], _ => true); });
         if (!parent.Rule.IsEmpty) Report(p, $"{parent.Rule.Exe} (opened {p.Name})", ProcessControl.Apply(p.Pid, parent.Rule, Config.Masks, _topo, p.CreateTime));
         return true;
     }
@@ -901,6 +939,8 @@ public sealed class Engine
         StopWatching();
         if (_system is null) return;
         GamemodeSystem.Step("disk and memory priority", () => _lowDisk.Stop(_system));
+        GamemodeSystem.Step("programs off the game's cores", () => _offCores.Stop(_system));
+        _leftOver = 0;
         GamemodeSystem.Restore(_system);
         _system = null;
     }

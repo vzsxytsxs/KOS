@@ -54,6 +54,9 @@ public sealed class GamemodeSystemSettings
     public int HeavyThreads { get; set; } = 2;
     /// <summary>Thread director: other programs move off the game's cores.</summary>
     public bool MoveBackground { get; set; } = true;
+    /// <summary>Programs behind the game stay off its cores without the thread director (<see cref="BackgroundChanges.OffGameCores"/>). With the director on it does the
+    /// moving, as before, and this adds nothing. Off by default.</summary>
+    public bool MoveBackgroundAlone { get; set; }
     /// <summary>Thread director: other programs' Realtime priority drops to High and their time-critical threads to Highest.</summary>
     public bool NormalizePriorities { get; set; } = true;
     /// <summary>Thread director: a short interrupt trace (once a minute outside gamemode) keeps the busiest threads off the processors with the most DPC/ISR work.</summary>
@@ -84,7 +87,7 @@ public sealed class GamemodeSystemSettings
     public GamemodeSystemSettings Copy() => (GamemodeSystemSettings)MemberwiseClone();
 
     [JsonIgnore] public bool Any => PowerPlan || StopWindowsUpdate || StopSearch || TransparencyOff || CStatesOff || CleanMemory || BackgroundEfficiency
-        || PurgeStandby || KeepAwake || WifiLowLatency || RestrainBackground || BackgroundLowDiskMemory || LowLatencyAudio || DwmMmcss || ThreadDirector || RtssOsd || RtssFrameLimit > 0
+        || PurgeStandby || KeepAwake || WifiLowLatency || RestrainBackground || BackgroundLowDiskMemory || MoveBackgroundAlone || LowLatencyAudio || DwmMmcss || ThreadDirector || RtssOsd || RtssFrameLimit > 0
         || RtssLimiterMode != RtssLimiterMode.Own || RtssGameLimits.Count > 0;
 }
 
@@ -152,6 +155,8 @@ public sealed class GamemodeSystemState
     public List<ThrottledProcess> Restrained { get; set; } = new();
     /// <summary>Background programs whose disk and memory priority was lowered from Normal to Low.</summary>
     public List<LoweredProcess> LoweredDiskMemory { get; set; } = new();
+    /// <summary>Background programs kept off the game's cores without the thread director (its own are in <see cref="Placed"/>).</summary>
+    public List<PlacedProcess> KeptOff { get; set; } = new();
     /// <summary>Wi-Fi interfaces (GUID) whose background scan was turned off: turned back on on disable.</summary>
     public List<Guid> Wifi { get; set; } = new();
     /// <summary>Thread director: the game's threads given a core of their own.</summary>
@@ -385,6 +390,7 @@ public static class GamemodeSystem
             if (state.Restrained.Count > 0) Log.Info($"Gamemode: Normal priority back on {restored} background program(s) ({state.Restrained.Count - restored} closed or changed since).");
         });
         Step("disk and memory priority", () => BackgroundChanges.DiskAndMemory().Undo(state));
+        Step("programs off the game's cores", () => BackgroundChanges.OffGameCores(CpuTopology.Current, () => 0).Undo(state));
         Step("Wi-Fi", () =>
         {
             if (state.Wifi.Count == 0) return;

@@ -58,6 +58,7 @@ public static partial class Txt
     public static string GovSysAudio => L("low-latency audio", "áudio de baixa latência");
     public static string GovSysDwm => L("desktop compositor in MMCSS", "compositor da área de trabalho no MMCSS");
     public static string GovSysBackgroundEfficiency => L("background programs in efficiency mode", "programas em segundo plano no modo de eficiência");
+    public static string GovSysMoveAlone => L("background programs off the game's cores", "programas em segundo plano fora dos núcleos do jogo");
     public static string GovSysLowDiskMemory => L("background programs at low disk and memory priority", "programas em segundo plano com prioridade baixa de disco e memória");
     public static string GovSysRestrainBackground => L("busy background programs lowered", "programas ocupados em segundo plano rebaixados");
     public static string GovSysThreadDirector => L("thread director (moves other programs' threads)", "diretor de threads (move as threads de outros programas)");
