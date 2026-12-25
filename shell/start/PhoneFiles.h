@@ -57,7 +57,7 @@ namespace
         const auto stop = [&] { g.unlock(); PhoneSend(PhoneAskLine(L"stop", false, L"", L"", move)); g.lock(); };
         if (!PhoneSend(PhoneFileLine(name, size.QuadPart, move))) { g.lock(); finish(); return failed; }
         g.lock();
-        if (!g_phoneMoved.wait_for(g, std::chrono::seconds(30), [&] { return m.Go || over(); })) m.Stop = true;
+        if (!g_phoneMoved.wait_for(g, std::chrono::seconds(30), [&] { return m.Go || over(); })) { stop(); m = {}; g_phoneShared.Seq++; return failed; } // the phone says nothing: that is said here
         long long sent = 0;
         std::vector<BYTE> part(PhonePart);
         while (!over() && sent < size.QuadPart)

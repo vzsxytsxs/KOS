@@ -11,6 +11,9 @@ internal sealed record Notice(string Title, string Text, bool Warning, Action? C
     /// <summary>Held over an exclusive full-screen game rather than shown over it.</summary>
     public bool WaitsForGame => !Warning || HoldOverGame;
 
+    /// <summary>What a log may say of it.</summary>
+    public string ForLog => Private ? "its text isn't logged" : $"{Title}: {Text}";
+
     /// <summary>The same notice: same title, text and kind (the actions don't count).</summary>
     public bool Same(Notice other) => Title == other.Title && Text == other.Text && Warning == other.Warning;
 }

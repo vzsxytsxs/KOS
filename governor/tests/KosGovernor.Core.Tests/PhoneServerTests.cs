@@ -145,7 +145,7 @@ public sealed partial class PhoneServerTests : IDisposable
     }
 
     /// <summary>A phone: TLS that accepts only the pinned certificate, one JSON object per line.</summary>
-    sealed class Client : IDisposable
+    internal sealed class Client : IDisposable
     {
         readonly TcpClient _tcp;
         readonly SslStream _ssl;

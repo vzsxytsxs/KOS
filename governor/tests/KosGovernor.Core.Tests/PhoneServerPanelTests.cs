@@ -310,6 +310,15 @@ public sealed partial class PhoneServerTests
             c.Send(Note(title: secret + "-title", text: secret + "-text"));
             Until(() => View()?.Notes?.Length == 1, "the notification");
             ((IPanelPhones)_server).Ask(new PanelAsk { T = "reply", Id = "00112233445566aa", Text = secret + "-answer" });
+            // version 5: a file's name, a shared text, who calls and what is pasted there
+            c.Send(Status[..^1] + ",\"can\":[\"files\",\"photos\",\"clip\",\"calls\"]}");
+            c.Send(JsonSerializer.Serialize(new { t = "l-call", id = "00112233445566aa", title = secret + "-caller", decline = true, silence = true, silenced = false }));
+            c.Send(JsonSerializer.Serialize(new { t = "l-text", text = secret + "-shared" }));
+            Until(() => View()?.Call is not null, "the call");
+            IPanelPhones panel = _server;
+            Assert.True(panel.Ask(new PanelAsk { T = "file", Name = secret + ".txt", Size = 5 }));
+            Assert.False(panel.Ask(new PanelAsk { T = "file", Name = secret + "2.txt", Size = 5 })); // one at a time
+            Assert.True(panel.Ask(new PanelAsk { T = "clip", Text = secret + "-pasted" }));
             c.Send(Note(id: secret, title: secret));
             c.Closed();
         }
@@ -631,6 +640,21 @@ public class PhoneLinkTests
         }
         for (var i = 0; i < 300 && phones.Stopped < 2; i++) Thread.Sleep(10);
         Assert.Equal(2, phones.Stopped);
+    }
+
+    [Fact]
+    public void Fifty_small_files_in_a_row_are_not_faster_than_a_hand()
+    {
+        var phones = new Phones { Now = State() };
+        var offered = new System.Collections.Concurrent.BlockingCollection<string>();
+        using var host = new PhonePanelHost(phones, () => false, id => { offered.Add(id); return true; }, _ => true);
+        var (pipe, reader) = Open(offered);
+        using (pipe)
+        {
+            pipe.Write(Encoding.UTF8.GetBytes(string.Concat(Enumerable.Range(1, 50).Select(i => $"{{\"t\":\"file\",\"name\":\"a\",\"size\":1,\"move\":{i}}}\n"))));
+            for (var i = 0; i < 300 && phones.Asked.Count < 50; i++) Thread.Sleep(10);
+            Assert.Equal(Enumerable.Range(1, 50), phones.Asked.Select(a => a.Move!.Value));
+        }
     }
 
     [Fact]

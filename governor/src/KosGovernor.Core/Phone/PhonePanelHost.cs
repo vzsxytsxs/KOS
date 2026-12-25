@@ -168,9 +168,10 @@ internal sealed class PhonePanelHost : IDisposable
             {
                 var ask = PhoneJson.ParseAsk(line);
                 if (ask?.T == "file-data") { _phones.Ask(ask); continue; } // at the transfer's own pace, checked there; one stopped meanwhile is dropped
-                if (pace.Take(Environment.TickCount64) != 0) // faster than a hand: dropped
+                // several files dropped at once come as fast as the phone takes them: one at a time, so its own answers are their pace
+                if (ask?.T != "file" && pace.Take(Environment.TickCount64) != 0) // faster than a hand: dropped
                 {
-                    if (ask?.T is "file" or "photo" or "clip") Done(ask.T, false, ask.Move);
+                    if (ask?.T is "photo" or "clip") Done(ask.T, false, ask.Move);
                     continue;
                 }
                 if (line.Length > MaxAskLine && ask?.T != "clip") ask = null;

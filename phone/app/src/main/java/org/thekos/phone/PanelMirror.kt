@@ -69,6 +69,27 @@ data class PanelCall(val id: String, val name: String, val decline: Boolean, val
     companion object { val NONE = PanelCall("", "", decline = false, silence = false, silenced = false) }
 }
 
+/** Whether a calling app's notification is of a call that rings now. [type]: Notification.CallStyle's own (Android 12), 0 when it isn't one. */
+fun rings(call: Boolean, type: Int, fullScreen: Boolean) = call && when (type) {
+    1 -> true // incoming
+    0 -> fullScreen // an older way: the screen it opens over the lock; a call under way has none
+    else -> false
+}
+
+/** The ringer silenced from the PC for one call. A phone that is on silent or vibrate already is never touched; [saved] outlives the app. */
+class Hush(private val saved: () -> Boolean, private val save: (Boolean) -> Unit, private val normal: () -> Boolean, private val mute: (Boolean) -> Boolean) {
+    val quiet get() = saved() || !normal()
+
+    @Synchronized fun on(): Boolean {
+        if (quiet) return true
+        save(true) // first: killed in between, it is still put back
+        return mute(true).also { if (!it) save(false) }
+    }
+
+    /** The call is over, or nobody can tell any more. */
+    @Synchronized fun over() { if (saved()) { mute(false); save(false) } }
+}
+
 /**
  * What the PC was told and what is true now: [take] gives the lines that make up the difference, and nothing when nothing changed. Kept in
  * memory only. Pure (tested on the JVM).

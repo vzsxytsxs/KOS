@@ -181,6 +181,36 @@ class PanelMovesTest {
         m.status(status.copy(can = PanelItem.ALL)); assertEquals(listOf("l-status", "l-photos", "l-photo", "l-photo"), kinds())
     }
 
+    @Test fun a_call_that_rings_and_only_that() {
+        assertTrue(rings(call = true, type = 1, fullScreen = false))
+        assertTrue(rings(call = true, type = 0, fullScreen = true)) // before Android 12's own style
+        assertFalse(rings(call = true, type = 0, fullScreen = false)) // under way, or missed
+        assertFalse(rings(call = true, type = 2, fullScreen = true)) // under way, or a call being screened (3)
+        assertFalse(rings(call = true, type = 3, fullScreen = true))
+        assertFalse(rings(call = false, type = 1, fullScreen = true)) // an alarm
+    }
+
+    @Test fun the_ringer_is_silenced_for_one_call_and_put_back_as_it_was() {
+        var saved = false
+        var normal = true
+        var allowed = true
+        val done = ArrayList<Boolean>()
+        val h = Hush({ saved }, { saved = it }, { normal }) { on -> if (allowed) done += on; allowed }
+        h.over()
+        assertTrue(done.isEmpty()) // nothing was silenced from here
+        assertTrue(h.on()); assertTrue(h.on())
+        assertEquals(listOf(true), done)
+        assertTrue(h.quiet)
+        h.over(); h.over()
+        assertEquals(listOf(true, false), done)
+        normal = false // on vibrate already: left alone, before and after
+        assertTrue(h.quiet); assertTrue(h.on()); h.over()
+        assertEquals(2, done.size)
+        normal = true; allowed = false
+        assertFalse(h.on())
+        assertFalse(saved)
+    }
+
     @Test fun the_PC_s_new_requests_are_checked() {
         val id = PanelLimits.id("k")
         fun ask(json: String) = PanelAsk.parse(JSONObject(json))

@@ -75,13 +75,12 @@ class KosNotifications : NotificationListenerService() {
     /** The app that rings says so itself, in its notification: no permission of the phone's own calls is needed, and any calling app that does it Android's way works. */
     private fun ringing(): StatusBarNotification? = all().firstOrNull(::rings)
 
+    /** Calls are shown by themselves, not among the notifications: only while that part is on. */
+    @Volatile var callsApart = false
+
     private fun rings(s: StatusBarNotification): Boolean {
         val n = s.notification
-        return n.category == Notification.CATEGORY_CALL && s.packageName != packageName && when (n.extras.getInt("android.callType", 0)) { // Notification.CallStyle's own (Android 12)
-            1 -> true // incoming
-            0 -> n.fullScreenIntent != null // an older way: the screen it opens over the lock; a call under way has none
-            else -> false
-        }
+        return s.packageName != packageName && rings(n.category == Notification.CATEGORY_CALL, n.extras.getInt("android.callType", 0), n.fullScreenIntent != null)
     }
 
     @Suppress("DEPRECATION") // the typed getParcelable is Android 13's
@@ -103,7 +102,7 @@ class KosNotifications : NotificationListenerService() {
         return NoteFacts(
             own = s.packageName == packageName, ongoing = flag(Notification.FLAG_ONGOING_EVENT), foregroundService = flag(Notification.FLAG_FOREGROUND_SERVICE),
             groupSummary = flag(Notification.FLAG_GROUP_SUMMARY), group = s.groupKey,
-            media = n.category == Notification.CATEGORY_TRANSPORT || rings(s) || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION),
+            media = n.category == Notification.CATEGORY_TRANSPORT || callsApart && rings(s) || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION),
             empty = title(n).isBlank() && text(n).isBlank(),
         )
     }

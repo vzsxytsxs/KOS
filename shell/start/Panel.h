@@ -927,6 +927,9 @@ namespace
             // session events would spare that, if the once-a-second read ever shows up in a measure.
             if (w == DropTick && GetAsyncKeyState(VK_LBUTTON) >= 0)
             {
+                static int waits; // the button is up over the phone: its drop comes next (a second at most)
+                if (g_dropOver && ++waits < 17) return 0;
+                waits = 0;
                 KillTimer(hwnd, DropTick);
                 if (GetForegroundWindow() != hwnd) PanelHide();
                 return 0;

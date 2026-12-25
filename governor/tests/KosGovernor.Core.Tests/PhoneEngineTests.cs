@@ -63,6 +63,40 @@ public sealed class PhoneEngineTests : IDisposable
     }
 
     [Fact]
+    public void A_call_on_the_phone_brings_the_engine_s_notice_and_its_end_takes_it_away()
+    {
+        var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        free.Start();
+        var port = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
+        free.Stop();
+        var shown = new System.Collections.Concurrent.ConcurrentQueue<Notice>();
+        var ended = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var runner = new PhoneApiRunner(null!, shown.Enqueue, ended.Enqueue);
+        var pin = PhoneApi.EnsureCertificate();
+        var code = PhoneApi.Change(s => { s.Enabled = s.PanelEnabled = true; s.Port = port; return PhoneApi.StartPairing(s, DateTime.UtcNow); });
+        runner.Sync();
+        string id, token;
+        using (var c = new PhoneServerTests.Client(port, pin))
+        {
+            c.Send($$"""{"t":"pair","n":1,"code":"{{code}}","name":"Pixel"}""");
+            var paired = c.Expect("paired");
+            (id, token) = (paired.GetProperty("id").GetString()!, paired.GetProperty("token").GetString()!);
+        }
+        runner.Sync();
+        using var link = new PhoneServerTests.Client(port, pin);
+        link.Send($$"""{"t":"auth","n":1,"id":"{{id}}","token":"{{token}}","link":true}""");
+        link.Expect("hello");
+        link.Send("""{"t":"l-status","battery":64,"charging":false,"fullMin":-1,"dnd":0,"ring":false,"notes":true,"can":["calls"]}""");
+        link.Send("""{"t":"l-call","id":"00112233445566aa","title":"Marina","decline":true,"silence":true,"silenced":false}""");
+        for (var i = 0; i < 300 && shown.IsEmpty; i++) Thread.Sleep(10);
+        Assert.Contains("Marina", Assert.Single(shown).Title);
+        Assert.Empty(ended);
+        link.Send("""{"t":"l-call","id":"","title":""}""");
+        for (var i = 0; i < 300 && ended.IsEmpty; i++) Thread.Sleep(10);
+        Assert.Equal(shown.Single().Title, Assert.Single(ended));
+    }
+
+    [Fact]
     public void The_profile_from_the_phone_is_checked_against_the_profiles_there_are()
     {
         var config = new GovernorConfig();

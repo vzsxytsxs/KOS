@@ -304,7 +304,7 @@ public class PhoneLinkTransferTests
         calls.Look(new PanelCall { Id = Id, Name = "Marina", Silenced = true }, false); // the same call
         var notice = Assert.Single(shown);
         Assert.Equal(Txt.EngPhoneCall("Marina"), notice.Title);
-        Assert.True(notice.Private); // who calls goes to no log
+        Assert.DoesNotContain("Marina", notice.ForLog); // who calls goes to no log
         Assert.True(notice.WaitsForGame); // over a full-screen game it waits, as the others
         Assert.True(notice.StillValid!());
         calls.Look(null, false);
