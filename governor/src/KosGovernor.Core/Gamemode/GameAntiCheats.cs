@@ -57,10 +57,10 @@ public static class GameAntiCheats
     public static AntiCheatScan Scan(string? folder, bool above = false, int max = MaxEntries, Func<bool>? stop = null)
     {
         if (string.IsNullOrEmpty(folder)) return new([], Txt.AntiCheatScanNoFolder);
-        if (SteamLibrary.LocalFolder(folder) is null) return new([], Txt.AntiCheatScanNotLocal); // never a share: it would get this PC's credentials
+        if (SteamLibrary.LocalFolder(folder) is null || !OnThisPc(folder)) return new([], Txt.AntiCheatScanNotLocal); // never a share: it would get this PC's credentials
         if (GameLibrary.SharedFolder(folder)) return new([], Txt.AntiCheatScanShared);
         var found = new SortedSet<string>(StringComparer.Ordinal);
-        string? problem = null;
+        string? problem = IsLink(folder) ? Txt.AntiCheatScanLink(Path.GetFileName(folder)) : null;
         var left = max;
         var folders = new Stack<string>();
         folders.Push(folder);
@@ -86,6 +86,19 @@ public static class GameAntiCheats
             if (stop?.Invoke() == true) left = 0; // counts as not checked
             return --left >= 0;
         }
+    }
+
+    /// <summary>Not a network drive with a letter.</summary>
+    static bool OnThisPc(string folder)
+    {
+        try { return new DriveInfo(folder[..1]).DriveType is not (DriveType.Network or DriveType.NoRootDirectory or DriveType.Unknown); }
+        catch (ArgumentException) { return false; }
+    }
+
+    static bool IsLink(string folder)
+    {
+        try { return (File.GetAttributes(folder) & FileAttributes.ReparsePoint) != 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; } // the search itself says why
     }
 
     /// <summary>The folders in <paramref name="dir"/>; what matches goes to <paramref name="found"/>. A folder that can't be read throws.</summary>

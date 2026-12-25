@@ -17,8 +17,8 @@ internal sealed class AntiCheatGuard
         /// <summary>No open program needs it anymore: it isn't started, or ends early.</summary>
         public volatile bool Dropped;
     }
-    /// <summary>A process of this session: the folder to look through, whether only the program's own, and its library game.</summary>
-    sealed record Place(string Folder, bool Above, LibraryGame? Game);
+    /// <summary>A process of this session: the folder to look through, whether only the program's own, its library game, and whether that game's mark covers it.</summary>
+    sealed record Place(string Folder, bool Above, LibraryGame? Game, bool Markable);
 
     readonly Func<int, string?> _imagePath;
     readonly Func<string, bool, Func<bool>, AntiCheatScan> _scan;
@@ -41,8 +41,9 @@ internal sealed class AntiCheatGuard
     }
 
     /// <summary>Why the games open now run in safe mode; null = they don't.</summary>
-    /// <param name="library">The library's games: a program running from the folder of one that doesn't turn gamemode on is looked at too (it needs no mark).</param>
-    public string? Reason(IReadOnlyList<ProcessEntry> snapshot, int session, Func<string, bool> isGame, AutoGamemodeSettings settings, IReadOnlyList<LibraryGame> library)
+    /// <param name="library">The library's games: a program running from the folder of one that isn't a game to gamemode is looked at too. It needs no mark only when the user
+    /// took the game out of automatic gamemode, or the program is a helper's or "never a game" (<paramref name="neverGame"/>); else it is one the engine hasn't learned yet.</param>
+    public string? Reason(IReadOnlyList<ProcessEntry> snapshot, int session, Func<string, bool> isGame, AutoGamemodeSettings settings, IReadOnlyList<LibraryGame> library, Func<string, bool>? neverGame = null)
     {
         Forget(snapshot, library);
         string? why = null;
@@ -53,14 +54,20 @@ internal sealed class AntiCheatGuard
             any = true;
             if (At(p, library) is not { } place) { why ??= $"where {p.Name} runs from couldn't be read"; continue; }
             var found = Found(p, place); // looked through even when another reason holds: the answer is ready when that one ends
-            why ??= place.Game is not { } game || settings.NoAntiCheat?.Contains(game.Id) != true ? $"{p.Name} isn't a game marked as having no anti-cheat" : found;
+            why ??= !Marked(place) ? $"{p.Name} isn't a game marked as having no anti-cheat" : found;
         }
         if (!any) return "no game is open";
         if (why is not null) return why;
         if (library.Count > 0)
             foreach (var p in snapshot)
-                if (p.SessionId == session && p.Pid > 4 && !isGame(p.Name) && At(p, library) is { Game: not null } place && Found(p, place) is { } hidden) return hidden;
+            {
+                if (p.SessionId != session || p.Pid <= 4 || isGame(p.Name) || At(p, library) is not { Game: { } hidden } place) continue;
+                if (settings.LibraryOff?.Contains(hidden.Id) != true && !GameLibrary.IsHelper(p.Name) && neverGame?.Invoke(p.Name) != true && !Marked(place)) return $"{p.Name} isn't a game marked as having no anti-cheat";
+                if (Found(p, place) is { } found) return found;
+            }
         return OnThePc(snapshot);
+
+        bool Marked(Place p) => p is { Markable: true, Game: { } game } && settings.NoAntiCheat?.Contains(game.Id) == true;
     }
 
     /// <summary>Riot Vanguard or FACEIT loaded, or an anti-cheat's program running, whichever game brought it; null = none.</summary>
@@ -112,7 +119,9 @@ internal sealed class AntiCheatGuard
         if (_imagePath(p.Pid) is not { } path || Path.GetDirectoryName(path) is not { Length: > 0 } own) return null;
         var game = GameLibrary.Owner(library, path);
         var (folder, above) = game is not null ? GameAntiCheats.Where(game) : (own, true);
-        return _places[key] = new(folder ?? own, above, game);
+        // A program added by hand can sit in a folder with other games in it (D:\Games): its mark is for that very program.
+        var markable = game is not null && (game.Launcher != "Added" || path.Equals(game.Exe, StringComparison.OrdinalIgnoreCase));
+        return _places[key] = new(folder ?? own, above, game, markable);
     }
 
     /// <summary>Drops closed processes, and the answers no open program needs: the next opening looks again, so a game that updated is looked at with its new files.</summary>

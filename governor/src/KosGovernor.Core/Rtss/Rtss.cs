@@ -432,8 +432,10 @@ public static class Rtss
     /// </summary>
     internal static bool Close(int pid, long created)
     {
-        using (var h = ProcessControl.Open(pid, Native.ProcessQueryLimited))
-            if (h is null || !Affinity.Same(h, created)) return true; // closed already (its pid may be another program's)
+        // Held to the end: while it is, the pid can't become another program's.
+        using var h = ProcessControl.Open(pid, Native.ProcessQueryLimited);
+        if (h is null || !(created != 0 ? Affinity.Same(h, created) : ProcessControl.ImagePath(h) is { } path && path.Equals(InstallFile("RTSS.exe", out _), StringComparison.OrdinalIgnoreCase)))
+            return LoadersGone(end: true); // closed already; one that was killed may have left them
         try
         {
             using var p = System.Diagnostics.Process.GetProcessById(pid);
@@ -441,23 +443,36 @@ public static class Rtss
             if (!p.WaitForExit(2000))
             {
                 p.Kill();
-                if (!p.WaitForExit(1000)) return false;
-                EndLoaders();
+                if (!p.WaitForExit(1000) || !LoadersGone(end: true)) return false;
             }
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; } // it closed meanwhile
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; } // it closed meanwhile: looked at again
+        // Its loaders end by themselves right after it; one still there then is ended the next time.
+        for (var i = 0; !LoadersGone(end: false); i++)
+        {
+            if (i == 5) return false;
+            Thread.Sleep(100);
+        }
         Log.Info("RTSS, started by KOS, was closed: anti-cheat compatibility.");
         return true;
     }
 
-    /// <summary>The loaders a killed RTSS left (from its own folder), unless another RTSS runs and uses them.</summary>
-    static void EndLoaders()
+    /// <summary>No loader from RTSS's folder runs without an RTSS (another one that runs uses them: they are its own).</summary>
+    static bool LoadersGone(bool end)
     {
-        if (State().Running || InstallFile("RTSS.exe", out _) is not { } exe) return;
+        if (State().Running || InstallFile("RTSS.exe", out _) is not { } exe) return true;
         var folder = Path.GetDirectoryName(exe)! + Path.DirectorySeparatorChar;
+        var gone = true;
         foreach (var name in new[] { "RTSSHooksLoader64", "EncoderServer", "EncoderServer64" })
             foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
-                using (p) if (ProcessControl.ImagePath(p.Id)?.StartsWith(folder, StringComparison.OrdinalIgnoreCase) == true) p.Kill();
+                using (p)
+                {
+                    if (ProcessControl.ImagePath(p.Id)?.StartsWith(folder, StringComparison.OrdinalIgnoreCase) != true) continue;
+                    if (!end) { gone = false; continue; }
+                    try { p.Kill(); gone &= p.WaitForExit(500); }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { gone = false; Log.Warn($"{name} wasn't ended: {ex.Message}"); }
+                }
+        return gone;
     }
 
     const uint WmQuit = 0x12;

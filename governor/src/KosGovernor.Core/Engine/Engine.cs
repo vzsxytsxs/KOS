@@ -73,6 +73,7 @@ public sealed class Engine
     /// <summary>The RTSS this engine started; null = none, or it is closed again.</summary>
     (int Pid, long Create)? _rtssStarted;
     long _holdRetryMs;
+    int _holdTries;
     internal GamemodeSystemSettings Sys => _anti.Effective(_sessionSystem ?? Config.Active.System);
     /// <summary>False only in tests: gamemode switches the engine's own state (profile, rules, game settings) but nothing in Windows
     /// (system changes, named event, RTSS, session report, programs).</summary>
@@ -766,8 +767,9 @@ public sealed class Engine
     {
         _snapshot = snapshot;
         if (_compat == AntiCheatMode.Auto) Compat(starting: false);
-        // What couldn't be undone when safe mode began (RTSS busy, its DLL refused) is tried again while it lasts.
-        if (Fx is not { } fx || !_anti.On || _rtssStarted is null && _system is not { RtssHeld: true } || fx.NowMs - _holdRetryMs < 5000) return;
+        // What couldn't be undone when safe mode began (RTSS busy, its DLL refused) is tried again while it lasts: after 5 s, then ever less often (up to 5 min).
+        if (Fx is not { } fx || !_anti.On || _rtssStarted is null && _system is not { RtssHeld: true } || fx.NowMs - _holdRetryMs < Math.Min(5000L << _holdTries, 300_000)) return;
+        _holdTries = Math.Min(_holdTries + 1, 6);
         HoldOff(fx);
     }
 
@@ -778,10 +780,11 @@ public sealed class Engine
         _anti.Refresh(() => _compat switch
         {
             AntiCheatMode.Off => false,
-            AntiCheatMode.Auto => (why = Guard.Reason(_snapshot, _session, IsGame, Config.AutoGamemode, Library?.Games ?? [])) is not null,
+            AntiCheatMode.Auto => (why = Guard.Reason(_snapshot, _session, IsGame, Config.AutoGamemode, Library?.Games ?? [], n => _games.Find(n) is { IsBlacklisted: true })) is not null,
             _ => true,
         }, _sessionSystem ?? Config.Active.System, m => Log.Info(m), m => Log.Warn(m), () => why);
         if (was == _anti.On || Fx is not { } fx) return;
+        _holdTries = 0;
         if (_anti.On) HoldOff(fx);
         else if (!starting) LetGo(fx);
     }

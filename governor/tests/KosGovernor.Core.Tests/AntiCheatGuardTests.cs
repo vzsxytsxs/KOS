@@ -69,6 +69,7 @@ public sealed class AntiCheatGuardTests : IDisposable
         Assert.False(GameAntiCheats.Scan(game, max: 4).Clean);                       // more files than it reads
         Assert.False(GameAntiCheats.Scan(Path.Combine(_root, "gone")).Clean);         // no such folder
         Assert.False(GameAntiCheats.Scan(null).Clean);
+        Assert.False(GameAntiCheats.Scan(@"\\server\share\game").Clean);                 // not on this PC, and never asked for
         Assert.False(GameAntiCheats.Scan(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)).Clean); // not a game's own
         Assert.False(GameAntiCheats.Scan(@"C:\").Clean);
     }
@@ -82,6 +83,10 @@ public sealed class AntiCheatGuardTests : IDisposable
         var scan = GameAntiCheats.Scan(Path.Combine(_root, "game"));
         Directory.Delete(Path.Combine(_root, @"game\link")); // the link alone, before the folders go
         Assert.Equal(0, mk.ExitCode);
+        using var mk2 = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{_root}\\whole\" \"{_root}\\game\"") { CreateNoWindow = true, RedirectStandardOutput = true })!;
+        mk2.WaitForExit();
+        Assert.False(GameAntiCheats.Scan(Path.Combine(_root, "whole")).Clean); // the game's folder itself is a link
+        Directory.Delete(Path.Combine(_root, "whole"));
         Assert.Empty(scan.Found);
         Assert.False(scan.Clean);
     }
@@ -248,16 +253,32 @@ public sealed class AntiCheatGuardTests : IDisposable
     }
 
     [Fact]
-    public void ALibraryGameThatDoesNotTurnGamemodeOnHoldsOnlyWhenOneIsFound()
+    public void AMarkOnAnAddedProgramIsForThatVeryProgram()
+    {
+        LibraryGame[] library = [new() { Id = @"added:d:\games\foo.exe", Launcher = "Added", Name = "Foo", Folder = @"D:\Games", Exe = @"D:\Games\kostestfree.exe", Programs = ["kostestfree", "kostestguarded"] }];
+        var w = new World();
+        string? With(params ProcessEntry[] open) => w.Guard.Reason(open, Session, IsGame, Settings(@"added:d:\games\foo.exe"), library);
+        Assert.Null(With(w.Run(10, Free, @"D:\Games")));
+        Assert.Contains("isn't a game marked", With(w.Run(11, Guarded, @"D:\Games\Other"))); // another game in a folder under it
+        Assert.Contains("isn't a game marked", With(w.Run(12, Free, @"D:\Games\Other")));
+    }
+
+    [Theory]
+    [InlineData("kostesthidden.exe", true, false, true)]        // taken out of automatic gamemode: no mark asked
+    [InlineData("kostesthidden.exe", true, true, false)]        // but one found in its folder holds
+    [InlineData("kostesthidden.exe", false, false, false)]      // a game the engine hasn't learned yet: like any unmarked one
+    [InlineData("kostestupdatehidden.exe", false, false, true)] // a helper
+    [InlineData("kostestupdatehidden.exe", false, true, false)]
+    [InlineData("kostestnever.exe", false, false, true)]        // "never a game"
+    public void ALibraryProgramThatIsNoGameToGamemodeHoldsOnlyForAReason(string name, bool off, bool found, bool free)
     {
         LibraryGame[] library = [.. World.Library, new LibraryGame { Id = "steam:3", Launcher = "Steam", Name = "Hidden", Folder = @"D:\Lib\Hidden", Programs = [] }];
-        foreach (var (found, name) in new[] { (Nothing, "kostesthidden.exe"), (Eac, "kostesthidden.exe"), (Eac, "kostestupdatehidden.exe") })
-        {
-            var w = new World();
-            w.Folders[@"D:\Lib\Hidden"] = found;
-            var open = new[] { w.Run(10, Free), w.Run(20, name, @"D:\Lib\Hidden") };
-            Assert.Equal(found == Nothing, w.Guard.Reason(open, Session, IsGame, Settings("steam:1"), library) is null); // no mark asked: it isn't a game to gamemode
-        }
+        var w = new World();
+        w.Folders[@"D:\Lib\Hidden"] = found ? Eac : Nothing;
+        var settings = Settings("steam:1");
+        settings.LibraryOff = off ? ["steam:3"] : null;
+        var open = new[] { w.Run(10, Free), w.Run(20, name, @"D:\Lib\Hidden") };
+        Assert.Equal(free, w.Guard.Reason(open, Session, IsGame, settings, library, n => n == "kostestnever.exe") is null);
     }
 
     [Fact]
@@ -265,7 +286,7 @@ public sealed class AntiCheatGuardTests : IDisposable
     {
         var w = new World();
         var launcher = w.Run(5, "kostestlauncher.exe", @"D:\G\kostestfree");
-        bool Game(string n) => IsGame(n) || n == "kostestlauncher.exe";
+        bool Game(string n) => IsGame(n) || n == "kostestlauncher.exe"; // its launcher, in the same folder: the same game
         string? Ask(IReadOnlyList<LibraryGame> library, params ProcessEntry[] open) => w.Guard.Reason(open, Session, Game, Settings("steam:1"), library);
         Assert.Null(Ask(World.Library, launcher, w.Run(10, Free)));
         Assert.Single(w.Scans); // opened together: one look
