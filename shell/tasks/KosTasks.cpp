@@ -1634,7 +1634,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     wchar_t folder[MAX_PATH] = L"";
     if (GetWindowsDirectoryW(folder, ARRAYSIZE(folder))) g_processes.SetWindowsFolder(folder);
     MakeChildren();
-    SetWindowPos(g_window, g_topmost ? HWND_TOPMOST : HWND_TOP, 0, 0, Px(960), Px(740), SWP_NOMOVE | SWP_NOACTIVATE);
+    // where Windows puts it, but whole on the screen: at a high scale the usual size can be taller than that
+    MONITORINFO monitor{ sizeof monitor };
+    RECT put;
+    GetWindowRect(g_window, &put);
+    GetMonitorInfoW(MonitorFromWindow(g_window, MONITOR_DEFAULTTONEAREST), &monitor);
+    const RECT& work = monitor.rcWork;
+    const int wide = (std::min)(Px(960), static_cast<int>(work.right - work.left)), high = (std::min)(Px(740), static_cast<int>(work.bottom - work.top));
+    SetWindowPos(g_window, g_topmost ? HWND_TOPMOST : HWND_TOP, (std::min)(put.left, work.right - wide), (std::min)(put.top, work.bottom - high), wide, high, SWP_NOACTIVATE);
     Wear(g_look);
     TakeSample(sampler.First()); // the whole list is in the first frame; the numbers that need two readings follow
     ShowDetail();
