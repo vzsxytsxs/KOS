@@ -60,6 +60,10 @@ public sealed class Engine
     /// applied: this is what every gamemode feature below reads, so what the switch skips is decided in one place.
     /// </summary>
     readonly AntiCheatState _anti = new();
+    /// <summary>What safe mode undoes and does again; a test hands in one that only writes down what it was asked.</summary>
+    internal SafeModeEffects? Effects { get; init; }
+    static readonly SafeModeEffects RealEffects = new();
+    SafeModeEffects? Fx => Effects ?? (SystemEffects ? RealEffects : null);
     AntiCheatMode _compat = AntiCheatMode.On;
     /// <summary>The switch on Automatic: whether the games open now may run without safe mode. Tests hand one in.</summary>
     internal AntiCheatGuard Guard { get; init; } = new();
@@ -114,8 +118,9 @@ public sealed class Engine
     internal GamemodeSystemSettings EffectiveSystem => _sessionSystem is null ? Sys : AntiCheatPolicy.Effective(Config.Active.System, _anti.On);
     /// <summary>Anti-cheat compatibility holds RTSS and the rest off now (the quick panel says why its frame limit can't change).</summary>
     internal bool AntiCheatOn => _anti.On;
-    /// <summary>Whether it would hold them off in <paramref name="game"/>, which may not be open (its page in couch mode): on Automatic, as far as the user's mark says.</summary>
-    internal bool AntiCheatHolds(LibraryGame game) => _compat == AntiCheatMode.Auto ? Config.AutoGamemode.NoAntiCheat?.Contains(game.Id) != true : _compat != AntiCheatMode.Off;
+    /// <summary>Whether it would hold them off in <paramref name="game"/>, which may not be open (its page in couch mode). On Automatic, by the user's mark and what is
+    /// loaded on the PC; its folder isn't looked through for this, so one found there only shows when the game opens.</summary>
+    internal bool AntiCheatHolds(LibraryGame game) => _compat == AntiCheatMode.Auto ? Config.AutoGamemode.NoAntiCheat?.Contains(game.Id) != true || Guard.OnThePc(_snapshot) is not null : _compat != AntiCheatMode.Off;
     /// <summary>The thread director's last snapshot (the phone's live view); null before the first.</summary>
     internal DirectorSnapshot? LastDirector { get; private set; }
     public bool Gamemode { get; private set; }
@@ -390,10 +395,7 @@ public sealed class Engine
     void SampleInterrupts(long nowMs)
     {
         if (Gamemode || _tracing || nowMs - _lastTraceMs < 60_000) return;
-        // On Automatic, no game open is safe mode too, but the trace is for the next game and touches none: only an anti-cheat on the PC or a game already open holds it.
-        var s = _compat == AntiCheatMode.Auto && !_snapshot.Any(p => p.SessionId == _session && IsGame(p.Name)) ? Config.Active.System : Sys;
-        if (!s.ThreadDirector || !s.AvoidInterrupts) return;
-        if (!ReferenceEquals(s, Sys) && Guard.OnThePc(_snapshot) is not null) { _lastTraceMs = nowMs; return; }
+        if (!TraceWanted()) return;
         _lastTraceMs = nowMs;
         _tracing = true;
         new Thread(() =>
@@ -406,6 +408,17 @@ public sealed class Engine
             }
             finally { _tracing = false; }
         }) { IsBackground = true, Name = "Interrupt trace" }.Start();
+    }
+
+    /// <summary>
+    /// The director is on and avoids interrupts. On Automatic, no game open is safe mode too, but the trace is for the next game and touches none: there only an
+    /// anti-cheat on the PC or a game already open holds it.
+    /// </summary>
+    internal bool TraceWanted()
+    {
+        if (Sys is { ThreadDirector: true, AvoidInterrupts: true }) return true;
+        return _compat == AntiCheatMode.Auto && Config.Active.System is { ThreadDirector: true, AvoidInterrupts: true }
+            && !_snapshot.Any(p => p.SessionId == _session && IsGame(p.Name)) && Guard.OnThePc(_snapshot) is null;
     }
 
     /// <summary>With a timer resolution mode on, listed games keep their own timer request in the background (once per start).</summary>
@@ -754,8 +767,8 @@ public sealed class Engine
         _snapshot = snapshot;
         if (_compat == AntiCheatMode.Auto) Compat(starting: false);
         // What couldn't be undone when safe mode began (RTSS busy, its DLL refused) is tried again while it lasts.
-        if (!SystemEffects || !_anti.On || _rtssStarted is null && _system is not { RtssHeld: true } || Environment.TickCount64 - _holdRetryMs < 5000) return;
-        HoldOff();
+        if (Fx is not { } fx || !_anti.On || _rtssStarted is null && _system is not { RtssHeld: true } || fx.NowMs - _holdRetryMs < 5000) return;
+        HoldOff(fx);
     }
 
     void Compat(bool starting)
@@ -768,43 +781,43 @@ public sealed class Engine
             AntiCheatMode.Auto => (why = Guard.Reason(_snapshot, _session, IsGame, Config.AutoGamemode, Library?.Games ?? [])) is not null,
             _ => true,
         }, _sessionSystem ?? Config.Active.System, m => Log.Info(m), m => Log.Warn(m), () => why);
-        if (was == _anti.On || !SystemEffects) return;
-        if (_anti.On) HoldOff();
-        else if (!starting) LetGo();
+        if (was == _anti.On || Fx is not { } fx) return;
+        if (_anti.On) HoldOff(fx);
+        else if (!starting) LetGo(fx);
     }
 
     /// <summary>Safe mode begins: what it doesn't allow and gamemode already did is undone now, the game's threads first.</summary>
-    void HoldOff()
+    void HoldOff(SafeModeEffects fx)
     {
-        _holdRetryMs = Environment.TickCount64;
+        _holdRetryMs = fx.NowMs;
         if (_system is { } system)
         {
-            GamemodeSystem.Step("thread director", () => _director.Stop(system));
-            GamemodeSystem.RestoreRtss(system);
-            GamemodeSystem.Step("journal", () => GamemodeSystem.Save(system));
+            GamemodeSystem.Step("thread director", () => fx.StopDirector(_director, system));
+            fx.RestoreRtss(system);
+            GamemodeSystem.Step("journal", () => fx.Save(system));
         }
-        SyncOsd();
+        if (SystemEffects) SyncOsd();
         // Running, it would go into the next game too. Only one this engine started: the user's own stays.
         // shortcut: an engine that restarted no longer knows it started RTSS, so that one stays open; keep it in the journal if that turns out to matter.
-        if (_rtssStarted is { } rtss) GamemodeSystem.Step("closing RTSS", () => { if (Rtss.Close(rtss.Pid, rtss.Create)) _rtssStarted = null; });
+        if (_rtssStarted is { } rtss) GamemodeSystem.Step("closing RTSS", () => { if (fx.CloseRtss(rtss.Pid, rtss.Create)) _rtssStarted = null; });
     }
 
     /// <summary>Safe mode ends while gamemode is on: what it held off is done now, as when gamemode turns on.</summary>
-    void LetGo()
+    void LetGo(SafeModeEffects fx)
     {
         if (!Gamemode) return;
-        if (_system is { } system) GamemodeSystem.ApplyRtss(system, Sys); else _system = GamemodeSystem.Apply(Sys);
+        if (_system is { } system) fx.ApplyRtss(system, Sys); else _system = fx.ApplyAll(Sys);
         KeepRtss();
-        SyncOsd();
+        if (SystemEffects) SyncOsd();
     }
 
     /// <summary>"Keep RTSS running": starts it when it isn't (once per trigger: closing it by hand isn't fought every second).</summary>
     void KeepRtss()
     {
-        if (!Sys.RtssKeepRunning) return;
+        if (!Sys.RtssKeepRunning || Fx is not { } fx) return;
         try
         {
-            if (Rtss.EnsureRunning(out var started) is { } why) Log.Warn($"RTSS wasn't started: {why}.");
+            if (fx.StartRtss(out var started) is { } why) Log.Warn($"RTSS wasn't started: {why}.");
             if (started is not null) _rtssStarted = started;
         }
         catch (Exception ex) { Log.Warn($"RTSS wasn't started: {ex.Message}"); }

@@ -96,6 +96,27 @@ public sealed class AntiCheatGuardTests : IDisposable
         Assert.Equal([AntiCheats.Vanguard], GameAntiCheats.Loaded(s => s == "vgc" ? throw new System.ComponentModel.Win32Exception(5) : null));
     }
 
+    [Fact]
+    public void AHiddenAntiCheatFolderIsFoundAndAFolderThatRefusesIsNotClean()
+    {
+        File_(@"game\game.exe"); File_(@"game\EasyAntiCheat\a"); File_(@"denied\game.exe"); File_(@"denied\sub\a.txt");
+        new DirectoryInfo(Path.Combine(_root, @"game\EasyAntiCheat")).Attributes |= FileAttributes.Hidden | FileAttributes.System;
+        Assert.Equal(["Easy Anti-Cheat"], GameAntiCheats.Scan(Path.Combine(_root, "game")).Found);
+
+        // Refused: another program holds the folder (a denied one lists anyway for an elevated process, which has the backup privilege).
+        Assert.True(GameAntiCheats.Scan(Path.Combine(_root, "denied")).Clean);
+        using (var held = CreateFile(Path.Combine(_root, @"denied\sub"), 0x80000000 /* read */, FileShare.None, IntPtr.Zero, FileMode.Open, 0x02000000 /* a folder */, IntPtr.Zero))
+        {
+            Assert.False(held.IsInvalid);
+            var scan = GameAntiCheats.Scan(Path.Combine(_root, "denied"));
+            Assert.Empty(scan.Found);
+            Assert.NotNull(scan.Problem);
+        }
+    }
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
+    static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, FileShare share, IntPtr security, FileMode mode, uint flags, IntPtr template);
+
     // ---------- the decision ----------
 
     static readonly int Session = Process.GetCurrentProcess().SessionId;
@@ -314,6 +335,80 @@ public sealed class AntiCheatGuardTests : IDisposable
         Assert.True(Everything(engine));
     }
 
+    /// <summary>Writes down what the engine asked, in order; RTSS is made up.</summary>
+    sealed class Asked : SafeModeEffects
+    {
+        public readonly List<string> Calls = new();
+        public long Clock;
+        public bool RtssStays, UndoFails;
+        public override long NowMs => Clock;
+        public override void StopDirector(ThreadDirector director, GamemodeSystemState state) => Calls.Add("director");
+        public override void RestoreRtss(GamemodeSystemState state) { Calls.Add("rtss back"); if (!UndoFails) state.RtssLimitSet = null; }
+        public override void ApplyRtss(GamemodeSystemState state, GamemodeSystemSettings settings) { Calls.Add("rtss " + settings.RtssFrameLimit); state.RtssLimitSet = (uint)settings.RtssFrameLimit; }
+        public override GamemodeSystemState? ApplyAll(GamemodeSystemSettings settings) { Calls.Add("all " + settings.RtssFrameLimit); return new() { RtssLimitSet = (uint)settings.RtssFrameLimit }; }
+        public override void Save(GamemodeSystemState state) => Calls.Add("save");
+        public override string? StartRtss(out (int Pid, long Create)? started) { Calls.Add("start"); started = (77, 1); return null; }
+        public override bool CloseRtss(int pid, long created) { Calls.Add($"close {pid}"); return !RtssStays; }
+        public string[] Take() { var c = Calls.ToArray(); Calls.Clear(); return c; }
+    }
+
+    [Fact]
+    public void WhatSafeModeDoesNotAllowIsUndoneInOrderDoneAgainAfterAndTriedAgainWhenItFails()
+    {
+        var (w, asked) = (new World(), new Asked());
+        var library = new GameLibraryHost(() => new GovernorConfig(), save: _ => true);
+        library.Use(new GameLibraryFile { Games = [.. World.Library] });
+        var engine = new Engine { SystemEffects = false, Effects = asked, Guard = w.Guard, CompatMode = () => AntiCheatMode.Auto, Library = library };
+        engine.Use(Config("steam:1"));
+        Assert.Empty(asked.Take()); // nothing done yet, nothing to undo
+        var (free, guarded) = (w.Run(10, Free), w.Run(20, Guarded));
+        Tick(engine, guarded);                                        // gamemode on, in safe mode
+        Assert.Empty(asked.Take());
+        engine.SyncCompat([free]);
+        Assert.Equal(["all 144", "start"], asked.Take());             // it ended: done now
+        engine.SyncCompat([free, guarded]);
+        Assert.Equal(["director", "rtss back", "save", "close 77"], asked.Take());
+        engine.SyncCompat([free, guarded]);
+        asked.Clock += 60_000;
+        engine.SyncCompat([free, guarded]);
+        Assert.Empty(asked.Take());                                   // all undone: not again
+        engine.SyncCompat([free]);
+        Assert.Equal(["rtss 144", "start"], asked.Take());
+
+        (asked.UndoFails, asked.RtssStays) = (true, true);
+        engine.SyncCompat([free, guarded]);
+        Assert.Equal(["director", "rtss back", "save", "close 77"], asked.Take());
+        asked.Clock += 4_000;
+        engine.SyncCompat([free, guarded]);
+        Assert.Empty(asked.Take());
+        asked.Clock += 1_000;
+        (asked.UndoFails, asked.RtssStays) = (false, false);
+        engine.SyncCompat([free, guarded]);
+        Assert.Equal(["director", "rtss back", "save", "close 77"], asked.Take());
+        asked.Clock += 60_000;
+        engine.SyncCompat([free, guarded]);
+        Assert.Empty(asked.Take());
+    }
+
+    [Fact]
+    public void TheInterruptTraceRunsForTheNextGameButNotWithOneOpenOrAnAntiCheatOnThePc()
+    {
+        var w = new World();
+        var engine = Engine(w, Config("steam:1"));
+        engine.SyncCompat([]);
+        Assert.True(Safe(engine) && engine.TraceWanted()); // safe mode, no game: the trace touches none
+        engine.SyncCompat([w.Run(20, Guarded)]);
+        Assert.False(engine.TraceWanted());
+        w.Loaded = [AntiCheats.Vanguard];
+        engine.SyncCompat([]);
+        Assert.False(engine.TraceWanted());
+        Assert.False(Engine(new World(), Config("steam:1"), AntiCheatMode.On).TraceWanted());
+        Assert.True(Engine(new World(), Config(), AntiCheatMode.Off).TraceWanted());
+        var off = Config("steam:1");
+        off.Profiles[0].System.AvoidInterrupts = false;
+        Assert.False(Engine(new World(), off).TraceWanted());
+    }
+
     [Fact]
     public void TakingTheMarkBackCountsAtTheReload()
     {
@@ -346,6 +441,7 @@ public sealed class AntiCheatGuardTests : IDisposable
         var (free, guarded) = (World.Library[0], World.Library[1]);
         var auto = Engine(new World(), Config("steam:1"));
         Assert.Equal((false, true), (auto.AntiCheatHolds(free), auto.AntiCheatHolds(guarded)));
+        Assert.True(Engine(new World { Loaded = [AntiCheats.Faceit] }, Config("steam:1")).AntiCheatHolds(free));
         Assert.True(Engine(new World(), Config("steam:1"), AntiCheatMode.On).AntiCheatHolds(free));
         Assert.False(Engine(new World(), Config(), AntiCheatMode.Off).AntiCheatHolds(guarded));
     }
@@ -391,6 +487,53 @@ public sealed class AntiCheatGuardTests : IDisposable
         }
         stop.Cancel();
         reader.Wait();
+    }
+
+    sealed class FakeRtss : IRtssProfiles
+    {
+        public readonly Dictionary<string, Rtss.FrameLimit> Limits = new() { [""] = new(75, 1) };
+        public uint Mode = 1;
+        public bool Broken;
+        void Check() { if (Broken) throw new InvalidOperationException("RTSS's DLL is refused"); }
+        public Rtss.FrameLimit ReadLimit(string profile) { Check(); return Limits[profile]; }
+        public void WriteLimit(Rtss.FrameLimit limit, string profile) { Check(); Limits[profile] = limit; }
+        public uint ReadMode() { Check(); return Mode; }
+        public void WriteMode(uint mode) { Check(); Mode = mode; }
+        public bool EnsureProfile(string exe) { Check(); return Limits.TryAdd(exe, Limits[""]); }
+        public void DeleteProfile(string exe) { Check(); Limits.Remove(exe); }
+    }
+
+    static readonly GamemodeSystemSettings Limited = new() { RtssFrameLimit = 144, RtssLimiterMode = RtssLimiterMode.Reflex, RtssGameLimits = [new RtssGameLimit { Exe = "game.exe", Fps = 60 }] };
+
+    [Fact]
+    public void RtssGoesBackToWhatItHadAndLeavesTheJournal()
+    {
+        var (rtss, state) = (new FakeRtss(), new GamemodeSystemState());
+        GamemodeSystem.ApplyRtss(state, Limited, rtss, _ => { });
+        Assert.Equal((144u, 60u, 3u, true), (rtss.Limits[""].Limit, rtss.Limits["game.exe"].Limit, rtss.Mode, state.RtssHeld));
+        GamemodeSystem.RestoreRtss(state, rtss);
+        Assert.Equal((75u, 1u, false, false), (rtss.Limits[""].Limit, rtss.Mode, rtss.Limits.ContainsKey("game.exe"), state.RtssHeld));
+        GamemodeSystem.ApplyRtss(state, Limited, rtss, _ => { }); // and again, as when the protected game closes
+        rtss.Limits[""] = new(30, 1);                             // the user changed it meanwhile
+        GamemodeSystem.RestoreRtss(state, rtss);
+        Assert.Equal((30u, 1u, false), (rtss.Limits[""].Limit, rtss.Mode, state.RtssHeld));
+    }
+
+    [Fact]
+    public void AnUndoThatFailsStaysInTheJournalWithTheValueFromBeforeGamemode()
+    {
+        var (rtss, state) = (new FakeRtss(), new GamemodeSystemState());
+        GamemodeSystem.ApplyRtss(state, Limited, rtss, _ => { });
+        rtss.Broken = true;
+        GamemodeSystem.RestoreRtss(state, rtss);
+        Assert.True(state is { RtssLimitSet: 144, RtssModeSet: 3, RtssGames.Count: 1 });
+        rtss.Broken = false;
+        var other = Limited.Copy();
+        (other.RtssFrameLimit, other.RtssLimiterMode, other.RtssGameLimits) = (100, RtssLimiterMode.Async, [new RtssGameLimit { Exe = "game.exe", Fps = 50 }]);
+        GamemodeSystem.ApplyRtss(state, other, rtss, _ => { }); // the limits changed before it could be undone
+        Assert.Equal((75u, 1u), (state.RtssLimitBefore, state.RtssModeBefore));
+        GamemodeSystem.RestoreRtss(state, rtss);
+        Assert.Equal((75u, 1u, false, false), (rtss.Limits[""].Limit, rtss.Mode, rtss.Limits.ContainsKey("game.exe"), state.RtssHeld));
     }
 
     [Fact]

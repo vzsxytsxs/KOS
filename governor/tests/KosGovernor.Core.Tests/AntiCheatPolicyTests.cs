@@ -134,7 +134,7 @@ public class AntiCheatPolicyTests
         Assert.Equal(5, Regex.Matches(source, @"\.System\b(?!\w)").Count);
         Assert.Contains("_anti.Effective(_sessionSystem ?? Config.Active.System)", source);
         Assert.Contains("}, _sessionSystem ?? Config.Active.System, m => Log.Info(m), m => Log.Warn(m), () => why);", source);
-        Assert.Contains("_compat == AntiCheatMode.Auto && !_snapshot.Any(p => p.SessionId == _session && IsGame(p.Name)) ? Config.Active.System : Sys;", source);
+        Assert.Contains("return _compat == AntiCheatMode.Auto && Config.Active.System is { ThreadDirector: true, AvoidInterrupts: true }", source);
         Assert.Contains("_sessionSystem = WithGame((profile ?? Config.Active).System, g);", source);
         Assert.Contains("_sessionSystem is null ? Sys : AntiCheatPolicy.Effective(Config.Active.System, _anti.On)", source);
         Assert.Equal(6, Regex.Matches(source, @"\b_sessionSystem\b").Count); // declared, set twice, read in the three places above

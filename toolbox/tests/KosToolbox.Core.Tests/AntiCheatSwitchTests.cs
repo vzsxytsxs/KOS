@@ -121,6 +121,7 @@ public sealed class AntiCheatSwitchTests
     [Fact]
     public void AnOlderKosReadsAutomaticAsOn()
     {
+        Assert.Equal(2, (int)AntiCheatMode.Auto); // what is written
         static bool Before(object? raw, KosProfile? profile) => raw switch { null => profile != KosProfile.Advanced, int i => i != 0, _ => true };
         Assert.True(Before((int)AntiCheatMode.Auto, KosProfile.Advanced));
         Assert.True(Before((int)AntiCheatMode.Auto, KosProfile.Basic));

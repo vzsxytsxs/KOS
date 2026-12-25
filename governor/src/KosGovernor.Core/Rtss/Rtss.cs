@@ -426,8 +426,9 @@ public static class Rtss
     }
 
     /// <summary>
-    /// Closes the RTSS this engine started (that very process, by its start time) with the loaders it opened: its hook leaves the games with them. True when it is
-    /// gone; false = it still runs, to be tried again. The user's own RTSS is another process, so it stays.
+    /// Closes the RTSS this engine started (that very process, by its start time; the user's own is another one). Asked to quit, it takes its hook out of the
+    /// running games and ends its loaders; killed, it leaves RTSSHooksLoader64 behind, still hooking (both seen with a running 64-bit program), so that is only
+    /// for one that doesn't answer, and the loaders are ended too. True when it is gone; false = to be tried again.
     /// </summary>
     internal static bool Close(int pid, long created)
     {
@@ -436,13 +437,31 @@ public static class Rtss
         try
         {
             using var p = System.Diagnostics.Process.GetProcessById(pid);
-            p.Kill(entireProcessTree: true);
-            if (!p.WaitForExit(2000)) return false;
+            foreach (System.Diagnostics.ProcessThread t in p.Threads) PostThreadMessage((uint)t.Id, WmQuit, IntPtr.Zero, IntPtr.Zero);
+            if (!p.WaitForExit(2000))
+            {
+                p.Kill();
+                if (!p.WaitForExit(1000)) return false;
+                EndLoaders();
+            }
         }
-        catch (ArgumentException) { return true; } // it closed meanwhile
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return true; } // it closed meanwhile
         Log.Info("RTSS, started by KOS, was closed: anti-cheat compatibility.");
         return true;
     }
+
+    /// <summary>The loaders a killed RTSS left (from its own folder), unless another RTSS runs and uses them.</summary>
+    static void EndLoaders()
+    {
+        if (State().Running || InstallFile("RTSS.exe", out _) is not { } exe) return;
+        var folder = Path.GetDirectoryName(exe)! + Path.DirectorySeparatorChar;
+        foreach (var name in new[] { "RTSSHooksLoader64", "EncoderServer", "EncoderServer64" })
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+                using (p) if (ProcessControl.ImagePath(p.Id)?.StartsWith(folder, StringComparison.OrdinalIgnoreCase) == true) p.Kill();
+    }
+
+    const uint WmQuit = 0x12;
+    [DllImport("user32.dll", EntryPoint = "PostThreadMessageW")] static extern bool PostThreadMessage(uint thread, uint message, IntPtr w, IntPtr l);
 
     /// <summary>Whether RTSS is installed (where the engine would load it from) and running; reads only.</summary>
     public static (bool Installed, bool Running) State()
