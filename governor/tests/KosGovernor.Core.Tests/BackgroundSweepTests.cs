@@ -388,6 +388,11 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.Equal(topo.AllMask & ~Core(0), engine.LeftOver(s, [G(10, "kostestgame.exe")]));
         Assert.Equal(topo.AllMask & ~Core(1), engine.LeftOver(s, [G(11, "kostestruled.exe")])); // its rule, not Game cores
         Assert.Equal(topo.AllMask & ~Core(0) & ~Core(1), engine.LeftOver(s, [G(10, "kostestgame.exe"), G(11, "kostestruled.exe")]));
+        var opened = G(12, "kostestgame.exe"); // by a launcher whose rule includes what it opens
+        engine._tree[12] = (opened.CreateTime, new ProcessRule { Exe = "launcher.exe", CpuSets = "2", IncludeChildren = true });
+        Assert.Equal(topo.AllMask & ~Core(2), engine.LeftOver(s, [opened]));
+        engine._tree[12] = (opened.CreateTime + 1, new ProcessRule { Exe = "launcher.exe", CpuSets = "2" }); // another program's number, used again
+        Assert.Equal(topo.AllMask & ~Core(0), engine.LeftOver(s, [opened]));
     }
 
     [Fact]

@@ -15,7 +15,7 @@ public sealed class Engine
     readonly Dictionary<int, long> _seen = new(), _seenThreads = new();
     readonly Dictionary<int, (long Create, ModuleMap Map)> _modules = new();
     /// <summary>Processes whose rule also covers the programs they open, and those programs (pid → start, rule).</summary>
-    readonly Dictionary<int, (long Create, ProcessRule Rule)> _tree = new();
+    internal readonly Dictionary<int, (long Create, ProcessRule Rule)> _tree = new();
     /// <summary>Games given the gamemode cores (pid → start): back to all cores when gamemode turns off.</summary>
     readonly Dictionary<int, long> _gameCores = new();
     /// <summary>CPU sets for games without a rule while gamemode is on; null = off.</summary>
@@ -30,6 +30,7 @@ public sealed class Engine
     readonly BackgroundSweep<PlacedProcess> _offCores;
     /// <summary>The processors background programs are kept on now (without the director); 0 = not kept anywhere.</summary>
     ulong _leftOver;
+    bool _saidNoneLeft;
     /// <summary>Only while an option that slows background programs down works: the one that comes to the front is put back at once.</summary>
     ForegroundWatch? _front;
     // The Director page's channel (DirectorChannel, one way: published here, read by the governor) and the session's Director section.
@@ -355,6 +356,9 @@ public sealed class Engine
         try
         {
             var leftOver = LeftOver(s, snapshot);
+            var none = leftOver == 0 && s.MoveBackgroundAlone && !s.ThreadDirector && snapshot.Any(p => p.SessionId == _session && IsGame(p.Name));
+            if (none && !_saidNoneLeft) Log.Info("Gamemode: background programs stay where they are: the game's cores leave no whole core for them");
+            _saidNoneLeft = none;
             if (leftOver != _leftOver) { _offCores.Stop(state); _leftOver = leftOver; } // turned off, other cores chosen, the game closed, or the director took over
             if (leftOver != 0) _offCores.Tick(state, snapshot, Behindable(snapshot));
         }
@@ -373,8 +377,8 @@ public sealed class Engine
         {
             if (p.SessionId != _session || !IsGame(p.Name)) continue;
             any = true;
-            // Where this game runs: its own rule's cores, else Game cores (which a game with any rule doesn't get), else the director's rule.
-            var rule = _active.GetValueOrDefault(p.Name);
+            // Where this game runs: the cores of its own rule or of the one its opener passed on, else Game cores (which a game with any rule doesn't get), else the director's rule.
+            var rule = _active.GetValueOrDefault(p.Name) ?? (_tree.TryGetValue(p.Pid, out var passed) && passed.Create == p.CreateTime ? passed.Rule : null);
             var spec = rule is null ? s.GameCores ? s.GameCoresSpec : null : rule.CpuSets ?? rule.Affinity;
             left &= BackgroundChanges.LeftOver(_topo, spec is null ? null : CpuSpec.Resolve(spec, _topo, Config.Masks, out _));
         }
