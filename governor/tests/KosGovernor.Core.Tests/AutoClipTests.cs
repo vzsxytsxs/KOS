@@ -106,6 +106,7 @@ public sealed class AutoClipTests
     [InlineData("[]")]
     [InlineData("null")]
     [InlineData("{ \"map\": 3, \"player\": [] }")]
+    [InlineData("{ \"map\": { \"name\": \"\\ud800\", \"phase\": \"live\" } }")] // half of a surrogate pair: not text
     [InlineData("{ \"map\": { \"name\": \"de_dust2\", \"phase\": \"live\", \"mode\": \"competitive\" }, \"player\": { \"steamid\": 7, \"state\": { \"round_kills\": \"3\" } } }")]
     [InlineData("{ \"map\": { \"name\": \"de_dust2\", \"phase\": \"live\", \"mode\": \"competitive\" }, \"player\": { \"state\": { \"round_kills\": 5 } } }")] // no ids: two missing ones aren't the same
     public void APostWithOddValuesIsNoPlay(string post)
@@ -201,6 +202,63 @@ public sealed class AutoClipTests
         Assert.Equal(ClipPlanner.MaxPerMatch, Clips(ClipPlanner.MaxPerMatch + 5));
         p.NewMatch();
         Assert.Equal(1, Clips(1));
+    }
+
+    [Fact]
+    public async Task MatchesForgedOneAfterAnotherStopAtTheHoursLimit()
+    {
+        var b = new ClipBudget();
+        for (var i = 0; i < ClipBudget.MaxPerHour; i++) Assert.True(b.Take(i * 1000));
+        Assert.False(b.Take(3_599_999));
+        Assert.True(b.Take(3_600_000)); // the first one is an hour old
+        Assert.False(b.Take(3_600_001));
+
+        var port = FreePort();
+        var settings = new ReplaySettings();
+        settings.AutoClips.Cs2.On = true;
+        var saved = 0;
+        using var host = new AutoClipHost(() => settings, () => true, _ => { saved++; return true; }, n => n == "cs2", _ => Token, _ => { }, port);
+        host.Step(Environment.TickCount64);
+        for (var i = 0; i < ClipBudget.MaxPerHour + 5; i++)
+        {
+            await Send(port, Http(port, Post(0)));
+            await Send(port, Http(port, Post(0, phase: "gameover", ct: 13)));
+            host.Step(Environment.TickCount64 + 6_000);
+        }
+        Assert.Equal(ClipBudget.MaxPerHour, saved);
+        settings.AutoClips.Cs2.On = false;
+        host.Step(Environment.TickCount64);
+    }
+
+    [Fact]
+    public void AFailedRemovalOfTheFileIsTriedAgain()
+    {
+        var settings = new ReplaySettings();
+        var (tries, fails) = (0, true);
+        using var host = new AutoClipHost(() => settings, () => false, _ => true, _ => false, _ => { tries++; return fails ? throw new InvalidOperationException("Explorer isn't running") : null; }, _ => { });
+        host.Step(0);
+        host.Step(30_000);
+        Assert.Equal(1, tries);
+        fails = false;
+        host.Step(60_000);
+        host.Step(200_000); // done: not again
+        Assert.Equal(2, tries);
+    }
+
+    [Fact]
+    public void AfterAFailureNoPortStaysOpen()
+    {
+        var port = FreePort();
+        var settings = new ReplaySettings();
+        settings.AutoClips.Cs2.On = true;
+        var fail = false;
+        var published = new ManualResetEventSlim();
+        using var host = new AutoClipHost(() => fail ? throw new FormatException("odd") : settings, () => true, _ => true, _ => true, _ => Token, _ => published.Set(), port);
+        host.Sync();
+        Assert.True(published.Wait(TimeSpan.FromSeconds(5)));
+        Assert.True(Listens(port));
+        fail = true;
+        Assert.True(SpinWait.SpinUntil(() => !Listens(port), TimeSpan.FromSeconds(5)));
     }
 
     // ---------- an automatic clip never takes the place of one asked for ----------

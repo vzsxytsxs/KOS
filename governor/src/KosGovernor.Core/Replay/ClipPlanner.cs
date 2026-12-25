@@ -34,3 +34,20 @@ internal sealed class ClipPlanner
     public void Hurry() => _due = long.MinValue;
     public void Forget() => _pending = null;
 }
+
+/// <summary>The automatic clips of any 60 minutes, by the engine's own clock: a match begins and ends when the game's data says so, and any
+/// program of the user can forge that, so the limit per match alone holds nobody back.</summary>
+internal sealed class ClipBudget
+{
+    public const int MaxPerHour = 20;
+    const long HourMs = 3_600_000;
+    readonly Queue<long> _saved = new();
+
+    public bool Take(long now)
+    {
+        while (_saved.Count > 0 && now - _saved.Peek() >= HourMs) _saved.Dequeue();
+        if (_saved.Count >= MaxPerHour) return false;
+        _saved.Enqueue(now);
+        return true;
+    }
+}

@@ -251,6 +251,13 @@ public sealed class ReplayCoreTests
         // The clip just saved stays even when it alone is over the limit.
         n = KosReplayToDelete(names[4], [5000 * Mb], [9], 1000 * Mb, names[4], output, output.Length);
         Assert.Equal("", new string(output, 0, n));
+        // An automatic clip goes before any the user asked for, however new it is; with none left, the oldest of the others go.
+        string[] mixed = ["KOS Replay 2026-12-01 10-00-00.mp4", "KOS Replay 2026-12-02 10-00-00 CS2 3 kills.mp4", "KOS Replay 2026-12-03 10-00-00.mp4", "KOS Replay 2026-12-04 10-00-00 LoL win (2).mp4"];
+        ulong[] sizes = [300 * Mb, 300 * Mb, 300 * Mb, 300 * Mb], order = [1, 2, 3, 4];
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 600 * Mb, "", output, output.Length);
+        Assert.Equal($"{mixed[1]}|{mixed[3]}", new string(output, 0, n));
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 300 * Mb, "", output, output.Length);
+        Assert.Equal($"{mixed[1]}|{mixed[3]}|{mixed[0]}", new string(output, 0, n));
         // Under the limit: nothing.
         n = KosReplayToDelete(string.Join('|', names), bytes, times, 1200 * Mb, names[4], output, output.Length);
         Assert.Equal(0, n);

@@ -123,7 +123,7 @@ namespace KosReplay
     bool IsClipName(const std::wstring& name);
 
     struct ClipFile { std::wstring Name; uint64_t Bytes = 0; uint64_t Time = 0; };
-    /// The clips to delete, oldest first, until the rest fit in limitBytes; keep (the clip just saved) is never one of them.
+    /// The clips to delete, the automatic ones first and each kind oldest first, until the rest fit in limitBytes; keep (the clip just saved) is never one of them.
     std::vector<std::wstring> ToDelete(std::vector<ClipFile> files, uint64_t limitBytes, const std::wstring& keep);
 }
 

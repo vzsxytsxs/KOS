@@ -11,7 +11,7 @@ namespace KosGovernor.Core;
 /// </summary>
 internal sealed class AutoClipHost : IDisposable
 {
-    const int GameCheckMs = 3_000, FreshMs = 45_000; // CS2 posts at least every 20 s (its file's heartbeat)
+    const int GameCheckMs = 3_000, RetryMs = 60_000, FreshMs = 45_000; // CS2 posts at least every 20 s (its file's heartbeat)
 
     readonly Func<ReplaySettings> _settings;
     readonly Func<bool> _recording;
@@ -23,6 +23,7 @@ internal sealed class AutoClipHost : IDisposable
     readonly AutoResetEvent _wake = new(false);
     readonly object _lock = new(); // CS2's posts come on the listener's thread
     readonly ClipPlanner _cs2Plan = new(), _lolPlan = new();
+    readonly ClipBudget _budget = new();
     Thread? _thread;
     volatile bool _stopped;
     (bool Cs2, bool Lol, bool Recording)? _seen;
@@ -32,8 +33,9 @@ internal sealed class AutoClipHost : IDisposable
     Cs2Events _cs2 = new();
     LolClient? _lolClient;
     LolEvents _lol = new();
-    string? _player, _token, _problem, _published;
-    bool? _fileOn;
+    string? _player, _token, _problem, _published, _fileFailed;
+    bool? _fileOn; // null: not done yet, or it failed
+    long _fileAt = long.MinValue / 2;
     bool _cs2Open, _lolOpen;
     long _gamesAt = long.MinValue / 2, _cs2At = long.MinValue / 2;
 
@@ -64,11 +66,13 @@ internal sealed class AutoClipHost : IDisposable
     {
         while (!_stopped)
         {
-            var active = false;
-            try { active = Step(Environment.TickCount64); }
-            catch (Exception ex) { Log.Error("Automatic clips failed", ex); }
-            if (active) _wake.WaitOne(1000);
-            else _wake.WaitOne();
+            try { _wake.WaitOne(Step(Environment.TickCount64) ? 1000 : _fileOn is null ? RetryMs : Timeout.Infinite); }
+            catch (Exception ex)
+            {
+                Log.Error("Automatic clips failed (tried again in a minute)", ex);
+                Close(); // no port stays open behind a failure
+                _wake.WaitOne(RetryMs);
+            }
         }
         Close();
     }
@@ -79,7 +83,7 @@ internal sealed class AutoClipHost : IDisposable
         var s = _settings();
         var (cs2, lol) = (s.AutoClips.Cs2, s.AutoClips.Lol);
         var active = (cs2.On || lol.On) && _recording();
-        if (cs2.On != _fileOn) ApplyFile(cs2.On);
+        if (cs2.On != _fileOn && (_fileOn is not null || now - _fileAt >= RetryMs)) ApplyFile(cs2.On, now);
         if (!active) Close();
         else
         {
@@ -87,7 +91,7 @@ internal sealed class AutoClipHost : IDisposable
             {
                 _gamesAt = now;
                 var open = cs2.On && _open("cs2");
-                if (open != _cs2Open && cs2.On) ApplyFile(true); // an update or a verification of the game may have taken it
+                if (open != _cs2Open && cs2.On) ApplyFile(true, now); // an update or a verification of the game may have taken it
                 _cs2Open = open;
                 _lolOpen = lol.On && _open("League of Legends");
             }
@@ -100,19 +104,19 @@ internal sealed class AutoClipHost : IDisposable
         return active;
     }
 
-    void ApplyFile(bool on)
+    void ApplyFile(bool on, long now)
     {
-        _fileOn = on;
+        _fileAt = now;
         try
         {
             var token = _cs2File(on);
             if (token != _token) StopListening(); // it answers to the new password
-            (_token, _problem) = (token, null);
+            (_token, _problem, _fileOn, _fileFailed) = (token, null, on, null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.Security.SecurityException)
         {
-            Log.Warn($"Automatic clips: CS2's configuration file couldn't be {(on ? "written" : "removed")}: {ex.Message}");
-            (_token, _problem) = (null, on ? ex.Message : null);
+            if (_fileFailed != ex.Message) Log.Warn($"Automatic clips: CS2's configuration file couldn't be {(on ? "written" : "removed")} (tried again every minute): {ex.Message}");
+            (_token, _problem, _fileOn, _fileFailed) = (null, on ? ex.Message : null, null, ex.Message);
         }
     }
 
@@ -170,6 +174,7 @@ internal sealed class AutoClipHost : IDisposable
         lock (_lock) play = plan.Take(now);
         if (play is not { } p) return;
         var label = AutoClipName.Label(game, p);
+        if (!_budget.Take(now)) { Log.Warn($"Automatic clips: {label} wasn't saved: {ClipBudget.MaxPerHour} in the last hour already."); return; }
         for (var tries = 0; !_save(label) && !_stopped && _recording(); tries++)
         {
             if (tries == 20) { Log.Warn($"Automatic clips: {label} wasn't saved, the replay is busy."); return; }

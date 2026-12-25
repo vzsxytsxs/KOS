@@ -329,11 +329,14 @@ namespace KosReplay
         std::vector<std::wstring> gone;
         uint64_t total = 0;
         for (auto& f : files) if (IsClipName(f.Name)) total += f.Bytes; // the limit is for the clips, not the user's other files
-        std::sort(files.begin(), files.end(), [](const ClipFile& a, const ClipFile& b) { return a.Time != b.Time ? a.Time < b.Time : a.Name < b.Name; });
+        // The automatic clips go first (a clip's name has the game right after the time): they never push out one the user asked for while there is another to delete.
+        auto asked = [](const ClipFile& f) { return f.Name.compare(30, 4, L" CS2") != 0 && f.Name.compare(30, 4, L" LoL") != 0; };
+        files.erase(std::remove_if(files.begin(), files.end(), [](const ClipFile& f) { return !IsClipName(f.Name); }), files.end());
+        std::sort(files.begin(), files.end(), [&](const ClipFile& a, const ClipFile& b) { return asked(a) != asked(b) ? asked(b) : a.Time != b.Time ? a.Time < b.Time : a.Name < b.Name; });
         for (auto& f : files)
         {
             if (total <= limitBytes) break;
-            if (f.Name == keep || !IsClipName(f.Name)) continue;
+            if (f.Name == keep) continue;
             gone.push_back(f.Name);
             total -= f.Bytes;
         }

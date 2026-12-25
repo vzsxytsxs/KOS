@@ -8,7 +8,8 @@ namespace KosGovernor.Core;
 /// <summary>
 /// LoL's Live Client Data API: the game itself answers on https://127.0.0.1:2999 while a match runs. Only two reads, never a write. Its
 /// certificate must come from Riot's own root, which is trusted for this connection alone (nothing is installed in Windows); the name in it
-/// isn't checked, since the address is this PC itself. An answer is untrusted all the same, and bounded.
+/// isn't checked, since the address is this PC itself. The game holds that certificate's key on this PC, so a local program could still pose
+/// as it: an answer is untrusted all the same, and bounded.
 /// </summary>
 internal sealed class LolClient : IDisposable
 {
@@ -40,7 +41,7 @@ internal sealed class LolClient : IDisposable
     }
 
     /// <summary>The player's Riot ID; null while no match answers, or when watching one.</summary>
-    public string? Player() => Get("/liveclientdata/activeplayername") is { } json ? Use(json, r => r.ValueKind == JsonValueKind.String && r.GetString() is { Length: > 0 and <= 128 } s ? s : null) : null;
+    public string? Player() => Get("/liveclientdata/activeplayername") is { } json ? Use(json, r => Cs2Events.String(r) is { Length: > 0 and <= 128 } s ? s : null) : null;
 
     /// <summary>The match's events so far; null while no match answers.</summary>
     public JsonDocument? Events() => Get("/liveclientdata/eventdata");

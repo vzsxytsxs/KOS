@@ -49,7 +49,13 @@ internal sealed class Cs2Events
     static int? Score(JsonElement map, string team) => Get(map, team) is { } side ? Number(side, "score") : null;
 
     internal static JsonElement? Get(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object ? v : null;
-    internal static string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 and <= 128 } s ? s : null;
+    internal static string? Text(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && String(v) is { Length: > 0 and <= 128 } s ? s : null;
+    /// <summary>A string's text; null for anything else, and for one that isn't valid text (half of a surrogate pair: GetString throws).</summary>
+    internal static string? String(JsonElement v)
+    {
+        try { return v.ValueKind == JsonValueKind.String ? v.GetString() : null; }
+        catch (InvalidOperationException) { return null; }
+    }
     internal static int? Number(JsonElement e, string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var n) && n is >= 0 and <= 1_000_000 ? n : null;
 }
 

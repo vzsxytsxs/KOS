@@ -94,7 +94,7 @@ internal sealed class Cs2Listener : IDisposable
     readonly byte[] _token;
     readonly Action<JsonElement> _post;
     volatile bool _stopped;
-    bool _refusedLogged;
+    bool _refusedLogged, _acceptLogged;
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -115,7 +115,15 @@ internal sealed class Cs2Listener : IDisposable
         {
             try
             {
-                using var client = _listener.AcceptTcpClient();
+                TcpClient taking;
+                try { taking = _listener.AcceptTcpClient(); }
+                catch (Exception ex) when (!_stopped && ex is SocketException or InvalidOperationException)
+                {
+                    if (!_acceptLogged) { _acceptLogged = true; Log.Warn($"Automatic clips: taking a connection failed; others aren't logged: {ex.Message}"); }
+                    Thread.Sleep(500); // never a busy loop
+                    continue;
+                }
+                using var client = taking;
                 var now = Environment.TickCount64;
                 if (now - second >= 1000) (second, taken) = (now, 0);
                 if (++taken > MaxPerSecond) Thread.Sleep((int)Math.Max(0, 1000 - (now - second))); // a flood waits, and never keeps a core busy

@@ -559,6 +559,9 @@ begin
     Log('KOS Photos'' entries in "Open with" and the Start menu couldn''t all be removed.');
   if (Part = 'video') and FileExists(PartDir(Part) + '\KosVideo.exe') and (Run(PartDir(Part) + '\KosVideo.exe', '--unregister') <> 0) then
     Log('KOS Video''s entries in "Open with" and the Start menu couldn''t all be removed.');
+  // The file the automatic clips put in Counter-Strike 2's folder: without the engine nothing would take it out.
+  if (Part = 'engine') and FileExists(PartDir(Part) + '\KosEngine.exe') and (Run(PartDir(Part) + '\KosEngine.exe', '--setup clips-off') <> 0) then
+    Log('The automatic clips'' file couldn''t be removed from Counter-Strike 2''s folder (see the engine log).');
   if PartExe(Part) <> '' then DelTree(PartDir(Part), True, True, True)
   else if not IsKosWindows then DelTree(PartDir(Part) + '\' + PartFolder(Part), True, True, True);
   RegDeleteValue(HKLM64, InstallerKey, Part);
