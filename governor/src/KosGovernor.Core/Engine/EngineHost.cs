@@ -28,6 +28,7 @@ public static class EngineHost
         Native.EnablePrivileges("SeDebugPrivilege", "SeIncreaseBasePriorityPrivilege", "SeProfileSingleProcessPrivilege", "SeIncreaseQuotaPrivilege");
         GamemodeSystem.RecoverAtStart();
         EtwDriverTrace.StopSession(); // a thread director trace left by a crash
+        StutterTrace.StopLeftovers(); // and the session report's
         RuleExtras.RecoverAtStart();
         try { Log.Prune(); }
         catch (Exception ex) { Log.Warn($"The log folder could not be pruned: {ex.Message}"); } // housekeeping never stops the engine at start

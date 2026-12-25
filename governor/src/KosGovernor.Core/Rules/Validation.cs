@@ -36,6 +36,7 @@ public static class Validation
         foreach (var e in Hotkeys.Problems(c)) yield return e;
         if (c.General.GuiIntervalMs is < MinGuiMs or > MaxGuiMs) yield return Txt.EngVGuiRefresh(MinGuiMs, MaxGuiMs);
         if (c.General.EngineIntervalMs is < MinEngineMs or > MaxEngineMs) yield return Txt.EngVTrayRefresh(MinEngineMs, MaxEngineMs);
+        if (!KosToolbox.Core.Latency.PingTest.ValidHost(c.General.StutterPingHost ?? "")) yield return Txt.GameStutterPingInvalid;
         if (c.AutoGamemode.OffDelaySeconds is < MinOffDelay or > MaxOffDelay) yield return Txt.EngVAutoDelay(MinOffDelay, MaxOffDelay);
         if (!Enum.IsDefined(c.Timer.Mode) || c.Timer.Resolution is < TimerResolution.Finest or > TimerResolution.Coarsest)
             yield return Txt.EngVTimer;

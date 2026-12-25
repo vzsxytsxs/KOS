@@ -52,9 +52,11 @@ public sealed class StabilityPageViewModel : PageViewModel
     public SessionChoice? SelectedSession
     {
         get => _session;
-        set { if (Set(ref _session, value)) Raise(nameof(SessionSections)); }
+        set { if (Set(ref _session, value)) { Raise(nameof(SessionSections)); Raise(nameof(Stutters)); } }
     }
     public IReadOnlyList<SessionSection> SessionSections => _session?.Session.Sections ?? new List<SessionSection>();
+    /// <summary>Null without a listed game, or in a report from before stutters were recorded.</summary>
+    public StutterReportView? Stutters => _session?.Session.Stutters is { } s ? new(s) : null;
 
     public override async Task RefreshAsync()
     {

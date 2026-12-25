@@ -84,8 +84,12 @@ internal sealed class SessionRecorder : IDisposable
     /// <summary>Name → first time and count (grouped: a flapping link or hub can't grow the report without bound).</summary>
     internal readonly Dictionary<string, (DateTime First, int Count)> Removed = new(StringComparer.OrdinalIgnoreCase), LinkDrops = new(StringComparer.OrdinalIgnoreCase);
     readonly Dictionary<string, bool> _links = new();
+    /// <summary>The game's stutters; null when they can't be watched (<see cref="_stutterProblem"/>).</summary>
+    readonly StutterWatch? _stutters;
+    readonly bool _stutterProblem;
 
-    internal SessionRecorder(string profile, bool live = true)
+    /// <param name="stutters">Starts the watch on the game's stutters (the engine's; there is one per PC); null = not watched.</param>
+    internal SessionRecorder(string profile, bool live = true, Func<StutterWatch>? stutters = null)
     {
         _profile = profile;
         if (!live) return; // tests
@@ -128,6 +132,8 @@ internal sealed class SessionRecorder : IDisposable
         }
         catch (Exception ex) { Log.Warn($"Session report: devices aren't watched ({ex.Message})."); }
         Links();
+        try { _stutters = stutters?.Invoke(); }
+        catch (Exception ex) { _stutterProblem = true; Log.Warn($"Session report: stutters aren't watched ({ex.Message})."); }
     }
 
     /// <summary>Every engine tick while gamemode is on; samples at most once a second (the focus every tick).</summary>
@@ -136,6 +142,7 @@ internal sealed class SessionRecorder : IDisposable
         var tree = Engine.GameTree(snapshot, isGame);
         if (_game is null && snapshot.FirstOrDefault(p => isGame(p.Name)) is { } game) (_game, Program, _gamePid) = (label(game.Name), GameList.Key(game.Name), game.Pid);
         Focus(snapshot, tree);
+        if (GamePid(snapshot) is > 0 and var pid) _stutters?.Game(pid, tree);
         var nowMs = Environment.TickCount64;
         if (nowMs - _lastMs < 1000) return;
         var dt = (nowMs - _lastMs) / 1000.0;
@@ -149,17 +156,21 @@ internal sealed class SessionRecorder : IDisposable
         Gpu();
         Frames(snapshot);
         Programs(snapshot, usage, tree, dt);
-        Devices();
-        Links();
+        Devices(dt);
+        Links(dt);
     }
 
     /// <summary>The game's FPS as RTSS measures it (nothing without RTSS); its first process, or a new one of the same program after a restart.</summary>
     void Frames(IReadOnlyList<ProcessEntry> snapshot)
     {
-        if (Program is null) return;
-        var pid = _gamePid;
-        if (!snapshot.Any(p => p.Pid == pid)) pid = _gamePid = snapshot.FirstOrDefault(p => GameList.Key(p.Name).Equals(Program, StringComparison.OrdinalIgnoreCase))?.Pid ?? 0;
-        if (pid != 0 && FpsOf(pid) is > 0 and var fps) FpsCounts[Math.Min(fps, MaxFps)]++;
+        if (GamePid(snapshot) is > 0 and var pid && FpsOf(pid) is > 0 and var fps) FpsCounts[Math.Min(fps, MaxFps)]++;
+    }
+
+    int GamePid(IReadOnlyList<ProcessEntry> snapshot)
+    {
+        if (Program is null) return 0;
+        if (!snapshot.Any(p => p.Pid == _gamePid)) _gamePid = snapshot.FirstOrDefault(p => GameList.Key(p.Name).Equals(Program, StringComparison.OrdinalIgnoreCase))?.Pid ?? 0;
+        return _gamePid;
     }
 
     /// <summary>Average FPS and the lowest 1 % of the readings (the reading below which 1 % of them fall); null without readings.</summary>
@@ -182,7 +193,7 @@ internal sealed class SessionRecorder : IDisposable
         Fps = Fps()?.Avg is { } a ? Math.Round(a, 1) : null, Low1 = Fps()?.Low1,
         CpuTemp = CpuTemp.Count > 0 ? (int)Math.Round(CpuTemp.Avg) : null, GpuTemp = GpuTemp.Count > 0 ? (int)Math.Round(GpuTemp.Avg) : null,
         CpuTempMax = CpuTemp.Count > 0 ? (int)Math.Round(CpuTemp.Max) : null, GpuTempMax = GpuTemp.Count > 0 ? (int)Math.Round(GpuTemp.Max) : null,
-        Driver = driver, Windows = windows,
+        Driver = driver, Windows = windows, Stutters = Stutters?.CountsOnly(),
     };
 
     void Focus(IReadOnlyList<ProcessEntry> snapshot, HashSet<int> tree)
@@ -296,7 +307,7 @@ internal sealed class SessionRecorder : IDisposable
     }
 
     /// <summary>Devices that disappeared (unplugged, or dropped by their driver); names come from the list taken at the start, or when one appears.</summary>
-    void Devices()
+    void Devices(double seconds)
     {
         if (_present is null) return;
         try
@@ -307,7 +318,10 @@ internal sealed class SessionRecorder : IDisposable
             // One unplug removes several devices with the same name (HID collections): counted once per sample.
             foreach (var name in _present.Where(id => !now.Contains(id)).Select(id => _devices.TryGetValue(id, out var d) && DeviceClasses.Contains(d.Class) ? d.Name : null)
                          .OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+            {
                 Count(Removed, name);
+                _stutters?.Dropped(name, seconds * 1000);
+            }
             _present = now;
         }
         catch (Exception ex)
@@ -318,7 +332,7 @@ internal sealed class SessionRecorder : IDisposable
     }
 
     /// <summary>Wired and Wi-Fi links that went down.</summary>
-    void Links()
+    void Links(double seconds = 0)
     {
         try
         {
@@ -326,7 +340,7 @@ internal sealed class SessionRecorder : IDisposable
             {
                 if (n.NetworkInterfaceType is not (NetworkInterfaceType.Ethernet or NetworkInterfaceType.GigabitEthernet or NetworkInterfaceType.Wireless80211)) continue;
                 var up = n.OperationalStatus == OperationalStatus.Up;
-                if (_links.TryGetValue(n.Id, out var was) && was && !up) Count(LinkDrops, n.Name);
+                if (_links.TryGetValue(n.Id, out var was) && was && !up) { Count(LinkDrops, n.Name); _stutters?.Dropped(n.Name, seconds * 1000); }
                 _links[n.Id] = up;
             }
         }
@@ -343,12 +357,17 @@ internal sealed class SessionRecorder : IDisposable
         var events = new List<StabilityEvent>();
         try { events = Stability.Events(100, _start).Where(e => e.Time <= end.AddMinutes(1)).ToList(); }
         catch (Exception ex) { Log.Warn($"Session report: the System log couldn't be read ({ex.Message})."); }
+        try { Stutters = _stutters?.Finish(events.Where(e => e.Kind == StabilityKind.DriverReset).Select(e => e.Time)) ?? (_stutterProblem && Program is not null ? new() : null); }
+        catch (Exception ex) { Log.Warn($"Session report: the stutters were lost ({ex.Message})."); }
         return Build(end, events);
     }
 
+    /// <summary>Set by <see cref="Finish"/>; null without a listed game.</summary>
+    internal SessionStutters? Stutters;
+
     internal GamemodeSession Build(DateTime end, IReadOnlyList<StabilityEvent> events)
     {
-        var report = new GamemodeSession { Start = _start, End = end, Game = _game, Profile = _profile };
+        var report = new GamemodeSession { Start = _start, End = end, Game = _game, Profile = _profile, Stutters = Stutters };
         var warnings = new List<string>();
         SessionSection Section(string title) { var s = new SessionSection { Title = title }; report.Sections.Add(s); return s; }
         // brief: the warning's name in the one-line summary (the label otherwise)
@@ -447,6 +466,7 @@ internal sealed class SessionRecorder : IDisposable
         var parts = new List<string> { duration };
         if (Cpu.Count > 0) parts.Add(Txt.EngSrCpuAverage($"{Cpu.Avg:0}"));
         if (GpuTemp.Count > 0) parts.Add(Txt.EngSrGpuPeak($"{GpuTemp.Max:0}"));
+        if (Stutters is { Measured: true, Count: > 0 and var stuttered }) parts.Add(Txt.GameStutterCountOf(stuttered));
         parts.Add(warnings.Count == 0 ? Txt.EngSrNothing : Txt.EngSrWarnings(warnings.Count, string.Join(", ", warnings.Distinct().Take(3))));
         report.Summary = string.Join(" · ", parts);
         return report;
@@ -461,6 +481,7 @@ internal sealed class SessionRecorder : IDisposable
 
     public void Dispose()
     {
+        _stutters?.Dispose();
         _pdh?.Dispose();
         _cpuSensors?.Dispose();
     }

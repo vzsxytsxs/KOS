@@ -657,7 +657,7 @@ public sealed class Engine
             if (_system is null) _system = GamemodeSystem.Apply(Sys);
             _directorSummary = new DirectorSummary();
             _directorIdlePublished = false;
-            try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name); }
+            try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name, stutters: WatchStutters); }
             catch (Exception ex) { Log.Warn($"Session report: recording didn't start: {ex.Message}"); }
             _gamemodeSinceMs = Environment.TickCount64;
             _memoryCleaned = false;
@@ -767,6 +767,12 @@ public sealed class Engine
         if (_system is null) return;
         GamemodeSystem.Restore(_system);
         _system = null;
+    }
+
+    StutterWatch WatchStutters()
+    {
+        ConfigStore.PrepareDirectory();
+        return new StutterWatch(ConfigStore.Directory, Config.General.StutterPing ? Config.General.StutterPingHost : null);
     }
 
     /// <summary>Saves the running session's report (once).</summary>

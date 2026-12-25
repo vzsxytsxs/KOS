@@ -163,6 +163,9 @@ public sealed class GameSettingsPage : ObservableObject
     public IReadOnlyList<string> HistoryLines { get; private set; } = [];
     public IReadOnlyList<string> HistoryMarks { get; private set; } = [];
     public IReadOnlyList<HistoryBar> Trend { get; private set; } = [];
+    /// <summary>What the last session's stutters came together with; empty when that session didn't record them.</summary>
+    public string LastStutters { get; private set; } = "";
+    public System.Windows.Input.ICommand OpenStabilityCommand { get; } = new RelayCommand(() => SlowPageViewModel.OpenStability?.Invoke());
     public bool HasHistory => HistoryLines.Count > 0;
     public bool HasTrend => Trend.Count > 1;
     const int ShownSessions = 12, TrendSessions = 20;
@@ -174,7 +177,9 @@ public sealed class GameSettingsPage : ObservableObject
         try { file = _host.History(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { file = new(); }
         var sessions = GameHistory.For(file, Program is { } p ? Game.Programs.Append(p) : Game.Programs);
-        HistoryLines = sessions.Take(ShownSessions).Select(s => Txt.GameHistoryLine(s.Start, s.Minutes, s.Fps, s.Low1, s.CpuTemp, s.GpuTemp)).ToList();
+        HistoryLines = sessions.Take(ShownSessions).Select(s => Txt.GameHistoryLine(s.Start, s.Minutes, s.Fps, s.Low1, s.CpuTemp, s.GpuTemp)
+            + (s.Stutters is { Measured: true, Count: > 0 and var n } ? $" · {Txt.GameStutterCountOf(n)}" : "")).ToList();
+        LastStutters = sessions.FirstOrDefault()?.Stutters is { } last ? Txt.GameStutterLast(Txt.GameStutterSummary(last)) : "";
         var marks = GameHistory.Marks(sessions);
         HistoryMarks = marks.Select(m => m.Dropped ? Txt.GameHistoryDrop(m.What, m.To, m.FpsBefore!.Value, m.FpsAfter!.Value) : Txt.GameHistoryChange(m.What, m.From, m.To)).ToList();
         var measured = sessions.Where(s => s.Fps is not null).Take(TrendSessions).Reverse().ToList();
