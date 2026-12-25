@@ -17,7 +17,7 @@ public sealed partial class PhoneServerTests
         TurnPanel(true);
         var told = new System.Collections.Concurrent.ConcurrentQueue<PanelLine>();
         var done = new System.Collections.Concurrent.ConcurrentQueue<(string, bool)>();
-        (_server.PanelTell, _server.PanelDone) = ((line, _) => told.Enqueue(line), (what, ok) => done.Enqueue((what, ok)));
+        (_server.PanelTell, _server.PanelDone) = ((line, _) => told.Enqueue(line), (what, ok, _) => done.Enqueue((what, ok)));
         using var c = LinkUp(phone, out _);
         c.Send(StatusAll);
         Until(() => View()?.Can?.Length == 4, "what the phone allows");
@@ -192,6 +192,69 @@ public class PhoneLinkTransferTests
     }
 
     [Fact]
+    public void A_phone_answers_once_for_each_part_and_can_t_flood_the_channel()
+    {
+        var s = State();
+        s.Ask(new PanelAsk { T = "file", Name = "a", Size = 100 }, 1);
+        Take(s, new { t = "l-go", n = 1 });
+        void Part(int size) => Assert.NotNull(s.Ask(new PanelAsk { T = "file-data", Data = Convert.ToBase64String(new byte[size]) }));
+        Part(30); Part(30);
+        Assert.True(Take(s, new { t = "l-got", n = 1, size = 10 }));
+        Assert.False(Take(s, new { t = "l-got", n = 1, size = 10 })); // the same again
+        Assert.True(Take(s, new { t = "l-got", n = 1, size = 11 }));
+        Assert.False(Take(s, new { t = "l-got", n = 1, size = 12 })); // two parts were sent: no third answer
+        Part(30);
+        Assert.True(Take(s, new { t = "l-got", n = 1, size = 90 }));
+    }
+
+    [Fact]
+    public void A_late_line_about_one_transfer_never_touches_the_next()
+    {
+        var s = State();
+        Take(s, new { t = "l-photos", ids = new[] { Id } });
+        s.Ask(new PanelAsk { T = "photo", Id = Id, Move = 7 }, 3);
+        Assert.Null(s.Ask(new PanelAsk { T = "stop", Move = 6 }));
+        Assert.Equal(3, s.Ask(new PanelAsk { T = "stop", Move = 7 })!.N);
+        s.Ask(new PanelAsk { T = "photo", Id = Id, Move = 8 }, 4);
+        Take(s, new { t = "l-send", n = 4, name = "a.jpg", size = 3 });
+        Take(s, new { t = "l-data", n = 4, data = "AAAA" });
+        while (s.Tell() is { } line) if (line.T.StartsWith("photo-")) Assert.True(line.Move == (line.T == "photo-send" ? 8 : line.Move));
+        Assert.Null(s.PictureTaken(7, 3)); // the first one's
+        Assert.NotNull(s.PictureTaken(8, 3));
+        // a file and a picture at once: each stops by its own number
+        s.Ask(new PanelAsk { T = "file", Name = "a", Size = 9, Move = 9 }, 5);
+        s.Ask(new PanelAsk { T = "photo", Id = Id, Move = 10 }, 6);
+        Take(s, new { t = "l-go", n = 5 });
+        Assert.Null(s.Ask(new PanelAsk { T = "file-data", Data = "AAAA", Move = 8 }));
+        Assert.Equal(6, s.Ask(new PanelAsk { T = "stop", Move = 10 })!.N);
+        Assert.NotNull(s.Ask(new PanelAsk { T = "file-data", Data = "AAAA", Move = 9 }));
+        Assert.True(s.Ended(5, out var move));
+        Assert.Equal(9, move);
+    }
+
+    [Fact]
+    public void With_KOS_Start_gone_both_end_and_new_ones_may_start()
+    {
+        var s = State();
+        Take(s, new { t = "l-photos", ids = new[] { Id } });
+        s.Ask(new PanelAsk { T = "file", Name = "a", Size = 9 }, 1);
+        s.Ask(new PanelAsk { T = "photo", Id = Id }, 2);
+        Assert.Equal([("l-stop", 1), ("l-stop", 2)], s.StopAll().Select(m => (m.T, m.N!.Value)));
+        Assert.Empty(s.StopAll());
+        Assert.NotNull(s.Ask(new PanelAsk { T = "file", Name = "a", Size = 9 }, 3));
+        Assert.NotNull(s.Ask(new PanelAsk { T = "photo", Id = Id }, 4));
+    }
+
+    [Fact]
+    public void A_text_from_the_phone_is_said_after_the_game_not_lost()
+    {
+        var q = new NoticeQueue();
+        Assert.False(q.Add(PhoneApiRunner.TextCopied(), 0, fullscreen: true));
+        Assert.True(q.Release(1));
+        Assert.Equal(Txt.EngPhoneText, Assert.Single(q.Shown).Notice.Title);
+    }
+
+    [Fact]
     public void A_picture_that_was_not_announced_or_runs_ahead_of_KOS_Start_is_refused()
     {
         var s = State();
@@ -203,11 +266,11 @@ public class PhoneLinkTransferTests
         var part = Convert.ToBase64String(new byte[PhoneLinkState.MaxPart]);
         for (var i = 0; i < 8; i++) Assert.True(Take(s, new { t = "l-data", n = 3, data = part }));
         Assert.False(Take(s, new { t = "l-data", n = 3, data = part }));
-        Assert.Equal(PhoneLinkState.MaxPart, s.PictureTaken(PhoneLinkState.MaxPart)!.Size);
+        Assert.Equal(PhoneLinkState.MaxPart, s.PictureTaken(null, PhoneLinkState.MaxPart)!.Size);
         Assert.True(Take(s, new { t = "l-data", n = 3, data = part }));
-        Assert.True(s.Ended(3)); // the phone couldn't go on
-        Assert.False(s.Ended(3)); // its answer crossed ours: not the next one's
-        Assert.Null(s.PictureTaken(1));
+        Assert.True(s.Ended(3, out _)); // the phone couldn't go on
+        Assert.False(s.Ended(3, out _)); // its answer crossed ours: not the next one's
+        Assert.Null(s.PictureTaken(null, 1));
         Assert.NotNull(s.Ask(new PanelAsk { T = "photo", Id = Id }, 4));
     }
 

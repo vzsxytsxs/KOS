@@ -168,7 +168,7 @@ public sealed partial class PhoneServerTests
         var phone = PairOnce();
         TurnPanel(true);
         var done = new System.Collections.Concurrent.ConcurrentQueue<(string, bool)>();
-        _server.PanelDone = (what, ok) => done.Enqueue((what, ok));
+        _server.PanelDone = (what, ok, _) => done.Enqueue((what, ok));
         using var c = LinkUp(phone, out _);
         c.Send(Status);
         c.Send(Note());
@@ -531,6 +531,8 @@ public class PhoneLinkTests
         public readonly System.Collections.Concurrent.ConcurrentQueue<PanelAsk> Asked = new();
         public PhoneLinkState? Current(out string name) { name = "Pixel"; return Now; }
         public bool Ask(PanelAsk ask) { Asked.Enqueue(ask); return true; }
+        public int Stopped;
+        public void StopMoves() => Interlocked.Increment(ref Stopped);
     }
 
     static (NamedPipeClientStream Pipe, StreamReader Reader) Open(System.Collections.Concurrent.BlockingCollection<string> offered)
@@ -569,7 +571,7 @@ public class PhoneLinkTests
         game = true;
         host.Poke();
         Assert.Equal(1, Next(reader).Held);
-        host.Done("reply", true);
+        host.Done("reply", true, null);
         Assert.Equal(("done", "reply", true), Next(reader) is var d ? (d.T, d.What, d.Ok) : default);
         pipe.Write("""{"t":"ring","on":true}"""u8);
         pipe.Write("\n"u8);
@@ -600,6 +602,53 @@ public class PhoneLinkTests
             Assert.Equal(before, phones.Asked.Count);
             _ = Record.Exception(() => pipe.Write(Encoding.UTF8.GetBytes(new string('x', PhoneLinkState.MaxDataLine + 1)))); // the engine may close it before it is all written
             Assert.True(offered.TryTake(out var _, 6000)); // too long a line: closed, and offered again
+        }
+    }
+
+    [Fact]
+    public void The_channel_ends_the_transfers_when_KOS_Start_or_the_phone_goes_and_answers_what_it_drops()
+    {
+        var phones = new Phones { Now = State() };
+        var offered = new System.Collections.Concurrent.BlockingCollection<string>();
+        using var host = new PhonePanelHost(phones, () => false, id => { offered.Add(id); return true; }, _ => true);
+        var copied = 0;
+        host.Copied = () => Interlocked.Increment(ref copied);
+        host.Tell(new PanelLine { T = "text", Text = "before" }, null); // no KOS Start: it doesn't wait for one
+        var (pipe, reader) = Open(offered);
+        using (pipe)
+        {
+            Assert.Equal("none", Next(reader).T);
+            Assert.Equal("phone", Next(reader).T);
+            pipe.Write(Encoding.UTF8.GetBytes("{\"t\":\"copied\",\"on\":true}\n{\"t\":\"copied\",\"on\":false}\n" + string.Concat(Enumerable.Repeat("{\"t\":\"clear\"}\n", 30)) + "{\"t\":\"photo\",\"id\":\"a\",\"move\":5}\n"));
+            Assert.Equal(("done", "photo", false, 5), Next(reader) is var d ? (d.T, d.What, d.Ok, d.Move) : default); // faster than a hand, but it waits for an answer
+            Assert.Equal(1, copied);
+            Assert.DoesNotContain(phones.Asked, a => a.T is "copied" or "photo");
+            Assert.Equal(0, phones.Stopped);
+            phones.Now = State(); // another phone
+            host.Poke();
+            Assert.Equal("none", Next(reader).T);
+            Assert.Equal(1, phones.Stopped);
+        }
+        for (var i = 0; i < 300 && phones.Stopped < 2; i++) Thread.Sleep(10);
+        Assert.Equal(2, phones.Stopped);
+    }
+
+    [Fact]
+    public void What_waits_for_a_KOS_Start_that_does_not_read_has_a_limit()
+    {
+        var phones = new Phones { Now = State() };
+        var offered = new System.Collections.Concurrent.BlockingCollection<string>();
+        using var host = new PhonePanelHost(phones, () => false, id => { offered.Add(id); return true; }, _ => true);
+        var (pipe, reader) = Open(offered);
+        using (pipe)
+        {
+            Assert.Equal("none", Next(reader).T);
+            Assert.Equal("phone", Next(reader).T);
+            var long_ = new string('x', 60_000);
+            for (var i = 0; i < 3000; i++) host.Tell(new PanelLine { T = "text", Text = long_ }, null);
+            var read = 0;
+            for (Task<string?> line; (line = reader.ReadLineAsync()).Wait(700) && line.Result is not null;) read++;
+            Assert.InRange(read, 1, PhonePanelHost.MaxWaiting + 40);
         }
     }
 

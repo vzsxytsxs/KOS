@@ -324,7 +324,9 @@ class PhonePanelService : Service() {
             .setContentText(getString(R.string.panel_file_here)).setAutoCancel(true).setContentIntent(view).build())
     }
 
-    /** Only the ringing, only for this call; it needs the Do Not Disturb access, as Android asks of whoever mutes the ringer. */
+    private fun quiet() = getSystemService(AudioManager::class.java).ringerMode != AudioManager.RINGER_MODE_NORMAL
+
+    /** Only the ringing, only for this call, and never touched on a phone that is on silent or vibrate already; it needs the Do Not Disturb access, as Android asks of whoever mutes the ringer. */
     private fun hush(on: Boolean): Boolean = try {
         PanelChoice.setHushed(this, on)
         getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_RING, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
@@ -351,7 +353,7 @@ class PhonePanelService : Service() {
                 KosNotifications.current?.let { mirror.notes(it.notes()); mirror.media(it.media()) } ?: run { mirror.notes(emptyList()); mirror.media(PanelMedia.NONE) }
                 val can = can()
                 if (photosNew && PanelItem.PHOTOS in can) { photosNew = false; mirror.photos(store.pictures()) }
-                val call = if (PanelItem.CALLS in can) KosNotifications.current?.call(dnd() >= 0, PanelChoice.hushed(this)) ?: PanelCall.NONE else PanelCall.NONE
+                val call = if (PanelItem.CALLS in can) KosNotifications.current?.call(dnd() >= 0, PanelChoice.hushed(this) || quiet()) ?: PanelCall.NONE else PanelCall.NONE
                 if (call.id.isEmpty() && PanelChoice.hushed(this)) hush(false) // the call is over: the ringer as it was
                 mirror.call(call)
                 val lines = mirror.take(max)
@@ -400,7 +402,7 @@ class PhonePanelService : Service() {
             "l-clip" -> done(PanelItem.CLIP in can() && try {
                 getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), ask.text)); true
             } catch (_: RuntimeException) { false }) // Android refused it
-            "l-call" -> done(PanelItem.CALLS in can() && if (ask.key == "decline") listener?.decline(ask.id) == true else dnd() >= 0 && hush(true))
+            "l-call" -> done(PanelItem.CALLS in can() && if (ask.key == "decline") listener?.decline(ask.id) == true else dnd() >= 0 && (quiet() || hush(true)))
             "l-get" -> Thread({ // not answered with done(): the transfer says how it ended
                 val picture = if (PanelItem.PHOTOS in can()) try { store.open(ask.id) } catch (_: Exception) { null } else null // gone, or no longer allowed
                 if (picture == null) try { c.line(ask.done(false)) } catch (_: Exception) { } // dropped

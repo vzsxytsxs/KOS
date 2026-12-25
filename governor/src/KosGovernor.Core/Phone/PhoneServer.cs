@@ -117,7 +117,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
     /// <summary>The phone the panel shows, or gamemode's count of it, may have changed (any thread; must not block).</summary>
     public Action? PanelChanged { get; set; }
     /// <summary>A request of the panel was answered by the phone: what it was, and whether it was done.</summary>
-    public Action<string, bool>? PanelDone { get; set; }
+    public Action<string, bool, int?>? PanelDone { get; set; }
     /// <summary>A line for KOS Start beside the phone's picture, and what to do once KOS Start has it.</summary>
     public Action<PanelLine, Action?>? PanelTell { get; set; }
     /// <summary>A terminal with no line typed this long closes (<see cref="PhoneTerminal.IdleTime"/>).</summary>
@@ -290,6 +290,13 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
     }
 
     bool IPanelPhones.Ask(PanelAsk ask) => CurrentLink() is { } c && c.Ask(ask);
+
+    void IPanelPhones.StopMoves()
+    {
+        List<Connection> all;
+        lock (_lock) all = _connections.Where(c => c.Link is not null).ToList();
+        foreach (var c in all) c.StopMoves();
+    }
 
     long _linkOrder;
     bool _panelOn; // as the phones in front were last told
@@ -721,8 +728,8 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                     case "l-done" when l is { N: { } n, Ok: { } ok }:
                         string? what;
                         lock (_asked) _asked.Remove(n, out what);
-                        var moved = link.Ended(n);
-                        if (what is not null && (moved || what is not ("file" or "photo"))) server.PanelDone?.Invoke(what, ok);
+                        var moved = link.Ended(n, out var move);
+                        if (what is not null && (moved || what is not ("file" or "photo"))) server.PanelDone?.Invoke(what, ok, move);
                         return true;
                 }
                 if (l is null || !link.Take(l))
@@ -732,7 +739,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                 }
             }
             while (link.Tell() is { } tell)
-                server.PanelTell?.Invoke(tell, tell is { T: "photo-data", Size: { } moved } ? () => { if (link.PictureTaken(moved) is { } taken) Send(taken); } : null);
+                server.PanelTell?.Invoke(tell, tell is { T: "photo-data", Size: { } moved } ? () => { if (link.PictureTaken(tell.Move, moved) is { } taken) Send(taken); } : null);
             if (!moving) server.PanelChanged?.Invoke();
             return true;
         }
@@ -753,6 +760,8 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
             Send(message);
             return true;
         }
+
+        public void StopMoves() { foreach (var stop in _link?.StopAll() ?? []) Send(stop); }
 
         /// <summary>The panel was turned off in the toolbox: the phone stops its service, and the connection closes.</summary>
         public void EndLink()

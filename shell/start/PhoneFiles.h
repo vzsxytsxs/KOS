@@ -39,7 +39,8 @@ namespace
         if (name.size() > 120) { const auto dot = name.find_last_of(L'.'); const auto tail = dot != std::wstring::npos && name.size() - dot <= 12 ? name.substr(dot) : L""; name = name.substr(0, 120 - tail.size()) + tail; }
         std::unique_lock g(g_phoneLock);
         auto& m = g_phoneShared.Out;
-        m = { true, false, false, false, name, size.QuadPart, 0 };
+        const int move = ++g_moveCount;
+        m = { true, false, false, false, name, size.QuadPart, 0, false, move };
         g_phoneShared.Seq++;
         g.unlock();
         PanelChanged();
@@ -52,7 +53,9 @@ namespace
             if (stopped && !ok) return { L"", false };
             return { L"file", ok };
         };
-        if (!PhoneSend(PhoneFileLine(name, size.QuadPart))) { g.lock(); finish(); return failed; }
+        // on this thread, before the next file's own line
+        const auto stop = [&] { g.unlock(); PhoneSend(PhoneAskLine(L"stop", false, L"", L"", move)); g.lock(); };
+        if (!PhoneSend(PhoneFileLine(name, size.QuadPart, move))) { g.lock(); finish(); return failed; }
         g.lock();
         if (!g_phoneMoved.wait_for(g, std::chrono::seconds(30), [&] { return m.Go || over(); })) m.Stop = true;
         long long sent = 0;
@@ -65,13 +68,13 @@ namespace
             DWORD n = 0;
             const DWORD want = static_cast<DWORD>((std::min)(static_cast<long long>(PhonePart), size.QuadPart - sent));
             const bool read = ReadFile(file, part.data(), want, &n, nullptr) && n == want; // cut shorter meanwhile: stopped, never a wrong file
-            const bool gone = !read || !PhoneSend(L"{\"t\":\"file-data\",\"data\":\"" + Base64(part.data(), n) + L"\"}");
+            const bool gone = !read || !PhoneSend(L"{\"t\":\"file-data\",\"move\":" + std::to_wstring(move) + L",\"data\":\"" + Base64(part.data(), n) + L"\"}");
             g.lock();
-            if (gone) { if (!m.Ended) PhoneAsk(L"stop"); m = {}; g_phoneShared.Seq++; return failed; }
+            if (gone) { if (!m.Ended) stop(); m = {}; g_phoneShared.Seq++; return failed; }
             sent += n;
         }
         g_phoneMoved.wait_for(g, std::chrono::seconds(60), over); // the phone puts it in its place
-        if (!m.Ended && g_phoneShared.View.There) PhoneAsk(L"stop");
+        if (!m.Ended && g_phoneShared.View.There) stop();
         return finish();
     }
 
@@ -108,7 +111,7 @@ namespace
         std::lock_guard g(g_phoneLock);
         g_sendQueue.clear();
         if (g_phoneShared.Out.On) g_phoneShared.Out.Stop = true; // the sending thread tells the phone
-        else if (g_phoneShared.In.On) { PhoneAsk(L"stop"); g_phoneShared.In = {}; PictureDrop(); }
+        else if (g_phoneShared.In.On) { PhoneAsk(L"stop", false, L"", L"", g_phoneShared.In.N); g_phoneShared.In = {}; PictureDrop(); }
         g_phoneShared.Seq++;
         g_phoneMoved.notify_all();
     }
@@ -140,11 +143,19 @@ namespace
             const auto path = folder + L"\\" + name.substr(0, dot) + (i > 1 ? L" (" + std::to_wstring(i) + L")" : L"") + name.substr(dot);
             g_pictureFile = CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
             if (g_pictureFile == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS) return false;
+            if (g_pictureFile == INVALID_HANDLE_VALUE) continue;
+            // the mark of a file from elsewhere, as a browser leaves it: its bytes are the phone's. A disk without streams (FAT) can't have it.
+            const HANDLE mark = CreateFileW((path + L":Zone.Identifier").c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, CREATE_ALWAYS, 0, nullptr);
+            if (mark == INVALID_HANDLE_VALUE) break;
+            const char zone[] = "[ZoneTransfer]\r\nZoneId=3\r\n";
+            DWORD n = 0;
+            WriteFile(mark, zone, sizeof zone - 1, &n, nullptr);
+            CloseHandle(mark);
         }
         return g_pictureFile != INVALID_HANDLE_VALUE;
     }
 
-    void PictureFailed(bool tell) { PictureDrop(); g_phoneShared.In = {}; PhoneSaid(L"photo", false); if (tell) PhoneAsk(L"stop"); }
+    void PictureFailed(bool tell) { if (tell) PhoneAsk(L"stop", false, L"", L"", g_phoneShared.In.N); PictureDrop(); g_phoneShared.In = {}; PhoneSaid(L"photo", false); }
 
     void PictureData(const std::wstring& data)
     {
@@ -182,6 +193,14 @@ namespace
         return ok;
     }
 
+    /// The text the person shared on the phone (the reading thread's). The engine hears of it only once it is on the clipboard.
+    void PhoneText(const std::wstring& text)
+    {
+        const bool ok = CopyHere(text);
+        { std::lock_guard g(g_phoneLock); PhoneSaid(L"text", ok); }
+        if (ok) PhoneAsk(L"copied", true);
+    }
+
     /// The text copied on this PC, only when it is asked for: empty when there is none, long: too much for the phone.
     std::wstring CopiedText(bool& tooLong)
     {
@@ -199,20 +218,19 @@ namespace
         return text;
     }
 
-    /// A line of the engine about a transfer or a shared text (the reading thread's, under g_phoneLock).
+    /// A line of the engine about a transfer, or what a request came to (the reading thread's, under g_phoneLock).
     void PhoneMovedLine(PhoneLine kind, const PhoneExtra& x)
     {
         auto& s = g_phoneShared;
         switch (kind)
         {
-        case PhoneLine::FileGo: s.Out.Go = true; break;
-        case PhoneLine::FileGot: s.Out.Moved = x.Size; break;
-        case PhoneLine::PhotoSend: if (!s.In.On) break; if (!PictureOpen(x.Id)) { PictureFailed(true); break; } s.In.Name = x.Id; s.In.Size = x.Size; break;
-        case PhoneLine::PhotoData: PictureData(x.Data); break;
-        case PhoneLine::Text: PhoneSaid(L"text", CopyHere(x.Data)); break;
+        case PhoneLine::FileGo: if (x.Move == s.Out.N) s.Out.Go = true; break;
+        case PhoneLine::FileGot: if (x.Move == s.Out.N) s.Out.Moved = x.Size; break;
+        case PhoneLine::PhotoSend: if (!s.In.On || x.Move != s.In.N) break; if (!PictureOpen(x.Id)) { PictureFailed(true); break; } s.In.Name = x.Id; s.In.Size = x.Size; break;
+        case PhoneLine::PhotoData: if (x.Move == s.In.N) PictureData(x.Data); break;
         case PhoneLine::Done:
-            if (x.Id == L"file") { if (s.Out.On) { s.Out.Ended = true; s.Out.Ok = x.Ok; } }
-            else if (x.Id == L"photo") { if (!x.Ok && s.In.On) PictureFailed(false); }
+            if (x.Id == L"file") { if (s.Out.On && x.Move == s.Out.N) { s.Out.Ended = true; s.Out.Ok = x.Ok; } }
+            else if (x.Id == L"photo") { if (!x.Ok && s.In.On && x.Move == s.In.N) PictureFailed(false); }
             else PhoneSaid(x.Id, x.Ok);
             break;
         default: break;

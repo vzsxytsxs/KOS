@@ -134,6 +134,15 @@ public class KosStartPhoneTests
     public void A_transfer_s_lines(string line, int kind) => Assert.Equal(kind, Read(line).Kind);
 
     [Fact]
+    public void A_transfer_s_line_says_which_one_it_is_about()
+    {
+        Assert.EndsWith("|m7", Read("{\"t\":\"file-got\",\"size\":5,\"move\":7}").Text);
+        Assert.EndsWith("|m8", Read("{\"t\":\"done\",\"what\":\"photo\",\"ok\":false,\"move\":8}").Text);
+        Assert.Equal(Bad, Read("{\"t\":\"file-got\",\"size\":5,\"move\":\"7\"}").Kind);
+        Assert.Equal(Bad, Read("{\"t\":\"file-got\",\"size\":5,\"move\":0}").Kind);
+    }
+
+    [Fact]
     public void Parts_and_texts_past_their_limit_are_bad()
     {
         Assert.Equal(9, Read($$"""{"t":"photo-data","data":"{{new string('A', 65536)}}"}""").Kind);
@@ -231,10 +240,11 @@ public class KosStartPhoneTests
         foreach (System.Text.RegularExpressions.Match log in System.Text.RegularExpressions.Regex.Matches(code, @"\bLog\((.*?)\);")) Assert.Matches("^L\"[^\"]*\"$", log.Groups[1].Value);
         Assert.DoesNotMatch(@"\bWriteText\(|WriteLogLine|RegSet|OutputDebugString|ofstream|_wfopen", code);
         Assert.Contains(@"CreateFileW((L""\\\\.\\pipe\\KOS-phone-"" + name).c_str()", code);
-        // the pipe, the file the person sends (read), and a picture's own new file: nothing there is ever written over
-        Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW").Count);
+        // the pipe, the file the person sends (read), a picture's own new file (nothing there is ever written over) and that file's mark
+        Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW").Count);
         Assert.Contains("CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING", code);
         Assert.Contains("CreateFileW(path.c_str(), GENERIC_WRITE | DELETE, FILE_SHARE_READ, nullptr, CREATE_NEW", code);
+        Assert.Contains(@"CreateFileW((path + L"":Zone.Identifier"").c_str()", code); // the bytes are the phone's: marked as a download is
     }
 
     [Fact]

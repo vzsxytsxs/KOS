@@ -1408,6 +1408,7 @@ namespace KosStart
             const std::wstring t = text(o, L"t", 16);
             if (t == L"none") { view = {}; return PhoneLine::None; }
             if (t == L"icon") { x.Id = text(o, L"id", 16); x.Data = text(o, L"image", (MaxPhoneIcon + 2) / 3 * 4); return take(PhoneLine::Icon); }
+            if (o.HasKey(L"move")) x.Move = static_cast<int>(number(o, L"move", 1, 1e9));
             if (t == L"done") { x.Id = text(o, L"what", 16); x.Ok = o.GetNamedBoolean(L"ok"); return take(PhoneLine::Done); }
             if (t == L"photo") { x.Id = text(o, L"id", 16); x.Data = text(o, L"image", (MaxPhoneThumb + 2) / 3 * 4); return take(PhoneLine::Photo); }
             if (t == L"file-go") return take(PhoneLine::FileGo);
@@ -1461,22 +1462,24 @@ namespace KosStart
         catch (const winrt::hresult_error&) { return PhoneLine::Bad; }
     }
 
-    std::wstring PhoneAskLine(const std::wstring& what, bool on, const std::wstring& id, const std::wstring& text)
+    std::wstring PhoneAskLine(const std::wstring& what, bool on, const std::wstring& id, const std::wstring& text, int move)
     {
         JsonObject o;
         o.SetNamedValue(L"t", JsonValue::CreateStringValue(what));
-        if (what == L"ring" || what == L"dnd" || what == L"open") o.SetNamedValue(L"on", JsonValue::CreateBooleanValue(on));
+        if (what == L"ring" || what == L"dnd" || what == L"open" || what == L"copied") o.SetNamedValue(L"on", JsonValue::CreateBooleanValue(on));
         if (!id.empty()) o.SetNamedValue(L"id", JsonValue::CreateStringValue(id));
         if (!text.empty()) o.SetNamedValue(what == L"media" || what == L"call" ? L"key" : L"text", JsonValue::CreateStringValue(text));
+        if (move) o.SetNamedValue(L"move", JsonValue::CreateNumberValue(move));
         return std::wstring(o.Stringify());
     }
 
-    std::wstring PhoneFileLine(const std::wstring& name, long long size)
+    std::wstring PhoneFileLine(const std::wstring& name, long long size, int move)
     {
         JsonObject o;
         o.SetNamedValue(L"t", JsonValue::CreateStringValue(L"file"));
         o.SetNamedValue(L"name", JsonValue::CreateStringValue(name));
         o.SetNamedValue(L"size", JsonValue::CreateNumberValue(static_cast<double>(size))); // exact: under 2^53
+        if (move) o.SetNamedValue(L"move", JsonValue::CreateNumberValue(move));
         return std::wstring(o.Stringify());
     }
 
@@ -1513,6 +1516,7 @@ extern "C"
             + L"|" + (v.Media ? v.Title : L"-") + L"|" + x.Id + L"|" + (x.Ok ? L"ok" : L"no");
         if (v.Files || v.Clip || !v.Photos.empty() || !v.CallId.empty() || x.Size) text += std::wstring(L"|") + (v.Files ? L"F" : L"") + (v.Clip ? L"C" : L"") + L"|" + std::to_wstring(v.Photos.size()) + L"|" + v.Caller
             + (v.CallDecline ? L"/decline" : L"") + (v.CallSilence ? L"/silence" : L"") + (v.CallSilenced ? L"/silenced" : L"") + L"|" + std::to_wstring(x.Size);
+        if (x.Move) text += L"|m" + std::to_wstring(x.Move);
         for (const auto& n : v.Notes) text += L"\n" + n.Id + L"|" + n.Title + L"|" + n.Text + (n.Clear ? L"|x" : L"|") + (n.Reply ? L"|r" : L"|");
         return wcscpy_s(out, length, text.c_str()) == 0 ? last : -2;
     }

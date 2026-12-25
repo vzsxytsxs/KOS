@@ -128,12 +128,21 @@ namespace
 
     void PhoneHit(const D2D1_RECT_F& r, PAct what, int arg = 0, bool list = true) { PHitAdd(r, what, arg); g_panelHits.back().Phone = true; g_panelHits.back().List = list; }
 
+    std::wstring PhoneCallText()
+    {
+        wchar_t text[256];
+        if (g_phone.Caller.empty()) return Text::PhoneCallNobody();
+        _snwprintf_s(text, _TRUNCATE, Text::PhoneCallFormat(), g_phone.Caller.c_str());
+        return text;
+    }
+
     /// The battery as the wide bars are: light up to its charge, with the phone's name, what it is doing and the number over both sides.
     void DrawPhoneBattery(const D2D1_RECT_F& r)
     {
         if (g_dry) return;
         std::wstring state = g_phone.Charging ? Text::PhoneCharging() : Text::PhoneConnected();
         if (g_phone.Charging && g_phone.FullMin > 0) state = Counted(g_phone.FullMin >= 60 ? Text::PhoneFullHoursFormat : Text::PhoneFullFormat, g_phone.FullMin >= 60 ? (g_phone.FullMin + 30) / 60 : g_phone.FullMin);
+        if (!g_phone.CallId.empty()) state = PhoneCallText(); // on a narrow screen this card is all the quick panel's own page shows of the phone
         const float edge = r.left + (r.right - r.left) * Moving(L"phone battery", static_cast<float>(g_phone.Battery), 100) / 100;
         const auto side = [&](float from, float to, UINT32 back, UINT32 front, UINT32 faint)
         {
@@ -249,9 +258,7 @@ namespace
         {
             const D2D1_RECT_F card{ x, at, x + w, at + PhoneCallH() - 12 };
             Fill(card, Light, 8);
-            wchar_t who[160];
-            _snwprintf_s(who, _TRUNCATE, Text::PhoneCallFormat(), g_phone.Caller.c_str());
-            Write(g_phone.Caller.empty() ? std::wstring(Text::PhoneCallNobody()) : who, { x + 12, at + 8, x + w - 12, at + 28 }, Size::Normal, true, Dark);
+            Write(PhoneCallText(), { x + 12, at + 8, x + w - 12, at + 28 }, Size::Normal, true, Dark);
             Write(Text::PhoneCallHow(), { x + 12, at + 28, x + w - 12, at + 46 }, Size::Small, false, 0x55555B);
             const int n = g_phone.CallDecline + g_phone.CallSilence;
             const float each = n ? (w - 24 - 8 * (n - 1)) / n : 0;
@@ -542,7 +549,8 @@ namespace
                     if (g_phoneShared.In.On) break; // one at a time
                     g_phoneShared.In = {};
                     g_phoneShared.In.On = true;
-                    PhoneAsk(L"photo", false, id);
+                    g_phoneShared.In.N = ++g_moveCount;
+                    PhoneAsk(L"photo", false, id, L"", g_phoneShared.In.N);
                     break;
                 }
             break;

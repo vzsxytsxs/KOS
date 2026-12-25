@@ -264,12 +264,12 @@ internal sealed class PhoneApiRunner(Engine engine, Action<Notice>? notice = nul
         var (server, panel) = (_server, _panel);
         _server.PanelChanged = () => { panel.Poke(); _calls.Look(((IPanelPhones)server).Current(out var _)?.Call, panel.Open); };
         _server.PanelDone = _panel.Done;
-        _server.PanelTell = (line, then) =>
-        {
-            panel.Tell(line, then);
-            if (line.T == "text" && !panel.Open) notice?.Invoke(new Notice(KosToolbox.Core.Text.Txt.EngPhoneText, KosToolbox.Core.Text.Txt.EngPhoneTextCopied, false));
-        };
+        _server.PanelTell = _panel.Tell;
+        _panel.Copied = () => { if (!panel.Open) notice?.Invoke(TextCopied()); };
     }
+
+    /// <summary>Held over a full-screen game, never dropped: the clipboard isn't what the person left there.</summary>
+    internal static Notice TextCopied() => new(KosToolbox.Core.Text.Txt.EngPhoneText, KosToolbox.Core.Text.Txt.EngPhoneTextCopied, false, StillValid: () => true);
 
     readonly PhoneCallNotice _calls = new(notice ?? (_ => { }), endNotice ?? (_ => { }));
 

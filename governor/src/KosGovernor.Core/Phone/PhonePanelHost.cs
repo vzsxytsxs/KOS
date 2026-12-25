@@ -12,6 +12,8 @@ internal interface IPanelPhones
     PhoneLinkState? Current(out string name);
     /// <summary>Hands a request to that phone; false when it isn't one it may get.</summary>
     bool Ask(PanelAsk ask);
+    /// <summary>Nobody here takes or gives a transfer's parts any more: every phone's ends, and the phone hears it.</summary>
+    void StopMoves();
 }
 
 /// <summary>
@@ -27,6 +29,8 @@ internal sealed class PhonePanelHost : IDisposable
     internal const string PipePrefix = "KOS-phone-";
     /// <summary>A request's line; only "file-data" and "clip" may be as long as <see cref="PhoneLinkState.MaxDataLine"/>.</summary>
     const int MaxAskLine = 4096, OfferMs = 2000, GatherMs = 200;
+    /// <summary>More than KosStart.exe can owe: a transfer's window and answers, and the phone's paced lines while a write waits (5 s).</summary>
+    internal const int MaxWaiting = 512;
 
     readonly IPanelPhones _phones;
     readonly Func<bool> _gamemode;
@@ -35,7 +39,7 @@ internal sealed class PhonePanelHost : IDisposable
     readonly AutoResetEvent _changed = new(false), _now = new(false);
     readonly ManualResetEvent _stop = new(false);
     readonly System.Collections.Concurrent.ConcurrentQueue<(PanelLine Line, Action? Then)> _done = new();
-    volatile bool _open;
+    volatile bool _open, _here;
     readonly Thread _thread;
 
     public PhonePanelHost(IPanelPhones phones, Func<bool> gamemode) : this(phones, gamemode, Offer, IsStart) { }
@@ -53,14 +57,15 @@ internal sealed class PhonePanelHost : IDisposable
     public void Poke() => _changed.Set();
 
     /// <summary>What a request came to: the panel says so.</summary>
-    public void Done(string what, bool ok)
-    {
-        Tell(new PanelLine { T = "done", What = what, Ok = ok }, null);
-    }
+    public void Done(string what, bool ok, int? move) => Tell(new PanelLine { T = "done", What = what, Ok = ok, Move = move }, null);
+
+    /// <summary>The text the phone shared is on this PC's clipboard now (KosStart.exe says so, after copying it).</summary>
+    public Action? Copied { get; set; }
 
     /// <summary>A line of its own for KOS Start, in order and without waiting; <paramref name="then"/> once KOS Start took it.</summary>
     public void Tell(PanelLine line, Action? then)
     {
+        if (!_here || _done.Count >= MaxWaiting) return; // nobody to tell, or a phone that floods
         _done.Enqueue((line, then));
         _now.Set();
     }
@@ -104,6 +109,17 @@ internal sealed class PhonePanelHost : IDisposable
             return;
         }
         while (_done.TryDequeue(out _)) { } // for a KosStart.exe that is gone
+        _here = true;
+        try { Talk(pipe); }
+        finally
+        {
+            _here = false;
+            _phones.StopMoves();
+        }
+    }
+
+    void Talk(NamedPipeServerStream pipe)
+    {
         var ended = new ManualResetEvent(false);
         new Thread(() => { try { Read(pipe); } finally { _open = false; ended.Set(); } }) { IsBackground = true, Name = "KOS phone panel asks" }.Start();
         var icons = new HashSet<string>(StringComparer.Ordinal);
@@ -113,7 +129,7 @@ internal sealed class PhonePanelHost : IDisposable
         while (true)
         {
             var phone = _phones.Current(out var name);
-            if (phone != shown) { due = 0; icons.Clear(); shown = phone; last = null; Write(pipe, new PanelLine { T = "none" }); }
+            if (phone != shown) { if (shown is not null) _phones.StopMoves(); due = 0; icons.Clear(); shown = phone; last = null; Write(pipe, new PanelLine { T = "none" }); }
             while (_done.TryDequeue(out var done)) { Write(pipe, done.Line); done.Then?.Invoke(); }
             var look = due <= Environment.TickCount64;
             if (look) due = null;
@@ -152,13 +168,18 @@ internal sealed class PhonePanelHost : IDisposable
             {
                 var ask = PhoneJson.ParseAsk(line);
                 if (ask?.T == "file-data") { _phones.Ask(ask); continue; } // at the transfer's own pace, checked there; one stopped meanwhile is dropped
-                if (pace.Take(Environment.TickCount64) != 0) continue; // faster than a hand: dropped
+                if (pace.Take(Environment.TickCount64) != 0) // faster than a hand: dropped
+                {
+                    if (ask?.T is "file" or "photo" or "clip") Done(ask.T, false, ask.Move);
+                    continue;
+                }
                 if (line.Length > MaxAskLine && ask?.T != "clip") ask = null;
                 if (ask is { T: "open", On: { } on }) { _open = on; continue; }
+                if (ask is { T: "copied", On: { } copied }) { if (copied) Copied?.Invoke(); continue; }
                 if (ask is null || !_phones.Ask(ask))
                 {
                     Log.Warn("Phone panel: a request from KOS Start was refused.");
-                    if (ask?.T is "file" or "photo" or "clip") Done(ask.T, false); // KOS Start waits for these
+                    if (ask?.T is "file" or "photo" or "clip") Done(ask.T, false, ask.Move); // KOS Start waits for these
                 }
             }
         }

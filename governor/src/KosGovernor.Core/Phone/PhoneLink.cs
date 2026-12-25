@@ -90,7 +90,7 @@ public sealed class PanelMedia
 /// <summary>
 /// A line from the engine to KosStart.exe: "phone" (all the panel shows), "none" (no phone: forget everything), "icon" (one app's icon,
 /// sent once), "photo" (one picture's small copy, sent once) or "done" (what a request came to). For a transfer: "file-go" and "file-got" (Size:
-/// bytes on the phone), "photo-send" (Name, Size) and "photo-data" (Data). "text": shared from the phone for this PC's clipboard.
+/// bytes on the phone), "photo-send" (Name, Size) and "photo-data" (Data), each with the Move it is about. "text": shared from the phone for this PC's clipboard.
 /// </summary>
 public sealed class PanelLine
 {
@@ -117,10 +117,12 @@ public sealed class PanelLine
     public long? Size { get; set; }
     public string? Data { get; set; }
     public string? Text { get; set; }
+    /// <summary>The transfer a line is about, by the number KosStart.exe gave it: a late line never touches the next one.</summary>
+    public int? Move { get; set; }
 }
 
 /// <summary>What KosStart.exe may ask: "ring", "dnd" (On), "dismiss" (Id), "clear", "reply" (Id, Text), "media" (Key: playpause, next);
-/// "file" (Name, Size), "file-data" (Data), "photo" (Id), "stop" (the transfer under way), "clip" (Text), "call" (Key: silence, decline); "open" (On): the panel is on screen.</summary>
+/// "file" (Name, Size), "file-data" (Data), "photo" (Id), "stop", those four with their Move; "clip" (Text), "call" (Key: silence, decline); "open" (On): the panel is on screen; "copied" (On): the phone's text is on this PC's clipboard.</summary>
 public sealed class PanelAsk
 {
     public string? T { get; set; }
@@ -131,6 +133,7 @@ public sealed class PanelAsk
     public string? Name { get; set; }
     public long? Size { get; set; }
     public string? Data { get; set; }
+    public int? Move { get; set; }
 }
 
 /// <summary>
@@ -163,7 +166,7 @@ public sealed partial class PhoneLinkState
     Transfer? _file, _picture;
     readonly Queue<PanelLine> _tell = new();
 
-    sealed class Transfer(int n, long size) { public readonly int N = n; public long Size = size, Moved, Got; public bool Going; }
+    sealed class Transfer(int n, long size, int? move) { public readonly int N = n; public readonly int? Move = move; public long Size = size, Moved, Got; public int Parts; public bool Going; }
 
     bool Can(string feature) => _status?.Can?.Contains(feature) == true;
 
@@ -218,25 +221,26 @@ public sealed partial class PhoneLinkState
                     return true;
                 // A transfer's lines about one that isn't under way any more (stopped here a moment ago) say nothing: taken and dropped.
                 case "l-go" when l.N is { } n:
-                    if (_file is { Going: false } f && f.N == n) { f.Going = true; _tell.Enqueue(new PanelLine { T = "file-go" }); }
+                    if (_file is { Going: false } f && f.N == n) { f.Going = true; _tell.Enqueue(new PanelLine { T = "file-go", Move = f.Move }); }
                     return true;
                 case "l-got" when l is { N: { } n, Size: >= 0 and var got }:
                     if (_file is not { } g || g.N != n) return true;
-                    if (got < g.Got || got > g.Moved) return false;
+                    if (got <= g.Got || got > g.Moved || g.Parts == 0) return false; // one answer for each part: it can't flood KOS Start's channel
+                    g.Parts--;
                     g.Got = got;
-                    _tell.Enqueue(new PanelLine { T = "file-got", Size = got });
+                    _tell.Enqueue(new PanelLine { T = "file-got", Size = got, Move = g.Move });
                     return true;
                 case "l-send" when l is { N: { } n, Name: { Length: > 0 and <= MaxName } name, Size: > 0 and <= MaxPicture and var size }:
                     if (_picture is not { } p || p.N != n) return true;
                     if (p.Going) return false;
                     (p.Going, p.Size) = (true, size);
-                    _tell.Enqueue(new PanelLine { T = "photo-send", Name = Clean(name), Size = size });
+                    _tell.Enqueue(new PanelLine { T = "photo-send", Name = Clean(name), Size = size, Move = p.Move });
                     return true;
                 case "l-data" when l is { N: { } n, Data: { } data }:
                     if (_picture is not { } q || q.N != n) return data.Length <= MaxDataLine;
                     if (!q.Going || Bytes(data) is not { } part || q.Moved + part > q.Size || q.Moved + part - q.Got > Window) return false;
                     q.Moved += part;
-                    _tell.Enqueue(new PanelLine { T = "photo-data", Data = data, Size = q.Moved });
+                    _tell.Enqueue(new PanelLine { T = "photo-data", Data = data, Size = q.Moved, Move = q.Move });
                     return true;
                 default:
                     return false;
@@ -247,11 +251,11 @@ public sealed partial class PhoneLinkState
     public PanelLine? Tell() { lock (_lock) return _tell.TryDequeue(out var line) ? line : null; }
 
     /// <summary>KOS Start has the picture's bytes up to there: the phone may send more. Null: that transfer is over.</summary>
-    public PhoneMessage? PictureTaken(long moved)
+    public PhoneMessage? PictureTaken(int? move, long moved)
     {
         lock (_lock)
         {
-            if (_picture is not { } p) return null;
+            if (_picture is not { } p || p.Move != move) return null;
             p.Got = moved;
             var n = p.N;
             if (moved == p.Size) _picture = null;
@@ -260,10 +264,11 @@ public sealed partial class PhoneLinkState
     }
 
     /// <summary>The phone said the transfer is over (done or not); false when it was over here already (stopped, or the picture whole).</summary>
-    public bool Ended(int n)
+    public bool Ended(int n, out int? move)
     {
         lock (_lock)
         {
+            move = _file?.N == n ? _file.Move : _picture?.N == n ? _picture.Move : null;
             var was = _file?.N == n || _picture?.N == n;
             if (_file?.N == n) _file = null;
             if (_picture?.N == n) _picture = null;
@@ -319,9 +324,9 @@ public sealed partial class PhoneLinkState
             return ask.T switch
             {
                 "file" => StartFile(ask, n),
-                "file-data" => FilePart(ask.Data),
-                "photo" when _picture is null && ask.Id is { } id && _photos.Contains(id) => StartPicture(id, n),
-                "stop" => Stop(),
+                "file-data" => FilePart(ask),
+                "photo" when _picture is null && ask.Id is { } id && _photos.Contains(id) => StartPicture(id, n, ask.Move),
+                "stop" => Stop(ask.Move),
                 "clip" when Can("clip") && ask.Text is { Length: > 0 and <= MaxClip } text => new PhoneMessage { T = "l-clip", N = n, Text = Clean(text, lines: true) },
                 "call" when _call is { } call && (ask.Key == "silence" && call.Silence || ask.Key == "decline" && call.Decline) => new PhoneMessage { T = "l-call", N = n, Id = call.Id, Key = ask.Key },
                 "ring" when ask.On is { } on => new PhoneMessage { T = "l-ring", On = on },
@@ -338,29 +343,41 @@ public sealed partial class PhoneLinkState
     PhoneMessage? StartFile(PanelAsk ask, int n)
     {
         if (_file is not null || !Can("files") || ask.Name is not { Length: > 0 and <= MaxName } name || ask.Size is not (>= 0 and <= MaxFile and var size) || Clean(name).Trim() is not { Length: > 0 } clean) return null;
-        _file = new Transfer(n, size);
+        _file = new Transfer(n, size, ask.Move);
         return new PhoneMessage { T = "l-file", N = n, Name = clean, Size = size };
     }
 
-    PhoneMessage? FilePart(string? data)
+    PhoneMessage? FilePart(PanelAsk ask)
     {
-        if (_file is not { Going: true } f || data is null || Bytes(data) is not { } part || f.Moved + part > f.Size || f.Moved + part - f.Got > Window) return null;
+        if (_file is not { Going: true } f || f.Move != ask.Move || ask.Data is not { } data || Bytes(data) is not { } part || f.Moved + part > f.Size || f.Moved + part - f.Got > Window) return null;
         f.Moved += part;
+        f.Parts++;
         return new PhoneMessage { T = "l-data", N = f.N, Data = data };
     }
 
-    PhoneMessage StartPicture(string id, int n)
+    PhoneMessage StartPicture(string id, int n, int? move)
     {
-        _picture = new Transfer(n, 0);
+        _picture = new Transfer(n, 0, move);
         return new PhoneMessage { T = "l-get", N = n, Id = id };
     }
 
-    /// <summary>The transfer under way ends here at once; the phone hears which one (the file first).</summary>
-    PhoneMessage? Stop()
+    /// <summary>That transfer ends here at once; the phone hears which one.</summary>
+    PhoneMessage? Stop(int? move)
     {
-        if ((_file ?? _picture) is not { } t) return null;
-        if (_file is not null) _file = null; else _picture = null;
-        return new PhoneMessage { T = "l-stop", N = t.N };
+        if (_file is { } f && f.Move == move) { _file = null; return new PhoneMessage { T = "l-stop", N = f.N }; }
+        if (_picture is { } p && p.Move == move) { _picture = null; return new PhoneMessage { T = "l-stop", N = p.N }; }
+        return null;
+    }
+
+    /// <summary>KosStart.exe is gone, or shows another phone: both end, and the phone hears it.</summary>
+    public PhoneMessage[] StopAll()
+    {
+        lock (_lock)
+        {
+            var all = new[] { _file, _picture }.OfType<Transfer>().Select(t => new PhoneMessage { T = "l-stop", N = t.N }).ToArray();
+            _file = _picture = null;
+            return all;
+        }
     }
 
     /// <summary>

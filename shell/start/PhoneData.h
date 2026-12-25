@@ -8,7 +8,8 @@ namespace
 {
     const ULONG_PTR PhonePipeTag = 0x4B4F5350; // "KOSP" (PhonePanelHost.PipeTag)
     /// A file on its way to the phone, or a picture on its way here (PhoneFiles.h).
-    struct PhoneMove { bool On = false, Go = false, Ended = false, Ok = false; std::wstring Name; long long Size = 0, Moved = 0; bool Stop = false; };
+    struct PhoneMove { bool On = false, Go = false, Ended = false, Ok = false; std::wstring Name; long long Size = 0, Moved = 0; bool Stop = false; int N = 0; };
+    int g_moveCount = 0; // under g_phoneLock: each transfer's number, so that a late line never touches the next one
     struct PhoneShared
     {
         PhoneMove Out, In;
@@ -52,10 +53,11 @@ namespace
 
     void PhoneMovedLine(PhoneLine kind, const PhoneExtra& extra);
     void PhoneMovedOver();
+    void PhoneText(const std::wstring& text);
     void PhoneTake(const std::wstring& json)
     {
         PhoneExtra x;
-        std::lock_guard g(g_phoneLock);
+        std::unique_lock g(g_phoneLock);
         auto& s = g_phoneShared;
         const auto kind = ParsePhoneLine(json, s.View, x);
         switch (kind)
@@ -65,6 +67,7 @@ namespace
         case PhoneLine::Photo: s.Photos[x.Id] = x.Data; break;
         case PhoneLine::Phone: std::erase_if(s.Photos, [&](const auto& p) { return std::find(s.View.Photos.begin(), s.View.Photos.end(), p.first) == s.View.Photos.end(); }); break;
         case PhoneLine::Bad: return;
+        case PhoneLine::Text: g.unlock(); PhoneText(x.Data); return; // the clipboard may wait on another program: not under the lock
         default: PhoneMovedLine(kind, x); break;
         }
         s.Seq++;
@@ -142,8 +145,8 @@ namespace
             CloseHandle(pipe);
             return ok;
     }
-    void PhoneAsk(const std::wstring& what, bool on = false, const std::wstring& id = L"", const std::wstring& text = L"")
+    void PhoneAsk(const std::wstring& what, bool on = false, const std::wstring& id = L"", const std::wstring& text = L"", int move = 0)
     {
-        g_phoneWorker.Post([line = PhoneAskLine(what, on, id, text)] { PhoneSend(line); });
+        g_phoneWorker.Post([line = PhoneAskLine(what, on, id, text, move)] { PhoneSend(line); });
     }
 }

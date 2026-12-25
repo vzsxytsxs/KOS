@@ -2,6 +2,7 @@ package org.thekos.phone
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.ContentValues
@@ -20,6 +21,7 @@ import android.widget.Toast
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Base64
@@ -155,7 +157,7 @@ class PictureOut(private val send: (JSONObject) -> Unit) {
                         val until = System.nanoTime() + WAIT_MS * 1_000_000
                         while (mine() && sent + want - got > PanelParts.WINDOW) {
                             val left = (until - System.nanoTime()) / 1_000_000
-                            if (left <= 0) { end(); break }
+                            if (left <= 0) throw IOException("the PC takes no more") // answered below as not done
                             lock.wait(left)
                         }
                         if (!mine()) return
@@ -261,7 +263,7 @@ class PanelStore(private val context: Context) {
 
 /**
  * "Share" › "Copy on the PC": the only way text leaves the phone. In Android's share list only while its switch is on (the component is off
- * otherwise). It shows nothing but what came of it.
+ * otherwise). It shows the text and sends it only on a tap: any app could open this screen by itself.
  */
 class ShareToPc : Activity() {
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Language.wrap(base))
@@ -269,15 +271,14 @@ class ShareToPc : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val text = if (intent?.action == Intent.ACTION_SEND) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty() else ""
-        val said = when {
-            text.isBlank() -> R.string.panel_share_none
-            text.length > MAX -> R.string.panel_share_long
-            PhonePanelService.running?.share(text) == true -> R.string.panel_share_sent
-            else -> R.string.panel_share_away
-        }
-        Toast.makeText(applicationContext, getString(said), Toast.LENGTH_SHORT).show()
-        finish()
+        if (text.isBlank() || text.length > MAX) { said(if (text.isBlank()) R.string.panel_share_none else R.string.panel_share_long); return }
+        val asks = AlertDialog.Builder(this).setTitle(R.string.panel_share).setMessage(text)
+            .setPositiveButton(R.string.panel_share_do) { _, _ -> said(if (PhonePanelService.running?.share(text) == true) R.string.panel_share_sent else R.string.panel_share_away) }
+            .setNegativeButton(android.R.string.cancel, null).setOnDismissListener { finish() }.show()
+        asks.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true // nothing drawn over it
     }
+
+    private fun said(text: Int) { Toast.makeText(applicationContext, getString(text), Toast.LENGTH_SHORT).show(); finish() }
 
     companion object {
         const val MAX = 4000

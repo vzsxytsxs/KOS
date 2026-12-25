@@ -28,15 +28,16 @@ namespace KosStart
     enum class PhoneLine { Bad = 0, Phone = 1, None = 2, Icon = 3, Done = 4,
         Photo = 5, FileGo = 6, FileGot = 7, PhotoSend = 8, PhotoData = 9, Text = 10 };
     /// Photo: Id and its small JPEG in Data. FileGot: Size, the bytes the phone has. PhotoSend: Id its name, Size. PhotoData, Text: Data.
-    struct PhoneExtra { std::wstring Id, Data; bool Ok = false; long long Size = 0; };
+    struct PhoneExtra { std::wstring Id, Data; bool Ok = false; long long Size = 0; int Move = 0; };
     PhoneLine ParsePhoneLine(const std::wstring& json, PhoneView& view, PhoneExtra& extra);
-    std::wstring PhoneFileLine(const std::wstring& name, long long size);
+    std::wstring PhoneFileLine(const std::wstring& name, long long size, int move = 0);
     /// The name a picture of the phone gets here: only a picture's own endings (nothing Windows would run), no path, no character or name
     /// Windows doesn't take. Empty: not a picture.
     std::wstring PictureName(const std::wstring& name);
     /// A request to the engine, one line: "ring" and "dnd" (on), "dismiss" and "reply" (id, text), "clear", "media" and "call" (key in text),
-    /// "photo" (id), "stop", "clip" (text), "open" (on: the panel is on screen).
-    std::wstring PhoneAskLine(const std::wstring& what, bool on, const std::wstring& id, const std::wstring& text);
+    /// "photo" (id), "stop", "clip" (text), "open" (on: the panel is on screen), "copied" (on: the
+    /// phone's text is on the clipboard). move: the transfer it is about, by the number given here.
+    std::wstring PhoneAskLine(const std::wstring& what, bool on, const std::wstring& id, const std::wstring& text, int move = 0);
 
     /// The phone's panel goes to the quick panel's left (to its right when the taskbar is at the screen's left), gap away from it. False
     /// when the screen has no room for both: x is the quick panel's left, width that of each.
