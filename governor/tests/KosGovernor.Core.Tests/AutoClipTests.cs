@@ -300,7 +300,7 @@ public sealed class AutoClipTests
             Host = new ReplayHost(() => Config, () => false, () => null, () => IntPtr.Zero, (title, text, _) => Notices.Add((title, text)));
             Running = new() { Job = new Microsoft.Win32.SafeHandles.SafeFileHandle(IntPtr.Zero, true), Input = input, Output = PhoneTerminalProcess.Pipe(name + "-out", System.IO.Pipes.PipeDirection.In, user), Signature = "", Pid = 0, Ready = true };
             Host._running = Running;
-            new Thread(() => { try { using var r = new StreamReader(_client); while (r.ReadLine() is { } l) _sent.Add(l); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } }) { IsBackground = true }.Start();
+            new Thread(() => { try { using var r = new StreamReader(_client); while (r.ReadLine() is { } l) _sent.Add(l); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { /* the test closed the pipe */ } }) { IsBackground = true }.Start();
         }
 
         /// <summary>The next line KosReplay.exe is sent; null when none comes.</summary>
