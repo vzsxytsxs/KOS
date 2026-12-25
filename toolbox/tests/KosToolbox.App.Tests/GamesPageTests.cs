@@ -101,6 +101,8 @@ public sealed class GamesPageTests : IDisposable
         public string? StartRtss() { Calls.Add("start rtss"); return RtssWhy; }
         public bool IsAdmin => Admin;
         public void OpenGovernor() => Calls.Add("governor");
+        public GameAntiCheatState AntiCheatNow = new(KosToolbox.Core.SystemInfo.AntiCheatMode.Auto, new([], null), []);
+        public GameAntiCheatState AntiCheat(LibraryGame game) => AntiCheatNow;
     }
 
     static async Task<(GamesPageViewModel Page, FakeHost Host)> Open(FakeHost? host = null)
@@ -133,6 +135,55 @@ public sealed class GamesPageTests : IDisposable
         var c = host.LoadGovernor();
         change(c);
         host.Config = JsonSerializer.Serialize(c, GovernorJson.Default.GovernorConfig);
+    }
+
+    // ---------- the game has no anti-cheat ----------
+
+    [Fact]
+    public async Task TheMarkIsSavedAtOnceSurvivesASaveOfTheFieldsAndCanBeTakenBack()
+    {
+        var (page, host) = await Open();
+        var p = await Game(page, "Counter-Strike 2");
+        await p.AntiCheatRead;
+        Assert.False(p.NoAntiCheat);
+        Assert.True(p.CanSayNoAntiCheat);
+        Assert.Equal(Txt.GameAntiCheatNoneSafe, p.AntiCheatText);
+        p.NoAntiCheat = true;
+        Assert.True(host.Saved.AutoGamemode.SettingsFor("cs2")!.NoAntiCheat);
+        Assert.Equal(Txt.GameAntiCheatNoneFree, p.AntiCheatText);
+        Field<NumberField>(p, "performance", Txt.GameFpsLabel).Text = "240";
+        p.Save();
+        Assert.Equal((240, true), (host.Saved.AutoGamemode.SettingsFor("cs2")!.FpsLimit, host.Saved.AutoGamemode.SettingsFor("cs2")!.NoAntiCheat));
+        p.NoAntiCheat = false;
+        Assert.Equal((240, null), (host.Saved.AutoGamemode.SettingsFor("cs2")!.FpsLimit, host.Saved.AutoGamemode.SettingsFor("cs2")!.NoAntiCheat));
+    }
+
+    [Fact]
+    public async Task AMarkThatCannotBeSavedGoesBack()
+    {
+        var (page, host) = await Open();
+        var p = await Game(page, "Counter-Strike 2");
+        host.FailSave = true;
+        p.NoAntiCheat = true;
+        Assert.False(p.NoAntiCheat);
+        Assert.Null(host.Saved.AutoGamemode.PerGame);
+    }
+
+    [Fact]
+    public async Task ThePageSaysWhatHoldsTheStrongestReasonFirst()
+    {
+        var (page, host) = await Open();
+        var auto = KosToolbox.Core.SystemInfo.AntiCheatMode.Auto;
+        async Task<GameSettingsPage> With(GameAntiCheatState s) { host.AntiCheatNow = s; var g = await Game(page, "Counter-Strike 2"); await g.AntiCheatRead; return g; }
+        var found = await With(new(auto, new(["Easy Anti-Cheat"], null), ["Riot Vanguard"]));
+        Assert.Equal(Txt.GameAntiCheatFound(["Easy Anti-Cheat"]), found.AntiCheatText);
+        Assert.False(found.CanSayNoAntiCheat); // saying otherwise would change nothing
+        var unread = await With(new(auto, new([], "denied"), []));
+        Assert.Equal(Txt.GameAntiCheatUnread("denied"), unread.AntiCheatText);
+        Assert.False(unread.CanSayNoAntiCheat);
+        Assert.Equal(Txt.GameAntiCheatLoaded(["FACEIT"]), (await With(new(auto, new([], null), ["FACEIT"]))).AntiCheatText);
+        Assert.Equal(Txt.GameAntiCheatAlwaysOn, (await With(new(KosToolbox.Core.SystemInfo.AntiCheatMode.On, new([], null), []))).AntiCheatText);
+        Assert.Equal(Txt.GameAntiCheatOff, (await With(new(KosToolbox.Core.SystemInfo.AntiCheatMode.Off, new([], null), []))).AntiCheatText);
     }
 
     [Fact]
