@@ -26,7 +26,7 @@ internal sealed class ReplayHost : IDisposable
     readonly HotkeyThread _keys;
     readonly object _lock = new();
     readonly List<DateTime> _starts = new();
-    Running? _running;
+    internal Running? _running; // the tests put a pipe of their own here
     bool _starting, _disposed;
     string? _unavailable, _unavailableFor;
     DateTime? _waitingForWindow;
@@ -339,7 +339,7 @@ internal sealed class ReplayHost : IDisposable
         if (!r.Stopping) { Log.Warn("Instant replay: KosReplay.exe ended."); _state = () => KosToolbox.Core.Text.Txt.EngReplayEnded; }
     }
 
-    void Handle(Running r, string line)
+    internal void Handle(Running r, string line)
     {
         var (kind, code, text) = ParseLine(line);
         switch (kind)

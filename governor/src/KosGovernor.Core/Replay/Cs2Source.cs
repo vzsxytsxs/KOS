@@ -96,7 +96,8 @@ internal sealed class Cs2Listener : IDisposable
     volatile bool _stopped;
     bool _refusedLogged, _acceptLogged;
 
-    public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+    internal IPEndPoint Address => (IPEndPoint)_listener.LocalEndpoint;
+    public int Port => Address.Port;
 
     /// <param name="post">Called on the listener's own thread with each post that has the password.</param>
     public Cs2Listener(string token, Action<JsonElement> post, int port = Cs2Config.Port)

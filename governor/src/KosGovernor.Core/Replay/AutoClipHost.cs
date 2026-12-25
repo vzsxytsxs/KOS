@@ -11,6 +11,7 @@ namespace KosGovernor.Core;
 /// </summary>
 internal sealed class AutoClipHost : IDisposable
 {
+    const int LolMisses = 5; // answers missed in a row that end a match: one slow answer in the middle of it doesn't
     const int GameCheckMs = 3_000, RetryMs = 60_000, FreshMs = 45_000; // CS2 posts at least every 20 s (its file's heartbeat)
 
     readonly Func<ReplaySettings> _settings;
@@ -18,6 +19,7 @@ internal sealed class AutoClipHost : IDisposable
     readonly Func<string, bool> _save;
     readonly Func<string, bool> _open;
     readonly Func<bool, string?> _cs2File;
+    readonly Func<LolClient> _newLol;
     readonly Action<AutoClipStatus> _publish;
     readonly int _port;
     readonly AutoResetEvent _wake = new(false);
@@ -36,16 +38,18 @@ internal sealed class AutoClipHost : IDisposable
     string? _player, _token, _problem, _published, _fileFailed;
     bool? _fileOn; // null: not done yet, or it failed
     long _fileAt = long.MinValue / 2;
-    bool _cs2Open, _lolOpen;
+    bool _cs2Open, _lolOpen, _lolMatch;
+    int _lolMissed;
     long _gamesAt = long.MinValue / 2, _cs2At = long.MinValue / 2;
 
     /// <param name="save">Saves a clip with that label; false: not now (another one is being written), asked again.</param>
     public AutoClipHost(Func<ReplaySettings> settings, Func<bool> recording, Func<string, bool> save, Func<string, bool>? open = null,
-        Func<bool, string?>? cs2File = null, Action<AutoClipStatus>? publish = null, int port = Cs2Config.Port)
+        Func<bool, string?>? cs2File = null, Action<AutoClipStatus>? publish = null, int port = Cs2Config.Port, Func<LolClient>? lol = null)
     {
         (_settings, _recording, _save, _port) = (settings, recording, save, port);
         _open = open ?? Open;
         _cs2File = cs2File ?? Cs2Config.Apply;
+        _newLol = lol ?? (() => new LolClient());
         _publish = publish ?? AutoClipStatus.Publish;
     }
 
@@ -155,17 +159,24 @@ internal sealed class AutoClipHost : IDisposable
     void Ask(bool wanted, AutoClipGame lol, int seconds, long now)
     {
         if (!wanted) { StopAsking(); return; }
-        _lolClient ??= new LolClient();
-        if (_lolClient.Events() is not { } events) // no match, or it just ended
+        _lolClient ??= _newLol();
+        if (_lolClient.Events() is not { } events) // no match, or it ended
         {
-            if (_player is not null) { _player = null; _lol = new(); lock (_lock) { _lolPlan.Hurry(); _lolPlan.NewMatch(); } }
+            if (_lolMatch && ++_lolMissed >= LolMisses) EndLolMatch();
             return;
         }
+        (_lolMatch, _lolMissed) = (true, 0);
         using (events)
         {
-            _player ??= _lolClient.Player() ?? "";
+            _player ??= _lolClient.Player(); // not told yet, or watching a match: asked again
             if (_lol.Read(events.RootElement, _player, lol) is { } play) lock (_lock) _lolPlan.Add(play, now, seconds);
         }
+    }
+
+    void EndLolMatch()
+    {
+        (_lolMatch, _lolMissed, _player, _lol) = (false, 0, null, new());
+        lock (_lock) { _lolPlan.Hurry(); _lolPlan.NewMatch(); }
     }
 
     void Due(ClipPlanner plan, string game, long now)
@@ -219,8 +230,8 @@ internal sealed class AutoClipHost : IDisposable
     {
         if (_lolClient is null) return;
         _lolClient.Dispose();
-        (_lolClient, _player, _lol) = (null, null, new());
-        lock (_lock) { _lolPlan.Hurry(); _lolPlan.NewMatch(); }
+        _lolClient = null;
+        EndLolMatch();
     }
 
     void Close()

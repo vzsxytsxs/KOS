@@ -21,7 +21,7 @@ public sealed partial class ConfigViewModel
 
     void InitReplay()
     {
-        AutoClipGames = [new(this, cs2: true), new(this, cs2: false)];
+        AutoClipGames = [new(() => _config, Mutate, cs2: true), new(() => _config, Mutate, cs2: false)];
         ChangeReplaySaveHotkeyCommand = new RelayCommand(() => Capture("replay-save"));
         ChangeReplayToggleHotkeyCommand = new RelayCommand(() => Capture("replay-toggle"));
         ChooseReplayFolderCommand = new RelayCommand(ChooseReplayFolder);

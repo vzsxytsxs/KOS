@@ -278,6 +278,79 @@ public sealed class AutoClipTests
         Assert.True(ReplayHost.NextSave(r, auto: true, 3000 + 60_000)); // KosReplay.exe never answered: not held for ever
     }
 
+    /// <summary>The replay's host with a KosReplay.exe that is only a pipe: what it was sent, and the notices shown.</summary>
+    sealed class FakeReplay : IDisposable
+    {
+        readonly System.IO.Pipes.NamedPipeClientStream _client;
+        readonly System.Collections.Concurrent.BlockingCollection<string> _sent = new();
+        public readonly GovernorConfig Config = new();
+        public readonly List<(string Title, string Text)> Notices = [];
+        public readonly ReplayHost Host;
+        public readonly ReplayHost.Running Running;
+
+        public FakeReplay()
+        {
+            var name = "KOS-test-" + Guid.NewGuid().ToString("N");
+            var user = System.Security.Principal.WindowsIdentity.GetCurrent().User!;
+            var input = PhoneTerminalProcess.Pipe(name + "-in", System.IO.Pipes.PipeDirection.Out, user);
+            _client = new(".", name + "-in", System.IO.Pipes.PipeDirection.In);
+            _client.Connect(2000);
+            input.WaitForConnection();
+            Config.Replay.Enabled = true;
+            Host = new ReplayHost(() => Config, () => false, () => null, () => IntPtr.Zero, (title, text, _) => Notices.Add((title, text)));
+            Running = new() { Job = new Microsoft.Win32.SafeHandles.SafeFileHandle(IntPtr.Zero, true), Input = input, Output = PhoneTerminalProcess.Pipe(name + "-out", System.IO.Pipes.PipeDirection.In, user), Signature = "", Pid = 0, Ready = true };
+            Host._running = Running;
+            new Thread(() => { try { using var r = new StreamReader(_client); while (r.ReadLine() is { } l) _sent.Add(l); } catch (Exception ex) when (ex is IOException or ObjectDisposedException) { } }) { IsBackground = true }.Start();
+        }
+
+        /// <summary>The next line KosReplay.exe is sent; null when none comes.</summary>
+        public string? Sent(int ms = 3000) => _sent.TryTake(out var l, ms) ? l : null;
+        public void Says(string line) => Host.Handle(Running, line);
+        public void Dispose() { Host._running = null; Host.Dispose(); Running.Job.Dispose(); Running.Input.Dispose(); Running.Output.Dispose(); _client.Dispose(); }
+    }
+
+    const string AutoFile = @"C:\Clips\KOS Replay 2026-12-25 21-32-05 CS2 3 kills.mp4", KeyFile = @"C:\Clips\KOS Replay 2026-12-25 21-32-08.mp4";
+
+    [Theory]
+    [InlineData("saved 60.0\t" + AutoFile)]
+    [InlineData("error save\tthe disk is full")]
+    public void TheKeyPressedDuringAnAutomaticClipIsSavedRightAfterItHoweverItEnds(string end)
+    {
+        using var r = new FakeReplay();
+        Assert.True(r.Host.SaveAuto("CS2 3 kills"));
+        Assert.Equal("save CS2 3 kills", r.Sent());
+        Assert.Null(r.Host.Save()); // taken, not refused
+        Assert.Null(r.Sent(200));   // and not sent while the other is written
+        r.Says("error mic\tthe microphone is gone"); // not the clip's end
+        Assert.Null(r.Sent(200));
+        r.Says(end);
+        Assert.Equal("save", r.Sent());
+        Assert.False(r.Host.SaveAuto("CS2 4 kills")); // the user's is being written
+        r.Says("saved 60.0\t" + KeyFile);
+        Assert.Null(r.Sent(200)); // once
+        Assert.True(r.Host.SaveAuto("CS2 4 kills"));
+    }
+
+    [Fact]
+    public void TheNoticeCanBeTurnedOffForAutomaticClipsOnly()
+    {
+        using var r = new FakeReplay();
+        void Auto(string end) { Assert.True(r.Host.SaveAuto("CS2 3 kills")); r.Says(end); }
+        void Key(string end) { Assert.Null(r.Host.Save()); r.Says(end); }
+        Auto("saved 60.0\t" + AutoFile);
+        Assert.Contains(Path.GetFileName(AutoFile), Assert.Single(r.Notices).Text); // on by default
+        r.Notices.Clear();
+
+        r.Config.Replay.AutoClips.Notice = false;
+        Auto("saved 60.0\t" + AutoFile);
+        Auto("error save\tthe disk is full");
+        Assert.Empty(r.Notices);
+        Key("saved 60.0\t" + KeyFile);
+        Assert.Contains(Path.GetFileName(KeyFile), Assert.Single(r.Notices).Text);
+        Key("error save\tthe disk is full");
+        Assert.Equal(2, r.Notices.Count);
+    }
+
     // ---------- the name ----------
 
     [Fact]
@@ -326,6 +399,7 @@ public sealed class AutoClipTests
         var posts = 0;
         using var listener = new Cs2Listener(Token, _ => posts++, 0);
         var port = listener.Port;
+        Assert.Equal(IPAddress.Loopback, listener.Address.Address); // this PC only
         Assert.Equal("200 OK", await Send(port, Http(port, Post())));
         Assert.Equal(1, posts);
         Assert.Equal("403 Forbidden", await Send(port, Http(port, Post(token: Token.Replace('0', '1')))));
@@ -532,46 +606,151 @@ public sealed class AutoClipTests
         Assert.False(LolClient.FromRoot(null, null, riot));
     }
 
-    [Fact]
-    public async Task LolsAnswerIsReadOnlyFromAServerWithTheRootsCertificate()
+    /// <summary>LoL's side of the port: a TLS server whose certificate a root of the test's own signed. A null answer is a closed connection.</summary>
+    sealed class FakeLol : IDisposable
     {
-        static (X509Certificate2 Root, X509Certificate2 Server) Make()
+        readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        readonly X509Certificate2 _server;
+        public volatile string? Player = "\"Riot Tuxedo#TXC1\"", Answer;
+        public int Asked;
+        public string Root { get; }
+        public string Address => $"https://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
+
+        public FakeLol()
         {
             using var rootKey = RSA.Create(2048);
             var ca = new CertificateRequest("CN=KOS test root", rootKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
             ca.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
-            var root = ca.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(2));
+            using var root = ca.CreateSelfSigned(DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(2));
             using var key = RSA.Create(2048);
             using var signed = new CertificateRequest("CN=rclient", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1).Create(root, DateTimeOffset.Now.AddDays(-1), DateTimeOffset.Now.AddDays(1), [1, 2, 3]);
             using var with = signed.CopyWithPrivateKey(key);
-            return (root, new X509Certificate2(with.Export(X509ContentType.Pfx))); // Windows' TLS needs the key in a store
+            _server = new X509Certificate2(with.Export(X509ContentType.Pfx)); // Windows' TLS needs the key in a store
+            Root = root.ExportCertificatePem();
+            _listener.Start();
+            _ = Task.Run(Serve);
         }
-        var (root, server) = Make();
-        var (other, _) = Make();
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        var body = "\"Riot Tuxedo#TXC1\"";
-        _ = Task.Run(async () =>
+
+        public LolClient Client() => new(Address, Root);
+
+        async Task Serve()
         {
             while (true)
                 try
                 {
-                    using var client = await listener.AcceptTcpClientAsync();
+                    using var client = await _listener.AcceptTcpClientAsync();
                     using var tls = new SslStream(client.GetStream());
-                    await tls.AuthenticateAsServerAsync(server);
+                    await tls.AuthenticateAsServerAsync(_server);
                     var buffer = new byte[4096];
-                    if (await tls.ReadAsync(buffer) == 0) continue;
-                    await tls.WriteAsync(Encoding.UTF8.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n{body}"));
+                    var n = await tls.ReadAsync(buffer);
+                    if (n == 0) continue;
+                    Interlocked.Increment(ref Asked);
+                    if ((Encoding.ASCII.GetString(buffer, 0, n).Contains("activeplayername") ? Player : Answer) is not { } body) continue;
+                    await tls.WriteAsync(Encoding.UTF8.GetBytes($"HTTP/1.1 200 OK\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}"));
                 }
                 catch (Exception ex) when (ex is IOException or System.Security.Authentication.AuthenticationException) { } // the client refused the certificate
                 catch (Exception ex) when (ex is ObjectDisposedException or SocketException or InvalidOperationException) { return; }
-        });
-        var address = $"https://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}";
-        using (var good = new LolClient(address, root.ExportCertificatePem())) Assert.Equal("Riot Tuxedo#TXC1", good.Player());
-        using (var bad = new LolClient(address, other.ExportCertificatePem())) Assert.Null(bad.Player());
-        body = "\"" + new string('x', LolClient.MaxAnswer) + "\"";
-        using (var huge = new LolClient(address, root.ExportCertificatePem())) Assert.Null(huge.Events());
-        await Task.CompletedTask;
+        }
+
+        public void Dispose() { _listener.Stop(); _server.Dispose(); }
+    }
+
+    [Fact]
+    public void LolsAnswerIsReadOnlyFromAServerWithTheRootsCertificate()
+    {
+        using var lol = new FakeLol();
+        using var other = new FakeLol();
+        using (var good = lol.Client()) Assert.Equal("Riot Tuxedo#TXC1", good.Player());
+        using (var bad = new LolClient(lol.Address, other.Root)) Assert.Null(bad.Player());
+        lol.Answer = "\"" + new string('x', LolClient.MaxAnswer) + "\"";
+        using (var huge = lol.Client()) Assert.Null(huge.Events());
+    }
+
+    /// <summary>A host for LoL only, with the fake game; the clock is the test's.</summary>
+    static (AutoClipHost Host, List<string> Saved, Func<AutoClipState> State) Lol(FakeLol game, Func<bool> open)
+    {
+        var settings = new ReplaySettings();
+        settings.AutoClips.Lol.On = true;
+        var saved = new List<string>();
+        var state = AutoClipState.Off;
+        return (new AutoClipHost(() => settings, () => true, l => { saved.Add(l); return true; }, n => n == "League of Legends" && open(), _ => null, s => state = s.Lol, lol: game.Client), saved, () => state);
+    }
+
+    [Fact]
+    public void LolIsAskedOnlyWhileItIsOpenAndItsPlayBecomesAClip()
+    {
+        using var _ = UiLanguage.Use(false);
+        using var game = new FakeLol();
+        var open = false;
+        var (host, saved, state) = Lol(game, () => open);
+        using (host)
+        {
+            host.Step(0);
+            Assert.Equal((0, AutoClipState.WaitingForGame), (game.Asked, state()));
+            open = true;
+            host.Step(3_000); // open, no match yet
+            Assert.Equal(AutoClipState.WaitingForData, state());
+            game.Answer = Events();
+            host.Step(4_000);
+            Assert.Equal(AutoClipState.Receiving, state());
+            game.Answer = Events(Multi(2, "Riot Tuxedo", 3), Multi(3, "Someone Else", 5));
+            host.Step(5_000);
+            Assert.Empty(saved);
+            host.Step(20_000);
+            Assert.Equal(["LoL 3 kills"], saved);
+            open = false;
+            host.Step(24_000);
+            var asked = game.Asked;
+            host.Step(28_000);
+            Assert.Equal((asked, AutoClipState.WaitingForGame), (game.Asked, state()));
+        }
+    }
+
+    [Fact]
+    public void AWinWhoseGameClosesRightAwayIsStillSavedInLol()
+    {
+        using var _ = UiLanguage.Use(false);
+        using var game = new FakeLol { Answer = Events() };
+        var open = true;
+        var (host, saved, _) = Lol(game, () => open);
+        using (host)
+        {
+            host.Step(0);
+            game.Answer = Events(End(2, "Win"));
+            host.Step(1_000);
+            open = false;
+            host.Step(3_000);
+            Assert.Equal(["LoL win"], saved);
+        }
+    }
+
+    [Fact]
+    public void AMissedAnswerIsNeitherTheEndOfTheMatchNorOfItsPlays()
+    {
+        using var _ = UiLanguage.Use(false);
+        using var game = new FakeLol { Answer = Events(), Player = null };
+        var (host, saved, state) = Lol(game, () => true);
+        using (host)
+        {
+            host.Step(0); // who plays isn't told yet: asked again
+            game.Player = "\"Riot Tuxedo#TXC1\"";
+            host.Step(1_000);
+            game.Answer = null; // slow answers in the middle of the match
+            host.Step(2_000);
+            host.Step(3_000);
+            Assert.Equal(AutoClipState.Receiving, state());
+            game.Answer = Events(Multi(2, "Riot Tuxedo", 4)); // made meanwhile
+            host.Step(4_000);
+            host.Step(19_000);
+            Assert.Equal(["LoL 4 kills"], saved);
+            game.Answer = null;
+            for (var i = 20; i < 25; i++) host.Step(i * 1_000);
+            Assert.Equal(AutoClipState.WaitingForData, state()); // five in a row: it ended
+            game.Answer = Events(Multi(2, "Riot Tuxedo", 5)); // another match's own events: what was there before the first read is history
+            host.Step(26_000);
+            host.Step(60_000);
+            Assert.Single(saved);
+        }
     }
 
     // ---------- settings and state ----------
