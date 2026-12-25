@@ -93,7 +93,8 @@ public static class GameLowLatency
         : own.GetValueOrDefault(UltraEnabled) == 1 ? LowLatency.Ultra : LowLatency.On;
 
     /// <summary>Sets the mode, or with Default puts back what was there. Throws with the reason when the driver refuses or reads something else back.</summary>
-    public static void Set(string program, LowLatency mode) => Set(program, mode, Nvidia.Instance, Load, Save);
+    public static void Set(string program, LowLatency mode) { lock (Changing) Set(program, mode, Nvidia.Instance, Load, Save); }
+    static readonly object Changing = new(); // two games' pages: each reads the journal, then saves it
 
     internal static void Set(string program, LowLatency mode, IDriver driver, Func<LowLatencyFile> load, Action<LowLatencyFile> save)
     {
@@ -108,7 +109,8 @@ public static class GameLowLatency
             {
                 // Only what is still a mode's; without a record (set in NVIDIA's own panel) the mode is simply taken off.
                 var back = held.Own.Where(v => OfAMode(v.Key, v.Value)).ToDictionary(v => v.Key, v => entry?.Before.TryGetValue(v.Key, out var was) == true ? was : (uint?)null);
-                if (back.Count > 0) driver.Write(program, back);
+                var write = back.Where(b => b.Value != held.Own[b.Key]).ToDictionary(); // one already so isn't written: the driver may refuse even that
+                if (write.Count > 0) driver.Write(program, write);
                 var now = driver.Read(program, Ids)?.Own ?? new();
                 if (back.Any(b => (now.TryGetValue(b.Key, out var v) ? v : (uint?)null) != b.Value)) throw new InvalidOperationException(Text.Txt.GameLowLatencyNotKept);
                 if (entry?.ProfileCreated == true) driver.DeleteIfEmpty(program);
@@ -116,8 +118,10 @@ public static class GameLowLatency
             if (file.Profiles.Remove(key)) save(file);
             return;
         }
-        if (!Offers(driver).Contains(mode)) throw new InvalidOperationException(Text.Txt.GameLowLatencyRefused);
         var refused = driver.Refused(Ids);
+        if (!Offers(driver).Contains(mode)) throw new InvalidOperationException(Text.Txt.GameLowLatencyRefused);
+        // Ultra from NVIDIA's own panel, on a driver that doesn't let KOS change its settings: it would stay, and couldn't be put back once taken off.
+        if (mode == LowLatency.On && refused.Contains(UltraEnabled) && Read(program, driver) == LowLatency.Ultra) throw new InvalidOperationException(Text.Txt.GameLowLatencyPanel);
         var want = Values(mode).Where(v => !refused.Contains(v.Key)).ToDictionary(v => v.Key, v => v.Value);
         var next = new LowLatencyEntry { ProfileCreated = held is null || entry?.ProfileCreated == true };
         // What KOS set keeps what was recorded for it; what the user set since then (or before the first change) is what goes back.
@@ -135,7 +139,7 @@ public static class GameLowLatency
             throw;
         }
         var read = driver.Read(program, Ids)?.Own;
-        if (read is null || want.Any(w => !read.TryGetValue(w.Key, out var v) || v != w.Value)) throw new InvalidOperationException(Text.Txt.GameLowLatencyNotKept);
+        if (read is null || want.Any(w => !read.TryGetValue(w.Key, out var v) || v != w.Value) || Read(program, driver) != mode) throw new InvalidOperationException(Text.Txt.GameLowLatencyNotKept);
     }
 
     sealed class Nvidia : IDriver

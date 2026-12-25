@@ -172,6 +172,7 @@ public sealed class GamesPageTests : IDisposable
         await p.Driving;
         Assert.Contains("latency cs2 Default", host.Calls);
 
+        f = Field<ChoiceField>(p, "performance", Txt.GameLowLatencyLabel); // read again: Default can put back a mode set before
         Pick(f, LowLatency.On);
         p.Save();
         await p.Driving;

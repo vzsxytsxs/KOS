@@ -476,11 +476,14 @@ public sealed class GameSettingsPage : ObservableObject
         else Toasts.Show(Txt.GamePanelSaved(Title), ToastKind.Success);
     }
 
-    async Task SetLatencyAsync(Task before, string program, KosToolbox.Core.Gpu.LowLatency mode, string done)
+    async Task SetLatencyAsync(Task before, string program, KosToolbox.Core.Gpu.LowLatency mode, string done, bool reload = false)
     {
         await before;
-        try { await Task.Run(() => _host.SetLowLatency(program, mode)); Toasts.Show(done, ToastKind.Success); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { Toasts.Show(ex.Message, ToastKind.Error); if (Program == program) _ = LoadAsync(); } // the rest is saved; the page shows what the driver has
+        try { await Task.Run(() => _host.SetLowLatency(program, mode)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Toasts.Show(ex.Message, ToastKind.Error); if (Program == program) await LoadAsync(); return; } // the rest is saved; the page shows what the driver has
+        Toasts.Show(done, ToastKind.Success);
+        // Default puts back what was there, which can be a mode itself.
+        if (Program == program && (reload || mode == KosToolbox.Core.Gpu.LowLatency.Default && PendingCount == 0)) await LoadAsync();
     }
 
     void ResetAll()
@@ -488,14 +491,8 @@ public sealed class GameSettingsPage : ObservableObject
         if (Program is null) return;
         if (Store(new PerGameSettings { Name = GameList.Key(Program) }) is { } failed) { Toasts.Show(failed, ToastKind.Error); return; }
         _page.Recount();
-        if (_latency is not null && _latencyOf == Program && _latencyNow != KosToolbox.Core.Gpu.LowLatency.Default) Driving = Reset(Program, Txt.GamePanelCleared(Title));
+        if (_latency is not null && _latencyOf == Program && _latencyNow != KosToolbox.Core.Gpu.LowLatency.Default) Driving = SetLatencyAsync(Driving, Program, KosToolbox.Core.Gpu.LowLatency.Default, Txt.GamePanelCleared(Title), reload: true);
         else { _ = LoadAsync(); Toasts.Show(Txt.GamePanelCleared(Title), ToastKind.Success); }
-
-        async Task Reset(string program, string done)
-        {
-            await SetLatencyAsync(Driving, program, KosToolbox.Core.Gpu.LowLatency.Default, done);
-            if (Program == program) await LoadAsync();
-        }
     }
 
     /// <summary>Replaces the game's settings (empty ones remove them), then its GPU profile for this card. Null when saved, else why not.</summary>

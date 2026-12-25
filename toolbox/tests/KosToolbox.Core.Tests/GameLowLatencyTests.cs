@@ -20,6 +20,7 @@ public sealed class GameLowLatencyTests
             var created = !Profiles.ContainsKey(program);
             if (created) Profiles[program] = new();
             if (Refuses) throw new InvalidOperationException("refused"); // the profile is made first, as with the real one
+            if (values.Any(v => v.Value is not null && Unknown.Contains(v.Key))) throw new InvalidOperationException("refused"); // as NVIDIA's: nothing saved
             if (Forgets) return created;
             foreach (var (id, v) in values) if (v is { } x) Profiles[program][id] = x; else Profiles[program].Remove(id);
             return created;
@@ -65,6 +66,22 @@ public sealed class GameLowLatencyTests
         Assert.Empty(_driver.Profiles);
         _driver.Unknown = [0x007BA09E];
         Assert.Empty(GameLowLatency.Offers(_driver));
+    }
+
+    /// <summary>On such a driver, what NVIDIA's own panel set: Ultra isn't said to be On, and Off comes back.</summary>
+    [Fact]
+    public void WhatThePanelSetOnADriverThatTakesNoUltra()
+    {
+        _driver.Unknown = [0x10835000, 0x0005F543];
+        _driver.Profiles["game.exe"] = new() { [0x007BA09E] = 1, [0x10835000] = 1, [0x0005F543] = 2 };
+        Assert.Equal(Txt.GameLowLatencyPanel, Assert.Throws<InvalidOperationException>(() => Set(LowLatency.On)).Message);
+        Assert.Equal(LowLatency.Ultra, Now);
+        Assert.Empty(_file.Profiles);
+        Dictionary<uint, uint> off = new() { [0x007BA09E] = 3, [0x10835000] = 0, [0x0005F543] = 1 };
+        _driver.Profiles["game.exe"] = new(off);
+        Set(LowLatency.On);
+        Set(LowLatency.Default);
+        Assert.Equal(off, _driver.Profiles["game.exe"]);
     }
 
     [Fact]

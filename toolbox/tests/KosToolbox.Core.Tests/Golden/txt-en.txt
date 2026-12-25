@@ -3567,6 +3567,7 @@ GameLowLatencyNote(String,Boolean) = "NVIDIA low latency is for DirectX 9 and 11
 GameLowLatencyNote(String,Boolean)[program=null] = "NVIDIA low latency is for DirectX 9 and 11 games; in DirectX 12 and Vulkan the game decides. Set in the driver for every program named  and any others in the same NVIDIA profile, with gamemode on or off, from the next time it opens. Default puts back what was there."
 GameLowLatencyNote(String,Boolean)[ultra=false] = "NVIDIA low latency is for DirectX 9 and 11 games; in DirectX 12 and Vulkan the game decides. Set in the driver for every program named [p0] and any others in the same NVIDIA profile, with gamemode on or off, from the next time it opens. Default puts back what was there. This driver doesn't take Ultra from KOS: look for it in NVIDIA's own Control Panel."
 GameLowLatencyOn = "On"
+GameLowLatencyPanel = "Ultra was set in NVIDIA's own Control Panel, and this driver doesn't let KOS change it. Change it there."
 GameLowLatencyRefused = "The NVIDIA driver refused the low latency setting."
 GameModeLabel = "Resolution and refresh rate"
 GameNeedsProgram = "Save needs the game's program: run the game once, or choose its program."
