@@ -65,10 +65,18 @@ public sealed class BackgroundSweep<T>(string what, Func<GamemodeSystemState, Li
         var changes = journal(state);
         var front = Front();
         var frontName = front == 0 ? null : snapshot.FirstOrDefault(p => p.Pid == front)?.Name;
-        var alive = new HashSet<(int, long)>(snapshot.Count);
-        foreach (var p in snapshot) alive.Add((p.Pid, p.CreateTime));
-        _decided.RemoveWhere(d => !alive.Contains(d));
-        var dirty = changes.RemoveAll(c => !alive.Contains((c.Pid, c.Create))) > 0;
+        var alive = new Dictionary<int, ProcessEntry>(snapshot.Count);
+        foreach (var p in snapshot) alive[p.Pid] = p;
+        bool Open(int pid, long create) => alive.TryGetValue(pid, out var p) && p.CreateTime == create;
+        _decided.RemoveWhere(d => !Open(d.Pid, d.Create));
+        var dirty = changes.RemoveAll(c => !Open(c.Pid, c.Create)) > 0;
+        // One that turned out to open a game, or to be one, since it was changed: put back, and it stays out.
+        foreach (var c in changes.Where(c => kind(alive[c.Pid]) != Behind.Changed).ToList())
+        {
+            undo(c);
+            changes.Remove(c);
+            dirty = true;
+        }
         var planned = new List<(T Change, string Name)>();
         // By start time: what a changed program opened is looked at after it, knowing where its values come from.
         foreach (var p in snapshot.OrderBy(p => p.CreateTime))
@@ -81,8 +89,15 @@ public sealed class BackgroundSweep<T>(string what, Func<GamemodeSystemState, Li
                 changes.Remove(mine);
                 dirty = true;
             }
-            if (!_decided.Add(key) || p.Pid is 0 or 4 || p.Pid == Environment.ProcessId || GamemodeSystem.IsAntiCheat(p.Name) || kind(p) is not (not Behind.Never and var may)) continue;
-            var inherited = _changed.TryGetValue(p.ParentPid, out var opened) && opened <= p.CreateTime;
+            if (!_decided.Add(key) || p.Pid is 0 or 4 || p.Pid == Environment.ProcessId) continue;
+            // Its opener was changed: that very one while it is open (a pid can be used again), else the last that had the pid.
+            var inherited = _changed.TryGetValue(p.ParentPid, out var opened) && opened <= p.CreateTime && (!alive.TryGetValue(p.ParentPid, out var parent) || parent.CreateTime == opened);
+            var may = GamemodeSystem.IsAntiCheat(p.Name) ? Behind.Never : kind(p);
+            if (may == Behind.Never)
+            {
+                if (inherited) _changed[p.Pid] = p.CreateTime; // not touched, but what it opens has it too
+                continue;
+            }
             if (may == Behind.Changed && !inFront && !GamemodeSystem.NeverThrottled(p.Name)
                 // No path (protected processes): can't tell if it's a Windows one, so it stays.
                 && ImagePath(p.Pid) is { } path && !path.StartsWith(Windows, StringComparison.OrdinalIgnoreCase) && !Opens(p.Name, path))
@@ -109,7 +124,7 @@ public sealed class BackgroundSweep<T>(string what, Func<GamemodeSystemState, Li
         if (dirty) Save(state);
     }
 
-    /// <summary>A rule covers these programs from now on: undone before the rule applies, so what the rule sets is never taken for this change.</summary>
+    /// <summary>A rule covers these programs from now on (also one that covers what its program opened): undone before the rule applies, so what the rule sets is never taken for this change.</summary>
     public void Leave(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, Func<string, bool> ruled)
     {
         var changes = journal(state);

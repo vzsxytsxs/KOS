@@ -653,6 +653,7 @@ public sealed class Engine
         _tree[p.Pid] = (p.CreateTime, parent.Rule);
         if (Waiting(parent.Rule, p.CreateTime, now) || _seen.TryGetValue(p.Pid, out var created) && created == p.CreateTime) return true;
         _seen[p.Pid] = p.CreateTime;
+        if (!parent.Rule.IsEmpty && _system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => _lowDisk.Leave(changed, [p], _ => true));
         if (!parent.Rule.IsEmpty) Report(p, $"{parent.Rule.Exe} (opened {p.Name})", ProcessControl.Apply(p.Pid, parent.Rule, Config.Masks, _topo, p.CreateTime));
         return true;
     }

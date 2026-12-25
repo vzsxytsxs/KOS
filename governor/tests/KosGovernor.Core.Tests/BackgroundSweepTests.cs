@@ -124,6 +124,35 @@ public sealed class BackgroundSweepTests : IDisposable
     }
 
     [Fact]
+    public void ALauncherFoundOutLaterIsPutBackAndAUsedAgainPidIsNoOpener()
+    {
+        var f = new Fake();
+        var launcher = P(10, "unknown.exe", 100);
+        f.Tick(launcher);
+        Assert.Equal([10], f.Changed);
+        f.Calls.Clear();
+        f.Sweep.Tick(f.State, [launcher, P(11, "refused.exe", 200, 10)], p => p.Pid == 10 ? Behind.LeftAlone : Behind.Never); // it opened a game
+        Assert.Equal(["off 10", "save"], f.Calls);
+        Assert.Empty(f.Changed);
+
+        f = new Fake();
+        f.Tick(P(10, "shell.exe", 100));
+        f.Calls.Clear();
+        f.Tick(P(10, "obs32.exe", 300), P(11, "obs64.exe", 400, 10)); // the shell closed and its pid is another program's
+        Assert.DoesNotContain("inherited 11", f.Calls);
+    }
+
+    [Fact]
+    public void WhatAnUntouchedProgramOpenedGivesBackWhatItInheritedThroughIt()
+    {
+        var f = new Fake();
+        f.Tick(P(10, "shell.exe", 100));
+        f.Tick(P(10, "shell.exe", 100), P(11, "refused.exe", 200, 10), P(12, "obs64.exe", 300, 11));
+        Assert.Contains("off 12", f.Calls);
+        Assert.DoesNotContain("off 11", f.Calls);
+    }
+
+    [Fact]
     public void AProgramThatGetsARuleIsPutBackBeforeTheRuleApplies()
     {
         var f = new Fake();
@@ -162,10 +191,14 @@ public sealed class BackgroundSweepTests : IDisposable
 
     // ---------- the priorities, for real ----------
 
+    /// <summary>Whoever runs the tests may be Low itself, and hands that on.</summary>
+    static void Normally(int pid) => Assert.Empty(ProcessControl.Apply(pid, new ProcessRule { Exe = "x", Io = IoPriority.Normal, Memory = MemoryPriority.Normal }, [], CpuTopology.Current));
+
     ProcessEntry Waiting()
     {
         var p = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, RedirectStandardOutput = true })!;
         _started.Add(p);
+        Normally(p.Id);
         return P(p.Id, "kostestping.exe", p.StartTime.ToUniversalTime().ToFileTimeUtc());
     }
 
@@ -196,9 +229,11 @@ public sealed class BackgroundSweepTests : IDisposable
     [Fact]
     public void AChildIsBornWithItsOpenersPrioritiesAndIsPutRight()
     {
-        // cmd opens a second ping after the first: by then cmd is Low, and Windows hands that on.
-        var cmd = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & ping -n 60 127.0.0.1 >nul") { CreateNoWindow = true })!;
+        // cmd opens a second program after the first: by then cmd is Low, and Windows hands that on. (Not ping: UserLaunchTests looks at every ping under this process.)
+        var signal = $"KosTest{Environment.ProcessId}";
+        var cmd = Process.Start(new ProcessStartInfo("cmd.exe", $"/c waitfor /t 2 {signal}a >nul 2>nul & waitfor /t 60 {signal}b >nul 2>nul") { CreateNoWindow = true })!;
         _started.Add(cmd);
+        Normally(cmd.Id);
         var parent = P(cmd.Id, "kostestshell.exe", cmd.StartTime.ToUniversalTime().ToFileTimeUtc());
         var (state, sweep) = (new GamemodeSystemState(), Real());
         sweep.Tick(state, [parent], _ => Behind.Changed);
@@ -207,7 +242,7 @@ public sealed class BackgroundSweepTests : IDisposable
         for (var i = 0; i < 100 && child is null; i++)
         {
             Thread.Sleep(100);
-            child = Snapshot.Take().FirstOrDefault(p => p.ParentPid == cmd.Id && p.Name.Equals("ping.exe", StringComparison.OrdinalIgnoreCase) && p.CreateTime > parent.CreateTime + 15_000_000);
+            child = Snapshot.Take().FirstOrDefault(p => p.ParentPid == cmd.Id && p.Name.Equals("waitfor.exe", StringComparison.OrdinalIgnoreCase) && p.CreateTime > parent.CreateTime + 15_000_000);
         }
         Assert.NotNull(child);
         _started.Add(Process.GetProcessById(child!.Pid));
