@@ -519,6 +519,7 @@ namespace
     /// The Classic style's menus are filled as they open, so their marks are always right.
     void FillMenu(HMENU menu)
     {
+        if (!menu) return; // any program can send the message this comes from
         for (int i = 0; i < 3; i++)
         {
             if (menu != g_menus[i]) continue;
@@ -1100,6 +1101,7 @@ namespace
         }
         SetMenu(g_window, bar);
         if (before) DestroyMenu(before);
+        if (!bar) for (HMENU& menu : g_menus) menu = nullptr;
         ListView_SetBkColor(g_list, Sheet);
         ListView_SetTextBkColor(g_list, Sheet);
         ListView_SetTextColor(g_list, Ink);
@@ -1485,11 +1487,11 @@ namespace
                     if (at >= 0 && at < static_cast<int>(g_resourceList.size())) g_resource = g_resourceList[at].Key;
                     InvalidateRect(g_chart, nullptr, FALSE);
                 }
-                if (code == BN_CLICKED) Command(id); // a button, or a menu's item (its code is 0 too)
+                if (code == BN_CLICKED && g_list) Command(id); // a button, or a menu's item (its code is 0 too)
                 return 0;
             }
             case WM_INITMENUPOPUP: FillMenu(reinterpret_cast<HMENU>(wParam)); return 0;
-            case WM_TIMER: if (wParam == TimerAgain) { KillTimer(window, TimerAgain); g_sampler->Soon(); } return 0;
+            case WM_TIMER: if (wParam == TimerAgain && g_sampler) { KillTimer(window, TimerAgain); g_sampler->Soon(); } return 0;
             case WM_SETTINGCHANGE: // Windows' apps went dark or light
                 if (lParam && wcscmp(reinterpret_cast<const wchar_t*>(lParam), L"ImmersiveColorSet") == 0 && g_list && LookOf(g_look.Is).Dark != g_look.Dark) Wear(LookOf(g_look.Is));
                 return 0;
@@ -1528,6 +1530,13 @@ namespace
     void CALLBACK WindowAppeared(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG child, DWORD, DWORD)
     {
         if (object != OBJID_WINDOW || child != CHILDID_SELF || g_minimized || GetAncestor(window, GA_ROOT) != window || (GetWindowLongPtrW(window, GWL_EXSTYLE) & WS_EX_TOOLWINDOW) || GetWindow(window, GW_OWNER)) return;
+        // windows that come one after another without end (any program can do that) don't get a reading each: six, then a pause
+        static ULONGLONG last = 0;
+        static int burst = 0;
+        const ULONGLONG now = GetTickCount64();
+        if (now - last > 2000) burst = 0;
+        if (++burst > 6) return;
+        last = now;
         g_sampler->Soon();
         SetTimer(g_window, TimerAgain, 400, nullptr);
     }
