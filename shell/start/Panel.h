@@ -643,6 +643,9 @@ namespace
         if (!g_panelPosted && IsWindowVisible(g_panel)) g_panelPosted = PostMessageW(g_panel, WmPanelPaint, 0, 0) != FALSE;
     }
 
+    /// The main button, wherever it is: the key state is the physical one, whatever the user swapped.
+    bool DragButtonDown() { return GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) < 0; }
+
     void PanelHide()
     {
         if (!IsWindowVisible(g_panel)) return;
@@ -925,7 +928,7 @@ namespace
         case WM_TIMER:
             // shortcut: what plays, and the devices of the open page, are asked for once a second while the panel is open; Windows'
             // session events would spare that, if the once-a-second read ever shows up in a measure.
-            if (w == DropTick && GetAsyncKeyState(VK_LBUTTON) >= 0)
+            if (w == DropTick && !DragButtonDown())
             {
                 static int waits; // the button is up over the phone: its drop comes next (a second at most)
                 if (g_dropOver && ++waits < 17) return 0;
@@ -958,7 +961,7 @@ namespace
         }
         case WM_ACTIVATE:
             if (LOWORD(w) != WA_INACTIVE) return 0;
-            if (DropMay() && GetAsyncKeyState(VK_LBUTTON) < 0) SetTimer(hwnd, DropTick, 60, nullptr); // the press may be the start of a drag to the phone: closed when the button goes up
+            if (DropMay() && DragButtonDown()) SetTimer(hwnd, DropTick, 60, nullptr); // the press may be the start of a drag to the phone: closed when the button goes up
             else PanelHide();
             return 0;
         case WM_MOUSEMOVE:

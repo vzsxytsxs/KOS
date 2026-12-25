@@ -443,7 +443,7 @@ namespace
             if (!over || !data || FAILED(data->GetData(&format, &medium))) { *effect = DROPEFFECT_NONE; return S_OK; }
             const auto drop = static_cast<HDROP>(medium.hGlobal);
             std::vector<std::wstring> paths;
-            for (UINT i = 0, n = (std::min)(DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0), 50u); i < n; i++)
+            for (UINT i = 0, n = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0); i < n; i++)
             {
                 std::wstring path(DragQueryFileW(drop, i, nullptr, 0), L'\0');
                 if (DragQueryFileW(drop, i, path.data(), static_cast<UINT>(path.size() + 1))) paths.push_back(path);
@@ -473,7 +473,7 @@ namespace
                 if (SUCCEEDED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(dialog.put()))) && SUCCEEDED(dialog->GetOptions(&options))
                     && SUCCEEDED(dialog->SetOptions(options | FOS_ALLOWMULTISELECT | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST)) && SUCCEEDED(dialog->SetTitle(Text::PhonePick()))
                     && SUCCEEDED(dialog->Show(nullptr)) && SUCCEEDED(dialog->GetResults(items.put())) && SUCCEEDED(items->GetCount(&n)))
-                    for (DWORD i = 0; i < n && i < 50; i++)
+                    for (DWORD i = 0; i < n; i++)
                     {
                         com_ptr<IShellItem> item;
                         wchar_t* path = nullptr;
@@ -546,7 +546,13 @@ namespace
                 if (NoteNumber(id) == t.Arg)
                 {
                     std::lock_guard g(g_phoneLock);
-                    if (g_phoneShared.In.On) break; // one at a time
+                    static ULONGLONG asked;
+                    if (auto& m = g_phoneShared.In; m.On) // one at a time, but a phone that never answered the last one doesn't keep the rest waiting
+                    {
+                        if (!m.Name.empty() || GetTickCount64() - asked < 30'000) break;
+                        PhoneAsk(L"stop", false, L"", L"", m.N);
+                    }
+                    asked = GetTickCount64();
                     g_phoneShared.In = {};
                     g_phoneShared.In.On = true;
                     g_phoneShared.In.N = ++g_moveCount;

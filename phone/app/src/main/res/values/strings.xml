@@ -290,7 +290,7 @@
     <string name="panel_file_channel">Files from the PC</string>
     <string name="panel_file_here">From the PC, in Downloads/KOS</string>
     <string name="panel_share">Copy on the PC</string>
-    <string name="panel_share_sent">Sent to the PC.</string>
+    <string name="panel_share_sent">Sending to the PC.</string>
     <string name="panel_share_none">There is no text to copy.</string>
     <string name="panel_share_long">That text is too long: up to 4,000 characters.</string>
     <string name="panel_share_away">The PC isn\'t connected now.</string>

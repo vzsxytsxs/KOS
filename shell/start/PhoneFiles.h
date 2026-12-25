@@ -83,7 +83,7 @@ namespace
     void SendFiles(const std::vector<std::wstring>& paths)
     {
         std::lock_guard g(g_phoneLock);
-        for (const auto& p : paths) if (g_sendQueue.size() < 50) g_sendQueue.push_back(p);
+        g_sendQueue.insert(g_sendQueue.end(), paths.begin(), paths.end());
         if (g_sending || g_sendQueue.empty()) return;
         g_sending = true;
         std::thread([]
