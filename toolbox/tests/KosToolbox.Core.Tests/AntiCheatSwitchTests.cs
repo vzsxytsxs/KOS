@@ -21,7 +21,8 @@ public sealed class AntiCheatSwitchTests
         Assert.Equal(Pages.Windows, Entry.Page);
         Assert.Equal(Pages.Security, Entry.Tab);
         Assert.Equal("Anti-cheat compatibility", Entry.Group);
-        Assert.Equal(TweakKind.Toggle, Entry.Kind);
+        Assert.Equal(TweakKind.Choice, Entry.Kind);
+        Assert.Equal(["auto", Tweak.On, Tweak.Off], Entry.Options.Select(o => o.Key)); // on and off keep their keys: saved profiles that name them still apply
         Assert.Equal(Txt.AntiCheatToggleName, Entry.Name);
     }
 
@@ -33,17 +34,18 @@ public sealed class AntiCheatSwitchTests
         Assert.Equal(@"reg:HKLM\SOFTWARE\TheKOS\AntiCheatCompat", setting.Key);
         Assert.Equal(new RegistrySetting(Hive.LocalMachine, AntiCheatCompat.KeyPath, AntiCheatCompat.ValueName, RegistryValueKind.DWord).Key, setting.Key);
         Assert.True(setting.MachineWide);
+        Assert.Equal("2", spec.Targets["auto"].Value);
         Assert.Equal("1", spec.Targets[Tweak.On].Value);
         Assert.Equal("0", spec.Targets[Tweak.Off].Value);
         Assert.True(Entry.NeedsAdmin);
     }
 
     [Fact]
-    public void BasicDefaultsToOnAndAdvancedToOff()
+    public void BasicDefaultsToAutomaticAndAdvancedToOff()
     {
-        Assert.Equal((Tweak.On, Tweak.Off), Entry.ProfileDefaults);
+        Assert.Equal(("auto", Tweak.Off), Entry.ProfileDefaults);
         Assert.Null(Entry.KosDefault); // a profile default replaces the single one
-        Assert.Equal(Tweak.On, Entry.DefaultFor(KosProfile.Basic));
+        Assert.Equal("auto", Entry.DefaultFor(KosProfile.Basic));
         Assert.Equal(Tweak.Off, Entry.DefaultFor(KosProfile.Advanced));
         Assert.Null(Entry.DefaultFor(null));
     }
@@ -51,9 +53,9 @@ public sealed class AntiCheatSwitchTests
     [Fact]
     public void ItDefaultsAgreeWithWhatTheEngineReadsWhenTheValueIsAbsent()
     {
-        // The catalog says Basic on, Advanced off; IsOn follows the same table when nothing is written.
-        Assert.Equal(Entry.DefaultFor(KosProfile.Basic) == Tweak.On, AntiCheatCompat.Effective(null, KosProfile.Basic));
-        Assert.Equal(Entry.DefaultFor(KosProfile.Advanced) == Tweak.On, AntiCheatCompat.Effective(null, KosProfile.Advanced));
+        // What the entry writes for the profile's default is what an absent value reads as.
+        foreach (var profile in new[] { KosProfile.Basic, KosProfile.Advanced })
+            Assert.Equal(AntiCheatCompat.ModeOf(int.Parse(Entry.Specs.Single().Targets[Entry.DefaultFor(profile)!].Value!), null), AntiCheatCompat.ModeOf(null, profile));
     }
 
     [Fact]
@@ -93,6 +95,44 @@ public sealed class AntiCheatSwitchTests
             Assert.False(AntiCheatCompat.IsOn());
         }
         finally { AntiCheatCompat.OnOverride = saved; }
+    }
+
+    // ---------- Automatic ----------
+
+    [Theory]
+    [InlineData(null, KosProfile.Basic, AntiCheatMode.Auto)]
+    [InlineData(null, KosProfile.Advanced, AntiCheatMode.Off)]
+    [InlineData(null, null, AntiCheatMode.On)] // the profile couldn't be read
+    [InlineData(0, KosProfile.Basic, AntiCheatMode.Off)]
+    [InlineData(1, KosProfile.Basic, AntiCheatMode.On)]
+    [InlineData(1, KosProfile.Advanced, AntiCheatMode.On)]
+    [InlineData(2, KosProfile.Advanced, AntiCheatMode.Auto)]
+    [InlineData(3, KosProfile.Advanced, AntiCheatMode.On)]
+    [InlineData("2", KosProfile.Advanced, AntiCheatMode.On)] // not a DWORD: the cautious side
+    [InlineData(2L, KosProfile.Advanced, AntiCheatMode.On)]
+    public void TheThreeOptionsAsStored(object? raw, KosProfile? profile, AntiCheatMode mode)
+    {
+        Assert.Equal(mode, AntiCheatCompat.ModeOf(raw, profile));
+        // the RW option and Home look at the whole PC: automatic counts as on
+        Assert.Equal(mode != AntiCheatMode.Off, WithoutOverride(() => AntiCheatCompat.IsOn(() => raw, () => profile)));
+    }
+
+    /// <summary>The rule of every KOS before Automatic existed, copied from it: the new value must read as on there.</summary>
+    [Fact]
+    public void AnOlderKosReadsAutomaticAsOn()
+    {
+        Assert.Equal(2, (int)AntiCheatMode.Auto); // what is written
+        static bool Before(object? raw, KosProfile? profile) => raw switch { null => profile != KosProfile.Advanced, int i => i != 0, _ => true };
+        Assert.True(Before((int)AntiCheatMode.Auto, KosProfile.Advanced));
+        Assert.True(Before((int)AntiCheatMode.Auto, KosProfile.Basic));
+    }
+
+    [Theory]
+    [MemberData(nameof(Failures))]
+    public void AFailedReadIsAlwaysOnNotAutomatic(Exception failure)
+    {
+        Assert.True(WithoutOverride(() => AntiCheatCompat.Mode(() => throw failure, () => KosProfile.Basic) == AntiCheatMode.On));
+        Assert.True(WithoutOverride(() => AntiCheatCompat.Mode(() => null, () => throw failure) == AntiCheatMode.On));
     }
 
     // ---------- IsOn fails closed ----------

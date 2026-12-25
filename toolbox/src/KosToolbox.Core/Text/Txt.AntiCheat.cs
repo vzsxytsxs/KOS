@@ -11,9 +11,10 @@ public static partial class Txt
     public static string AntiCheatAppliesLabel => L("Applies to", "Vale para");
     public static string AntiCheatSwitchHeading => L("Compatibility switch", "Chave de compatibilidade");
     public static string AntiCheatNote => L("A read-only check of what this PC shows that an anti-cheat may object to. It does not know which games or anti-cheats you play and never says an anti-cheat will accept this PC; it says one refuses it only where that anti-cheat's official pages require what this PC fails.", "Uma verificação somente leitura do que este PC mostra e que um anticheat pode recusar. Ela não sabe quais jogos ou anticheats você usa e nunca diz que um anticheat vai aceitar este PC; diz que um o recusa só quando as páginas oficiais desse anticheat exigem algo que este PC não cumpre.");
-    public static string AntiCheatSwitchOnDefaultBasic => L("On (the Basic profile's default)", "Ligado (o padrão do perfil Básico)");
+    public static string AntiCheatSwitchOnDefaultBasic => L("Automatic (the Basic profile's default)", "Automático (o padrão do perfil Básico)");
     public static string AntiCheatSwitchOffDefaultAdvanced => L("Off (the Advanced profile's default)", "Desligado (o padrão do perfil Avançado)");
-    public static string AntiCheatSwitchOnSet => L("On", "Ligado");
+    public static string AntiCheatSwitchAutoSet => L("Automatic", "Automático");
+    public static string AntiCheatSwitchOnSet => L("Always on", "Sempre ligado");
     public static string AntiCheatSwitchOffSet => L("Off", "Desligado");
     public static string AntiCheatSwitchOnUnknown => L("On (the profile or the value couldn't be read, so KOS stays on the cautious side)", "Ligado (não foi possível ler o perfil ou o valor, então o KOS fica do lado cauteloso)");
     public static string AntiCheatAnyKernel => L("any kernel anti-cheat", "qualquer anticheat de kernel");
@@ -21,17 +22,44 @@ public static partial class Txt
 
     // ---------- the switch (catalog entry anticheat-compat) ----------
     public static string AntiCheatToggleName => L("Anti-cheat compatibility", "Compatibilidade com anticheat");
-    public static string AntiCheatToggleDescription => L("While on, KOS skips what could conflict with an anti-cheat: KOS Governor's RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director " +
-        "(cores of their own for the game's threads, moving other programs off the game's cores, lowering other programs' priorities), gamemode's memory clean, and the RW driver option " +
-        "(USB interrupt moderation off). Rules you set for a game's own priority and CPU sets stay as you configured them. Nothing is removed: turn it off and they work again. " +
-        "This shows the state KOS acts on: with the value absent it follows the security profile (on in Basic, off in Advanced), a DWORD 0 is off and any other value that is present is on. " +
-        "It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on.", "Enquanto ligado, o KOS pula o que pode conflitar com um anticheat: o controle do RTSS pelo KOS Governor (iniciar o RTSS, a exibição na tela e os limites de quadros dele), o diretor de threads " +
-        "(núcleos exclusivos para as threads do jogo, tirar outros programas dos núcleos do jogo, baixar a prioridade de outros programas), a limpeza de memória do gamemode e a opção do driver RW " +
-        "(moderação de interrupções USB desligada). As regras de prioridade e de conjuntos de CPU do próprio jogo ficam como você configurou. Nada é removido: desligue e tudo volta a funcionar. " +
-        "Isto mostra o estado em que o KOS se baseia: sem o valor, segue o perfil de segurança (ligado no Básico, desligado no Avançado), um DWORD 0 é desligado e qualquer outro valor presente é ligado. " +
+    public static string AntiCheatOptionAuto => L("Automatic", "Automático");
+    public static string AntiCheatOptionOn => L("Always on", "Sempre ligado");
+    public static string AntiCheatOptionOff => L("Off", "Desligado");
+    public static string AntiCheatToggleDescription => L("In safe mode, KOS skips what could conflict with an anti-cheat: KOS Governor's RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director " +
+        "(cores of their own for the game's threads, moving other programs off the game's cores, lowering other programs' priorities) and gamemode's memory clean. " +
+        "Automatic: every game runs in safe mode except the ones you marked as having no anti-cheat on their page in Games, and only while KOS finds none in their folder and neither Riot Vanguard nor FACEIT is loaded. " +
+        "Always on: safe mode for every game. Off: nothing is skipped. The RW driver option (USB interrupt moderation off) is refused in Automatic and Always on. " +
+        "Rules you set for a game's own priority and CPU sets stay as you configured them. Nothing is removed: what is skipped works again when safe mode ends. " +
+        "With the value absent it follows the security profile (Automatic in Basic, Off in Advanced). " +
+        "It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on.", "No modo seguro, o KOS pula o que pode conflitar com um anticheat: o controle do RTSS pelo KOS Governor (iniciar o RTSS, a exibição na tela e os limites de quadros dele), o diretor de threads " +
+        "(núcleos exclusivos para as threads do jogo, tirar outros programas dos núcleos do jogo, baixar a prioridade de outros programas) e a limpeza de memória do gamemode. " +
+        "Automático: todo jogo roda no modo seguro, menos os que você marcou como sem anticheat na página deles em Jogos, e só enquanto o KOS não achar nenhum na pasta deles e nem o Riot Vanguard nem o FACEIT estiver carregado. " +
+        "Sempre ligado: modo seguro em todos os jogos. Desligado: nada é pulado. A opção do driver RW (moderação de interrupções USB desligada) é recusada no Automático e no Sempre ligado. " +
+        "As regras de prioridade e de conjuntos de CPU do próprio jogo ficam como você configurou. Nada é removido: o que foi pulado volta a funcionar quando o modo seguro termina. " +
+        "Sem o valor, segue o perfil de segurança (Automático no Básico, Desligado no Avançado). " +
         "Não garante que algum anticheat aceite este PC. O KOS Governor o lê quando o gamemode liga.");
 
-    public static string AntiCheatToggleSource => L("HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; absent = the security profile's default, Basic on, Advanced off)", "HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; ausente = o padrão do perfil de segurança, Básico ligado, Avançado desligado)");
+    public static string AntiCheatToggleSource => L("HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; 2 automatic, 1 always on, 0 off; absent = the security profile's default, Basic automatic, Advanced off)", "HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; 2 automático, 1 sempre ligado, 0 desligado; ausente = o padrão do perfil de segurança, Básico automático, Avançado desligado)");
+
+    // ---------- a game's page (Automatic decides per game) ----------
+    public static string GameAntiCheatTitle => L("Anti-cheat", "Anticheat");
+    public static string GameNoAntiCheat => L("This game has no anti-cheat", "Este jogo não usa anticheat");
+    public static string GameNoAntiCheatHelp => L("Only for a game that has none in any mode, online included. KOS then uses everything the profile turns on, RTSS included, which goes inside the game.", "Só para um jogo que não tenha nenhum em nenhum modo, inclusive online. Aí o KOS usa tudo o que o perfil liga, inclusive o RTSS, que entra dentro do jogo.");
+    public static string GameAntiCheatChecking => L("Looking in the game's folder…", "Procurando na pasta do jogo…");
+    public static string GameAntiCheatFound(IEnumerable<string> names) => L($"Found in the game's folder: {string.Join(", ", names)}. This game runs in safe mode, whatever is marked here.", $"Encontrado na pasta do jogo: {string.Join(", ", names)}. Este jogo roda no modo seguro, com ou sem a marcação.");
+    public static string GameAntiCheatUnread(string why) => L($"KOS couldn't check the whole folder ({why}), so it treats this game as having an anti-cheat: safe mode.", $"O KOS não conseguiu verificar a pasta toda ({why}), então trata este jogo como se tivesse anticheat: modo seguro.");
+    public static string GameAntiCheatLoaded(IEnumerable<string> names) => L($"{string.Join(", ", names)} is loaded on this PC: every game runs in safe mode.", $"{string.Join(", ", names)} está carregado neste PC: todos os jogos rodam no modo seguro.");
+    public static string GameAntiCheatNoneSafe => L("KOS found none that it knows in the game's folder, but it can't see every anti-cheat (Steam's VAC leaves nothing there). The game runs in safe mode until you mark it.", "O KOS não achou nenhum que ele conhece na pasta do jogo, mas não enxerga todos os anticheats (o VAC da Steam não deixa nada lá). O jogo roda no modo seguro até você marcar.");
+    public static string GameAntiCheatNoneFree => L("KOS found none that it knows in the game's folder, so what the profile turns on works in this game. If it does have an anti-cheat, unmark this.", "O KOS não achou nenhum que ele conhece na pasta do jogo, então o que o perfil liga funciona neste jogo. Se ele tiver anticheat, desmarque.");
+    public static string GameAntiCheatAlwaysOn => L("Anti-cheat compatibility is Always on (Tweaks › Security): every game runs in safe mode.", "A compatibilidade com anticheat está em Sempre ligado (Ajustes › Segurança): todos os jogos rodam no modo seguro.");
+    public static string GameAntiCheatOff => L("Anti-cheat compatibility is Off (Tweaks › Security): safe mode is not used in any game.", "A compatibilidade com anticheat está em Desligado (Ajustes › Segurança): o modo seguro não é usado em nenhum jogo.");
+    public static string GameAntiCheatSaved(string game, bool none) => none ? L($"{game}: marked as having no anti-cheat.", $"{game}: marcado como sem anticheat.") : L($"{game}: safe mode.", $"{game}: modo seguro.");
+    /// <summary>Why a folder couldn't be checked whole (the engine's log and the game's page).</summary>
+    public static string AntiCheatScanNoFolder => L("its folder isn't known", "a pasta dele não é conhecida");
+    public static string AntiCheatScanNotLocal => L("it isn't on a drive of this PC", "ela não fica em uma unidade deste PC");
+    public static string AntiCheatScanShared => L("it isn't in a folder of its own", "ele não está em uma pasta só dele");
+    public static string AntiCheatScanLink(string name) => L($"{name} leads to another folder", $"{name} leva a outra pasta");
+    public static string AntiCheatScanTooBig => L("it has too many files", "ela tem arquivos demais");
 
     // ---------- findings ----------
     public static string AntiCheatNoneInstalled => L("No anti-cheat that KOS knows is installed. KOS looks for Riot Vanguard and FACEIT only, so any other anti-cheat is not seen; what follows is information.", "Nenhum anticheat que o KOS conhece está instalado. O KOS procura só o Riot Vanguard e o FACEIT, então qualquer outro anticheat não é visto; o que segue é informativo.");
@@ -54,16 +82,19 @@ public static partial class Txt
 
     public static string AntiCheatRtssGovernor => L("KOS Governor is set to start RTSS, draw its on-screen display or set its frame limits while gamemode is on. RTSS hooks into the game to draw and limit, which some anti-cheats refuse.", "O KOS Governor está configurado para iniciar o RTSS, desenhar a exibição na tela dele ou definir os limites de quadros dele enquanto o gamemode está ligado. O RTSS se injeta no jogo para desenhar e limitar, o que alguns anticheats recusam.");
     public static string AntiCheatRtssGovernorSkipped => L("KOS Governor is set to use RTSS, but the compatibility switch is on, so it is skipped: RTSS is not started and nothing is written to it.", "O KOS Governor está configurado para usar o RTSS, mas a chave de compatibilidade está ligada, então isso é pulado: o RTSS não é iniciado e nada é escrito nele.");
+    public static string AntiCheatRtssGovernorAuto => L("KOS Governor is set to use RTSS. The compatibility switch is on Automatic, so only games you marked as having no anti-cheat, with none found and neither Vanguard nor FACEIT loaded, use it.", "O KOS Governor está configurado para usar o RTSS. A chave de compatibilidade está em Automático, então só os jogos que você marcou como sem anticheat, sem nenhum encontrado e sem o Vanguard nem o FACEIT carregado, o usam.");
     public static string AntiCheatRtssRunning => L("RTSS is running. RTSS hooks into the game to draw and limit, which some anti-cheats refuse.", "O RTSS está em execução. O RTSS se injeta no jogo para desenhar e limitar, o que alguns anticheats recusam.");
     public static string AntiCheatRtssFix => L("Turn the compatibility switch on, or turn off the RTSS options in KOS Governor.", "Ligue a chave de compatibilidade ou desligue as opções do RTSS no KOS Governor.");
     public static string AntiCheatRtssRunningFix => L("Close RTSS before the game. The switch only stops KOS from starting it; it doesn't close a copy you started.", "Feche o RTSS antes do jogo. A chave só impede o KOS de iniciá-lo; ela não fecha uma cópia que você abriu.");
 
     public static string AntiCheatDirector => L("KOS Governor's thread director is on: it gives the game's busiest threads cores of their own, can move other programs off the game's cores and lowers other programs' priorities while gamemode is on. An anti-cheat may protect the game's threads, and changes to other programs near it are a general caution.", "O diretor de threads do KOS Governor está ligado: ele dá núcleos exclusivos às threads mais ocupadas do jogo, pode tirar outros programas dos núcleos do jogo e baixa a prioridade de outros programas enquanto o gamemode está ligado. Um anticheat pode proteger as threads do jogo, e mudanças em outros programas perto dele são um cuidado geral.");
     public static string AntiCheatDirectorSkipped => L("KOS Governor's thread director is on in the profile, but the compatibility switch is on, so it is skipped.", "O diretor de threads do KOS Governor está ligado no perfil, mas a chave de compatibilidade está ligada, então ele é pulado.");
+    public static string AntiCheatDirectorAuto => L("KOS Governor's thread director is on in the profile. The compatibility switch is on Automatic, so only games you marked as having no anti-cheat, with none found and neither Vanguard nor FACEIT loaded, use it.", "O diretor de threads do KOS Governor está ligado no perfil. A chave de compatibilidade está em Automático, então só os jogos que você marcou como sem anticheat, sem nenhum encontrado e sem o Vanguard nem o FACEIT carregado, o usam.");
     public static string AntiCheatDirectorFix => L("Turn the compatibility switch on, or turn the thread director off in KOS Governor.", "Ligue a chave de compatibilidade ou desligue o diretor de threads no KOS Governor.");
 
     public static string AntiCheatMemory => L("KOS Governor's gamemode memory clean is on: it empties the working set of other open programs once after gamemode turns on. Anti-cheats are left alone by it, but trimming other programs' memory around a running anti-cheat is a general caution.", "A limpeza de memória do gamemode do KOS Governor está ligada: ela esvazia o working set dos outros programas abertos uma vez depois que o gamemode liga. Ela não mexe nos anticheats, mas reduzir a memória de outros programas perto de um anticheat em execução é um cuidado geral.");
     public static string AntiCheatMemorySkipped => L("KOS Governor's gamemode memory clean is on in the profile, but the compatibility switch is on, so it is skipped.", "A limpeza de memória do gamemode do KOS Governor está ligada no perfil, mas a chave de compatibilidade está ligada, então ela é pulada.");
+    public static string AntiCheatMemoryAuto => L("KOS Governor's gamemode memory clean is on in the profile. The compatibility switch is on Automatic, so it runs only with games you marked as having no anti-cheat, with none found and neither Vanguard nor FACEIT loaded.", "A limpeza de memória do gamemode do KOS Governor está ligada no perfil. A chave de compatibilidade está em Automático, então ela só roda com jogos que você marcou como sem anticheat, sem nenhum encontrado e sem o Vanguard nem o FACEIT carregado.");
     public static string AntiCheatMemoryFix => L("Turn the compatibility switch on, or turn Clean memory off in KOS Governor.", "Ligue a chave de compatibilidade ou desligue Limpar memória no KOS Governor.");
 
     public static string AntiCheatShell => L("KOS Shell is on (taskbar style, dark mode for classic Windows tools, the folder fix or menu icons). It loads KosShell.dll into Explorer and a few Windows programs, never into games.", "O KOS Shell está ligado (estilo da barra de tarefas, modo escuro para ferramentas clássicas do Windows, a correção de pastas ou ícones de menu). Ele carrega o KosShell.dll no Explorer e em alguns programas do Windows, nunca em jogos.");
@@ -167,9 +198,9 @@ public static partial class Txt
     public static string AntiCheatWhatSecureBoot => "Secure Boot";
 
     // ---------- RW gate ----------
-    public static string RwAntiCheatCompat => L("Anti-cheat compatibility is on, so KOS does not install RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +
+    public static string RwAntiCheatCompat => L("Anti-cheat compatibility is on (Automatic counts as on), so KOS does not install RW: its driver is on Microsoft's vulnerable driver blocklist and kernel anti-cheats may refuse a vulnerable driver. " +
         "An RW that is already installed keeps loading at sign-in until USB interrupt moderation off is turned off. " +
-        "Turn Anti-cheat compatibility off under Tweaks › Security to use this option.", "A compatibilidade com anticheat está ligada, então o KOS não instala o RW: o driver dele está na lista de bloqueio de drivers vulneráveis da Microsoft e anticheats de kernel podem recusar um driver vulnerável. " +
+        "Turn Anti-cheat compatibility off under Tweaks › Security to use this option.", "A compatibilidade com anticheat está ligada (Automático conta como ligado), então o KOS não instala o RW: o driver dele está na lista de bloqueio de drivers vulneráveis da Microsoft e anticheats de kernel podem recusar um driver vulnerável. " +
         "Um RW já instalado continua carregando no login até Moderação de interrupções USB desligada ser desligada. " +
         "Desligue Compatibilidade com anticheat em Ajustes › Segurança para usar esta opção.");
 
@@ -180,7 +211,7 @@ public static partial class Txt
     public static string AntiCheatSevInfo => "Info";
     public static string AntiCheatCheckFailed(string why) => L($"The check couldn't run: {why}", $"Não foi possível fazer a verificação: {why}");
     /// <summary>The row's second line: what was found, and whether the compatibility switch is on.</summary>
-    public static string AntiCheatRowSub(int blocks, int mayBlock, bool installedAny, bool switchOn) =>
+    public static string AntiCheatRowSub(int blocks, int mayBlock, bool installedAny, AntiCheatMode mode) =>
         (blocks > 0 ? L($"{blocks} blocking · {mayBlock} may block", $"{blocks} com bloqueio · {mayBlock} com possível bloqueio") : mayBlock > 0 ? L($"{mayBlock} may block", $"{mayBlock} com possível bloqueio") : installedAny ? L("Nothing found", "Nada encontrado") : L("No anti-cheat installed", "Nenhum anticheat instalado"))
-        + (switchOn ? L(" · switch on", " · chave ligada") : L(" · switch off", " · chave desligada"));
+        + (mode switch { AntiCheatMode.Off => L(" · switch off", " · chave desligada"), AntiCheatMode.Auto => L(" · switch automatic", " · chave no automático"), _ => L(" · switch on", " · chave ligada") });
 }

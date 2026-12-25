@@ -140,6 +140,9 @@ public sealed class AutoGamemodeSettings
     public bool DownloadCovers { get; set; }
     /// <summary>Library games (by id) that never turn gamemode on by themselves; null (not written) when none.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? LibraryOff { get; set; }
+    /// <summary>Library games (by id) the user says have no anti-cheat. With anti-cheat compatibility on Automatic it is needed, but not enough, for the game to run
+    /// without safe mode (<see cref="AntiCheatGuard"/>). By id, never by program name: many games share one (hl2.exe). Null (not written) when none.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public List<string>? NoAntiCheat { get; set; }
 
     /// <summary>The game's own settings (by program name, with or without ".exe"); null = none.</summary>
     public PerGameSettings? SettingsFor(string processName)
@@ -159,6 +162,15 @@ public sealed class AutoGamemodeSettings
         own.Profile = profile;
         if (own.IsEmpty) PerGame!.Remove(own);
         if (PerGame is { Count: 0 }) PerGame = null;
+    }
+
+    /// <summary>The user says the library game has no anti-cheat, or takes it back.</summary>
+    public void SetNoAntiCheat(string id, bool none)
+    {
+        var list = NoAntiCheat ??= new();
+        list.RemoveAll(x => x == id);
+        if (none) list.Add(id);
+        if (list.Count == 0) NoAntiCheat = null;
     }
 }
 

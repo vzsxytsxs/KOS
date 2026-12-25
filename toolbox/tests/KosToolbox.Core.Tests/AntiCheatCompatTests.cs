@@ -325,6 +325,12 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.Contains("skipped", on.Text);
         Assert.Null(on.Fix);
         Assert.NotEqual(off.Text, on.Text);
+        f.Machine[Switch] = 2; // Automatic counts as on, and says that it goes game by game
+        var auto = Get(AntiCheatCompat.Check(f), id);
+        Assert.Equal((AntiCheatSeverity.Info, null), (auto.Severity, auto.Fix));
+        Assert.Contains("Automatic", auto.Text);
+        Assert.Contains("Vanguard", auto.Text);
+        Assert.Equal((true, AntiCheatMode.Auto), (AntiCheatCompat.Check(f).SwitchOn, AntiCheatCompat.Check(f).Mode));
     }
 
     [Fact]

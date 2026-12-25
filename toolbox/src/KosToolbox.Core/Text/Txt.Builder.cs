@@ -65,10 +65,10 @@ public static partial class Txt
     public static string BuilderProfileBasic => L("Basic", "Básico");
     public static string BuilderProfileAdvanced => L("Advanced", "Avançado");
     public static string BuilderAntiCheatDefault => L("The profile's default", "O padrão do perfil");
-    public static string BuilderAntiCheatOn => L("On", "Ligado");
+    public static string BuilderAntiCheatOn => L("Always on", "Sempre ligado");
     public static string BuilderAntiCheatOff => L("Off", "Desligado");
     public static string BuilderOptionProfileTip => L("Written into the image: the first sign-in uses it instead of asking. Basic keeps DEP, the mitigations and the firewall rules on; Advanced turns them off. UAC is off in both (docs/security-profiles.md).", "Gravado na imagem: o primeiro login usa ele em vez de perguntar. Básico mantém a DEP, as mitigações e as regras do firewall ligadas; Avançado as desliga. O UAC fica desligado nos dois (docs/security-profiles.md).");
-    public static string BuilderOptionAntiCheatTip => L("Written into the image (AntiCheatCompat): on skips what anticheats block; the default follows the profile (Basic on, Advanced off).", "Gravado na imagem (AntiCheatCompat): ligado pula o que os anticheats bloqueiam; o padrão segue o perfil (Básico ligado, Avançado desligado).");
+    public static string BuilderOptionAntiCheatTip => L("Written into the image (AntiCheatCompat): on skips what anticheats may refuse in every game; the default follows the profile (Basic automatic, per game; Advanced off).", "Gravado na imagem (AntiCheatCompat): ligado pula o que os anticheats podem recusar em todos os jogos; o padrão segue o perfil (Básico automático, por jogo; Avançado desligado).");
     public static string BuilderOptionUtilman => L("Utilman at the sign-in screen", "Utilman na tela de entrada");
     public static string BuilderUtilmanOff => L("Normal (Ease of access)", "Normal (Acessibilidade)");
     public static string BuilderUtilmanOn => L("cmd (High risk)", "cmd (Alto risco)");
