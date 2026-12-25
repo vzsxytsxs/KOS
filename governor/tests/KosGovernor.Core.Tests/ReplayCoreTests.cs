@@ -258,6 +258,11 @@ public sealed class ReplayCoreTests
         Assert.Equal($"{mixed[1]}|{mixed[3]}", new string(output, 0, n));
         n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 300 * Mb, "", output, output.Length);
         Assert.Equal($"{mixed[1]}|{mixed[3]}|{mixed[0]}", new string(output, 0, n));
+        // For an automatic clip just saved, none the user asked for goes, even with the folder over its limit; for one asked for, the oldest does.
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 100 * Mb, mixed[3], output, output.Length);
+        Assert.Equal(mixed[1], new string(output, 0, n));
+        n = KosReplayToDelete(string.Join('|', mixed), sizes, order, 300 * Mb, mixed[2], output, output.Length);
+        Assert.Equal($"{mixed[1]}|{mixed[3]}|{mixed[0]}", new string(output, 0, n));
         // Under the limit: nothing.
         n = KosReplayToDelete(string.Join('|', names), bytes, times, 1200 * Mb, names[4], output, output.Length);
         Assert.Equal(0, n);
