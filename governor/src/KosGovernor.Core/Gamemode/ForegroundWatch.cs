@@ -46,12 +46,14 @@ internal sealed class ForegroundWatch : IDisposable
         _ready.Dispose();
     }
 
-    /// <summary>The program in front. A Store app's window belongs to ApplicationFrameHost.exe, which holds the app's own window: the app is meant.</summary>
+    /// <summary>The program in front, asked of its window alone: the process, usually the game, isn't opened. A Store app's window is a frame of ApplicationFrameHost.exe that
+    /// holds the app's own window: the app is meant.</summary>
     internal static int FrontPid()
     {
         var window = GetForegroundWindow();
         if (GetWindowThreadProcessId(window, out var pid) == 0) return 0;
-        if (Path.GetFileName(ProcessControl.ImagePath(pid)) is not { } name || !name.Equals("ApplicationFrameHost.exe", StringComparison.OrdinalIgnoreCase)) return pid;
+        var type = new char[64];
+        if (new string(type, 0, GetClassName(window, type, type.Length)) != "ApplicationFrameWindow") return pid;
         for (var child = FindWindowEx(window, IntPtr.Zero, null, null); child != IntPtr.Zero; child = FindWindowEx(window, child, null, null))
             if (GetWindowThreadProcessId(child, out var app) != 0 && app != pid) return app;
         return pid;
@@ -63,6 +65,7 @@ internal sealed class ForegroundWatch : IDisposable
     [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll", EntryPoint = "FindWindowExW", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string? title);
+    [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr window, [Out] char[] name, int length);
     [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr hook);
     [DllImport("user32.dll", EntryPoint = "GetMessageW")] static extern int GetMessage(out Message m, IntPtr window, uint min, uint max);
     [DllImport("user32.dll", EntryPoint = "PeekMessageW")] static extern bool PeekMessage(out Message m, IntPtr window, uint min, uint max, uint remove);
