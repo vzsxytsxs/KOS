@@ -166,7 +166,30 @@ Errors added: `game-unknown`, `game-failed`, `cover-none`, `power-off`, `power-f
 - **Private.** What a notification says is kept in the engine's and KosStart.exe's memory only while that phone is connected: never on disk, never in a log (`Panel_nothing_a_notification_says_reaches_the_log`). `phone.json` holds only the switch and the id of the phone connected (`PanelDevice`, for the toolbox's status line).
 - **Gamemode.** While it is on, the engine gives KOS Start only how many notifications there are.
 
-**From the engine to KOS Start.** KosStart.exe draws, as the user; the engine is elevated. Between them: a named pipe with a random name (128 bits), made first-instance-only, that only the signed-in user, SYSTEM and Administrators may open. The engine hands the name to KosStart.exe's window; the engine then checks that the program that opened it is the `KosStart.exe` beside it, and KosStart.exe that the pipe's other end is the `KosEngine.exe` beside itself (and lends it only its identity, not its rights). Not a file, as the game library's cache is: a file outlives the phone and can be read by more than those two. Known limit: a program of the same user that takes over KosStart.exe's own process reads what it shows, as it could read the screen. What KOS Start may ask is a closed list too (`ring`, `dnd`, `dismiss`, `clear`, `reply`, `media`), checked again by the engine, at most 20 at once and 5 a second. Off, there is no pipe and no thread on either side.
+**Files, photos, copied text and calls (protocol version 5).** Four parts, each with its own switch in the app, off until it is turned on there. `l-status` carries `can`: the ones on and possible now (`files`, `photos`, `clip`, `calls`); a part not in it is refused both ways, and what it had shown goes. An app of version 4 sends no `can`; the app sends an engine of version 4 none of this.
+
+| From the phone | Meaning |
+|---|---|
+| `l-photos` (`ids`, at most 4), `l-photo` (`id`, `image`: a JPEG of at most 11 KB) | The newest pictures, and each one's small copy, once |
+| `l-call` (`id`, `title`, `decline`, `silence`, `silenced`) | Someone is calling (an empty `id`: nobody any more) |
+| `l-text` (`text`, at most 4000) | A text the person shared to *Copy on the PC* |
+| `l-go`, `l-got` (`size`) | The file `n` may come; the bytes of it written so far |
+| `l-send` (`name`, `size`), `l-data` (`data`) | The picture `n` that was asked for |
+
+| From the PC | Meaning |
+|---|---|
+| `l-file` (`name`, `size`), `l-data` (`data`) | A file for Downloads/KOS |
+| `l-get` (`id`), `l-got` (`size`) | Send that picture; the bytes of it the PC has |
+| `l-stop` | The transfer `n` was stopped here (not answered) |
+| `l-clip` (`text`, at most 20 000) | Put this on the phone's clipboard |
+| `l-call` (`id`, `key`: `silence`, `decline`) | For the call the phone showed, only what it said may be done |
+
+- **A transfer:** one file and one picture at a time, in parts of 48 KB, never more than eight ahead of what the other end has written: a slow phone or disk slows the other side, and nothing piles up in the engine. A file is at most **2 GB**, a picture 100 MB. Only a part (`l-data`) may be a line of up to 96 KB; every other line keeps its limit. More bytes than announced, or a part before the start, closes the connection.
+- **The engine never gets a path.** KosStart.exe opens the file and writes the picture, as the user; the engine, elevated, passes on parts it can't place. A picture goes to Pictures\KOS under a cleaned name with a picture's own ending (`.jpg`, `.png`, `.heic` and the like: nothing Windows would run), always a new file, and one that doesn't arrive whole is deleted.
+- **Copied text** goes only on a click (*Paste there*) or through Android's *Share*. Known limit: while the part is on, an app open in front on the phone could hand its own text to the PC's clipboard as *Share* does (Android doesn't say which it was); the PC always says that a text came.
+- **A call** shows in the panel; with the panel closed, the engine's own notice says who is calling, held back over a full-screen game like the others and gone when the ringing stops. The name goes to no log.
+
+**From the engine to KOS Start.** KosStart.exe draws, as the user; the engine is elevated. Between them: a named pipe with a random name (128 bits), made first-instance-only, that only the signed-in user, SYSTEM and Administrators may open. The engine hands the name to KosStart.exe's window; the engine then checks that the program that opened it is the `KosStart.exe` beside it, and KosStart.exe that the pipe's other end is the `KosEngine.exe` beside itself (and lends it only its identity, not its rights). Not a file, as the game library's cache is: a file outlives the phone and can be read by more than those two. Known limit: a program of the same user that takes over KosStart.exe's own process reads what it shows, as it could read the screen. What KOS Start may ask is a closed list too (`ring`, `dnd`, `dismiss`, `clear`, `reply`, `media`, `file`, `file-data`, `photo`, `stop`, `clip`, `call`, and `open`: the panel is on screen), checked again by the engine, at most 20 at once and 5 a second (a file's parts go at the transfer's own pace). Off, there is no pipe and no thread on either side.
 
 ## Web page for iPhones
 
@@ -232,7 +255,7 @@ Windows' own chain engine already refuses checks 1-5 under the same restrictions
 
 - Only this PC (loopback) and addresses inside one of its local networks may connect; others are closed before TLS (checked by the engine whatever the firewall says). The firewall rules narrow that to the address ranges of the Private or Domain networks of the moment the API was turned on (or the last new QR code). **Limit:** the network's category is read only then. A Public network joined later that uses the same address range (many routers use `192.168.1.0/24`) is let in by the KOS Firewall rule and the engine; with KOS Firewall on, Windows Firewall's profiles are off, so its `profile=private,domain` doesn't help either. The pairing code, the tokens and the attempt limits still apply; turn the API off before joining a network you don't trust.
 - What "local network" means: any private IPv4 network an adapter of this PC is on (10.x, 172.16–31.x, 192.168.x, 169.254.x), whatever its size, except adapters Windows reports as tunnels. A VPN or virtual adapter that Windows doesn't report as a tunnel (some VPN clients, Hyper-V switches) counts as local; on a VPN whose other users can reach yours, turn the API off. Any program or user on this PC can reach it through loopback; pairing still needs the code of the QR code.
-- At most 4 connections (and 4 of the phone's panel), and at most 2 from one address that haven't signed in (every loopback address counts as one; a device with several addresses on the network counts as several); 5 s for the TLS handshake, 10 s for the first line, **15 s in all from the connection to signed in** (however slowly the bytes come), 45 s of silence after that; a line longer than 1024 bytes closes the connection (16 KB on a signed-in panel connection).
+- At most 4 connections (and 4 of the phone's panel), and at most 2 from one address that haven't signed in (every loopback address counts as one; a device with several addresses on the network counts as several); 5 s for the TLS handshake, 10 s for the first line, **15 s in all from the connection to signed in** (however slowly the bytes come), 45 s of silence after that; a line longer than 1024 bytes closes the connection (on a signed-in panel connection 16 KB, and 96 KB for a transfer's parts).
 - An address that fails 5 times (wrong code or token, a refused request, a failed handshake, a silent connection or one not signed in within 15 s) within 5 minutes is refused for 5 minutes.
 - The engine's status window shows the API's own CPU and memory (line *Phone API*).
 
