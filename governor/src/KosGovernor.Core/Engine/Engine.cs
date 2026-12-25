@@ -396,7 +396,11 @@ public sealed class Engine
     void SampleInterrupts(long nowMs)
     {
         if (Gamemode || _tracing || nowMs - _lastTraceMs < 60_000) return;
-        if (!TraceWanted()) return;
+        if (!TraceWanted())
+        {
+            if (_compat == AntiCheatMode.Auto) _lastTraceMs = nowMs; // what is loaded on the PC isn't asked again every tick
+            return;
+        }
         _lastTraceMs = nowMs;
         _tracing = true;
         new Thread(() =>

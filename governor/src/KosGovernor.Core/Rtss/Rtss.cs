@@ -430,12 +430,14 @@ public static class Rtss
     /// running games and ends its loaders; killed, it leaves RTSSHooksLoader64 behind, still hooking (both seen with a running 64-bit program), so that is only
     /// for one that doesn't answer, and the loaders are ended too. True when it is gone; false = to be tried again.
     /// </summary>
-    internal static bool Close(int pid, long created)
+    /// <param name="loadersGone">Tests hand this in, so they never end a real RTSS's loaders; its argument says whether to end the ones still there.</param>
+    internal static bool Close(int pid, long created, Func<bool, bool>? loadersGone = null)
     {
+        loadersGone ??= LoadersGone;
         // Held to the end: while it is, the pid can't become another program's.
         using var h = ProcessControl.Open(pid, Native.ProcessQueryLimited);
         if (h is null || !(created != 0 ? Affinity.Same(h, created) : ProcessControl.ImagePath(h) is { } path && path.Equals(InstallFile("RTSS.exe", out _), StringComparison.OrdinalIgnoreCase)))
-            return LoadersGone(end: true); // closed already; one that was killed may have left them
+            return loadersGone(true); // closed already; one that was killed may have left them
         try
         {
             using var p = System.Diagnostics.Process.GetProcessById(pid);
@@ -443,12 +445,12 @@ public static class Rtss
             if (!p.WaitForExit(2000))
             {
                 p.Kill();
-                if (!p.WaitForExit(1000) || !LoadersGone(end: true)) return false;
+                if (!p.WaitForExit(1000) || !loadersGone(true)) return false;
             }
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; } // it closed meanwhile: looked at again
         // Its loaders end by themselves right after it; one still there then is ended the next time.
-        for (var i = 0; !LoadersGone(end: false); i++)
+        for (var i = 0; !loadersGone(false); i++)
         {
             if (i == 5) return false;
             Thread.Sleep(100);

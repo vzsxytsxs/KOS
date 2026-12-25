@@ -72,6 +72,8 @@ public sealed class AntiCheatGuardTests : IDisposable
         Assert.False(GameAntiCheats.Scan(@"\\server\share\game").Clean);                 // not on this PC, and never asked for
         Assert.False(GameAntiCheats.Scan(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)).Clean); // not a game's own
         Assert.False(GameAntiCheats.Scan(@"C:\").Clean);
+        Assert.False(GameAntiCheats.OnThisPc(@"Z:\Games", _ => DriveType.Network)); // a share with a letter
+        Assert.True(GameAntiCheats.OnThisPc(@"D:\Games", _ => DriveType.Fixed) && GameAntiCheats.OnThisPc(@"E:\Games", _ => DriveType.Removable));
     }
 
     [Fact]
@@ -403,6 +405,12 @@ public sealed class AntiCheatGuardTests : IDisposable
         engine.SyncCompat([free, guarded]);
         Assert.Empty(asked.Take());
         asked.Clock += 1_000;
+        engine.SyncCompat([free, guarded]);
+        Assert.Equal(["director", "rtss back", "save", "close 77"], asked.Take());
+        asked.Clock += 9_999;
+        engine.SyncCompat([free, guarded]);
+        Assert.Empty(asked.Take());                                   // it failed again: now after 10 s
+        asked.Clock += 1;
         (asked.UndoFails, asked.RtssStays) = (false, false);
         engine.SyncCompat([free, guarded]);
         Assert.Equal(["director", "rtss back", "save", "close 77"], asked.Take());
@@ -562,9 +570,14 @@ public sealed class AntiCheatGuardTests : IDisposable
     {
         using var p = Process.Start(new ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, RedirectStandardOutput = true })!;
         var created = p.StartTime.ToUniversalTime().ToFileTimeUtc();
-        Assert.True(Rtss.Close(p.Id, created - 1)); // that one is gone: this is another process with its pid
+        var ended = new List<bool>();
+        bool Loaders(bool end) { ended.Add(end); return ended.Count > 1; }
+        Assert.False(Rtss.Close(p.Id, created - 1, Loaders)); // that one is gone (this is another process with its pid), but a loader stayed
+        Assert.True(Rtss.Close(p.Id, created - 1, Loaders));
         Assert.False(p.HasExited);
-        Assert.True(Rtss.Close(p.Id, created));
+        ended.Clear();
+        Assert.False(Rtss.Close(p.Id, created, Loaders));     // it doesn't answer (no message queue): ended, and its loaders with it
         Assert.True(p.HasExited);
+        Assert.Equal([true], ended);
     }
 }

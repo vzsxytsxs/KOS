@@ -89,9 +89,9 @@ public static class GameAntiCheats
     }
 
     /// <summary>Not a network drive with a letter.</summary>
-    static bool OnThisPc(string folder)
+    internal static bool OnThisPc(string folder, Func<string, DriveType>? type = null)
     {
-        try { return new DriveInfo(folder[..1]).DriveType is not (DriveType.Network or DriveType.NoRootDirectory or DriveType.Unknown); }
+        try { return (type ?? (d => new DriveInfo(d).DriveType))(folder[..1]) is not (DriveType.Network or DriveType.NoRootDirectory or DriveType.Unknown); }
         catch (ArgumentException) { return false; }
     }
 
