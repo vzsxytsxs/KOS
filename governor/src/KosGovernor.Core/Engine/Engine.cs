@@ -353,13 +353,19 @@ public sealed class Engine
         _front = null;
     }
 
-    /// <summary>The same programs as efficiency mode, and nothing a game opened, at any depth.</summary>
-    Func<ProcessEntry, bool> Behindable(List<ProcessEntry> snapshot)
+    /// <summary>The same programs as efficiency mode, without what opens games: a process gets its disk and memory priority from the one that opened it.</summary>
+    internal Func<ProcessEntry, Behind> Behindable(IReadOnlyList<ProcessEntry> snapshot, Func<int, string?>? imagePath = null)
     {
+        imagePath ??= ProcessControl.ImagePath;
         var byPid = new Dictionary<int, ProcessEntry>(snapshot.Count);
         foreach (var p in snapshot) byPid[p.Pid] = p;
-        var games = GameTree(snapshot, IsGame, launchers: false);
-        return p => !games.Contains(p.Pid) && Throttleable(p, byPid);
+        var (games, openers) = (GameTree(snapshot, IsGame, launchers: false), GameTree(snapshot, IsGame));
+        var library = Library?.Games ?? [];
+        return p =>
+            p.SessionId != _session || games.Contains(p.Pid) || _active.ContainsKey(p.Name) || _tree.ContainsKey(p.Pid) ? Core.Behind.Never
+            : library.Count > 0 && imagePath(p.Pid) is { } path && GameLibrary.Owner(library, path) is not null ? Core.Behind.Never // a game's own launcher or anti-cheat
+            : openers.Contains(p.Pid) || !Throttleable(p, byPid) ? Core.Behind.LeftAlone
+            : Core.Behind.Changed;
     }
 
     readonly CompositorMonitor _compositor = new();
@@ -630,6 +636,7 @@ public sealed class Engine
         _seen.Clear();
         _seenThreads.Clear();
         _tree.Clear();
+        if (_system is { } changed) GamemodeSystem.Step("programs a rule covers now", () => _lowDisk.Leave(changed, _snapshot, _active.ContainsKey));
     }
 
     /// <summary>

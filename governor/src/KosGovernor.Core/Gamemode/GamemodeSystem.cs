@@ -639,7 +639,7 @@ public static class GamemodeSystem
 
     /// <summary>Anti-cheats run beside the game, and emptying their memory while the game loads can make them end it. Name prefixes, lowercase.</summary>
     static readonly string[] AntiCheats = { "easyanticheat", "eaanticheat", "eac_", "beservice", "battleye", "vgc", "vgtray", "vgk", "faceit", "gameguard", "gamemon",
-        "pnkbstr", "xigncode", "sguard", "acesvc", "ace-", "ucldr", "zakynthos", "xhunter", "nprotect", "atvi-", "randgrid" };
+        "pnkbstr", "xigncode", "sguard", "acesvc", "ace-", "ucldr", "zakynthos", "xhunter", "nprotect", "atvi-", "randgrid", "tp3helper", "blackcipher", "blackcall" };
 
     public static bool IsAntiCheat(string name) => AntiCheats.Any(a => name.StartsWith(a, StringComparison.OrdinalIgnoreCase));
 

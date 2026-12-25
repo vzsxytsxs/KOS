@@ -25,10 +25,10 @@ public sealed class BackgroundSweepTests : IDisposable
         public readonly List<string> Calls = new();
         public readonly GamemodeSystemState State = new();
         public readonly BackgroundSweep<LoweredProcess> Sweep;
-        public Fake() => Sweep = new("test", s => s.LoweredDiskMemory, p => new LoweredProcess { Pid = p.Pid, Create = p.CreateTime, Io = true },
+        public Fake() => Sweep = new("test", s => s.LoweredDiskMemory, (p, inherited) => { if (inherited) Calls.Add("inherited " + p.Pid); return new LoweredProcess { Pid = p.Pid, Create = p.CreateTime, Io = true }; },
             c => { Calls.Add("on " + c.Pid); return true; }, c => { Calls.Add("off " + c.Pid); return true; })
         { Front = () => Front, ImagePath = pid => Paths.TryGetValue(pid, out var p) ? p : @"D:\Apps\app.exe", Save = _ => Calls.Add("save") };
-        public void Tick(params ProcessEntry[] open) => Sweep.Tick(State, open, p => p.Name != "refused.exe");
+        public void Tick(params ProcessEntry[] open) => Sweep.Tick(State, open, p => p.Name switch { "refused.exe" => Behind.Never, "alone.exe" => Behind.LeftAlone, _ => Behind.Changed });
         public int[] Changed => State.LoweredDiskMemory.Select(c => c.Pid).ToArray();
     }
 
@@ -41,6 +41,14 @@ public sealed class BackgroundSweepTests : IDisposable
     [InlineData("Discord.exe", @"D:\Apps\d.exe", false)]               // voice and capture
     [InlineData("obs64.exe", @"D:\Apps\o.exe", false)]
     [InlineData("AttackShark.exe", @"D:\Apps\a.exe", false)]           // a peripheral maker's app
+    [InlineData("TP3Helper.exe", @"D:\Apps\e.exe", false)]
+    [InlineData("alone.exe", @"D:\Apps\a.exe", false)]
+    [InlineData("steam.exe", @"D:\Steam\steam.exe", false)]            // what opens games: a game gets its opener's priority
+    [InlineData("steamwebhelper.exe", @"D:\Steam\bin\w.exe", false)]
+    [InlineData("RiotClientServices.exe", @"D:\Riot\r.exe", false)]
+    [InlineData("EpicGamesLauncher.exe", @"D:\Epic\e.exe", false)]
+    [InlineData("KosStart.exe", @"C:\Program Files\KOS\engine\KosStart.exe", false)]
+    [InlineData("KosReplay.exe", @"C:\Program Files\KOS\engine\KosReplay.exe", false)]
     [InlineData("app.exe", @"C:\Windows\System32\app.exe", false)]     // Windows' own
     [InlineData("app.exe", null, false)]                              // a path that can't be read
     public void EveryExceptionIsLeftAlone(string name, string? path, bool changed)
@@ -69,7 +77,7 @@ public sealed class BackgroundSweepTests : IDisposable
         f.Calls.Clear();
         f.Front = 21; // the browser, with its other process
         f.Tick(open);
-        Assert.Equal(["off 20", "off 21", "save"], f.Calls);
+        Assert.Equal(["off 20", "off 21", "save"], f.Calls.Where(c => !c.StartsWith("inherited")));
         Assert.Equal([30], f.Changed);
         f.Front = 10;
         f.Tick(open);
@@ -94,6 +102,54 @@ public sealed class BackgroundSweepTests : IDisposable
         Assert.Contains("off 10", f.Calls);
         f.Tick(P(10, "app.exe")); // turned on again: a new start
         Assert.Equal([10], f.Changed);
+    }
+
+    [Fact]
+    public void WhatAChangedProgramOpenedGivesBackWhatItInheritedAndAGameIsNeverTouched()
+    {
+        var f = new Fake();
+        f.Tick(P(10, "shell.exe", 100));
+        f.Calls.Clear();
+        ProcessEntry[] open = [P(10, "shell.exe", 100), P(11, "child.exe", 200, 10), P(12, "alone.exe", 200, 10), P(13, "refused.exe", 200, 10), P(14, "BEService.exe", 200, 10), P(15, "obs64.exe", 200, 10), P(16, "other.exe", 200)];
+        f.Tick(open);
+        // changed like any other, but as inherited; left alone: only given back; a game or an anti-cheat: not even looked at
+        Assert.Equal(["inherited 11", "inherited 12", "off 12", "inherited 15", "off 15", "save", "on 11", "on 16"], f.Calls);
+        Assert.Equal([10, 11, 16], f.Changed.Order());
+        f.Calls.Clear();
+        f.Tick([.. open[1..], P(20, "obs64.exe", 300, 12)]); // the one that opened them closed; one it had opened, through another
+        Assert.Contains("off 20", f.Calls);
+        f.Calls.Clear();
+        f.Tick([.. open[1..], P(20, "obs64.exe", 300, 12), P(21, "obs64.exe", 50, 11)]); // older than its "parent": that pid was another program's
+        Assert.DoesNotContain("inherited 21", f.Calls);
+    }
+
+    [Fact]
+    public void AProgramThatGetsARuleIsPutBackBeforeTheRuleApplies()
+    {
+        var f = new Fake();
+        ProcessEntry[] open = [P(10, "a.exe"), P(11, "b.exe")];
+        f.Tick(open);
+        f.Calls.Clear();
+        f.Sweep.Leave(f.State, open, n => n == "a.exe");
+        Assert.Equal(["off 10", "save"], f.Calls);
+        Assert.Equal([11], f.Changed);
+        f.Sweep.Leave(f.State, open, n => n == "a.exe");
+        Assert.Equal(2, f.Calls.Count);
+    }
+
+    [Fact]
+    public void TheEngineKeepsGamesTheirFoldersAndTheirOpenersOut()
+    {
+        var session = Process.GetCurrentProcess().SessionId;
+        ProcessEntry S(int pid, string name, long create, int parent = 1, int priority = 8, int? s = null) => new(pid, parent, name, create, priority, 0, s ?? session, 0, Array.Empty<ThreadEntry>());
+        var library = new GameLibraryHost(() => new GovernorConfig(), save: _ => true);
+        library.Use(new GameLibraryFile { Games = [new LibraryGame { Id = "steam:1", Launcher = "Steam", Name = "G", Folder = @"D:\Lib\G", Programs = ["kostestgame"] }] });
+        var engine = new Engine { SystemEffects = false, Library = library };
+        engine.Use(new GovernorConfig { Profiles = [new Profile { Rules = [new ProcessRule { Exe = "kostestruled.exe", Io = IoPriority.Low }] }], AutoGamemode = new() { Games = [new GameEntry("kostestgame", "G", false)] } });
+        ProcessEntry[] open = [S(5, "opener.exe", 10), S(10, "kostestgame.exe", 20, 5), S(11, "child.exe", 30, 10), S(12, "grandchild.exe", 40, 11), S(13, "inside.exe", 40), S(14, "kostestruled.exe", 40),
+            S(15, "high.exe", 40, priority: 13), S(16, "elsewhere.exe", 40, s: session + 1), S(17, "plain.exe", 40)];
+        var kind = engine.Behindable(open, pid => pid == 13 ? @"D:\Lib\G\tools\inside.exe" : @"D:\Apps\x.exe");
+        Assert.Equal([Behind.LeftAlone, Behind.Never, Behind.Never, Behind.Never, Behind.Never, Behind.Never, Behind.LeftAlone, Behind.Never, Behind.Changed], open.Select(kind));
     }
 
     [Fact]
@@ -128,13 +184,43 @@ public sealed class BackgroundSweepTests : IDisposable
         var front = 0;
         (IoPriority?, MemoryPriority?)? atSave = null;
         var sweep = Real(_ => atSave ??= Read(p), () => front);
-        sweep.Tick(state, [p], _ => true);
+        sweep.Tick(state, [p], _ => Behind.Changed);
         Assert.Equal(Normal, atSave); // journaled first
         Assert.Equal(Low, Read(p));
         front = p.Pid;
-        sweep.Tick(state, [p], _ => true);
+        sweep.Tick(state, [p], _ => Behind.Changed);
         Assert.Equal(Normal, Read(p));
         Assert.Empty(state.LoweredDiskMemory);
+    }
+
+    [Fact]
+    public void AChildIsBornWithItsOpenersPrioritiesAndIsPutRight()
+    {
+        // cmd opens a second ping after the first: by then cmd is Low, and Windows hands that on.
+        var cmd = Process.Start(new ProcessStartInfo("cmd.exe", "/c ping -n 3 127.0.0.1 >nul & ping -n 60 127.0.0.1 >nul") { CreateNoWindow = true })!;
+        _started.Add(cmd);
+        var parent = P(cmd.Id, "kostestshell.exe", cmd.StartTime.ToUniversalTime().ToFileTimeUtc());
+        var (state, sweep) = (new GamemodeSystemState(), Real());
+        sweep.Tick(state, [parent], _ => Behind.Changed);
+        Assert.Equal(Low, Read(parent));
+        ProcessEntry? child = null;
+        for (var i = 0; i < 100 && child is null; i++)
+        {
+            Thread.Sleep(100);
+            child = Snapshot.Take().FirstOrDefault(p => p.ParentPid == cmd.Id && p.Name.Equals("ping.exe", StringComparison.OrdinalIgnoreCase) && p.CreateTime > parent.CreateTime + 15_000_000);
+        }
+        Assert.NotNull(child);
+        _started.Add(Process.GetProcessById(child!.Pid));
+        Assert.Equal(Low, Read(child)); // inherited: what this test is about
+        sweep.Tick(state, [parent, child], p => p.Pid == child.Pid ? Behind.Never : Behind.Changed);
+        Assert.Equal(Low, Read(child)); // a game: not touched
+        sweep.Stop(state);
+        sweep.Tick(state, [parent], _ => Behind.Changed);
+        sweep.Tick(state, [parent, child], p => p.Pid == child.Pid ? Behind.LeftAlone : Behind.Changed);
+        Assert.Equal(Normal, Read(child)); // left alone: gives back what it was born with
+        Assert.Equal(Low, Read(parent));
+        sweep.Stop(state);
+        Assert.Equal(Normal, Read(parent));
     }
 
     [Fact]
@@ -143,7 +229,7 @@ public sealed class BackgroundSweepTests : IDisposable
         var p = Waiting();
         var state = new GamemodeSystemState();
         string? file = null;
-        Real(s => file = JsonSerializer.Serialize(s, GovernorJson.Default.GamemodeSystemState)).Tick(state, [p], _ => true);
+        Real(s => file = JsonSerializer.Serialize(s, GovernorJson.Default.GamemodeSystemState)).Tick(state, [p], _ => Behind.Changed);
         Assert.Equal(Low, Read(p));
         var read = JsonSerializer.Deserialize(file!, GovernorJson.Default.GamemodeSystemState)!; // what the next engine finds
         Assert.Equal(1, BackgroundChanges.DiskAndMemory().Undo(read));
@@ -158,19 +244,19 @@ public sealed class BackgroundSweepTests : IDisposable
         Set(IoPriority.VeryLow); // its own choice, before gamemode
         var state = new GamemodeSystemState();
         var sweep = Real();
-        sweep.Tick(state, [p], _ => true);
+        sweep.Tick(state, [p], _ => Behind.Changed);
         Assert.Equal((IoPriority.VeryLow, MemoryPriority.Low), Read(p));
         sweep.Stop(state);
         Assert.Equal((IoPriority.VeryLow, MemoryPriority.Normal), Read(p));
 
         Set(IoPriority.Low); // its own choice is the very value gamemode uses: still its own afterwards
-        sweep.Tick(state, [p], _ => true);
+        sweep.Tick(state, [p], _ => Behind.Changed);
         Assert.Equal(Low, Read(p));
         sweep.Stop(state);
         Assert.Equal((IoPriority.Low, MemoryPriority.Normal), Read(p));
 
         Set(IoPriority.Normal);
-        sweep.Tick(state, [p], _ => true);
+        sweep.Tick(state, [p], _ => Behind.Changed);
         Assert.Equal(Low, Read(p));
         Set(IoPriority.VeryLow); // changed during the game
         sweep.Stop(state);

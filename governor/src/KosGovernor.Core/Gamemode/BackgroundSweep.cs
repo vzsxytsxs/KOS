@@ -12,28 +12,55 @@ public sealed class LoweredProcess : IProcessChange
     public bool Memory { get; set; }
 }
 
+/// <summary>What gamemode may do to a program behind the game.</summary>
+public enum Behind
+{
+    /// <summary>Never touched, not even opened: a game or what it opened, an anti-cheat, a program with a rule, another session's.</summary>
+    Never,
+    /// <summary>Not changed, but what it inherited from a changed program is taken back: a launcher, KOS's own, voice and capture, above-normal priority.</summary>
+    LeftAlone,
+    Changed,
+}
+
 /// <summary>
 /// One gamemode change to every program behind the game, once per start: journaled before it is made, taken back at once from a program that comes to the front
-/// (which then keeps it off, as with efficiency mode), and undone only where it is still as KOS left it. Left alone: what <c>eligible</c> refuses (the engine:
-/// games and all they opened, programs with a rule, other sessions, above-normal priority), the program in front with its other processes, anti-cheats, voice,
-/// capture and peripheral makers' programs, Windows' own (Windows folder) and ones whose path can't be read. Nothing here opens the game.
+/// (which then keeps it off, as with efficiency mode), and undone only where it is still as KOS left it. Left alone besides what <c>kind</c> says (the engine): the
+/// program in front with its other processes, anti-cheats, voice, capture and peripheral makers' programs, Windows' own (Windows folder) and ones whose path
+/// can't be read. Nothing here opens the game.
+/// A new process gets some of these values from the one that opened it, so a program that is left alone gives back what it inherited from a changed one, and one
+/// that opens games must not be changed at all (<see cref="Opens"/>).
 /// </summary>
 /// <param name="journal">The change's list in the journal.</param>
-/// <param name="plan">What would change in a program; null = nothing (it chose its own value, or can't be read).</param>
-/// <param name="apply">Makes a planned change.</param>
+/// <param name="plan">What would change in a program (true: its opener was changed, so the changed value there is inherited, not chosen); null = nothing.</param>
+/// <param name="apply">Makes a planned change; true when it holds then.</param>
 /// <param name="undo">Takes it back where it is still as left.</param>
-public sealed class BackgroundSweep<T>(string what, Func<GamemodeSystemState, List<T>> journal, Func<ProcessEntry, T?> plan, Func<T, bool> apply, Func<T, bool> undo) where T : class, IProcessChange
+public sealed class BackgroundSweep<T>(string what, Func<GamemodeSystemState, List<T>> journal, Func<ProcessEntry, bool, T?> plan, Func<T, bool> apply, Func<T, bool> undo) where T : class, IProcessChange
 {
     static readonly string Windows = Path.TrimEndingDirectorySeparator(Environment.GetFolderPath(Environment.SpecialFolder.Windows)) + Path.DirectorySeparatorChar;
+    static readonly string Kos = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "KOS") + Path.DirectorySeparatorChar;
     /// <summary>Programs already looked at (pid, start): each is decided once.</summary>
     readonly HashSet<(int Pid, long Create)> _decided = new();
+    /// <summary>Every program changed since this began, also the ones closed or put back since: what they opened may have inherited it (pid → start).</summary>
+    readonly Dictionary<int, long> _changed = new();
 
     /// <summary>Tests hand these in; the product asks Windows.</summary>
-    internal Func<int> Front { get; init; } = Native.ForegroundPid;
+    internal Func<int> Front { get; init; } = ForegroundWatch.FrontPid;
     internal Func<int, string?> ImagePath { get; init; } = ProcessControl.ImagePath;
     internal Action<GamemodeSystemState> Save { get; init; } = GamemodeSystem.Save;
 
-    public void Tick(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, Func<ProcessEntry, bool> eligible)
+    /// <summary>
+    /// Programs that open games: the launchers, with their helpers, and KOS's own (KOS Start, couch mode and the toolbox open games too). By name prefix, or by
+    /// KOS's folder. A program inside a game's folder is the engine's to say (it has the library).
+    /// </summary>
+    internal static bool Opens(string name, string path) => path.StartsWith(Kos, StringComparison.OrdinalIgnoreCase) || Launchers.Any(l => name.StartsWith(l, StringComparison.OrdinalIgnoreCase));
+    static readonly string[] Launchers =
+    [
+        "steam", "gameoverlayui", "epicgameslauncher", "epicwebhelper", "epiconlineservices", "riotclient", "riot client", "eadesktop", "ealauncher", "ealocalhostsvc", "eabackgroundservice", "origin", "upc",
+        "ubisoft", "uplay", "galaxyclient", "goggalaxy", "battle.net", "agent.exe", "blizzard", "xboxpcapp", "xboxapp", "gamingservices", "rockstar", "socialclub", "launcher", "playnite", "heroic", "itch", "amazon games",
+        "minecraft", "bethesda", "wargaming", "lutris", "robloxplayerlauncher",
+    ];
+
+    public void Tick(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, Func<ProcessEntry, Behind> kind)
     {
         var changes = journal(state);
         var front = Front();
@@ -43,22 +70,32 @@ public sealed class BackgroundSweep<T>(string what, Func<GamemodeSystemState, Li
         _decided.RemoveWhere(d => !alive.Contains(d));
         var dirty = changes.RemoveAll(c => !alive.Contains((c.Pid, c.Create))) > 0;
         var planned = new List<(T Change, string Name)>();
-        foreach (var p in snapshot)
+        // By start time: what a changed program opened is looked at after it, knowing where its values come from.
+        foreach (var p in snapshot.OrderBy(p => p.CreateTime))
         {
             var key = (p.Pid, p.CreateTime);
-            if (frontName is not null && p.Name.Equals(frontName, StringComparison.OrdinalIgnoreCase))
+            var inFront = frontName is not null && p.Name.Equals(frontName, StringComparison.OrdinalIgnoreCase);
+            if (inFront && changes.Find(c => c.Pid == p.Pid && c.Create == p.CreateTime) is { } mine)
             {
-                _decided.Add(key);
-                if (changes.Find(c => c.Pid == p.Pid && c.Create == p.CreateTime) is not { } mine) continue;
                 undo(mine);
                 changes.Remove(mine);
                 dirty = true;
-                continue;
             }
-            if (!_decided.Add(key) || p.Pid is 0 or 4 || p.Pid == Environment.ProcessId || GamemodeSystem.IsAntiCheat(p.Name) || GamemodeSystem.NeverThrottled(p.Name) || !eligible(p)) continue;
-            // No path (protected processes): can't tell if it's a Windows one, so it stays.
-            if (ImagePath(p.Pid) is not { } path || path.StartsWith(Windows, StringComparison.OrdinalIgnoreCase)) continue;
-            if (plan(p) is { } change) planned.Add((change, p.Name));
+            if (!_decided.Add(key) || p.Pid is 0 or 4 || p.Pid == Environment.ProcessId || GamemodeSystem.IsAntiCheat(p.Name) || kind(p) is not (not Behind.Never and var may)) continue;
+            var inherited = _changed.TryGetValue(p.ParentPid, out var opened) && opened <= p.CreateTime;
+            if (may == Behind.Changed && !inFront && !GamemodeSystem.NeverThrottled(p.Name)
+                // No path (protected processes): can't tell if it's a Windows one, so it stays.
+                && ImagePath(p.Pid) is { } path && !path.StartsWith(Windows, StringComparison.OrdinalIgnoreCase) && !Opens(p.Name, path))
+            {
+                if (plan(p, inherited) is not { } change) continue;
+                planned.Add((change, p.Name));
+                _changed[p.Pid] = p.CreateTime;
+            }
+            else if (inherited)
+            {
+                if (plan(p, true) is { } got) undo(got); // nothing it chose itself: the value it was born with
+                _changed[p.Pid] = p.CreateTime;          // and what it opened before this may have it too
+            }
         }
         if (planned.Count > 0)
         {
@@ -72,10 +109,22 @@ public sealed class BackgroundSweep<T>(string what, Func<GamemodeSystemState, Li
         if (dirty) Save(state);
     }
 
+    /// <summary>A rule covers these programs from now on: undone before the rule applies, so what the rule sets is never taken for this change.</summary>
+    public void Leave(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, Func<string, bool> ruled)
+    {
+        var changes = journal(state);
+        var names = snapshot.Where(p => ruled(p.Name)).Select(p => (p.Pid, p.CreateTime)).ToHashSet();
+        var mine = changes.Where(c => names.Contains((c.Pid, c.Create))).ToList();
+        if (mine.Count == 0) return;
+        foreach (var c in mine) { undo(c); changes.Remove(c); }
+        Save(state);
+    }
+
     /// <summary>Turned off (or gamemode ends): undoes what is still as left, and a later <see cref="Tick"/> starts over.</summary>
     public void Stop(GamemodeSystemState state)
     {
         _decided.Clear();
+        _changed.Clear();
         if (Undo(state) > 0) Save(state);
     }
 
@@ -101,26 +150,27 @@ public static class BackgroundChanges
     /// <summary>Disk and memory priority from Normal to Low, each only when the program has it at Normal (one it chose itself stays).</summary>
     internal static BackgroundSweep<LoweredProcess> DiskAndMemory(Func<int>? front = null, Action<GamemodeSystemState>? save = null, Func<int, string?>? imagePath = null) =>
         new("disk and memory priority low", s => s.LoweredDiskMemory, Plan, c => Swap(c, IoNormal, IoLow, MemoryNormal, MemoryLow), Raise)
-        { Front = front ?? Native.ForegroundPid, Save = save ?? GamemodeSystem.Save, ImagePath = imagePath ?? ProcessControl.ImagePath };
+        { Front = front ?? ForegroundWatch.FrontPid, Save = save ?? GamemodeSystem.Save, ImagePath = imagePath ?? ProcessControl.ImagePath };
 
     static bool Raise(LoweredProcess c) => Swap(c, IoLow, IoNormal, MemoryLow, MemoryNormal);
 
-    static LoweredProcess? Plan(ProcessEntry p)
+    static LoweredProcess? Plan(ProcessEntry p, bool inherited)
     {
         using var h = Open(p.Pid, p.CreateTime);
         if (h is null) return null;
-        var c = new LoweredProcess { Pid = p.Pid, Create = p.CreateTime, Io = Io(h) == IoNormal, Memory = Memory(h) == MemoryNormal };
+        var c = new LoweredProcess { Pid = p.Pid, Create = p.CreateTime, Io = Io(h) is IoNormal || inherited && Io(h) is IoLow, Memory = Memory(h) is MemoryNormal || inherited && Memory(h) is MemoryLow };
         return c.Io || c.Memory ? c : null;
     }
 
-    /// <summary>Each part that is still at its "from" value; whether any changed.</summary>
+    /// <summary>Each part that is still at its "from" value; whether any is at its "to" value then (one it was born with counts).</summary>
     static bool Swap(LoweredProcess c, int ioFrom, int ioTo, uint memoryFrom, uint memoryTo)
     {
         using var h = Open(c.Pid, c.Create);
         if (h is null) return false;
-        var io = c.Io && Io(h) == ioFrom && Native.NtSetInformationProcess(h, Native.ProcessIoPriority, ref ioTo, 4) >= 0;
-        var memory = c.Memory && Memory(h) == memoryFrom && Native.SetProcessInformation(h, Native.ProcessMemoryPriority, ref memoryTo, 4);
-        return io || memory;
+        var (ioSet, memorySet) = (ioTo, memoryTo);
+        if (c.Io && Io(h) == ioFrom) Native.NtSetInformationProcess(h, Native.ProcessIoPriority, ref ioSet, 4);
+        if (c.Memory && Memory(h) == memoryFrom) Native.SetProcessInformation(h, Native.ProcessMemoryPriority, ref memorySet, 4);
+        return c.Io && Io(h) == ioTo || c.Memory && Memory(h) == memoryTo;
     }
 
     static Microsoft.Win32.SafeHandles.SafeProcessHandle? Open(int pid, long created)
