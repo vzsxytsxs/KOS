@@ -190,6 +190,8 @@ class ScreenShots(private val device: String) {
 
     @Test fun panel_card() = shot(0, "SKZ", "Connected") { PanelCard(true, true, {}) {}; PcScreen(state, true, null, {}, {}) }
 
+    @Test fun panel_card_copy() = shot(0, "SKZ", "Connected") { PanelCard(true, false, {}, {}) {}; PcScreen(state, true, null, {}, {}) }
+
     @Test fun panel_before() = shot(null, "Show on the PC", "") { PanelContent(false, false, PanelAccess(false, false, false), true, true, {}, {}, {}, {}, {}) }
 
     @Test fun panel_accesses() = shot(null, "Show on the PC", "") { PanelContent(true, false, PanelAccess(false, true, false), true, true, {}, {}, {}, {}, {}) }

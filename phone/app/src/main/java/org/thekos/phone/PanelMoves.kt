@@ -3,6 +3,7 @@ package org.thekos.phone
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.ContentValues
@@ -263,7 +264,7 @@ class PanelStore(private val context: Context) {
 }
 
 /**
- * "Share" › "Copy on the PC": the only way text leaves the phone. In Android's share list only while its switch is on (the component is off
+ * "Share" › "Copy on the PC": with [send] from the app's own button, the only ways text leaves the phone. In Android's share list only while its switch is on (the component is off
  * otherwise). It shows the text and sends it only on a tap: any app could open this screen by itself.
  */
 class ShareToPc : Activity() {
@@ -272,9 +273,9 @@ class ShareToPc : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         val text = if (intent?.action == Intent.ACTION_SEND) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty() else ""
-        if (text.isBlank() || text.length > MAX) { said(if (text.isBlank()) R.string.panel_share_none else R.string.panel_share_long); return }
+        problem(text)?.let { said(it); return }
         val asks = AlertDialog.Builder(this).setTitle(R.string.panel_share).setMessage(text)
-            .setPositiveButton(R.string.panel_share_do) { _, _ -> said(if (PhonePanelService.running?.share(text) == true) R.string.panel_share_sent else R.string.panel_share_away) }
+            .setPositiveButton(R.string.panel_share_do) { _, _ -> said(send(text)) }
             .setNegativeButton(android.R.string.cancel, null).setOnDismissListener { finish() }.show()
         // not with another app's window over any of it: what it says could be hidden
         val covered = MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
@@ -285,6 +286,22 @@ class ShareToPc : Activity() {
 
     companion object {
         const val MAX = 4000
+
+        /** Why that text can't go, or null. */
+        fun problem(text: String): Int? = when {
+            text.isBlank() -> R.string.panel_share_none
+            text.length > MAX -> R.string.panel_share_long
+            else -> null
+        }
+
+        /** What to say of it. */
+        fun send(text: String): Int = problem(text) ?: if (PhonePanelService.running?.share(text) == true) R.string.panel_share_sent else R.string.panel_share_away
+
+        /** The app's own button: the tap is the person's yes. Android lets the app in front read what was copied, and says that it did. */
+        fun sendCopied(c: Context) {
+            val text = c.getSystemService(ClipboardManager::class.java).primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString().orEmpty()
+            Toast.makeText(c, c.getString(send(text)), Toast.LENGTH_SHORT).show()
+        }
 
         fun show(c: Context, on: Boolean) = c.packageManager.setComponentEnabledSetting(ComponentName(c, ShareToPc::class.java),
             if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP)

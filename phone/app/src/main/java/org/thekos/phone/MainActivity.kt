@@ -147,7 +147,8 @@ private fun App(session: PcSession, openedMs: Long?, activity: ComponentActivity
                 if (session.panelOn || (online && session.panel)) {
                     var ringing by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) { while (true) { ringing = PhonePanelService.running?.ringing() == true; delay(500) } }
-                    PanelCard(session.panelOn, ringing, { PhonePanelService.running?.stopRinging() }) { panelSetup = true }
+                    val copy = remember { PanelItem.CLIP in PanelChoice.items(activity) } // read again when the part's own screen closes
+                    PanelCard(session.panelOn, ringing, { PhonePanelService.running?.stopRinging() }, if (copy) ({ ShareToPc.sendCopied(activity) }) else null) { panelSetup = true }
                 }
                 if (online && session.power) PowerCard(online, session::powerAction)
                 if (v2 && s.replay && session.clipAllowed) ClipCard(online, session::saveClip)

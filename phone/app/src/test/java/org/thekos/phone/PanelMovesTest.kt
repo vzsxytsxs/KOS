@@ -221,6 +221,14 @@ class PanelMovesTest {
             """{"t":"l-get","n":1,"id":"content://x"}""", """{"t":"l-get","n":1}""")) assertNull(bad, ask(bad))
     }
 
+    @Test fun a_copied_text_goes_only_when_there_is_one_and_it_fits() {
+        assertEquals(R.string.panel_share_none, ShareToPc.send(""))
+        assertEquals(R.string.panel_share_none, ShareToPc.send(" \n"))
+        assertEquals(R.string.panel_share_long, ShareToPc.send("x".repeat(4001)))
+        assertNull(ShareToPc.problem("x".repeat(4000)))
+        assertEquals(R.string.panel_share_away, ShareToPc.send("hi")) // the background connection isn't there: said, not lost in silence
+    }
+
     @Test fun the_share_entry_is_off_until_its_part_is_on_and_no_storage_wide_permission_is_asked() {
         val xml = File("src/main/AndroidManifest.xml").readText()
         assertTrue(Regex("""android:name="\.ShareToPc"\s+android:enabled="false"""").containsMatchIn(xml))

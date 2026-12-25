@@ -48,12 +48,13 @@ data class PanelAccess(val notifications: Boolean, val post: Boolean, val dnd: B
     }
 }
 
-/** On the PC tab, only when the PC's panel is on (or this was turned on before): what it is, its state, and the way in. */
+/** On the PC tab, only when the PC's panel is on (or this was turned on before): what it is, its state, the way in, and ([onCopy]) the copied text to the PC while that part is on. */
 @Composable
-fun PanelCard(on: Boolean, ringing: Boolean, onStopRinging: () -> Unit, onOpen: () -> Unit) = KCard(gap = 10.dp) {
+fun PanelCard(on: Boolean, ringing: Boolean, onStopRinging: () -> Unit, onCopy: (() -> Unit)? = null, onOpen: () -> Unit) = KCard(gap = 10.dp) {
     if (ringing) KButton(stringResource(R.string.panel_ring_stop), primary = true, onClick = onStopRinging)
     Section(stringResource(R.string.panel_title))
     T(stringResource(if (on) R.string.panel_card_on else R.string.panel_card_off), color = Kos.Muted)
+    if (on && onCopy != null) KButton(stringResource(R.string.panel_copy), primary = true, onClick = onCopy)
     KButton(stringResource(if (on) R.string.panel_card_change else R.string.panel_card_see), onClick = onOpen)
 }
 

@@ -282,7 +282,7 @@
     <string name="panel_item_photos_why">The PC shows your four newest photos, small. A click there saves one on the PC. You can let the app see only the photos you choose.</string>
     <string name="panel_item_photos_needs">Android doesn\'t let the app see photos now: turn it off and on again to allow it.</string>
     <string name="panel_item_clip">Copied text</string>
-    <string name="panel_item_clip_why">Paste there, on the PC, puts the text copied there on this phone. The other way, share a text and choose Copy on the PC. Never by itself.</string>
+    <string name="panel_item_clip_why">Paste there, on the PC, puts the text copied there on this phone. The other way, copy a text here and tap Send copied text to the PC, on this app\'s PC tab (or share it and choose Copy on the PC). Never by itself.</string>
     <string name="panel_item_calls">Calls</string>
     <string name="panel_item_calls_why">The PC shows who is calling, with Silence and Decline. You answer and talk on the phone.</string>
     <string name="panel_item_calls_needs">Needs the notification access above.</string>
@@ -295,4 +295,5 @@
     <string name="panel_share_long">That text is too long: up to 4,000 characters.</string>
     <string name="panel_share_away">The PC isn\'t connected now.</string>
     <string name="panel_share_do">Copy</string>
+    <string name="panel_copy">Send copied text to the PC</string>
 </resources>

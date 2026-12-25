@@ -282,7 +282,7 @@
     <string name="panel_item_photos_why">O PC mostra suas quatro fotos mais novas, pequenas. Um clique lá salva uma no PC. Você pode deixar o app ver só as fotos que escolher.</string>
     <string name="panel_item_photos_needs">O Android não deixa o app ver as fotos agora: desligue e ligue de novo para permitir.</string>
     <string name="panel_item_clip">Texto copiado</string>
-    <string name="panel_item_clip_why">Colar lá, no PC, coloca neste celular o texto copiado lá. No outro sentido, compartilhe um texto e escolha Copiar no PC. Nunca sozinho.</string>
+    <string name="panel_item_clip_why">Colar lá, no PC, coloca neste celular o texto copiado lá. No outro sentido, copie um texto aqui e toque em Enviar texto copiado ao PC, na aba PC deste app (ou compartilhe e escolha Copiar no PC). Nunca sozinho.</string>
     <string name="panel_item_calls">Ligações</string>
     <string name="panel_item_calls_why">O PC mostra quem está ligando, com Silenciar e Recusar. Você atende e fala no celular.</string>
     <string name="panel_item_calls_needs">Precisa do acesso às notificações, acima.</string>
@@ -295,4 +295,5 @@
     <string name="panel_share_long">Esse texto é longo demais: até 4.000 caracteres.</string>
     <string name="panel_share_away">O PC não está conectado agora.</string>
     <string name="panel_share_do">Copiar</string>
+    <string name="panel_copy">Enviar texto copiado ao PC</string>
 </resources>
