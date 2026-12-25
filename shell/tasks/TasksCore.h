@@ -1,0 +1,196 @@
+#pragma once
+// KOS Tasks' logic without a window: reading Windows' process list out of its buffer, the CPU and GPU arithmetic, which process
+// belongs to which app, and the list on screen (groups or a tree, sorting, searching, and an order that holds still under the mouse).
+// KosTasks.exe links it; KosTasksCore.dll (build.cmd) exports the C functions at the end so the xUnit tests can call them.
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace KosTasks
+{
+    /// A process, for good: Windows gives a closed process's number to a new one, so the number alone is never enough.
+    struct Key
+    {
+        uint32_t Pid = 0;
+        int64_t Created = 0;
+        auto operator<=>(const Key&) const = default;
+    };
+
+    /// One engine of a graphics card (3D, copy, video...) and how much of it a process uses.
+    struct EngineUse
+    {
+        uint64_t Engine;
+        double Percent;
+    };
+
+    struct Process
+    {
+        Key Id;
+        uint32_t Parent = 0;
+        std::wstring Name;     // the file's name, from the process list
+        std::wstring Path;     // empty when Windows gives none (System, Registry, Memory Compression)
+        std::wstring Title;    // the program's own name for itself (its version information); shown for an app
+        std::wstring Services; // the services a svchost runs, separated by ", "
+        std::wstring User;     // empty when only an administrator may read it
+        int64_t CpuTime = 0;   // user and kernel time so far, in 100 ns
+        double Cpu = 0;        // percent of the whole processor
+        uint64_t Memory = 0;   // the private working set
+        std::vector<EngineUse> Gpu;
+        uint64_t GpuMemory = 0;
+        uint32_t Threads = 0, Handles = 0;
+        bool Window = false;   // has a window of its own on the desktop
+        bool Suspended = false;
+    };
+
+    /// Reads SYSTEM_PROCESS_INFORMATION records (x64). Every offset is checked against the buffer's size, and a name against the
+    /// buffer's place in memory. The idle "process" (0) is left out. False when the records don't add up (what was read stays).
+    bool ParseProcesses(const uint8_t* data, size_t size, std::vector<Process>& out);
+
+    /// The CPU use of each process between two reads, as a share of every logical processor together.
+    class CpuMeter
+    {
+    public:
+        /// elapsed: 100 ns units since the last call; since: that call's time of day, as a process's Created (0: not known). A process
+        /// born after it used all its time in between; one that was there before but is seen for the first time gets 0.
+        void Apply(std::vector<Process>& processes, int64_t elapsed, unsigned processors, int64_t since = 0);
+    private:
+        std::map<Key, int64_t> _times;
+    };
+
+    /// "pid_123_luid_0x0_0xABC_phys_0_eng_3_engtype_3D": Windows' names for a process on a graphics engine, or (no eng_) its memory.
+    struct GpuInstance
+    {
+        uint32_t Pid = 0;
+        uint32_t Adapter = 0; // the low half of the card's LUID (the high half is 0 until billions of devices came and went)
+        uint64_t Engine = 0;  // unique across cards
+        bool HasPid = false, HasEngine = false;
+    };
+    bool ParseGpuInstance(const wchar_t* name, GpuInstance& out);
+    /// The use of several processes together: what each engine adds up to, and of those the busiest (a card with its 3D engine at
+    /// 60% and its video engine at 50% is 60% busy, not 110%). Never over 100.
+    double BusiestEngine(const std::vector<const std::vector<EngineUse>*>& uses);
+
+    /// A kernel path ("\Device\HarddiskVolume3\Windows\x.exe") as a drive's; devices: { "\Device\HarddiskVolume3", "C:" }. Another
+    /// PC's comes back as "\\server\share\..."; one that fits nothing stays as it is.
+    std::wstring DosPath(const std::wstring& path, const std::vector<std::pair<std::wstring, std::wstring>>& devices);
+    /// Whether it is a full path on a drive letter: the only files whose icon and version are read.
+    bool IsDrivePath(const std::wstring& path);
+
+    enum class Column { Name, Pid, Cpu, Memory, Gpu, GpuMemory, Threads, Handles, User, Path, Count };
+    enum class Group { Apps, Background, Windows, Count };
+    enum class View { Grouped, Tree };
+
+    std::wstring FormatPercent(double percent);
+    std::wstring FormatBytes(uint64_t bytes);
+    /// How busy a number is, 0 (nothing to see) to 4: the cell's brightness.
+    int Heat(Column column, double value);
+
+    struct Row
+    {
+        bool IsGroup = false;
+        Group Of = Group::Apps;
+        size_t Node = 0;       // the process (not for a group)
+        int Depth = 0;
+        size_t Count = 0;      // a group's rows, or the processes of an app or a branch, itself included
+        bool HasChildren = false, Open = false;
+        bool Total = false;    // the numbers are the app's processes together (it is closed)
+    };
+
+    class ProcessList
+    {
+    public:
+        struct Node : Process
+        {
+            Group Of = Group::Background;
+            int ParentNode = -1; // who opened it, when that one still runs
+            int App = -1;        // the app it belongs to (itself, for the app's own process)
+            size_t Rank = 0;     // its place in the order of the last sort
+            bool Ended = false;  // closed while the list held still
+        };
+
+        /// Windows' folder ("C:\Windows"): what runs from it is Windows', and its explorer.exe is the shell, not an app.
+        void SetWindowsFolder(const std::wstring& folder) { _windows = folder; }
+
+        /// A new reading. frozen (the mouse is over the rows): only the numbers change. A process that closed stays where it is,
+        /// marked Ended, and new ones only count in Waiting(), until the next reading that isn't frozen.
+        void Update(std::vector<Process> processes, bool frozen);
+        void SetSort(Column column, bool descending);
+        void SetView(View view);
+        /// Name, number, path or service, any case.
+        void SetFilter(const std::wstring& text);
+        /// Opens or closes a row that has children. The rows that stay keep their order.
+        void Toggle(size_t row);
+
+        const std::vector<Row>& Rows() const { return _rows; }
+        const std::vector<Node>& Nodes() const { return _nodes; }
+        size_t Waiting() const { return _waiting; }
+        Column SortColumn() const { return _sort; }
+        bool Descending() const { return _descending; }
+        KosTasks::View CurrentView() const { return _view; }
+        /// The row's number in a column that has one (percent, bytes, a count).
+        double Value(const Row& row, Column column) const;
+        /// The row's text in a column; empty for a group's columns that don't add up.
+        std::wstring Text(const Row& row, Column column) const;
+        /// The process's name on screen: an app's own name, or the file's.
+        const std::wstring& Label(const Node& node, size_t index) const;
+        /// Where a process's row is; -1 when it isn't on screen.
+        int RowOf(const Key& id) const;
+        int RowOf(Group group) const;
+
+    private:
+        std::vector<size_t> Members(const Row& row) const;
+        double Sum(const std::vector<size_t>& nodes, Column column) const;
+        bool IsShell(const Process& p) const;
+        bool InWindows(const std::wstring& path) const;
+        bool Matches(size_t node) const;
+        void Relate();
+        void Sort();
+        void Build();
+        void BuildBranch(size_t node, int depth);
+
+        std::vector<Node> _nodes;
+        std::vector<std::vector<size_t>> _children; // by ParentNode, or by App in the grouped view; in Rank order
+        std::vector<char> _shown;                   // a search: the process or something under it matches
+        std::vector<Row> _rows;
+        std::wstring _windows = L"C:\\Windows", _filter;
+        Column _sort = Column::Cpu;
+        bool _descending = true;
+        KosTasks::View _view = View::Grouped;
+        bool _groupOpen[static_cast<size_t>(Group::Count)] = { true, false, false };
+        std::set<Key> _openApps, _closedBranches;
+        size_t _waiting = 0;
+    };
+}
+
+#ifdef KOS_TASKS_EXPORTS // the tests' functions: KosTasksCore.dll only, never KosTasks.exe (shell\build.cmd)
+extern "C"
+{
+    /// Lines "pid|parent|created|name|cpuTime|memory|threads|handles|suspended". Returns the length; -1 when out is too small, -2 when the records don't add up.
+    __declspec(dllexport) int KosTasksParse(const unsigned char* data, int size, wchar_t* out, int outLength);
+    __declspec(dllexport) void* KosTasksNew(const wchar_t* windowsFolder);
+    __declspec(dllexport) void KosTasksFree(void* list);
+    /// One process a line: "pid|parent|created|name|path|title|services|window|cpuTime|memory|gpuMemory|engine:percent engine:percent".
+    /// elapsed, processors and since go to the list's CpuMeter.
+    __declspec(dllexport) void KosTasksUpdate(void* list, const wchar_t* processes, long long elapsed, int processors, int frozen, long long since);
+    __declspec(dllexport) void KosTasksSort(void* list, int column, int descending);
+    __declspec(dllexport) void KosTasksView(void* list, int view);
+    __declspec(dllexport) void KosTasksFilter(void* list, const wchar_t* text);
+    __declspec(dllexport) void KosTasksToggle(void* list, int row);
+    __declspec(dllexport) int KosTasksWaiting(void* list);
+    /// One row a line: depth spaces, "+" closed, "-" open or nothing, the name, " (count)", " x" when ended, then "|cpu|memory|gpu|gpu memory".
+    __declspec(dllexport) int KosTasksRows(void* list, wchar_t* out, int outLength);
+    /// info: pid, adapter, engine's low and high half, has a pid, has an engine.
+    __declspec(dllexport) int KosTasksGpuInstance(const wchar_t* name, unsigned* info);
+    /// devices: "device=drive" separated by "|".
+    __declspec(dllexport) int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength);
+    __declspec(dllexport) int KosTasksIsDrivePath(const wchar_t* path);
+    __declspec(dllexport) int KosTasksHeat(int column, double value);
+    /// Registers (remove 0) or unregisters (1): the shortcut in this folder. Returns 1 when it worked.
+    __declspec(dllexport) int KosTasksRegister(const wchar_t* exe, const wchar_t* programs, int remove);
+    /// What a command line asks (Register.h).
+    __declspec(dllexport) int KosTasksVerb(const wchar_t* commandLine);
+}
+#endif
