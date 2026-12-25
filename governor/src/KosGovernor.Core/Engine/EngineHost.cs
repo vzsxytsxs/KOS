@@ -85,8 +85,9 @@ public static class EngineHost
         // The instant replay: KosReplay.exe runs only while it is wanted (on, and gamemode on unless it records always).
         using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Notice);
         replayState = ReplayHost.Current = replay;
-        engine.ConfigChanged += () => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
-        engine.GamemodeSwitched += _ => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
+        using var clips = new AutoClipHost(() => engine.Config.Replay, () => replay.Recording, replay.SaveAuto); // the replay's automatic clips (CS2, LoL)
+        engine.ConfigChanged += () => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay, clips));
+        engine.GamemodeSwitched += _ => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay, clips));
         // The quick panel: its window is made hidden now on its own thread, so its key shows it at once.
         using var panel = new QuickPanelHost(engine, tray.Notice, SwitchGpu);
         panelState = panel;
@@ -141,7 +142,7 @@ public static class EngineHost
                 try { using (TaskMeter.Measure(EngineTask.GpuProfile)) recovery.Tick(fans); }
                 catch (Exception ex) { Log.Error("Checking for a display driver reset failed", ex); }
                 SyncFirewall();
-                SyncReplay(replay);
+                SyncReplay(replay, clips);
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }
                 tray.Refresh();
@@ -188,10 +189,10 @@ public static class EngineHost
     static readonly object ReplaySync = new();
 
     /// <summary>The replay follows the settings and gamemode (worker tick, or right after a change); one at a time.</summary>
-    static void SyncReplay(ReplayHost replay)
+    static void SyncReplay(ReplayHost replay, AutoClipHost clips)
     {
         lock (ReplaySync)
-            try { replay.Sync(); }
+            try { replay.Sync(); clips.Sync(); }
             catch (Exception ex) { Log.Error("Instant replay check failed", ex); }
     }
 
