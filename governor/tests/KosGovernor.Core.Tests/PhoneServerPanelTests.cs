@@ -552,6 +552,12 @@ public class PhoneLinkTests
         return (pipe, new StreamReader(pipe, Encoding.UTF8));
     }
 
+    static void Until(Func<bool> done)
+    {
+        for (var i = 0; i < 300 && !done(); i++) Thread.Sleep(10);
+        Assert.True(done());
+    }
+
     static PanelLine Next(StreamReader reader)
     {
         var line = reader.ReadLineAsync();
@@ -631,6 +637,8 @@ public class PhoneLinkTests
             pipe.Write(Encoding.UTF8.GetBytes("{\"t\":\"copied\",\"on\":true}\n{\"t\":\"copied\",\"on\":false}\n" + string.Concat(Enumerable.Repeat("{\"t\":\"clear\"}\n", 30)) + "{\"t\":\"photo\",\"id\":\"a\",\"move\":5}\n"));
             Assert.Equal(("done", "photo", false, 5), Next(reader) is var d ? (d.T, d.What, d.Ok, d.Move) : default); // faster than a hand, but it waits for an answer
             Assert.Equal(1, copied);
+            pipe.Write("{\"t\":\"open\",\"on\":true}\n{\"t\":\"stop\",\"move\":5}\n"u8); // never lost to the pace
+            Until(() => host.Open && phones.Asked.Any(a => a.T == "stop"));
             Assert.DoesNotContain(phones.Asked, a => a.T is "copied" or "photo");
             Assert.Equal(0, phones.Stopped);
             phones.Now = State(); // another phone

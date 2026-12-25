@@ -8,6 +8,7 @@ namespace
 {
     std::condition_variable& g_phoneMoved = *new std::condition_variable; // with g_phoneLock: the phone took more, or it is over
     std::deque<std::wstring>& g_sendQueue = *new std::deque<std::wstring>; bool g_sending; // under g_phoneLock
+    int g_phoneVisit = 0; // under g_phoneLock: one more each time a phone leaves; a file meant for it never goes to the next one
 
     void PhoneSaid(const std::wstring& what, bool ok) // under g_phoneLock
     {
@@ -26,7 +27,7 @@ namespace
     }
 
     /// One file, on the sending thread. What it came to: "file" (sent or not), "big", "" (stopped here).
-    std::pair<std::wstring, bool> SendOne(const std::wstring& path)
+    std::pair<std::wstring, bool> SendOne(const std::wstring& path, int visit)
     {
         const auto failed = std::make_pair(std::wstring(L"file"), false);
         const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr); // a folder isn't opened
@@ -38,6 +39,7 @@ namespace
         std::wstring name = path.substr(path.find_last_of(L'\\') + 1);
         if (name.size() > 120) { const auto dot = name.find_last_of(L'.'); const auto tail = dot != std::wstring::npos && name.size() - dot <= 12 ? name.substr(dot) : L""; name = name.substr(0, 120 - tail.size()) + tail; }
         std::unique_lock g(g_phoneLock);
+        if (visit != g_phoneVisit) return failed;
         auto& m = g_phoneShared.Out;
         const int move = ++g_moveCount;
         m = { true, false, false, false, name, size.QuadPart, 0, false, move };
@@ -89,14 +91,15 @@ namespace
             for (;;)
             {
                 std::wstring path;
+                int visit;
                 {
                     std::lock_guard next(g_phoneLock);
                     if (!g_phoneShared.View.There) g_sendQueue.clear();
                     if (g_sendQueue.empty()) { g_sending = false; return; }
-                    path = std::move(g_sendQueue.front()); g_sendQueue.pop_front();
+                    path = std::move(g_sendQueue.front()); g_sendQueue.pop_front(); visit = g_phoneVisit;
                 }
                 std::pair<std::wstring, bool> came{ L"file", false };
-                try { came = SendOne(path); }
+                try { came = SendOne(path, visit); }
                 catch (...) { Log(L"phone panel: sending a file failed"); std::lock_guard bad(g_phoneLock); g_phoneShared.Out = {}; }
                 { std::lock_guard said(g_phoneLock); if (!came.first.empty()) PhoneSaid(came.first, came.second); }
                 PanelChanged();
@@ -238,5 +241,13 @@ namespace
         g_phoneMoved.notify_all();
     }
     /// The phone or the engine left (under g_phoneLock).
-    void PhoneMovedOver() { PictureDrop(); g_phoneShared.In = {}; g_phoneMoved.notify_all(); }
+    void PhoneMovedOver()
+    {
+        PictureDrop();
+        g_phoneShared.In = {};
+        g_phoneVisit++;
+        g_sendQueue.clear();
+        if (g_phoneShared.Out.On) { g_phoneShared.Out.Ended = true; g_phoneShared.Out.Ok = false; }
+        g_phoneMoved.notify_all();
+    }
 }

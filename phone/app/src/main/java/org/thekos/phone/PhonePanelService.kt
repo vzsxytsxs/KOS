@@ -50,7 +50,7 @@ object PanelChoice {
 
     fun pcSays(c: Context, panel: Boolean) { val g = gate(c); if (g.on) apply(c, g.pcSays(panel)) }
 
-    fun forget(c: Context) { PhonePanelService.stop(c); ShareToPc.show(c, false); prefs(c).edit().clear().apply() }
+    fun forget(c: Context) { PhonePanelService.running?.putBack(); PhonePanelService.stop(c); ShareToPc.show(c, false); prefs(c).edit().clear().apply() }
 
     /** The parts with a switch of their own ([PanelItem]) that are on. */
     fun items(c: Context): Set<String> = PanelItem.ALL.filter { prefs(c).getBoolean("item-$it", false) }.toSet()
@@ -441,6 +441,9 @@ class PhonePanelService : Service() {
     }
 
     fun ringing() = ringer.ringing
+
+    /** The ringer and the alarm's volume as they were, before what they were is forgotten. */
+    fun putBack() { ringer.stop(); hush.over() }
     fun stopRinging() = ringer.stop()
 
     companion object {

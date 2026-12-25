@@ -168,8 +168,10 @@ internal sealed class PhonePanelHost : IDisposable
             {
                 var ask = PhoneJson.ParseAsk(line);
                 if (ask?.T == "file-data") { _phones.Ask(ask); continue; } // at the transfer's own pace, checked there; one stopped meanwhile is dropped
-                // several files dropped at once come as fast as the phone takes them: one at a time, so its own answers are their pace
-                if (ask?.T != "file" && pace.Take(Environment.TickCount64) != 0) // faster than a hand: dropped
+                // Several files dropped at once come as fast as the phone takes them, one at a time: its own answers are their pace. The other
+                // three must not be lost, and cost nothing.
+                var free = ask?.T is "file" or "stop" or "open" or "copied";
+                if (!free && pace.Take(Environment.TickCount64) != 0) // faster than a hand: dropped
                 {
                     if (ask?.T is "photo" or "clip") Done(ask.T, false, ask.Move);
                     continue;
@@ -179,7 +181,7 @@ internal sealed class PhonePanelHost : IDisposable
                 if (ask is { T: "copied", On: { } copied }) { if (copied) Copied?.Invoke(); continue; }
                 if (ask is null || !_phones.Ask(ask))
                 {
-                    Log.Warn("Phone panel: a request from KOS Start was refused.");
+                    if (!free || pace.Take(Environment.TickCount64) == 0) Log.Warn("Phone panel: a request from KOS Start was refused."); // never a flood of them
                     if (ask?.T is "file" or "photo" or "clip") Done(ask.T, false, ask.Move); // KOS Start waits for these
                 }
             }

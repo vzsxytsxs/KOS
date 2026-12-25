@@ -16,6 +16,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Size
+import android.view.MotionEvent
 import android.webkit.MimeTypeMap
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -275,7 +276,9 @@ class ShareToPc : Activity() {
         val asks = AlertDialog.Builder(this).setTitle(R.string.panel_share).setMessage(text)
             .setPositiveButton(R.string.panel_share_do) { _, _ -> said(if (PhonePanelService.running?.share(text) == true) R.string.panel_share_sent else R.string.panel_share_away) }
             .setNegativeButton(android.R.string.cancel, null).setOnDismissListener { finish() }.show()
-        asks.getButton(AlertDialog.BUTTON_POSITIVE).filterTouchesWhenObscured = true // nothing drawn over it
+        // not with another app's window over any of it: what it says could be hidden
+        val covered = MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED
+        asks.getButton(AlertDialog.BUTTON_POSITIVE).setOnTouchListener { _, e -> e.flags and covered != 0 }
     }
 
     private fun said(text: Int) { Toast.makeText(applicationContext, getString(text), Toast.LENGTH_SHORT).show(); finish() }
