@@ -94,6 +94,10 @@ public sealed class PhoneEngineTests : IDisposable
         link.Send("""{"t":"l-call","id":"","title":""}""");
         for (var i = 0; i < 300 && ended.IsEmpty; i++) Thread.Sleep(10);
         Assert.Equal(shown.Single().Title, Assert.Single(ended));
+        // a phone that leaves is written to phone.json, on its connection's thread: over before Clean deletes the folder
+        link.Dispose();
+        for (var i = 0; i < 300 && PhoneApi.Load().PanelDevice is not null; i++) Thread.Sleep(10);
+        Assert.Null(PhoneApi.Load().PanelDevice);
     }
 
     [Fact]
