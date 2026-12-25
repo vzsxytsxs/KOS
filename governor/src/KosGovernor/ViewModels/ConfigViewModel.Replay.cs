@@ -21,6 +21,7 @@ public sealed partial class ConfigViewModel
 
     void InitReplay()
     {
+        AutoClipGames = [new(this, cs2: true), new(this, cs2: false)];
         ChangeReplaySaveHotkeyCommand = new RelayCommand(() => Capture("replay-save"));
         ChangeReplayToggleHotkeyCommand = new RelayCommand(() => Capture("replay-toggle"));
         ChooseReplayFolderCommand = new RelayCommand(ChooseReplayFolder);
@@ -195,14 +196,29 @@ public sealed partial class ConfigViewModel
     public string ReplaySaveHotkeyText => _capturing && _captureFor == "replay-save" ? PressKeys : KeyText(R.SaveHotkey);
     public string ReplayToggleHotkeyText => _capturing && _captureFor == "replay-toggle" ? PressKeys : KeyText(R.ToggleHotkey);
 
+    // ---------- automatic clips ----------
+    public IReadOnlyList<AutoClipRow> AutoClipGames { get; private set; } = [];
+    public bool AutoClipNotices { get => R.AutoClips.Notice; set { if (value != R.AutoClips.Notice) Mutate(c => c.Replay.AutoClips.Notice = value); } }
+    /// <summary>Whether the engine receives each game's data now (while the page is shown, at every refresh).</summary>
+    public void FollowAutoClips()
+    {
+        var (engine, status) = (Names.EngineRunning, AutoClipStatus.Read());
+        foreach (var g in AutoClipGames) g.Follow(engine, status);
+    }
+
     static readonly string[] ReplayNames =
     [
         nameof(ReplayAvailable), nameof(ReplayEncoderText), nameof(ReplayOn), nameof(ReplayWhenGamemode), nameof(ReplayWhenAlways), nameof(ReplayResolution),
         nameof(ReplayFps), nameof(ReplayCodecs), nameof(ReplayCodec), nameof(ReplayQuality), nameof(ReplayCustomBitrate), nameof(ReplayKbps), nameof(ReplayBitrateText),
         nameof(ReplaySeconds), nameof(ReplaySecondsText), nameof(ReplayOnlyGame), nameof(ReplayAudioNone), nameof(ReplayAudioSystem), nameof(ReplayAudioApps),
         nameof(ReplayAppsText), nameof(ReplaySoundApps), nameof(ReplayMics), nameof(ReplayMic), nameof(ReplayMicOn), nameof(ReplayOutVolume), nameof(ReplayMicVolume),
-        nameof(ReplaySeparateTracks), nameof(ReplayFolderText), nameof(ReplayLimitGb), nameof(ReplaySaveHotkeyText), nameof(ReplayToggleHotkeyText),
+        nameof(ReplaySeparateTracks), nameof(ReplayFolderText), nameof(ReplayLimitGb), nameof(ReplaySaveHotkeyText), nameof(ReplayToggleHotkeyText), nameof(AutoClipNotices),
     ];
 
-    void RaiseReplay() { foreach (var n in ReplayNames) Raise(n); }
+    void RaiseReplay()
+    {
+        foreach (var n in ReplayNames) Raise(n);
+        foreach (var g in AutoClipGames) g.Refresh();
+        FollowAutoClips();
+    }
 }

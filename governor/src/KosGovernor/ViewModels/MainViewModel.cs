@@ -50,7 +50,7 @@ public sealed class MainViewModel : ObservableObject
         Director = new DirectorViewModel(() => ShowSection("Gamemode"));
         Config.PropertyChanged += (_, e) => { if (e.PropertyName is nameof(ConfigViewModel.StartWithWindows) or nameof(ConfigViewModel.SignInProblem)) Raise(nameof(EngineNote)); };
         ToggleGamemodeCommand = new RelayCommand(() => { EngineHost.EnsureRunning(); Names.Signal(Names.ToggleGamemode); });
-        _timer.Tick += async (_, _) => await RefreshAsync();
+        _timer.Tick += async (_, _) => { if (Nav.Page == "Replay") Config.FollowAutoClips(); await RefreshAsync(); };
         _messageTimer.Tick += (_, _) => { _messageTimer.Stop(); Message = null; };
         _configStamp = ConfigStore.Stamp;
         ApplyInterval(Config.Config.General.GuiIntervalMs);
