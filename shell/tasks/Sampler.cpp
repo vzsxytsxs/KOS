@@ -16,6 +16,7 @@
 #include <wrl/client.h>
 #include <wtsapi32.h>
 #include <cwchar>
+#include <mutex>
 #include <set>
 #include <thread>
 
@@ -28,7 +29,7 @@ namespace KosTasks
         using QuerySystem = NTSTATUS(NTAPI*)(ULONG, void*, ULONG, ULONG*);
         constexpr NTSTATUS LengthMismatch = static_cast<NTSTATUS>(0xC0000004);
         constexpr ULONG ProcessTable = 5, ImagePathByPid = 88;
-        QuerySystem g_query;
+        const QuerySystem g_query = reinterpret_cast<QuerySystem>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
 
         int64_t Now() // 100 ns
         {
@@ -138,6 +139,12 @@ namespace KosTasks
         }
     }
 
+    bool SameProgram(uint32_t pid)
+    {
+        const std::wstring path = KernelPath(pid);
+        return !path.empty() && path == KernelPath(GetCurrentProcessId());
+    }
+
     struct Sampler::State
     {
         std::vector<uint8_t> Buffer = std::vector<uint8_t>(1 << 20);
@@ -164,6 +171,8 @@ namespace KosTasks
 
         HWND Window = nullptr;
         UINT Message = 0;
+        std::mutex Lock;
+        std::unique_ptr<Sample> Newest; // under Lock
         std::thread Thread;
         HANDLE Stop = CreateEventW(nullptr, TRUE, FALSE, nullptr), Run = CreateEventW(nullptr, TRUE, TRUE, nullptr);
 
@@ -416,7 +425,11 @@ namespace KosTasks
                     ReadCounters(*sample);
                     ReadRest(*sample);
                 }
-                if (PostMessageW(Window, Message, 0, reinterpret_cast<LPARAM>(sample.get()))) sample.release();
+                {
+                    const std::scoped_lock lock(Lock);
+                    Newest = std::move(sample);
+                }
+                PostMessageW(Window, Message, 0, 0);
                 if (!opened) { OpenCounters(); opened = true; } // the slow part, once the first CPU numbers are on their way
                 const int64_t took = (Now() - started) / 10000;
                 wait = static_cast<DWORD>(std::clamp<int64_t>(1000 - took, 200, 1000));
@@ -424,9 +437,12 @@ namespace KosTasks
         }
     };
 
-    Sampler::Sampler() : _state(std::make_unique<State>())
+    Sampler::Sampler() : _state(std::make_unique<State>()) {}
+
+    std::unique_ptr<Sample> Sampler::Take()
     {
-        g_query = reinterpret_cast<QuerySystem>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
+        const std::scoped_lock lock(_state->Lock);
+        return std::move(_state->Newest);
     }
 
     Sampler::~Sampler()

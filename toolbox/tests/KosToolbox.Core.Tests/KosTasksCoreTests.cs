@@ -88,6 +88,19 @@ public sealed class KosTasksCoreTests : IDisposable
         Assert.Equal(["-[Apps] (3)", "+steam.exe (3)", "+game.exe (2)", "other.exe"], Names()[..4]);
     }
 
+    /// <summary>A program in a part of Windows' folder any user can write to is not shown as Windows'.</summary>
+    [Theory]
+    [InlineData(@"C:\Windows\System32\x.exe", "[Windows]")]
+    [InlineData(@"C:\Windows\Temp\x.exe", "[Background]")]
+    [InlineData(@"c:\windows\system32\spool\drivers\color\x.exe", "[Background]")]
+    [InlineData(@"C:\Windows\Temporary\x.exe", "[Windows]")]
+    [InlineData(@"C:\WindowsApps\x.exe", "[Background]")]
+    public void OnlyWindowsOwnFoldersAreWindows(string path, string group)
+    {
+        Update(P(10, 0, path));
+        Assert.Contains($"+{group} (1)", Names());
+    }
+
     [Fact]
     public void TheTreeIsWhoOpenedWhom()
     {
@@ -318,6 +331,14 @@ public sealed class KosTasksCoreTests : IDisposable
         t.Add(4, 0, "System", [(5, 0), (5, 5)]);
         t.Add(88, 4, "app.exe", [(5, 5), (5, 5)]);
         Assert.Equal($"4|0|1004|System|42|{7 * Mb}|2|55|0\n88|4|1088|app.exe|42|{7 * Mb}|2|55|1\n", t.Read()); // suspended: every thread is
+    }
+
+    [Fact]
+    public void ANameThatHidesOrTurnsItsLettersShowsIt()
+    {
+        using var t = new Table();
+        t.Add(8, 0, "a\u202Egpj.exe", [(5, 0)]);
+        Assert.Contains("|a\uFFFDgpj.exe|", t.Read());
     }
 
     [Fact]

@@ -79,6 +79,7 @@ namespace KosTasks
                     process.Name.resize(length / sizeof(wchar_t));
                     memcpy(process.Name.data(), data + (name - base), process.Name.size() * sizeof(wchar_t));
                 }
+                process.Name = Shown(std::move(process.Name));
                 process.CpuTime = At<int64_t>(p, User) + At<int64_t>(p, Kernel);
                 process.Memory = At<uint64_t>(p, PrivateSet);
                 process.Threads = threads;
@@ -149,6 +150,14 @@ namespace KosTasks
         return path.size() > 3 && ((path[0] >= L'A' && path[0] <= L'Z') || (path[0] >= L'a' && path[0] <= L'z')) && path[1] == L':' && path[2] == L'\\';
     }
 
+    bool Unshowable(wchar_t c) { return c < 32 || c == 127 || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069) || c == 0xFEFF; }
+
+    std::wstring Shown(std::wstring text)
+    {
+        std::replace_if(text.begin(), text.end(), Unshowable, L'\uFFFD');
+        return text;
+    }
+
     // ---------- numbers as text ----------
 
     std::wstring FormatPercent(double percent)
@@ -179,7 +188,16 @@ namespace KosTasks
 
     // ---------- the list ----------
 
-    bool ProcessList::InWindows(const std::wstring& path) const { return Inside(path, _windows); }
+    /// What runs from Windows' folder is Windows' own, except from the parts of it any user can write to.
+    bool ProcessList::InWindows(const std::wstring& path) const
+    {
+        if (!Inside(path, _windows)) return false;
+        for (const wchar_t* open : { L"\\Temp", L"\\Tasks", L"\\Tracing", L"\\Registration\\CRMLog", L"\\System32\\Tasks", L"\\SysWOW64\\Tasks", L"\\System32\\FxsTmp", L"\\SysWOW64\\FxsTmp",
+                                     L"\\System32\\Com\\dmp", L"\\SysWOW64\\Com\\dmp", L"\\System32\\Microsoft\\Crypto\\RSA\\MachineKeys", L"\\System32\\spool\\PRINTERS",
+                                     L"\\System32\\spool\\SERVERS", L"\\System32\\spool\\drivers\\color" })
+            if (Inside(path, _windows + open)) return false;
+        return true;
+    }
     bool ProcessList::IsShell(const Process& p) const { return SameText(p.Path, _windows + L"\\explorer.exe"); }
 
     void ProcessList::Update(std::vector<Process> processes, bool frozen)
@@ -436,7 +454,7 @@ namespace KosTasks
             case Column::Name: return Label(n, row.Node);
             case Column::Pid: return std::to_wstring(n.Id.Pid);
             case Column::User: return n.User;
-            case Column::Path: return n.Path;
+            case Column::Path: return Shown(n.Path);
             default: return L"";
         }
     }

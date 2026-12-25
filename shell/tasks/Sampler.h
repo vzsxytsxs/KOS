@@ -35,6 +35,9 @@ namespace KosTasks
         double Gpu() const { double most = 0; for (const GpuCard& c : Cards) most = (std::max)(most, c.Use); return most; }
     };
 
+    /// Whether a process runs from the same file as this one (asked by its number: it isn't opened).
+    bool SameProgram(uint32_t pid);
+
     class Sampler
     {
     public:
@@ -42,8 +45,11 @@ namespace KosTasks
         ~Sampler();
         /// The process list alone (no counters), for the window's first frame.
         std::unique_ptr<Sample> First();
-        /// Starts the thread: every second it posts message to window with a Sample* in lParam, which the window deletes.
+        /// Starts the thread: every second it posts message to window, which then calls Take. The message carries nothing: any program can
+        /// post one, so a pointer in it could never be trusted.
         void Start(HWND window, UINT message);
+        /// The newest reading; null when it was taken already.
+        std::unique_ptr<Sample> Take();
         /// Minimized: the thread waits, and nothing is read until it is false again.
         void Pause(bool paused);
     private:

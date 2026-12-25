@@ -83,6 +83,11 @@ namespace KosTasks
     enum class Group { Apps, Background, Windows, Count };
     enum class View { Grouped, Tree };
 
+    /// A character that isn't seen or that turns the text around it (a file named "gpj.exe" shown as "exe.jpg").
+    bool Unshowable(wchar_t c);
+    /// A name or path as it is shown: such a character becomes a visible mark.
+    std::wstring Shown(std::wstring text);
+
     std::wstring FormatPercent(double percent);
     std::wstring FormatBytes(uint64_t bytes);
     /// How busy a number is, 0 (nothing to see) to 4: the cell's brightness.

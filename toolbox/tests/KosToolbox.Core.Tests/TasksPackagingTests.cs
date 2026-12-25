@@ -53,6 +53,23 @@ public class TasksPackagingTests
         foreach (var library in new[] { "ws2_32", "winhttp", "wininet", "urlmon" }) Assert.DoesNotContain(library, exe, StringComparison.OrdinalIgnoreCase);
     }
 
+    /// <summary>The app may run as administrator, and any program can post it a message: none may carry a pointer it follows. Nor may a DLL
+    /// it loads late come from the folder it is in (security review, round 1).</summary>
+    [Fact]
+    public void AMessageCarriesNoPointer_AndLateDllsComeFromSystem32()
+    {
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW" })
+        {
+            var at = app.IndexOf($"case {name}:", StringComparison.Ordinal);
+            Assert.True(at > 0, name);
+            Assert.DoesNotContain("lParam", app[at..app.IndexOf("            case ", at + 5, StringComparison.Ordinal)]);
+        }
+        var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
+        Assert.InRange(main.IndexOf("SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);", StringComparison.Ordinal), 0, main.IndexOf("CoInitializeEx(", StringComparison.Ordinal));
+        Assert.Contains("SameProgram(pid) && PostMessageW", main);
+    }
+
     /// <summary>Everything comes from the system's own tables: no handle to another process, for reading or anything else, is opened.</summary>
     [Fact]
     public void ItOpensNoProcess()

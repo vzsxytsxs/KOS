@@ -25,6 +25,7 @@
 #include <limits>
 #include <mutex>
 #include <queue>
+#include <set>
 #include <thread>
 #include "Register.h"
 #include "Text.h"
@@ -98,9 +99,15 @@ namespace
     ComPtr<ID2D1Factory> g_d2d;
     ComPtr<ID2D1DCRenderTarget> g_target;
 
-    std::mutex g_filesLock;
-    std::condition_variable g_filesReady;
-    std::queue<std::wstring> g_filesWanted;
+    /// Shared with the thread that reads files. Never destroyed: that thread may be waiting for a slow file when the app ends.
+    struct FileWork
+    {
+        std::mutex Lock;
+        std::condition_variable Ready;
+        std::queue<std::wstring> Wanted;
+        std::queue<FileInfo> Done;
+    };
+    FileWork& g_work = *new FileWork();
 
     int Px(int units) { return MulDiv(units, g_dpi, 96); }
 
@@ -118,8 +125,9 @@ namespace
             !VerQueryValueW(info.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void**>(&translation), &length) || length < sizeof *translation ||
             !VerQueryValueW(info.data(), Fmt(L"\\StringFileInfo\\%04x%04x\\FileDescription", translation->Language, translation->Page).c_str(), reinterpret_cast<void**>(&text), &length)) return L"";
         // any program writes what it likes there: a short single line, or its file's name is shown
-        std::wstring title(text, wcsnlen(text, length));
-        std::erase_if(title, [](wchar_t c) { return c < 32 || (c >= 0x200B && c <= 0x200F) || (c >= 0x202A && c <= 0x202E) || (c >= 0x2066 && c <= 0x2069); });
+        const size_t left = static_cast<size_t>(info.data() + info.size() - reinterpret_cast<const uint8_t*>(text)) / sizeof(wchar_t); // the length is the file's word
+        std::wstring title(text, wcsnlen(text, (std::min)(static_cast<size_t>(length), left)));
+        std::erase_if(title, Unshowable);
         const size_t first = title.find_first_not_of(L' ');
         return first == std::wstring::npos || title.size() > 80 ? L"" : title.substr(first);
     }
@@ -133,16 +141,20 @@ namespace
         {
             std::wstring path;
             {
-                std::unique_lock lock(g_filesLock);
-                g_filesReady.wait(lock, [] { return !g_filesWanted.empty(); });
-                path = std::move(g_filesWanted.front());
-                g_filesWanted.pop();
+                std::unique_lock lock(g_work.Lock);
+                g_work.Ready.wait(lock, [] { return !g_work.Wanted.empty(); });
+                path = std::move(g_work.Wanted.front());
+                g_work.Wanted.pop();
             }
-            auto info = std::make_unique<FileInfo>();
-            info->Path = path;
-            info->Title = TitleOf(path);
-            if (FAILED(SHDefExtractIconW(path.c_str(), 0, 0, &info->Icon, nullptr, static_cast<UINT>(Px(16))))) info->Icon = nullptr;
-            if (PostMessageW(g_window, WM_APP_FILE, 0, reinterpret_cast<LPARAM>(info.get()))) info.release();
+            FileInfo info{ path };
+            try { info.Title = TitleOf(path); }
+            catch (const std::exception&) {} // a version resource too big for the memory: the file's name is shown
+            if (FAILED(SHDefExtractIconW(path.c_str(), 0, 0, &info.Icon, nullptr, static_cast<UINT>(Px(16))))) info.Icon = nullptr;
+            {
+                const std::scoped_lock lock(g_work.Lock);
+                g_work.Done.push(std::move(info));
+            }
+            PostMessageW(g_window, WM_APP_FILE, 0, 0); // it carries nothing: any program can post one
         }
     }
 
@@ -160,11 +172,21 @@ namespace
             const auto [drive, first] = fixed.try_emplace(p.Path[0]);
             if (first) drive->second = GetDriveTypeW(p.Path.substr(0, 3).c_str()) != DRIVE_REMOTE;
             if (!drive->second) continue;
-            const std::scoped_lock lock(g_filesLock);
-            g_filesWanted.push(p.Path);
+            const std::scoped_lock lock(g_work.Lock);
+            g_work.Wanted.push(p.Path);
             asked = true;
         }
-        if (asked) g_filesReady.notify_one();
+        if (asked) g_work.Ready.notify_one();
+        if (g_files.size() < 1000) return;
+        // thousands of programs came and went: the ones not running give their icons back
+        std::set<std::wstring> running;
+        for (const Process& p : processes) running.insert(p.Path);
+        std::erase_if(g_files, [&](const auto& file)
+        {
+            if (running.contains(file.first)) return false;
+            if (file.second.Icon) DestroyIcon(file.second.Icon);
+            return true;
+        });
     }
 
     // ---------- the list ----------
@@ -210,7 +232,7 @@ namespace
         {
             text = n->Name + L"\n" + Fmt(T::DetailPid(), n->Id.Pid);
             if (!n->User.empty()) text += L"   " + n->User;
-            text += L"   " + (n->Path.empty() ? std::wstring(T::DetailNoPath()) : n->Path);
+            text += L"   " + (n->Path.empty() ? std::wstring(T::DetailNoPath()) : Shown(n->Path));
             if (!n->Services.empty()) text += L"\n" + Fmt(T::DetailServices(), n->Services.c_str());
         }
         SetText(g_detail, text);
@@ -886,7 +908,7 @@ namespace
     {
         const auto* n = ChosenNode();
         if (!n || !OpenClipboard(g_window)) return;
-        const std::wstring text = n->Name + L"\t" + std::to_wstring(n->Id.Pid) + L"\t" + n->Path + (n->Services.empty() ? L"" : L"\t" + n->Services);
+        const std::wstring text = n->Name + L"\t" + std::to_wstring(n->Id.Pid) + L"\t" + Shown(n->Path) + (n->Services.empty() ? L"" : L"\t" + n->Services);
         EmptyClipboard();
         const HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, (text.size() + 1) * sizeof(wchar_t));
         void* to = memory ? GlobalLock(memory) : nullptr;
@@ -1123,23 +1145,26 @@ namespace
                 MakeFonts();
                 {
                     // the icons again at the new size; the names stay
-                    const std::scoped_lock lock(g_filesLock);
-                    for (const auto& [path, file] : g_files) if (file.Icon) g_filesWanted.push(path);
+                    const std::scoped_lock lock(g_work.Lock);
+                    for (const auto& [path, file] : g_files) if (file.Icon) g_work.Wanted.push(path);
                 }
-                g_filesReady.notify_one();
+                g_work.Ready.notify_one();
                 const RECT* r = reinterpret_cast<const RECT*>(lParam);
                 SetWindowPos(window, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top, SWP_NOZORDER | SWP_NOACTIVATE);
                 Place();
                 return 0;
             }
             case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(820), Px(480) }; return 0;
-            case WM_APP_SAMPLE: TakeSample(std::unique_ptr<Sample>(reinterpret_cast<Sample*>(lParam))); return 0;
+            case WM_APP_SAMPLE: if (auto sample = g_sampler ? g_sampler->Take() : nullptr) TakeSample(std::move(sample)); return 0;
             case WM_APP_FILE:
             {
-                const std::unique_ptr<FileInfo> info(reinterpret_cast<FileInfo*>(lParam));
-                FileInfo& file = g_files[info->Path];
-                if (file.Icon) DestroyIcon(file.Icon);
-                file = *info;
+                const std::scoped_lock lock(g_work.Lock);
+                for (; !g_work.Done.empty(); g_work.Done.pop())
+                {
+                    FileInfo& file = g_files[g_work.Done.front().Path];
+                    if (file.Icon) DestroyIcon(file.Icon);
+                    file = std::move(g_work.Done.front());
+                }
                 InvalidateRect(g_list, nullptr, FALSE);
                 return 0;
             }
@@ -1255,6 +1280,8 @@ namespace
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
 {
+    // first of all: nothing loaded later may come from the folder the exe is in (it may be Downloads)
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     g_instance = instance;
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
     // KOS Setup, the KOS image's first boot and /publish, as an administrator: the Start menu shortcut (Register.h)
@@ -1275,7 +1302,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
             DWORD pid = 0;
             GetWindowThreadProcessId(open, &pid);
             AllowSetForegroundWindow(pid);
-            if (PostMessageW(open, WM_APP_SHOW, 0, 0)) return 0;
+            // only a window of this same program counts: another program's with its name would keep KOS Tasks from ever opening
+            if (SameProgram(pid) && PostMessageW(open, WM_APP_SHOW, 0, 0)) return 0;
         }
 
     ReadSettings();
