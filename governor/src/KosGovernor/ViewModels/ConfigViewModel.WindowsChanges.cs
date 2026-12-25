@@ -16,7 +16,7 @@ public sealed partial class ConfigViewModel
     static readonly Guid HighPerformance = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
     static readonly string[] SystemNames = { nameof(SysPowerPlan), nameof(SysPowerPlanId), nameof(PowerPlanOptions), nameof(SysStopUpdate), nameof(SysStopSearch),
         nameof(SysTransparency), nameof(SysCStates), nameof(SysCleanMemory), nameof(SysBackgroundEfficiency), nameof(SysGameCores), nameof(SysGameCoresSpec),
-        nameof(GameCoresOptions), nameof(SysCleanDelay), nameof(SysPurgeStandby), nameof(SysPurgeStandbyMb), nameof(SysPurgeFreeMb), nameof(SysRestrain), nameof(SysLowDisk),
+        nameof(GameCoresOptions), nameof(SysCleanDelay), nameof(SysPurgeStandby), nameof(SysPurgeStandbyMb), nameof(SysPurgeFreeMb), nameof(SysRestrain), nameof(SysLowDisk), nameof(SysKeepOff), nameof(KeepOffProblem),
         nameof(SysKeepAwake), nameof(SysBarOff), nameof(SysDwmMmcss), nameof(SysDirector), nameof(SysHeavyThreads), nameof(SysMoveBackground),
         nameof(SysNormalizePriorities), nameof(SysAvoidInterrupts), nameof(SysWifi), nameof(SysAudio), nameof(SysRtssOsd), nameof(SysRtssFrameLimit), nameof(SysRtssKeepRunning), nameof(RtssOsdOptions), nameof(OsdPreview), nameof(RtssStatus), nameof(SysRtssLimiterMode), nameof(SelectedOsdLayout), nameof(SysRtssOsdColor), nameof(RtssGameRows),
         nameof(TimerMode), nameof(TimerResolution), nameof(TimerOn), nameof(TimerNote), nameof(TimerSummary),
@@ -26,7 +26,7 @@ public sealed partial class ConfigViewModel
     void SetSystem(Action<GamemodeSystemSettings> set, string done) => Mutate(c => set(c.Active.System), done);
 
     // The line of each group on What it changes: how many of the group's switches are on.
-    public string GmCpuOn => OnOf(SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain, SysLowDisk);
+    public string GmCpuOn => OnOf(SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain, SysKeepOff, SysLowDisk);
     public string GmMemoryOn => OnOf(SysCleanMemory, SysPurgeStandby);
     public string GmWindowsOn => OnOf(SysStopUpdate, SysStopSearch, SysPowerPlan);
     public string GmDisplayOn => OnOf(SysDwmMmcss, SysTransparency, SysKeepAwake, SysBarOff, SysAudio, SysWifi);
@@ -126,6 +126,17 @@ public sealed partial class ConfigViewModel
         get => Sys.RestrainBackground;
         set { if (value != Sys.RestrainBackground) SetSystem(s => s.RestrainBackground = value, Txt.GcSaved); }
     }
+
+    public bool SysKeepOff
+    {
+        get => Sys.MoveBackgroundAlone;
+        set { if (value != Sys.MoveBackgroundAlone) SetSystem(s => s.MoveBackgroundAlone = value, Txt.GcSaved); }
+    }
+
+    /// <summary>Why <see cref="SysKeepOff"/> does nothing here: no core is left over with the game's cores as chosen now; null when some are.</summary>
+    public string? KeepOffProblem => KeepOffNote(Sys, _config.Masks, CpuTopology.Current);
+    internal static string? KeepOffNote(GamemodeSystemSettings s, IReadOnlyList<CpuMask> masks, CpuTopology topo) =>
+        BackgroundChanges.LeftOver(topo, s.GameCores && s.GameCoresSpec is { } spec ? CpuSpec.Resolve(spec, topo, masks, out _) : null) == 0 ? Txt.GmKeepOffNone : null;
 
     public bool SysLowDisk
     {

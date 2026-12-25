@@ -12,7 +12,7 @@ public class AntiCheatPolicyTests
     internal static GamemodeSystemSettings Everything() => new()
     {
         PowerPlan = true, StopWindowsUpdate = true, StopSearch = true, TransparencyOff = true, CStatesOff = true, PurgeStandby = true, KeepAwake = true, WifiLowLatency = true,
-        RestrainBackground = true, BackgroundLowDiskMemory = true, LowLatencyAudio = true, DwmMmcss = true, BackgroundEfficiency = true, GameCores = true, GameCoresSpec = "p-cores",
+        RestrainBackground = true, BackgroundLowDiskMemory = true, MoveBackgroundAlone = true, LowLatencyAudio = true, DwmMmcss = true, BackgroundEfficiency = true, GameCores = true, GameCoresSpec = "p-cores",
         HeavyThreads = 3, MoveBackground = true, NormalizePriorities = true, AvoidInterrupts = true,
         // what the switch skips
         CleanMemory = true, ThreadDirector = true,
@@ -53,7 +53,7 @@ public class AntiCheatPolicyTests
         foreach (var p in props) Assert.Equal(p.GetValue(s), p.GetValue(e));
         // The ones a game's own rules and the other gamemode changes rely on, by name.
         Assert.True(e.GameCores); Assert.Equal("p-cores", e.GameCoresSpec); Assert.True(e.PowerPlan); Assert.True(e.BackgroundEfficiency);
-        Assert.True(e.BackgroundLowDiskMemory); // it never touches the game
+        Assert.True(e.BackgroundLowDiskMemory && e.MoveBackgroundAlone); // they never touch the game
         Assert.True(e.RestrainBackground); Assert.True(e.PurgeStandby); Assert.True(e.DwmMmcss); Assert.True(e.LowLatencyAudio); Assert.True(e.KeepAwake);
     }
 
