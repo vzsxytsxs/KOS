@@ -1303,6 +1303,9 @@ begin
   StopEngine; // KOS Firewall is off already (InitializeUninstall)
   if InstalledReg('engine') and FileExists(Engine) and not (Exec(Engine, '--setup sign-in off', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
     Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
+  // The file the automatic clips put in Counter-Strike 2's folder (only KOS's own; none: nothing to do).
+  if InstalledReg('engine') and FileExists(Engine) and not (Exec(Engine, '--setup clips-off', '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0)) then
+    Log('The automatic clips'' file couldn''t be removed from Counter-Strike 2''s folder (see the engine log).');
   KeepEqualizer := not EqualizerOffEverywhere;
   if KeepEqualizer then Log('The equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosVideo.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
