@@ -6,15 +6,19 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
@@ -22,8 +26,10 @@ import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.service.notification.NotificationListenerService
 import androidx.core.content.ContextCompat
+import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
@@ -44,7 +50,20 @@ object PanelChoice {
 
     fun pcSays(c: Context, panel: Boolean) { val g = gate(c); if (g.on) apply(c, g.pcSays(panel)) }
 
-    fun forget(c: Context) { PhonePanelService.stop(c); prefs(c).edit().clear().apply() }
+    fun forget(c: Context) { PhonePanelService.stop(c); ShareToPc.show(c, false); prefs(c).edit().clear().apply() }
+
+    /** The parts with a switch of their own ([PanelItem]) that are on. */
+    fun items(c: Context): Set<String> = PanelItem.ALL.filter { prefs(c).getBoolean("item-$it", false) }.toSet()
+
+    fun setItem(c: Context, item: String, on: Boolean) {
+        prefs(c).edit().putBoolean("item-$item", on).apply()
+        if (item == PanelItem.CLIP) ShareToPc.show(c, on)
+        PhonePanelService.running?.itemsChanged()
+    }
+
+    /** The ringer was silenced from the PC for the call under way (put back when it ends, also after the app was killed meanwhile). */
+    fun hushed(c: Context) = prefs(c).getBoolean("hushed", false)
+    fun setHushed(c: Context, on: Boolean) = prefs(c).edit().putBoolean("hushed", on).commit()
 
     /** The networks where the PC answered the background connection, the last five. */
     fun home(c: Context): List<String> = prefs(c).getString("home", "")!!.split('\n').filter { it.isNotEmpty() }
@@ -64,7 +83,16 @@ object PanelChoice {
 class PhonePanelService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val sender = Executors.newSingleThreadExecutor { Thread(it, "kos-panel").apply { isDaemon = true } }
-    private val mirror = PanelMirror { KosNotifications.icon(this, it) }
+    private val store by lazy { PanelStore(this) }
+    private val mirror = PanelMirror({ store.small(it) }) { KosNotifications.icon(this, it) }
+    @Volatile private var pcVersion = 0
+    /** The list of pictures is read again only when Android says one came or went. */
+    @Volatile private var photosNew = true
+    private var watching = false
+    private val photoWatch = object : ContentObserver(main) { override fun onChange(self: Boolean) { photosNew = true; changed() } }
+    private val fileIn = FileIn({ name, size -> if (PanelItem.FILES in can()) store.place(name, size) { uri, mime -> arrived = uri to mime } else null }, ::reply, ::received)
+    private var arrived: Pair<Uri, String>? = null
+    private val pictureOut = PictureOut(::reply)
     private val retry = PanelRetry()
     private val strangers = Strangers()
     private lateinit var lans: Lans
@@ -104,6 +132,8 @@ class PhonePanelService : Service() {
         }
         ContextCompat.registerReceiver(this, events, filter, ContextCompat.RECEIVER_NOT_EXPORTED) // Android's own broadcasts still come
         lans.start()
+        watchPhotos()
+        if (PanelChoice.hushed(this)) hush(false) // killed during a call
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -131,6 +161,10 @@ class PhonePanelService : Service() {
     override fun onDestroy() {
         running = null
         ringer.stop()
+        if (PanelChoice.hushed(this)) hush(false)
+        fileIn.drop()
+        pictureOut.drop()
+        if (watching) contentResolver.unregisterContentObserver(photoWatch)
         getSystemService(AlarmManager::class.java).cancel(retryIntent())
         main.removeCallbacksAndMessages(null)
         lans.stop()
@@ -164,6 +198,8 @@ class PhonePanelService : Service() {
         if (c != null && before.any { it !in now }) { // its network is gone: a dead connection would only show minutes later
             client = null
             online = false
+            fileIn.drop()
+            pictureOut.drop()
             showNotification()
             sender.execute { c.close() }
         }
@@ -194,6 +230,8 @@ class PhonePanelService : Service() {
     private fun lost() {
         client = null
         online = false
+        fileIn.drop()
+        pictureOut.drop()
         showNotification()
         val wait = retry.failed(atHome()) ?: return
         // inexact, and allowed while the phone sleeps: no exact-alarm permission
@@ -212,6 +250,8 @@ class PhonePanelService : Service() {
         override fun onPcInfo(info: PcInfo) = mine {
             if (!info.panel) { pcOff(); return@mine } // also a PC too old to know the panel
             online = true
+            pcVersion = info.version
+            photosNew = true
             retry.changed()
             PanelChoice.addHome(this@PhonePanelService, lans.keys())
             mirror.reset()
@@ -226,11 +266,70 @@ class PhonePanelService : Service() {
 
         override fun onAsk(ask: PanelAsk) { awake(); mine { answer(ask) } }
 
+        /** On the reading thread, and only while this connection is the one in use: writing a file slowly slows the PC. */
+        override fun onMove(what: String, m: JSONObject) {
+            if (client !== owner) return
+            awake()
+            when (what) {
+                "l-file" -> fileIn.file(m)
+                "l-data" -> fileIn.data(m)
+                "l-got" -> pictureOut.got(m)
+                "l-stop" -> { val n = m.optInt("n", -1); fileIn.stop(n); pictureOut.stop(n) }
+            }
+        }
+
         override fun onEnded(how: Ended, error: String?) = mine { if (how == Ended.Refused) pcOff() else if (how != Ended.Closed) lost() }
     }
 
     /** Awake long enough to read and send a few lines (the phone may have been asleep). */
     private fun awake() = wake.acquire(5_000)
+
+    // ---------- the parts with a switch of their own ----------
+    private fun can() = PanelItem.can(PanelChoice.items(this), pcVersion, Build.VERSION.SDK_INT, PanelStore.photos(this), KosNotifications.current != null)
+
+    /** One of them was turned on or off, or a permission changed. */
+    fun itemsChanged() {
+        photosNew = true
+        watchPhotos()
+        if (PanelItem.FILES !in PanelChoice.items(this)) fileIn.drop()
+        if (PanelItem.PHOTOS !in PanelChoice.items(this)) pictureOut.drop()
+        changed()
+    }
+
+    private fun watchPhotos() {
+        val want = PanelItem.PHOTOS in PanelChoice.items(this) && PanelStore.photos(this)
+        if (want == watching) return
+        watching = want
+        if (want) contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, photoWatch) else contentResolver.unregisterContentObserver(photoWatch)
+    }
+
+    /** From any thread; a dropped connection shows on the reading thread. */
+    private fun reply(m: JSONObject) { client?.line(m) }
+
+    /** Text the person shared to the PC: false when the PC isn't there, or the part is off. */
+    fun share(text: String): Boolean {
+        val c = client
+        if (!online || c == null || PanelItem.CLIP !in can()) return false
+        awake()
+        return try { sender.execute { try { c.line(JSONObject().put("t", "l-text").put("text", PanelLimits.cut(text, ShareToPc.MAX))) } catch (_: Exception) { } }; true } catch (_: RejectedExecutionException) { false } // dropped meanwhile, or ending
+    }
+
+    /** A file from the PC is whole: a quiet notification that opens it. */
+    private fun received(name: String) {
+        val (uri, mime) = arrived ?: return
+        val m = getSystemService(NotificationManager::class.java)
+        m.createNotificationChannel(NotificationChannel(FILE_CHANNEL, getString(R.string.panel_file_channel), NotificationManager.IMPORTANCE_LOW))
+        val view = PendingIntent.getActivity(this, uri.hashCode(), Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), PendingIntent.FLAG_IMMUTABLE)
+        m.notify(uri.toString(), FILE_NOTE, Notification.Builder(this, FILE_CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle(name)
+            .setContentText(getString(R.string.panel_file_here)).setAutoCancel(true).setContentIntent(view).build())
+    }
+
+    /** Only the ringing, only for this call; it needs the Do Not Disturb access, as Android asks of whoever mutes the ringer. */
+    private fun hush(on: Boolean): Boolean = try {
+        PanelChoice.setHushed(this, on)
+        getSystemService(AudioManager::class.java).adjustStreamVolume(AudioManager.STREAM_RING, if (on) AudioManager.ADJUST_MUTE else AudioManager.ADJUST_UNMUTE, 0)
+        true
+    } catch (_: SecurityException) { PanelChoice.setHushed(this, false); false }
 
     // ---------- what is shown ----------
     /** Something may have changed (any thread): gathered for a moment, then only the difference is sent. */
@@ -250,6 +349,11 @@ class PhonePanelService : Service() {
             sender.execute {
                 mirror.status(status())
                 KosNotifications.current?.let { mirror.notes(it.notes()); mirror.media(it.media()) } ?: run { mirror.notes(emptyList()); mirror.media(PanelMedia.NONE) }
+                val can = can()
+                if (photosNew && PanelItem.PHOTOS in can) { photosNew = false; mirror.photos(store.pictures()) }
+                val call = if (PanelItem.CALLS in can) KosNotifications.current?.call(dnd() >= 0, PanelChoice.hushed(this)) ?: PanelCall.NONE else PanelCall.NONE
+                if (call.id.isEmpty() && PanelChoice.hushed(this)) hush(false) // the call is over: the ringer as it was
+                mirror.call(call)
                 val lines = mirror.take(max)
                 try { lines.forEach(c::line) } catch (_: Exception) { } // the reading thread reports the dropped connection
                 main.post {
@@ -266,7 +370,7 @@ class PhonePanelService : Service() {
         val scale = (b?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100).coerceAtLeast(1)
         val charging = b?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) == BatteryManager.BATTERY_STATUS_CHARGING
         val full = if (charging && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) getSystemService(BatteryManager::class.java).computeChargeTimeRemaining() else -1
-        return PanelStatus(level * 100 / scale, charging, PanelStatus.fullMin(full), dnd(), ringer.ringing, KosNotifications.current != null)
+        return PanelStatus(level * 100 / scale, charging, PanelStatus.fullMin(full), dnd(), ringer.ringing, KosNotifications.current != null, can())
     }
 
     private fun dnd(): Int {
@@ -293,6 +397,15 @@ class PhonePanelService : Service() {
             "l-clear" -> done(listener?.clear() == true)
             "l-reply" -> done(listener?.reply(ask.id, ask.text) == true)
             "l-media" -> done(listener?.mediaKey(ask.key) == true)
+            "l-clip" -> done(PanelItem.CLIP in can() && try {
+                getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), ask.text)); true
+            } catch (_: RuntimeException) { false }) // Android refused it
+            "l-call" -> done(PanelItem.CALLS in can() && if (ask.key == "decline") listener?.decline(ask.id) == true else dnd() >= 0 && hush(true))
+            "l-get" -> Thread({ // not answered with done(): the transfer says how it ended
+                val picture = if (PanelItem.PHOTOS in can()) try { store.open(ask.id) } catch (_: Exception) { null } else null // gone, or no longer allowed
+                if (picture == null) try { c.line(ask.done(false)) } catch (_: Exception) { } // dropped
+                else pictureOut.run(ask.n, picture.first, picture.second, picture.third)
+            }, "kos-picture").start()
         }
     }
 
@@ -328,6 +441,8 @@ class PhonePanelService : Service() {
     companion object {
         private const val NOTE = 1
         private const val RING_NOTE = 2
+        private const val FILE_NOTE = 3
+        private const val FILE_CHANNEL = "files"
         private const val CHANNEL = "panel"
         private const val RING_CHANNEL = "find"
         private const val OFF = "org.thekos.phone.PANEL_OFF"

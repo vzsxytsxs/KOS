@@ -100,6 +100,8 @@ class KosClient(
         /** The PC asked whether the background connection is there (answered already). */
         fun onPing() {}
         fun onAsk(ask: PanelAsk) {}
+        // protocol version 5, on the background connection: a transfer's lines ([what] "l-file", "l-data", "l-got", "l-stop")
+        fun onMove(what: String, m: JSONObject) {}
         // protocol version 2
         fun onGames(games: List<Game>) {}
         /** A game's cover (JPEG), or a null image when the PC's answer isn't one. */
@@ -332,6 +334,7 @@ class KosClient(
                     "shot" -> listener.onShot(Shot.parse(m))
                     "panel" -> listener.onPanel(flag(m, "panel"))
                     "ping" -> if (link) { send(JSONObject().put("t", "pong")); listener.onPing() }
+                    "l-file", "l-data", "l-got", "l-stop" -> if (link) listener.onMove(m.optString("t"), m)
                     else -> if (link) PanelAsk.parse(m)?.let { listener.onAsk(it) }
                 }
             }

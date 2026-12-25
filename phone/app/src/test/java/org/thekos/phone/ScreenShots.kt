@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -191,6 +193,12 @@ class ScreenShots(private val device: String) {
     @Test fun panel_before() = shot(null, "Show on the PC", "") { PanelContent(false, false, PanelAccess(false, false, false), true, true, {}, {}, {}, {}, {}) }
 
     @Test fun panel_accesses() = shot(null, "Show on the PC", "") { PanelContent(true, false, PanelAccess(false, true, false), true, true, {}, {}, {}, {}, {}) }
+
+    @Test fun panel_parts() = shot(null, "Show on the PC", "") {
+        Column(Modifier.offset(y = (-560).dp).wrapContentHeight(Alignment.Top, unbounded = true)) {
+            PanelContent(true, false, PanelAccess(true, true, false, photos = false), true, true, {}, {}, {}, {}, {}, items = setOf(PanelItem.FILES, PanelItem.PHOTOS, PanelItem.CALLS))
+        }
+    }
 
     @Test fun panel_all_given_pc_off() = shot(null, "Show on the PC", "") { PanelContent(true, true, PanelAccess(true, true, true), true, true, {}, {}, {}, {}, {}) }
 
