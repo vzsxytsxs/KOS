@@ -576,16 +576,18 @@ namespace
         return CDRF_SKIPDEFAULT;
     }
 
-    void DrawStatic(const DRAWITEMSTRUCT& item)
+    /// The texts: Windows' plain ones, so a screen reader calls them texts (an owner-drawn one is an image to it), painted here.
+    LRESULT CALLBACK TextProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR id, DWORD_PTR)
     {
+        if (message == WM_ERASEBKGND) return 1;
+        if (message != WM_PAINT) return DefSubclassProc(window, message, wParam, lParam);
         wchar_t text[1024];
-        GetWindowTextW(item.hwndItem, text, ARRAYSIZE(text));
-        Buffered(item.hDC, item.rcItem, [&](HDC dc)
+        GetWindowTextW(window, text, ARRAYSIZE(text));
+        PaintWindow(window, [&](HDC dc, RECT r)
         {
-            RECT r = item.rcItem;
-            Fill(dc, r, item.CtlID == IdTotals ? Win : item.CtlID == IdDetail ? Raise : Sheet);
-            if (item.CtlID == IdTotals) Write(dc, text, r, g_bold, Light, DT_RIGHT);
-            else if (item.CtlID == IdStrip) Write(dc, text, r, g_small, g_paused ? Warn : Muted);
+            Fill(dc, r, id == IdTotals ? Win : id == IdDetail ? Raise : Sheet);
+            if (id == IdTotals) Write(dc, text, r, g_bold, Light, DT_RIGHT);
+            else if (id == IdStrip) Write(dc, text, r, g_small, g_paused ? Warn : Muted);
             else
             {
                 Fill(dc, { r.left, r.top, r.right, r.top + 1 }, Line);
@@ -602,6 +604,7 @@ namespace
                 }
             }
         });
+        return 0;
     }
 
     // ---------- performance ----------
@@ -1072,10 +1075,10 @@ namespace
         g_views[0] = Child(WC_BUTTONW, T::Grouped(), choice | WS_GROUP | WS_TABSTOP, IdGrouped);
         g_views[1] = Child(WC_BUTTONW, T::Tree(), choice, IdTree);
         g_columns = Child(WC_BUTTONW, T::Columns(), WS_VISIBLE | WS_GROUP | WS_TABSTOP | BS_PUSHBUTTON, IdColumns);
-        g_totals = Child(WC_STATICW, L"", WS_VISIBLE | SS_OWNERDRAW, IdTotals);
-        g_strip = Child(WC_STATICW, L"", WS_VISIBLE | SS_OWNERDRAW, IdStrip);
+        g_totals = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdTotals);
+        g_strip = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdStrip);
         g_list = Child(WC_LISTVIEWW, T::Processes(), WS_VISIBLE | WS_TABSTOP | WS_GROUP | LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL | LVS_SHOWSELALWAYS, IdList);
-        g_detail = Child(WC_STATICW, L"", WS_VISIBLE | SS_OWNERDRAW, IdDetail);
+        g_detail = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdDetail);
         g_resources = Child(WC_LISTBOXW, T::Resources(), WS_TABSTOP | WS_GROUP | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, IdResources);
         g_chart = Child(L"KosTasksChart", L"", WS_TABSTOP | WS_GROUP, IdChart);
         g_header = ListView_GetHeader(g_list);
@@ -1086,6 +1089,7 @@ namespace
         SetWindowLongPtrW(g_header, GWL_STYLE, GetWindowLongPtrW(g_header, GWL_STYLE) | HDS_NOSIZING);
         SetWindowSubclass(g_header, HeaderProc, 1, 0);
         SetWindowSubclass(g_list, ListProc, 1, 0);
+        for (const HWND text : { g_totals, g_strip, g_detail }) SetWindowSubclass(text, TextProc, static_cast<UINT_PTR>(GetDlgCtrlID(text)), 0);
         for (const HWND window : { g_list, g_resources, g_search }) SetWindowTheme(window, L"DarkMode_Explorer", nullptr);
         Button_SetCheck(g_tabs[0], BST_CHECKED);
         Button_SetCheck(g_views[g_processes.CurrentView() == View::Tree ? 1 : 0], BST_CHECKED);
@@ -1159,12 +1163,7 @@ namespace
                 return 0;
             }
             case WM_MEASUREITEM: reinterpret_cast<MEASUREITEMSTRUCT*>(lParam)->itemHeight = static_cast<UINT>(Px(58)); return TRUE;
-            case WM_DRAWITEM:
-            {
-                const auto& item = *reinterpret_cast<const DRAWITEMSTRUCT*>(lParam);
-                if (item.CtlID == IdResources) DrawResource(item); else DrawStatic(item);
-                return TRUE;
-            }
+            case WM_DRAWITEM: DrawResource(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam)); return TRUE;
             case WM_CTLCOLOREDIT:
                 SetTextColor(reinterpret_cast<HDC>(wParam), Light);
                 SetBkColor(reinterpret_cast<HDC>(wParam), RGB(13, 13, 16));
