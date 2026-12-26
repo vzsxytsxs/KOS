@@ -783,7 +783,7 @@ begin
   LockOne('Setup', Download[1]);
   LockOne('tools', Download[2]); // the tools part is extracted here as administrator: only SYSTEM and Administrators write, Users read and run
 end;
-{ Renames a Windows exe KOS Start turned off (Base without the extension) back from .old. True: it is in place, or there is nothing to rename. }
+{ Renames a Windows exe KOS turned off (Base without the extension) back from .old. True: it is in place, or there is nothing to rename. }
 function RenameBack(Base, What: String): Boolean;
 var
   SuperUser: String;
@@ -799,7 +799,7 @@ begin
   else if not Exec(SuperUser, '/ws "' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" -NoProfile $env:PSModulePath=''' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\Modules') + '''; Rename-Item -Path "' + Base + '.old" -NewName "' + ExtractFileName(Base) + '.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Code := -1;
   if FileExists(Base + '.exe') then begin
-    Log(What + ' turned back on (KOS Engine, which starts KOS Start, is removed or no longer starts at sign-in).');
+    Log(What + ' turned back on (what KOS put in its place is removed or no longer starts at sign-in).');
     Exit;
   end;
   Log(Format('%s couldn''t be renamed back through %s (exit code %d; -2: superUser is missing, -1: it didn''t start).', [What, SuperUser, Code]));
@@ -1292,6 +1292,8 @@ begin
     Result := False;
     Exit;
   end;
+  // Turned off in KOS Toolbox, which goes too: Windows' notifications and calendar back (a failure is only logged: nothing depends on them).
+  RenameBack(ExpandConstant('{win}\SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost'), 'Windows'' notifications and calendar');
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   Config := ExpandConstant('{commonappdata}\TheKOS\Firewall\config.json');
   if InstalledReg('engine') and FileExists(Engine) then begin

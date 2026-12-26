@@ -38,6 +38,8 @@ cd /d %SystemRoot%
 %SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.old" -NewName "StartMenuExperienceHost.exe"
 :: superUser waits for the rename: Open-Shell is only turned off once the Windows Start menu is back.
 if exist "%SMEH%\StartMenuExperienceHost.exe" goto e_openshell
+:: Windows' quick settings are tried all the same: KOS Start, which had its own, may be off already.
+call :shellhost_on
 echo The Windows Start menu could not be restored, so Open-Shell was left on.
 if "%~1"=="" pause
 exit /b 1
@@ -78,6 +80,7 @@ if not exist "%SystemRoot%\superUser64.exe" (
 %SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
 :: superUser waits for the rename: read back once before reporting.
 if exist "%SMEH%\StartMenuExperienceHost.old" if not exist "%SMEH%\StartMenuExperienceHost.exe" goto d_done
+if not "%input%"=="3" call :shellhost_on
 echo The Windows Start menu could not be turned off.
 if "%~1"=="" pause
 exit /b 1

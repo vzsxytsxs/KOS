@@ -163,7 +163,15 @@ public class ImageSuperUserTests
         Assert.Contains("Move-Item -Force -Path \"%SEH%.exe\" -Destination \"%SEH%.old\"", seh);
         Assert.Contains("if exist \"%SEH%.old\" if not exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
         Assert.Contains("-NewName \"ShellExperienceHost.exe\"\r\nif exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
-        Assert.Contains("ShellHost.exe renamed to .old", Read(@"image\tests\verify-iso.ps1"));
+        Assert.Contains(@"(Test-Path ""$env:SystemRoot\System32\ShellHost.old"") -and -not (Test-Path ""$env:SystemRoot\System32\ShellHost.exe"")", Read(@"image\tests\verify-iso.ps1"));
+        // A Start menu rename that fails leaves the quick settings no worse off.
+        Assert.Contains("call :shellhost_on\r\necho The Windows Start menu could not be restored", start);
+        Assert.Contains("if not \"%input%\"==\"3\" call :shellhost_on\r\necho The Windows Start menu could not be turned off.", start);
+        // KosStart.exe hands a press to Windows' own quick settings only while their file is there.
+        Assert.Contains("claimPanel ? g_windowsQuick : g_windowsStart", Read(@"shell\start\KosStart.cpp"));
+        Assert.Contains("if (panel && !claimPanel && g_windowsQuick)", Read(@"shell\start\KosStart.cpp"));
+        Assert.Contains("if (!(g_windowsQuick = WindowsQuickThere()))", Read(@"shell\start\Panel.h"));
+        Assert.Contains("if (key && !XamlTaskbar() && WindowsQuickThere())", Read(@"shell\start\Panel.h"));
         foreach (var rel in new[] { @"image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd", @"image\src\ProgramData\TheKOS\bin\2\DeviceProfile.cmd" })
         {
             var text = Read(rel);
