@@ -303,6 +303,8 @@ public class StutterTests
         Assert.Equal(new StutterReason(StutterCause.Device, "Headphones"), Assert.Single(r.List[0].Reasons));
         Assert.Equal(StutterCause.DriverReset, Assert.Single(r.List[1].Reasons).Cause);
         Assert.Empty(Report(log, resets: 150_000).List[1].Reasons);
+        Assert.Equal([StutterCause.Device], r.NotWatched); // the mouse's drop couldn't be placed: said, not hidden
+        Assert.Empty(Report(new()).NotWatched);
     }
 
     [Fact]
@@ -342,6 +344,12 @@ public class StutterTests
         }
         Assert.Equal(0ul, Read(true, 1, dxgi: false));
     }
+
+    [Theory]
+    [InlineData(false, 10_000, true)]
+    [InlineData(false, 9_000, false)]  // a launcher's window, or a game closed at once
+    [InlineData(true, 60_000, false)]  // the watch stopped on an error
+    public void NoStuttersIsSaidOnlyOfAGameThatWasWatched(bool failed, double judged, bool measured) => Assert.Equal(measured, StutterWatch.Measured(failed, judged));
 
     [Fact]
     public void HowMuchWasLookedAtIsKnown()

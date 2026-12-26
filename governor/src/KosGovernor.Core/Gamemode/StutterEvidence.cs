@@ -163,6 +163,7 @@ internal sealed class StutterLog
     readonly List<(FoundStutter At, List<StutterReason> Reasons)> _all = new();
     readonly List<(double From, double To, StutterReason What)> _drops = new();
     int _more;
+    bool _unplaced;
 
     public void Add(FoundStutter s, List<StutterReason> reasons)
     {
@@ -176,7 +177,8 @@ internal sealed class StutterLog
     /// <summary>A device or network link that dropped some time between the two moments.</summary>
     public void Dropped(double from, double to, string name, bool link)
     {
-        if (_drops.Count < MaxKept && to - from <= DropMs) _drops.Add((from, to, link ? new(StutterCause.Network, name + "|down") : new(StutterCause.Device, name)));
+        if (to - from > DropMs) _unplaced = true;
+        else if (_drops.Count < MaxKept) _drops.Add((from, to, link ? new(StutterCause.Network, name + "|down") : new(StutterCause.Device, name)));
     }
 
     /// <param name="driverResets">When the display driver was reset, on the same clock.</param>
@@ -184,6 +186,7 @@ internal sealed class StutterLog
     {
         var report = new SessionStutters { Measured = measured, Ping = ping };
         if (!measured) return report;
+        if (_unplaced) report.NotWatched.Add(StutterCause.Device);
         var list = new List<SessionStutter>();
         foreach (var (s, seen) in _all)
         {

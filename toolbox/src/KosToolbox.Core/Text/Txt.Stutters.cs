@@ -10,7 +10,7 @@ public static partial class Txt
         "Momentos em que um quadro do jogo demorou muito mais que os vizinhos, e o que o KOS Engine viu na mesma hora. Ter acontecido junto não prova que foi a causa. O KOS deixa de fora o que parece carregamento, um menu abrindo com o ponteiro do mouse ou o jogo fora da frente, mas alguns desses ainda podem aparecer.");
     public static string GameStutterCountOf(int n) => n == 1 ? L("1 stutter", "1 travamento") : L($"{n} stutters", $"{n} travamentos");
     public static string GameStutterNone => L("No stutters.", "Nenhum travamento.");
-    public static string GameStutterNotMeasured => L("The game's frame times couldn't be read, so stutters can't be found.", "Não deu para ler o tempo dos quadros do jogo, então não dá para achar travamentos.");
+    public static string GameStutterNotMeasured => L("The game's frame times couldn't be read, or too little of it was seen, so stutters can't be found.", "Não deu para ler o tempo dos quadros do jogo, ou ele foi visto por pouco tempo, então não dá para achar travamentos.");
     public static string GameStutterPingFailed => L("The network couldn't be fully watched: the router or the address never answered a ping (a firewall can refuse them).", "Não deu para observar a rede por completo: o roteador ou o endereço nunca respondeu a um ping (um firewall pode recusar).");
     public static string GameStutterPingOff => L("The network wasn't watched (KOS Governor › Settings has the option).", "A rede não foi observada (a opção está em KOS Governor › Configurações).");
     public static string GameStutterNotWatched(string causes) => L($"Couldn't be watched: {causes}.", $"Não deu para observar: {causes}.");
@@ -48,6 +48,7 @@ public static partial class Txt
         StutterCause.Interrupts => L("the drivers", "os drivers"),
         StutterCause.Disk => L("the disk", "o disco"),
         StutterCause.GpuLimit => L("the graphics card's limits", "os limites da placa de vídeo"),
+        StutterCause.Device => L("when a device dropped", "quando um dispositivo caiu"),
         StutterCause.CpuLimit => L("the processor's heat", "o calor do processador"),
         _ => GameStutterCauseName(cause),
     };

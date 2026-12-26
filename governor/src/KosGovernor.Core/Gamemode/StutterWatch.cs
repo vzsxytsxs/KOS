@@ -263,13 +263,15 @@ internal sealed class StutterWatch : IDisposable
             return new();
         }
         if (!_sawGame) return null;
-        var report = _log.Report(!_failed && _finder.JudgedMs >= MinJudgedMs, !_pinged ? StutterPing.Off : _routerAnswered && _hostAnswered ? StutterPing.Worked : StutterPing.Failed,
+        var report = _log.Report(Measured(_failed, _finder.JudgedMs), !_pinged ? StutterPing.Off : _routerAnswered && _hostAnswered ? StutterPing.Worked : StutterPing.Failed,
             driverResets.Select(d => _startMs + (d - _start).TotalMilliseconds).ToList(), ms => _start.AddMilliseconds(ms - _startMs));
         if (!_trace.Ring) report.NotWatched.AddRange([StutterCause.Interrupts, StutterCause.Disk]);
         if (_bus is null) report.NotWatched.Add(StutterCause.GpuLimit);
         if (_cpuSensors is null) report.NotWatched.Add(StutterCause.CpuLimit);
         return report;
     }
+
+    internal static bool Measured(bool failed, double judgedMs) => !failed && judgedMs >= MinJudgedMs;
 
     /// <summary>Only asks: the watch's thread closes what it uses, and the ping's ends with its last reply.</summary>
     public void Dispose() => _stop.Set();
