@@ -456,6 +456,7 @@ namespace
     {
         const wchar_t* names[] = { L"Columns", L"ClassicColumns" };
         for (int i = 0; i < 2; i++) g_masks[i] = (ReadSetting(names[i], g_masks[i]) & ((1u << static_cast<int>(Column::Count)) - 1)) | 1; // the name is always there
+        g_masks[0] &= ~(1u << static_cast<int>(Column::Status)); // Classic's alone
         const DWORD sort = ReadSetting(L"Sort", static_cast<DWORD>(Column::Cpu));
         g_processes.SetSort(sort < static_cast<DWORD>(Column::Count) ? static_cast<Column>(sort) : Column::Cpu, ReadSetting(L"Descending", 1) != 0);
         g_processes.SetView(ReadSetting(L"Tree", 0) ? View::Tree : View::Grouped);
@@ -511,6 +512,7 @@ namespace
         for (const ColumnInfo& c : Columns)
         {
             const UINT i = static_cast<UINT>(c.Is);
+            if (c.Is == Column::Status && !Classic()) continue; // the others say it after the name
             if (i) Item(menu, IdShow + i, (*c.Name)(), ShowsColumn(c.Is));
             Item(sort, IdSortBy + i, (*c.Name)(), g_processes.SortColumn() == c.Is);
         }
@@ -1176,7 +1178,10 @@ namespace
     {
         const COLORREF color = ColorOf(resource);
         const int left = page.left + Px(26), right = page.right - Px(24), rows = static_cast<int>(resource.Rows.size());
-        const bool bar = !resource.Parts.empty(), net = !resource.Dashed.empty() && resource.Title2.empty(), second = !resource.Title2.empty();
+        // a short window keeps the numbers and gives up the second chart
+        const auto roomFor = [&](int more) { return page.bottom - Px(37) - rows * Px(51) - more; };
+        const int wanted = !resource.Parts.empty() ? Px(90) : !resource.Title2.empty() ? Px(104) : 0;
+        const bool roomy = roomFor(wanted) >= page.top + Px(135), net = !resource.Dashed.empty() && resource.Title2.empty(), second = roomy && wanted, bar = second && !resource.Parts.empty();
         if (ShowsFocus(g_chart)) Frame(dc, page, Accent);
         const std::wstring& title = resource.Number.empty() ? resource.Title : resource.Number;
         Put(dc, title, left - Px(2), page.top + Px(15), g_huge, Ink);
@@ -1186,8 +1191,7 @@ namespace
         Put(dc, resource.Top, right, page.top + Px(58), g_caption, Muted, true);
 
         // from the bottom up: the numbers, the second chart, and the first takes the rest
-        const int extra = bar ? Px(90) : second ? Px(104) : 0;
-        RECT chart{ left, page.top + Px(74), right, (std::max)(page.top + Px(135), page.bottom - Px(37) - rows * Px(51) - extra) };
+        RECT chart{ left, page.top + Px(74), right, (std::max)(page.top + Px(135), roomFor(second ? wanted : 0)) };
         DrawClassicHistory(dc, chart, color, net ? resource.Solid : resource.History, net ? &resource.Dashed : nullptr, resource.Max, resource.Tick, true);
         const auto time = [&](int y) { Put(dc, T::LastMinute(), left, y, g_caption, Muted); Put(dc, L"0", right, y, g_caption, Muted, true); };
         time(chart.bottom + Px(2));
@@ -1362,6 +1366,7 @@ namespace
     struct Places { RECT Search, Sheet, Title; };
     int g_buttonsWidth; // the views, Columns and Options side by side
     int LeastWidth() { return g_simple ? 300 : g_look.Is == Style::Classic ? 560 : 820; }
+    int LeastHeight() { return g_simple ? 200 : Classic() ? 460 : 400; } // Classic: the processor's page whole
     Places PlacesNow()
     {
         RECT c;
@@ -1503,8 +1508,8 @@ namespace
         MakeColumns();
         RECT now;
         GetWindowRect(g_window, &now);
-        if (!IsZoomed(g_window) && !IsIconic(g_window) && now.right - now.left < Px(LeastWidth())) // a narrow window that was fine for Classic
-            SetWindowPos(g_window, nullptr, 0, 0, Px(LeastWidth()), now.bottom - now.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+        if (!IsZoomed(g_window) && !IsIconic(g_window) && (now.right - now.left < Px(LeastWidth()) || now.bottom - now.top < Px(LeastHeight()))) // a small window that was fine for the style before
+            SetWindowPos(g_window, nullptr, 0, 0, (std::max)(now.right - now.left, static_cast<LONG>(Px(LeastWidth()))), (std::max)(now.bottom - now.top, static_cast<LONG>(Px(LeastHeight()))), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         Place();
         ShowPage(g_performance);
         RedrawWindow(g_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
@@ -1968,7 +1973,7 @@ namespace
                 Place();
                 return 0;
             }
-            case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(LeastWidth()), Px(g_simple ? 200 : 400) }; return 0;
+            case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(LeastWidth()), Px(LeastHeight()) }; return 0;
             case WM_APP_SAMPLE: if (auto sample = g_sampler ? g_sampler->Take() : nullptr) TakeSample(std::move(sample)); return 0;
             case WM_APP_FILE:
             {

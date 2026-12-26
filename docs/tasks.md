@@ -18,7 +18,7 @@ Three, chosen in **Options › Style** and kept (`HKCU\Software\TheKOS\Tasks`, `
 | Rounded | The pages in a rail with their names, the search in a band of its own, round corners, blue cells. Follows Windows' light or dark app mode |
 | Compact | A narrow rail of icons, the title, the search and the buttons in one band, warm cells. Follows Windows' app mode too |
 
-They change how it looks and where things are, never what it shows. **Options** also keeps the window on top. In Classic, the views, the
+They change how it looks and where things are, not the numbers; Classic also has a status column and more on its Performance pages. **Options** also keeps the window on top. In Classic, the views, the
 columns and the sorting are in the **View** menu; in the other two they are buttons.
 
 ## Processes

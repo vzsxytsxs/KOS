@@ -315,6 +315,18 @@ public sealed class KosTasksCoreTests : IDisposable
     }
 
     [Fact]
+    public void SortedByStatus_TheSuspendedComeTogether()
+    {
+        Update(P(1, 0, @"C:\x\a.exe"), P(2, 0, @"C:\x\b.exe") + "|1", P(3, 0, @"C:\x\c.exe"));
+        KosTasksExpand(_list, 0);
+        const int status = 10;
+        KosTasksSort(_list, status, 1);
+        Assert.Equal(["b.exe", "a.exe", "c.exe"], Names()[2..5]);
+        KosTasksSort(_list, status, 0);
+        Assert.Equal(["a.exe", "c.exe", "b.exe"], Names()[2..5]);
+    }
+
+    [Fact]
     public void EverythingOpensAndCloses_AndTheGroupsOnlyOpen()
     {
         string[] processes = [P(10, 0, @"C:\x\a.exe", window: true), P(11, 10, @"C:\x\h.exe"), P(20, 0, @"C:\y\b.exe")];

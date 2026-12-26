@@ -203,7 +203,7 @@ extern "C"
     __declspec(dllexport) int KosTasksParse(const unsigned char* data, int size, wchar_t* out, int outLength);
     __declspec(dllexport) void* KosTasksNew(const wchar_t* windowsFolder);
     __declspec(dllexport) void KosTasksFree(void* list);
-    /// One process a line: "pid|parent|created|name|path|title|services|window|cpuTime|memory|gpuMemory|engine:percent engine:percent".
+    /// One process a line: "pid|parent|created|name|path|title|services|window|cpuTime|memory|gpuMemory|engine:percent engine:percent", and "|1" after it when it is suspended.
     /// elapsed, processors and since go to the list's CpuMeter.
     __declspec(dllexport) void KosTasksUpdate(void* list, const wchar_t* processes, long long elapsed, int processors, int frozen, long long since);
     __declspec(dllexport) void KosTasksSort(void* list, int column, int descending);

@@ -627,6 +627,7 @@ extern "C"
             p.CpuTime = std::stoll(f[8]); p.Memory = std::stoull(f[9]); p.GpuMemory = std::stoull(f[10]);
             for (const std::wstring& use : Split(f[11], L' '))
                 if (const auto e = Split(use, L':'); e.size() == 2) p.Gpu.push_back({ std::stoull(e[0]), static_cast<double>(std::stoul(e[1])) });
+            p.Suspended = f.size() > 12 && f[12] == L"1";
             processes.push_back(std::move(p));
         }
         test->Meter.Apply(processes, elapsed, static_cast<unsigned>(processors), since);
