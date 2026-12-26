@@ -40,6 +40,10 @@ namespace KosTasks::Text
     inline const Pair ExpandAll{ L"&Expand all", L"E&xpandir tudo" };
     inline const Pair CollapseAll{ L"&Collapse all", L"&Recolher tudo" };
 
+    inline const Pair Fewer{ L"Fewer details", L"Menos detalhes" };
+    inline const Pair More{ L"More details", L"Mais detalhes" };
+    inline const Pair ResourceMonitor{ L"Open Resource Monitor", L"Abrir Monitor de Recursos" };
+
     // the columns
     inline const Pair Name{ L"Name", L"Nome" };
     inline const Pair Pid{ L"PID", L"PID" };
@@ -51,6 +55,10 @@ namespace KosTasks::Text
     inline const Pair Handles{ L"Handles", L"Identificadores" };
     inline const Pair User{ L"User", L"Usu\u00E1rio" };
     inline const Pair Path{ L"Path", L"Caminho" };
+
+    inline const Pair Status{ L"Status", L"Status" };
+    inline const Pair StatusSuspended{ L"Suspended", L"Suspenso" };
+    inline const Pair StatusEnded{ L"Closed", L"Fechado" };
 
     // the groups
     inline const Pair Apps{ L"Apps", L"Aplicativos" };
@@ -102,4 +110,40 @@ namespace KosTasks::Text
     inline const Pair Receive{ L"Receive", L"Recebimento" };
     inline const Pair Adapter{ L"Adapter", L"Adaptador" };
     inline const Pair LinkSpeed{ L"Link speed", L"Velocidade do link" };
+
+    // performance, the Classic style's: what stands at the right of the large numbers
+    inline const Pair BaseSpeed{ L"Base speed:", L"Velocidade base:" };
+    inline const Pair Sockets{ L"Sockets:", L"Soquetes:" };
+    inline const Pair Cores{ L"Cores:", L"N\u00FAcleos:" };
+    inline const Pair Logical{ L"Logical processors:", L"Processadores l\u00F3gicos:" };
+    inline const Pair Virtualization{ L"Virtualization:", L"Virtualiza\u00E7\u00E3o:" };
+    inline const Pair Enabled{ L"Enabled", L"Habilitado" };
+    inline const Pair Disabled{ L"Disabled", L"Desabilitado" };
+    inline const Pair CacheN{ L"L%d cache:", L"Cache L%d:" };
+    inline const Pair Composition{ L"Memory composition", L"Composi\u00E7\u00E3o da mem\u00F3ria" };
+    inline const Pair PagedPool{ L"Paged pool", L"Pool paginado" };
+    inline const Pair NonpagedPool{ L"Non-paged pool", L"Pool n\u00E3o paginado" };
+    inline const Pair MemorySpeed{ L"Speed:", L"Velocidade:" };
+    inline const Pair Slots{ L"Slots used:", L"Slots usados:" };
+    inline const Pair SlotsOf{ L"%d of %d", L"%d de %d" };
+    inline const Pair FormFactor{ L"Form factor:", L"Fator forma:" };
+    inline const Pair Reserved{ L"Hardware reserved:", L"Reservada para hardware:" };
+    inline const Pair AverageResponse{ L"Average response time", L"Tempo m\u00E9dio de resposta" };
+    inline const Pair TransferRate{ L"Disk transfer rate", L"Taxa de transfer\u00EAncia do disco" };
+    inline const Pair ReadSpeed{ L"Read speed", L"Velocidade de leitura" };
+    inline const Pair WriteSpeed{ L"Write speed", L"Velocidade de grava\u00E7\u00E3o" };
+    inline const Pair Capacity{ L"Capacity:", L"Capacidade:" };
+    inline const Pair Formatted{ L"Formatted:", L"Formatado:" };
+    inline const Pair SystemDisk{ L"System disk:", L"Disco do sistema:" };
+    inline const Pair DiskType{ L"Type:", L"Tipo:" };
+    inline const Pair Yes{ L"Yes", L"Sim" };
+    inline const Pair No{ L"No", L"N\u00E3o" };
+    inline const Pair AdapterName{ L"Adapter name:", L"Nome do adaptador:" };
+    inline const Pair ConnectionType{ L"Connection type:", L"Tipo de conex\u00E3o:" };
+    inline const Pair Address{ L"IPv%d address:", L"Endere\u00E7o IPv%d:" };
+    inline const Pair GpuN{ L"GPU %d", L"GPU %d" };
+    inline const Pair DedicatedMemory{ L"Dedicated GPU memory usage", L"Uso de mem\u00F3ria de GPU dedicada" };
+    inline const Pair DedicatedNow{ L"Dedicated GPU memory", L"Mem\u00F3ria de GPU dedicada" };
+    inline const Pair SideSend{ L"S:", L"E:" };
+    inline const Pair SideReceive{ L"R:", L"R:" };
 }

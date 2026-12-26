@@ -16,8 +16,18 @@
 namespace KosTasks
 {
     struct GpuCard { uint32_t Luid = 0; std::wstring Name; uint64_t Memory = 0; double Use = 0; uint64_t Used = 0; double Celsius = 0; /* 0: not given */ };
-    struct Disk { int Number = 0; std::wstring Letters, Model; double Active = 0, Read = 0, Write = 0, Response = 0; /* percent, bytes/s, bytes/s, ms */ };
-    struct Network { uint64_t Luid = 0; std::wstring Name, Adapter; double Send = 0, Receive = 0, Link = 0; /* bits/s */ };
+    struct Disk { int Number = 0; std::wstring Letters, Model, Type; /* "SSD", "HDD" */ uint64_t Capacity = 0, Formatted = 0; bool System = false; double Active = 0, Read = 0, Write = 0, Response = 0; /* percent, bytes/s, bytes/s, ms */ };
+    struct Network { uint64_t Luid = 0; std::wstring Name, Adapter, Type, V4, V6; double Send = 0, Receive = 0, Link = 0; /* bits/s */ };
+
+    /// What doesn't change while the PC is on.
+    struct Machine
+    {
+        double BaseMhz = 0;
+        int Sockets = 0, Cores = 0, Logical = 0;
+        uint64_t Cache[3]{}, Installed = 0; // the processor's three levels; the memory in the slots
+        bool Virtualization = false;
+        MemoryModules Modules;
+    };
 
     struct Sample
     {
@@ -27,8 +37,9 @@ namespace KosTasks
         bool Measured = false; // the second reading on: CPU, disk and network have numbers
         double Cpu = 0, Mhz = 0;
         std::wstring CpuName;
-        uint32_t Threads = 0;
-        uint64_t MemoryTotal = 0, MemoryAvailable = 0, Committed = 0, CommitLimit = 0, Cached = 0;
+        uint32_t Threads = 0, Handles = 0;
+        Machine Pc;
+        uint64_t MemoryTotal = 0, MemoryAvailable = 0, Committed = 0, CommitLimit = 0, Cached = 0, Paged = 0, Nonpaged = 0, Modified = 0, Free = 0;
         std::vector<GpuCard> Cards;
         std::vector<Disk> Disks;
         std::vector<Network> Networks;

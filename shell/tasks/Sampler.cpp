@@ -15,6 +15,8 @@
 #include <winioctl.h>
 #include <wrl/client.h>
 #include <wtsapi32.h>
+#include <ip2string.h>
+#include <intrin.h>
 #include <cwchar>
 #include <mutex>
 #include <set>
@@ -121,21 +123,83 @@ namespace KosTasks
         std::wstring Trimmed(const char* text) { std::wstring out; for (; text && *text; text++) out += static_cast<wchar_t>(static_cast<unsigned char>(*text)); while (!out.empty() && out.back() == L' ') out.pop_back(); return out; }
 
         /// The disk's own name for itself. Asked without any right on the disk (no reading, no writing).
-        std::wstring DiskModel(int number)
+        void DiskFacts(int number, Disk& to)
         {
             const HANDLE disk = CreateFileW((L"\\\\.\\PhysicalDrive" + std::to_wstring(number)).c_str(), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, 0, nullptr);
-            if (disk == INVALID_HANDLE_VALUE) return L"";
+            if (disk == INVALID_HANDLE_VALUE) return;
             STORAGE_PROPERTY_QUERY query{ StorageDeviceProperty, PropertyStandardQuery, {} };
             std::vector<uint8_t> answer(1024);
             DWORD size = 0;
-            std::wstring model;
             if (DeviceIoControl(disk, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof query, answer.data(), static_cast<DWORD>(answer.size() - 1), &size, nullptr) && size >= sizeof(STORAGE_DEVICE_DESCRIPTOR))
             {
                 const DWORD offset = reinterpret_cast<const STORAGE_DEVICE_DESCRIPTOR*>(answer.data())->ProductIdOffset;
-                if (offset && offset < size) model = Trimmed(reinterpret_cast<const char*>(answer.data()) + offset);
+                if (offset && offset < size) to.Model = Trimmed(reinterpret_cast<const char*>(answer.data()) + offset);
             }
+            DEVICE_SEEK_PENALTY_DESCRIPTOR seek{};
+            query.PropertyId = StorageDeviceSeekPenaltyProperty;
+            if (DeviceIoControl(disk, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof query, &seek, sizeof seek, &size, nullptr) && size >= sizeof seek) to.Type = seek.IncursSeekPenalty ? L"HDD" : L"SSD";
+            std::vector<uint8_t> geometry(1024);
+            if (DeviceIoControl(disk, IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, nullptr, 0, geometry.data(), static_cast<DWORD>(geometry.size()), &size, nullptr) && size >= offsetof(DISK_GEOMETRY_EX, Data))
+                to.Capacity = static_cast<uint64_t>(reinterpret_cast<const DISK_GEOMETRY_EX*>(geometry.data())->DiskSize.QuadPart);
             CloseHandle(disk);
-            return model;
+        }
+
+        /// Windows says the processor has no virtualization to give when it is itself running over its hypervisor, which uses it.
+        bool HypervisorRuns() { int r[4]; __cpuid(r, 1); return (r[2] & (1u << 31)) != 0; }
+
+        Machine ReadMachine()
+        {
+            Machine pc;
+            DWORD mhz = 0, size = sizeof mhz;
+            if (RegGetValueW(HKEY_LOCAL_MACHINE, L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0", L"~MHz", RRF_RT_REG_DWORD, nullptr, &mhz, &size) == ERROR_SUCCESS) pc.BaseMhz = mhz;
+            pc.Logical = static_cast<int>(GetActiveProcessorCount(ALL_PROCESSOR_GROUPS));
+            pc.Virtualization = IsProcessorFeaturePresent(PF_VIRT_FIRMWARE_ENABLED) || HypervisorRuns();
+            DWORD length = 0;
+            GetLogicalProcessorInformationEx(RelationAll, nullptr, &length);
+            std::vector<uint8_t> buffer(length);
+            if (length && GetLogicalProcessorInformationEx(RelationAll, reinterpret_cast<SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data()), &length))
+                for (DWORD at = 0; at < length;)
+                {
+                    const auto* one = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(buffer.data() + at);
+                    if (one->Relationship == RelationProcessorCore) pc.Cores++;
+                    else if (one->Relationship == RelationProcessorPackage) pc.Sockets++;
+                    else if (one->Relationship == RelationCache && one->Cache.Level >= 1 && one->Cache.Level <= 3) pc.Cache[one->Cache.Level - 1] += one->Cache.CacheSize;
+                    at += one->Size;
+                }
+            ULONGLONG kilobytes = 0;
+            if (GetPhysicallyInstalledSystemMemory(&kilobytes)) pc.Installed = kilobytes * 1024;
+            constexpr DWORD Smbios = 0x52534D42; // 'RSMB'
+            std::vector<uint8_t> firmware(GetSystemFirmwareTable(Smbios, 0, nullptr, 0));
+            constexpr size_t Header = 8; // of Windows' own, before the table
+            if (firmware.size() > Header && GetSystemFirmwareTable(Smbios, 0, firmware.data(), static_cast<DWORD>(firmware.size())) == firmware.size())
+                pc.Modules = ParseMemoryModules(firmware.data() + Header, firmware.size() - Header);
+            return pc;
+        }
+
+        /// The IP addresses of each adapter, by its LUID: IPv4 and IPv6.
+        std::map<uint64_t, std::pair<std::wstring, std::wstring>> Addresses()
+        {
+            std::map<uint64_t, std::pair<std::wstring, std::wstring>> out;
+            ULONG size = 32768;
+            std::vector<uint8_t> buffer;
+            ULONG result;
+            int attempt = 0;
+            do
+            {
+                buffer.resize(size);
+                result = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER, nullptr, reinterpret_cast<IP_ADAPTER_ADDRESSES*>(buffer.data()), &size);
+            } while (result == ERROR_BUFFER_OVERFLOW && ++attempt < 3);
+            if (result != NO_ERROR) return out;
+            for (const auto* a = reinterpret_cast<const IP_ADAPTER_ADDRESSES*>(buffer.data()); a; a = a->Next)
+                for (const auto* one = a->FirstUnicastAddress; one; one = one->Next)
+                {
+                    const sockaddr* address = one->Address.lpSockaddr;
+                    wchar_t text[64] = L"";
+                    auto& [v4, v6] = out[a->Luid.Value];
+                    if (address->sa_family == AF_INET && v4.empty()) { RtlIpv4AddressToStringW(&reinterpret_cast<const sockaddr_in*>(address)->sin_addr, text); v4 = text; }
+                    if (address->sa_family == AF_INET6 && (v6.empty() || v6.starts_with(L"fe80"))) { RtlIpv6AddressToStringW(&reinterpret_cast<const sockaddr_in6*>(address)->sin6_addr, text); v6 = text; }
+                }
+            return out;
         }
     }
 
@@ -159,12 +223,15 @@ namespace KosTasks
         std::wstring CpuName;
 
         PDH_HQUERY Query = nullptr;
-        PDH_HCOUNTER GpuUse = nullptr, GpuMemory = nullptr, CardMemory = nullptr, DiskIdle = nullptr, DiskRead = nullptr, DiskWrite = nullptr, DiskTime = nullptr, Frequency = nullptr, Turbo = nullptr;
+        PDH_HCOUNTER GpuUse = nullptr, GpuMemory = nullptr, CardMemory = nullptr, DiskIdle = nullptr, DiskRead = nullptr, DiskWrite = nullptr, DiskTime = nullptr, Frequency = nullptr, Turbo = nullptr, Modified = nullptr, Free = nullptr;
         bool Collected = false;
         std::vector<uint8_t> Counters;
         std::vector<GpuCard> Cards;
         std::map<uint32_t, D3DKMT_HANDLE> Adapters;
-        std::map<int, std::wstring> Models;
+        std::map<int, Disk> Facts;  // what doesn't change while a disk is there
+        std::map<uint64_t, std::pair<std::wstring, std::wstring>> Ip;
+        ULONGLONG IpAt = 0;
+        Machine Pc;
         struct Octets { uint64_t In, Out; };
         std::map<uint64_t, Octets> LastOctets;
         int64_t LastNetwork = 0;
@@ -272,7 +339,8 @@ namespace KosTasks
                 { L"\\GPU Engine(*)\\Utilization Percentage", &GpuUse }, { L"\\GPU Process Memory(*)\\Dedicated Usage", &GpuMemory }, { L"\\GPU Adapter Memory(*)\\Dedicated Usage", &CardMemory },
                 { L"\\PhysicalDisk(*)\\% Idle Time", &DiskIdle }, { L"\\PhysicalDisk(*)\\Disk Read Bytes/sec", &DiskRead }, { L"\\PhysicalDisk(*)\\Disk Write Bytes/sec", &DiskWrite },
                 { L"\\PhysicalDisk(*)\\Avg. Disk sec/Transfer", &DiskTime }, { L"\\Processor Information(_Total)\\Processor Frequency", &Frequency },
-                { L"\\Processor Information(_Total)\\% Processor Performance", &Turbo } };
+                { L"\\Processor Information(_Total)\\% Processor Performance", &Turbo },
+                { L"\\Memory\\Modified Page List Bytes", &Modified }, { L"\\Memory\\Free & Zero Page List Bytes", &Free } };
             for (const auto& [path, counter] : counters) if (PdhAddEnglishCounterW(Query, path, 0, counter) != ERROR_SUCCESS) *counter = nullptr;
 
             ComPtr<IDXGIFactory1> factory;
@@ -306,6 +374,8 @@ namespace KosTasks
                 if (const auto p = byPid.find(g.Pid); p != byPid.end()) p->second->GpuMemory += static_cast<uint64_t>(value);
             });
             Each(CardMemory, [&](const wchar_t* name, double value) { if (ParseGpuInstance(name, g)) if (GpuCard* c = card(g.Adapter)) c->Used += static_cast<uint64_t>(value); });
+            const auto one = [](PDH_HCOUNTER counter) { PDH_FMT_COUNTERVALUE v{}; return counter && PdhGetFormattedCounterValue(counter, PDH_FMT_LARGE, nullptr, &v) == ERROR_SUCCESS ? static_cast<uint64_t>(v.largeValue) : 0; };
+            sample.Modified = one(Modified); sample.Free = one(Free);
             const bool rates = Collected; // a rate needs two collections
             Collected = true;
             if (!rates) return;
@@ -334,9 +404,25 @@ namespace KosTasks
             Each(DiskTime, [&](const wchar_t* name, double value) { if (Disk* d = disk(name)) d->Response = value * 1000; });
             for (auto& [number, d] : disks)
             {
-                const auto [model, added] = Models.try_emplace(number);
-                if (added) model->second = DiskModel(number);
-                d.Model = model->second;
+                const auto [facts, added] = Facts.try_emplace(number);
+                Disk& f = facts->second;
+                if (added || f.Letters != d.Letters)
+                {
+                    f = {};
+                    f.Letters = d.Letters;
+                    DiskFacts(number, f);
+                    wchar_t windows[MAX_PATH] = L"";
+                    GetWindowsDirectoryW(windows, ARRAYSIZE(windows));
+                    for (size_t i = 0; i + 1 < d.Letters.size(); i++)
+                    {
+                        if (d.Letters[i + 1] != L':') continue;
+                        ULARGE_INTEGER total{};
+                        const wchar_t root[] = { d.Letters[i], L':', L'\\', 0 };
+                        if (GetDiskFreeSpaceExW(root, nullptr, &total, nullptr)) f.Formatted += total.QuadPart;
+                        f.System = f.System || towupper(d.Letters[i]) == towupper(windows[0]);
+                    }
+                }
+                d.Model = f.Model; d.Type = f.Type; d.Capacity = f.Capacity; d.Formatted = f.Formatted; d.System = f.System;
                 sample.Disks.push_back(d);
             }
             double base = 0, percent = 100;
@@ -358,7 +444,7 @@ namespace KosTasks
             MEMORYSTATUSEX memory{ sizeof memory };
             if (GlobalMemoryStatusEx(&memory)) { sample.MemoryTotal = memory.ullTotalPhys; sample.MemoryAvailable = memory.ullAvailPhys; }
             PERFORMANCE_INFORMATION p{ sizeof p };
-            if (GetPerformanceInfo(&p, sizeof p)) { sample.Committed = static_cast<uint64_t>(p.CommitTotal) * p.PageSize; sample.CommitLimit = static_cast<uint64_t>(p.CommitLimit) * p.PageSize; sample.Cached = static_cast<uint64_t>(p.SystemCache) * p.PageSize; }
+            if (GetPerformanceInfo(&p, sizeof p)) { sample.Committed = static_cast<uint64_t>(p.CommitTotal) * p.PageSize; sample.CommitLimit = static_cast<uint64_t>(p.CommitLimit) * p.PageSize; sample.Cached = static_cast<uint64_t>(p.SystemCache) * p.PageSize; sample.Paged = static_cast<uint64_t>(p.KernelPaged) * p.PageSize; sample.Nonpaged = static_cast<uint64_t>(p.KernelNonpaged) * p.PageSize; sample.Handles = p.HandleCount; }
             if (CpuName.empty())
             {
                 wchar_t name[128] = L"";
@@ -368,6 +454,7 @@ namespace KosTasks
                 while (!CpuName.empty() && CpuName.back() == L' ') CpuName.pop_back();
             }
             sample.CpuName = CpuName;
+            sample.Pc = Pc;
         }
 
         void ReadRest(Sample& sample)
@@ -388,6 +475,7 @@ namespace KosTasks
             const double seconds = LastNetwork ? static_cast<double>(now - LastNetwork) / 1e7 : 0;
             LastNetwork = now;
             std::map<uint64_t, Octets> octets;
+            if (const ULONGLONG tick = GetTickCount64(); !IpAt || tick - IpAt > 10000) { Ip = Addresses(); IpAt = tick; }
             for (ULONG i = 0; i < table->NumEntries; i++)
             {
                 const MIB_IF_ROW2& row = table->Table[i];
@@ -395,6 +483,8 @@ namespace KosTasks
                 if (!row.InterfaceAndOperStatusFlags.HardwareInterface || row.InterfaceAndOperStatusFlags.FilterInterface || row.OperStatus != IfOperStatusUp) continue;
                 Network n;
                 n.Luid = row.InterfaceLuid.Value; n.Name = row.Alias; n.Adapter = row.Description;
+                n.Type = row.Type == IF_TYPE_IEEE80211 ? L"Wi-Fi" : row.Type == IF_TYPE_ETHERNET_CSMACD ? L"Ethernet" : L"";
+                if (const auto ip = Ip.find(n.Luid); ip != Ip.end()) { n.V4 = ip->second.first; n.V6 = ip->second.second; }
                 n.Link = static_cast<double>((std::max)(row.ReceiveLinkSpeed, row.TransmitLinkSpeed));
                 if (const auto last = LastOctets.find(n.Luid); last != LastOctets.end() && seconds > 0 && row.InOctets >= last->second.In && row.OutOctets >= last->second.Out)
                 {
@@ -438,7 +528,7 @@ namespace KosTasks
                     Newest = std::move(sample);
                 }
                 PostMessageW(Window, Message, 0, 0);
-                if (!opened) { OpenCounters(); opened = true; } // the slow part, once the first CPU numbers are on their way
+                if (!opened) { Pc = ReadMachine(); OpenCounters(); opened = true; } // the slow part, once the first CPU numbers are on their way
                 if (!early) next = (std::max)(started + 1000 * Millisecond, Now() + 200 * Millisecond);
             }
         }

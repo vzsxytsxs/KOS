@@ -36,6 +36,9 @@ public sealed class KosTasksCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksDosPath(string path, string devices, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksIsDrivePath(string path);
     [DllImport(D)] static extern int KosTasksHeat(int column, double value);
+    [DllImport(D)] static extern int KosTasksClassicHeat(int column, double value);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMemoryModules(byte[] table, int size, char[] output, int length);
+    [DllImport(D)] static extern void KosTasksSimple(IntPtr list, int simple);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRegister(string exe, string programs, int remove);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksVerb(string commandLine);
 
@@ -208,6 +211,43 @@ public sealed class KosTasksCoreTests : IDisposable
     public void ABusierNumberIsBrighter(int column, double value, int heat) => Assert.Equal(heat, KosTasksHeat(column, value));
 
     [Theory]
+    [InlineData(Cpu, 0.0, 0)]
+    [InlineData(Cpu, 0.1, 1)]
+    [InlineData(Cpu, 12.0, 1)]
+    [InlineData(Cpu, 19.9, 3)]
+    [InlineData(Cpu, 52.3, 4)]
+    [InlineData(Memory, 0.4 * Mb, 1)]
+    [InlineData(Memory, 7000.0 * Mb, 4)]
+    [InlineData(GpuMemory, 0.0, 0)]
+    [InlineData(GpuMemory, 500.0 * Mb, 2)]
+    [InlineData(Pid, 9999, 0)]
+    public void InClassicAnyUseIsAStepUpFromNone(int column, double value, int heat) => Assert.Equal(heat, KosTasksClassicHeat(column, value));
+
+    /// <summary>A structure of the firmware's table: its type, its length, its fields, then its texts.</summary>
+    static byte[] Smbios(byte type, int length, string texts, params (int At, byte Value)[] fields)
+    {
+        var s = new byte[length];
+        s[0] = type; s[1] = (byte)length;
+        foreach (var (at, value) in fields) s[at] = value;
+        return [.. s, .. System.Text.Encoding.ASCII.GetBytes(texts), 0, .. texts.Length == 0 ? new byte[] { 0 } : [0]];
+    }
+
+    static string Modules(byte[] table) { var o = new char[200]; Assert.True(KosTasksMemoryModules(table, table.Length, o, o.Length) >= 0); return new string(o).TrimEnd('\0'); }
+
+    [Fact]
+    public void TheMemorySlotsComeFromTheFirmwaresTable()
+    {
+        var used = Smbios(17, 0x28, "DIMM_A1\0Maker", (0x0D, 0x20), (0x0E, 9), (0x12, 0x1A), (0x15, 0x80), (0x16, 0x0C), (0x20, 0x6B), (0x21, 0x0A)); // can do 3200, runs at 2667
+        var empty = Smbios(17, 0x28, "", (0x0E, 9));
+        byte[] table = [.. Smbios(1, 0x1B, "Board"), .. used, .. empty, .. Smbios(127, 4, "")];
+        Assert.Equal("2|1|2667|DDR4|DIMM", Modules(table));
+        Assert.Equal("1|1|3200|DDR5|SODIMM", Modules(Smbios(17, 0x1C, "x", (0x0D, 0x40), (0x0E, 13), (0x12, 0x22), (0x15, 0x80), (0x16, 0x0C)))); // an older, shorter one
+        Assert.Equal("0|0|0||", Modules([]));
+        for (var cut = 0; cut < table.Length; cut++) Modules(table[..cut]); // cut anywhere: it ends
+        Assert.Equal("0|0|0||", Modules([17, 0xFF, 0, 0, 1, 2])); // a length longer than the table
+    }
+
+    [Theory]
     [InlineData(0L, 0, "0.0 MB")]
     [InlineData(100L * Mb, 0, "100.0 MB")]
     [InlineData(1234L * Mb + Mb / 2, 0, "1,234.5 MB")]
@@ -291,6 +331,23 @@ public sealed class KosTasksCoreTests : IDisposable
         Assert.Equal(["+a.exe (2)", "b.exe"], Names());
         KosTasksExpand(_list, 1);
         Assert.Equal(["-a.exe (2)", " h.exe", "b.exe"], Names());
+    }
+
+    [Fact]
+    public void FewerDetailsIsTheAppsAlone_InEitherView()
+    {
+        Update(P(10, 0, @"C:\x\b.exe", window: true), P(11, 10, @"C:\x\h.exe"), P(20, 0, @"C:\y\back.exe"), P(30, 10, @"C:\z\a.exe", window: true));
+        KosTasksSort(_list, Name, 0);
+        var whole = Names();
+        KosTasksFilter(_list, "back");
+        KosTasksSimple(_list, 1);
+        Assert.Equal(["a.exe", "b.exe"], Names()); // whatever was searched
+        KosTasksView(_list, 1);
+        Assert.Equal(["a.exe", "b.exe"], Names());
+        KosTasksView(_list, 0);
+        KosTasksFilter(_list, "");
+        KosTasksSimple(_list, 0);
+        Assert.Equal(whole, Names());
     }
 
     [Theory]

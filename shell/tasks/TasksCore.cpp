@@ -206,6 +206,46 @@ namespace KosTasks
         return static_cast<int>(std::count_if(steps, steps + 4, [value](double step) { return value >= step; }));
     }
 
+    int ClassicHeat(Column column, double value)
+    {
+        static const double percent[] = { 0.05, 15, 19, 50 }, memory[] = { 0, 1000, 3000, 6000 }, video[] = { 0.05, 500, 2000, 4000 }; // bytes in MB
+        const double* steps = column == Column::Cpu || column == Column::Gpu ? percent : column == Column::Memory ? memory : column == Column::GpuMemory ? video : nullptr;
+        if (!steps) return 0;
+        if (steps != percent) value /= 1024 * 1024;
+        return static_cast<int>(std::count_if(steps, steps + 4, [value](double step) { return value >= step; }));
+    }
+
+    MemoryModules ParseMemoryModules(const uint8_t* table, size_t size)
+    {
+        MemoryModules found;
+        for (size_t at = 0; at + 4 <= size;)
+        {
+            const uint8_t* s = table + at;
+            const size_t length = s[1];
+            if (length < 4 || at + length > size) break;
+            const auto word = [&](size_t offset) { return offset + 2 <= length ? s[offset] | s[offset + 1] << 8 : 0; };
+            if (s[0] == 17)
+            {
+                found.Slots++;
+                if (word(0x0C)) // its size; 0: an empty slot
+                {
+                    found.Used++;
+                    const int set = word(0x20), speed = set ? set : word(0x15); // what it runs at, or what it can
+                    if (speed != 0xFFFF) found.Speed = (std::max)(found.Speed, speed);
+                    const int form = length > 0x0E ? s[0x0E] : 0, type = length > 0x12 ? s[0x12] : 0;
+                    found.Form = form == 0x09 ? L"DIMM" : form == 0x0D ? L"SODIMM" : form == 0x0B ? L"Row of chips" : found.Form;
+                    found.Type = type == 0x18 ? L"DDR3" : type == 0x1A ? L"DDR4" : type == 0x1E ? L"LPDDR4" : type == 0x22 ? L"DDR5" : type == 0x23 ? L"LPDDR5" : found.Type;
+                }
+            }
+            if (s[0] == 127) break; // the end of the table
+            // its texts follow it, and two zeros end them
+            at += length;
+            while (at + 1 < size && (table[at] || table[at + 1])) at++;
+            at += 2;
+        }
+        return found;
+    }
+
     // ---------- the list ----------
 
     /// What runs from Windows' folder is Windows' own, except from the parts of it any user can write to.
@@ -310,7 +350,7 @@ namespace KosTasks
         {
             const Node& n = _nodes[i];
             sum += column == Column::Cpu ? n.Cpu : column == Column::Memory ? static_cast<double>(n.Memory) : column == Column::GpuMemory ? static_cast<double>(n.GpuMemory)
-                 : column == Column::Threads ? n.Threads : column == Column::Handles ? n.Handles : column == Column::Pid ? n.Id.Pid : 0;
+                 : column == Column::Threads ? n.Threads : column == Column::Handles ? n.Handles : column == Column::Pid ? n.Id.Pid : column == Column::Status ? n.Suspended : 0;
         }
         return sum;
     }
@@ -387,6 +427,17 @@ namespace KosTasks
         for (size_t i = 0; i < count; i++) tops[_nodes[i].Rank] = i;
         const auto over = [&](size_t i) { const Node& n = _nodes[i]; return _view == KosTasks::View::Tree ? n.ParentNode : n.App >= 0 && n.App != static_cast<int>(i) ? n.App : -1; };
         _shown.assign(count, 0);
+        if (_simple)
+        {
+            for (const size_t i : tops)
+            {
+                if (_nodes[i].App != static_cast<int>(i)) continue;
+                Row row;
+                row.Node = i;
+                _rows.push_back(row);
+            }
+            return;
+        }
         if (!_filter.empty())
             for (size_t i = 0; i < count; i++)
                 if (Matches(i)) for (int up = static_cast<int>(i); up >= 0 && !_shown[up]; up = over(up)) _shown[up] = 1;
@@ -462,6 +513,8 @@ namespace KosTasks
         }
         OpenGroups();
     }
+
+    void ProcessList::SetSimple(bool simple) { _simple = simple; Build(); }
 
     std::vector<size_t> ProcessList::Members(const Row& row) const
     {
@@ -633,5 +686,12 @@ extern "C"
 
     int KosTasksIsDrivePath(const wchar_t* path) { return IsDrivePath(path) ? 1 : 0; }
     int KosTasksHeat(int column, double value) { return Heat(static_cast<Column>(column), value); }
+    int KosTasksClassicHeat(int column, double value) { return ClassicHeat(static_cast<Column>(column), value); }
+    int KosTasksMemoryModules(const unsigned char* table, int size, wchar_t* out, int outLength)
+    {
+        const MemoryModules m = ParseMemoryModules(table, static_cast<size_t>(size));
+        return Give(std::to_wstring(m.Slots) + L"|" + std::to_wstring(m.Used) + L"|" + std::to_wstring(m.Speed) + L"|" + m.Type + L"|" + m.Form, out, outLength);
+    }
+    void KosTasksSimple(void* list, int simple) { static_cast<TestList*>(list)->List.SetSimple(simple != 0); }
 }
 #endif

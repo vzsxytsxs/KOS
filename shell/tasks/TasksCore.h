@@ -90,7 +90,7 @@ namespace KosTasks
     /// Whether it is a full path on a drive letter: the only files whose icon and version are read.
     bool IsDrivePath(const std::wstring& path);
 
-    enum class Column { Name, Pid, Cpu, Memory, Gpu, GpuMemory, Threads, Handles, User, Path, Count };
+    enum class Column { Name, Pid, Cpu, Memory, Gpu, GpuMemory, Threads, Handles, User, Path, Status, Count }; // kept in the settings by number: a new one goes last
     enum class Group { Apps, Background, Windows, Count };
     enum class View { Grouped, Tree };
 
@@ -105,6 +105,12 @@ namespace KosTasks
     std::wstring FormatMegabytes(uint64_t bytes, bool comma);
     /// How busy a number is, 0 (nothing to see) to 4: the cell's brightness.
     int Heat(Column column, double value);
+    /// The same for the Classic style: any use at all is a step up from none, and only a program that takes a good part of the PC stands out.
+    int ClassicHeat(Column column, double value);
+
+    /// The memory modules as the board's firmware lists them (its SMBIOS table, type 17). Every length in it is checked.
+    struct MemoryModules { int Slots = 0, Used = 0, Speed = 0; /* MT/s; 0: not given */ std::wstring Type, Form; /* "DDR4", "DIMM"; empty: not known */ };
+    MemoryModules ParseMemoryModules(const uint8_t* table, size_t size);
 
     struct Row
     {
@@ -145,6 +151,8 @@ namespace KosTasks
         void OpenGroups();
         /// Opens or closes every row that has something in it; the groups themselves only ever open.
         void ExpandAll(bool open);
+        /// Only the apps, one row each, whatever the view and the search are.
+        void SetSimple(bool simple);
 
         const std::vector<Row>& Rows() const { return _rows; }
         const std::vector<Node>& Nodes() const { return _nodes; }
@@ -183,6 +191,7 @@ namespace KosTasks
         KosTasks::View _view = View::Grouped;
         bool _groupOpen[static_cast<size_t>(Group::Count)] = { true, false, false };
         std::set<Key> _openApps, _closedBranches;
+        bool _simple = false;
         size_t _waiting = 0;
     };
 }
@@ -213,6 +222,10 @@ extern "C"
     __declspec(dllexport) int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength);
     __declspec(dllexport) int KosTasksIsDrivePath(const wchar_t* path);
     __declspec(dllexport) int KosTasksHeat(int column, double value);
+    __declspec(dllexport) int KosTasksClassicHeat(int column, double value);
+    /// "slots|used|speed|type|form".
+    __declspec(dllexport) int KosTasksMemoryModules(const unsigned char* table, int size, wchar_t* out, int outLength);
+    __declspec(dllexport) void KosTasksSimple(void* list, int simple);
     /// What a Burst answers to these times, one after another: a "1" or a "0" each.
     __declspec(dllexport) int KosTasksBurst(const long long* times, int count, wchar_t* out, int outLength);
     /// Registers (remove 0) or unregisters (1): the shortcut in this folder. Returns 1 when it worked.

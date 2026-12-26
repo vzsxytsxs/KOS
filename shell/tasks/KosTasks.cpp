@@ -3,6 +3,7 @@
 // Windows' buttons too. The readings are Sampler.cpp's, on a thread of their own, and everything that can be decided without a window
 // (groups, tree, order, search, numbers as text) is TasksCore's, where the xUnit tests reach it.
 // It asks for no elevation, opens no network connection, opens no other process and doesn't need KOS Engine.
+// The one program it starts is Windows' Resource Monitor, when its button is pressed.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -36,24 +37,26 @@ namespace
 
     constexpr UINT_PTR TimerAgain = 1;
     constexpr UINT WM_APP_SAMPLE = WM_APP + 1, WM_APP_FILE = WM_APP + 2, WM_APP_SHOW = WM_APP + 3;
-    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdColumns, IdSearch, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdOptions, IdSortBy = 200, IdShow = 300, IdStyle = 400, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit };
+    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdColumns, IdSearch, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdOptions, IdSortBy = 200, IdShow = 300, IdStyle = 400, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor };
 
     // ---------- the styles ----------
 
     enum class Style { Classic, Rounded, Compact, Count };
-    /// Colors and measures of a style (0xBBGGRR; 96ths of an inch). Classic is always light, the other two follow Windows' app mode.
+    /// Colors and measures of a style (0xBBGGRR; 96ths of an inch). Classic is always black, the other two follow Windows' app mode.
     struct Look
     {
         Style Is = Style::Classic;
         bool Dark = false;
         COLORREF Win = 0, Sheet = 0, Raise = 0, Control = 0, Hover = 0, Press = 0, Line = 0, Line2 = 0, Ink = 0, Muted = 0, Warn = 0, Accent = 0, OnAccent = 0, Group = 0;
-        COLORREF Heat[5]{};
+        COLORREF Heat[5]{}, HeatGroup = 0, HeatLine = 0, Quiet = 0; // Classic's: a group's cells, the lines between cells, a chosen row without the keyboard
         COLORREF Graph[5]{}; // processor, memory, disk, network, graphics card
         int Row = 22, Text = 12, Radius = 0;
     } g_look;
     // the names the drawing uses: Win the window, Sheet the list, Raise the foot, Press the chosen row
     const COLORREF &Win = g_look.Win, &Sheet = g_look.Sheet, &Raise = g_look.Raise, &Control = g_look.Control, &Hover = g_look.Hover, &Press = g_look.Press, &Line = g_look.Line, &Line2 = g_look.Line2,
                    &Ink = g_look.Ink, &Muted = g_look.Muted, &Warn = g_look.Warn, &Accent = g_look.Accent;
+
+    bool Classic() { return g_look.Is == Style::Classic; }
 
     COLORREF Mix(COLORREF a, COLORREF b, int percent) // percent of b
     {
@@ -71,15 +74,17 @@ namespace
     {
         Look l;
         l.Is = style;
-        l.Dark = style != Style::Classic && WindowsIsDark();
+        l.Dark = style == Style::Classic || WindowsIsDark();
         const auto set = [](COLORREF (&to)[5], COLORREF a, COLORREF b, COLORREF c, COLORREF d, COLORREF e) { to[0] = a; to[1] = b; to[2] = c; to[3] = d; to[4] = e; };
         if (style == Style::Classic)
         {
-            l.Win = l.Raise = RGB(240, 240, 240); l.Sheet = l.Control = RGB(255, 255, 255); l.Hover = RGB(229, 243, 255); l.Press = RGB(204, 232, 255);
-            l.Line = RGB(222, 222, 222); l.Line2 = RGB(172, 172, 172); l.Ink = RGB(0, 0, 0); l.Muted = RGB(96, 96, 96); l.Warn = RGB(157, 93, 0); l.Accent = RGB(0, 120, 215); l.OnAccent = RGB(255, 255, 255);
-            l.Group = RGB(30, 50, 135);
-            set(l.Heat, RGB(255, 247, 214), RGB(255, 239, 176), RGB(255, 225, 131), RGB(255, 196, 78), RGB(255, 166, 51));
-            set(l.Graph, RGB(17, 125, 187), RGB(139, 18, 174), RGB(77, 166, 12), RGB(167, 79, 1), RGB(17, 125, 187));
+            l.Row = 27; // and the one Windows' list adds: 28
+            l.Win = l.Sheet = l.Raise = RGB(0, 0, 0); l.Control = RGB(24, 24, 24); l.Hover = RGB(26, 44, 62); l.Press = RGB(14, 66, 106); l.Quiet = RGB(60, 60, 60);
+            l.Line = RGB(62, 62, 62); l.Line2 = RGB(104, 104, 104); l.Ink = RGB(255, 255, 255); l.Muted = RGB(168, 168, 168); l.Warn = RGB(252, 200, 96); l.Accent = RGB(102, 178, 255); l.OnAccent = RGB(0, 0, 0);
+            l.Group = RGB(120, 170, 255);
+            set(l.Heat, RGB(46, 39, 14), RGB(68, 57, 18), RGB(98, 75, 16), RGB(138, 92, 10), RGB(166, 100, 0));
+            l.HeatGroup = RGB(26, 22, 8); l.HeatLine = RGB(84, 70, 30);
+            set(l.Graph, RGB(30, 144, 212), RGB(178, 72, 214), RGB(98, 184, 36), RGB(214, 112, 24), RGB(30, 144, 212));
             return l;
         }
         const bool rounded = style == Style::Rounded;
@@ -119,11 +124,12 @@ namespace
 
     // ---------- state ----------
 
-    struct ColumnInfo { Column Is; const T::Pair* Name; int Width; bool Right; };
+    struct ColumnInfo { Column Is; const T::Pair* Name; int Width; bool Right; int Classic; /* its width in that style */ };
     const ColumnInfo Columns[] = {
-        { Column::Name, &T::Name, 300, false }, { Column::Pid, &T::Pid, 70, true }, { Column::Cpu, &T::Cpu, 84, true }, { Column::Memory, &T::Memory, 104, true }, { Column::Gpu, &T::Gpu, 78, true },
-        { Column::GpuMemory, &T::GpuMemory, 124, true }, { Column::Threads, &T::Threads, 78, true }, { Column::Handles, &T::Handles, 108, true }, { Column::User, &T::User, 130, false }, { Column::Path, &T::Path, 380, false } };
+        { Column::Name, &T::Name, 300, false, 234 }, { Column::Status, &T::Status, 118, false, 118 }, { Column::Pid, &T::Pid, 70, true, 50 }, { Column::Cpu, &T::Cpu, 84, true, 73 }, { Column::Memory, &T::Memory, 104, true, 73 }, { Column::Gpu, &T::Gpu, 78, true, 73 },
+        { Column::GpuMemory, &T::GpuMemory, 124, true, 98 }, { Column::Threads, &T::Threads, 78, true, 62 }, { Column::Handles, &T::Handles, 108, true, 92 }, { Column::User, &T::User, 130, false, 110 }, { Column::Path, &T::Path, 380, false, 380 } };
     constexpr DWORD DefaultColumns = 0b0000111101; // name, CPU, memory, GPU, GPU memory
+    constexpr DWORD ClassicColumns = DefaultColumns | 1u << static_cast<int>(Column::Status);
     constexpr const wchar_t* SettingsKey = L"Software\\TheKOS\\Tasks";
 
     /// What was read from a program's file, on the thread that reads files.
@@ -131,6 +137,8 @@ namespace
 
     constexpr double Gap = std::numeric_limits<double>::quiet_NaN(); // a second nothing was read (minimized): the chart shows a break
     constexpr size_t Seconds = 60;
+    /// One of the Classic style's large numbers; Mark: the line of the chart it is about (1 solid, 2 dashed).
+    struct Stat { std::wstring Name, Value; int Mark = 0; };
     struct Resource
     {
         std::wstring Key, Title, Subtitle, Now, Unit, Top; // Unit and Top: what the chart measures, and its highest line. Key: "cpu", "gpu:<luid>", "disk:<n>"...
@@ -138,14 +146,25 @@ namespace
         double Max = 100;
         std::vector<std::pair<std::wstring, std::wstring>> Stats;
         bool Seen = false;
+        // the Classic style's page: the line under the name in the side list, the numbers in rows, the pairs at their right, and a second
+        // chart (or, for a network adapter, the two lines of its only one)
+        std::wstring Side, Number, Title2, Top2; // Number: a graphics card's "GPU 0"
+        std::vector<std::vector<Stat>> Rows;
+        std::vector<std::pair<std::wstring, std::wstring>> Pairs;
+        std::vector<double> Solid, Dashed;
+        double Max2 = 100;
+        std::vector<double> Parts; // shares of the memory, for its bar
+        unsigned Tick = 0;         // the grid moves with the line
     };
 
     HINSTANCE g_instance;
-    HWND g_window, g_list, g_header, g_search, g_resources, g_detail, g_strip, g_chart, g_tabs[2], g_views[2], g_columns, g_options;
-    HFONT g_text, g_bold, g_small, g_big, g_huge, g_icons, g_rail;
+    HWND g_window, g_list, g_header, g_search, g_resources, g_detail, g_strip, g_chart, g_tabs[2], g_views[2], g_columns, g_options, g_fewer, g_monitor;
+    HFONT g_text, g_bold, g_small, g_big, g_huge, g_icons, g_rail, g_value, g_caption;
     HBRUSH g_winBrush, g_sheetBrush, g_searchBrush;
     HMENU g_menus[3]; // the Classic style's: File, Options, View
-    bool g_topmost = false;
+    HMENU g_bar;
+    bool g_topmost = false, g_simple = false; // simple: Classic's "Fewer details", the apps alone in a small window
+    WINDOWPLACEMENT g_full{};                 // where the whole window was before that
     HIMAGELIST g_rowHeight;
     int g_dpi = 96;
     Sampler* g_sampler;
@@ -154,7 +173,9 @@ namespace
     std::vector<Resource> g_resourceList;
     std::map<std::wstring, FileInfo> g_files; // by path
     std::vector<ColumnInfo> g_shown;
-    DWORD g_columnMask = DefaultColumns;
+    DWORD g_masks[2] = { DefaultColumns, ClassicColumns }; // the columns shown: Classic's are its own
+    DWORD& ColumnMask() { return g_masks[Classic()]; }
+    bool ShowsColumn(Column c) { return !g_simple && (ColumnMask() & (1u << static_cast<int>(c))) != 0; }
     bool g_performance = false, g_paused = false, g_measured = false, g_applying = false, g_mouseOver = false, g_minimized = false;
     enum class Chosen { None, Process, Group } g_chosen = Chosen::None;
     Key g_chosenId;
@@ -173,6 +194,8 @@ namespace
     FileWork& g_work = *new FileWork();
 
     int Px(int units) { return MulDiv(units, g_dpi, 96); }
+    int HeaderHeight() { return g_simple ? 0 : Px(Classic() ? 44 : 50); }
+    int ResourceHeight() { return Px(Classic() ? 60 : 58); }
 
     // ---------- the programs' names and icons ----------
 
@@ -261,12 +284,11 @@ namespace
     bool MouseOverRows()
     {
         POINT at;
-        RECT rows, header;
+        RECT rows;
         if (g_performance || !GetCursorPos(&at) || WindowFromPoint(at) != g_list) return false;
         ScreenToClient(g_list, &at);
         GetClientRect(g_list, &rows);
-        GetClientRect(g_header, &header);
-        return at.y >= header.bottom && PtInRect(&rows, at);
+        return at.y >= HeaderHeight() && PtInRect(&rows, at);
     }
 
     /// The list holds still: only its numbers change. Never before the first numbers, which are what it is sorted by.
@@ -386,7 +408,9 @@ namespace
     /// A cell's words: the memory in MB, and a decimal comma where Portuguese has one.
     std::wstring Number(const Row& row, Column column)
     {
+        if (column == Column::GpuMemory && Classic() && g_processes.Value(row, column) == 0) return L"0 MB";
         if (column == Column::Memory || column == Column::GpuMemory) return FormatMegabytes(static_cast<uint64_t>(g_processes.Value(row, column)), T::Portuguese);
+        if (column == Column::Status) { if (row.IsGroup) return L""; const auto& n = g_processes.Nodes()[row.Node]; return n.Ended ? T::StatusEnded() : n.Suspended ? T::StatusSuspended() : L""; }
         std::wstring text = g_processes.Text(row, column);
         if (T::Portuguese && (column == Column::Cpu || column == Column::Gpu)) std::replace(text.begin(), text.end(), L'.', L',');
         return text;
@@ -397,8 +421,9 @@ namespace
     {
         if (column != Column::Name) return Number(row, column);
         std::wstring text = NameText(row);
-        if (!row.IsGroup && g_processes.Nodes()[row.Node].Ended) text += std::wstring(L", ") + T::Ended();
-        if (!row.IsGroup && g_processes.Nodes()[row.Node].Suspended) text += std::wstring(L", ") + T::Suspended();
+        const bool said = row.IsGroup || ShowsColumn(Column::Status); // a column of its own says it
+        if (!said && g_processes.Nodes()[row.Node].Ended) text += std::wstring(L", ") + T::Ended();
+        if (!said && g_processes.Nodes()[row.Node].Suspended) text += std::wstring(L", ") + T::Suspended();
         if (row.HasChildren) text += std::wstring(L", ") + (row.Open ? T::Opened() : T::Closed());
         if (row.Depth > 0) text += L", " + Fmt(T::Level(), row.Depth + 1);
         return text;
@@ -415,19 +440,22 @@ namespace
 
     void SaveSettings()
     {
-        SaveSetting(L"Columns", g_columnMask);
+        SaveSetting(L"Columns", g_masks[0]);
+        SaveSetting(L"ClassicColumns", g_masks[1]);
         SaveSetting(L"Sort", static_cast<DWORD>(g_processes.SortColumn()));
         SaveSetting(L"Descending", g_processes.Descending());
         SaveSetting(L"Tree", g_processes.CurrentView() == View::Tree);
         SaveSetting(L"Style", static_cast<DWORD>(g_look.Is));
         SaveSetting(L"Topmost", g_topmost);
         WINDOWPLACEMENT place{ sizeof place };
-        if (GetWindowPlacement(g_window, &place)) RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"Window", REG_BINARY, &place, sizeof place);
+        if (g_simple) place = g_full;
+        if (g_simple || GetWindowPlacement(g_window, &place)) RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"Window", REG_BINARY, &place, sizeof place);
     }
 
     void ReadSettings()
     {
-        g_columnMask = (ReadSetting(L"Columns", DefaultColumns) & ((1u << static_cast<int>(Column::Count)) - 1)) | 1; // the name is always there
+        const wchar_t* names[] = { L"Columns", L"ClassicColumns" };
+        for (int i = 0; i < 2; i++) g_masks[i] = (ReadSetting(names[i], g_masks[i]) & ((1u << static_cast<int>(Column::Count)) - 1)) | 1; // the name is always there
         const DWORD sort = ReadSetting(L"Sort", static_cast<DWORD>(Column::Cpu));
         g_processes.SetSort(sort < static_cast<DWORD>(Column::Count) ? static_cast<Column>(sort) : Column::Cpu, ReadSetting(L"Descending", 1) != 0);
         g_processes.SetView(ReadSetting(L"Tree", 0) ? View::Tree : View::Grouped);
@@ -461,9 +489,10 @@ namespace
         SendMessageW(g_list, WM_SETREDRAW, FALSE, 0);
         while (ListView_DeleteColumn(g_list, 0)) {}
         g_shown.clear();
-        for (const ColumnInfo& c : Columns)
+        for (ColumnInfo c : Columns)
         {
-            if (!(g_columnMask & (1u << static_cast<int>(c.Is)))) continue;
+            if (Classic()) c.Width = c.Classic;
+            if (!ShowsColumn(c.Is) && c.Is != Column::Name) continue;
             LVCOLUMNW column{ LVCF_TEXT | LVCF_WIDTH | LVCF_FMT, c.Right ? LVCFMT_RIGHT : LVCFMT_LEFT, Px(c.Width), const_cast<wchar_t*>((*c.Name)()) };
             ListView_InsertColumn(g_list, static_cast<int>(g_shown.size()), &column);
             g_shown.push_back(c);
@@ -482,7 +511,7 @@ namespace
         for (const ColumnInfo& c : Columns)
         {
             const UINT i = static_cast<UINT>(c.Is);
-            if (i) Item(menu, IdShow + i, (*c.Name)(), (g_columnMask & (1u << i)) != 0);
+            if (i) Item(menu, IdShow + i, (*c.Name)(), ShowsColumn(c.Is));
             Item(sort, IdSortBy + i, (*c.Name)(), g_processes.SortColumn() == c.Is);
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
@@ -596,7 +625,82 @@ namespace
         FrameRect(dc, &r, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
     }
 
+    /// A row's little arrow: where it starts.
+    int Indent(const Row& row);
+    int ArrowAt(const Row& row) { return Classic() ? Px(5) + Px(18) * row.Depth : Indent(row) - Px(4); }
     int Indent(const Row& row) { return Px(12) + Px(18) * (row.Depth + (row.IsGroup || g_processes.CurrentView() == View::Tree ? 0 : 1)); }
+
+    bool Measured(Column c) { return c == Column::Cpu || c == Column::Memory || c == Column::Gpu || c == Column::GpuMemory; }
+
+    /// A line of text with its top at y; right: ending at x.
+    void Put(HDC dc, const std::wstring& text, int x, int y, HFONT font, COLORREF color, bool right = false)
+    {
+        SelectObject(dc, font);
+        SetTextColor(dc, color);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextAlign(dc, right ? TA_RIGHT : TA_LEFT);
+        ExtTextOutW(dc, x, y, 0, nullptr, text.c_str(), static_cast<UINT>(text.size()), nullptr);
+        SetTextAlign(dc, TA_LEFT);
+    }
+
+    void DrawClassicRow(HDC dc, int index, const Row& row, const RECT& all)
+    {
+        const ProcessList::Node* node = row.IsGroup ? nullptr : &g_processes.Nodes()[row.Node];
+        const bool chosen = ListView_GetItemState(g_list, index, LVIS_SELECTED) != 0, hot = index == g_hot && !row.IsGroup;
+        const COLORREF back = chosen ? Focused(g_list) ? Press : g_look.Quiet : hot ? Hover : Sheet, ink = node && node->Ended ? Line2 : Ink;
+        Fill(dc, all, back);
+        int x = all.left;
+        for (size_t i = 0; i < g_shown.size(); i++)
+        {
+            const Column is = g_shown[i].Is;
+            RECT cell{ x, all.top, x + ListView_GetColumnWidth(g_list, static_cast<int>(i)), all.bottom };
+            x = cell.right;
+            if (Measured(is))
+            {
+                const COLORREF heat = row.IsGroup ? g_look.HeatGroup : g_look.Heat[node->Ended ? 0 : ClassicHeat(is, g_processes.Value(row, is))];
+                Fill(dc, cell, chosen || hot ? Mix(heat, back, 70) : heat);
+            }
+            if (Measured(is) || (i + 1 < g_shown.size() && Measured(g_shown[i + 1].Is))) Fill(dc, { cell.right - 1, cell.top, cell.right, cell.bottom }, g_look.HeatLine);
+            if (is != Column::Name)
+            {
+                InflateRect(&cell, -Px(6), 0);
+                if (node) Write(dc, Number(row, is), cell, g_text, ink, g_shown[i].Right ? DT_RIGHT : is == Column::Path ? DT_LEFT | DT_PATH_ELLIPSIS : DT_LEFT);
+                continue;
+            }
+            cell.right -= Px(6);
+            RECT part = cell;
+            if (!node)
+            {
+                part.left += Px(10);
+                const std::wstring name = NameText(row);
+                Write(dc, name, part, g_big, g_look.Group);
+                part.left += WidthOf(dc, name, g_big) + Px(6);
+                if (row.HasChildren && (!row.Open || index == g_hot) && part.left < part.right) Write(dc, row.Open ? L"\uE70D" : L"\uE76C", part, g_icons, g_look.Group);
+                continue;
+            }
+            part.left += g_simple ? Px(4) - Px(14) : ArrowAt(row);
+            part.right = part.left + Px(14);
+            if (row.HasChildren) Write(dc, row.Open ? L"\uE70D" : L"\uE76C", part, g_icons, Muted, DT_CENTER);
+            part.left += Px(23); part.right = cell.right;
+            const auto file = g_files.find(node->Path);
+            const int size = Px(16), top = (all.top + all.bottom - size) / 2;
+            if (file != g_files.end() && file->second.Icon) DrawIconEx(dc, part.left, top, file->second.Icon, size, size, 0, nullptr, DI_NORMAL);
+            else
+            {
+                // a program without an icon: a small window
+                Rounded(dc, { part.left, top + Px(2), part.left + size, top + Px(14) }, 0, Control, Muted);
+                Fill(dc, { part.left + Px(3), top + Px(5), part.left + Px(9), top + Px(11) }, g_look.Graph[0]);
+            }
+            part.left += size + Px(6);
+            std::wstring name = g_processes.Text(row, Column::Name), after = node->Services;
+            if (row.HasChildren) name += Fmt(L" (%d)", static_cast<int>(row.Count));
+            if (!ShowsColumn(Column::Status) && (node->Ended || node->Suspended)) after += std::wstring(after.empty() ? L"" : L"  ") + (node->Ended ? T::Ended() : T::Suspended());
+            Write(dc, name, part, g_text, ink);
+            part.left += WidthOf(dc, name, g_text) + Px(8);
+            if (part.left < part.right) Write(dc, after, part, g_text, Muted);
+        }
+        if (ShowsFocus(g_list) && (ListView_GetItemState(g_list, index, LVIS_FOCUSED) & LVIS_FOCUSED)) Frame(dc, all, Accent);
+    }
 
     void DrawRow(HDC dc, int index)
     {
@@ -604,6 +708,7 @@ namespace
         RECT all;
         if (index < 0 || index >= static_cast<int>(rows.size()) || !ListView_GetItemRect(g_list, index, &all, LVIR_BOUNDS)) return;
         const Row& row = rows[index];
+        if (Classic()) { DrawClassicRow(dc, index, row, all); return; }
         const ProcessList::Node* node = row.IsGroup ? nullptr : &g_processes.Nodes()[row.Node];
         const bool chosen = ListView_GetItemState(g_list, index, LVIS_SELECTED) != 0;
         const COLORREF back = chosen ? Press : index == g_hot ? Hover : Sheet;
@@ -620,12 +725,12 @@ namespace
                 if (measured && !row.IsGroup)
                 {
                     // the busier, the stronger; the chosen row and the one under the mouse show through it
-                    const COLORREF heat = g_look.Heat[node->Ended ? 0 : Heat(c.Is, g_processes.Value(row, c.Is))];
+                    const double value = g_processes.Value(row, c.Is);
+                    const COLORREF heat = g_look.Heat[node->Ended ? 0 : Heat(c.Is, value)];
                     Fill(dc, cell, chosen || index == g_hot ? Mix(heat, back, 50) : heat);
                 }
-                if (g_look.Is == Style::Classic) Fill(dc, { cell.left, cell.top, cell.left + 1, cell.bottom }, Line);
                 if (row.IsGroup) continue;
-                InflateRect(&cell, -Px(g_look.Is == Style::Classic ? 6 : 12), 0);
+                InflateRect(&cell, -Px(12), 0);
                 const bool quiet = c.Is == Column::User || c.Is == Column::Path;
                 Write(dc, Number(row, c.Is), cell, g_text, node->Ended ? Line2 : quiet ? Muted : Ink, c.Right ? DT_RIGHT : c.Is == Column::Path ? DT_LEFT | DT_PATH_ELLIPSIS : DT_LEFT);
                 continue;
@@ -645,7 +750,7 @@ namespace
                 part.left += size + Px(8);
             }
             const std::wstring name = row.IsGroup ? GroupName(row.Of) : g_processes.Text(row, Column::Name);
-            const HFONT font = !row.IsGroup ? g_text : g_look.Is == Style::Classic ? g_big : g_bold;
+            const HFONT font = !row.IsGroup ? g_text : g_bold;
             Write(dc, name, part, font, row.IsGroup ? g_look.Group : ink);
             part.left += WidthOf(dc, name, font) + Px(6);
             std::wstring after = row.IsGroup || row.HasChildren ? Fmt(L"(%d)", static_cast<int>(row.Count)) : L"";
@@ -654,12 +759,12 @@ namespace
             else if (node && node->Suspended) after += std::wstring(after.empty() ? L"" : L"  ") + T::Suspended();
             if (part.left < part.right) Write(dc, after, part, row.IsGroup ? font : g_text, row.IsGroup ? g_look.Group : Muted);
         }
-        if (ShowsFocus(g_list) && (ListView_GetItemState(g_list, index, LVIS_FOCUSED) & LVIS_FOCUSED)) Frame(dc, all, g_look.Is == Style::Classic ? Accent : Ink);
+        if (ShowsFocus(g_list) && (ListView_GetItemState(g_list, index, LVIS_FOCUSED) & LVIS_FOCUSED)) Frame(dc, all, Ink);
     }
 
     void DrawHeader(HDC dc, const RECT& r)
     {
-        const bool classic = g_look.Is == Style::Classic;
+        const bool classic = Classic();
         Fill(dc, r, Sheet);
         POINT mouse;
         GetCursorPos(&mouse);
@@ -670,17 +775,32 @@ namespace
             Header_GetItemRect(g_header, static_cast<int>(i), &cell);
             const Column is = g_shown[i].Is;
             const bool on = is == g_processes.SortColumn();
-            if (PtInRect(&cell, mouse)) Fill(dc, cell, Hover);
-            if (classic || i) Fill(dc, { cell.left, classic ? cell.top : cell.top + Px(12), cell.left + (i ? 1 : 0), classic ? cell.bottom : cell.bottom - Px(10) }, Line);
+            const bool hot = PtInRect(&cell, mouse) != FALSE;
+            if (hot) Fill(dc, cell, Hover);
+            if (!classic && i) Fill(dc, { cell.left, cell.top + Px(12), cell.left + 1, cell.bottom - Px(10) }, Line);
             std::wstring total;
+            double use = 0;
             if (g_last && g_measured)
             {
                 const double memory = g_last->MemoryTotal ? 100.0 * static_cast<double>(g_last->MemoryTotal - g_last->MemoryAvailable) / static_cast<double>(g_last->MemoryTotal) : 0;
-                if (is == Column::Cpu || is == Column::Memory || is == Column::Gpu) total = Fmt(L"%.0f%%", is == Column::Cpu ? g_last->Cpu : is == Column::Gpu ? g_last->Gpu() : memory);
+                if (is == Column::Cpu || is == Column::Memory || is == Column::Gpu) total = Fmt(L"%.0f%%", use = is == Column::Cpu ? g_last->Cpu : is == Column::Gpu ? g_last->Gpu() : memory);
+            }
+            if (classic)
+            {
+                // nearly all of it in use: the name's cell turns red
+                if (use >= 90 && !hot) for (LONG y = cell.top; y < cell.bottom; y++) Fill(dc, { cell.left, y, cell.right, y + 1 }, Mix(RGB(48, 18, 10), RGB(116, 40, 20), static_cast<int>(100 * (y - cell.top) / (cell.bottom - cell.top))));
+                Fill(dc, { cell.right - 1, cell.top + Px(2), cell.right, cell.bottom }, Line);
+                const bool right = g_shown[i].Right;
+                if (on) Write(dc, g_processes.Descending() ? L"\uE70D" : L"\uE70E", { cell.left, cell.top + Px(2), right ? cell.left + Px(24) : cell.right, cell.top + Px(12) }, g_icons, Muted, DT_CENTER);
+                const int x = right ? cell.right - Px(6) : cell.left + Px(6);
+                Put(dc, total, x, cell.top, g_big, Ink, right);
+                RECT name{ cell.left + Px(6), cell.top + Px(24), cell.right - Px(6), cell.top + Px(40) };
+                Write(dc, (*g_shown[i].Name)(), name, g_text, Muted, right ? DT_RIGHT : DT_LEFT);
+                continue;
             }
             // where it is sorted: a small arrow in the middle of the top edge
             if (on) Write(dc, g_processes.Descending() ? L"\uE70D" : L"\uE70E", { cell.left, cell.top + Px(1), cell.right, cell.top + Px(11) }, g_icons, Muted, DT_CENTER);
-            InflateRect(&cell, -Px(classic ? 6 : 12), 0);
+            InflateRect(&cell, -Px(12), 0);
             const UINT align = g_shown[i].Right ? DT_RIGHT : DT_LEFT;
             RECT top = cell, bottom = cell;
             top.top += Px(8); top.bottom = top.top + Px(20);
@@ -688,7 +808,14 @@ namespace
             Write(dc, total, top, g_big, Ink, align);
             Write(dc, (*g_shown[i].Name)(), bottom, g_text, Muted, align);
         }
-        Fill(dc, { r.left, r.bottom - 1, r.right, r.bottom }, Line);
+        Fill(dc, { r.left, r.bottom - 1, r.right, r.bottom }, classic ? Line2 : Line);
+    }
+
+    /// GDI+ smooths the few curves and lines there are; it starts with the first of them.
+    bool Smoothing()
+    {
+        static const bool started = [] { ULONG_PTR token; const Gdiplus::GdiplusStartupInput input; return Gdiplus::GdiplusStartup(&token, &input, nullptr) == Gdiplus::Ok; }();
+        return started;
     }
 
     /// A Windows button drawn in the style: a page's tab (Classic: a tab; the others: an item of the rail at the left), one of the two
@@ -705,17 +832,40 @@ namespace
         {
             RECT r = draw.rc;
             Fill(dc, r, Win);
-            if (tab && g_look.Is == Style::Classic)
+            if (tab && Classic())
             {
-                // the chosen one stands a little higher and joins the page under it
-                RECT box = r;
-                if (!on) box.top += Px(2);
-                Fill(dc, box, on ? Sheet : hot ? Hover : Win);
-                Fill(dc, { box.left, box.top, box.right, box.top + 1 }, Line);
-                Fill(dc, { box.left, box.top, box.left + 1, box.bottom }, Line);
-                Fill(dc, { box.right - 1, box.top, box.right, box.bottom }, Line);
-                if (!on) Fill(dc, { box.left, box.bottom - 1, box.right, box.bottom }, Line);
-                Write(dc, text, box, g_text, Ink, DT_CENTER);
+                // the chosen one is a little larger (Place) and joins the page under it
+                Fill(dc, r, on ? Sheet : hot ? Hover : g_look.Control);
+                Fill(dc, { r.left, r.top, r.right, r.top + 1 }, Line);
+                if (on || id == IdProcesses) Fill(dc, { r.left, r.top, r.left + 1, r.bottom }, Line);
+                if (on || id == IdPerformance) Fill(dc, { r.right - 1, r.top, r.right, r.bottom }, Line);
+                if (!on) Fill(dc, { r.left, r.bottom - 1, r.right, r.bottom }, Line);
+                Put(dc, text, r.left + Px(on ? 8 : id == IdPerformance ? 4 : 6), r.top + Px(3), g_text, Ink);
+            }
+            else if (id == IdFewer || id == IdMonitor)
+            {
+                const int middle = (r.top + r.bottom) / 2, size = Px(id == IdFewer ? 19 : 16), left = r.left + Px(4);
+                if (Smoothing())
+                {
+                    Gdiplus::Graphics graphics(dc);
+                    graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+                    const auto pen = [](COLORREF c, float width) { return Gdiplus::Pen(Gdiplus::Color(255, GetRValue(c), GetGValue(c), GetBValue(c)), width * static_cast<float>(g_dpi) / 96); };
+                    const float x = static_cast<float>(left) + 0.5f, y = static_cast<float>(middle - size / 2 - (id == IdFewer ? Px(2) : 0)) + 0.5f, wide = static_cast<float>(size - 1), unit = wide / 18;
+                    const Gdiplus::Pen ring = pen(hot ? Ink : Muted, 1);
+                    graphics.DrawEllipse(&ring, x, y, wide, wide);
+                    if (id == IdFewer)
+                    {
+                        const float up = g_simple ? -1.0f : 1.0f, cx = x + wide / 2, cy = y + wide / 2;
+                        const Gdiplus::PointF arrow[] = { { cx - 4 * unit, cy + 2 * unit * up }, { cx, cy - 2 * unit * up }, { cx + 4 * unit, cy + 2 * unit * up } };
+                        graphics.DrawLines(&ring, arrow, 3);
+                    }
+                    else // a gauge
+                    {
+                        const Gdiplus::Pen needle = pen(g_look.Graph[3], 2);
+                        graphics.DrawLine(&needle, x + 5 * unit, y + 5 * unit, x + 11 * unit, y + 12 * unit);
+                    }
+                }
+                Put(dc, text, r.left + Px(id == IdFewer ? 30 : 26), middle - Px(8), g_text, id == IdMonitor ? Accent : Ink);
             }
             else if (tab)
             {
@@ -751,11 +901,11 @@ namespace
         PaintWindow(window, [&](HDC dc, RECT r)
         {
             Fill(dc, r, Raise);
-            Fill(dc, { r.left, r.top, r.right, r.top + 1 }, Line);
+            if (!Classic()) Fill(dc, { r.left, r.top, r.right, r.top + 1 }, Line); // Classic's goes across the window (PaintFrame)
             r.top++;
             if (id == IdStrip) { r.right -= Px(12); Write(dc, text, r, g_small, g_paused ? Warn : Muted, DT_RIGHT); return; }
             // the process chosen: its name with its services after it, then its number, user and path
-            r.left += Px(12);
+            r.left += Px(Classic() ? 0 : 12);
             const std::wstring all = text;
             const size_t first = all.find(L'\n'), second = first == std::wstring::npos ? first : all.find(L'\n', first + 1);
             if (first == std::wstring::npos) { Write(dc, all, r, g_text, Muted); return; }
@@ -776,25 +926,42 @@ namespace
 
     std::wstring BitsText(double bits) { return bits >= 1e9 ? Fmt(L"%.1f Gbps", bits / 1e9) : bits >= 1e6 ? Fmt(L"%.1f Mbps", bits / 1e6) : Fmt(L"%.0f Kbps", bits / 1e3); }
     std::wstring RateText(double bytes) { return bytes >= 1048576 ? Fmt(L"%.1f MB/s", bytes / 1048576) : Fmt(L"%.0f KB/s", bytes / 1024); }
+    /// Three figures at most, in the unit that suits it.
+    std::wstring SizeText(uint64_t bytes)
+    {
+        double value = static_cast<double>(bytes) / 1024;
+        const wchar_t* units[] = { L"KB", L"MB", L"GB", L"TB" };
+        size_t unit = 0;
+        for (; value >= 1000 && unit + 1 < ARRAYSIZE(units); unit++) value /= 1024;
+        return Fmt(value < 10 && unit ? L"%.1f %s" : L"%.0f %s", value, units[unit]);
+    }
     std::wstring GigaText(uint64_t bytes) { return Fmt(L"%.1f GB", static_cast<double>(bytes) / (1024.0 * 1024 * 1024)); }
 
-    void Measure(const std::wstring& key, const std::wstring& title, const std::wstring& subtitle, double value, const std::wstring& now, const std::wstring& unit, const std::wstring& top, std::vector<std::pair<std::wstring, std::wstring>> stats)
+    /// The next round number over the busiest second shown (steps: 1, 2, 5, 10...), from least up.
+    double RoundTop(const std::vector<double>& a, const std::vector<double>& b, double least)
+    {
+        for (const auto* line : { &a, &b }) for (const double v : *line) if (v > least) least = v; // a gap is never more
+        const double top = std::pow(10, std::ceil(std::log10(least)));
+        for (const double part : { 0.2, 0.5 }) if (least <= top * part) return top * part;
+        return top;
+    }
+
+    void Add(std::vector<double>& line, double value)
+    {
+        line.push_back(value);
+        if (line.size() > Seconds) line.erase(line.begin());
+    }
+
+    Resource& Measure(const std::wstring& key, const std::wstring& title, const std::wstring& subtitle, double value, const std::wstring& now, const std::wstring& unit, const std::wstring& top, std::vector<std::pair<std::wstring, std::wstring>> stats)
     {
         auto found = std::find_if(g_resourceList.begin(), g_resourceList.end(), [&](const Resource& r) { return r.Key == key; });
         if (found == g_resourceList.end()) { g_resourceList.push_back({ key }); found = g_resourceList.end() - 1; }
         Resource& r = *found;
         r.Title = title; r.Subtitle = subtitle; r.Now = now; r.Unit = unit; r.Top = top; r.Stats = std::move(stats); r.Seen = true;
-        r.History.push_back(value);
-        if (r.History.size() > Seconds) r.History.erase(r.History.begin());
-        if (key.starts_with(L"net:"))
-        {
-            // no top of its own: the next round number over the busiest second shown
-            double most = 1e5;
-            for (const double v : r.History) if (v > most) most = v;
-            r.Max = std::pow(10, std::ceil(std::log10(most)));
-            for (const double part : { 0.2, 0.5 }) if (most <= r.Max * part) { r.Max *= part; break; }
-            r.Top = BitsText(r.Max);
-        }
+        r.Tick++;
+        Add(r.History, value);
+        if (key.starts_with(L"net:")) r.Top = BitsText(r.Max = RoundTop(r.History, {}, 1e5)); // no top of its own
+        return r;
     }
 
     void MeasureAll(const Sample& s)
@@ -802,24 +969,76 @@ namespace
         if (!s.Measured || s.Early) return;
         for (Resource& r : g_resourceList) r.Seen = false;
         const ULONGLONG up = GetTickCount64() / 1000;
-        Measure(L"cpu", T::Cpu(), s.CpuName, s.Cpu, FormatPercent(s.Cpu), Fmt(T::PercentUse()), L"100%",
+        const auto percent = [](double value) { return Fmt(L"%.0f%%", value); };
+        const std::wstring none = L"\u2013", speed = s.Mhz > 0 ? Fmt(L"%.2f GHz", s.Mhz / 1000) : none, uptime = Fmt(L"%llu:%02llu:%02llu:%02llu", up / 86400, up / 3600 % 24, up / 60 % 60, up % 60);
+        Resource& cpu = Measure(L"cpu", T::Cpu(), s.CpuName, s.Cpu, FormatPercent(s.Cpu), Fmt(T::PercentUse()), L"100%",
             { { T::Utilization(), FormatPercent(s.Cpu) }, { T::Speed(), s.Mhz > 0 ? Fmt(L"%.2f GHz", s.Mhz / 1000) : L"\u2013" }, { T::Processes(), std::to_wstring(s.Processes.size()) }, { T::Threads(), std::to_wstring(s.Threads) },
               { T::UpTime(), Fmt(L"%llu:%02llu:%02llu", up / 3600, up / 60 % 60, up % 60) } });
+        const Machine& pc = s.Pc;
+        cpu.Side = percent(s.Cpu) + L"  " + speed;
+        cpu.Rows = { { { T::Utilization(), percent(s.Cpu) }, { T::Speed(), speed } }, { { T::Processes(), std::to_wstring(s.Processes.size()) }, { T::Threads(), std::to_wstring(s.Threads) }, { T::Handles(), std::to_wstring(s.Handles) } }, { { T::UpTime(), uptime } } };
+        cpu.Pairs = { { T::BaseSpeed(), Fmt(L"%.2f GHz", pc.BaseMhz / 1000) }, { T::Sockets(), std::to_wstring(pc.Sockets) }, { T::Cores(), std::to_wstring(pc.Cores) }, { T::Logical(), std::to_wstring(pc.Logical) }, { T::Virtualization(), pc.Virtualization ? T::Enabled() : T::Disabled() } };
+        for (int i = 0; i < 3; i++) if (pc.Cache[i]) cpu.Pairs.emplace_back(Fmt(T::CacheN(), i + 1), SizeText(pc.Cache[i]));
         const uint64_t used = s.MemoryTotal - s.MemoryAvailable;
-        Measure(L"memory", T::Memory(), GigaText(s.MemoryTotal), s.MemoryTotal ? 100.0 * static_cast<double>(used) / static_cast<double>(s.MemoryTotal) : 0, GigaText(used), T::MemoryUse(), GigaText(s.MemoryTotal),
+        Resource& memory = Measure(L"memory", T::Memory(), GigaText(s.MemoryTotal), s.MemoryTotal ? 100.0 * static_cast<double>(used) / static_cast<double>(s.MemoryTotal) : 0, GigaText(used), T::MemoryUse(), GigaText(s.MemoryTotal),
             { { T::InUse(), GigaText(used) }, { T::Available(), GigaText(s.MemoryAvailable) }, { T::Committed(), GigaText(s.Committed) + L" / " + GigaText(s.CommitLimit) }, { T::Cached(), GigaText(s.Cached) } });
+        const std::wstring total = GigaText(s.MemoryTotal), kind = pc.Installed ? GigaText(pc.Installed) : total;
+        const auto bare = [](std::wstring text) { return text.substr(0, text.find(L' ')); }; // "7.8/15.9 GB"
+        memory.Subtitle = kind + (pc.Modules.Type.empty() ? L"" : L" " + pc.Modules.Type);
+        memory.Side = bare(GigaText(used)) + L"/" + total + Fmt(L" (%.0f%%)", s.MemoryTotal ? 100.0 * static_cast<double>(used) / static_cast<double>(s.MemoryTotal) : 0);
+        memory.Rows = { { { T::InUse(), GigaText(used) }, { T::Available(), GigaText(s.MemoryAvailable) } }, { { T::Committed(), bare(GigaText(s.Committed)) + L"/" + GigaText(s.CommitLimit) }, { T::Cached(), GigaText(s.Cached) } }, { { T::PagedPool(), SizeText(s.Paged) }, { T::NonpagedPool(), SizeText(s.Nonpaged) } } };
+        memory.Pairs.clear();
+        if (pc.Modules.Speed) memory.Pairs.emplace_back(T::MemorySpeed(), Fmt(L"%d MT/s", pc.Modules.Speed));
+        if (pc.Modules.Slots) memory.Pairs.emplace_back(T::Slots(), Fmt(T::SlotsOf(), pc.Modules.Used, pc.Modules.Slots));
+        if (!pc.Modules.Form.empty()) memory.Pairs.emplace_back(T::FormFactor(), pc.Modules.Form);
+        if (pc.Installed > s.MemoryTotal) memory.Pairs.emplace_back(T::Reserved(), SizeText(pc.Installed - s.MemoryTotal));
+        memory.Title2 = T::Composition();
+        if (s.MemoryTotal)
+        {
+            // in use, changed and not written yet, kept in case it is wanted again, free
+            const double all = static_cast<double>(s.MemoryTotal), changed = static_cast<double>((std::min)(s.Modified, used)), unused = static_cast<double>((std::min)(s.Free, s.MemoryAvailable));
+            memory.Parts = { (static_cast<double>(used) - changed) / all, changed / all, (static_cast<double>(s.MemoryAvailable) - unused) / all, unused / all };
+        }
+        int card = 0;
         for (const GpuCard& c : s.Cards)
         {
             std::vector<std::pair<std::wstring, std::wstring>> stats{ { T::Utilization(), FormatPercent(c.Use) }, { T::GpuMemory(), GigaText(c.Used) + L" / " + GigaText(c.Memory) } };
             if (c.Celsius > 0) stats.emplace_back(T::Temperature(), Fmt(L"%.0f \u00B0C", c.Celsius));
-            Measure(L"gpu:" + std::to_wstring(c.Luid), T::Gpu(), c.Name, c.Use, FormatPercent(c.Use), Fmt(T::PercentUse()), L"100%", std::move(stats));
+            Resource& r = Measure(L"gpu:" + std::to_wstring(c.Luid), T::Gpu(), c.Name, c.Use, FormatPercent(c.Use), Fmt(T::PercentUse()), L"100%", std::move(stats));
+            r.Side = percent(c.Use) + (c.Celsius > 0 ? Fmt(L"  (%.0f \u00B0C)", c.Celsius) : L"");
+            r.Number = Fmt(T::GpuN(), card++);
+            r.Rows = { { { T::Utilization(), percent(c.Use) }, { T::DedicatedNow(), bare(GigaText(c.Used)) + L"/" + GigaText(c.Memory) } } };
+            if (c.Celsius > 0) r.Rows.push_back({ { T::Temperature(), Fmt(L"%.0f \u00B0C", c.Celsius) } });
+            r.Title2 = T::DedicatedMemory(); r.Top2 = GigaText(c.Memory); r.Max2 = (std::max)(1.0, static_cast<double>(c.Memory));
+            Add(r.Solid, static_cast<double>(c.Used));
         }
         for (const Disk& d : s.Disks)
-            Measure(L"disk:" + std::to_wstring(d.Number), Fmt(T::DiskN(), d.Number) + (d.Letters.empty() ? L"" : L" (" + d.Letters + L")"), d.Model, d.Active, FormatPercent(d.Active), T::ActiveTime(), L"100%",
+        {
+            Resource& r = Measure(L"disk:" + std::to_wstring(d.Number), Fmt(T::DiskN(), d.Number) + (d.Letters.empty() ? L"" : L" (" + d.Letters + L")"), d.Model, d.Active, FormatPercent(d.Active), T::ActiveTime(), L"100%",
                 { { T::ActiveTime(), FormatPercent(d.Active) }, { T::Read(), RateText(d.Read) }, { T::Write(), RateText(d.Write) }, { T::Response(), Fmt(L"%.1f ms", d.Response) } });
+            r.Side = percent(d.Active);
+            r.Rows = { { { T::ActiveTime(), percent(d.Active) }, { T::AverageResponse(), Fmt(L"%.1f ms", d.Response) } }, { { T::ReadSpeed(), RateText(d.Read), 1 }, { T::WriteSpeed(), RateText(d.Write), 2 } } };
+            r.Pairs = { { T::Capacity(), SizeText(d.Capacity) }, { T::SystemDisk(), d.System ? T::Yes() : T::No() } };
+            if (d.Formatted) r.Pairs.insert(r.Pairs.begin() + 1, { T::Formatted(), SizeText(d.Formatted) });
+            if (!d.Type.empty()) r.Pairs.emplace_back(T::DiskType(), d.Type);
+            Add(r.Solid, d.Read); Add(r.Dashed, d.Write);
+            constexpr double Kilo = 1024;
+            r.Max2 = RoundTop(r.Solid, r.Dashed, 100 * Kilo);
+            r.Max2 = r.Max2 < 1000 * Kilo ? std::ceil(r.Max2 / Kilo / 100) * 100 * Kilo : std::ceil(r.Max2 / Kilo / Kilo) * Kilo * Kilo; // round in its own unit
+            r.Title2 = T::TransferRate(); r.Top2 = RateText(r.Max2);
+        }
         for (const Network& n : s.Networks)
-            Measure(L"net:" + std::to_wstring(n.Luid), n.Name, n.Adapter, n.Send + n.Receive, BitsText(n.Send + n.Receive), T::Throughput(), L"",
+        {
+            Resource& r = Measure(L"net:" + std::to_wstring(n.Luid), n.Name, n.Adapter, n.Send + n.Receive, BitsText(n.Send + n.Receive), T::Throughput(), L"",
                 { { T::Send(), BitsText(n.Send) }, { T::Receive(), BitsText(n.Receive) }, { T::LinkSpeed(), BitsText(n.Link) } });
+            r.Side = std::wstring(T::SideSend()) + L" " + BitsText(n.Send) + L"  " + T::SideReceive() + L" " + BitsText(n.Receive);
+            r.Rows = { { { T::Send(), BitsText(n.Send), 2 } }, { { T::Receive(), BitsText(n.Receive), 1 } } };
+            r.Pairs = { { T::AdapterName(), n.Name } };
+            if (!n.Type.empty()) r.Pairs.emplace_back(T::ConnectionType(), n.Type);
+            if (!n.V4.empty()) r.Pairs.emplace_back(Fmt(T::Address(), 4), n.V4);
+            if (!n.V6.empty()) r.Pairs.emplace_back(Fmt(T::Address(), 6), n.V6);
+            Add(r.Solid, n.Receive); Add(r.Dashed, n.Send);
+        }
         if (g_last && !s.Cards.empty()) std::erase_if(g_resourceList, [](const Resource& r) { return !r.Seen; }); // unplugged (never while the counters are only opening)
 
         const auto rank = [](const Resource& r) { return r.Key == L"cpu" ? 0 : r.Key == L"memory" ? 1 : r.Key.starts_with(L"disk:") ? 2 : r.Key.starts_with(L"net:") ? 3 : 4; };
@@ -861,16 +1080,39 @@ namespace
         return nullptr;
     }
 
+    COLORREF ColorOf(const Resource& r) { return g_look.Graph[r.Key == L"memory" ? 1 : r.Key.starts_with(L"disk:") ? 2 : r.Key.starts_with(L"net:") ? 3 : r.Key.starts_with(L"gpu:") ? 4 : 0]; }
+
     /// The last minute as a line, the newest second at the right edge; a second without a reading is a break in it. GDI+ smooths it: a
-    /// few lines a second don't pay for the tens of megabytes a Direct2D device takes.
+    /// few lines a second don't pay for the tens of megabytes a Direct2D device takes. under: what fills the space below it, or nothing.
+    void DrawLine(Gdiplus::Graphics& graphics, const RECT& r, const std::vector<double>& history, double max, size_t span, const Gdiplus::Pen& pen, const Gdiplus::Brush* under, float inset)
+    {
+        const auto width = static_cast<float>(r.right - r.left), height = static_cast<float>(r.bottom - r.top);
+        const size_t count = (std::min)(history.size(), span);
+        const auto value = [&](size_t i) { return history[history.size() - count + i]; }; // from the oldest shown
+        for (size_t i = 0; i < count;)
+        {
+            std::vector<Gdiplus::PointF> line;
+            for (; i < count && !std::isnan(value(i)); i++)
+                line.emplace_back(static_cast<float>(r.right) - static_cast<float>(count - 1 - i) * width / static_cast<float>(span - 1),
+                                  static_cast<float>(r.bottom) - inset - static_cast<float>(std::clamp(value(i) / max, 0.0, 1.0)) * (height - 2 * inset));
+            if (line.size() > 1)
+            {
+                std::vector<Gdiplus::PointF> area = line;
+                area.emplace_back(line.back().X, static_cast<float>(r.bottom));
+                area.emplace_back(line.front().X, static_cast<float>(r.bottom));
+                if (under) graphics.FillPolygon(under, area.data(), static_cast<INT>(area.size()));
+                graphics.DrawLines(&pen, line.data(), static_cast<INT>(line.size()));
+            }
+            if (line.empty()) i++; // a second without a reading
+        }
+    }
+
     void DrawHistory(HDC dc, const RECT& r, const Resource& resource, bool big)
     {
-        static const bool started = [] { ULONG_PTR token; const Gdiplus::GdiplusStartupInput input; return Gdiplus::GdiplusStartup(&token, &input, nullptr) == Gdiplus::Ok; }();
-        const COLORREF color = g_look.Graph[resource.Key == L"memory" ? 1 : resource.Key.starts_with(L"disk:") ? 2 : resource.Key.starts_with(L"net:") ? 3 : resource.Key.starts_with(L"gpu:") ? 4 : 0];
+        const COLORREF color = ColorOf(resource);
         const COLORREF paper = g_look.Dark ? Mix(Sheet, RGB(0, 0, 0), 30) : RGB(255, 255, 255);
-        Rounded(dc, r, big ? Px(g_look.Radius) : g_look.Radius ? Px(3) : 0, paper, g_look.Is == Style::Classic ? color : Mix(paper, color, 60));
-        if (!started) return;
-        const auto width = static_cast<float>(r.right - r.left), height = static_cast<float>(r.bottom - r.top);
+        Rounded(dc, r, big ? Px(g_look.Radius) : g_look.Radius ? Px(3) : 0, paper, Mix(paper, color, 60));
+        if (!Smoothing()) return;
         if (big)
         {
             const COLORREF grid = Mix(paper, color, g_look.Dark ? 18 : 15);
@@ -882,23 +1124,124 @@ namespace
         graphics.SetClip(Gdiplus::Rect(r.left + 1, r.top + 1, r.right - r.left - 2, r.bottom - r.top - 2));
         const Gdiplus::Pen pen(Gdiplus::Color(255, GetRValue(color), GetGValue(color), GetBValue(color)), big ? 1.6f * static_cast<float>(g_dpi) / 96 : 1.2f);
         const Gdiplus::SolidBrush under(Gdiplus::Color(g_look.Dark ? 60 : 38, GetRValue(color), GetGValue(color), GetBValue(color)));
-        const size_t span = big ? Seconds : Seconds / 2, count = (std::min)(resource.History.size(), span);
-        const auto value = [&](size_t i) { return resource.History[resource.History.size() - count + i]; }; // from the oldest shown
-        for (size_t i = 0; i < count;)
+        DrawLine(graphics, r, resource.History, resource.Max, big ? Seconds : Seconds / 2, pen, &under, 2);
+    }
+
+    // the Classic style's page: every place is measured, in 96ths of an inch
+
+    /// A chart: its frame, the grid that moves with the line (big), and one or two lines (dashed: sent, written).
+    void DrawClassicHistory(HDC dc, const RECT& r, COLORREF color, const std::vector<double>& solid, const std::vector<double>* dashed, double max, unsigned tick, bool big)
+    {
+        Fill(dc, r, Sheet);
+        const LONG wide = r.right - r.left - 1, high = r.bottom - r.top - 1;
+        const COLORREF grid = Mix(Sheet, color, 24);
+        if (big)
         {
-            std::vector<Gdiplus::PointF> line;
-            for (; i < count && !std::isnan(value(i)); i++)
-                line.emplace_back(static_cast<float>(r.right) - static_cast<float>(count - 1 - i) * width / static_cast<float>(span - 1),
-                                  static_cast<float>(r.bottom) - 2 - static_cast<float>(std::clamp(value(i) / resource.Max, 0.0, 1.0)) * (height - 4));
-            if (line.size() > 1)
+            for (int i = 1; i < 10; i++) { const LONG y = r.top + high * i / 10; Fill(dc, { r.left, y, r.right, y + 1 }, grid); }
+            for (int i = 0; i < 20; i++) { const LONG x = r.left + wide * (i * 3 + 2 - static_cast<int>(tick % 3)) / 60; Fill(dc, { x, r.top, x + 1, r.bottom }, grid); }
+        }
+        if (Smoothing())
+        {
+            Gdiplus::Graphics graphics(dc);
+            graphics.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+            graphics.SetClip(Gdiplus::Rect(r.left, r.top, wide + 1, high + 1));
+            const Gdiplus::Color c(255, GetRValue(color), GetGValue(color), GetBValue(color));
+            const float width = static_cast<float>(g_dpi) / 96;
+            Gdiplus::Pen pen(c, width), broken(c, width);
+            const Gdiplus::REAL dash[] = { 3, 2 };
+            broken.SetDashPattern(dash, 2);
+            const Gdiplus::SolidBrush under(Gdiplus::Color(44, c.GetR(), c.GetG(), c.GetB()));
+            const RECT inside{ r.left, r.top, r.right - 1, r.bottom - 1 };
+            DrawLine(graphics, inside, solid, max, Seconds, pen, &under, 0);
+            if (dashed) DrawLine(graphics, inside, *dashed, max, Seconds, broken, nullptr, 0);
+        }
+        Frame(dc, r, color);
+    }
+
+    void DrawClassicResource(HDC dc, const RECT& r, const Resource& resource, UINT state)
+    {
+        if (state & ODS_SELECTED) Fill(dc, r, state & ODS_FOCUS ? Press : g_look.Quiet);
+        else if (state & ODS_HOTLIGHT) Fill(dc, r, Hover);
+        const bool net = !resource.Dashed.empty() && resource.Title2.empty();
+        const RECT chart{ r.left + Px(10), r.top + Px(10), r.left + Px(70), r.top + Px(50) };
+        DrawClassicHistory(dc, chart, ColorOf(resource), net ? resource.Solid : resource.History, net ? &resource.Dashed : nullptr, resource.Max, 0, false);
+        RECT text{ r.left + Px(80), r.top + Px(5), r.right - Px(4), r.top + Px(27) };
+        Write(dc, resource.Number.empty() ? resource.Title : resource.Number, text, g_big, Ink);
+        text.top = r.top + Px(26); text.bottom = r.top + Px(42);
+        Write(dc, resource.Side, text, g_text, Ink);
+        if ((state & ODS_FOCUS) && !(state & ODS_NOFOCUSRECT)) Frame(dc, r, Ink);
+    }
+
+    void DrawClassicChart(HDC dc, const RECT& page, const Resource& resource)
+    {
+        const COLORREF color = ColorOf(resource);
+        const int left = page.left + Px(26), right = page.right - Px(24), rows = static_cast<int>(resource.Rows.size());
+        const bool bar = !resource.Parts.empty(), net = !resource.Dashed.empty() && resource.Title2.empty(), second = !resource.Title2.empty();
+        if (ShowsFocus(g_chart)) Frame(dc, page, Accent);
+        const std::wstring& title = resource.Number.empty() ? resource.Title : resource.Number;
+        Put(dc, title, left - Px(2), page.top + Px(15), g_huge, Ink);
+        const RECT what{ left + WidthOf(dc, title, g_huge) + Px(16), page.top + Px(29), right, page.top + Px(51) };
+        if (what.left < what.right) Write(dc, resource.Subtitle, what, g_big, Ink, DT_RIGHT);
+        Put(dc, resource.Unit, left, page.top + Px(58), g_caption, Muted);
+        Put(dc, resource.Top, right, page.top + Px(58), g_caption, Muted, true);
+
+        // from the bottom up: the numbers, the second chart, and the first takes the rest
+        const int extra = bar ? Px(90) : second ? Px(104) : 0;
+        RECT chart{ left, page.top + Px(74), right, (std::max)(page.top + Px(135), page.bottom - Px(37) - rows * Px(51) - extra) };
+        DrawClassicHistory(dc, chart, color, net ? resource.Solid : resource.History, net ? &resource.Dashed : nullptr, resource.Max, resource.Tick, true);
+        const auto time = [&](int y) { Put(dc, T::LastMinute(), left, y, g_caption, Muted); Put(dc, L"0", right, y, g_caption, Muted, true); };
+        time(chart.bottom + Px(2));
+        int bottom = chart.bottom;
+        if (second)
+        {
+            Put(dc, resource.Title2, left, bottom + Px(20), g_caption, Muted);
+            Put(dc, resource.Top2, right, bottom + Px(20), g_caption, Muted, true);
+            const RECT box{ left, bottom + Px(bar ? 39 : 37), right, bottom + Px(bar ? 91 : 104) };
+            bottom = box.bottom;
+            if (!bar) { DrawClassicHistory(dc, box, color, resource.Solid, resource.Dashed.empty() ? nullptr : &resource.Dashed, resource.Max2, resource.Tick, true); time(bottom + Px(2)); }
+            else
             {
-                std::vector<Gdiplus::PointF> area = line;
-                area.emplace_back(line.back().X, static_cast<float>(r.bottom));
-                area.emplace_back(line.front().X, static_cast<float>(r.bottom));
-                graphics.FillPolygon(&under, area.data(), static_cast<INT>(area.size()));
-                graphics.DrawLines(&pen, line.data(), static_cast<INT>(line.size()));
+                Fill(dc, box, Sheet);
+                const COLORREF inside[] = { Mix(Sheet, color, 22), Mix(Sheet, color, 38), Sheet, Sheet };
+                double at = 0;
+                for (size_t i = 0; i < resource.Parts.size(); i++)
+                {
+                    const LONG from = box.left + static_cast<LONG>(at * (box.right - box.left)), to = box.left + static_cast<LONG>((at += resource.Parts[i]) * (box.right - box.left));
+                    Fill(dc, { from, box.top, to, box.bottom }, inside[i]);
+                    if (i) Fill(dc, { from, box.top, from + 1, box.bottom }, Mix(Sheet, color, 60));
+                }
+                Frame(dc, box, color);
             }
-            if (line.empty()) i++; // a second without a reading
+        }
+
+        // the large numbers, each as wide as it needs, and the pairs at the right of the widest row
+        const int numbers = bottom + Px(bar ? 24 : 25);
+        int most = left;
+        for (int i = 0; i < rows; i++)
+        {
+            int x = left;
+            const int y = numbers + i * Px(51);
+            for (const Stat& stat : resource.Rows[i])
+            {
+                if (stat.Mark == 1) Fill(dc, { x, y + Px(4), x + Px(2), y + Px(44) }, color);
+                for (int dash = 0; stat.Mark == 2 && dash < 7; dash++) Fill(dc, { x, y + Px(4 + dash * 6), x + Px(2), y + Px(7 + dash * 6) }, color);
+                const int in = stat.Mark ? Px(8) : 0;
+                Put(dc, stat.Name, x + in, y, g_text, Muted);
+                Put(dc, stat.Value, x + in, y + Px(15), g_value, Ink);
+                x += in + (std::max)(WidthOf(dc, stat.Name, g_text), WidthOf(dc, stat.Value, g_value));
+                most = (std::max)(most, x);
+                x += Px(20);
+            }
+        }
+        int names = 0;
+        for (const auto& [name, value] : resource.Pairs) names = (std::max)(names, WidthOf(dc, name, g_text));
+        const bool fits = most + Px(12) + names + Px(14) + Px(48) <= right; // a narrow window has no room for them
+        for (size_t i = 0; fits && i < resource.Pairs.size(); i++)
+        {
+            const int y = numbers + static_cast<int>(i) * Px(18), x = most + Px(12);
+            Put(dc, resource.Pairs[i].first, x, y, g_text, Muted);
+            const RECT value{ x + names + Px(14), y, right, y + Px(16) };
+            if (value.left < value.right) Write(dc, resource.Pairs[i].second, value, g_text, Ink);
         }
     }
 
@@ -910,13 +1253,14 @@ namespace
         {
             RECT r = item.rcItem;
             Fill(dc, r, Sheet);
-            if (g_look.Is != Style::Classic) InflateRect(&r, -Px(6), -Px(1));
+            if (Classic()) { DrawClassicResource(dc, r, resource, item.itemState); return; }
+            InflateRect(&r, -Px(6), -Px(1));
             const bool focus = (item.itemState & ODS_FOCUS) && !(item.itemState & ODS_NOFOCUSRECT);
             if (item.itemState & ODS_SELECTED) Rounded(dc, r, Px(g_look.Radius), Press, focus ? Ink : Press);
             const RECT chart{ r.left + Px(8), r.top + Px(8), r.left + Px(72), r.bottom - Px(8) };
             DrawHistory(dc, chart, resource, false);
             RECT text{ chart.right + Px(10), chart.top, r.right - Px(6), (chart.top + chart.bottom) / 2 };
-            Write(dc, resource.Title, text, g_look.Is == Style::Classic ? g_big : g_bold, Ink);
+            Write(dc, resource.Title, text, g_bold, Ink);
             OffsetRect(&text, 0, text.bottom - text.top);
             Write(dc, resource.Now, text, g_small, Muted);
         });
@@ -927,6 +1271,7 @@ namespace
         Fill(dc, r, Sheet);
         const Resource* resource = ChosenResource();
         if (!resource) return;
+        if (Classic()) { DrawClassicChart(dc, r, *resource); return; }
         if (ShowsFocus(g_chart)) Frame(dc, r, Ink);
         InflateRect(&r, -Px(20), -Px(12));
         // the name at the left, what it is at the right, then what is measured and its highest line
@@ -960,7 +1305,12 @@ namespace
         const Resource* r = ChosenResource();
         if (!r) return L"";
         std::wstring text = r->Title + L", " + r->Subtitle + L", " + r->Now;
-        for (const auto& [name, value] : r->Stats) text += L". " + name + L": " + value;
+        if (Classic())
+        {
+            for (const auto& row : r->Rows) for (const Stat& stat : row) text += L". " + stat.Name + L": " + stat.Value;
+            for (const auto& [name, value] : r->Pairs) text += L". " + name + L" " + value;
+        }
+        else for (const auto& [name, value] : r->Stats) text += L". " + name + L": " + value;
         return text;
     }
 
@@ -989,33 +1339,35 @@ namespace
 
     void MakeFonts()
     {
-        for (const HFONT font : { g_text, g_bold, g_small, g_big, g_huge, g_icons, g_rail }) if (font) DeleteObject(font);
+        for (const HFONT font : { g_text, g_bold, g_small, g_big, g_huge, g_icons, g_rail, g_value, g_caption }) if (font) DeleteObject(font);
         const bool classic = g_look.Is == Style::Classic;
         g_text = Font(g_look.Text, FW_NORMAL, L"Segoe UI");
         g_bold = Font(g_look.Text, FW_SEMIBOLD, L"Segoe UI");
         g_small = Font(12, FW_NORMAL, L"Segoe UI");
         g_big = Font(classic ? 16 : 15, classic ? FW_NORMAL : FW_SEMIBOLD, L"Segoe UI");
-        g_huge = Font(classic ? 26 : 22, classic ? FW_NORMAL : FW_SEMIBOLD, L"Segoe UI");
+        g_huge = Font(classic ? 28 : 22, classic ? FW_NORMAL : FW_SEMIBOLD, L"Segoe UI");
+        g_value = Font(20, FW_NORMAL, L"Segoe UI");
+        g_caption = Font(11, FW_NORMAL, L"Segoe UI");
         g_icons = Font(8, FW_NORMAL, L"Segoe MDL2 Assets", ANTIALIASED_QUALITY);
         g_rail = Font(16, FW_NORMAL, L"Segoe Fluent Icons", ANTIALIASED_QUALITY);
-        for (const HWND child : { g_list, g_search, g_resources, g_detail, g_strip, g_tabs[0], g_tabs[1], g_views[0], g_views[1], g_columns, g_options }) SetWindowFont(child, g_text, FALSE);
+        for (const HWND child : { g_list, g_search, g_resources, g_detail, g_strip, g_tabs[0], g_tabs[1], g_views[0], g_views[1], g_columns, g_options, g_fewer, g_monitor }) SetWindowFont(child, g_text, FALSE);
         if (g_rowHeight) ImageList_Destroy(g_rowHeight);
         g_rowHeight = ImageList_Create(1, Px(g_look.Row), ILC_COLOR, 1, 1); // the way to give Windows' list a row height
         ListView_SetImageList(g_list, g_rowHeight, LVSIL_SMALL);
-        ListBox_SetItemHeight(g_resources, 0, Px(58));
+        ListBox_SetItemHeight(g_resources, 0, ResourceHeight());
     }
 
     /// Where the search box's frame is (Classic: at the right of the tabs; Rounded: in the middle of a band of its own; Compact: in
     /// the middle of the only band), and where the page's card starts.
     struct Places { RECT Search, Sheet, Title; };
     int g_buttonsWidth; // the views, Columns and Options side by side
-    int LeastWidth() { return g_look.Is == Style::Classic ? 560 : 820; }
+    int LeastWidth() { return g_simple ? 300 : g_look.Is == Style::Classic ? 560 : 820; }
     Places PlacesNow()
     {
         RECT c;
         GetClientRect(g_window, &c);
         const int width = c.right;
-        if (g_look.Is == Style::Classic) return { { width - Px(232), Px(3), width - Px(6), Px(25) }, { 0, Px(28), c.right, c.bottom }, {} };
+        if (g_look.Is == Style::Classic) return { { width - Px(232), Px(2), width - Px(6), Px(22) }, { 0, Px(25), c.right, c.bottom }, {} };
         const int box = (std::min)(Px(360), width * 34 / 100), middle = width / 2;
         if (g_look.Is == Style::Rounded) return { { middle - box / 2, Px(8), middle + box / 2, Px(40) }, { Px(188), Px(92), c.right - Px(8), c.bottom - Px(8) }, { Px(196), Px(50), Px(420), Px(84) } };
         // in the one band, the title at its left and the buttons at its right come first
@@ -1023,9 +1375,33 @@ namespace
         return { { left, Px(11), right, Px(43) }, { Px(52), Px(54), c.right, c.bottom }, { Px(64), Px(8), Px(230), Px(46) } };
     }
 
+    /// Classic: the tabs, the list or the page between them and the foot, and the foot (48 high under its line).
+    int g_footLine; // where the line between "Fewer details" and what is at its right is
+    template <typename F> void PlaceClassic(HDC dc, F put)
+    {
+        RECT c;
+        GetClientRect(g_window, &c);
+        const auto width = [&](HWND button) { wchar_t text[64]; GetWindowTextW(button, text, ARRAYSIZE(text)); return WidthOf(dc, text, g_text); };
+        // the chosen tab is two pixels larger at each side, over the other's edge
+        const int first = width(g_tabs[0]) + Px(12), next = width(g_tabs[1]) + Px(12), edge = Px(2) + first, end = edge + next, top = Px(4), bottom = Px(25);
+        if (g_performance) { put(g_tabs[0], Px(2), top, edge - Px(2) - Px(2), bottom - top); put(g_tabs[1], edge - Px(2), Px(2), end - edge + Px(4), bottom - Px(2)); }
+        else { put(g_tabs[0], 0, Px(2), edge + Px(2), bottom - Px(2)); put(g_tabs[1], edge + Px(2), top, end - edge - Px(2), bottom - top); }
+        const int foot = c.bottom - Px(48), list = g_simple ? Px(12) : Px(38);
+        put(g_list, Px(1), list, c.right - Px(1), foot - 1 - list);
+        const int fewer = width(g_fewer) + Px(34), monitor = width(g_monitor) + Px(30);
+        put(g_fewer, Px(4), foot + Px(9), fewer, Px(30));
+        g_footLine = Px(4) + fewer + Px(4);
+        put(g_monitor, g_footLine + Px(5), foot + Px(9), monitor, Px(30));
+        const int from = g_footLine + Px(10), strip = (c.right - from) * 45 / 100;
+        put(g_detail, from, foot + Px(4), c.right - strip - from, Px(40));
+        put(g_strip, c.right - strip, foot + Px(4), strip, Px(40));
+        put(g_resources, Px(4), Px(37), Px(207), foot - Px(37) - Px(1));
+        put(g_chart, Px(212), Px(25), c.right - Px(212), foot - Px(25)); // from the tabs' line down: its places are measured from there
+    }
+
     void Place()
     {
-        const bool classic = g_look.Is == Style::Classic;
+        const bool classic = Classic();
         const HDC dc = GetDC(g_window);
         const auto width = [&](HWND button, int space) { wchar_t text[64]; GetWindowTextW(button, text, ARRAYSIZE(text)); return WidthOf(dc, text, g_bold) + Px(space); };
         g_buttonsWidth = Px(20);
@@ -1037,8 +1413,11 @@ namespace
         put(g_search, s.left + Px(8), (s.top + s.bottom - line) / 2, s.right - s.left - Px(16), line);
         if (classic)
         {
-            int x = Px(4);
-            for (const HWND tab : g_tabs) { const int w = width(tab, 16); put(tab, x, Px(4), w, places.Sheet.top - Px(4)); x += w; }
+            PlaceClassic(dc, put);
+            ReleaseDC(g_window, dc);
+            FitColumns();
+            InvalidateRect(g_window, nullptr, FALSE);
+            return;
         }
         else
             for (int i = 0; i < 2; i++) put(g_tabs[i], Px(6), Px(g_look.Is == Style::Rounded ? 50 : 60) + i * Px(40), g_look.Is == Style::Rounded ? Px(174) : Px(40), Px(36));
@@ -1048,12 +1427,12 @@ namespace
         ReleaseDC(g_window, dc);
         RECT inner = places.Sheet;
         if (g_look.Is == Style::Rounded) InflateRect(&inner, -Px(1), -Px(4)); // inside the card's line and its round corners
-        else if (!classic) { inner.left++; inner.top++; }
-        const int foot = Px(classic ? 42 : 46), strip = (inner.right - inner.left) * 45 / 100;
+        else { inner.left++; inner.top++; }
+        const int foot = Px(46), strip = (inner.right - inner.left) * 45 / 100;
         put(g_list, inner.left, inner.top, inner.right - inner.left, inner.bottom - inner.top - foot);
         put(g_detail, inner.left, inner.bottom - foot, inner.right - inner.left - strip, foot);
         put(g_strip, inner.right - strip, inner.bottom - foot, strip, foot);
-        const int side = Px(classic ? 210 : 236);
+        const int side = Px(236);
         put(g_resources, inner.left, inner.top + Px(4), side, inner.bottom - inner.top - Px(8));
         put(g_chart, inner.left + side, inner.top, inner.right - inner.left - side, inner.bottom - inner.top);
         FitColumns();
@@ -1063,10 +1442,17 @@ namespace
     void ShowPage(bool performance)
     {
         g_performance = performance;
-        for (const HWND window : { g_list, g_strip, g_detail }) ShowWindow(window, performance ? SW_HIDE : SW_SHOW);
-        for (const HWND window : { g_views[0], g_views[1], g_columns }) ShowWindow(window, performance || g_look.Is == Style::Classic ? SW_HIDE : SW_SHOW); // Classic has them in its menus
-        ShowWindow(g_options, g_look.Is == Style::Classic ? SW_HIDE : SW_SHOW);
-        for (const HWND window : { g_resources, g_chart }) ShowWindow(window, performance ? SW_SHOW : SW_HIDE);
+        const auto show = [](bool shown, std::initializer_list<HWND> windows) { for (const HWND window : windows) ShowWindow(window, shown ? SW_SHOW : SW_HIDE); };
+        const bool classic = Classic();
+        show(!performance, { g_list });
+        show(!performance && !g_simple, { g_strip, g_detail });
+        show(!performance && !classic, { g_views[0], g_views[1], g_columns }); // Classic has them in its menus
+        show(!classic, { g_options });
+        show(performance, { g_resources, g_chart });
+        show(!g_simple, { g_tabs[0], g_tabs[1], g_search });
+        show(classic, { g_fewer });
+        show(classic && performance, { g_monitor });
+        if (classic) Place(); // its chosen tab is the larger one
         Button_SetCheck(g_tabs[0], performance ? BST_UNCHECKED : BST_CHECKED);
         Button_SetCheck(g_tabs[1], performance ? BST_CHECKED : BST_UNCHECKED);
         if (!performance) ApplyProcesses(false);
@@ -1094,17 +1480,18 @@ namespace
         g_sheetBrush = CreateSolidBrush(Sheet);
         g_searchBrush = CreateSolidBrush(Control);
         const BOOL dark = look.Dark;
-        const COLORREF caption = look.Is == Style::Classic ? 0xFFFFFFFF : Win; // 0xFFFFFFFF: Windows' own
+        const COLORREF caption = Win;
         DwmSetWindowAttribute(g_window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
         DwmSetWindowAttribute(g_window, DWMWA_CAPTION_COLOR, &caption, sizeof caption);
         const HMENU before = GetMenu(g_window);
         HMENU bar = nullptr;
-        if (look.Is == Style::Classic)
+        if (Classic())
         {
             bar = CreateMenu();
             const T::Pair* names[] = { &T::MenuFile, &T::MenuOptions, &T::MenuView };
             for (int i = 0; i < 3; i++) SubMenu(bar, g_menus[i] = CreatePopupMenu(), (*names[i])());
         }
+        g_bar = bar;
         SetMenu(g_window, bar);
         if (before) DestroyMenu(before);
         if (!bar) for (HMENU& menu : g_menus) menu = nullptr;
@@ -1121,6 +1508,47 @@ namespace
         Place();
         ShowPage(g_performance);
         RedrawWindow(g_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+    }
+
+    /// "Fewer details": the apps' names alone, in a small window, and back.
+    void SetSimple(bool simple)
+    {
+        if (simple == g_simple) return;
+        if (simple)
+        {
+            g_full.length = sizeof g_full;
+            GetWindowPlacement(g_window, &g_full);
+            SetWindowTextW(g_search, L"");
+            if (g_performance) ShowPage(false);
+        }
+        g_simple = simple;
+        SetWindowTextW(g_fewer, simple ? T::More() : T::Fewer());
+        const LONG_PTR style = GetWindowLongPtrW(g_list, GWL_STYLE);
+        SetWindowLongPtrW(g_list, GWL_STYLE, simple ? style | LVS_NOCOLUMNHEADER : style & ~static_cast<LONG_PTR>(LVS_NOCOLUMNHEADER));
+        SetMenu(g_window, simple ? nullptr : g_bar);
+        g_processes.SetSimple(simple);
+        MakeColumns();
+        if (simple)
+        {
+            WINDOWPLACEMENT place = g_full;
+            place.showCmd = SW_SHOWNORMAL;
+            place.rcNormalPosition.right = place.rcNormalPosition.left + Px(380);
+            place.rcNormalPosition.bottom = place.rcNormalPosition.top + Px(420);
+            SetWindowPlacement(g_window, &place);
+        }
+        else SetWindowPlacement(g_window, &g_full);
+        ShowRows();
+        ShowPage(false);
+        SetFocus(g_list);
+        RedrawWindow(g_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+    }
+
+    /// Windows' own Resource Monitor, from Windows' folder. It asks for an administrator itself.
+    void OpenResourceMonitor()
+    {
+        wchar_t system[MAX_PATH] = L"";
+        if (!GetSystemDirectoryW(system, ARRAYSIZE(system))) return;
+        ShellExecuteW(g_window, nullptr, (std::wstring(system) + L"\\resmon.exe").c_str(), nullptr, system, SW_SHOWNORMAL);
     }
 
     void SetPaused(bool paused)
@@ -1180,8 +1608,9 @@ namespace
             {
                 const auto* layout = reinterpret_cast<const HDLAYOUT*>(lParam);
                 const LRESULT result = DefSubclassProc(window, message, wParam, lParam);
-                layout->pwpos->cy = Px(50);
-                layout->prc->top = Px(50);
+                if (g_simple) return result; // hidden
+                layout->pwpos->cy = HeaderHeight();
+                layout->prc->top = HeaderHeight();
                 return result;
             }
             default: break;
@@ -1242,7 +1671,7 @@ namespace
                     const Row& r = g_processes.Rows()[row];
                     RECT bounds;
                     ListView_GetItemRect(window, row, &bounds, LVIR_BOUNDS);
-                    const int from = bounds.left + Indent(r) - Px(8), x = GET_X_LPARAM(lParam);
+                    const int from = bounds.left + ArrowAt(r) - Px(4), x = GET_X_LPARAM(lParam);
                     if (r.HasChildren && (r.IsGroup || message == WM_LBUTTONDBLCLK || (x >= from && x < from + Px(24))))
                     {
                         SetFocus(window);
@@ -1328,9 +1757,7 @@ namespace
                     RECT all, last{};
                     GetClientRect(g_list, &all);
                     if (!rows.empty() && !ListView_GetItemRect(g_list, static_cast<int>(rows.size()) - 1, &last, LVIR_BOUNDS)) return CDRF_DODEFAULT;
-                    RECT names{};
-                    GetClientRect(g_header, &names);
-                    all.top = (std::max)(last.bottom, names.bottom);
+                    all.top = (std::max)(last.bottom, static_cast<LONG>(HeaderHeight()));
                     if (all.top < all.bottom) Fill(draw->nmcd.hdc, all, Sheet);
                     return CDRF_DODEFAULT;
                 }
@@ -1367,6 +1794,8 @@ namespace
         Child(WC_STATICW, T::Resources(), SS_LEFT, 0); // the same, for the list
         g_resources = Child(WC_LISTBOXW, T::Resources(), WS_TABSTOP | WS_GROUP | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, IdResources);
         g_chart = Child(L"KosTasksChart", L"", WS_TABSTOP | WS_GROUP, IdChart);
+        g_fewer = Child(WC_BUTTONW, T::Fewer(), WS_TABSTOP | WS_GROUP | BS_PUSHBUTTON, IdFewer);
+        g_monitor = Child(WC_BUTTONW, T::ResourceMonitor(), WS_TABSTOP | WS_GROUP | BS_PUSHBUTTON, IdMonitor);
         g_header = ListView_GetHeader(g_list);
         ListView_SetExtendedListViewStyle(g_list, LVS_EX_DOUBLEBUFFER | LVS_EX_FULLROWSELECT);
         SetWindowLongPtrW(g_header, GWL_STYLE, GetWindowLongPtrW(g_header, GWL_STYLE) | HDS_NOSIZING);
@@ -1381,14 +1810,27 @@ namespace
     {
         const Places places = PlacesNow();
         Fill(dc, r, Win);
-        if (g_look.Is != Style::Classic) Write(dc, g_performance ? T::Performance() : T::Processes(), places.Title, g_big, Ink);
-        Rounded(dc, places.Search, Px(g_look.Radius) / 2, Control, Focused(g_search) ? Accent : g_look.Is == Style::Classic ? Line2 : Line);
+        if (Classic())
+        {
+            const LONG foot = r.bottom - Px(48);
+            if (!g_simple)
+            {
+                Fill(dc, { 0, Px(25) - 1, r.right, Px(25) }, Line);
+                Rounded(dc, places.Search, 0, Control, Focused(g_search) ? Accent : Line);
+            }
+            if (!g_performance) Fill(dc, { 0, foot - 1, r.right, foot }, Line2);
+            else Fill(dc, { Px(211), Px(47), Px(211) + 1, foot - Px(5) }, Line);
+            if (g_performance || !g_simple) Fill(dc, { g_footLine, foot + Px(16), g_footLine + 1, foot + Px(30) }, Line);
+            return;
+        }
+        Write(dc, g_performance ? T::Performance() : T::Processes(), places.Title, g_big, Ink);
+        Rounded(dc, places.Search, Px(g_look.Radius) / 2, Control, Focused(g_search) ? Accent : Line);
         if (g_look.Is == Style::Rounded) Rounded(dc, places.Sheet, Px(g_look.Radius), Sheet, Line);
         else
         {
             Fill(dc, places.Sheet, Sheet);
-            Fill(dc, { places.Sheet.left, places.Sheet.top - (g_look.Is == Style::Classic ? 1 : 0), places.Sheet.right, places.Sheet.top + (g_look.Is == Style::Classic ? 0 : 1) }, Line);
-            if (g_look.Is == Style::Compact) Fill(dc, { places.Sheet.left, places.Sheet.top, places.Sheet.left + 1, places.Sheet.bottom }, Line);
+            Fill(dc, { places.Sheet.left, places.Sheet.top, places.Sheet.right, places.Sheet.top + 1 }, Line);
+            Fill(dc, { places.Sheet.left, places.Sheet.top, places.Sheet.left + 1, places.Sheet.bottom }, Line);
         }
     }
 
@@ -1396,7 +1838,7 @@ namespace
     void Command(int id)
     {
         if (id >= IdStyle && id < IdStyle + static_cast<int>(Style::Count)) { Wear(LookOf(static_cast<Style>(id - IdStyle))); return; }
-        if (id > IdShow && id < IdShow + static_cast<int>(Column::Count)) { g_columnMask ^= 1u << (id - IdShow); MakeColumns(); return; }
+        if (id > IdShow && id < IdShow + static_cast<int>(Column::Count)) { ColumnMask() ^= 1u << (id - IdShow); MakeColumns(); return; }
         if (id >= IdSortBy && id < IdSortBy + static_cast<int>(Column::Count)) { SortBy(static_cast<Column>(id - IdSortBy)); return; }
         const auto below = [](HWND button) { RECT r; GetWindowRect(button, &r); return POINT{ r.left, r.bottom + Px(4) }; };
         switch (id)
@@ -1423,9 +1865,61 @@ namespace
             case IdTopmost: g_topmost = !g_topmost; SetWindowPos(g_window, g_topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); break;
             case IdSortNow: g_processes.SetSort(g_processes.SortColumn(), g_processes.Descending()); ShowRows(); break;
             case IdExpand: case IdCollapse: g_processes.ExpandAll(id == IdExpand); ShowRows(); break;
+            case IdFewer: SetSimple(!g_simple); break;
+            case IdMonitor: OpenResourceMonitor(); break;
             case IdExit: PostMessageW(g_window, WM_CLOSE, 0, 0); break;
             default: break;
         }
+    }
+
+    // The menu bar in black. Windows has no public way to color one: its theme asks the window to paint the bar and each item with these
+    // messages, on every Windows since Vista, before it does it itself. If they ever stop coming, the bar is only light again.
+    constexpr UINT MenuBarMessage = 0x0091, MenuItemMessage = 0x0092; // WM_UAHDRAWMENU, WM_UAHDRAWMENUITEM
+    struct MenuBarDraw { HMENU Menu; HDC Dc; DWORD Flags; };
+    struct MenuItemDraw { DRAWITEMSTRUCT Item; MenuBarDraw Bar; int Position; };
+
+    bool DrawMenuBarPart(UINT message, LPARAM lParam)
+    {
+        // Windows leaves what it says on this thread's stack; an address another program sent is not there (a posted one: the message loop)
+        ULONG_PTR low = 0, high = 0;
+        GetCurrentThreadStackLimits(&low, &high);
+        const auto at = static_cast<ULONG_PTR>(lParam);
+        if (!g_bar || at < low || at >= high || high - at < sizeof(MenuItemDraw)) return false;
+        MENUBARINFO info{ sizeof info };
+        RECT window;
+        if (!GetMenuBarInfo(g_window, OBJID_MENU, 0, &info) || !GetWindowRect(g_window, &window)) return false;
+        if (message == MenuBarMessage)
+        {
+            RECT bar = info.rcBar;
+            OffsetRect(&bar, -window.left, -window.top);
+            Fill(reinterpret_cast<const MenuBarDraw*>(lParam)->Dc, bar, Win);
+            return true;
+        }
+        const auto& draw = *reinterpret_cast<const MenuItemDraw*>(lParam);
+        wchar_t text[64] = L"";
+        if (!GetMenuStringW(g_bar, static_cast<UINT>(draw.Position), text, ARRAYSIZE(text), MF_BYPOSITION)) return false;
+        const HDC dc = draw.Bar.Dc;
+        RECT r = draw.Item.rcItem;
+        const bool lit = (draw.Item.itemState & (ODS_HOTLIGHT | ODS_SELECTED)) != 0;
+        Fill(dc, r, lit ? Press : Win);
+        const HGDIOBJ before = SelectObject(dc, g_text);
+        SetTextColor(dc, draw.Item.itemState & ODS_INACTIVE ? Muted : Ink);
+        SetBkMode(dc, TRANSPARENT);
+        DrawTextW(dc, text, -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE | (draw.Item.itemState & ODS_NOACCEL ? DT_HIDEPREFIX : 0));
+        SelectObject(dc, before);
+        return true;
+    }
+
+    /// The light line Windows leaves between the bar and the page.
+    void DrawMenuLine()
+    {
+        MENUBARINFO info{ sizeof info };
+        RECT window;
+        if (!g_bar || g_simple || !GetMenuBarInfo(g_window, OBJID_MENU, 0, &info) || !GetWindowRect(g_window, &window)) return;
+        const HDC dc = GetWindowDC(g_window);
+        const RECT& bar = info.rcBar;
+        Fill(dc, { bar.left - window.left, bar.bottom - window.top, bar.right - window.left, bar.bottom - window.top + 1 }, Mix(Win, Line, 60));
+        ReleaseDC(g_window, dc);
     }
 
     LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
@@ -1433,6 +1927,13 @@ namespace
         switch (message)
         {
             case WM_CREATE: g_window = window; return 0;
+            case MenuBarMessage: case MenuItemMessage: return DrawMenuBarPart(message, lParam) ? 0 : DefWindowProcW(window, message, wParam, lParam);
+            case WM_NCPAINT: case WM_NCACTIVATE:
+            {
+                const LRESULT result = DefWindowProcW(window, message, wParam, lParam);
+                DrawMenuLine();
+                return result;
+            }
             case WM_ERASEBKGND: return 1;
             case WM_PAINT: PaintWindow(window, PaintFrame); return 0;
             case WM_SIZE:
@@ -1440,7 +1941,7 @@ namespace
                 if (wParam == SIZE_MINIMIZED) { g_minimized = true; g_sampler->Pause(true); return 0; }
                 if (g_sampler)
                 {
-                    if (g_minimized) for (Resource& r : g_resourceList) { r.History.push_back(Gap); if (r.History.size() > Seconds) r.History.erase(r.History.begin()); }
+                    if (g_minimized) for (Resource& r : g_resourceList) { Add(r.History, Gap); if (!r.Solid.empty()) Add(r.Solid, Gap); if (!r.Dashed.empty()) Add(r.Dashed, Gap); }
                     g_minimized = false;
                     g_sampler->Pause(false);
                 }
@@ -1461,7 +1962,7 @@ namespace
                 Place();
                 return 0;
             }
-            case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(LeastWidth()), Px(400) }; return 0;
+            case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(LeastWidth()), Px(g_simple ? 200 : 400) }; return 0;
             case WM_APP_SAMPLE: if (auto sample = g_sampler ? g_sampler->Take() : nullptr) TakeSample(std::move(sample)); return 0;
             case WM_APP_FILE:
             {
@@ -1486,7 +1987,7 @@ namespace
                 if (header->code == NM_CUSTOMDRAW) return DrawButton(*reinterpret_cast<const NMCUSTOMDRAW*>(lParam));
                 return 0;
             }
-            case WM_MEASUREITEM: reinterpret_cast<MEASUREITEMSTRUCT*>(lParam)->itemHeight = static_cast<UINT>(Px(58)); return TRUE;
+            case WM_MEASUREITEM: reinterpret_cast<MEASUREITEMSTRUCT*>(lParam)->itemHeight = static_cast<UINT>(ResourceHeight()); return TRUE;
             case WM_DRAWITEM: DrawResource(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam)); return TRUE;
             case WM_CTLCOLOREDIT:
                 SetTextColor(reinterpret_cast<HDC>(wParam), Ink);
@@ -1539,6 +2040,7 @@ namespace
         const bool control = GetKeyState(VK_CONTROL) < 0;
         if (message.wParam == VK_CONTROL) { SetPaused(true); return false; }
         if (message.wParam == VK_RETURN && Focused(g_list)) { ListKey(VK_RETURN); return true; }
+        if (g_simple) return false; // no search, no pages
         if (control && message.wParam == 'F') { SetFocus(g_search); SendMessageW(g_search, EM_SETSEL, 0, -1); return true; }
         if (control && message.wParam == VK_TAB) { ShowPage(!g_performance); SetFocus(g_performance ? g_resources : g_list); return true; }
         if (message.wParam == VK_F5) { Command(IdSortNow); return true; }
@@ -1655,6 +2157,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     MSG message;
     while (GetMessageW(&message, nullptr, 0, 0) > 0)
     {
+        if (message.message == MenuBarMessage || message.message == MenuItemMessage) continue; // only ever sent, by Windows: a posted one is another program's
         if (Shortcut(message) || IsDialogMessageW(g_window, &message)) continue;
         TranslateMessage(&message);
         DispatchMessageW(&message);

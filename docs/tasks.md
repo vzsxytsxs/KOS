@@ -14,7 +14,7 @@ Three, chosen in **Options › Style** and kept (`HKCU\Software\TheKOS\Tasks`, `
 
 | Style | What it is like |
 | --- | --- |
-| Classic (the default) | Menus and tabs at the top, tight rows, yellow to orange cells, a chart of each color. Always light |
+| Classic (the default) | Black. Menus and tabs at the top, a chart of each color, cells from dark yellow to orange, a status column, and "Fewer details" at the foot (the apps' names alone, in a small window). Always dark |
 | Rounded | The pages in a rail with their names, the search in a band of its own, round corners, blue cells. Follows Windows' light or dark app mode |
 | Compact | A narrow rail of icons, the title, the search and the buttons in one band, warm cells. Follows Windows' app mode too |
 
@@ -60,20 +60,28 @@ whether it is expanded and how deep it is).
 The last 60 seconds of the processor, the memory, each disk, each connected network adapter and each graphics card (a VPN's traffic is in
 the adapter it goes through). While the window is minimized nothing is read, and the chart shows the break.
 
+In Classic each page has more on it: what the processor is (sockets, cores, caches), how the memory is divided (in use, changed, standby,
+free) and what is in its slots, a second chart with a disk's reads and writes or a card's memory, what a network adapter sends (dashed) and
+receives, and a button that opens Windows' Resource Monitor.
+
 ## Where the numbers come from
 
 | What | From |
 | --- | --- |
 | Processes, times, memory, paths | `NtQuerySystemInformation` |
 | GPU, video memory, disks, processor speed | Windows' performance counters (PDH) |
+| Processor's cores and caches, memory slots | `GetLogicalProcessorInformationEx`; the firmware's table (`GetSystemFirmwareTable`), read once |
 | GPU temperature | the graphics driver, through Windows (`D3DKMTQueryAdapterInfo`); not shown when the driver gives none |
 | Services of a svchost | the service manager |
 | User | `WTSEnumerateProcesses`: without administrator rights Windows gives only some, and the others stay empty |
-| Network adapters | `GetIfTable2` (counters only; no socket) |
+| Network adapters | `GetIfTable2` and `GetAdaptersAddresses` (counters and addresses only; no socket) |
 | Names and icons | each program's file, on this PC's drives only |
 
 **It opens no other process**, not even to read it: there is no `OpenProcess` in the code, and a test holds that. A game an anti-cheat
 protects is listed from the same system tables as everything else.
 
-Settings (style, columns, sorting, view, window place, always on top) are in `HKCU\Software\TheKOS\Tasks`. The language is KOS's (`HKCU\Software\TheKOS`,
+The menu bar is black in Classic through two messages Windows sends a window with a menu but doesn't document; without them it would only be
+light again.
+
+Settings (style, columns (Classic has its own), sorting, view, window place, always on top) are in `HKCU\Software\TheKOS\Tasks`. The language is KOS's (`HKCU\Software\TheKOS`,
 `Language`); every text is in `shell/tasks/Text.h`.
