@@ -221,6 +221,7 @@ internal sealed class StutterWatch : IDisposable
             lock (_dropGate) _log.Add(s, reasons);
         }
         _waiting.Clear();
+        (_evidence.Routines, _evidence.Disk) = (new(), new()); // read again at the next one: tens of thousands of them, not kept meanwhile
     }
 
     /// <summary>One echo every <see cref="PingMs"/> while a game is open and the option is on.</summary>

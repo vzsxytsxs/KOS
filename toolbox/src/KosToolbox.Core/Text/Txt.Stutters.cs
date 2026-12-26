@@ -42,6 +42,16 @@ public static partial class Txt
         _ => L("something else", "outra coisa"),
     };
 
+    /// <summary>What is watched to see a cause, for the note on what couldn't be.</summary>
+    public static string GameStutterSource(StutterCause cause) => cause switch
+    {
+        StutterCause.Interrupts => L("the drivers", "os drivers"),
+        StutterCause.Disk => L("the disk", "o disco"),
+        StutterCause.GpuLimit => L("the graphics card's limits", "os limites da placa de vídeo"),
+        StutterCause.CpuLimit => L("the processor's heat", "o calor do processador"),
+        _ => GameStutterCauseName(cause),
+    };
+
     public static string GameStutterUnknown => L("Couldn't tell: nothing KOS was watching then was out of the ordinary.", "Não deu para saber: nada do que o KOS estava observando na hora saiu do normal.");
 
     /// <summary>One sentence: what was happening.</summary>
@@ -49,7 +59,7 @@ public static partial class Txt
     {
         StutterCause.Interrupts => L($"The driver {r.Name} held a processor for {r.Value:0} ms.", $"O driver {r.Name} prendeu um processador por {r.Value:0} ms."),
         StutterCause.Network => GameStutterNetwork(r),
-        StutterCause.Disk => L($"The game spent {r.Value:0} ms of it reading or writing the disk.", $"O jogo passou {r.Value:0} ms dele lendo ou gravando no disco."),
+        StutterCause.Disk => L($"The game was reading or writing the disk for {r.Value:0} ms of the stutter.", $"O jogo ficou lendo ou gravando no disco por {r.Value:0} ms do travamento."),
         StutterCause.Memory => L($"The memory was full ({r.Value:0} MB free) and Windows was reading it back from the disk.", $"A memória estava cheia ({r.Value:0} MB livres) e o Windows estava buscando dados dela no disco."),
         StutterCause.GpuLimit => r.Name == "heat" ? L("The graphics card slowed down because of heat or its power supply.", "A placa de vídeo reduziu a velocidade por calor ou pela alimentação.")
             : L("The graphics card reached its power limit and slowed down.", "A placa de vídeo atingiu o limite de energia e reduziu a velocidade."),

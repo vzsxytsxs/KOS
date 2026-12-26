@@ -55,7 +55,7 @@ public class StutterViewTests
         var view = new StutterReportView(new() { Measured = true, Count = 90, Ping = StutterPing.Failed, List = [Stutter()] });
         Assert.Contains(Txt.GameStutterListed(1, 90), view.Note);
         Assert.Contains(Txt.GameStutterPingFailed, view.Note);
-        Assert.Contains("a hot processor", new StutterReportView(new() { Measured = true, NotWatched = [StutterCause.CpuLimit] }).Note);
+        Assert.Contains("the processor's heat", new StutterReportView(new() { Measured = true, NotWatched = [StutterCause.CpuLimit] }).Note);
         Assert.Contains(Txt.GameStutterPingOff, new StutterReportView(new() { Measured = true, Count = 1, List = [Stutter()] }).Note);
     }
 }
