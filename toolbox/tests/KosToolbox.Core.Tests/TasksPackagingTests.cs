@@ -59,7 +59,7 @@ public class TasksPackagingTests
     public void AMessageCarriesNoPointer_AndLateDllsComeFromSystem32()
     {
         var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
-        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW" })
+        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW", "WM_APP_STARTUP" })
         {
             var at = app.IndexOf($"case {name}:", StringComparison.Ordinal);
             Assert.True(at > 0, name);
@@ -70,6 +70,68 @@ public class TasksPackagingTests
         var same = main.IndexOf("if (SameProgram(pid))", StringComparison.Ordinal); // a stranger's window neither stops it nor gets the front
         Assert.InRange(same, 0, main.IndexOf("AllowSetForegroundWindow(pid);", StringComparison.Ordinal));
         Assert.InRange(same, 0, main.IndexOf("PostMessageW(open", StringComparison.Ordinal));
+    }
+
+    /// <summary>Before any action, the process must be the one that started then (a number is used again), and one Windows stops without is refused.</summary>
+    [Fact]
+    public void AnActionIsOnTheSameProcess_AndNeverEndsOneWindowsStopsWithout()
+    {
+        var actions = Read("shell", "tasks", "Actions.cpp").Replace("\r\n", "\n");
+        Assert.Contains("== id.Created ? ERROR_SUCCESS : ErrorGone;", actions);
+        foreach (var act in new[] { "DWORD End(", "DWORD Suspend(", "DWORD Read(", "DWORD SetPriority(", "DWORD SetAffinity(", "DWORD SetEfficient(" })
+        {
+            var at = actions.IndexOf(act, StringComparison.Ordinal);
+            Assert.Contains("= Open(id, ", actions[at..actions.IndexOf("\n    }", at, StringComparison.Ordinal)]);
+        }
+        var end = actions[actions.IndexOf("DWORD End(", StringComparison.Ordinal)..];
+        Assert.InRange(end.IndexOf("Harmless(process.It)) return error;", StringComparison.Ordinal), 0, end.IndexOf("TerminateProcess(", StringComparison.Ordinal));
+        Assert.Contains("return !IsProcessCritical(process, &critical) || critical ? ErrorCritical : ERROR_SUCCESS;", actions);
+    }
+
+    /// <summary>As an administrator, what the user's own settings decide (the browser, the folder's program) is started by Explorer; and a tree is ended whole or not at all.</summary>
+    [Fact]
+    public void AnElevatedWindowStartsNothingThroughTheUsersSettings_AndATreeIsAllOrNothing()
+    {
+        var actions = Read("shell", "tasks", "Actions.cpp").Replace("\r\n", "\n");
+        foreach (var open in new[] { "bool OpenAddress(", "bool OpenFolderOf(" }) Assert.Contains("    {\n        if (IsElevated()) return ", actions[actions.IndexOf(open, StringComparison.Ordinal)..][..200]);
+        var pages = Read("shell", "tasks", "Pages.inl").Replace("\r\n", "\n");
+        Assert.DoesNotContain("ShellExecute", pages);
+        var tree = pages[pages.IndexOf("void EndTree(", StringComparison.Ordinal)..];
+        Assert.InRange(tree.IndexOf("MayEnd(key)", StringComparison.Ordinal), 0, tree.IndexOf("EndAll(", StringComparison.Ordinal));
+    }
+
+    /// <summary>End task, Delete and the copy act on a row that is on screen, never on one a search or a closed app hides.</summary>
+    [Fact]
+    public void WhatIsActedOnIsOnScreen()
+    {
+        var pages = Read("shell", "tasks", "Pages.inl").Replace("\r\n", "\n");
+        Assert.Contains("(OnDetails() ? g_details.RowOf(g_chosenId) : g_processes.RowOf(g_chosenId)) < 0) return nullptr;", pages);
+        Assert.Contains("bool CanAct() { const Process* p = ChosenProcess();", pages);
+        Assert.Contains("if (!CanAct()) break;\n                g_target = std::make_unique<Process>(*ChosenProcess());", Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n"));
+    }
+
+    /// <summary>Minimized, the charts' readings go on (without the list); and a second the counters don't answer keeps the last one, for a card and a disk.</summary>
+    [Fact]
+    public void TheChartsHaveNoHole()
+    {
+        var sampler = Read("shell", "tasks", "Sampler.cpp");
+        Assert.Contains("sample->Light = Minimized;", sampler);
+        Assert.Contains("if (!sample->Light) ReadProcesses(*sample, opened);", sampler);
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        Assert.DoesNotMatch("quiet_NaN|isnan", app);
+        Assert.Contains("if (!s.Counted)\n            for (Resource& r : g_resourceList)", app);
+        Assert.Contains("if (s.Counted) std::erase_if(g_resourceList", app);
+    }
+
+    /// <summary>What starts with Windows is read after the processes are on screen with their numbers.</summary>
+    [Fact]
+    public void StartupIsReadAfterTheProcesses()
+    {
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        var take = app[app.IndexOf("void TakeSample(", StringComparison.Ordinal)..];
+        Assert.InRange(take.IndexOf("if (g_last->Measured && !g_measured) AskStartup();", StringComparison.Ordinal), take.IndexOf("ApplyProcesses(Still());", StringComparison.Ordinal), take.IndexOf("\n    }", StringComparison.Ordinal));
+        Assert.Contains("if (page == Page::Startup && g_measured) AskStartup();", app);
+        Assert.Equal(3, Regex.Matches(app, @"\bAskStartup\(\)").Count); // these two and its declaration
     }
 
     /// <summary>A reading asked for between two seconds (a window appeared) is for the list alone: the charts have one point a second. And
@@ -85,11 +147,12 @@ public class TasksPackagingTests
         Assert.DoesNotContain("SetWindowsHookEx", app);
     }
 
-    /// <summary>Everything comes from the system's own tables: no handle to another process, for reading or anything else, is opened.</summary>
+    /// <summary>What is shown comes from the system's own tables. Only an action the user asks for opens another process, and all of them are in one file.</summary>
     [Fact]
-    public void ItOpensNoProcess()
+    public void OnlyAnActionOpensAProcess()
     {
-        foreach (var file in Directory.GetFiles(Path.Combine(Repo(), "shell", "tasks"), "*.cpp"))
+        Assert.Single(Regex.Matches(Read("shell", "tasks", "Actions.cpp"), @"\bOpenProcess\("));
+        foreach (var file in Directory.GetFiles(Path.Combine(Repo(), "shell", "tasks")).Where(f => Path.GetExtension(f) is ".cpp" or ".h" or ".inl" && Path.GetFileName(f) != "Actions.cpp"))
             Assert.DoesNotMatch(@"\b(Nt|Zw)?(OpenProcess|OpenThread|OpenProcessToken|ReadProcessMemory|WriteProcessMemory|TerminateProcess|SuspendProcess|CreateToolhelp32Snapshot|GetProcessImageFileNameW?|QueryFullProcessImageNameW?)\b", File.ReadAllText(file));
     }
 }

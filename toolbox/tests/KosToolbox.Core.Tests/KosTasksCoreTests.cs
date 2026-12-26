@@ -36,7 +36,6 @@ public sealed class KosTasksCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksDosPath(string path, string devices, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksIsDrivePath(string path);
     [DllImport(D)] static extern int KosTasksHeat(int column, double value);
-    [DllImport(D)] static extern int KosTasksClassicHeat(int column, double value);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMemoryModules(byte[] table, int size, char[] output, int length);
     [DllImport(D)] static extern void KosTasksSimple(IntPtr list, int simple);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRegister(string exe, string programs, int remove);
@@ -224,16 +223,6 @@ public sealed class KosTasksCoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData(Cpu, 0.9, 0)]
-    [InlineData(Cpu, 1, 1)]
-    [InlineData(Cpu, 25, 4)]
-    [InlineData(Memory, 299.0 * Mb, 0)]
-    [InlineData(Memory, 4000.0 * Mb, 4)]
-    [InlineData(GpuMemory, 500.0 * Mb, 2)]
-    [InlineData(Pid, 9999, 0)]
-    public void ABusierNumberIsBrighter(int column, double value, int heat) => Assert.Equal(heat, KosTasksHeat(column, value));
-
-    [Theory]
     [InlineData(Cpu, 0.0, 0)]
     [InlineData(Cpu, 0.1, 1)]
     [InlineData(Cpu, 12.0, 1)]
@@ -244,7 +233,7 @@ public sealed class KosTasksCoreTests : IDisposable
     [InlineData(GpuMemory, 0.0, 0)]
     [InlineData(GpuMemory, 500.0 * Mb, 2)]
     [InlineData(Pid, 9999, 0)]
-    public void InClassicAnyUseIsAStepUpFromNone(int column, double value, int heat) => Assert.Equal(heat, KosTasksClassicHeat(column, value));
+    public void AnyUseIsAStepUpFromNone(int column, double value, int heat) => Assert.Equal(heat, KosTasksHeat(column, value));
 
     /// <summary>A structure of the firmware's table: its type, its length, its fields, then its texts.</summary>
     static byte[] Smbios(byte type, int length, string texts, params (int At, byte Value)[] fields)
@@ -473,8 +462,10 @@ public sealed class KosTasksCoreTests : IDisposable
         using var t = new Table();
         t.Add(0, 0, "", [(2, 0)]);
         t.Add(4, 0, "System", [(5, 0), (5, 5)]);
-        t.Add(88, 4, "app.exe", [(5, 5), (5, 5)]);
-        Assert.Equal($"4|0|1004|System|42|{7 * Mb}|2|55|0\n88|4|1088|app.exe|42|{7 * Mb}|2|55|1\n", t.Read()); // suspended: every thread is
+        var app = t.Add(88, 4, "app.exe", [(5, 5), (5, 5)]);
+        t.Write32(app + 100, 3); t.Write32(app + 72, 13); t.Write64(app + 144, 5000); t.Write64(app + 184, 6000); t.Write64(app + 240, 7000);
+        t.Write32(app + 256 + 64, 10); t.Write32(app + 256 + 80 + 64, 5); // the switches of its two threads
+        Assert.Equal($"4|0|1004|System|42|{7 * Mb}|2|55|0|0|0|0|0|0|0\n88|4|1088|app.exe|42|{7 * Mb}|2|55|1|3|13|5000|6000|15|7000\n", t.Read()); // suspended: every thread is
     }
 
     [Theory]

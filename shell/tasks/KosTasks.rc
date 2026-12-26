@@ -1,5 +1,5 @@
-// KOS Tasks' icon (the window, the taskbar, the Start menu), KOS's own, and its name, which its own list shows.
-1 ICON "../../toolbox/src/KosToolbox/Assets/kos.ico"
+// KOS Tasks' icon (the window, the taskbar, the Start menu), drawn as KOS Toolbox's, and its name, which its own list shows.
+1 ICON "KosTasks.ico"
 1 VERSIONINFO
 FILEOS 0x40004
 FILETYPE 1
