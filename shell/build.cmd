@@ -89,3 +89,16 @@ if "%~1"=="" (
   if not exist "%~dp0..\video\publish\win-x64" mkdir "%~dp0..\video\publish\win-x64"
   copy /y "%OUT%\KosVideo.exe" "%~dp0..\video\publish\win-x64\" >nul || exit /b 1
 )
+rem KOS Tasks (tasks\): the task manager. It opens no other process and asks for no elevation (its manifest). KosTasksCore.dll: Windows'
+rem process list read out of its buffer, the CPU and GPU arithmetic, the groups, the tree and the order, for the xUnit tests (exported by
+rem the DLL alone: KOS_TASKS_EXPORTS). No network library is linked: iphlpapi only counts what the network adapters carried.
+if not exist "%OUT%\taskscore" mkdir "%OUT%\taskscore"
+cl /nologo %CXXFLAGS% /DKOS_TASKS_EXPORTS /LD "%~dp0tasks\TasksCore.cpp" "%~dp0tasks\Register.cpp" /Fe"%OUT%\KosTasksCore.dll" /Fo"%OUT%\taskscore\\" %CFGLINK% ole32.lib shell32.lib || exit /b 1
+if not exist "%OUT%\tasks" mkdir "%OUT%\tasks"
+rc /nologo /fo "%OUT%\tasks\KosTasks.res" "%~dp0tasks\KosTasks.rc" || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0tasks\KosTasks.cpp" "%~dp0tasks\Sampler.cpp" "%~dp0tasks\TasksCore.cpp" "%~dp0tasks\Register.cpp" "%OUT%\tasks\KosTasks.res" /Fe"%OUT%\KosTasks.exe" /Fo"%OUT%\tasks\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0tasks\KosTasks.manifest" /DELAYLOAD:pdh.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:gdiplus.dll /DELAYLOAD:iphlpapi.dll /DELAYLOAD:wtsapi32.dll /DELAYLOAD:version.dll user32.lib gdi32.lib comctl32.lib uxtheme.lib dwmapi.lib gdiplus.lib dxgi.lib pdh.lib iphlpapi.lib wtsapi32.lib version.lib mincore.lib ole32.lib shell32.lib advapi32.lib ntdll.lib delayimp.lib || exit /b 1
+rem KOS Tasks is a part of KOS Setup of its own, and that part is this exe alone (as KOS Photos and KOS Video).
+if "%~1"=="" (
+  if not exist "%~dp0..\tasks\publish\win-x64" mkdir "%~dp0..\tasks\publish\win-x64"
+  copy /y "%OUT%\KosTasks.exe" "%~dp0..\tasks\publish\win-x64\" >nul || exit /b 1
+)

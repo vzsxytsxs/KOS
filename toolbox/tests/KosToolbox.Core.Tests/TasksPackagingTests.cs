@@ -1,0 +1,95 @@
+using System.Text.RegularExpressions;
+using Xunit;
+
+namespace KosToolbox.Core.Tests;
+
+/// <summary>
+/// KOS Tasks is a part of KOS Setup of its own, installed by default (Program Files\KOS\tasks, also in the image), asks for no elevation,
+/// puts its shortcut in the Start menu and takes it back before its folder goes. It opens no process: that is what makes it safe beside
+/// a game an anti-cheat protects. Read from the checkout.
+/// </summary>
+public class TasksPackagingTests
+{
+    static string Repo() => Path.GetFullPath(Path.Combine(ImageImportTests.ImageRoot(), ".."));
+    static string Read(params string[] parts) => File.ReadAllText(Path.Combine([Repo(), .. parts]));
+
+    [Fact]
+    public void KosSetupInstallsItByDefault_AndTakesItsShortcutBackBeforeTheFolderGoes()
+    {
+        var iss = Read("installer", "KOS-Setup.iss");
+        Assert.Matches(@"(?m)^Name: ""tasks""; Description: ""[^""]+""; Types: default\r?$", iss);
+        Assert.Contains("PartCount = 10;", iss);
+        Assert.Contains("Parts[9] := 'tasks';", iss);
+        Assert.Contains("'tasks': Result := 'KosTasks.exe';", iss);
+        Assert.Contains("'tasks': Result := 'KosTasks.zip';", iss);
+        Assert.Contains("(Part <> 'tasks');", iss); // a native program: it doesn't ask for the .NET runtime
+        Assert.Contains("(Run(Tasks, '--register') <> 0)", iss);
+        // the components are in the order of the parts: ticking a new part goes by its number
+        var components = Regex.Matches(iss[iss.IndexOf("[Components]", StringComparison.Ordinal)..], @"(?m)^Name: ""(\w+)""; Description: ").Select(m => m.Groups[1].Value).ToList();
+        Assert.Equal("tasks", components[9]);
+
+        var remove = iss[iss.IndexOf("procedure RemovePart(Part: String);", StringComparison.Ordinal)..];
+        Assert.InRange(remove.IndexOf(@"Run(PartDir(Part) + '\KosTasks.exe', '--unregister')", StringComparison.Ordinal), 0, remove.IndexOf("DelTree(PartDir(Part)", StringComparison.Ordinal));
+        var close = iss.IndexOf("/IM KosTasks.exe", StringComparison.Ordinal);
+        var unregister = iss.IndexOf(@"Exec(Kos + '\tasks\KosTasks.exe', '--unregister'", StringComparison.Ordinal);
+        var folder = iss.IndexOf(@"DelIf(Kos + '\tasks');", StringComparison.Ordinal);
+        Assert.True(close > 0 && close < unregister && unregister < folder, $"close {close}, unregister {unregister}, folder {folder}");
+    }
+
+    [Fact]
+    public void ItIsBuiltIntoItsOwnPart_AndTheReleaseAndTheImageTakeItFromThere()
+    {
+        var build = Read("shell", "build.cmd");
+        Assert.Contains(@"copy /y ""%OUT%\KosTasks.exe"" ""%~dp0..\tasks\publish\win-x64\""", build);
+        Assert.Contains(@"/MANIFESTINPUT:""%~dp0tasks\KosTasks.manifest""", build);
+        Assert.Contains(@"<requestedExecutionLevel level=""asInvoker""", Read("shell", "tasks", "KosTasks.manifest"));
+        Assert.Contains(@"Key = 'tasks'; Name = 'KOS Tasks'; Src = Join-Path $root 'tasks\publish\win-x64'; Zip = 'KosTasks.zip'", Read("installer", "build-release.ps1"));
+        Assert.Contains(@"File = 'tasks\publish\win-x64\KosTasks.exe'", Read("scripts", "check-release-build.ps1"));
+        Assert.Contains("tasks/publish/win-x64/", Read(".github", "workflows", "release.yml"));
+        Assert.Contains("tasks = 'KosTasks.exe'", Read("image", "building", "kos-apps.ps1"));
+        Assert.Contains("tasks = 'KosTasks.exe'", Read("image", "tests", "verify-iso.ps1"));
+        var exe = build.Split('\n').Single(l => l.Contains(@"/Fe""%OUT%\KosTasks.exe"""));
+        Assert.DoesNotContain("KOS_TASKS_EXPORTS", exe);
+        foreach (var library in new[] { "ws2_32", "winhttp", "wininet", "urlmon" }) Assert.DoesNotContain(library, exe, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>The app may run as administrator, and any program can post it a message: none of its own may carry a pointer it follows. Nor may a DLL
+    /// it loads late come from the folder it is in (security review, round 1).</summary>
+    [Fact]
+    public void AMessageCarriesNoPointer_AndLateDllsComeFromSystem32()
+    {
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW" })
+        {
+            var at = app.IndexOf($"case {name}:", StringComparison.Ordinal);
+            Assert.True(at > 0, name);
+            Assert.DoesNotContain("lParam", app[at..app.IndexOf("            case ", at + 5, StringComparison.Ordinal)]);
+        }
+        var main = app[app.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
+        Assert.InRange(main.IndexOf("SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);", StringComparison.Ordinal), 0, main.IndexOf("CoInitializeEx(", StringComparison.Ordinal));
+        var same = main.IndexOf("if (SameProgram(pid))", StringComparison.Ordinal); // a stranger's window neither stops it nor gets the front
+        Assert.InRange(same, 0, main.IndexOf("AllowSetForegroundWindow(pid);", StringComparison.Ordinal));
+        Assert.InRange(same, 0, main.IndexOf("PostMessageW(open", StringComparison.Ordinal));
+    }
+
+    /// <summary>A reading asked for between two seconds (a window appeared) is for the list alone: the charts have one point a second. And
+    /// what tells of the window runs in this process, never in another.</summary>
+    [Fact]
+    public void AnEarlyReadingIsNotAPointOfTheCharts_AndNothingGoesIntoAnotherProgram()
+    {
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        Assert.Contains("void MeasureAll(const Sample& s)\n    {\n        if (!s.Measured || s.Early) return;", app);
+        Assert.Contains("sample->Early = woken == WAIT_OBJECT_0 + 1 && started < next;", Read("shell", "tasks", "Sampler.cpp"));
+        Assert.All(app.Split('\n').Where(l => l.Contains("SetWinEventHook(")), l => Assert.Contains("WINEVENT_OUTOFCONTEXT", l));
+        Assert.Contains("SetWinEventHook(", app);
+        Assert.DoesNotContain("SetWindowsHookEx", app);
+    }
+
+    /// <summary>Everything comes from the system's own tables: no handle to another process, for reading or anything else, is opened.</summary>
+    [Fact]
+    public void ItOpensNoProcess()
+    {
+        foreach (var file in Directory.GetFiles(Path.Combine(Repo(), "shell", "tasks"), "*.cpp"))
+            Assert.DoesNotMatch(@"\b(Nt|Zw)?(OpenProcess|OpenThread|OpenProcessToken|ReadProcessMemory|WriteProcessMemory|TerminateProcess|SuspendProcess|CreateToolhelp32Snapshot|GetProcessImageFileNameW?|QueryFullProcessImageNameW?)\b", File.ReadAllText(file));
+    }
+}
