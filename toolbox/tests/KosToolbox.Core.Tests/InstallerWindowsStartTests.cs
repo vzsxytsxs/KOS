@@ -52,8 +52,16 @@ public class InstallerWindowsStartTests
     [Fact]
     public void TheRenameRunsWindowsPowerShellByItsFullPath()
     {
-        var body = Body(Iss(), "function RestoreWindowsStart: Boolean;");
+        var body = Body(Iss(), "function RenameBack(Base, What: String): Boolean;");
         Assert.Contains(@"ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe')", body);
         Assert.DoesNotContain("/SW:0 powershell.exe", body);
+    }
+
+    [Fact]
+    public void WindowsQuickSettingsComeBackToo_EvenWhenOpenShellIsTheMenu()
+    {
+        var body = Body(Iss(), "function RestoreWindowsStart: Boolean;");
+        Assert.True(At(body, @"Result := RenameBack(ExpandConstant('{sys}\ShellHost')") < At(body, "Open-Shell"), "before the way out for Open-Shell");
+        Assert.Contains("StartMenuExperienceHost'), 'Windows'' Start menu') then Result := False;", body);
     }
 }

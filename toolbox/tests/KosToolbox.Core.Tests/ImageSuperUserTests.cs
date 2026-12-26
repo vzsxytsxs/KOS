@@ -152,6 +152,18 @@ public class ImageSuperUserTests
         Assert.DoesNotMatch(new Regex(@"(?is)for /l [^\n]*\([^)]*StartMenuExperienceHost"), start);
         Assert.Contains("Rename-Item -Path \"%SMEH%\\StartMenuExperienceHost.old\" -NewName \"StartMenuExperienceHost.exe\"\r\n:: superUser waits for the rename: Open-Shell is only turned off once the Windows Start menu is back.\r\nif exist \"%SMEH%\\StartMenuExperienceHost.exe\" goto e_openshell", start);
         Assert.Contains("-NewName \"StartMenuExperienceHost.old\"\r\n:: superUser waits for the rename: read back once before reporting.\r\nif exist \"%SMEH%\\StartMenuExperienceHost.old\" if not exist \"%SMEH%\\StartMenuExperienceHost.exe\" goto d_done", start);
+        // Windows' quick settings: off with 3 only, back with 1 and 2; an older .old is replaced (a Windows update puts the .exe back), and both ways read back.
+        Assert.Contains("if \"%input%\"==\"3\" (call :shellhost_off) else (call :shellhost_on)\r\nif errorlevel 1 goto shellhost_failed", start);
+        Assert.Contains(":e_done\r\ncall :shellhost_on || goto shellhost_failed", start);
+        Assert.Contains("Move-Item -Force -Path \"%SHOST%.exe\" -Destination \"%SHOST%.old\"", start);
+        Assert.Contains("if exist \"%SHOST%.old\" if not exist \"%SHOST%.exe\" exit /b 0\r\nexit /b 1", start);
+        Assert.Contains("-NewName \"ShellHost.exe\"\r\nif not exist \"%SHOST%.exe\" exit /b 1", start);
+        Assert.Contains("Move-Item -Force -Path \"!KOS_SHOST!.exe\" -Destination \"!KOS_SHOST!.old\"", installers);
+        var seh = Read(@"image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\ShellExperienceHost Enable-Disable.bat");
+        Assert.Contains("Move-Item -Force -Path \"%SEH%.exe\" -Destination \"%SEH%.old\"", seh);
+        Assert.Contains("if exist \"%SEH%.old\" if not exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
+        Assert.Contains("-NewName \"ShellExperienceHost.exe\"\r\nif exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
+        Assert.Contains("ShellHost.exe renamed to .old", Read(@"image\tests\verify-iso.ps1"));
         foreach (var rel in new[] { @"image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd", @"image\src\ProgramData\TheKOS\bin\2\DeviceProfile.cmd" })
         {
             var text = Read(rel);

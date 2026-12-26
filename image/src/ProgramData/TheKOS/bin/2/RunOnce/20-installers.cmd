@@ -23,5 +23,14 @@ set "KOS_SMEH=%windir%\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n
 %SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%KOS_SMEH%\StartMenuExperienceHost.exe" -NewName "StartMenuExperienceHost.old"
 :: superUser waits for the rename: read back once.
 if not exist "!KOS_SMEH!\StartMenuExperienceHost.old" call "%KOS_LIB%" --lib :KOSLog "start-menu" "WARN" "1" "Windows' Start menu could not be renamed away" "409"
+:: Windows' quick settings go the same way, as the toolbox's KOS Start choice does: KOS Start has its own panel. Windows starts ShellHost.exe
+:: again as soon as it ends, so it is ended before and after.
+set "KOS_SHOST=%windir%\System32\ShellHost"
+if exist "!KOS_SHOST!.exe" (
+    %SystemRoot%\superUser64.exe /ws taskkill.exe /im "ShellHost.exe" /f
+    %SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Move-Item -Force -Path "!KOS_SHOST!.exe" -Destination "!KOS_SHOST!.old"
+    %SystemRoot%\superUser64.exe /ws taskkill.exe /im "ShellHost.exe" /f
+    if exist "!KOS_SHOST!.exe" call "%KOS_LIB%" --lib :KOSLog "quick-settings" "WARN" "1" "Windows' quick settings could not be renamed away" "409"
+)
 
 exit /b 0

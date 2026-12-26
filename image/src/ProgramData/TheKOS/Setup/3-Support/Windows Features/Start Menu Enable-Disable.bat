@@ -12,8 +12,9 @@ exit /b %errorlevel%
 :KOS_ADMIN
 title Enable/Disable StartMenuExperienceHost.exe
 :: 1 = Windows Start menu on, Open-Shell off; 2 = Windows Start menu off, Open-Shell on; 3 = both off (KOS Start is the menu).
-:: Without an argument it asks.
+:: Without an argument it asks. With 3 Windows' quick settings (ShellHost.exe) go off too: KOS Start has its own; 1 and 2 bring them back.
 set "SMEH=%SystemRoot%\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy"
+set "SHOST=%SystemRoot%\System32\ShellHost"
 set "OPENSHELL=%ProgramFiles%\Open-Shell\StartMenu.exe"
 set "OSKEY=HKCU\Software\OpenShell\StartMenu\Settings"
 echo [1] Enable Start Menu
@@ -52,6 +53,7 @@ for /l %%i in (1,1,5) do (
 )
 echo Open-Shell is still running (it was busy) and closes when you sign out. It won't start again.
 :e_done
+call :shellhost_on || goto shellhost_failed
 echo done
 if "%~1"=="" pause
 exit /b 0
@@ -90,9 +92,38 @@ reg add "%OSKEY%" /v AutoStart /t REG_DWORD /d 0 /f >nul
 goto d_off
 
 :d_done
+if "%input%"=="3" (call :shellhost_off) else (call :shellhost_on)
+if errorlevel 1 goto shellhost_failed
 echo done
 if "%~1"=="" pause
 exit /b 0
+
+:shellhost_failed
+echo Windows' quick settings (ShellHost.exe) could not be switched; the Start menu was.
+if "%~1"=="" pause
+exit /b 1
+
+:shellhost_on
+if exist "%SHOST%.exe" exit /b 0
+if not exist "%SHOST%.old" exit /b 0
+%SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Rename-Item -Path "%SHOST%.old" -NewName "ShellHost.exe"
+if not exist "%SHOST%.exe" exit /b 1
+:: Windows (sihost.exe) starts it at sign-in and again whenever it ends, but gave up while the file was away. Started through Explorer it takes
+:: its hotkeys and shows nothing; ending that one makes Windows start its own, which works. Otherwise it is back at the next sign-in.
+explorer.exe "%SHOST%.exe"
+ping -n 4 127.0.0.1 >nul
+taskkill.exe /im "ShellHost.exe" /f >nul 2>&1
+exit /b 0
+
+:shellhost_off
+if not exist "%SHOST%.exe" exit /b 0
+:: Windows starts it again as soon as it ends: ended, renamed, and the one started in between ended too. -Force: a Windows update puts the
+:: .exe back beside an older .old, which is replaced.
+%SystemRoot%\superUser64.exe /ws taskkill.exe /im "ShellHost.exe" /f
+%SystemRoot%\superUser64.exe /ws "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile $env:PSModulePath='%SystemRoot%\System32\WindowsPowerShell\v1.0\Modules'; Move-Item -Force -Path "%SHOST%.exe" -Destination "%SHOST%.old"
+%SystemRoot%\superUser64.exe /ws taskkill.exe /im "ShellHost.exe" /f
+if exist "%SHOST%.old" if not exist "%SHOST%.exe" exit /b 0
+exit /b 1
 
 :running
 tasklist /fi "imagename eq StartMenu.exe" /fi "username eq %USERDOMAIN%\%USERNAME%" 2>nul | find /i "StartMenu.exe" >nul

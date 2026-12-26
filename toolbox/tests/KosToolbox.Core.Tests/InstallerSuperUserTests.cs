@@ -123,12 +123,12 @@ public class InstallerSuperUserTests
     [Fact]
     public void WindowsStartIsRenamedBackThroughSuperUserWs_AndReadBackOnce()
     {
-        var body = IssPowershell.Procedure("RestoreWindowsStart");
+        var body = IssPowershell.Procedure("RenameBack");
         Assert.Contains("SuperUser := ExpandConstant('{win}\\superUser64.exe');", body);
         Assert.Contains("Exec(SuperUser, '/ws \"' + ExpandConstant('{sys}\\WindowsPowerShell\\v1.0\\powershell.exe') + '\" -NoProfile ", body);
         Assert.Contains("'', SW_HIDE, ewWaitUntilTerminated, Code)", body);
         // superUser waits for the rename: no loop, no sleep, no PowerRun.
         Assert.DoesNotMatch(new Regex(@"(?i)\bfor \w+ :=|\bwhile\b[^\n]*\bdo\b|\brepeat\b|Sleep\(|PowerRun"), body);
-        Assert.Single(Regex.Matches(body, @"if FileExists\(Smeh \+ '\.exe'\) then begin"));
+        Assert.Single(Regex.Matches(body, @"if FileExists\(Base \+ '\.exe'\) then begin"));
     }
 }

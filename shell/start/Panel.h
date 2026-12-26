@@ -789,6 +789,7 @@ namespace
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
         if (ReadLanguage()) g_glides.clear();
         LoadConfig();
+        g_windowsQuick = WindowsQuickThere();
         g_panelAnimate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
         g_sixty = g_config.Sixty;
         GhostEnd();
@@ -1054,6 +1055,7 @@ namespace
     /// Windows' own quick settings, by their own address (Win+A is KosStart.exe's).
     void WindowsPanel()
     {
+        if (!(g_windowsQuick = WindowsQuickThere())) { Log(L"Windows' quick settings are off (no ShellHost.exe): nothing to open"); return; }
         g_windowsPanelAt = GetTickCount64();
         static std::atomic<int> last;
         const int mine = ++last;
@@ -1116,12 +1118,12 @@ namespace
         });
     }
 
-    /// The tray's click (key false) or Win+A, already claimed: opens or closes the panel. On a Windows 10-style taskbar Win+A stays Windows'.
+    /// The tray's click (key false) or Win+A, already claimed: opens or closes the panel. On a Windows 10-style taskbar Win+A stays Windows', while Windows' are there.
     void PanelToggle(bool key, LONGLONG pressed)
     {
         if (g_panel && IsWindowVisible(g_panel)) { PanelHide(); return; }
         if (!key && GetTickCount64() - g_panelHiddenAt <= 300) return; // the click that closed it by taking the focus away isn't a reopen
-        if (key && !XamlTaskbar()) { WindowsPanel(); return; }
+        if (key && !XamlTaskbar() && WindowsQuickThere()) { WindowsPanel(); return; }
         if (!g_panel || !PanelOpen(pressed)) { Log(L"the quick panel can't be drawn: Windows' own"); WindowsPanel(); }
     }
 }

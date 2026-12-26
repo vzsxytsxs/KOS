@@ -646,6 +646,24 @@ public class CatalogTests
         Assert.Equal("kosstart", state.ClosestOption);
     }
 
+    [Fact]
+    public void A_renamed_exe_back_beside_its_old_one_reads_as_on_only_where_the_script_can_rename_it_again()
+    {
+        var dir = Directory.CreateTempSubdirectory("kos-renamed-");
+        try
+        {
+            var exe = Path.Combine(dir.FullName, "ShellHost.exe");
+            var setting = new RenamedExeSetting("file:x", exe, true);
+            Assert.NotNull(setting.Unavailable());
+            File.WriteAllText(Path.ChangeExtension(exe, ".old"), "");
+            Assert.Equal("off", setting.Read());
+            File.WriteAllText(exe, ""); // a Windows update
+            Assert.Equal("on", setting.Read());
+            Assert.Throws<InvalidOperationException>(() => new RenamedExeSetting("file:x", exe).Read());
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Theory]
     [InlineData(null, "on")] // Open-Shell default
     [InlineData(1, "on")]
