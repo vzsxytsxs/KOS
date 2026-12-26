@@ -8,7 +8,7 @@ namespace
 {
     const ULONG_PTR PhonePipeTag = 0x4B4F5350; // "KOSP" (PhonePanelHost.PipeTag)
     /// A file on its way to the phone, or a picture on its way here (PhoneFiles.h).
-    struct PhoneMove { bool On = false, Go = false, Ended = false, Ok = false; std::wstring Name; long long Size = 0, Moved = 0; bool Stop = false; int N = 0; };
+    struct PhoneMove { bool On = false, Go = false, Ended = false, Ok = false; std::wstring Name; long long Size = 0, Moved = 0; bool Stop = false; int N = 0; ULONGLONG At = 0; };
     int g_moveCount = 0; // under g_phoneLock: each transfer's number, so that a late line never touches the next one
     struct PhoneShared
     {

@@ -122,6 +122,7 @@ namespace
     // ---------- a picture of the phone (the reading thread's; under g_phoneLock) ----------
     HANDLE g_pictureFile = INVALID_HANDLE_VALUE; // its own file, not finished yet
     std::wstring& g_picturePath = *new std::wstring; // and where it is
+    bool g_pictureShows; // it began to come soon after the click: opened when whole; a late one is only saved
     void PictureDrop()
     {
         if (g_pictureFile == INVALID_HANDLE_VALUE) return;
@@ -177,7 +178,7 @@ namespace
         m = {};
         PhoneSaid(L"photo", true);
         // whole, and only because it was clicked here: opened by the person's own viewer (PictureName let no ending through that Windows would run)
-        Launch([path = g_picturePath] { ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
+        if (g_pictureShows) Launch([path = g_picturePath] { ShellExecuteW(nullptr, L"open", path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); });
     }
 
     // ---------- copied text ----------
@@ -233,7 +234,7 @@ namespace
         {
         case PhoneLine::FileGo: if (x.Move == s.Out.N) s.Out.Go = true; break;
         case PhoneLine::FileGot: if (x.Move == s.Out.N) s.Out.Moved = x.Size; break;
-        case PhoneLine::PhotoSend: if (!s.In.On || x.Move != s.In.N) break; if (!PictureOpen(x.Id)) { PictureFailed(true); break; } s.In.Name = x.Id; s.In.Size = x.Size; break;
+        case PhoneLine::PhotoSend: if (!s.In.On || x.Move != s.In.N) break; if (!PictureOpen(x.Id)) { PictureFailed(true); break; } s.In.Name = x.Id; s.In.Size = x.Size; g_pictureShows = GetTickCount64() - s.In.At < 30'000; break;
         case PhoneLine::PhotoData: if (x.Move == s.In.N) PictureData(x.Data); break;
         case PhoneLine::Done:
             if (x.Id == L"file") { if (s.Out.On && x.Move == s.Out.N) { s.Out.Ended = true; s.Out.Ok = x.Ok; } }

@@ -546,16 +546,15 @@ namespace
                 if (NoteNumber(id) == t.Arg)
                 {
                     std::lock_guard g(g_phoneLock);
-                    static ULONGLONG asked;
                     if (auto& m = g_phoneShared.In; m.On) // one at a time, but a phone that never answered the last one doesn't keep the rest waiting
                     {
-                        if (!m.Name.empty() || GetTickCount64() - asked < 30'000) break;
+                        if (!m.Name.empty() || GetTickCount64() - m.At < 30'000) break;
                         PhoneAsk(L"stop", false, L"", L"", m.N);
                     }
-                    asked = GetTickCount64();
                     g_phoneShared.In = {};
                     g_phoneShared.In.On = true;
                     g_phoneShared.In.N = ++g_moveCount;
+                    g_phoneShared.In.At = GetTickCount64();
                     PhoneAsk(L"photo", false, id, L"", g_phoneShared.In.N);
                     break;
                 }
