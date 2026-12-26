@@ -88,6 +88,18 @@ public class TasksPackagingTests
         Assert.Contains("return !IsProcessCritical(process, &critical) || critical ? ErrorCritical : ERROR_SUCCESS;", actions);
     }
 
+    /// <summary>As an administrator, what the user's own settings decide (the browser, the folder's program) is started by Explorer; and a tree is ended whole or not at all.</summary>
+    [Fact]
+    public void AnElevatedWindowStartsNothingThroughTheUsersSettings_AndATreeIsAllOrNothing()
+    {
+        var actions = Read("shell", "tasks", "Actions.cpp").Replace("\r\n", "\n");
+        foreach (var open in new[] { "bool OpenAddress(", "bool OpenFolderOf(" }) Assert.Contains("    {\n        if (IsElevated()) return ", actions[actions.IndexOf(open, StringComparison.Ordinal)..][..200]);
+        var pages = Read("shell", "tasks", "Pages.inl").Replace("\r\n", "\n");
+        Assert.DoesNotContain("ShellExecute", pages);
+        var tree = pages[pages.IndexOf("void EndTree(", StringComparison.Ordinal)..];
+        Assert.InRange(tree.IndexOf("MayEnd(key)", StringComparison.Ordinal), 0, tree.IndexOf("EndAll(", StringComparison.Ordinal));
+    }
+
     /// <summary>What starts with Windows is read after the processes are on screen with their numbers.</summary>
     [Fact]
     public void StartupIsReadAfterTheProcesses()

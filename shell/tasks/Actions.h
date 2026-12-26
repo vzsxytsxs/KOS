@@ -24,7 +24,13 @@ namespace KosTasks
     DWORD SetAffinity(const Key& id, DWORD_PTR mask);
     DWORD SetEfficient(const Key& id, bool on);
 
+    /// Whether ending it would be refused, without ending it: 0, or the error End would give.
+    DWORD MayEnd(const Key& id);
+
+    /// Opens a folder or an address with the user's own rights: as an administrator, Explorer is asked to do it, because what opens them is
+    /// set where any program of the user can write.
     bool OpenFolderOf(const std::wstring& path);
+    bool OpenAddress(const std::wstring& address);
     void ShowProperties(HWND window, const std::wstring& path);
     bool IsElevated();
     /// The same program again, as an administrator. False when the user said no.

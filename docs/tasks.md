@@ -1,12 +1,12 @@
 # KOS Tasks
 
 A task manager (`shell/tasks`, C++): what is using the PC. `KosTasks.exe` is one file with no .NET. It doesn't need KOS Engine, asks for
-no administrator rights, installs no driver and makes no network connection. What it decides without a window (reading Windows' process
+no administrator rights, installs no driver and makes no network connection of its own. What it decides without a window (reading Windows' process
 list, the CPU and GPU arithmetic, the groups, the tree, the order, the search) also builds as `KosTasksCore.dll`, which the xUnit tests
 load (`KosTasksCoreTests`).
 
 It is installed by default (a part of KOS Setup of its own, `tasks`) with a shortcut in the Start menu, which `KosTasks.exe --register`
-writes and `--unregister` takes back. Windows' own Task Manager stays as it is. This version only shows; it changes nothing.
+writes and `--unregister` takes back. Windows' own Task Manager stays as it is.
 
 ## Styles
 
@@ -87,14 +87,15 @@ Windows' cache included, as in Windows' own.
 
 Right click (or the menu key) on a row, Delete, or the button at the foot in Classic: end task, end process tree, suspend and resume, priority,
 affinity, efficiency mode, open the file's folder, search the web for its name, properties. On the Processes page, ending an app's row ends
-everything in it.
+everything in it. The search opens the browser at Bing with the program's name, which is the only thing that leaves the PC.
 
-- It asks first where Windows does: ending from the Details page or a tree, a priority, the efficiency mode.
+- It asks first where Windows does (ending from the Details page or a tree, a priority, the efficiency mode), and when an app's row has other
+  programs the app opened: they are named. A tree with a process that can't be ended is left whole.
 - Before each action the process is opened with the least right it needs, and its start time is compared: a number Windows gave to
   another program meanwhile is never touched.
 - A process Windows stops without (its critical flag) is refused; the kernel's own have nothing to choose.
 - What was set is read back; when Windows kept another value (Realtime without administrator rights), it says so.
-- An anti-cheat's processes are only listed. With [anti-cheat compatibility](anticheat.md) on, so are games: what runs from the folders the
+- An anti-cheat's processes are only listed (known by the file's name; one in a user's own folder doesn't count). With [anti-cheat compatibility](anticheat.md) on, so are games: what runs from the folders the
   known stores use, so a game installed anywhere else isn't recognized.
 - Without administrator rights, what Windows refuses offers to restart KOS Tasks as an administrator (also in the File menu).
 

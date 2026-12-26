@@ -14,7 +14,7 @@
     // ---------- what the two tables say ----------
 
     struct StartupColumn { const T::Pair* Name; int Width; };
-    const StartupColumn StartupColumns[] = { { &T::Name, 230 }, { &T::Publisher, 180 }, { &T::Status, 90 }, { &T::StartsFrom, 180 }, { &T::CommandLine, 420 } };
+    const StartupColumn StartupColumns[] = { { &T::Name, 230 }, { &T::FCompany, 180 }, { &T::Status, 90 }, { &T::StartsFrom, 180 }, { &T::CommandLine, 420 } };
 
     std::wstring PriorityText(int base)
     {
@@ -450,13 +450,25 @@
     {
         std::vector<Key> keys{ p.Id };
         std::vector<Process> known{ p };
-        if (g_page == Page::Processes)
+        if (g_page == Page::Processes && g_processes.CurrentView() == View::Tree) {} // a row there is one process
+        else if (g_page == Page::Processes)
         {
             // an app's row is the app: everything that is in it
             const auto& nodes = g_processes.Nodes();
             for (size_t i = 0; i < nodes.size(); i++)
                 if (nodes[i].Id == p.Id && nodes[i].App == static_cast<int>(i))
                     for (const auto& n : nodes) if (n.App == static_cast<int>(i) && n.Id != p.Id && !n.Ended) { keys.push_back(n.Id); known.push_back(n); }
+            // other programs that the app opened go with it (an installer, a console): said first, by name
+            const std::wstring folder = p.Path.substr(0, p.Path.rfind(L'\\') + 1);
+            std::set<std::wstring> others;
+            for (const Process& k : known) if (CompareStringOrdinal(k.Path.c_str(), static_cast<int>((std::min)(folder.size(), k.Path.size())), folder.c_str(), static_cast<int>(folder.size()), TRUE) != CSTR_EQUAL && _wcsicmp(k.Name.c_str(), L"conhost.exe") != 0) others.insert(k.Name);
+            if (!others.empty())
+            {
+                std::wstring names;
+                int shown = 0;
+                for (const std::wstring& name : others) { if (shown++ == 8) { names += L", ..."; break; } names += (names.empty() ? L"" : L", ") + name; }
+                if (!Ask(Fmt(T::AskApp(), NameOf(p).c_str(), static_cast<int>(keys.size())), Upon(T::AskAppMore(), names).c_str(), Plain(T::ActEnd()))) return;
+            }
         }
         else if (!Ask(Upon(T::AskEnd(), p.Name), T::AskEndMore(), Plain(T::ActEnd()))) return;
         EndAll(keys, known, p.Name);
@@ -466,9 +478,18 @@
     {
         // a fresh list, with the paths this one knows
         std::vector<Process> now = ProcessesNow();
-        const auto named = [&](std::vector<Process>& to) { for (Process& n : to) for (const auto& k : g_processes.Nodes()) if (k.Id == n.Id) n.Path = k.Path; for (Process& n : to) if (const auto* k = g_details.Find(n.Id); k && n.Path.empty()) n.Path = k->Path; for (Process& n : to) if (n.Path.empty() && n.Id.Pid > 4) n.Path = L"\\"; };
+        const auto named = [&](std::vector<Process>& to) { for (Process& n : to) for (const auto& k : g_processes.Nodes()) if (k.Id == n.Id) n.Path = k.Path; for (Process& n : to) if (const auto* k = g_details.Find(n.Id); k && n.Path.empty()) n.Path = k->Path; for (Process& n : to) if (n.Path.empty() && n.Id.Pid > 4) n.Path = PathOf(n.Id.Pid); };
         named(now);
         const std::vector<Key> keys = Branch(now, p.Id);
+        // all of it or nothing: services.exe is refused, and what it opened must not go in its place
+        const bool games = AntiCheatOn();
+        for (const Key& key : keys)
+        {
+            const auto n = std::find_if(now.begin(), now.end(), [&](const Process& k) { return k.Id == key; });
+            if (n == now.end()) { Failed(p.Name, ErrorGone); return; }
+            const DWORD error = WhyLeave(*n, games) != Leave::Nothing ? ErrorCritical : MayEnd(key);
+            if (error && !(error == ErrorGone && key != p.Id)) { Failed(n->Name, error); return; }
+        }
         if (!Ask(Fmt(T::AskTree(), p.Name.c_str(), static_cast<int>(keys.size())), T::AskEndMore(), Plain(T::ActTree()))) return;
         EndAll(keys, now, p.Name);
     }
@@ -522,7 +543,7 @@
     {
         std::wstring query;
         for (const wchar_t c : name) if (iswalnum(c) || c == L'.' || c == L'-' || c == L'_') query += c; else if (c == L' ') query += L'+'; // nothing else of a name goes into the address
-        ShellExecuteW(g_window, nullptr, (L"https://www.bing.com/search?q=" + query).c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+        if (!OpenAddress(L"https://www.bing.com/search?q=" + query)) MessageBeep(MB_ICONWARNING);
     }
 
     void GoToDetails(const Key& id)
@@ -550,8 +571,9 @@
             return;
         }
         if (!g_target) return;
-        const Process p = *g_target;
+        const Process p = *std::exchange(g_target, nullptr);
         DWORD error = 0;
+        if (id != IdActDetails && id != IdActFolder && id != IdActSearch && id != IdActProperties && id != IdActCopy && WhyLeave(p, AntiCheatOn()) != Leave::Nothing) return; // the menu had it gray
         if (id >= IdPriority && id < IdPriority + static_cast<int>(ARRAYSIZE(Priorities)))
         {
             DWORD now = 0;

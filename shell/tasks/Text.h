@@ -179,6 +179,8 @@ namespace KosTasks::Text
     inline const Pair LeaveGame{ L"A game, and anti-cheat compatibility is on: only read", L"\u00C9 um jogo, e a compatibilidade com anticheat est\u00E1 ligada: s\u00F3 leitura" };
     inline const Pair AskEnd{ L"Do you want to end %s?", L"Deseja finalizar %s?" };
     inline const Pair AskEndMore{ L"What it has open and isn't saved is lost.", L"O que estiver aberto e n\u00E3o salvo ser\u00E1 perdido." };
+    inline const Pair AskApp{ L"Do you want to end %s and what is in it (%d processes)?", L"Deseja finalizar %s e o que est\u00E1 nele (%d processos)?" };
+    inline const Pair AskAppMore{ L"Other programs it opened end too: %s. What isn't saved is lost.", L"Outros programas que ele abriu tamb\u00E9m ser\u00E3o finalizados: %s. O que n\u00E3o foi salvo ser\u00E1 perdido." };
     inline const Pair AskTree{ L"Do you want to end %s and everything it opened (%d processes)?", L"Deseja finalizar %s e tudo o que ele abriu (%d processos)?" };
     inline const Pair AskPriority{ L"Do you want to change the priority of %s?", L"Deseja alterar a prioridade de %s?" };
     inline const Pair AskPriorityMore{ L"Some priorities can make the PC slow to answer.", L"Algumas prioridades podem deixar o PC lento para responder." };
@@ -187,7 +189,7 @@ namespace KosTasks::Text
     inline const Pair FailedFor{ L"That didn't work on %s", L"N\u00E3o funcionou em %s" };
     inline const Pair FailedMany{ L"%s (and %d more)", L"%s (e mais %d)" };
     inline const Pair FailGone{ L"It had already ended.", L"Ele j\u00E1 tinha terminado." };
-    inline const Pair FailCritical{ L"Windows would stop without it.", L"O Windows pararia sem ele." };
+    inline const Pair FailCritical{ L"Windows would stop without it, or it is one KOS Tasks leaves alone.", L"O Windows pararia sem ele, ou \u00E9 um em que o KOS Tasks n\u00E3o mexe." };
     inline const Pair FailKept{ L"Windows didn't take the value; it stays as it was or at the nearest one.", L"O Windows n\u00E3o aceitou o valor; ficou como estava ou no mais pr\u00F3ximo." };
     inline const Pair FailThrottling{ L"Power throttling is off on this PC (a performance setting), and this mode needs it.", L"A limita\u00E7\u00E3o de energia est\u00E1 desligada neste PC (um ajuste de desempenho), e este modo precisa dela." };
     inline const Pair FailDenied{ L"Access denied. It belongs to Windows, to another user or to a protected program.", L"Acesso negado. Ele \u00E9 do Windows, de outro usu\u00E1rio ou de um programa protegido." };
@@ -240,7 +242,6 @@ namespace KosTasks::Text
     inline const Pair FServices{ L"Services", L"Servi\u00E7os" };
     inline const Pair FPath{ L"Image path", L"Caminho da imagem" };
 
-    inline const Pair Publisher{ L"Publisher", L"Fornecedor" };
     inline const Pair StartsFrom{ L"From", L"Origem" };
     inline const Pair CommandLine{ L"Command", L"Comando" };
     inline const Pair On{ L"Enabled", L"Habilitado" };

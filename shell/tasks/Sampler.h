@@ -52,6 +52,9 @@ namespace KosTasks
     /// Whether a process runs from the same file as this one (asked by its number: it isn't opened).
     bool SameProgram(uint32_t pid);
 
+    /// A process's file, asked by its number: it isn't opened. Empty when Windows gives none.
+    std::wstring PathOf(uint32_t pid);
+
     class Sampler
     {
     public:

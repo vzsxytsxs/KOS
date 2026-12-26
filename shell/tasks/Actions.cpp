@@ -1,7 +1,11 @@
 // KOS Tasks' actions (Actions.h).
 #include "Actions.h"
 #include <shellapi.h>
+#include <exdisp.h>
 #include <shlobj.h>
+#include <shlguid.h>
+#include <shlwapi.h>
+#include <wrl/client.h>
 #include <winternl.h>
 
 namespace KosTasks
@@ -32,6 +36,30 @@ namespace KosTasks
         }
 
         using NtProcess = NTSTATUS(NTAPI*)(HANDLE);
+        /// Has Explorer start a file, with Explorer's rights. False when it can't: never tried any other way.
+        bool ByExplorer(const wchar_t* file, const wchar_t* arguments)
+        {
+            using Microsoft::WRL::ComPtr;
+            ComPtr<IShellWindows> windows;
+            ComPtr<IDispatch> desktop, background, application;
+            ComPtr<IShellBrowser> browser;
+            ComPtr<IShellView> view;
+            ComPtr<IShellFolderViewDual> folder;
+            ComPtr<IShellDispatch2> shell;
+            VARIANT empty{}, args{}, show{};
+            long window = 0;
+            if (FAILED(CoCreateInstance(CLSID_ShellWindows, nullptr, CLSCTX_LOCAL_SERVER, IID_PPV_ARGS(&windows))) || windows->FindWindowSW(&empty, &empty, SWC_DESKTOP, &window, SWFO_NEEDDISPATCH, &desktop) != S_OK ||
+                FAILED(IUnknown_QueryService(desktop.Get(), SID_STopLevelBrowser, IID_PPV_ARGS(&browser))) || FAILED(browser->QueryActiveShellView(&view)) || FAILED(view->GetItemObject(SVGIO_BACKGROUND, IID_PPV_ARGS(&background))) ||
+                FAILED(background.As(&folder)) || FAILED(folder->get_Application(&application)) || FAILED(application.As(&shell))) return false;
+            const BSTR path = SysAllocString(file);
+            args.vt = VT_BSTR; args.bstrVal = SysAllocString(arguments);
+            show.vt = VT_I4; show.lVal = SW_SHOWNORMAL;
+            const HRESULT started = shell->ShellExecute(path, args, empty, empty, show);
+            VariantClear(&args);
+            SysFreeString(path);
+            return started == S_OK;
+        }
+
         template <typename F> F Nt(const char* name) { return reinterpret_cast<F>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), name))); }
     }
 
@@ -48,6 +76,13 @@ namespace KosTasks
             break;
         }
         return processes;
+    }
+
+    DWORD MayEnd(const Key& id)
+    {
+        Handle process;
+        const DWORD error = Open(id, 0, process);
+        return error ? error : Harmless(process.It);
     }
 
     DWORD End(const Key& id)
@@ -110,8 +145,15 @@ namespace KosTasks
         return error ? error : now.Efficient == on ? ERROR_SUCCESS : ErrorNotKept;
     }
 
+    bool OpenAddress(const std::wstring& address)
+    {
+        if (IsElevated()) return ByExplorer(address.c_str(), L"");
+        return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, nullptr, address.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+    }
+
     bool OpenFolderOf(const std::wstring& path)
     {
+        if (IsElevated()) return path.find(L'"') == std::wstring::npos && ByExplorer(L"explorer.exe", (L"/select,\"" + path + L"\"").c_str());
         PIDLIST_ABSOLUTE item = nullptr;
         if (FAILED(SHParseDisplayName(path.c_str(), nullptr, &item, 0, nullptr))) return false;
         const HRESULT result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);

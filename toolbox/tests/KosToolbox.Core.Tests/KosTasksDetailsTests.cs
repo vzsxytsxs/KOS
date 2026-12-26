@@ -100,6 +100,7 @@ public sealed class KosTasksDetailsTests : IDisposable
     [InlineData(99, "Registry", "Registry", 0, 1)]
     [InlineData(99, "EasyAntiCheat_EOS.exe", @"C:\x\EasyAntiCheat_EOS.exe", 0, 2)]
     [InlineData(99, "vgc.exe", @"C:\x\vgc.exe", 1, 2)]
+    [InlineData(99, "vgc.exe", @"C:\Users\me\AppData\vgc.exe", 1, 0)] // a name alone hides nothing
     [InlineData(99, "game.exe", @"D:\Steam\steamapps\common\Game\game.exe", 1, 3)]
     [InlineData(99, "game.exe", @"D:\Steam\steamapps\common\Game\game.exe", 0, 0)]
     [InlineData(99, "steam.exe", @"D:\Steam\steam.exe", 1, 0)]
@@ -121,6 +122,7 @@ public sealed class KosTasksDetailsTests : IDisposable
             Assert.Equal(@"C:\gone\a.exe", Of(@"C:\gone\a.exe -x"));
             Assert.Equal("", Of("nosuchprogram-kos"));
             Assert.Equal("", Of("  "));
+            Assert.Equal(@"\\pc\share\a.exe", Of(@"\\pc\share\a.exe -x"));
             Assert.Equal(@"C:\open.exe", Of("\"C:\\open.exe")); // a quote never closed
         }
         finally { Directory.Delete(folder, true); }

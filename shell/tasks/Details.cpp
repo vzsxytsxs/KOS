@@ -199,7 +199,7 @@ namespace KosTasks
         // KOS Governor's list (GamemodeSystem.IsAntiCheat): the beginnings of their files' names
         for (const wchar_t* name : { L"easyanticheat", L"eaanticheat", L"eac_", L"beservice", L"battleye", L"vgc", L"vgtray", L"vgk", L"faceit", L"gameguard", L"gamemon", L"pnkbstr", L"xigncode", L"sguard", L"acesvc", L"ace-", L"ucldr",
                                      L"zakynthos", L"xhunter", L"nprotect", L"atvi-", L"randgrid" })
-            if (Begins(p.Name, name)) return Leave::AntiCheat;
+            if (Begins(p.Name, name) && !Has(p.Path, L"\\Users\\")) return Leave::AntiCheat; // they are installed for the whole PC: a name alone, in a user's own folder, hides nothing
         // a game: what runs from where the stores put them
         if (gamesToo) for (const wchar_t* folder : { L"\\steamapps\\common\\", L"\\Epic Games\\", L"\\Riot Games\\", L"\\XboxGames\\", L"\\EA Games\\", L"\\Ubisoft Game Launcher\\games\\", L"\\GOG Games\\", L"\\Battlestate Games\\" })
             if (Has(p.Path, folder)) return Leave::Game;
@@ -211,6 +211,7 @@ namespace KosTasks
         const size_t first = command.find_first_not_of(L' ');
         if (first == std::wstring::npos) return L"";
         const std::wstring text = command.substr(first, command.find_last_not_of(L' ') - first + 1);
+        if (text.starts_with(L"\\\\") || text.starts_with(L"//")) return text.substr(0, text.find(L' ')); // another PC's: not asked
         std::wstring program;
         if (text[0] == L'"') program = text.substr(1, text.find(L'"', 1) - 1);
         else

@@ -112,7 +112,12 @@ namespace KosTasks
                 wchar_t target[MAX_PATH] = L"";
                 // where a shortcut leads, as it is written: Windows isn't asked to look for a program that moved
                 if (_wcsicmp(PathFindExtensionW(found.cFileName), L".lnk") == 0 && SUCCEEDED(CoCreateInstance(CLSID_ShellLink, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&link))) && SUCCEEDED(link.As(&file)) &&
-                    SUCCEEDED(file->Load(item.Path.c_str(), STGM_READ)) && link->GetPath(target, ARRAYSIZE(target), nullptr, SLGP_RAWPATH) == S_OK && *target) item.Command = item.Path = Expanded(target);
+                    SUCCEEDED(file->Load(item.Path.c_str(), STGM_READ)) && link->GetPath(target, ARRAYSIZE(target), nullptr, SLGP_RAWPATH) == S_OK && *target)
+                {
+                    wchar_t arguments[2048] = L"";
+                    item.Command = item.Path = Expanded(target);
+                    if (SUCCEEDED(link->GetArguments(arguments, ARRAYSIZE(arguments))) && *arguments) item.Command = L"\"" + item.Path + L"\" " + arguments;
+                }
                 Add(to, std::move(item));
             } while (FindNextFileW(find, &found));
             FindClose(find);
@@ -130,7 +135,7 @@ namespace KosTasks
             const std::wstring key = std::wstring(StoreApps) + L"Repository\\Packages\\" + names[0];
             wchar_t text[1024] = L"", name[256] = L"";
             DWORD size = sizeof text;
-            if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"DisplayName", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS && SUCCEEDED(SHLoadIndirectString(text, name, ARRAYSIZE(name), nullptr)) && *name) item.Name = name;
+            if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"DisplayName", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS && wcsncmp(text, L"@{", 2) == 0 && SUCCEEDED(SHLoadIndirectString(text, name, ARRAYSIZE(name), nullptr)) && *name) item.Name = name;
             size = sizeof text;
             if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"PackageRootFolder", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS) item.Path = text;
         }

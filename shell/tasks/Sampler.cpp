@@ -205,6 +205,8 @@ namespace KosTasks
         }
     }
 
+    std::wstring PathOf(uint32_t pid) { return DosPath(KernelPath(pid), Drives()); }
+
     bool SameProgram(uint32_t pid)
     {
         const std::wstring path = KernelPath(pid);

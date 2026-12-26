@@ -24,6 +24,7 @@
 #include <queue>
 #include <set>
 #include <thread>
+#include <utility>
 namespace Gdiplus { using std::max; using std::min; } // its header wants the macros NOMINMAX takes away
 #include <gdiplus.h>
 #include "Actions.h"
