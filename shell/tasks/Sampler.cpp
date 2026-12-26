@@ -381,6 +381,7 @@ namespace KosTasks
             const bool rates = Collected; // a rate needs two collections
             Collected = true;
             if (!rates) return;
+            sample.Counted = true;
             std::map<uint64_t, double> engines;
             Each(GpuUse, [&](const wchar_t* name, double value)
             {

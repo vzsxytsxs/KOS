@@ -1119,7 +1119,7 @@ namespace
             memory.Parts = { (static_cast<double>(used) - changed) / all, changed / all, (static_cast<double>(s.MemoryAvailable) - unused) / all, unused / all };
         }
         int card = 0;
-        for (const GpuCard& c : s.Cards)
+        for (const GpuCard& c : s.Counted ? s.Cards : std::vector<GpuCard>()) // no answer from the counters is not a card at rest
         {
             std::vector<std::pair<std::wstring, std::wstring>> stats{ { T::Utilization(), FormatPercent(c.Use) }, { T::GpuMemory(), GigaText(c.Used) + L" / " + GigaText(c.Memory) } };
             if (c.Celsius > 0) stats.emplace_back(T::Temperature(), Fmt(L"%.0f \u00B0C", c.Celsius));
@@ -1158,7 +1158,7 @@ namespace
             if (!n.V6.empty()) r.Pairs.emplace_back(Fmt(T::Address(), 6), n.V6);
             Add(r.Solid, n.Receive); Add(r.Dashed, n.Send);
         }
-        if (g_last && !s.Cards.empty()) std::erase_if(g_resourceList, [](const Resource& r) { return !r.Seen; }); // unplugged (never while the counters are only opening)
+        if (s.Counted) std::erase_if(g_resourceList, [](const Resource& r) { return !r.Seen; }); // unplugged (never while the counters don't answer)
 
         const auto rank = [](const Resource& r) { return r.Key == L"cpu" ? 0 : r.Key == L"memory" ? 1 : r.Key.starts_with(L"disk:") ? 2 : r.Key.starts_with(L"net:") ? 3 : 4; };
         std::stable_sort(g_resourceList.begin(), g_resourceList.end(), [&](const Resource& a, const Resource& b) { return rank(a) < rank(b); });
