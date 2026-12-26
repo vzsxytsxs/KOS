@@ -100,6 +100,29 @@ public class TasksPackagingTests
         Assert.InRange(tree.IndexOf("MayEnd(key)", StringComparison.Ordinal), 0, tree.IndexOf("EndAll(", StringComparison.Ordinal));
     }
 
+    /// <summary>End task, Delete and the copy act on a row that is on screen, never on one a search or a closed app hides.</summary>
+    [Fact]
+    public void WhatIsActedOnIsOnScreen()
+    {
+        var pages = Read("shell", "tasks", "Pages.inl").Replace("\r\n", "\n");
+        Assert.Contains("(OnDetails() ? g_details.RowOf(g_chosenId) : g_processes.RowOf(g_chosenId)) < 0) return nullptr;", pages);
+        Assert.Contains("bool CanAct() { const Process* p = ChosenProcess();", pages);
+        Assert.Contains("if (!CanAct()) break;\n                g_target = std::make_unique<Process>(*ChosenProcess());", Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n"));
+    }
+
+    /// <summary>Minimized, the charts' readings go on (without the list); and a second the counters don't answer keeps the last one, for a card and a disk.</summary>
+    [Fact]
+    public void TheChartsHaveNoHole()
+    {
+        var sampler = Read("shell", "tasks", "Sampler.cpp");
+        Assert.Contains("sample->Light = Minimized;", sampler);
+        Assert.Contains("if (!sample->Light) ReadProcesses(*sample, opened);", sampler);
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        Assert.DoesNotMatch("quiet_NaN|isnan", app);
+        Assert.Contains("if (!s.Counted)\n            for (Resource& r : g_resourceList)", app);
+        Assert.Contains("if (s.Counted) std::erase_if(g_resourceList", app);
+    }
+
     /// <summary>What starts with Windows is read after the processes are on screen with their numbers.</summary>
     [Fact]
     public void StartupIsReadAfterTheProcesses()

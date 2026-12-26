@@ -109,10 +109,9 @@ namespace KosTasks
     std::wstring FormatBytes(uint64_t bytes);
     /// Always in MB, with one decimal, as a task manager's columns are read down: "1,234.5 MB", or "1.234,5 MB" with a decimal comma.
     std::wstring FormatMegabytes(uint64_t bytes, bool comma);
-    /// How busy a number is, 0 (nothing to see) to 4: the cell's brightness.
+    /// How strong a number's cell is, 0 (nothing) to 4: any use at all is a step up from none, and only a program that takes a good part of
+    /// the PC stands out.
     int Heat(Column column, double value);
-    /// The same for the Classic style: any use at all is a step up from none, and only a program that takes a good part of the PC stands out.
-    int ClassicHeat(Column column, double value);
 
     /// The memory modules as the board's firmware lists them (its SMBIOS table, type 17). Every length in it is checked.
     struct MemoryModules { int Slots = 0, Used = 0, Speed = 0; /* MT/s; 0: not given */ std::wstring Type, Form; /* "DDR4", "DIMM"; empty: not known */ };
@@ -230,7 +229,6 @@ extern "C"
     __declspec(dllexport) int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength);
     __declspec(dllexport) int KosTasksIsDrivePath(const wchar_t* path);
     __declspec(dllexport) int KosTasksHeat(int column, double value);
-    __declspec(dllexport) int KosTasksClassicHeat(int column, double value);
     /// "slots|used|speed|type|form".
     __declspec(dllexport) int KosTasksMemoryModules(const unsigned char* table, int size, wchar_t* out, int outLength);
     __declspec(dllexport) void KosTasksSimple(void* list, int simple);

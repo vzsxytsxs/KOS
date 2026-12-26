@@ -3,11 +3,12 @@
     bool OnDetails() { return g_page == Page::Details; }
     bool IsDetails(const Table& t) { return &t == &g_detailTable; }
     Table* TableOf(HWND window) { return window == g_detailTable.List || window == g_detailTable.Header ? &g_detailTable : window == g_startupTable.List || window == g_startupTable.Header ? &g_startupTable : nullptr; }
-    int TableHeaderHeight() { return Px(Classic() ? 24 : 30); }
+    int TableHeaderHeight() { return Px(24); }
 
     const Process* ChosenProcess()
     {
-        if (g_chosen != Chosen::Process || g_page == Page::Startup) return nullptr;
+        // only one whose row is on screen: a search, a closed app or "Fewer details" may hide it, and nothing is done to what isn't seen
+        if (g_chosen != Chosen::Process || g_page == Page::Startup || (OnDetails() ? g_details.RowOf(g_chosenId) : g_processes.RowOf(g_chosenId)) < 0) return nullptr;
         return OnDetails() ? static_cast<const Process*>(g_details.Find(g_chosenId)) : ChosenNode();
     }
 
@@ -88,13 +89,13 @@
         all.left = 0; all.right = whole.right;
         const bool chosen = ListView_GetItemState(t.List, row, LVIS_SELECTED) != 0;
         const bool ended = IsDetails(t) && g_details.At(row).Ended;
-        Fill(dc, all, chosen ? Focused(t.List) || !Classic() ? Press : g_look.Quiet : row == t.Hot ? Hover : Sheet);
+        Fill(dc, all, chosen ? Focused(t.List) ? Press : Quiet : row == t.Hot ? Hover : Sheet);
         for (int c = 0; c < TableColumns(t); c++)
         {
             const RECT place = ColumnPlace(t, c);
             RECT cell{ place.left + Px(6), all.top, place.right - Px(6), all.bottom };
             if (cell.right <= 0 || cell.left >= whole.right) continue;
-            if (c == 0)
+            if (IsDetails(t) ? g_fields[c].Is == static_cast<BYTE>(Field::Name) : c == 0)
             {
                 const FileInfo* file = FileOf(IsDetails(t) ? g_details.At(row).Path : g_startup[row].Path);
                 const int size = Px(16);
@@ -123,7 +124,6 @@
             if (sorted) Write(dc, down ? L"\uE70D" : L"\uE70E", { cell.left, cell.top, cell.right, cell.top + Px(8) }, g_icons, Muted, DT_CENTER);
             Write(dc, TableColumnName(t, c), { cell.left + Px(6), cell.top + Px(4), cell.right - Px(6), cell.bottom }, g_text, Ink, TableRight(t, c) ? DT_RIGHT : DT_LEFT);
         }
-        if (!Classic()) Fill(dc, { r.left, r.bottom - 1, r.right, r.bottom }, Line);
     }
 
     // ---------- keeping them current ----------
@@ -145,6 +145,7 @@
         g_applying = false;
         InvalidateRect(t.List, nullptr, FALSE);
         ShowStrip();
+        ShowDetail();
     }
 
     void MakeTableColumns(Table& t)
@@ -160,16 +161,17 @@
         InvalidateRect(t.List, nullptr, TRUE);
     }
 
-    /// The columns as the user left them: their order and widths. Read when they are kept or remade.
-    void ReadTableColumns()
+    /// The columns as the user left them: their order and widths. A copy: g_fields is what the list's own columns are, by number, until
+    /// they are made again.
+    std::vector<FieldColumn> ColumnsNow()
     {
         const int count = static_cast<int>(g_fields.size());
-        if (!g_detailTable.List || Header_GetItemCount(g_detailTable.Header) != count) return;
+        if (!g_detailTable.List || Header_GetItemCount(g_detailTable.Header) != count) return g_fields;
         std::vector<int> order(count);
         ListView_GetColumnOrderArray(g_detailTable.List, count, order.data());
         std::vector<FieldColumn> now;
         for (const int c : order) now.push_back({ g_fields[c].Is, 0, static_cast<WORD>(std::clamp(MulDiv(ListView_GetColumnWidth(g_detailTable.List, c), 96, g_dpi), 20, 2000)) });
-        g_fields = std::move(now);
+        return now;
     }
 
     void UsualFields() { g_fields.clear(); for (const FieldInfo& f : Fields) if (f.Is <= Field::Description) g_fields.push_back({ static_cast<BYTE>(f.Is), 0, static_cast<WORD>(f.Width) }); }
@@ -191,8 +193,8 @@
 
     void SaveFields()
     {
-        ReadTableColumns();
-        RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"DetailColumns", REG_BINARY, g_fields.data(), static_cast<DWORD>(g_fields.size() * sizeof g_fields[0]));
+        const std::vector<FieldColumn> now = ColumnsNow();
+        RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"DetailColumns", REG_BINARY, now.data(), static_cast<DWORD>(now.size() * sizeof now[0]));
         SaveSetting(L"DetailSort", static_cast<DWORD>(g_details.SortField()));
         SaveSetting(L"DetailDescending", g_details.Descending());
     }
@@ -213,6 +215,15 @@
         if (g_chosen == Chosen::Process && !g_details.Find(g_chosenId)) g_chosen = Chosen::None;
         ShowTable(g_detailTable);
         ShowDetail();
+    }
+
+    std::wstring StartupKey(const StartupItem* item) { return item ? FromText(item->Where) + L"\n" + item->Package + L"\n" + item->Value : L""; }
+
+    /// Chooses the entry again after its row moved.
+    void ChooseStartup(const std::wstring& key)
+    {
+        ListView_SetItemState(g_startupTable.List, -1, 0, LVIS_SELECTED);
+        for (int i = 0; i < static_cast<int>(g_startup.size()); i++) if (StartupKey(&g_startup[i]) == key) ListView_SetItemState(g_startupTable.List, i, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
     }
 
     void SortStartup()
@@ -254,8 +265,7 @@
     void TakeStartup()
     {
         if (!g_startupAsked) return; // another program's message
-        std::wstring chosen;
-        if (const StartupItem* c = ChosenStartup()) chosen = FromText(c->Where) + c->Package + c->Value;
+        const std::wstring chosen = StartupKey(ChosenStartup());
         {
             const std::scoped_lock lock(g_startupWork.Lock);
             g_startup = std::move(g_startupWork.Items);
@@ -265,8 +275,7 @@
         g_startupRead = true;
         SortStartup();
         ShowTable(g_startupTable);
-        ListView_SetItemState(g_startupTable.List, -1, 0, LVIS_SELECTED);
-        for (int i = 0; i < static_cast<int>(g_startup.size()); i++) if (!chosen.empty() && FromText(g_startup[i].Where) + g_startup[i].Package + g_startup[i].Value == chosen) ListView_SetItemState(g_startupTable.List, i, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        ChooseStartup(chosen);
         ShowActButton();
         ShowDetail();
     }
@@ -338,14 +347,14 @@
                 {
                     const HWND made = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style, x, y, cx, cy, window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_instance, nullptr);
                     SetWindowFont(made, g_text, FALSE);
-                    SetWindowTheme(made, g_look.Dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+                    SetWindowTheme(made, L"DarkMode_Explorer", nullptr);
                     return made;
                 };
                 child(WC_STATICW, ticks->Line.c_str(), SS_LEFT | SS_NOPREFIX, 0, Px(12), Px(12), width - Px(24), Px(34));
                 const HWND made = child(WC_LISTVIEWW, ticks->Title, WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS, IdTicks, Px(12), Px(50), width - Px(24), height - Px(104));
                 child(WC_BUTTONW, T::Ok(), WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK, width - Px(188), height - Px(40), Px(84), Px(26));
                 child(WC_BUTTONW, T::Cancel(), WS_TABSTOP, IDCANCEL, width - Px(96), height - Px(40), Px(84), Px(26));
-                const BOOL dark = g_look.Dark;
+                constexpr BOOL dark = TRUE;
                 const COLORREF caption = Win;
                 DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
                 DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption, sizeof caption);
@@ -516,11 +525,11 @@
 
     void ChooseFields()
     {
-        ReadTableColumns();
         Ticks ticks{ T::SelectColumnsTitle(), T::SelectColumnsWhich(), {}, false };
         const auto at = [](Field f) { return std::find_if(g_fields.begin(), g_fields.end(), [f](const FieldColumn& c) { return c.Is == static_cast<BYTE>(f); }); };
         for (const FieldInfo& f : Fields) if (f.Is != Field::Name) ticks.Items.emplace_back((*f.Name)(), at(f.Is) != g_fields.end());
         if (!Tick(ticks)) return;
+        g_fields = ColumnsNow();
         for (size_t i = 0; i < ticks.Items.size(); i++)
         {
             const FieldInfo& f = Fields[i + 1];
@@ -763,7 +772,7 @@
     {
         if (g_menuColumn < 0 || g_menuColumn >= static_cast<int>(g_fields.size()) || g_fields[g_menuColumn].Is == static_cast<BYTE>(Field::Name)) return;
         const BYTE hidden = g_fields[g_menuColumn].Is;
-        ReadTableColumns();
+        g_fields = ColumnsNow();
         std::erase_if(g_fields, [&](const FieldColumn& c) { return c.Is == hidden; });
         MakeTableColumns(g_detailTable);
     }
@@ -805,7 +814,7 @@
                 const int column = reinterpret_cast<const NMLISTVIEW*>(header)->iSubItem;
                 if (column < 0 || column >= TableColumns(t)) return 0;
                 if (IsDetails(t)) { const Field f = static_cast<Field>(g_fields[column].Is); g_details.SetSort(f, g_details.SortField() == f ? !g_details.Descending() : !IsWords(f) && f != Field::Pid); }
-                else { g_startupDown = column == g_startupSort && !g_startupDown; g_startupSort = column; SortStartup(); ListView_SetItemState(t.List, -1, 0, LVIS_SELECTED); }
+                else { const std::wstring chosen = StartupKey(ChosenStartup()); g_startupDown = column == g_startupSort && !g_startupDown; g_startupSort = column; SortStartup(); ChooseStartup(chosen); }
                 ShowTable(t);
                 InvalidateRect(t.Header, nullptr, FALSE);
                 return 0;

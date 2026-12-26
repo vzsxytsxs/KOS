@@ -8,18 +8,11 @@ load (`KosTasksCoreTests`).
 It is installed by default (a part of KOS Setup of its own, `tasks`) with a shortcut in the Start menu, which `KosTasks.exe --register`
 writes and `--unregister` takes back. Windows' own Task Manager stays as it is.
 
-## Styles
+## The window
 
-Three, chosen in **Options › Style** and kept (`HKCU\Software\TheKOS\Tasks`, `Style`):
-
-| Style | What it is like |
-| --- | --- |
-| Classic (the default) | Black. Menus and tabs at the top, a chart of each color, cells from dark yellow to orange, a status column, and "Fewer details" at the foot (the apps' names alone, in a small window). Always dark |
-| Rounded | The pages in a rail with their names, the search in a band of its own, round corners, blue cells. Follows Windows' light or dark app mode |
-| Compact | A narrow rail of icons, the title, the search and the buttons in one band, warm cells. Follows Windows' app mode too |
-
-They change how it looks and where things are, not the numbers; Classic also has a status column and more on its Performance pages. **Options** also keeps the window on top. In Classic, the views, the
-columns and the sorting are in the **View** menu; in the other two they are buttons.
+Black, with menus and tabs at the top, a chart of each color, cells from dark yellow to orange, a status column, and "Fewer details" at the
+foot (the apps' names alone, in a small window). **Options** keeps the window on top; the views, the columns and the sorting are in the
+**View** menu. English and Portuguese, as KOS is set.
 
 ## Processes
 
@@ -50,7 +43,7 @@ keyboard; a click on a column's name sorts by it, a second one the other way.
 | Ctrl+F, Esc | Search, and clear the search |
 | Ctrl+Tab | The next page |
 | Menu key, Delete | The row's menu; end task |
-| Alt | The menus (Classic) |
+| Alt | The menus |
 | Ctrl+C | Copy the chosen process's name, number and path |
 | F5 | Sort now |
 | Tab | The next part of the window |
@@ -64,7 +57,7 @@ The last 60 seconds of the processor, the memory, each disk, each connected netw
 the adapter it goes through). While the window is minimized only what the charts show is read, so they have
 no hole.
 
-In Classic each page has more on it: what the processor is (sockets, cores, caches), how the memory is divided (in use, changed, standby,
+Each page says what the processor is (sockets, cores, caches), how the memory is divided (in use, changed, standby,
 free) and what is in its slots, a second chart with a disk's reads and writes or a card's memory, what a network adapter sends (dashed) and
 receives, and a button that opens Windows' Resource Monitor.
 
@@ -85,7 +78,7 @@ Windows' cache included, as in Windows' own.
 
 ## What it can do to a process
 
-Right click (or the menu key) on a row, Delete, or the button at the foot in Classic: end task, end process tree, suspend and resume, priority,
+Right click (or the menu key) on a row, Delete, or the button at the foot: end task, end process tree, suspend and resume, priority,
 affinity, efficiency mode, open the file's folder, search the web for its name, properties. On the Processes page, ending an app's row ends
 everything in it. The search opens the browser at Bing with the program's name, which is the only thing that leaves the PC.
 
@@ -115,8 +108,8 @@ everything in it. The search opens the browser at Bing with the program's name, 
 **It opens no process to show it**: only an action the user asks for does, and the row's menu (to mark its priority). They are all in one
 file (`Actions.cpp`), and a test holds that. A game an anti-cheat protects is listed from the same system tables as everything else.
 
-The menu bar is black in Classic through two messages Windows sends a window with a menu but doesn't document; without them it would only be
+The menu bar is black through two messages Windows sends a window with a menu but doesn't document; without them it would only be
 light again.
 
-Settings (style, columns (Classic has its own), sorting, view, window place, always on top) are in `HKCU\Software\TheKOS\Tasks`. The language is KOS's (`HKCU\Software\TheKOS`,
+Settings (columns, sorting, view, window place, always on top) are in `HKCU\Software\TheKOS\Tasks`. The language is KOS's (`HKCU\Software\TheKOS`,
 `Language`); every text is in `shell/tasks/Text.h`.

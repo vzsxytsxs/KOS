@@ -204,15 +204,6 @@ namespace KosTasks
 
     int Heat(Column column, double value)
     {
-        static const double cpu[] = { 1, 4, 10, 25 }, gpu[] = { 2, 10, 25, 50 }, memory[] = { 300, 800, 2000, 4000 }, video[] = { 150, 500, 2000, 4000 }; // bytes in MB
-        const double* steps = column == Column::Cpu ? cpu : column == Column::Gpu ? gpu : column == Column::Memory ? memory : column == Column::GpuMemory ? video : nullptr;
-        if (!steps) return 0;
-        if (steps == memory || steps == video) value /= 1024 * 1024;
-        return static_cast<int>(std::count_if(steps, steps + 4, [value](double step) { return value >= step; }));
-    }
-
-    int ClassicHeat(Column column, double value)
-    {
         static const double percent[] = { 0.05, 15, 19, 50 }, memory[] = { 0, 1000, 3000, 6000 }, video[] = { 0.05, 500, 2000, 4000 }; // bytes in MB
         const double* steps = column == Column::Cpu || column == Column::Gpu ? percent : column == Column::Memory ? memory : column == Column::GpuMemory ? video : nullptr;
         if (!steps) return 0;
@@ -722,7 +713,6 @@ extern "C"
 
     int KosTasksIsDrivePath(const wchar_t* path) { return IsDrivePath(path) ? 1 : 0; }
     int KosTasksHeat(int column, double value) { return Heat(static_cast<Column>(column), value); }
-    int KosTasksClassicHeat(int column, double value) { return ClassicHeat(static_cast<Column>(column), value); }
     int KosTasksMemoryModules(const unsigned char* table, int size, wchar_t* out, int outLength)
     {
         const MemoryModules m = ParseMemoryModules(table, static_cast<size_t>(size));

@@ -36,7 +36,6 @@ public sealed class KosTasksCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksDosPath(string path, string devices, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksIsDrivePath(string path);
     [DllImport(D)] static extern int KosTasksHeat(int column, double value);
-    [DllImport(D)] static extern int KosTasksClassicHeat(int column, double value);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMemoryModules(byte[] table, int size, char[] output, int length);
     [DllImport(D)] static extern void KosTasksSimple(IntPtr list, int simple);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRegister(string exe, string programs, int remove);
@@ -224,16 +223,6 @@ public sealed class KosTasksCoreTests : IDisposable
     }
 
     [Theory]
-    [InlineData(Cpu, 0.9, 0)]
-    [InlineData(Cpu, 1, 1)]
-    [InlineData(Cpu, 25, 4)]
-    [InlineData(Memory, 299.0 * Mb, 0)]
-    [InlineData(Memory, 4000.0 * Mb, 4)]
-    [InlineData(GpuMemory, 500.0 * Mb, 2)]
-    [InlineData(Pid, 9999, 0)]
-    public void ABusierNumberIsBrighter(int column, double value, int heat) => Assert.Equal(heat, KosTasksHeat(column, value));
-
-    [Theory]
     [InlineData(Cpu, 0.0, 0)]
     [InlineData(Cpu, 0.1, 1)]
     [InlineData(Cpu, 12.0, 1)]
@@ -244,7 +233,7 @@ public sealed class KosTasksCoreTests : IDisposable
     [InlineData(GpuMemory, 0.0, 0)]
     [InlineData(GpuMemory, 500.0 * Mb, 2)]
     [InlineData(Pid, 9999, 0)]
-    public void InClassicAnyUseIsAStepUpFromNone(int column, double value, int heat) => Assert.Equal(heat, KosTasksClassicHeat(column, value));
+    public void AnyUseIsAStepUpFromNone(int column, double value, int heat) => Assert.Equal(heat, KosTasksHeat(column, value));
 
     /// <summary>A structure of the firmware's table: its type, its length, its fields, then its texts.</summary>
     static byte[] Smbios(byte type, int length, string texts, params (int At, byte Value)[] fields)

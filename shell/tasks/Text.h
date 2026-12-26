@@ -29,13 +29,8 @@ namespace KosTasks::Text
     inline const Pair MenuFile{ L"&File", L"&Arquivo" };
     inline const Pair MenuOptions{ L"&Options", L"&Op\u00E7\u00F5es" };
     inline const Pair MenuView{ L"&View", L"&Exibir" };
-    inline const Pair Options{ L"Options", L"Op\u00E7\u00F5es" };
     inline const Pair Exit{ L"E&xit", L"Sai&r" };
     inline const Pair AlwaysOnTop{ L"&Always on top", L"&Sempre vis\u00EDvel" };
-    inline const Pair Style{ L"&Style", L"&Estilo" };
-    inline const Pair StyleClassic{ L"Classic", L"Cl\u00E1ssico" };
-    inline const Pair StyleRounded{ L"Rounded", L"Arredondado" };
-    inline const Pair StyleCompact{ L"Compact", L"Compacto" };
     inline const Pair SortNow{ L"&Sort now\tF5", L"&Ordenar agora\tF5" };
     inline const Pair ExpandAll{ L"&Expand all", L"E&xpandir tudo" };
     inline const Pair CollapseAll{ L"&Collapse all", L"&Recolher tudo" };
@@ -105,15 +100,10 @@ namespace KosTasks::Text
     inline const Pair Cached{ L"Cached", L"Em cache" };
     inline const Pair Temperature{ L"Temperature", L"Temperatura" };
     inline const Pair ActiveTime{ L"Active time", L"Tempo ativo" };
-    inline const Pair Read{ L"Read", L"Leitura" };
-    inline const Pair Write{ L"Write", L"Grava\u00E7\u00E3o" };
-    inline const Pair Response{ L"Response", L"Resposta" };
     inline const Pair Send{ L"Send", L"Envio" };
     inline const Pair Receive{ L"Receive", L"Recebimento" };
-    inline const Pair Adapter{ L"Adapter", L"Adaptador" };
-    inline const Pair LinkSpeed{ L"Link speed", L"Velocidade do link" };
 
-    // performance, the Classic style's: what stands at the right of the large numbers
+    // performance: what stands at the right of the large numbers
     inline const Pair BaseSpeed{ L"Base speed:", L"Velocidade base:" };
     inline const Pair Sockets{ L"Sockets:", L"Soquetes:" };
     inline const Pair Cores{ L"Cores:", L"N\u00FAcleos:" };
