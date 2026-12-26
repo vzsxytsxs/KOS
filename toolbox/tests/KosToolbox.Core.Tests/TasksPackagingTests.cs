@@ -59,7 +59,7 @@ public class TasksPackagingTests
     public void AMessageCarriesNoPointer_AndLateDllsComeFromSystem32()
     {
         var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
-        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW" })
+        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW", "WM_APP_STARTUP" })
         {
             var at = app.IndexOf($"case {name}:", StringComparison.Ordinal);
             Assert.True(at > 0, name);
@@ -70,6 +70,33 @@ public class TasksPackagingTests
         var same = main.IndexOf("if (SameProgram(pid))", StringComparison.Ordinal); // a stranger's window neither stops it nor gets the front
         Assert.InRange(same, 0, main.IndexOf("AllowSetForegroundWindow(pid);", StringComparison.Ordinal));
         Assert.InRange(same, 0, main.IndexOf("PostMessageW(open", StringComparison.Ordinal));
+    }
+
+    /// <summary>Before any action, the process must be the one that started then (a number is used again), and one Windows stops without is refused.</summary>
+    [Fact]
+    public void AnActionIsOnTheSameProcess_AndNeverEndsOneWindowsStopsWithout()
+    {
+        var actions = Read("shell", "tasks", "Actions.cpp").Replace("\r\n", "\n");
+        Assert.Contains("== id.Created ? ERROR_SUCCESS : ErrorGone;", actions);
+        foreach (var act in new[] { "DWORD End(", "DWORD Suspend(", "DWORD Read(", "DWORD SetPriority(", "DWORD SetAffinity(", "DWORD SetEfficient(" })
+        {
+            var at = actions.IndexOf(act, StringComparison.Ordinal);
+            Assert.Contains("= Open(id, ", actions[at..actions.IndexOf("\n    }", at, StringComparison.Ordinal)]);
+        }
+        var end = actions[actions.IndexOf("DWORD End(", StringComparison.Ordinal)..];
+        Assert.InRange(end.IndexOf("Harmless(process.It)) return error;", StringComparison.Ordinal), 0, end.IndexOf("TerminateProcess(", StringComparison.Ordinal));
+        Assert.Contains("return !IsProcessCritical(process, &critical) || critical ? ErrorCritical : ERROR_SUCCESS;", actions);
+    }
+
+    /// <summary>What starts with Windows is read after the processes are on screen with their numbers.</summary>
+    [Fact]
+    public void StartupIsReadAfterTheProcesses()
+    {
+        var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        var take = app[app.IndexOf("void TakeSample(", StringComparison.Ordinal)..];
+        Assert.InRange(take.IndexOf("if (g_last->Measured && !g_measured) AskStartup();", StringComparison.Ordinal), take.IndexOf("ApplyProcesses(Still());", StringComparison.Ordinal), take.IndexOf("\n    }", StringComparison.Ordinal));
+        Assert.Contains("if (page == Page::Startup && g_measured) AskStartup();", app);
+        Assert.Equal(3, Regex.Matches(app, @"\bAskStartup\(\)").Count); // these two and its declaration
     }
 
     /// <summary>A reading asked for between two seconds (a window appeared) is for the list alone: the charts have one point a second. And
@@ -85,11 +112,12 @@ public class TasksPackagingTests
         Assert.DoesNotContain("SetWindowsHookEx", app);
     }
 
-    /// <summary>Everything comes from the system's own tables: no handle to another process, for reading or anything else, is opened.</summary>
+    /// <summary>What is shown comes from the system's own tables. Only an action the user asks for opens another process, and all of them are in one file.</summary>
     [Fact]
-    public void ItOpensNoProcess()
+    public void OnlyAnActionOpensAProcess()
     {
-        foreach (var file in Directory.GetFiles(Path.Combine(Repo(), "shell", "tasks"), "*.cpp"))
+        Assert.Single(Regex.Matches(Read("shell", "tasks", "Actions.cpp"), @"\bOpenProcess\("));
+        foreach (var file in Directory.GetFiles(Path.Combine(Repo(), "shell", "tasks")).Where(f => Path.GetExtension(f) is ".cpp" or ".h" or ".inl" && Path.GetFileName(f) != "Actions.cpp"))
             Assert.DoesNotMatch(@"\b(Nt|Zw)?(OpenProcess|OpenThread|OpenProcessToken|ReadProcessMemory|WriteProcessMemory|TerminateProcess|SuspendProcess|CreateToolhelp32Snapshot|GetProcessImageFileNameW?|QueryFullProcessImageNameW?)\b", File.ReadAllText(file));
     }
 }

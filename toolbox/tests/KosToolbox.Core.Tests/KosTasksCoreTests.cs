@@ -473,8 +473,10 @@ public sealed class KosTasksCoreTests : IDisposable
         using var t = new Table();
         t.Add(0, 0, "", [(2, 0)]);
         t.Add(4, 0, "System", [(5, 0), (5, 5)]);
-        t.Add(88, 4, "app.exe", [(5, 5), (5, 5)]);
-        Assert.Equal($"4|0|1004|System|42|{7 * Mb}|2|55|0\n88|4|1088|app.exe|42|{7 * Mb}|2|55|1\n", t.Read()); // suspended: every thread is
+        var app = t.Add(88, 4, "app.exe", [(5, 5), (5, 5)]);
+        t.Write32(app + 100, 3); t.Write32(app + 72, 13); t.Write64(app + 144, 5000); t.Write64(app + 184, 6000); t.Write64(app + 240, 7000);
+        t.Write32(app + 256 + 64, 10); t.Write32(app + 256 + 80 + 64, 5); // the switches of its two threads
+        Assert.Equal($"4|0|1004|System|42|{7 * Mb}|2|55|0|0|0|0|0|0|0\n88|4|1088|app.exe|42|{7 * Mb}|2|55|1|3|13|5000|6000|15|7000\n", t.Read()); // suspended: every thread is
     }
 
     [Theory]

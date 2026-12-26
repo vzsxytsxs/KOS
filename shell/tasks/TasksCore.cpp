@@ -84,6 +84,11 @@ namespace KosTasks
                 process.Memory = At<uint64_t>(p, PrivateSet);
                 process.Threads = threads;
                 process.Handles = At<uint32_t>(p, HandleCount);
+                process.HardFaults = At<uint32_t>(p, 16); process.PeakThreads = At<uint32_t>(p, 20); process.Cycles = At<uint64_t>(p, 24);
+                process.Priority = At<int32_t>(p, 72); process.Session = At<uint32_t>(p, 100); process.Virtual = At<uint64_t>(p, 120); process.PageFaults = At<uint32_t>(p, 128);
+                process.PeakWorkingSet = At<uint64_t>(p, 136); process.WorkingSet = At<uint64_t>(p, 144); process.Paged = At<uint64_t>(p, 160); process.Nonpaged = At<uint64_t>(p, 176); process.Commit = At<uint64_t>(p, 184);
+                process.Reads = At<uint64_t>(p, 208); process.Writes = At<uint64_t>(p, 216); process.Others = At<uint64_t>(p, 224); process.ReadBytes = At<uint64_t>(p, 232); process.WriteBytes = At<uint64_t>(p, 240); process.OtherBytes = At<uint64_t>(p, 248);
+                for (uint32_t t = 0; t < threads; t++) process.Switches += At<uint32_t>(p, Header + t * ThreadSize + 64);
                 process.Suspended = threads > 0;
                 for (uint32_t t = 0; t < threads && process.Suspended; t++) // waiting (5) because it was suspended (5): every thread
                     process.Suspended = At<uint32_t>(p, Header + t * ThreadSize + ThreadState) == 5 && At<uint32_t>(p, Header + t * ThreadSize + ThreadWait) == 5;
@@ -609,31 +614,11 @@ namespace
     }
 }
 
-extern "C"
+namespace KosTasks
 {
-    int KosTasksParse(const unsigned char* data, int size, wchar_t* out, int outLength)
+    /// "pid|parent|created|...", one a line, as KosTasksUpdate says.
+    std::vector<Process> TestProcesses(const wchar_t* text)
     {
-        std::vector<Process> processes;
-        if (!ParseProcesses(data, static_cast<size_t>(size), processes)) return -2;
-        std::wstring text;
-        for (const Process& p : processes)
-            text += std::to_wstring(p.Id.Pid) + L"|" + std::to_wstring(p.Parent) + L"|" + std::to_wstring(p.Id.Created) + L"|" + p.Name + L"|" + std::to_wstring(p.CpuTime) + L"|" +
-                    std::to_wstring(p.Memory) + L"|" + std::to_wstring(p.Threads) + L"|" + std::to_wstring(p.Handles) + L"|" + (p.Suspended ? L"1\n" : L"0\n");
-        return Give(text, out, outLength);
-    }
-
-    void* KosTasksNew(const wchar_t* windowsFolder)
-    {
-        auto* test = new TestList();
-        test->List.SetWindowsFolder(windowsFolder);
-        return test;
-    }
-
-    void KosTasksFree(void* list) { delete static_cast<TestList*>(list); }
-
-    void KosTasksUpdate(void* list, const wchar_t* text, long long elapsed, int processors, int frozen, long long since)
-    {
-        auto* test = static_cast<TestList*>(list);
         std::vector<Process> processes;
         for (const std::wstring& line : Split(text, L'\n'))
         {
@@ -649,6 +634,37 @@ extern "C"
             p.Suspended = f.size() > 12 && f[12] == L"1";
             processes.push_back(std::move(p));
         }
+        return processes;
+    }
+}
+
+extern "C"
+{
+    int KosTasksParse(const unsigned char* data, int size, wchar_t* out, int outLength)
+    {
+        std::vector<Process> processes;
+        if (!ParseProcesses(data, static_cast<size_t>(size), processes)) return -2;
+        std::wstring text;
+        for (const Process& p : processes)
+            text += std::to_wstring(p.Id.Pid) + L"|" + std::to_wstring(p.Parent) + L"|" + std::to_wstring(p.Id.Created) + L"|" + p.Name + L"|" + std::to_wstring(p.CpuTime) + L"|" +
+                    std::to_wstring(p.Memory) + L"|" + std::to_wstring(p.Threads) + L"|" + std::to_wstring(p.Handles) + L"|" + (p.Suspended ? L"1|" : L"0|") +
+                    std::to_wstring(p.Session) + L"|" + std::to_wstring(p.Priority) + L"|" + std::to_wstring(p.WorkingSet) + L"|" + std::to_wstring(p.Commit) + L"|" + std::to_wstring(p.Switches) + L"|" + std::to_wstring(p.WriteBytes) + L"\n";
+        return Give(text, out, outLength);
+    }
+
+    void* KosTasksNew(const wchar_t* windowsFolder)
+    {
+        auto* test = new TestList();
+        test->List.SetWindowsFolder(windowsFolder);
+        return test;
+    }
+
+    void KosTasksFree(void* list) { delete static_cast<TestList*>(list); }
+
+    void KosTasksUpdate(void* list, const wchar_t* text, long long elapsed, int processors, int frozen, long long since)
+    {
+        auto* test = static_cast<TestList*>(list);
+        std::vector<Process> processes = TestProcesses(text);
         test->Meter.Apply(processes, elapsed, static_cast<unsigned>(processors), since);
         test->List.Update(std::move(processes), frozen != 0);
     }

@@ -2,8 +2,8 @@
 // LVS_OWNERDATA), drawn here but read and driven by screen readers and the keyboard as any Windows list; the tabs and buttons are
 // Windows' buttons too. The readings are Sampler.cpp's, on a thread of their own, and everything that can be decided without a window
 // (groups, tree, order, search, numbers as text) is TasksCore's, where the xUnit tests reach it.
-// It asks for no elevation, opens no network connection, opens no other process and doesn't need KOS Engine.
-// The one program it starts is Windows' Resource Monitor, when its button is pressed.
+// It asks for no elevation, opens no network connection and doesn't need KOS Engine.
+// It opens another process only for what the user asks of it (Actions.cpp), and starts Windows' Resource Monitor when its button is pressed.
 #ifndef UNICODE
 #define UNICODE
 #define _UNICODE
@@ -26,7 +26,10 @@
 #include <thread>
 namespace Gdiplus { using std::max; using std::min; } // its header wants the macros NOMINMAX takes away
 #include <gdiplus.h>
+#include "Actions.h"
+#include "Details.h"
 #include "Register.h"
+#include "Startup.h"
 #include "Text.h"
 
 namespace
@@ -35,8 +38,11 @@ namespace
     namespace T = KosTasks::Text;
 
     constexpr UINT_PTR TimerAgain = 1;
-    constexpr UINT WM_APP_SAMPLE = WM_APP + 1, WM_APP_FILE = WM_APP + 2, WM_APP_SHOW = WM_APP + 3;
-    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdColumns, IdSearch, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdOptions, IdSortBy = 200, IdShow = 300, IdStyle = 400, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor };
+    constexpr UINT WM_APP_SAMPLE = WM_APP + 1, WM_APP_FILE = WM_APP + 2, WM_APP_SHOW = WM_APP + 3, WM_APP_STARTUP = WM_APP + 4;
+    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdColumns, IdSearch, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdOptions, IdSortBy = 200, IdShow = 300, IdStyle = 400, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor, IdStartupTab, IdDetailsTab, IdAct, IdDetailList, IdStartupList, IdTicks, IdRestartAdmin, IdFields, IdHideField,
+              IdActEnd = 450, IdActTree, IdActSuspend, IdActResume, IdActAffinity, IdActEfficient, IdActDetails, IdActFolder, IdActSearch, IdActProperties, IdActCopy, IdActToggleStartup, IdActLast = IdActToggleStartup, IdActExpand, IdPriority = 500 };
+    enum class Page { Processes, Performance, Startup, Details, Count };
+    constexpr int Pages = static_cast<int>(Page::Count), PageIds[Pages] = { IdProcesses, IdPerformance, IdStartupTab, IdDetailsTab };
 
     // ---------- the styles ----------
 
@@ -132,7 +138,7 @@ namespace
     constexpr const wchar_t* SettingsKey = L"Software\\TheKOS\\Tasks";
 
     /// What was read from a program's file, on the thread that reads files.
-    struct FileInfo { std::wstring Path, Title; HICON Icon = nullptr; };
+    struct FileInfo { std::wstring Path, Title, Company, Architecture; HICON Icon = nullptr; };
 
     constexpr size_t Seconds = 60;
     /// One of the Classic style's large numbers; Mark: the line of the chart it is about (1 solid, 2 dashed).
@@ -156,14 +162,14 @@ namespace
     };
 
     HINSTANCE g_instance;
-    HWND g_window, g_list, g_header, g_search, g_resources, g_detail, g_strip, g_chart, g_tabs[2], g_views[2], g_columns, g_options, g_fewer, g_monitor;
+    HWND g_window, g_list, g_header, g_search, g_resources, g_detail, g_strip, g_chart, g_tabs[Pages], g_views[2], g_columns, g_options, g_fewer, g_monitor, g_act;
     HFONT g_text, g_bold, g_small, g_big, g_huge, g_icons, g_rail, g_value, g_caption;
     HBRUSH g_winBrush, g_sheetBrush, g_searchBrush;
     HMENU g_menus[3]; // the Classic style's: File, Options, View
     HMENU g_bar;
     bool g_topmost = false, g_simple = false; // simple: Classic's "Fewer details", the apps alone in a small window
     WINDOWPLACEMENT g_full{};                 // where the whole window was before that
-    HIMAGELIST g_rowHeight;
+    HIMAGELIST g_rowHeight, g_tableHeight;
     int g_dpi = 96;
     Sampler* g_sampler;
     ProcessList g_processes;
@@ -174,12 +180,60 @@ namespace
     DWORD g_masks[2] = { DefaultColumns, ClassicColumns }; // the columns shown: Classic's are its own
     DWORD& ColumnMask() { return g_masks[Classic()]; }
     bool ShowsColumn(Column c) { return !g_simple && (ColumnMask() & (1u << static_cast<int>(c))) != 0; }
-    bool g_performance = false, g_paused = false, g_measured = false, g_applying = false, g_mouseOver = false, g_minimized = false;
+    Page g_page = Page::Processes;
+    bool g_paused = false, g_measured = false, g_applying = false, g_mouseOver = false, g_minimized = false;
     enum class Chosen { None, Process, Group } g_chosen = Chosen::None;
     Key g_chosenId;
     Group g_chosenGroup = Group::Apps;
     int g_hot = -1;                     // the row under the mouse
     std::wstring g_resource = L"cpu";
+
+    // ---------- the Details and Startup pages' state (Pages.inl) ----------
+
+    struct FieldInfo { Field Is; const T::Pair* Name; int Width; };
+    const FieldInfo Fields[] = {
+        { Field::Name, &T::Name, 180 }, { Field::Pid, &T::Pid, 50 }, { Field::Status, &T::Status, 76 }, { Field::User, &T::User, 80 }, { Field::Cpu, &T::Cpu, 40 }, { Field::Memory, &T::FMemory, 112 }, { Field::Description, &T::FDescription, 230 },
+        { Field::Session, &T::FSession, 70 }, { Field::Parent, &T::FParent, 74 }, { Field::CpuTime, &T::FCpuTime, 70 }, { Field::Cycles, &T::FCycles, 120 }, { Field::WorkingSet, &T::FWorkingSet, 116 }, { Field::PeakWorkingSet, &T::FPeakWorkingSet, 110 },
+        { Field::WorkingSetDelta, &T::FWorkingSetDelta, 110 }, { Field::MemoryDelta, &T::FMemoryDelta, 120 }, { Field::SharedMemory, &T::FShared, 100 }, { Field::Commit, &T::FCommit, 90 }, { Field::Paged, &T::PagedPool, 80 }, { Field::Nonpaged, &T::NonpagedPool, 90 },
+        { Field::Virtual, &T::FVirtual, 110 }, { Field::PageFaults, &T::FPageFaults, 90 }, { Field::PageFaultDelta, &T::FPageFaultDelta, 70 }, { Field::HardFaults, &T::FHardFaults, 80 }, { Field::Priority, &T::FPriority, 90 }, { Field::Handles, &T::Handles, 80 },
+        { Field::Threads, &T::Threads, 60 }, { Field::PeakThreads, &T::FPeakThreads, 84 }, { Field::Switches, &T::FSwitches, 110 }, { Field::SwitchDelta, &T::FSwitchDelta, 130 }, { Field::Reads, &T::FReads, 80 }, { Field::Writes, &T::FWrites, 80 },
+        { Field::Others, &T::FOthers, 80 }, { Field::ReadBytes, &T::FReadBytes, 110 }, { Field::WriteBytes, &T::FWriteBytes, 110 }, { Field::OtherBytes, &T::FOtherBytes, 110 }, { Field::ReadDelta, &T::FReadDelta, 100 }, { Field::WriteDelta, &T::FWriteDelta, 100 },
+        { Field::Gpu, &T::Gpu, 40 }, { Field::GpuMemory, &T::GpuMemory, 100 }, { Field::Started, &T::FStarted, 120 }, { Field::Architecture, &T::FArchitecture, 80 }, { Field::Company, &T::FCompany, 160 }, { Field::Services, &T::FServices, 160 }, { Field::Path, &T::FPath, 340 } };
+    const FieldInfo& InfoOf(Field f) { return *std::find_if(std::begin(Fields), std::end(Fields), [f](const FieldInfo& i) { return i.Is == f; }); }
+
+    /// A column of the Details page, in the order on screen; its width in 96ths of an inch, as the user left it.
+    struct FieldColumn { BYTE Is; BYTE Unused; WORD Width; };
+    std::vector<FieldColumn> g_fields;
+
+    struct Table { HWND List = nullptr, Header = nullptr; int Hot = -1; } g_detailTable, g_startupTable;
+    DetailList g_details;
+    std::vector<StartupItem> g_startup;
+    bool g_startupRead = false, g_startupAsked = false;
+    int g_startupSort = 0;
+    bool g_startupDown = false;
+    struct StartupWork { std::mutex Lock; std::vector<StartupItem> Items; };
+    StartupWork& g_startupWork = *new StartupWork(); // never destroyed: its thread may outlive the window
+
+    // Pages.inl's, used before it
+    const Process* ChosenProcess();
+    const StartupItem* ChosenStartup();
+    void ShowActButton();
+    void SaveFields();
+    void ReadFields();
+    void ApplyDetails(bool still, bool fresh = false);
+    void AskStartup();
+    int TableHeaderHeight();
+    void ReadTableColumns();
+    void MakeTableColumns(Table& t);
+    std::wstring Plain(const wchar_t* menuText);
+    void ShowPage(Page page);
+    void CopyChosen();
+    void SaveSettings();
+    void Act(int id);
+    HWND Child(const wchar_t* type, const wchar_t* text, DWORD style, int id);
+    HWND CurrentList() { return g_page == Page::Details ? g_detailTable.List : g_page == Page::Startup ? g_startupTable.List : g_page == Page::Performance ? g_resources : g_list; }
+    /// The End task button, or the Delete key.
+    void PressAct() { if (IsWindowEnabled(g_act)) PostMessageW(g_window, WM_COMMAND, IdAct, 0); }
 
     /// Shared with the thread that reads files. Never destroyed: that thread may be waiting for a slow file when the app ends.
     struct FileWork
@@ -197,7 +251,8 @@ namespace
 
     // ---------- the programs' names and icons ----------
 
-    std::wstring TitleOf(const std::wstring& path)
+    /// What a program's version information says under a name ("FileDescription"): what any program writes there, cleaned.
+    std::wstring VersionText(const std::wstring& path, const wchar_t* key)
     {
         DWORD ignored = 0;
         const DWORD size = GetFileVersionInfoSizeExW(FILE_VER_GET_NEUTRAL, path.c_str(), &ignored);
@@ -207,13 +262,27 @@ namespace
         UINT length = 0;
         if (!size || !GetFileVersionInfoExW(FILE_VER_GET_NEUTRAL, path.c_str(), 0, size, info.data()) ||
             !VerQueryValueW(info.data(), L"\\VarFileInfo\\Translation", reinterpret_cast<void**>(&translation), &length) || length < sizeof *translation ||
-            !VerQueryValueW(info.data(), Fmt(L"\\StringFileInfo\\%04x%04x\\FileDescription", translation->Language, translation->Page).c_str(), reinterpret_cast<void**>(&text), &length)) return L"";
+            !VerQueryValueW(info.data(), Fmt(L"\\StringFileInfo\\%04x%04x\\%s", translation->Language, translation->Page, key).c_str(), reinterpret_cast<void**>(&text), &length)) return L"";
         // any program writes what it likes there: a short single line, or its file's name is shown
         const size_t left = static_cast<size_t>(info.data() + info.size() - reinterpret_cast<const uint8_t*>(text)) / sizeof(wchar_t); // the length is the file's word
         std::wstring title(text, wcsnlen(text, (std::min)(static_cast<size_t>(length), left)));
         std::erase_if(title, Unshowable);
         const size_t first = title.find_first_not_of(L' ');
         return first == std::wstring::npos || title.size() > 80 ? L"" : title.substr(first);
+    }
+
+    /// "x64", "x86" or "ARM64", from the file's header; empty when it can't be read.
+    std::wstring ArchitectureOf(const std::wstring& path)
+    {
+        const HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, 0, nullptr);
+        if (file == INVALID_HANDLE_VALUE) return L"";
+        IMAGE_DOS_HEADER dos{};
+        struct { DWORD Signature; WORD Machine; } pe{};
+        DWORD read = 0;
+        const bool ok = ReadFile(file, &dos, sizeof dos, &read, nullptr) && read == sizeof dos && dos.e_magic == IMAGE_DOS_SIGNATURE && dos.e_lfanew > 0 && SetFilePointer(file, dos.e_lfanew, nullptr, FILE_BEGIN) != INVALID_SET_FILE_POINTER &&
+                        ReadFile(file, &pe, 6, &read, nullptr) && read == 6 && pe.Signature == IMAGE_NT_SIGNATURE;
+        CloseHandle(file);
+        return !ok ? L"" : pe.Machine == IMAGE_FILE_MACHINE_AMD64 ? L"x64" : pe.Machine == IMAGE_FILE_MACHINE_I386 ? L"x86" : pe.Machine == IMAGE_FILE_MACHINE_ARM64 ? L"ARM64" : L"";
     }
 
     /// Reads files one at a time, so one that doesn't answer never holds the window or the numbers.
@@ -231,7 +300,7 @@ namespace
                 g_work.Wanted.pop();
             }
             FileInfo info{ path };
-            try { info.Title = TitleOf(path); }
+            try { info.Title = VersionText(path, L"FileDescription"); info.Company = VersionText(path, L"CompanyName"); info.Architecture = ArchitectureOf(path); }
             catch (const std::exception&) {} // a version resource too big for the memory: the file's name is shown
             if (FAILED(SHDefExtractIconW(path.c_str(), 0, 0, &info.Icon, nullptr, static_cast<UINT>(Px(16))))) info.Icon = nullptr;
             {
@@ -242,29 +311,40 @@ namespace
         }
     }
 
-    /// The programs' own names into a reading, and a request for the files not seen yet (on this PC's drives only: a file on a
-    /// network drive letter is left alone).
-    void NamePrograms(std::vector<Process>& processes)
+    /// What is known of a program's file; asked for when it wasn't seen yet (on this PC's drives only: a file on a network drive
+    /// letter is left alone). Nothing for what has no path.
+    const FileInfo* FileOf(const std::wstring& path)
     {
         static std::map<wchar_t, bool> fixed;
-        bool asked = false;
+        if (path.empty()) return nullptr;
+        const auto [file, added] = g_files.try_emplace(path);
+        if (!added || !IsDrivePath(path)) return &file->second;
+        const auto [drive, first] = fixed.try_emplace(path[0]);
+        if (first) drive->second = GetDriveTypeW(path.substr(0, 3).c_str()) != DRIVE_REMOTE;
+        if (!drive->second) return &file->second;
+        {
+            const std::scoped_lock lock(g_work.Lock);
+            g_work.Wanted.push(path);
+        }
+        g_work.Ready.notify_one();
+        return &file->second;
+    }
+
+    /// The programs' own names into a reading.
+    void NamePrograms(std::vector<Process>& processes)
+    {
         for (Process& p : processes)
         {
-            const auto [file, added] = g_files.try_emplace(p.Path);
-            p.Title = !p.Services.empty() && CompareStringOrdinal(p.Name.c_str(), -1, L"svchost.exe", -1, TRUE) == CSTR_EQUAL ? Fmt(T::ServiceHost(), p.Services.c_str()) : file->second.Title;
-            if (!added || !IsDrivePath(p.Path)) continue;
-            const auto [drive, first] = fixed.try_emplace(p.Path[0]);
-            if (first) drive->second = GetDriveTypeW(p.Path.substr(0, 3).c_str()) != DRIVE_REMOTE;
-            if (!drive->second) continue;
-            const std::scoped_lock lock(g_work.Lock);
-            g_work.Wanted.push(p.Path);
-            asked = true;
+            const FileInfo* file = FileOf(p.Path);
+            if (!file) continue;
+            p.Description = file->Title; p.Company = file->Company; p.Architecture = file->Architecture;
+            p.Title = !p.Services.empty() && CompareStringOrdinal(p.Name.c_str(), -1, L"svchost.exe", -1, TRUE) == CSTR_EQUAL ? Fmt(T::ServiceHost(), p.Services.c_str()) : file->Title;
         }
-        if (asked) g_work.Ready.notify_one();
         if (g_files.size() < 1000) return;
         // thousands of programs came and went: the ones not running give their icons back
         std::set<std::wstring> running;
         for (const Process& p : processes) running.insert(p.Path);
+        for (const StartupItem& s : g_startup) running.insert(s.Path);
         std::erase_if(g_files, [&](const auto& file)
         {
             if (running.contains(file.first)) return false;
@@ -297,14 +377,15 @@ namespace
     {
         POINT at;
         RECT rows;
-        if (g_performance || !GetCursorPos(&at) || WindowFromPoint(at) != g_list) return false;
-        ScreenToClient(g_list, &at);
-        GetClientRect(g_list, &rows);
-        return at.y >= HeaderHeight() && PtInRect(&rows, at);
+        const HWND list = CurrentList();
+        if (g_page == Page::Performance || !GetCursorPos(&at) || WindowFromPoint(at) != list) return false;
+        ScreenToClient(list, &at);
+        GetClientRect(list, &rows);
+        return at.y >= (list == g_list ? HeaderHeight() : TableHeaderHeight()) && PtInRect(&rows, at);
     }
 
     /// The list holds still: only its numbers change. Never before the first numbers, which are what it is sorted by.
-    bool Still() { return g_measured && (MouseOverRows() || (Focused(g_list) && ScreenReader())); }
+    bool Still() { return g_measured && (MouseOverRows() || (Focused(CurrentList()) && ScreenReader())); }
 
     void SetText(HWND window, const std::wstring& text)
     {
@@ -323,8 +404,9 @@ namespace
 
     void ShowDetail()
     {
-        const auto* n = ChosenNode();
-        std::wstring text = T::DetailNone();
+        const Process* n = ChosenProcess();
+        std::wstring text = g_page == Page::Startup ? T::DetailNoneStartup() : T::DetailNone();
+        if (const StartupItem* s = g_page == Page::Startup ? ChosenStartup() : nullptr) text = s->Name + L"\n" + (s->Path.empty() ? Shown(s->Command) : Shown(s->Path));
         if (n)
         {
             text = n->Name + L"\n" + Fmt(T::DetailPid(), n->Id.Pid);
@@ -333,16 +415,25 @@ namespace
             if (!n->Services.empty()) text += L"\n" + Fmt(T::DetailServices(), n->Services.c_str());
         }
         SetText(g_detail, text);
+        ShowActButton();
     }
 
     void ShowStrip()
     {
-        std::wstring text = Fmt(T::CountProcesses(), static_cast<int>(g_processes.Nodes().size()));
+        if (g_page == Page::Startup)
+        {
+            const auto on = std::count_if(g_startup.begin(), g_startup.end(), [](const StartupItem& s) { return s.On; });
+            SetText(g_strip, g_startupRead ? Fmt(T::CountStartup(), static_cast<int>(g_startup.size()), static_cast<int>(on)) : std::wstring(T::Loading()));
+            return;
+        }
+        const bool details = g_page == Page::Details;
+        const size_t waiting = details ? g_details.Waiting() : g_processes.Waiting();
+        std::wstring text = Fmt(T::CountProcesses(), static_cast<int>(details ? g_details.All() - (g_details.All() ? 1 : 0) : g_processes.Nodes().size()));
         if (g_last && g_last->Error) text = Fmt(T::NoList(), g_last->Error);
         else if (g_paused) text += L"   \u00B7   " + std::wstring(T::Paused());
-        else if (g_processes.Rows().empty()) text += L"   \u00B7   " + std::wstring(T::NothingFound());
-        else if (g_measured && g_mouseOver) text += L"   \u00B7   " + (g_processes.Waiting() ? Fmt(T::StillNew(), static_cast<int>(g_processes.Waiting())) : std::wstring(T::Still()));
-        else if (Focused(g_list) && ScreenReader()) text += L"   \u00B7   " + std::wstring(T::StillReader());
+        else if (details ? g_details.Count() == 0 : g_processes.Rows().empty()) text += L"   \u00B7   " + std::wstring(T::NothingFound());
+        else if (g_measured && g_mouseOver) text += L"   \u00B7   " + (waiting ? Fmt(T::StillNew(), static_cast<int>(waiting)) : std::wstring(T::Still()));
+        else if (Focused(CurrentList()) && ScreenReader()) text += L"   \u00B7   " + std::wstring(T::StillReader());
         SetText(g_strip, text);
     }
 
@@ -455,6 +546,7 @@ namespace
 
     void SaveSettings()
     {
+        SaveFields();
         SaveSetting(L"Columns", g_masks[0]);
         SaveSetting(L"ClassicColumns", g_masks[1]);
         SaveSetting(L"Sort", static_cast<DWORD>(g_processes.SortColumn()));
@@ -472,6 +564,7 @@ namespace
         const wchar_t* names[] = { L"Columns", L"ClassicColumns" };
         for (int i = 0; i < 2; i++) g_masks[i] = (ReadSetting(names[i], g_masks[i]) & ((1u << static_cast<int>(Column::Count)) - 1)) | 1; // the name is always there
         g_masks[0] &= ~(1u << static_cast<int>(Column::Status)); // Classic's alone
+        ReadFields();
         const DWORD sort = ReadSetting(L"Sort", static_cast<DWORD>(Column::Cpu));
         g_processes.SetSort(sort < static_cast<DWORD>(Column::Count) ? static_cast<Column>(sort) : Column::Cpu, ReadSetting(L"Descending", 1) != 0);
         g_processes.SetView(ReadSetting(L"Tree", 0) ? View::Tree : View::Grouped);
@@ -562,6 +655,13 @@ namespace
         SubMenu(menu, columns, T::Columns());
     }
 
+    void AdminItem(HMENU menu)
+    {
+        if (IsElevated()) return;
+        Item(menu, IdRestartAdmin, T::RestartAdmin());
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+    }
+
     /// The Classic style's menus are filled as they open, so their marks are always right.
     void FillMenu(HMENU menu)
     {
@@ -570,8 +670,9 @@ namespace
         {
             if (menu != g_menus[i]) continue;
             while (DeleteMenu(menu, 0, MF_BYPOSITION)) {}
-            if (i == 0) Item(menu, IdExit, T::Exit());
+            if (i == 0) { AdminItem(menu); Item(menu, IdExit, T::Exit()); }
             else if (i == 1) FillOptions(menu);
+            else if (g_page == Page::Details) Item(menu, IdFields, T::SelectColumns());
             else FillView(menu);
         }
     }
@@ -835,7 +936,8 @@ namespace
         if (draw.dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
         const HWND button = draw.hdr.hwndFrom;
         const int id = static_cast<int>(draw.hdr.idFrom);
-        const bool tab = id == IdProcesses || id == IdPerformance, hot = (draw.uItemState & CDIS_HOT) != 0, on = Button_GetCheck(button) == BST_CHECKED;
+        const int page = static_cast<int>(std::find(std::begin(PageIds), std::end(PageIds), id) - std::begin(PageIds));
+        const bool tab = page < Pages, hot = (draw.uItemState & CDIS_HOT) != 0, off = (draw.uItemState & CDIS_DISABLED) != 0, on = Button_GetCheck(button) == BST_CHECKED;
         wchar_t text[64];
         GetWindowTextW(button, text, ARRAYSIZE(text));
         Buffered(draw.hdc, draw.rc, [&](HDC dc)
@@ -847,10 +949,10 @@ namespace
                 // the chosen one is a little larger (Place) and joins the page under it
                 Fill(dc, r, on ? Sheet : hot ? Hover : g_look.Control);
                 Fill(dc, { r.left, r.top, r.right, r.top + 1 }, Line);
-                if (on || id == IdProcesses) Fill(dc, { r.left, r.top, r.left + 1, r.bottom }, Line);
-                if (on || id == IdPerformance) Fill(dc, { r.right - 1, r.top, r.right, r.bottom }, Line);
+                if (on || page == 0) Fill(dc, { r.left, r.top, r.left + 1, r.bottom }, Line);
+                if (on || page + 1 != static_cast<int>(g_page)) Fill(dc, { r.right - 1, r.top, r.right, r.bottom }, Line);
                 if (!on) Fill(dc, { r.left, r.bottom - 1, r.right, r.bottom }, Line);
-                Put(dc, text, r.left + Px(on ? 8 : id == IdPerformance ? 4 : 6), r.top + Px(3), g_text, Ink);
+                Put(dc, text, r.left + Px(on ? 8 : page == static_cast<int>(g_page) + 1 ? 4 : 6), r.top + Px(3), g_text, Ink);
             }
             else if (id == IdFewer || id == IdMonitor)
             {
@@ -883,13 +985,20 @@ namespace
                 const int middle = (r.top + r.bottom) / 2;
                 if (on) Rounded(dc, { r.left, middle - Px(8), r.left + Px(3), middle + Px(8) }, Px(1), Accent, Accent);
                 RECT icon{ r.left, r.top, r.left + Px(40), r.bottom };
-                Write(dc, id == IdProcesses ? L"\uE8FD" : L"\uE9D9", icon, g_rail, on ? Accent : Ink, DT_CENTER);
+                const wchar_t* const icons[Pages] = { L"\uE8FD", L"\uE9D9", L"\uE7E8", L"\uE8A5" };
+                Write(dc, icons[page], icon, g_rail, on ? Accent : Ink, DT_CENTER);
                 if (r.right - r.left > Px(48)) Write(dc, text, { icon.right + Px(4), r.top, r.right, r.bottom }, on ? g_bold : g_text, Ink);
+            }
+            else if (id == IdAct && Classic())
+            {
+                Fill(dc, r, off ? RGB(30, 30, 30) : hot ? Press : RGB(51, 51, 51));
+                Frame(dc, r, off ? Line : hot ? Accent : RGB(112, 112, 112));
+                Write(dc, text, r, g_text, off ? Line2 : Ink, DT_CENTER);
             }
             else
             {
                 Rounded(dc, r, Px(g_look.Radius), on ? Accent : hot ? Hover : Control, on ? Accent : Line);
-                Write(dc, text, r, g_text, on ? g_look.OnAccent : Ink, DT_CENTER);
+                Write(dc, text, r, g_text, on ? g_look.OnAccent : off ? Line2 : Ink, DT_CENTER);
             }
             if (ShowsFocus(button))
             {
@@ -1077,7 +1186,7 @@ namespace
             g_resource = g_resourceList[chosen].Key;
             SetWindowRedraw(g_resources, TRUE);
         }
-        if (g_performance)
+        if (g_page == Page::Performance)
         {
             InvalidateRect(g_resources, nullptr, FALSE);
             InvalidateRect(g_chart, nullptr, FALSE);
@@ -1359,10 +1468,14 @@ namespace
         g_caption = Font(11, FW_NORMAL, L"Segoe UI");
         g_icons = Font(8, FW_NORMAL, L"Segoe MDL2 Assets", ANTIALIASED_QUALITY);
         g_rail = Font(16, FW_NORMAL, L"Segoe Fluent Icons", ANTIALIASED_QUALITY);
-        for (const HWND child : { g_list, g_search, g_resources, g_detail, g_strip, g_tabs[0], g_tabs[1], g_views[0], g_views[1], g_columns, g_options, g_fewer, g_monitor }) SetWindowFont(child, g_text, FALSE);
+        for (const HWND child : { g_list, g_search, g_resources, g_detail, g_strip, g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3], g_views[0], g_views[1], g_columns, g_options, g_fewer, g_monitor, g_act, g_detailTable.List, g_startupTable.List }) SetWindowFont(child, g_text, FALSE);
         if (g_rowHeight) ImageList_Destroy(g_rowHeight);
         g_rowHeight = ImageList_Create(1, Px(g_look.Row), ILC_COLOR, 1, 1); // the way to give Windows' list a row height
         ListView_SetImageList(g_list, g_rowHeight, LVSIL_SMALL);
+        const HIMAGELIST before = g_tableHeight;
+        g_tableHeight = ImageList_Create(1, Px(Classic() ? 18 : 25), ILC_COLOR, 1, 1);
+        for (const Table* t : { &g_detailTable, &g_startupTable }) ListView_SetImageList(t->List, g_tableHeight, LVSIL_SMALL);
+        if (before) ImageList_Destroy(before);
         ListBox_SetItemHeight(g_resources, 0, ResourceHeight());
     }
 
@@ -1393,18 +1506,27 @@ namespace
         GetClientRect(g_window, &c);
         const auto width = [&](HWND button) { wchar_t text[64]; GetWindowTextW(button, text, ARRAYSIZE(text)); return WidthOf(dc, text, g_text); };
         // the chosen tab is two pixels larger at each side, over the other's edge
-        const int first = width(g_tabs[0]) + Px(12), next = width(g_tabs[1]) + Px(12), edge = Px(2) + first, end = edge + next, top = Px(4), bottom = Px(25);
-        if (g_performance) { put(g_tabs[0], Px(2), top, edge - Px(2) - Px(2), bottom - top); put(g_tabs[1], edge - Px(2), Px(2), end - edge + Px(4), bottom - Px(2)); }
-        else { put(g_tabs[0], 0, Px(2), edge + Px(2), bottom - Px(2)); put(g_tabs[1], edge + Px(2), top, end - edge - Px(2), bottom - top); }
+        int edge = Px(2);
+        const int top = Px(4), bottom = Px(25), chosen = static_cast<int>(g_page);
+        for (int i = 0; i < Pages; i++)
+        {
+            const int end = edge + width(g_tabs[i]) + Px(12);
+            if (i == chosen) put(g_tabs[i], edge - Px(2), Px(2), end - edge + Px(4), bottom - Px(2));
+            else { const int from = i == chosen + 1 ? edge + Px(2) : edge; put(g_tabs[i], from, top, (i + 1 == chosen ? end - Px(2) : end) - from, bottom - top); }
+            edge = end;
+        }
         const int foot = c.bottom - Px(48), list = g_simple ? Px(12) : Px(38);
         put(g_list, Px(1), list, c.right - Px(1), foot - 1 - list);
         const int fewer = width(g_fewer) + Px(34), monitor = width(g_monitor) + Px(30);
         put(g_fewer, Px(4), foot + Px(9), fewer, Px(30));
         g_footLine = Px(4) + fewer + Px(4);
         put(g_monitor, g_footLine + Px(5), foot + Px(9), monitor, Px(30));
-        const int from = g_footLine + Px(10), strip = (c.right - from) * 45 / 100;
-        put(g_detail, from, foot + Px(4), c.right - strip - from, Px(40));
-        put(g_strip, c.right - strip, foot + Px(4), strip, Px(40));
+        const int act = (std::max)(Px(83), width(g_act) + Px(20)), end = c.right - Px(9) - act; // where Windows' own has "End task"
+        put(g_act, end, foot + Px(13), act, Px(21));
+        const int from = g_footLine + Px(10), strip = (end - from) * 45 / 100;
+        put(g_detail, from, foot + Px(4), end - strip - from, Px(40));
+        put(g_strip, end - strip, foot + Px(4), strip, Px(40));
+        for (const Table* t : { &g_detailTable, &g_startupTable }) put(t->List, Px(1), Px(38), c.right - Px(1), foot - 1 - Px(38));
         put(g_resources, Px(4), Px(37), Px(207), foot - Px(37) - Px(1));
         put(g_chart, Px(212), Px(25), c.right - Px(212), foot - Px(25)); // from the tabs' line down: its places are measured from there
     }
@@ -1430,7 +1552,7 @@ namespace
             return;
         }
         else
-            for (int i = 0; i < 2; i++) put(g_tabs[i], Px(6), Px(g_look.Is == Style::Rounded ? 50 : 60) + i * Px(40), g_look.Is == Style::Rounded ? Px(174) : Px(40), Px(36));
+            for (int i = 0; i < Pages; i++) put(g_tabs[i], Px(6), Px(g_look.Is == Style::Rounded ? 50 : 60) + i * Px(40), g_look.Is == Style::Rounded ? Px(174) : Px(40), Px(36));
         int x = places.Sheet.right - Px(g_look.Is == Style::Rounded ? 0 : 10);
         const int y = g_look.Is == Style::Rounded ? Px(52) : Px(12);
         for (const HWND button : { g_options, g_columns, g_views[1], g_views[0] }) { const int w = width(button, 22); x -= w; put(button, x, y, w, Px(30)); x -= Px(button == g_views[1] ? 4 : 8); }
@@ -1440,6 +1562,7 @@ namespace
         else { inner.left++; inner.top++; }
         const int foot = Px(46), strip = (inner.right - inner.left) * 45 / 100;
         put(g_list, inner.left, inner.top, inner.right - inner.left, inner.bottom - inner.top - foot);
+        for (const Table* t : { &g_detailTable, &g_startupTable }) put(t->List, inner.left, inner.top, inner.right - inner.left, inner.bottom - inner.top - foot);
         put(g_detail, inner.left, inner.bottom - foot, inner.right - inner.left - strip, foot);
         put(g_strip, inner.right - strip, inner.bottom - foot, strip, foot);
         const int side = Px(236);
@@ -1449,23 +1572,31 @@ namespace
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
-    void ShowPage(bool performance)
+    void ShowPage(Page page)
     {
-        g_performance = performance;
+        g_page = page;
         const auto show = [](bool shown, std::initializer_list<HWND> windows) { for (const HWND window : windows) ShowWindow(window, shown ? SW_SHOW : SW_HIDE); };
-        const bool classic = Classic();
-        show(!performance, { g_list });
+        const bool classic = Classic(), processes = page == Page::Processes, performance = page == Page::Performance;
+        show(processes, { g_list });
+        show(page == Page::Details, { g_detailTable.List });
+        show(page == Page::Startup, { g_startupTable.List });
         show(!performance && !g_simple, { g_strip, g_detail });
-        show(!performance && !classic, { g_views[0], g_views[1], g_columns }); // Classic has them in its menus
+        show(processes && !classic, { g_views[0], g_views[1] }); // Classic has them in its menus
+        show((processes || page == Page::Details) && !classic, { g_columns });
         show(!classic, { g_options });
         show(performance, { g_resources, g_chart });
-        show(!g_simple, { g_tabs[0], g_tabs[1], g_search });
+        show(!g_simple, { g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3], g_search });
         show(classic, { g_fewer });
         show(classic && performance, { g_monitor });
+        show(classic && !performance && !g_simple, { g_act });
+        for (int i = 0; i < Pages; i++) Button_SetCheck(g_tabs[i], i == static_cast<int>(page) ? BST_CHECKED : BST_UNCHECKED);
         if (classic) Place(); // its chosen tab is the larger one
-        Button_SetCheck(g_tabs[0], performance ? BST_UNCHECKED : BST_CHECKED);
-        Button_SetCheck(g_tabs[1], performance ? BST_CHECKED : BST_UNCHECKED);
-        if (!performance) ApplyProcesses(false);
+        g_mouseOver = false;
+        if (processes) ApplyProcesses(false);
+        if (page == Page::Details) ApplyDetails(false);
+        if (page == Page::Startup && g_measured) AskStartup(); // as it is now
+        ShowStrip();
+        ShowDetail();
         InvalidateRect(g_window, nullptr, FALSE); // the page's title
     }
 
@@ -1508,15 +1639,18 @@ namespace
         ListView_SetBkColor(g_list, Sheet);
         ListView_SetTextBkColor(g_list, Sheet);
         ListView_SetTextColor(g_list, Ink);
-        for (const HWND window : { g_list, g_resources, g_search }) SetWindowTheme(window, look.Dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+        for (const Table* t : { &g_detailTable, &g_startupTable }) { ListView_SetBkColor(t->List, Sheet); ListView_SetTextBkColor(t->List, Sheet); ListView_SetTextColor(t->List, Ink); }
+        for (const HWND window : { g_list, g_resources, g_search, g_detailTable.List, g_startupTable.List }) SetWindowTheme(window, look.Dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
         MakeFonts();
         MakeColumns();
+        ReadTableColumns();
+        for (Table* t : { &g_detailTable, &g_startupTable }) MakeTableColumns(*t);
         RECT now;
         GetWindowRect(g_window, &now);
         if (!IsZoomed(g_window) && !IsIconic(g_window) && (now.right - now.left < Px(LeastWidth()) || now.bottom - now.top < Px(LeastHeight()))) // a small window that was fine for the style before
             SetWindowPos(g_window, nullptr, 0, 0, (std::max)(now.right - now.left, static_cast<LONG>(Px(LeastWidth()))), (std::max)(now.bottom - now.top, static_cast<LONG>(Px(LeastHeight()))), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
         Place();
-        ShowPage(g_performance);
+        ShowPage(g_page);
         RedrawWindow(g_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
     }
 
@@ -1529,7 +1663,7 @@ namespace
             g_full.length = sizeof g_full;
             GetWindowPlacement(g_window, &g_full);
             SetWindowTextW(g_search, L"");
-            if (g_performance) ShowPage(false);
+            if (g_page != Page::Processes) ShowPage(Page::Processes);
         }
         g_simple = simple;
         SetWindowTextW(g_fewer, simple ? T::More() : T::Fewer());
@@ -1548,7 +1682,7 @@ namespace
         }
         else SetWindowPlacement(g_window, &g_full);
         ShowRows();
-        ShowPage(false);
+        ShowPage(Page::Processes);
         SetFocus(g_list);
         RedrawWindow(g_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
     }
@@ -1583,14 +1717,16 @@ namespace
         MeasureAll(*g_last);
         g_mouseOver = MouseOverRows();
         if (g_last->Error) ShowStrip();
-        if (!g_performance && !g_last->Light) ApplyProcesses(Still());
+        if (g_page == Page::Processes && !g_last->Light) ApplyProcesses(Still());
+        if (g_page == Page::Details && !g_last->Light) ApplyDetails(Still(), true);
+        if (g_last->Measured && !g_measured) AskStartup(); // the processes are on screen with their numbers: now the rest
         g_measured = g_measured || g_last->Measured;
-        if (!g_performance) InvalidateRect(g_header, nullptr, FALSE);
+        if (g_page == Page::Processes) InvalidateRect(g_header, nullptr, FALSE);
     }
 
     void CopyChosen()
     {
-        const auto* n = ChosenNode();
+        const Process* n = ChosenProcess();
         if (!n || !OpenClipboard(g_window)) return;
         const std::wstring text = n->Name + L"\t" + std::to_wstring(n->Id.Pid) + L"\t" + Shown(n->Path) + (n->Services.empty() ? L"" : L"\t" + n->Services);
         EmptyClipboard();
@@ -1649,6 +1785,8 @@ namespace
         return result;
     }
 
+#include "Pages.inl"
+
     void SetHot(int row)
     {
         if (row == g_hot) return;
@@ -1705,7 +1843,8 @@ namespace
             }
             case WM_CONTEXTMENU:
                 if (reinterpret_cast<HWND>(wParam) == g_header) { PopUp({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) }, FillColumns); return 0; }
-                break;
+                RowMenu({ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) });
+                return 0;
             default: break;
         }
         return DefSubclassProc(window, message, wParam, lParam);
@@ -1716,6 +1855,7 @@ namespace
         const int row = ListView_GetNextItem(g_list, -1, LVNI_FOCUSED);
         const auto& rows = g_processes.Rows();
         if (key == 'C' && GetKeyState(VK_CONTROL) < 0) { CopyChosen(); return; }
+        if (key == VK_DELETE) { PressAct(); return; }
         if (row < 0 || row >= static_cast<int>(rows.size())) return;
         const Row& r = rows[row];
         if (key == VK_RETURN || (key == VK_LEFT && r.Open) || (key == VK_RIGHT && !r.Open)) { ToggleRow(row); return; }
@@ -1799,18 +1939,23 @@ namespace
         constexpr DWORD choice = WS_VISIBLE | BS_AUTORADIOBUTTON | BS_PUSHLIKE;
         g_tabs[0] = Child(WC_BUTTONW, T::Processes(), choice | WS_GROUP | WS_TABSTOP, IdProcesses);
         g_tabs[1] = Child(WC_BUTTONW, T::Performance(), choice, IdPerformance);
+        g_tabs[2] = Child(WC_BUTTONW, T::Startup(), choice, IdStartupTab);
+        g_tabs[3] = Child(WC_BUTTONW, T::Details(), choice, IdDetailsTab);
         g_views[0] = Child(WC_BUTTONW, T::Grouped(), choice | WS_GROUP | WS_TABSTOP, IdGrouped);
         g_views[1] = Child(WC_BUTTONW, T::Tree(), choice, IdTree);
         g_columns = Child(WC_BUTTONW, T::Columns(), WS_VISIBLE | WS_GROUP | WS_TABSTOP | BS_PUSHBUTTON, IdColumns);
         g_options = Child(WC_BUTTONW, T::Options(), WS_VISIBLE | WS_GROUP | WS_TABSTOP | BS_PUSHBUTTON, IdOptions);
         g_strip = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdStrip);
         g_list = Child(WC_LISTVIEWW, T::Processes(), WS_VISIBLE | WS_TABSTOP | WS_GROUP | LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL | LVS_SHOWSELALWAYS, IdList);
+        MakeTable(g_startupTable, T::Startup(), IdStartupList);
+        MakeTable(g_detailTable, T::Details(), IdDetailList);
         g_detail = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdDetail);
         Child(WC_STATICW, T::Resources(), SS_LEFT, 0); // the same, for the list
         g_resources = Child(WC_LISTBOXW, T::Resources(), WS_TABSTOP | WS_GROUP | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, IdResources);
         g_chart = Child(L"KosTasksChart", L"", WS_TABSTOP | WS_GROUP, IdChart);
         g_fewer = Child(WC_BUTTONW, T::Fewer(), WS_TABSTOP | WS_GROUP | BS_PUSHBUTTON, IdFewer);
         g_monitor = Child(WC_BUTTONW, T::ResourceMonitor(), WS_TABSTOP | WS_GROUP | BS_PUSHBUTTON, IdMonitor);
+        g_act = Child(WC_BUTTONW, Plain(T::ActEnd()).c_str(), WS_TABSTOP | WS_GROUP | BS_PUSHBUTTON | WS_DISABLED, IdAct);
         g_header = ListView_GetHeader(g_list);
         ListView_SetExtendedListViewStyle(g_list, LVS_EX_DOUBLEBUFFER | LVS_EX_FULLROWSELECT);
         SetWindowLongPtrW(g_header, GWL_STYLE, GetWindowLongPtrW(g_header, GWL_STYLE) | HDS_NOSIZING);
@@ -1833,12 +1978,13 @@ namespace
                 Fill(dc, { 0, Px(25) - 1, r.right, Px(25) }, Line);
                 Rounded(dc, places.Search, 0, Control, Focused(g_search) ? Accent : Line);
             }
-            if (!g_performance) Fill(dc, { 0, foot - 1, r.right, foot }, Line2);
+            if (g_page != Page::Performance) Fill(dc, { 0, foot - 1, r.right, foot }, Line2);
             else Fill(dc, { Px(211), Px(47), Px(211) + 1, foot - Px(5) }, Line);
-            if (g_performance || !g_simple) Fill(dc, { g_footLine, foot + Px(16), g_footLine + 1, foot + Px(30) }, Line);
+            if (!g_simple) Fill(dc, { g_footLine, foot + Px(16), g_footLine + 1, foot + Px(30) }, Line);
             return;
         }
-        Write(dc, g_performance ? T::Performance() : T::Processes(), places.Title, g_big, Ink);
+        const T::Pair* const titles[Pages] = { &T::Processes, &T::Performance, &T::Startup, &T::Details };
+        Write(dc, (*titles[static_cast<int>(g_page)])(), places.Title, g_big, Ink);
         Rounded(dc, places.Search, Px(g_look.Radius) / 2, Control, Focused(g_search) ? Accent : Line);
         if (g_look.Is == Style::Rounded) Rounded(dc, places.Sheet, Px(g_look.Radius), Sheet, Line);
         else
@@ -1852,13 +1998,16 @@ namespace
     /// What a menu's item or a button asks for.
     void Command(int id)
     {
+        if ((id >= IdActEnd && id <= IdActLast) || (id >= IdPriority && id < IdPriority + 6)) { Act(id); return; }
         if (id >= IdStyle && id < IdStyle + static_cast<int>(Style::Count)) { Wear(LookOf(static_cast<Style>(id - IdStyle))); return; }
         if (id > IdShow && id < IdShow + static_cast<int>(Column::Count)) { ColumnMask() ^= 1u << (id - IdShow); MakeColumns(); return; }
         if (id >= IdSortBy && id < IdSortBy + static_cast<int>(Column::Count)) { SortBy(static_cast<Column>(id - IdSortBy)); return; }
         const auto below = [](HWND button) { RECT r; GetWindowRect(button, &r); return POINT{ r.left, r.bottom + Px(4) }; };
         switch (id)
         {
-            case IdProcesses: case IdPerformance: if (g_performance != (id == IdPerformance)) ShowPage(id == IdPerformance); break;
+            case IdProcesses: case IdPerformance: case IdStartupTab: case IdDetailsTab:
+                if (const Page page = static_cast<Page>(std::find(std::begin(PageIds), std::end(PageIds), id) - std::begin(PageIds)); page != g_page) ShowPage(page);
+                break;
             case IdGrouped: case IdTree:
             {
                 const View view = id == IdTree ? View::Tree : View::Grouped;
@@ -1867,7 +2016,7 @@ namespace
                 if (view != g_processes.CurrentView()) { g_processes.SetView(view); ShowRows(); }
                 break;
             }
-            case IdColumns: PopUp(below(g_columns), FillColumns); break;
+            case IdColumns: if (g_page == Page::Details) { ChooseFields(); break; } PopUp(below(g_columns), FillColumns); break;
             case IdOptions:
                 PopUp(below(g_options), [](HMENU menu)
                 {
@@ -1875,6 +2024,8 @@ namespace
                     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
                     Item(menu, IdExpand, T::ExpandAll());
                     Item(menu, IdCollapse, T::CollapseAll());
+                    AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+                    AdminItem(menu);
                 });
                 break;
             case IdTopmost: g_topmost = !g_topmost; SetWindowPos(g_window, g_topmost ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE); break;
@@ -1882,6 +2033,16 @@ namespace
             case IdExpand: case IdCollapse: g_processes.ExpandAll(id == IdExpand); ShowRows(); break;
             case IdFewer: SetSimple(!g_simple); break;
             case IdMonitor: OpenResourceMonitor(); break;
+            case IdFields: ChooseFields(); break;
+            case IdHideField: HideField(); break;
+            case IdRestartAdmin: RestartAsAdministrator(); break;
+            case IdActExpand: ToggleRow(ListView_GetNextItem(g_list, -1, LVNI_SELECTED)); break;
+            case IdAct:
+                if (g_page == Page::Startup) { ToggleStartup(); break; }
+                if (!CanAct()) break;
+                g_target = std::make_unique<Process>(*ChosenProcess());
+                Act(IdActEnd);
+                break;
             case IdExit: PostMessageW(g_window, WM_CLOSE, 0, 0); break;
             default: break;
         }
@@ -1979,6 +2140,7 @@ namespace
             }
             case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(LeastWidth()), Px(LeastHeight()) }; return 0;
             case WM_APP_SAMPLE: if (auto sample = g_sampler ? g_sampler->Take() : nullptr) TakeSample(std::move(sample)); return 0;
+            case WM_APP_STARTUP: TakeStartup(); return 0;
             case WM_APP_FILE:
             {
                 const std::scoped_lock lock(g_work.Lock);
@@ -1988,7 +2150,7 @@ namespace
                     if (file.Icon) DestroyIcon(file.Icon);
                     file = std::move(g_work.Done.front());
                 }
-                InvalidateRect(g_list, nullptr, FALSE);
+                InvalidateRect(CurrentList(), nullptr, FALSE);
                 return 0;
             }
             case WM_APP_SHOW: // a second KosTasks.exe: this window comes to the front instead
@@ -1999,6 +2161,7 @@ namespace
             {
                 auto* header = reinterpret_cast<NMHDR*>(lParam);
                 if (header->hwndFrom == g_list) return ListNotify(header);
+                for (Table* t : { &g_detailTable, &g_startupTable }) if (header->hwndFrom == t->List) return TableNotify(*t, header);
                 if (header->code == NM_CUSTOMDRAW) return DrawButton(*reinterpret_cast<const NMCUSTOMDRAW*>(lParam));
                 return 0;
             }
@@ -2018,9 +2181,11 @@ namespace
                 {
                     wchar_t text[201];
                     GetWindowTextW(g_search, text, ARRAYSIZE(text));
-                    if (g_performance && *text) ShowPage(false);
+                    if ((g_page == Page::Performance || g_page == Page::Startup) && *text) ShowPage(Page::Processes);
                     g_processes.SetFilter(text);
+                    g_details.SetFilter(text);
                     ShowRows();
+                    ShowTable(g_detailTable);
                     InvalidateRect(g_search, nullptr, TRUE); // the hint comes or goes
                 }
                 if (id == IDCANCEL && Focused(g_search)) SetWindowTextW(g_search, L"");
@@ -2039,7 +2204,7 @@ namespace
                 if (lParam && wcscmp(reinterpret_cast<const wchar_t*>(lParam), L"ImmersiveColorSet") == 0 && g_list && LookOf(g_look.Is).Dark != g_look.Dark) Wear(LookOf(g_look.Is));
                 return 0;
             case WM_ACTIVATE: if (LOWORD(wParam) == WA_INACTIVE) SetPaused(false); return 0;
-            case WM_SETFOCUS: SetFocus(g_performance ? g_resources : g_list); return 0;
+            case WM_SETFOCUS: SetFocus(CurrentList()); return 0;
             case WM_CLOSE: SaveSettings(); DestroyWindow(window); return 0;
             case WM_ENDSESSION: if (wParam) SaveSettings(); return 0;
             case WM_DESTROY: PostQuitMessage(0); return 0;
@@ -2057,12 +2222,13 @@ namespace
         if (message.wParam == VK_RETURN && Focused(g_list)) { ListKey(VK_RETURN); return true; }
         if (g_simple) return false; // no search, no pages
         if (control && message.wParam == 'F') { SetFocus(g_search); SendMessageW(g_search, EM_SETSEL, 0, -1); return true; }
-        if (control && message.wParam == VK_TAB) { ShowPage(!g_performance); SetFocus(g_performance ? g_resources : g_list); return true; }
+        if (control && message.wParam == VK_TAB) { ShowPage(static_cast<Page>((static_cast<int>(g_page) + (GetKeyState(VK_SHIFT) < 0 ? Pages - 1 : 1)) % Pages)); SetFocus(CurrentList()); return true; }
         if (message.wParam == VK_F5) { Command(IdSortNow); return true; }
-        if (message.wParam == VK_DOWN && Focused(g_search) && !g_performance)
+        if (message.wParam == VK_DOWN && Focused(g_search) && (g_page == Page::Processes || g_page == Page::Details))
         {
-            SetFocus(g_list);
-            if (ListView_GetNextItem(g_list, -1, LVNI_SELECTED) < 0) ListView_SetItemState(g_list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+            const HWND list = CurrentList();
+            SetFocus(list);
+            if (ListView_GetNextItem(list, -1, LVNI_SELECTED) < 0) ListView_SetItemState(list, 0, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
             return true;
         }
         return false;
@@ -2112,6 +2278,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         CoTaskMemFree(programs);
         return ok ? 0 : 1;
     }
+    if (wcsstr(GetCommandLineW(), L" --again")) for (int i = 0; i < 50 && FindWindowW(L"KosTasks", nullptr); i++) Sleep(100); // "Restart as administrator": the one before is closing
     CreateMutexW(nullptr, FALSE, L"Local\\KosTasks");
     if (GetLastError() == ERROR_ALREADY_EXISTS || GetLastError() == ERROR_ACCESS_DENIED)
         if (const HWND open = FindWindowW(L"KosTasks", nullptr))

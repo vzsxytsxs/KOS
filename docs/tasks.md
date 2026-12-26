@@ -48,7 +48,8 @@ keyboard; a click on a column's name sorts by it, a second one the other way.
 | Up, Down, letters | Move in the list |
 | Right, Left, Enter | Open and close a row; Left on a closed one goes to the row it is in |
 | Ctrl+F, Esc | Search, and clear the search |
-| Ctrl+Tab | Processes, Performance |
+| Ctrl+Tab | The next page |
+| Menu key, Delete | The row's menu; end task |
 | Alt | The menus (Classic) |
 | Ctrl+C | Copy the chosen process's name, number and path |
 | F5 | Sort now |
@@ -67,6 +68,36 @@ In Classic each page has more on it: what the processor is (sockets, cores, cach
 free) and what is in its slots, a second chart with a disk's reads and writes or a card's memory, what a network adapter sends (dashed) and
 receives, and a button that opens Windows' Resource Monitor.
 
+## Startup
+
+What starts with Windows, as Windows' own list has it: the Run keys (this user's, all users', the 32-bit ones), the two Startup folders and
+the Store apps' tasks. It is read on a thread of its own once the processes are on screen with their numbers, and again when the page is
+opened. **Enable** and **Disable** write Windows' own mark (`StartupApproved`, or a Store task's `State`), as KOS Toolbox's Startup page does,
+and read it back; an entry is never deleted. All users' entries need administrator rights. RunOnce, scheduled tasks and services aren't here:
+KOS Toolbox has them.
+
+## Details
+
+One row a process, with 44 columns to choose from (right click on a column's name, or the View menu): among them context switches and
+their change since the last reading, page faults, reads and writes, cycles, commit size, base priority, architecture and image path. The
+columns can be dragged and resized, and stay as they were left. "I/O" counts everything a program reads and writes, the network and
+Windows' cache included, as in Windows' own.
+
+## What it can do to a process
+
+Right click (or the menu key) on a row, Delete, or the button at the foot in Classic: end task, end process tree, suspend and resume, priority,
+affinity, efficiency mode, open the file's folder, search the web for its name, properties. On the Processes page, ending an app's row ends
+everything in it.
+
+- It asks first where Windows does: ending from the Details page or a tree, a priority, the efficiency mode.
+- Before each action the process is opened with the least right it needs, and its start time is compared: a number Windows gave to
+  another program meanwhile is never touched.
+- A process Windows stops without (its critical flag) is refused; the kernel's own have nothing to choose.
+- What was set is read back; when Windows kept another value (Realtime without administrator rights), it says so.
+- An anti-cheat's processes are only listed. With [anti-cheat compatibility](anticheat.md) on, so are games: what runs from the folders the
+  known stores use, so a game installed anywhere else isn't recognized.
+- Without administrator rights, what Windows refuses offers to restart KOS Tasks as an administrator (also in the File menu).
+
 ## Where the numbers come from
 
 | What | From |
@@ -80,8 +111,8 @@ receives, and a button that opens Windows' Resource Monitor.
 | Network adapters | `GetIfTable2` and `GetAdaptersAddresses` (counters and addresses only; no socket) |
 | Names and icons | each program's file, on this PC's drives only |
 
-**It opens no other process**, not even to read it: there is no `OpenProcess` in the code, and a test holds that. A game an anti-cheat
-protects is listed from the same system tables as everything else.
+**It opens no process to show it**: only an action the user asks for does, and the row's menu (to mark its priority). They are all in one
+file (`Actions.cpp`), and a test holds that. A game an anti-cheat protects is listed from the same system tables as everything else.
 
 The menu bar is black in Classic through two messages Windows sends a window with a menu but doesn't document; without them it would only be
 light again.

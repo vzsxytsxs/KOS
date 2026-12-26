@@ -54,6 +54,12 @@ namespace KosTasks
         uint32_t Threads = 0, Handles = 0;
         bool Window = false;   // has a window of its own on the desktop
         bool Suspended = false;
+        // the Details page's, from the same table
+        uint32_t Session = 0, PageFaults = 0, HardFaults = 0, PeakThreads = 0;
+        int Priority = 0; // its base
+        uint64_t Cycles = 0, WorkingSet = 0, PeakWorkingSet = 0, Virtual = 0, Commit = 0, Paged = 0, Nonpaged = 0, Switches = 0; // Switches: its threads' context switches
+        uint64_t Reads = 0, Writes = 0, Others = 0, ReadBytes = 0, WriteBytes = 0, OtherBytes = 0;
+        std::wstring Description, Company, Architecture; // from its file
     };
 
     /// Reads SYSTEM_PROCESS_INFORMATION records (x64). Every offset is checked against the buffer's size, and a name against the
@@ -201,7 +207,7 @@ namespace KosTasks
 #ifdef KOS_TASKS_EXPORTS // the tests' functions: KosTasksCore.dll only, never KosTasks.exe (shell\build.cmd)
 extern "C"
 {
-    /// Lines "pid|parent|created|name|cpuTime|memory|threads|handles|suspended". Returns the length; -1 when out is too small, -2 when the records don't add up.
+    /// Lines "pid|parent|created|name|cpuTime|memory|threads|handles|suspended|session|base priority|working set|commit|context switches|bytes written". Returns the length; -1 when out is too small, -2 when the records don't add up.
     __declspec(dllexport) int KosTasksParse(const unsigned char* data, int size, wchar_t* out, int outLength);
     __declspec(dllexport) void* KosTasksNew(const wchar_t* windowsFolder);
     __declspec(dllexport) void KosTasksFree(void* list);
