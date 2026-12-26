@@ -34,6 +34,18 @@ public sealed class AdminFolderTests : IDisposable
     }
 
     [Fact]
+    public void A_folder_for_administrators_only_gives_nobody_else_anything()
+    {
+        if (TestLinks.NotElevated(_out)) return;
+        var dir = Path.Combine(_root, "Stutters");
+        AdminFolder.Prepare(_root, dir, usersRead: false);
+        File.WriteAllText(Path.Combine(dir, "ring.etl"), "x");
+        SecurityIdentifier[] allowed = [new(WellKnownSidType.BuiltinAdministratorsSid, null), new(WellKnownSidType.LocalSystemSid, null)];
+        foreach (FileSystemSecurity acl in new FileSystemSecurity[] { new DirectoryInfo(dir).GetAccessControl(), new FileInfo(Path.Combine(dir, "ring.etl")).GetAccessControl() })
+            Assert.All(acl.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>(), r => Assert.Contains((SecurityIdentifier)r.IdentityReference, allowed));
+    }
+
+    [Fact]
     public void A_junction_is_refused_as_the_folder_and_as_the_root()
     {
         var target = Directory.CreateDirectory(Path.Combine(_root, "target")).FullName;

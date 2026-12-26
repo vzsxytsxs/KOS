@@ -1288,6 +1288,45 @@
                         </DockPanel>
                         <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StabilityNoSessions}" Visibility="{Binding NoSessions, Converter={StaticResource BoolToVis}}" />
                         <TextBlock Text="{Binding SelectedSession.Session.Summary}" TextWrapping="Wrap" FontWeight="SemiBold" Margin="0,0,0,10" />
+                        <!-- Why it stuttered: the summary, then each stutter with what was happening, what to try and the page that helps -->
+                        <ContentControl Content="{Binding Stutters}" Focusable="False" Visibility="{Binding Stutters, Converter={StaticResource NotEmptyToVis}}">
+                            <ContentControl.ContentTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource Tile}" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+                                                <TextBlock Text="{x:Static t:Txt.GameStutterTitle}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                <TextBlock Style="{StaticResource InfoIcon}" AutomationProperties.HelpText="{x:Static t:Txt.GameStutterNote}" VerticalAlignment="Center">
+                                                    <TextBlock.ToolTip><ToolTip MaxWidth="460"><TextBlock Text="{x:Static t:Txt.GameStutterNote}" TextWrapping="Wrap" /></ToolTip></TextBlock.ToolTip>
+                                                </TextBlock>
+                                            </StackPanel>
+                                            <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource Secondary}" Text="{Binding Note}" TextWrapping="Wrap" Visibility="{Binding Note, Converter={StaticResource NotEmptyToVis}}" />
+                                            <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="0,6,0,0" Grid.IsSharedSizeScope="True">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Grid Margin="0,4">
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" SharedSizeGroup="StutterTime" /><ColumnDefinition Width="Auto" SharedSizeGroup="StutterLength" />
+                                                                <ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Time}" Margin="0,0,12,0" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Length}" FontWeight="SemiBold" Margin="0,0,12,0" />
+                                                            <StackPanel Grid.Column="2">
+                                                                <TextBlock Text="{Binding What}" TextWrapping="Wrap" />
+                                                                <TextBlock Style="{StaticResource Secondary}" Text="{Binding Try}" TextWrapping="Wrap" Visibility="{Binding Try, Converter={StaticResource NotEmptyToVis}}" />
+                                                            </StackPanel>
+                                                            <Button Grid.Column="3" Style="{StaticResource LinkButton}" FontSize="12" Content="{Binding Link}" Command="{Binding OpenCommand}" VerticalAlignment="Top" Margin="12,0,0,0"
+                                                                    Visibility="{Binding Link, Converter={StaticResource NotEmptyToVis}}" />
+                                                        </Grid>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ContentControl.ContentTemplate>
+                        </ContentControl>
                         <!-- The report's sections as tiles (CPU, memory and GPU, what interfered...), two per row from 400 px each: every line stays one line -->
                         <ItemsControl ItemsSource="{Binding SessionSections}" Focusable="False">
                             <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="400" Spacing="10" MaxColumns="2" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>

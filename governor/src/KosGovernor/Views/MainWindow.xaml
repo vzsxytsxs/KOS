@@ -1412,6 +1412,18 @@
                                                             <TextBlock Text="{x:Static t:Txt.GvRecordSession}" VerticalAlignment="Center" TextWrapping="Wrap" />
                                                         </DockPanel>
                                                     </Border>
+                                                    <Border Style="{StaticResource FieldRow}">
+                                                        <StackPanel IsEnabled="{Binding SessionReport}">
+                                                            <DockPanel>
+                                                                <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding StutterPing}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GameStutterPingSwitch}" AutomationProperties.HelpText="{x:Static t:Txt.GameStutterPingHelp}" />
+                                                                <TextBlock Text="{x:Static t:Txt.GameStutterPingSwitch}" ToolTip="{x:Static t:Txt.GameStutterPingHelp}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                            </DockPanel>
+                                                            <DockPanel Margin="0,8,0,0" Visibility="{Binding StutterPing, Converter={StaticResource BoolToVis}}">
+                                                                <TextBlock Text="{x:Static t:Txt.GameStutterPingAddress}" Style="{StaticResource Secondary}" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                                                <TextBox Text="{Binding StutterPingHost, UpdateSourceTrigger=LostFocus}" Width="200" HorizontalAlignment="Left" AutomationProperties.Name="{x:Static t:Txt.GameStutterPingAddress}" />
+                                                            </DockPanel>
+                                                        </StackPanel>
+                                                    </Border>
                                                 </StackPanel>
                                             </Border>
                                             <Border Style="{StaticResource GmCard}" Margin="0,0,0,10">

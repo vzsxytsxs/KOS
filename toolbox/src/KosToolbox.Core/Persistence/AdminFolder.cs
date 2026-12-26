@@ -24,18 +24,19 @@ public static class AdminFolder
     /// (whoever owns the root can rename or replace what is in it, so a user-owned TheKOS folder makes every elevated writer refuse). A root that doesn't exist is
     /// made protected too, like the folders in it. The root's owner is checked here and not in <see cref="Problem"/> because other callers pass a drive root.
     /// </summary>
-    public static void Prepare(string root, string dir)
+    /// <param name="usersRead">False: a new folder isn't even readable by standard users (what is in it can tell them about the kernel).</param>
+    public static void Prepare(string root, string dir, bool usersRead = true)
     {
         if (!Directory.Exists(root)) Create(root);
         if (Problem(root, dir) is { } problem) throw new InvalidOperationException(problem);
         if (OwnerProblem(root) is { } rootProblem) throw new InvalidOperationException(rootProblem);
         if (Directory.Exists(dir)) return;
-        Create(dir);
+        Create(dir, usersRead);
         if (Problem(root, dir) is { } after) throw new InvalidOperationException(after);
         if (OwnerProblem(root) is { } rootAfter) throw new InvalidOperationException(rootAfter);
     }
 
-    static void Create(string dir)
+    static void Create(string dir, bool usersRead = true)
     {
         var admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
         var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
@@ -46,7 +47,7 @@ public static class AdminFolder
         acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
         acl.AddAccessRule(new FileSystemAccessRule(system, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
         acl.AddAccessRule(new FileSystemAccessRule(admins, FileSystemRights.FullControl, inherit, PropagationFlags.None, AccessControlType.Allow));
-        acl.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
+        if (usersRead) acl.AddAccessRule(new FileSystemAccessRule(users, FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize, inherit, PropagationFlags.None, AccessControlType.Allow));
         // Created already with the protected descriptor; if another process creates the folder first, nothing changes and the re-read refuses.
         new DirectoryInfo(dir).Create(acl);
     }

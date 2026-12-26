@@ -233,6 +233,18 @@ public sealed partial class ConfigViewModel
         set { if (value != _config.General.SessionReport) Mutate(c => c.General.SessionReport = value); }
     }
 
+    public bool StutterPing
+    {
+        get => _config.General.StutterPing;
+        set { if (value != _config.General.StutterPing) Mutate(c => c.General.StutterPing = value); }
+    }
+
+    public string StutterPingHost
+    {
+        get => _config.General.StutterPingHost;
+        set { if (value.Trim() is var host && host != _config.General.StutterPingHost) Mutate(c => c.General.StutterPingHost = host); }
+    }
+
     /// <summary>0 English, 1 Portuguese (Brazil): KOS's one language choice (UiLanguage, shared with KOS Toolbox). This window keeps the language it opened with.</summary>
     public int LanguageIndex
     {

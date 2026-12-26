@@ -287,6 +287,10 @@ public sealed class GeneralSettings
     public int EngineIntervalMs { get; set; } = 3000;
     /// <summary>Records the gamemode session report (CPU, memory, GPU and what interfered) while gamemode is on.</summary>
     public bool SessionReport { get; set; } = true;
+    /// <summary>During a listed game with the session report on, pings the router and <see cref="StutterPingHost"/> four times a second, to
+    /// tell whether the network dropped at a stutter. Off by default: it is traffic (docs/network.md).</summary>
+    public bool StutterPing { get; set; }
+    public string StutterPingHost { get; set; } = "1.1.1.1";
 }
 
 public sealed class GovernorConfig
