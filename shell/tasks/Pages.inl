@@ -86,7 +86,10 @@
         if (row < 0 || row >= TableCount(t) || !ListView_GetItemRect(t.List, row, &all, LVIR_BOUNDS)) return;
         RECT whole;
         GetClientRect(t.List, &whole);
-        all.left = 0; all.right = whole.right;
+        // to the last column's edge, no further: what is right of it isn't the row's, and Windows' list doesn't draw it again with the row
+        all.left = 0;
+        all.right = 0;
+        for (int c = 0; c < TableColumns(t); c++) all.right = (std::max)(all.right, ColumnPlace(t, c).right);
         const bool chosen = ListView_GetItemState(t.List, row, LVIS_SELECTED) != 0;
         const bool ended = IsDetails(t) && g_details.At(row).Ended;
         Fill(dc, all, chosen ? Focused(t.List) ? Press : Quiet : row == t.Hot ? Hover : Sheet);
