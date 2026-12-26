@@ -29,8 +29,10 @@ keyboard; a click on a column's name sorts by it, a second one the other way.
 
 - **Grouped**: Apps, Background, Windows. An app is a process with a window, with the processes it opened inside it; closed, its row adds
   them up. When the window belongs to a helper in the program's own folder, the app is the program. File Explorer opens nearly everything,
-  so it is nobody's app. A game in a Steam library is its own app, not a piece of Steam. The Windows
-  group is about where a program runs from (Windows' folder, without the parts of it any user can write to): it doesn't prove who made it.
+  so it is nobody's parent here; with a folder open it is an app, alone. The desktop's own pieces (the start menu, the quick settings) are
+  never apps. A game in a Steam library is its own app, not a piece of Steam. **Windows** has what the PC or the desktop stops without
+  (the kernel's own, csrss, wininit, winlogon, services, lsass, svchost, dwm, sihost, explorer, from Windows' folder); a driver's service,
+  conhost or a COM server is in the background, though its file is in Windows' folder too.
   A program moves to Apps as soon as its window shows (Windows tells KOS Tasks that a window appeared; nothing goes into another
   program for it), except while the mouse is over the list, which holds still.
 - **Tree**: who opened whom. Windows gives the number of a closed process to a new one, so a parent counts only when it is older than its
@@ -58,7 +60,8 @@ whether it is expanded and how deep it is).
 ## Performance
 
 The last 60 seconds of the processor, the memory, each disk, each connected network adapter and each graphics card (a VPN's traffic is in
-the adapter it goes through). While the window is minimized nothing is read, and the chart shows the break.
+the adapter it goes through). While the window is minimized only what the charts show is read, so they have
+no hole.
 
 In Classic each page has more on it: what the processor is (sockets, cores, caches), how the memory is divided (in use, changed, standby,
 free) and what is in its slots, a second chart with a disk's reads and writes or a card's memory, what a network adapter sends (dashed) and

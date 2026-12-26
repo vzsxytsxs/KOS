@@ -260,6 +260,25 @@ namespace KosTasks
     }
     bool ProcessList::IsShell(const Process& p) const { return SameText(p.Path, _windows + L"\\explorer.exe"); }
 
+    /// The parts of Windows a task manager calls Windows' own: what the PC stops without, and what makes the desktop. The rest of what
+    /// comes in Windows' folder (a driver's service, conhost, a COM server) is a background process as any other program's.
+    bool ProcessList::IsWindowsPart(const Process& p) const
+    {
+        if (p.Path.find(L'\\') == std::wstring::npos || IsShell(p)) return true; // no file at all (System), or a name instead of one (Registry): the kernel's own
+        for (const wchar_t* name : { L"smss", L"csrss", L"wininit", L"winlogon", L"services", L"lsass", L"lsaiso", L"svchost", L"dwm", L"sihost" })
+            if (SameText(p.Path, _windows + L"\\System32\\" + name + L".exe")) return true;
+        return false;
+    }
+
+    /// The desktop's own pieces have windows (the start menu, the quick settings) and are nobody's apps.
+    bool ProcessList::IsShellPiece(const Process& p) const
+    {
+        if (!InWindows(p.Path)) return false;
+        for (const wchar_t* name : { L"sihost", L"ShellHost", L"ShellExperienceHost", L"StartMenuExperienceHost", L"SearchHost", L"SearchApp", L"TextInputHost", L"LockApp", L"ApplicationFrameHost" })
+            if (SameText(p.Name, std::wstring(name) + L".exe")) return true;
+        return false;
+    }
+
     void ProcessList::Update(std::vector<Process> processes, bool frozen)
     {
         if (frozen && !_nodes.empty())
@@ -320,7 +339,7 @@ namespace KosTasks
         std::vector<int> climbs(_nodes.size(), -1);
         for (size_t i = 0; i < _nodes.size(); i++)
         {
-            if (!_nodes[i].Window) continue;
+            if (!_nodes[i].Window || IsShellPiece(_nodes[i])) continue;
             int top = static_cast<int>(i);
             for (int p = _nodes[i].ParentNode; p >= 0 && !IsShell(_nodes[p]) && !InWindows(_nodes[p].Path) && PieceOf(_nodes[i].Path, _nodes[p].Path); p = _nodes[p].ParentNode) top = p;
             climbs[i] = top;
@@ -332,8 +351,8 @@ namespace KosTasks
             Node& node = _nodes[i];
             for (int p = static_cast<int>(i); p >= 0 && !IsShell(_nodes[p]); p = _nodes[p].ParentNode) // the shell itself isn't one either
                 if (climbs[p] >= 0) { node.App = top(p); break; }
-            // no file at all (System), or a name instead of one (Registry, Memory Compression): the kernel's own
-            node.Of = node.App >= 0 ? Group::Apps : node.Path.find(L'\\') == std::wstring::npos || InWindows(node.Path) ? Group::Windows : Group::Background;
+            if (node.Window && IsShell(node)) node.App = static_cast<int>(i); // File Explorer with a folder open is an app, alone
+            node.Of = node.App >= 0 ? Group::Apps : IsWindowsPart(node) ? Group::Windows : Group::Background;
         }
     }
 
@@ -357,7 +376,7 @@ namespace KosTasks
 
     const std::wstring& ProcessList::Label(const Node& node, size_t index) const
     {
-        return node.App == static_cast<int>(index) && !node.Title.empty() ? node.Title : node.Name;
+        return (node.App == static_cast<int>(index) || node.App < 0) && !node.Title.empty() ? node.Title : node.Name;
     }
 
     /// Gives every process its rank, and every process its children in that order.

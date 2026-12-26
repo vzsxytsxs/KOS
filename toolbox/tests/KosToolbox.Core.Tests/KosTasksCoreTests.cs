@@ -74,7 +74,7 @@ public sealed class KosTasksCoreTests : IDisposable
     [Fact]
     public void AnAppHasItsChildrenInside_TheShellIsNobodysApp_AndTheRestIsBackgroundOrWindows()
     {
-        Update(P(4, 0, "System"), P(100, 4, Explorer, window: true), P(200, 100, @"C:\Apps\Fox\fox.exe", window: true, title: "Fox"), P(210, 200, @"C:\Apps\Fox\fox.exe"),
+        Update(P(4, 0, "System"), P(100, 4, Explorer), P(200, 100, @"C:\Apps\Fox\fox.exe", window: true, title: "Fox"), P(210, 200, @"C:\Apps\Fox\fox.exe"),
             P(211, 210, @"C:\Windows\System32\conhost.exe"), P(300, 100, @"C:\Apps\tray.exe"), P(400, 4, Svchost));
         Open("Fox");
         Open("[Background]");
@@ -94,17 +94,40 @@ public sealed class KosTasksCoreTests : IDisposable
         Assert.Equal(["-[Apps] (3)", "+steam.exe (3)", "+game.exe (2)", "other.exe"], Names()[..4]);
     }
 
-    /// <summary>A program in a part of Windows' folder any user can write to is not shown as Windows'.</summary>
+    /// <summary>Windows' own processes are the ones the PC or the desktop stops without, from their own place; the rest of Windows' folder
+    /// (a driver's service, a COM server) is in the background.</summary>
     [Theory]
-    [InlineData(@"C:\Windows\System32\x.exe", "[Windows]")]
-    [InlineData(@"C:\Windows\Temp\x.exe", "[Background]")]
-    [InlineData(@"c:\windows\system32\spool\drivers\color\x.exe", "[Background]")]
-    [InlineData(@"C:\Windows\Temporary\x.exe", "[Windows]")]
-    [InlineData(@"C:\WindowsApps\x.exe", "[Background]")]
-    public void OnlyWindowsOwnFoldersAreWindows(string path, string group)
+    [InlineData(@"C:\Windows\System32\svchost.exe", "[Windows]")]
+    [InlineData(@"c:\windows\system32\CSRSS.exe", "[Windows]")]
+    [InlineData(@"C:\Windows\explorer.exe", "[Windows]")]
+    [InlineData(@"C:\Windows\System32\DriverStore\FileRepository\nv.inf_amd64\Display.NvContainer\NVDisplay.Container.exe", "[Background]")]
+    [InlineData(@"C:\Windows\System32\conhost.exe", "[Background]")]
+    [InlineData(@"C:\Windows\Temp\svchost.exe", "[Background]")]
+    [InlineData(@"C:\Apps\explorer.exe", "[Background]")]
+    public void OnlyWindowsOwnProcessesAreWindows(string path, string group)
     {
         Update(P(10, 0, path));
         Assert.Contains($"+{group} (1)", Names());
+    }
+
+    /// <summary>File Explorer with a folder open is an app, without the programs it opened; the desktop's own pieces never are.</summary>
+    [Fact]
+    public void AnOpenFolderIsAnApp_TheDesktopsPiecesAreNot()
+    {
+        Update(P(100, 0, Explorer, window: true, title: "Windows Explorer"), P(200, 100, @"C:\x\a.exe", window: true),
+            P(300, 0, @"C:\Windows\System32\sihost.exe"), P(310, 300, @"C:\Windows\System32\ShellHost.exe", window: true), P(400, 0, @"C:\x\ShellHost.exe", window: true));
+        KosTasksSort(_list, Pid, 0);
+        KosTasksExpand(_list, 0);
+        Assert.Equal(["-[Apps] (3)", "Windows Explorer", "a.exe", "ShellHost.exe", "-[Background] (1)", "ShellHost.exe", "-[Windows] (1)", "sihost.exe"], Names());
+    }
+
+    /// <summary>What is in no app has its program's own name; a piece of an app its file's.</summary>
+    [Fact]
+    public void ABackgroundProcessHasItsProgramsName()
+    {
+        Update(P(10, 0, @"C:\x\a.exe", window: true, title: "App"), P(11, 10, @"C:\x\a.exe", title: "App"), P(20, 0, @"C:\x\b.exe", title: "Helper"));
+        KosTasksExpand(_list, 1);
+        Assert.Equal(["-App (2)", " a.exe", "-[Background] (1)", "Helper"], Names()[1..5]);
     }
 
     /// <summary>The kernel's own processes have a name where others have a file ("Registry").</summary>

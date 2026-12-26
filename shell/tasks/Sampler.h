@@ -33,11 +33,12 @@ namespace KosTasks
     {
         std::vector<Process> Processes;
         long Error = 0;       // the process list couldn't be read: Windows' status
+        bool Light = false;    // no process list in it: the window is minimized
         bool Early = false;    // asked for between two regular readings: the charts, one point a second, leave it out
         bool Measured = false; // the second reading on: CPU, disk and network have numbers
         double Cpu = 0, Mhz = 0;
         std::wstring CpuName;
-        uint32_t Threads = 0, Handles = 0;
+        uint32_t Count = 0, Threads = 0, Handles = 0; // Count: the processes
         Machine Pc;
         uint64_t MemoryTotal = 0, MemoryAvailable = 0, Committed = 0, CommitLimit = 0, Cached = 0, Paged = 0, Nonpaged = 0, Modified = 0, Free = 0;
         std::vector<GpuCard> Cards;
@@ -64,8 +65,8 @@ namespace KosTasks
         std::unique_ptr<Sample> Take();
         /// Something on screen changed: read now, not at the next second (at most four times a second).
         void Soon();
-        /// Minimized: the thread waits, and nothing is read until it is false again.
-        void Pause(bool paused);
+        /// Minimized: only what the charts show is read, so they have no hole; no process list and no windows.
+        void Light(bool light);
     private:
         struct State;
         std::unique_ptr<State> _state;

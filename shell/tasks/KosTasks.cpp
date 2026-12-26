@@ -20,7 +20,6 @@
 #include <condition_variable>
 #include <cstdarg>
 #include <cwchar>
-#include <limits>
 #include <mutex>
 #include <queue>
 #include <set>
@@ -135,7 +134,6 @@ namespace
     /// What was read from a program's file, on the thread that reads files.
     struct FileInfo { std::wstring Path, Title; HICON Icon = nullptr; };
 
-    constexpr double Gap = std::numeric_limits<double>::quiet_NaN(); // a second nothing was read (minimized): the chart shows a break
     constexpr size_t Seconds = 60;
     /// One of the Classic style's large numbers; Mark: the line of the chart it is about (1 solid, 2 dashed).
     struct Stat { std::wstring Name, Value; int Mark = 0; };
@@ -253,7 +251,7 @@ namespace
         for (Process& p : processes)
         {
             const auto [file, added] = g_files.try_emplace(p.Path);
-            p.Title = file->second.Title;
+            p.Title = !p.Services.empty() && CompareStringOrdinal(p.Name.c_str(), -1, L"svchost.exe", -1, TRUE) == CSTR_EQUAL ? Fmt(T::ServiceHost(), p.Services.c_str()) : file->second.Title;
             if (!added || !IsDrivePath(p.Path)) continue;
             const auto [drive, first] = fixed.try_emplace(p.Path[0]);
             if (first) drive->second = GetDriveTypeW(p.Path.substr(0, 3).c_str()) != DRIVE_REMOTE;
@@ -273,6 +271,20 @@ namespace
             if (file.second.Icon) DestroyIcon(file.second.Icon);
             return true;
         });
+    }
+
+    /// What a program without an icon of its own gets: Windows' icon for any program, asked of Windows.
+    HICON NoIcon()
+    {
+        static HICON icon;
+        static int size;
+        if (icon && size == Px(16)) return icon;
+        if (icon) DestroyIcon(icon);
+        icon = nullptr;
+        size = Px(16);
+        SHSTOCKICONINFO info{ sizeof info };
+        if (FAILED(SHGetStockIconInfo(SIID_APPLICATION, SHGSI_ICONLOCATION, &info)) || SHDefExtractIconW(info.szPath, info.iIcon, 0, &icon, nullptr, static_cast<UINT>(size)) != S_OK) icon = CopyIcon(LoadIconW(nullptr, IDI_APPLICATION));
+        return icon;
     }
 
     // ---------- the list ----------
@@ -396,10 +408,13 @@ namespace
 
     const wchar_t* GroupName(Group group) { return group == Group::Apps ? T::Apps() : group == Group::Background ? T::Background() : T::Windows(); }
 
+    /// A service host's name already says its services.
+    bool InTitle(const Process& p) { return !p.Services.empty() && p.Title.ends_with(p.Services); }
+
     std::wstring NameText(const Row& row)
     {
         std::wstring text = row.IsGroup ? GroupName(row.Of) : g_processes.Text(row, Column::Name);
-        if (!row.IsGroup)
+        if (!row.IsGroup && !InTitle(g_processes.Nodes()[row.Node]))
             if (const auto& services = g_processes.Nodes()[row.Node].Services; !services.empty()) text += L"  " + services;
         if (row.IsGroup || row.HasChildren) text += Fmt(L" (%d)", static_cast<int>(row.Count));
         return text;
@@ -686,15 +701,9 @@ namespace
             part.left += Px(23); part.right = cell.right;
             const auto file = g_files.find(node->Path);
             const int size = Px(16), top = (all.top + all.bottom - size) / 2;
-            if (file != g_files.end() && file->second.Icon) DrawIconEx(dc, part.left, top, file->second.Icon, size, size, 0, nullptr, DI_NORMAL);
-            else
-            {
-                // a program without an icon: a small window
-                Rounded(dc, { part.left, top + Px(2), part.left + size, top + Px(14) }, 0, Control, Muted);
-                Fill(dc, { part.left + Px(3), top + Px(5), part.left + Px(9), top + Px(11) }, g_look.Graph[0]);
-            }
+            DrawIconEx(dc, part.left, top, file != g_files.end() && file->second.Icon ? file->second.Icon : NoIcon(), size, size, 0, nullptr, DI_NORMAL);
             part.left += size + Px(6);
-            std::wstring name = g_processes.Text(row, Column::Name), after = node->Services;
+            std::wstring name = g_processes.Text(row, Column::Name), after = InTitle(*node) ? L"" : node->Services;
             if (row.HasChildren) name += Fmt(L" (%d)", static_cast<int>(row.Count));
             if (!ShowsColumn(Column::Status) && (node->Ended || node->Suspended)) after += std::wstring(after.empty() ? L"" : L"  ") + (node->Ended ? T::Ended() : T::Suspended());
             Write(dc, name, part, g_text, ink);
@@ -747,8 +756,7 @@ namespace
             {
                 const auto file = g_files.find(node->Path);
                 const int size = Px(16), top = (all.top + all.bottom - size) / 2;
-                if (file != g_files.end() && file->second.Icon) DrawIconEx(dc, part.left, top, file->second.Icon, size, size, 0, nullptr, DI_NORMAL);
-                else Rounded(dc, { part.left, top, part.left + size, top + size }, g_look.Radius ? Px(3) : 0, Control, Line2);
+                DrawIconEx(dc, part.left, top, file != g_files.end() && file->second.Icon ? file->second.Icon : NoIcon(), size, size, 0, nullptr, DI_NORMAL);
                 part.left += size + Px(8);
             }
             const std::wstring name = row.IsGroup ? GroupName(row.Of) : g_processes.Text(row, Column::Name);
@@ -756,7 +764,7 @@ namespace
             Write(dc, name, part, font, row.IsGroup ? g_look.Group : ink);
             part.left += WidthOf(dc, name, font) + Px(6);
             std::wstring after = row.IsGroup || row.HasChildren ? Fmt(L"(%d)", static_cast<int>(row.Count)) : L"";
-            if (node && !node->Services.empty()) after += (after.empty() ? L"" : L"  ") + node->Services;
+            if (node && !node->Services.empty() && !InTitle(*node)) after += (after.empty() ? L"" : L"  ") + node->Services;
             if (node && node->Ended) after += std::wstring(after.empty() ? L"" : L"  ") + T::Ended();
             else if (node && node->Suspended) after += std::wstring(after.empty() ? L"" : L"  ") + T::Suspended();
             if (part.left < part.right) Write(dc, after, part, row.IsGroup ? font : g_text, row.IsGroup ? g_look.Group : Muted);
@@ -942,7 +950,7 @@ namespace
     /// The next round number over the busiest second shown (steps: 1, 2, 5, 10...), from least up.
     double RoundTop(const std::vector<double>& a, const std::vector<double>& b, double least)
     {
-        for (const auto* line : { &a, &b }) for (const double v : *line) if (v > least) least = v; // a gap is never more
+        for (const auto* line : { &a, &b }) for (const double v : *line) least = (std::max)(least, v);
         const double top = std::pow(10, std::ceil(std::log10(least)));
         for (const double part : { 0.2, 0.5 }) if (least <= top * part) return top * part;
         return top;
@@ -974,11 +982,11 @@ namespace
         const auto percent = [](double value) { return Fmt(L"%.0f%%", value); };
         const std::wstring none = L"\u2013", speed = s.Mhz > 0 ? Fmt(L"%.2f GHz", s.Mhz / 1000) : none, uptime = Fmt(L"%llu:%02llu:%02llu:%02llu", up / 86400, up / 3600 % 24, up / 60 % 60, up % 60);
         Resource& cpu = Measure(L"cpu", T::Cpu(), s.CpuName, s.Cpu, FormatPercent(s.Cpu), Fmt(T::PercentUse()), L"100%",
-            { { T::Utilization(), FormatPercent(s.Cpu) }, { T::Speed(), s.Mhz > 0 ? Fmt(L"%.2f GHz", s.Mhz / 1000) : L"\u2013" }, { T::Processes(), std::to_wstring(s.Processes.size()) }, { T::Threads(), std::to_wstring(s.Threads) },
+            { { T::Utilization(), FormatPercent(s.Cpu) }, { T::Speed(), s.Mhz > 0 ? Fmt(L"%.2f GHz", s.Mhz / 1000) : L"\u2013" }, { T::Processes(), std::to_wstring(s.Count) }, { T::Threads(), std::to_wstring(s.Threads) },
               { T::UpTime(), Fmt(L"%llu:%02llu:%02llu", up / 3600, up / 60 % 60, up % 60) } });
         const Machine& pc = s.Pc;
         cpu.Side = percent(s.Cpu) + L"  " + speed;
-        cpu.Rows = { { { T::Utilization(), percent(s.Cpu) }, { T::Speed(), speed } }, { { T::Processes(), std::to_wstring(s.Processes.size()) }, { T::Threads(), std::to_wstring(s.Threads) }, { T::Handles(), std::to_wstring(s.Handles) } }, { { T::UpTime(), uptime } } };
+        cpu.Rows = { { { T::Utilization(), percent(s.Cpu) }, { T::Speed(), speed } }, { { T::Processes(), std::to_wstring(s.Count) }, { T::Threads(), std::to_wstring(s.Threads) }, { T::Handles(), std::to_wstring(s.Handles) } }, { { T::UpTime(), uptime } } };
         cpu.Pairs = { { T::BaseSpeed(), Fmt(L"%.2f GHz", pc.BaseMhz / 1000) }, { T::Sockets(), std::to_wstring(pc.Sockets) }, { T::Cores(), std::to_wstring(pc.Cores) }, { T::Logical(), std::to_wstring(pc.Logical) }, { T::Virtualization(), pc.Virtualization ? T::Enabled() : T::Disabled() } };
         for (int i = 0; i < 3; i++) if (pc.Cache[i]) cpu.Pairs.emplace_back(Fmt(T::CacheN(), i + 1), SizeText(pc.Cache[i]));
         const uint64_t used = s.MemoryTotal - s.MemoryAvailable;
@@ -1084,29 +1092,26 @@ namespace
 
     COLORREF ColorOf(const Resource& r) { return g_look.Graph[r.Key == L"memory" ? 1 : r.Key.starts_with(L"disk:") ? 2 : r.Key.starts_with(L"net:") ? 3 : r.Key.starts_with(L"gpu:") ? 4 : 0]; }
 
-    /// The last minute as a line, the newest second at the right edge; a second without a reading is a break in it. GDI+ smooths it: a
+    /// The last minute as a line, the newest second at the right edge. GDI+ smooths it: a
     /// few lines a second don't pay for the tens of megabytes a Direct2D device takes. under: what fills the space below it, or nothing.
     void DrawLine(Gdiplus::Graphics& graphics, const RECT& r, const std::vector<double>& history, double max, size_t span, const Gdiplus::Pen& pen, const Gdiplus::Brush* under, float inset)
     {
         const auto width = static_cast<float>(r.right - r.left), height = static_cast<float>(r.bottom - r.top);
         const size_t count = (std::min)(history.size(), span);
         const auto value = [&](size_t i) { return history[history.size() - count + i]; }; // from the oldest shown
-        for (size_t i = 0; i < count;)
+        if (count < 2) return;
+        std::vector<Gdiplus::PointF> line;
+        for (size_t i = 0; i < count; i++)
+            line.emplace_back(static_cast<float>(r.right) - static_cast<float>(count - 1 - i) * width / static_cast<float>(span - 1),
+                              static_cast<float>(r.bottom) - inset - static_cast<float>(std::clamp(value(i) / max, 0.0, 1.0)) * (height - 2 * inset));
+        if (under)
         {
-            std::vector<Gdiplus::PointF> line;
-            for (; i < count && !std::isnan(value(i)); i++)
-                line.emplace_back(static_cast<float>(r.right) - static_cast<float>(count - 1 - i) * width / static_cast<float>(span - 1),
-                                  static_cast<float>(r.bottom) - inset - static_cast<float>(std::clamp(value(i) / max, 0.0, 1.0)) * (height - 2 * inset));
-            if (line.size() > 1)
-            {
-                std::vector<Gdiplus::PointF> area = line;
-                area.emplace_back(line.back().X, static_cast<float>(r.bottom));
-                area.emplace_back(line.front().X, static_cast<float>(r.bottom));
-                if (under) graphics.FillPolygon(under, area.data(), static_cast<INT>(area.size()));
-                graphics.DrawLines(&pen, line.data(), static_cast<INT>(line.size()));
-            }
-            if (line.empty()) i++; // a second without a reading
+            std::vector<Gdiplus::PointF> area = line;
+            area.emplace_back(line.back().X, static_cast<float>(r.bottom));
+            area.emplace_back(line.front().X, static_cast<float>(r.bottom));
+            graphics.FillPolygon(under, area.data(), static_cast<INT>(area.size()));
         }
+        graphics.DrawLines(&pen, line.data(), static_cast<INT>(line.size()));
     }
 
     void DrawHistory(HDC dc, const RECT& r, const Resource& resource, bool big)
@@ -1578,7 +1583,7 @@ namespace
         MeasureAll(*g_last);
         g_mouseOver = MouseOverRows();
         if (g_last->Error) ShowStrip();
-        if (!g_performance) ApplyProcesses(Still());
+        if (!g_performance && !g_last->Light) ApplyProcesses(Still());
         g_measured = g_measured || g_last->Measured;
         if (!g_performance) InvalidateRect(g_header, nullptr, FALSE);
     }
@@ -1949,12 +1954,11 @@ namespace
             case WM_PAINT: PaintWindow(window, PaintFrame); return 0;
             case WM_SIZE:
                 if (!g_list) return 0;
-                if (wParam == SIZE_MINIMIZED) { g_minimized = true; g_sampler->Pause(true); return 0; }
+                if (wParam == SIZE_MINIMIZED) { g_minimized = true; g_sampler->Light(true); return 0; }
                 if (g_sampler)
                 {
-                    if (g_minimized) for (Resource& r : g_resourceList) { Add(r.History, Gap); if (!r.Solid.empty()) Add(r.Solid, Gap); if (!r.Dashed.empty()) Add(r.Dashed, Gap); }
                     g_minimized = false;
-                    g_sampler->Pause(false);
+                    g_sampler->Light(false);
                 }
                 Place();
                 return 0;

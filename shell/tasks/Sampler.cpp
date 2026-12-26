@@ -17,6 +17,7 @@
 #include <wtsapi32.h>
 #include <ip2string.h>
 #include <intrin.h>
+#include <atomic>
 #include <cwchar>
 #include <mutex>
 #include <set>
@@ -87,6 +88,7 @@ namespace KosTasks
             GetWindowThreadProcessId(window, &pid);
             wchar_t name[64] = L"";
             GetClassNameW(window, name, ARRAYSIZE(name));
+            if (wcscmp(name, L"Progman") == 0) return TRUE; // the desktop itself
             if (wcscmp(name, L"ApplicationFrameWindow") != 0) { pids.insert(pid); return TRUE; }
             // a Store app's frame belongs to Windows; the app's own window is inside it
             for (HWND inside = nullptr; (inside = FindWindowExW(window, inside, nullptr, nullptr)) != nullptr;)
@@ -241,7 +243,8 @@ namespace KosTasks
         std::mutex Lock;
         std::unique_ptr<Sample> Newest; // under Lock
         std::thread Thread;
-        HANDLE Stop = CreateEventW(nullptr, TRUE, FALSE, nullptr), Run = CreateEventW(nullptr, TRUE, TRUE, nullptr), Kick = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        std::atomic<bool> Minimized = false;
+        HANDLE Stop = CreateEventW(nullptr, TRUE, FALSE, nullptr), Kick = CreateEventW(nullptr, FALSE, FALSE, nullptr);
 
         void ReadUsers(const std::set<uint32_t>& pids, std::map<uint32_t, std::wstring>& out)
         {
@@ -308,7 +311,6 @@ namespace KosTasks
                 p.Path = known.Path; p.User = known.User;
                 p.Window = windows.contains(p.Id.Pid);
                 if (const auto service = ServiceNames.find(p.Id.Pid); service != ServiceNames.end()) p.Services = service->second;
-                sample.Threads += p.Threads;
             }
             Seen = std::move(seen);
         }
@@ -444,7 +446,7 @@ namespace KosTasks
             MEMORYSTATUSEX memory{ sizeof memory };
             if (GlobalMemoryStatusEx(&memory)) { sample.MemoryTotal = memory.ullTotalPhys; sample.MemoryAvailable = memory.ullAvailPhys; }
             PERFORMANCE_INFORMATION p{ sizeof p };
-            if (GetPerformanceInfo(&p, sizeof p)) { sample.Committed = static_cast<uint64_t>(p.CommitTotal) * p.PageSize; sample.CommitLimit = static_cast<uint64_t>(p.CommitLimit) * p.PageSize; sample.Cached = static_cast<uint64_t>(p.SystemCache) * p.PageSize; sample.Paged = static_cast<uint64_t>(p.KernelPaged) * p.PageSize; sample.Nonpaged = static_cast<uint64_t>(p.KernelNonpaged) * p.PageSize; sample.Handles = p.HandleCount; }
+            if (GetPerformanceInfo(&p, sizeof p)) { sample.Threads = p.ThreadCount; sample.Count = p.ProcessCount - 1; /* without the idle one */ sample.Committed = static_cast<uint64_t>(p.CommitTotal) * p.PageSize; sample.CommitLimit = static_cast<uint64_t>(p.CommitLimit) * p.PageSize; sample.Cached = static_cast<uint64_t>(p.SystemCache) * p.PageSize; sample.Paged = static_cast<uint64_t>(p.KernelPaged) * p.PageSize; sample.Nonpaged = static_cast<uint64_t>(p.KernelNonpaged) * p.PageSize; sample.Handles = p.HandleCount; }
             if (CpuName.empty())
             {
                 wchar_t name[128] = L"";
@@ -502,7 +504,7 @@ namespace KosTasks
         {
             CoInitializeEx(nullptr, COINIT_MULTITHREADED);
             constexpr int64_t Millisecond = 10000;
-            const HANDLE run[] = { Stop, Run }, wake[] = { Stop, Kick };
+            const HANDLE wake[] = { Stop, Kick };
             int64_t next = Now() + 300 * Millisecond, last = Now(); // the first numbers come soon after the first frame
             bool opened = false;
             for (;;)
@@ -511,12 +513,12 @@ namespace KosTasks
                 if (woken == WAIT_OBJECT_0) break;
                 // a reading right after another would say little about the processor: a quarter of a second between two
                 if (WaitForSingleObject(Stop, static_cast<DWORD>((std::max)(last + 250 * Millisecond - Now(), int64_t{ 0 }) / Millisecond)) == WAIT_OBJECT_0) break;
-                if (WaitForMultipleObjects(2, run, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) break;
                 const int64_t started = last = Now();
                 auto sample = std::make_unique<Sample>();
                 sample->Early = woken == WAIT_OBJECT_0 + 1 && started < next;
                 const bool early = sample->Early;
-                ReadProcesses(*sample, opened);
+                sample->Light = Minimized;
+                if (!sample->Light) ReadProcesses(*sample, opened);
                 ReadTotals(*sample);
                 if (opened)
                 {
@@ -549,7 +551,6 @@ namespace KosTasks
         for (const auto& [luid, adapter] : _state->Adapters) { D3DKMT_CLOSEADAPTER close{ adapter }; D3DKMTCloseAdapter(&close); }
         if (_state->Query) PdhCloseQuery(_state->Query);
         CloseHandle(_state->Stop);
-        CloseHandle(_state->Run);
         CloseHandle(_state->Kick);
     }
 
@@ -570,8 +571,8 @@ namespace KosTasks
 
     void Sampler::Soon() { SetEvent(_state->Kick); }
 
-    void Sampler::Pause(bool paused)
+    void Sampler::Light(bool light)
     {
-        if (paused) ResetEvent(_state->Run); else SetEvent(_state->Run);
+        if (_state->Minimized.exchange(light) && !light) Soon(); // back on screen: the list at once
     }
 }

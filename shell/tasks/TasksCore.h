@@ -43,7 +43,7 @@ namespace KosTasks
         uint32_t Parent = 0;
         std::wstring Name;     // the file's name, from the process list
         std::wstring Path;     // empty when Windows gives none (System, Registry, Memory Compression)
-        std::wstring Title;    // the program's own name for itself (its version information); shown for an app
+        std::wstring Title;    // the program's own name for itself (its version information); shown for an app and for what is in none
         std::wstring Services; // the services a svchost runs, separated by ", "
         std::wstring User;     // empty when only an administrator may read it
         int64_t CpuTime = 0;   // user and kernel time so far, in 100 ns
@@ -135,7 +135,7 @@ namespace KosTasks
             bool Ended = false;  // closed while the list held still
         };
 
-        /// Windows' folder ("C:\Windows"): what runs from it is Windows', and its explorer.exe is the shell, not an app.
+        /// Windows' folder ("C:\Windows"): where Windows' own processes are, and the shell, which isn't an app until a folder is open.
         void SetWindowsFolder(const std::wstring& folder) { _windows = folder; }
 
         /// A new reading. frozen (the mouse is over the rows): only the numbers change. A process that closed stays where it is,
@@ -164,7 +164,7 @@ namespace KosTasks
         double Value(const Row& row, Column column) const;
         /// The row's text in a column; empty for a group's columns that don't add up.
         std::wstring Text(const Row& row, Column column) const;
-        /// The process's name on screen: an app's own name, or the file's.
+        /// The process's name on screen: its program's own name, or the file's for a piece of an app.
         const std::wstring& Label(const Node& node, size_t index) const;
         /// Where a process's row is; -1 when it isn't on screen.
         int RowOf(const Key& id) const;
@@ -174,6 +174,8 @@ namespace KosTasks
         std::vector<size_t> Members(const Row& row) const;
         double Sum(const std::vector<size_t>& nodes, Column column) const;
         bool IsShell(const Process& p) const;
+        bool IsShellPiece(const Process& p) const;
+        bool IsWindowsPart(const Process& p) const;
         bool InWindows(const std::wstring& path) const;
         bool Matches(size_t node) const;
         void Relate();

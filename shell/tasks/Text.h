@@ -60,6 +60,8 @@ namespace KosTasks::Text
     inline const Pair StatusSuspended{ L"Suspended", L"Suspenso" };
     inline const Pair StatusEnded{ L"Closed", L"Fechado" };
 
+    inline const Pair ServiceHost{ L"Service Host: %s", L"Host de Servi\u00E7o: %s" };
+
     // the groups
     inline const Pair Apps{ L"Apps", L"Aplicativos" };
     inline const Pair Background{ L"Background processes", L"Processos em segundo plano" };
