@@ -5,12 +5,12 @@
 // Motion: the panel is shown, focused and takes clicks and keys from its first frame; only the way the finished picture reaches the
 // screen moves, and without a glide under way nothing is drawn. The switch is the menu's (AnimationsOn), read at each open.
 #include "PanelData.h"
-#include "PhoneData.h"
+#include "PhoneFiles.h"
 
 namespace
 {
     enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo,
-        PhRing, PhDnd, PhNote, PhX, PhClear, PhReply, PhSend, PhPlay, PhNext, PhOpen }; // the phone's (PhonePanel.h)
+        PhRing, PhDnd, PhNote, PhX, PhClear, PhReply, PhSend, PhPlay, PhNext, PhOpen, PhFile, PhClip, PhStop, PhPhoto, PhHush, PhDecline }; // the phone's (PhonePanel.h)
     enum class PPage { Main, Sound, Bluetooth, AppOut, Phone };
     struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false, Phone = false; }; // List: inside the page's (or the phone's) scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
@@ -643,9 +643,14 @@ namespace
         if (!g_panelPosted && IsWindowVisible(g_panel)) g_panelPosted = PostMessageW(g_panel, WmPanelPaint, 0, 0) != FALSE;
     }
 
+    /// The main button, wherever it is: the key state is the physical one, whatever the user swapped.
+    bool DragButtonDown() { return GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) < 0; }
+
     void PanelHide()
     {
         if (!IsWindowVisible(g_panel)) return;
+        if (g_phoneWanted) PhoneAsk(L"open", false);
+        KillTimer(g_panel, DropTick); g_dropOver = false;
         GhostStart(g_panelDc, g_panelPos, g_panelSize, g_panelScale, g_panelDown, g_panelAnimate);
         g_panelHiddenAt = GetTickCount64();
         ShowWindow(g_panel, SW_HIDE);
@@ -818,6 +823,7 @@ namespace
         SoundSoon(); PcSoon(); DevicesSoon();
         for (const auto& [device, s] : g_pd.Screens) ReadLightSoon(device);
         SetTimer(g_panel, PanelTick, 1000, nullptr);
+        if (g_phoneWanted) PhoneAsk(L"open", true);
         return true;
     }
 
@@ -922,6 +928,15 @@ namespace
         case WM_TIMER:
             // shortcut: what plays, and the devices of the open page, are asked for once a second while the panel is open; Windows'
             // session events would spare that, if the once-a-second read ever shows up in a measure.
+            if (w == DropTick && !DragButtonDown())
+            {
+                static int waits; // the button is up over the phone: its drop comes next (a second at most)
+                if (g_dropOver && ++waits < 17) return 0;
+                waits = 0;
+                KillTimer(hwnd, DropTick);
+                if (GetForegroundWindow() != hwnd) PanelHide();
+                return 0;
+            }
             if (w == PanelTick)
             {
                 // Windows' own opened by another program over this one without the front: ForegroundChanged never hears of it.
@@ -944,7 +959,11 @@ namespace
             if (drawing) PaintPanel(); else if (GlideBusy(g_openGlide, now) || g_drag < 0) PresentPanel();
             return 0;
         }
-        case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE) PanelHide(); return 0;
+        case WM_ACTIVATE:
+            if (LOWORD(w) != WA_INACTIVE) return 0;
+            if (DropMay() && DragButtonDown()) SetTimer(hwnd, DropTick, 60, nullptr); // the press may be the start of a drag to the phone: closed when the button goes up
+            else PanelHide();
+            return 0;
         case WM_MOUSEMOVE:
         {
             const POINT p{ GET_X_LPARAM(l), GET_Y_LPARAM(l) };
@@ -1028,6 +1047,7 @@ namespace
         const DWM_WINDOW_CORNER_PREFERENCE square = DWMWCP_DONOTROUND;
         DwmSetWindowAttribute(g_panel, DWMWA_WINDOW_CORNER_PREFERENCE, &square, sizeof square);
         g_openGlide = g_pageGlide = { 1, 1 };
+        if (SUCCEEDED(OleInitialize(nullptr))) RegisterDragDrop(g_panel, winrt::make<PhoneDrop>().get()); // no drag without it: the button still sends
         PanelWarm();
         return true;
     }

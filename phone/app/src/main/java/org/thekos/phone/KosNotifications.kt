@@ -72,13 +72,37 @@ class KosNotifications : NotificationListenerService() {
         }
     }
 
+    /** The app that rings says so itself, in its notification: no permission of the phone's own calls is needed, and any calling app that does it Android's way works. */
+    private fun ringing(): StatusBarNotification? = all().firstOrNull(::rings)
+
+    /** Calls are shown by themselves, not among the notifications: only while that part is on. */
+    @Volatile var callsApart = false
+
+    private fun rings(s: StatusBarNotification): Boolean {
+        val n = s.notification
+        return s.packageName != packageName && rings(n.category == Notification.CATEGORY_CALL, n.extras.getInt("android.callType", 0), n.fullScreenIntent != null)
+    }
+
+    @Suppress("DEPRECATION") // the typed getParcelable is Android 13's
+    private fun declines(n: Notification) = n.extras.getParcelable<android.app.PendingIntent>("android.declineIntent")
+
+    fun call(silence: Boolean, silenced: Boolean): PanelCall {
+        val s = ringing() ?: return PanelCall.NONE
+        return PanelCall(PanelLimits.id(s.key), PanelLimits.cut(title(s.notification), PanelLimits.TITLE), declines(s.notification) != null, silence, silenced)
+    }
+
+    fun decline(id: String): Boolean {
+        val s = ringing()?.takeIf { PanelLimits.id(it.key) == id } ?: return false
+        return try { (declines(s.notification) ?: return false).send(); true } catch (_: android.app.PendingIntent.CanceledException) { false }
+    }
+
     private fun facts(s: StatusBarNotification): NoteFacts {
         val n = s.notification
         fun flag(f: Int) = n.flags and f != 0
         return NoteFacts(
             own = s.packageName == packageName, ongoing = flag(Notification.FLAG_ONGOING_EVENT), foregroundService = flag(Notification.FLAG_FOREGROUND_SERVICE),
             groupSummary = flag(Notification.FLAG_GROUP_SUMMARY), group = s.groupKey,
-            media = n.category == Notification.CATEGORY_TRANSPORT || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION),
+            media = n.category == Notification.CATEGORY_TRANSPORT || callsApart && rings(s) || n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION),
             empty = title(n).isBlank() && text(n).isBlank(),
         )
     }

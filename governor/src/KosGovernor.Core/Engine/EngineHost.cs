@@ -107,7 +107,7 @@ public static class EngineHost
         engine.GamemodeSwitched += _ => couch.Poke();
         engine.ConfigChanged += couch.Poke;
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
-        using var phone = new PhoneApiRunner(engine);
+        using var phone = new PhoneApiRunner(engine, tray.Notice, tray.EndNotice);
         phoneApi = phone;
         phone.Sync(); // off (no state file, or turned off): nothing more is made
         engine.GamemodeStarted += _ => phone.Poke(); // the phone sees gamemode on at once, then the rest when it is done
