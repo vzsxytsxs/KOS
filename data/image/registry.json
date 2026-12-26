@@ -1593,5 +1593,69 @@
         "type": "expandstring",
         "value": "%SystemRoot%\\System32\\reg.exe import \"%SystemRoot%\\KOS-user-defaults.reg\"",
         "source": "KOS | user values at first sign-in (Active Setup)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamebar",
+        "name": "",
+        "type": "string",
+        "value": "URL:ms-gamebar",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamebar",
+        "name": "URL Protocol",
+        "type": "string",
+        "value": "",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamebar",
+        "name": "NoOpenWith",
+        "type": "string",
+        "value": "",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamebar\\shell\\open\\command",
+        "name": "",
+        "type": "string",
+        "value": "\"C:\\Windows\\System32\\systray.exe\"",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamingoverlay",
+        "name": "",
+        "type": "string",
+        "value": "URL:ms-gamingoverlay",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamingoverlay",
+        "name": "URL Protocol",
+        "type": "string",
+        "value": "",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamingoverlay",
+        "name": "NoOpenWith",
+        "type": "string",
+        "value": "",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
+    },
+    {
+        "hive": "USERLOGON",
+        "key": "Software\\Classes\\ms-gamingoverlay\\shell\\open\\command",
+        "name": "",
+        "type": "string",
+        "value": "\"C:\\Windows\\System32\\systray.exe\"",
+        "source": "KOS: Game Bar links open nothing while the Game Bar is not installed (the Toolbox checks it when it opens: GameBarLinks)"
     }
 ]

@@ -1526,6 +1526,7 @@
     {"id":"microsoft.windowsfeedbackhub","label":"Microsoft.WindowsFeedbackHub","source":"data\\image\\components.json"},
     {"id":"microsoft.windowssoundrecorder","label":"Microsoft.WindowsSoundRecorder","source":"data\\image\\components.json"},
     {"id":"microsoft.windowsterminal","label":"Microsoft.WindowsTerminal","source":"data\\image\\components.json"},
+    {"id":"microsoft.xboxgamingoverlay","label":"Microsoft.XboxGamingOverlay","source":"data\\image\\components.json"},
     {"id":"microsoft.xboxspeechtotextoverlay","label":"Microsoft.XboxSpeechToTextOverlay","source":"data\\image\\components.json"},
     {"id":"microsoft.yourphone","label":"Microsoft.YourPhone","source":"data\\image\\components.json"},
     {"id":"microsoft.zunemusic","label":"Microsoft.ZuneMusic","source":"data\\image\\components.json"},
