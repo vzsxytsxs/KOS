@@ -230,7 +230,19 @@ public sealed partial class PhoneServerTests
         for (var round = 0; round < 6; round++)
         {
             var clients = new System.Collections.Concurrent.ConcurrentBag<Client>();
-            Parallel.For(0, 2, _ => clients.Add(LinkUp(phone, out var _)));
+            var answered = 0;
+            Parallel.For(0, 2, _ =>
+            {
+                var c = new Client(_server.Port);
+                clients.Add(c);
+                c.Send($$"""{"t":"auth","n":1,"id":"{{phone.Id}}","token":"{{phone.Token}}","link":true}""");
+                // The newest stays: the other one can be closed before its hello is on the way. Silence is still an error (Next throws).
+                if (c.Next() is not { } first) return;
+                Assert.Equal("hello", first.GetProperty("t").GetString());
+                Assert.True(first.GetProperty("panel").GetBoolean());
+                Interlocked.Increment(ref answered);
+            });
+            Assert.InRange(answered, 1, 2); // the one that stays always gets it
             Until(() => LinkCount() == 1, "one connection");
             foreach (var c in clients) c.Dispose();
             Until(() => LinkCount() == 0, "none left");
