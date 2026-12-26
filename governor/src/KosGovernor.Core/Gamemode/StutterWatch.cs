@@ -29,8 +29,8 @@ internal sealed class StutterWatch : IDisposable
     readonly StutterLog _log = new();
     readonly List<FoundStutter> _waiting = new();
     readonly ManualResetEventSlim _stop = new();
-    /// <summary>Owns the trace, the counters and the sensors: it opens nothing after <see cref="_stop"/> and closes them itself, however late it ends.</summary>
-    readonly Thread _thread;
+    /// <summary>The watch's thread is done with what the report is made of (closing the trace may still take a moment).</summary>
+    readonly ManualResetEventSlim _done = new();
     readonly object _dropGate = new();
     readonly double _startMs = StutterTrace.Now;
     readonly DateTime _start = DateTime.Now;
@@ -67,11 +67,12 @@ internal sealed class StutterWatch : IDisposable
             try { _cpuSensors = CpuSensors.Open(); } catch (Exception ex) { Log.Warn($"Stutters: the CPU's heat isn't watched ({ex.Message})."); }
         try { _pdh = new Pdh(); _pagesIn = _pdh.Add(@"\Memory\Pages Input/sec"); _pdh.Collect(); }
         catch (Exception ex) { Log.Warn($"Stutters: paging isn't watched ({ex.Message})."); }
-        _thread = Run("Stutter watch", () =>
+        // This thread owns the trace, the counters and the sensors: it closes them itself, however late it ends.
+        Run("Stutter watch", () =>
         {
             try { Loop(); if (_waiting.Count > 0) Judge(StutterTrace.Now); }
             catch { _failed = true; throw; }
-            finally { _trace.Dispose(); _cpuSensors?.Dispose(); _pdh?.Dispose(); }
+            finally { _done.Set(); _trace.Dispose(); _cpuSensors?.Dispose(); _pdh?.Dispose(); }
         });
     }
 
@@ -85,7 +86,7 @@ internal sealed class StutterWatch : IDisposable
         Run("Stutter ping: internet", () => Pings(h => h, h => PingTest.ResolveAsync(h, CancellationToken.None).GetAwaiter().GetResult()));
     }
 
-    static Thread Run(string name, Action body)
+    static void Run(string name, Action body)
     {
         var t = new Thread(() =>
         {
@@ -93,7 +94,6 @@ internal sealed class StutterWatch : IDisposable
             catch (Exception ex) { Log.Warn($"{name}: stopped ({ex.Message})."); }
         }) { IsBackground = true, Name = name };
         t.Start();
-        return t;
     }
 
     /// <summary>The engine's tick: the game's process (0 = closed), and it with its launcher and what they opened.</summary>
@@ -256,7 +256,12 @@ internal sealed class StutterWatch : IDisposable
     {
         _stop.Set();
         // Stuck (a display driver that doesn't answer): what it found is still its own, and the engine doesn't wait for it.
-        if (!_thread.Join(2000)) { Log.Warn("Stutters: the watch didn't stop in time; this session's are lost."); return new(); }
+        if (!_done.Wait(2000))
+        {
+            StutterTrace.StopSessions(); // nobody else would, if the engine is exiting
+            Log.Warn("Stutters: the watch didn't stop in time; this session's are lost.");
+            return new();
+        }
         if (!_sawGame) return null;
         var report = _log.Report(!_failed && _finder.JudgedMs >= MinJudgedMs, !_pinged ? StutterPing.Off : _routerAnswered && _hostAnswered ? StutterPing.Worked : StutterPing.Failed,
             driverResets.Select(d => _startMs + (d - _start).TotalMilliseconds).ToList(), ms => _start.AddMilliseconds(ms - _startMs));

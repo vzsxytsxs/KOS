@@ -25,6 +25,8 @@ internal sealed unsafe class StutterTrace : IDisposable
     // One trace at a time: the callbacks are static (Native AOT, kept alive for ETW).
     static readonly Callback OnFrameCallback = OnFrame, OnRingCallback = OnRing;
     static StutterTrace? _current;
+    /// <summary>One starts or ends at a time: an old one whose thread was stuck may still be ending when the next begins.</summary>
+    static readonly object Turn = new();
 
     readonly object _gate = new();
     readonly Dictionary<ulong, List<double>> _frames = new();
@@ -47,10 +49,11 @@ internal sealed unsafe class StutterTrace : IDisposable
     public static void CleanUp()
     {
         StopSessions();
-        Delete(FileIn(Folder));
+        if (ConfigStore.FolderProblem() is null && Directory.Exists(Folder) && KosToolbox.Core.Persistence.AdminFolder.Problem(ConfigStore.Directory, Folder) is null) Delete(FileIn(Folder));
     }
 
-    static void StopSessions() { Control(FramesName, null, Stop); Control(RingName, null, Stop); }
+    /// <summary>By name, whoever started them: also when the thread that should close them is stuck.</summary>
+    public static void StopSessions() { Control(FramesName, null, Stop); Control(RingName, null, Stop); }
     static void Delete(string file) { try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Stutters: {file} couldn't be deleted ({ex.Message})."); } }
 
     /// <param name="folder">Null = the engine's own folder, made here.</param>
@@ -62,6 +65,14 @@ internal sealed unsafe class StutterTrace : IDisposable
             KosToolbox.Core.Persistence.AdminFolder.Prepare(KosToolbox.Core.Persistence.AppPaths.TheKosRoot, folder = Folder, usersRead: false);
         }
         _file = FileIn(folder);
+        lock (Turn) Begin();
+        // Without it there are still stutters, with fewer causes to name.
+        try { Start(RingName, Buffering | SystemLogger, FlagDpc | FlagInterrupt | FlagDiskIo | FlagNoSysConfig, null, 256); Ring = true; }
+        catch (Win32Exception ex) { Log.Warn($"Stutters: interrupts and disk aren't recorded ({ex.Message})."); }
+    }
+
+    void Begin()
+    {
         StopSessions();
         _current = this;
         _framesHandle = Start(FramesName, RealTime, 0, null, 0);
@@ -72,9 +83,6 @@ internal sealed unsafe class StutterTrace : IDisposable
             _consumer.Start();
         }
         catch { Dispose(); throw; }
-        // Without it there are still stutters, with fewer causes to name.
-        try { Start(RingName, Buffering | SystemLogger, FlagDpc | FlagInterrupt | FlagDiskIo | FlagNoSysConfig, null, 256); Ring = true; }
-        catch (Win32Exception ex) { Log.Warn($"Stutters: interrupts and disk aren't recorded ({ex.Message})."); }
     }
 
     /// <summary>The game whose frames are read (0 = none); <paramref name="kernel"/>: from the graphics kernel instead of DXGI.</summary>
@@ -155,7 +163,7 @@ internal sealed unsafe class StutterTrace : IDisposable
         into.TraceFrom = double.PositiveInfinity;
         into.Routines = new();
         into.Disk = new();
-        if (!Ring) return;
+        if (!Ring || !ReferenceEquals(_current, this)) return;
         try
         {
             File.Delete(_file);
@@ -197,12 +205,13 @@ internal sealed unsafe class StutterTrace : IDisposable
 
     public void Dispose()
     {
-        if (!ReferenceEquals(_current, this)) return; // a newer one took the sessions over (this one's thread was stuck)
-        StopSessions(); // ProcessTrace returns once its session ends
-        _consumer?.Join(1000);
-        if (_framesTrace != 0) CloseTrace(_framesTrace);
-        _framesTrace = 0;
-        _current = null;
+        lock (Turn)
+        {
+            if (ReferenceEquals(_current, this)) { StopSessions(); _current = null; } // else a newer one has them: only this one's handle is closed
+            _consumer?.Join(1000); // ProcessTrace returns once its session ends
+            if (_framesTrace != 0) CloseTrace(_framesTrace);
+            _framesTrace = 0;
+        }
     }
 
     // ---------- ETW ----------
