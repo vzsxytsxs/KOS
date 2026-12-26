@@ -21,8 +21,8 @@ public class CrossDeviceResumeTests
     public void EveryOffValueOfTheCatalogIsWhatTheImageLeaves()
     {
         Assert.Equal(Tweak.Off, Entry.KosDefault);
-        Assert.Equal(4, Entry.Specs.Count);
-        foreach (var spec in Entry.Specs.Where(s => s.Setting is not CrossDeviceResumeExeSetting))
+        Assert.Equal(5, Entry.Specs.Count);
+        foreach (var spec in Entry.Specs.Where(s => s.Setting is not CrossDeviceResumeExeSetting && !UserPolicy(s))) // the user policy: next test
         {
             var reg = Assert.IsType<RegistrySetting>(spec.Setting);
             var root = reg.Hive == Hive.LocalMachine ? "HKLM" : "HKCU";
@@ -34,12 +34,40 @@ public class CrossDeviceResumeTests
     }
 
     [Fact]
-    public void TheShellPolicyIsSetUnderCurrentDevice()
+    public void TheShellPolicyIsSetForTheUserWithItsProviderMark()
     {
-        // default\ alone (what the image set before) did not stop the shell on 26200: the current\device value is the one it reads.
-        var v = KosExpected.Embedded.Registry.Single(e => e.Key == @"SOFTWARE\Microsoft\PolicyManager\current\device\Connectivity" && e.Name == "DisableCrossDeviceResume");
-        Assert.Equal("HKLM", v.Root);
-        Assert.Equal("1", v.Data.GetString());
+        // The policy's scope is the user: the shell ignored current\device and default\ (26200.9974), and a value without _ProviderSet.
+        var policy = Entry.Specs.Where(UserPolicy).ToList();
+        Assert.Equal(["DisableCrossDeviceResume", "DisableCrossDeviceResume_ProviderSet"], policy.Select(s => ((RegistrySetting)s.Setting).Name));
+        var module = File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), @"src\ProgramData\TheKOS\bin\2\RunOnce\64-searchhost.cmd"));
+        foreach (var spec in policy)
+        {
+            var reg = (RegistrySetting)spec.Setting;
+            Assert.Equal("1", spec.Targets[Tweak.Off].Value);
+            Assert.Null(spec.Targets[Tweak.On].Value);
+            Assert.Contains($"reg add \"HKLM\\{reg.Path.Replace(RegistrySetting.UserSid, "%%~S")}\" /v \"{reg.Name}\" /t REG_DWORD /d \"1\" /f", module);
+        }
+        Assert.DoesNotContain(KosExpected.Embedded.Registry, e => e.Key.Contains(@"PolicyManager\current\device\Connectivity", StringComparison.OrdinalIgnoreCase));
+    }
+
+    static bool UserPolicy(SettingSpec s) => s.Setting is RegistrySetting { Path: @"SOFTWARE\Microsoft\PolicyManager\current\{user-sid}\Connectivity" };
+
+    [Fact]
+    public void TheUserSidIsFilledInWhereTheValueIsReadAndWrittenButNotInTheKey()
+    {
+        var sid = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+        var parent = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        var setting = new RegistrySetting(Hive.CurrentUser, parent + @"\{user-sid}\x", "v", Microsoft.Win32.RegistryValueKind.DWord);
+        try
+        {
+            setting.Write("1");
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey($@"{parent}\{sid}\x")) Assert.Equal(1, key?.GetValue("v"));
+            Assert.Equal("1", setting.Read());
+            Assert.Contains("{user-sid}", setting.Key);
+            setting.Write(null);
+            Assert.Null(setting.Read());
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(parent, false); }
     }
 
     [Fact]
@@ -56,7 +84,7 @@ public class CrossDeviceResumeTests
         Assert.True(exe.Setting.OnlyRepairs);
         var snap = TweakEngine.TakeSnapshot(Entry, new TweakState(TweakStatus.Partial, null, null));
         Assert.DoesNotContain(exe.Setting.Key, snap.Values.Keys);
-        Assert.Contains(@"reg:HKLM\SOFTWARE\Microsoft\PolicyManager\current\device\Connectivity\DisableCrossDeviceResume", snap.Values.Keys);
+        Assert.Contains(@"reg:HKLM\SOFTWARE\Microsoft\PolicyManager\current\{user-sid}\Connectivity\DisableCrossDeviceResume", snap.Values.Keys);
         // and the VM harness doesn't count the repair as a value the restore failed to put back
         Assert.DoesNotContain(exe.Setting.Key, TweakHarness.ReadRawFrom(Entry).Keys);
     }

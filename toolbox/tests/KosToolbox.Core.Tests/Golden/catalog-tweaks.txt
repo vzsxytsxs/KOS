@@ -3828,7 +3828,7 @@ tweak cross-device-resume
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart."
+  Description = "Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy for your user, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Apps"
@@ -3855,21 +3855,39 @@ tweak cross-device-resume
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Cross Device Resume Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart. System Apps"
+  SearchText = "Cross Device Resume Lets you continue on this PC what you were doing on your phone (Settings \u003E Apps \u003E Resume). Off sets the DisableCrossDeviceResume policy for your user, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \u0022Windows cannot find ...CrossDeviceResume.exe\u0022 at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart. System Apps"
   SecurityDetail = null
   SecurityNote = null
-  Source = "bin\\2\\TheKOS_reg.reg (DisableCrossDeviceResume); bin\\2\\RunOnce\\64-searchhost.cmd (IsResumeAllowed)"
+  Source = "bin\\2\\TheKOS_reg.reg (DisableCrossDeviceResume default); bin\\2\\RunOnce\\64-searchhost.cmd (DisableCrossDeviceResume for the user, IsResumeAllowed)"
   Specs = [
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity \u2192 DisableCrossDeviceResume"
+            Display = "HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity \u2192 DisableCrossDeviceResume"
             Hive = LocalMachine
-            Key = "reg:HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity\\DisableCrossDeviceResume"
+            Key = "reg:HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity\\DisableCrossDeviceResume"
             Kind = DWord
             MachineWide = True
             Name = "DisableCrossDeviceResume"
-            Path = "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity"
+            Path = "SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity \u2192 DisableCrossDeviceResume_ProviderSet"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity\\DisableCrossDeviceResume_ProviderSet"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableCrossDeviceResume_ProviderSet"
+            Path = "SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity"
             RequiredKey = null
             RequiredKeyMessage = null
           }
