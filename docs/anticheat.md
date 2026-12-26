@@ -47,6 +47,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 - It does not close an RTSS you started yourself, and it does not unload an RW that is already installed: the pinned sign-in script (`bin\3\XHCI-IMOD-Interval.ps1`, hash-pinned) loads the driver at sign-in whatever the switch says. The check reports that (`rw-installed`; fix: turn *USB interrupt moderation off* off).
 - It does not change a Windows protection (VBS, memory integrity, the driver blocklist, KOS Firewall, test signing): those are the user's own switches; the check lists them.
 - It does not touch KOS Shell: its DLL goes into Explorer and some Windows programs, never into games (`DarkApps.cs`); the check reports it as information only.
+- It changes nothing in KOS Tasks, which has nothing to skip: it opens no other process, for reading or anything else ([tasks.md](tasks.md#where-the-numbers-come-from)).
 
 ## The check
 
