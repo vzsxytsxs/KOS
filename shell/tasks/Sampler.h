@@ -34,6 +34,7 @@ namespace KosTasks
         std::vector<Process> Processes;
         long Error = 0;       // the process list couldn't be read: Windows' status
         bool Light = false;    // no process list in it: the window is minimized
+        bool Counted = false;  // the graphics cards and disks have numbers: Windows' counters answered
         bool Early = false;    // asked for between two regular readings: the charts, one point a second, leave it out
         bool Measured = false; // the second reading on: CPU, disk and network have numbers
         double Cpu = 0, Mhz = 0;
@@ -50,6 +51,9 @@ namespace KosTasks
 
     /// Whether a process runs from the same file as this one (asked by its number: it isn't opened).
     bool SameProgram(uint32_t pid);
+
+    /// A process's file, asked by its number: it isn't opened. Empty when Windows gives none.
+    std::wstring PathOf(uint32_t pid);
 
     class Sampler
     {

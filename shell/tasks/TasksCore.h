@@ -54,6 +54,12 @@ namespace KosTasks
         uint32_t Threads = 0, Handles = 0;
         bool Window = false;   // has a window of its own on the desktop
         bool Suspended = false;
+        // the Details page's, from the same table
+        uint32_t Session = 0, PageFaults = 0, HardFaults = 0, PeakThreads = 0;
+        int Priority = 0; // its base
+        uint64_t Cycles = 0, WorkingSet = 0, PeakWorkingSet = 0, Virtual = 0, Commit = 0, Paged = 0, Nonpaged = 0, Switches = 0; // Switches: its threads' context switches
+        uint64_t Reads = 0, Writes = 0, Others = 0, ReadBytes = 0, WriteBytes = 0, OtherBytes = 0;
+        std::wstring Description, Company, Architecture; // from its file
     };
 
     /// Reads SYSTEM_PROCESS_INFORMATION records (x64). Every offset is checked against the buffer's size, and a name against the
@@ -103,10 +109,9 @@ namespace KosTasks
     std::wstring FormatBytes(uint64_t bytes);
     /// Always in MB, with one decimal, as a task manager's columns are read down: "1,234.5 MB", or "1.234,5 MB" with a decimal comma.
     std::wstring FormatMegabytes(uint64_t bytes, bool comma);
-    /// How busy a number is, 0 (nothing to see) to 4: the cell's brightness.
+    /// How strong a number's cell is, 0 (nothing) to 4: any use at all is a step up from none, and only a program that takes a good part of
+    /// the PC stands out.
     int Heat(Column column, double value);
-    /// The same for the Classic style: any use at all is a step up from none, and only a program that takes a good part of the PC stands out.
-    int ClassicHeat(Column column, double value);
 
     /// The memory modules as the board's firmware lists them (its SMBIOS table, type 17). Every length in it is checked.
     struct MemoryModules { int Slots = 0, Used = 0, Speed = 0; /* MT/s; 0: not given */ std::wstring Type, Form; /* "DDR4", "DIMM"; empty: not known */ };
@@ -201,7 +206,7 @@ namespace KosTasks
 #ifdef KOS_TASKS_EXPORTS // the tests' functions: KosTasksCore.dll only, never KosTasks.exe (shell\build.cmd)
 extern "C"
 {
-    /// Lines "pid|parent|created|name|cpuTime|memory|threads|handles|suspended". Returns the length; -1 when out is too small, -2 when the records don't add up.
+    /// Lines "pid|parent|created|name|cpuTime|memory|threads|handles|suspended|session|base priority|working set|commit|context switches|bytes written". Returns the length; -1 when out is too small, -2 when the records don't add up.
     __declspec(dllexport) int KosTasksParse(const unsigned char* data, int size, wchar_t* out, int outLength);
     __declspec(dllexport) void* KosTasksNew(const wchar_t* windowsFolder);
     __declspec(dllexport) void KosTasksFree(void* list);
@@ -224,7 +229,6 @@ extern "C"
     __declspec(dllexport) int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength);
     __declspec(dllexport) int KosTasksIsDrivePath(const wchar_t* path);
     __declspec(dllexport) int KosTasksHeat(int column, double value);
-    __declspec(dllexport) int KosTasksClassicHeat(int column, double value);
     /// "slots|used|speed|type|form".
     __declspec(dllexport) int KosTasksMemoryModules(const unsigned char* table, int size, wchar_t* out, int outLength);
     __declspec(dllexport) void KosTasksSimple(void* list, int simple);

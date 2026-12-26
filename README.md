@@ -24,7 +24,7 @@
 | `shell/` | **KOS Shell** (C++): transparent taskbar, dark mode for classic apps. Off by default | [docs/shell.md](docs/shell.md) |
 | `shell/photos` | **KOS Photos** (C++): a photo viewer that draws on a photo and removes its metadata. Listed in "Open with"; it never makes itself the default app | [docs/photos.md](docs/photos.md) |
 | `shell/video` | **KOS Video** (C++): a video player that cuts a video, removes its sound and removes its metadata. Listed in "Open with"; it never makes itself the default app | [docs/video.md](docs/video.md) |
-| `shell/tasks` | **KOS Tasks** (C++): a task manager. What uses the processor, the memory and the graphics card, by app or as a tree, with charts. It opens no other process and needs no administrator rights | [docs/tasks.md](docs/tasks.md) |
+| `shell/tasks` | **KOS Tasks** (C++): a task manager. What uses the processor, the memory and the graphics card, by app or as a tree, with charts. Ends, suspends and tunes processes, shows their details and what starts with Windows, and needs no administrator rights | [docs/tasks.md](docs/tasks.md) |
 | `shell/couch` | **KOS Couch** (C++): couch mode, a full screen used with a controller to open your games and change the sound, the gamemode and the power. Off by default | [governor/README.md](governor/README.md) |
 | `phone/` | **KOS phone app** (Android): the PC's readings, gamemode and profile from the phone, over KOS Engine's phone API (off by default, local network only) | [docs/phone-app.md](docs/phone-app.md), [docs/phone-api.md](docs/phone-api.md) |
 | `installer/` | The online installer (Inno Setup) and the release script | |

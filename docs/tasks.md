@@ -1,25 +1,18 @@
 # KOS Tasks
 
 A task manager (`shell/tasks`, C++): what is using the PC. `KosTasks.exe` is one file with no .NET. It doesn't need KOS Engine, asks for
-no administrator rights, installs no driver and makes no network connection. What it decides without a window (reading Windows' process
+no administrator rights, installs no driver and makes no network connection of its own. What it decides without a window (reading Windows' process
 list, the CPU and GPU arithmetic, the groups, the tree, the order, the search) also builds as `KosTasksCore.dll`, which the xUnit tests
 load (`KosTasksCoreTests`).
 
 It is installed by default (a part of KOS Setup of its own, `tasks`) with a shortcut in the Start menu, which `KosTasks.exe --register`
-writes and `--unregister` takes back. Windows' own Task Manager stays as it is. This version only shows; it changes nothing.
+writes and `--unregister` takes back. Windows' own Task Manager stays as it is.
 
-## Styles
+## The window
 
-Three, chosen in **Options › Style** and kept (`HKCU\Software\TheKOS\Tasks`, `Style`):
-
-| Style | What it is like |
-| --- | --- |
-| Classic (the default) | Black. Menus and tabs at the top, a chart of each color, cells from dark yellow to orange, a status column, and "Fewer details" at the foot (the apps' names alone, in a small window). Always dark |
-| Rounded | The pages in a rail with their names, the search in a band of its own, round corners, blue cells. Follows Windows' light or dark app mode |
-| Compact | A narrow rail of icons, the title, the search and the buttons in one band, warm cells. Follows Windows' app mode too |
-
-They change how it looks and where things are, not the numbers; Classic also has a status column and more on its Performance pages. **Options** also keeps the window on top. In Classic, the views, the
-columns and the sorting are in the **View** menu; in the other two they are buttons.
+Black, with menus and tabs at the top, a chart of each color, cells from dark yellow to orange, a status column, and "Fewer details" at the
+foot (the apps' names alone, in a small window). **Options** keeps the window on top; the views, the columns and the sorting are in the
+**View** menu. English and Portuguese, as KOS is set.
 
 ## Processes
 
@@ -48,8 +41,9 @@ keyboard; a click on a column's name sorts by it, a second one the other way.
 | Up, Down, letters | Move in the list |
 | Right, Left, Enter | Open and close a row; Left on a closed one goes to the row it is in |
 | Ctrl+F, Esc | Search, and clear the search |
-| Ctrl+Tab | Processes, Performance |
-| Alt | The menus (Classic) |
+| Ctrl+Tab | The next page |
+| Menu key, Delete | The row's menu; end task |
+| Alt | The menus |
 | Ctrl+C | Copy the chosen process's name, number and path |
 | F5 | Sort now |
 | Tab | The next part of the window |
@@ -63,9 +57,40 @@ The last 60 seconds of the processor, the memory, each disk, each connected netw
 the adapter it goes through). While the window is minimized only what the charts show is read, so they have
 no hole.
 
-In Classic each page has more on it: what the processor is (sockets, cores, caches), how the memory is divided (in use, changed, standby,
+Each page says what the processor is (sockets, cores, caches), how the memory is divided (in use, changed, standby,
 free) and what is in its slots, a second chart with a disk's reads and writes or a card's memory, what a network adapter sends (dashed) and
 receives, and a button that opens Windows' Resource Monitor.
+
+## Startup
+
+What starts with Windows, as Windows' own list has it: the Run keys (this user's, all users', the 32-bit ones), the two Startup folders and
+the Store apps' tasks. It is read on a thread of its own once the processes are on screen with their numbers, and again when the page is
+opened. **Enable** and **Disable** write Windows' own mark (`StartupApproved`, or a Store task's `State`), as KOS Toolbox's Startup page does,
+and read it back; an entry is never deleted. All users' entries need administrator rights. RunOnce, scheduled tasks and services aren't here:
+KOS Toolbox has them.
+
+## Details
+
+One row a process, with 44 columns to choose from (right click on a column's name, or the View menu): among them context switches and
+their change since the last reading, page faults, reads and writes, cycles, commit size, base priority, architecture and image path. The
+columns can be dragged and resized, and stay as they were left. "I/O" counts everything a program reads and writes, the network and
+Windows' cache included, as in Windows' own.
+
+## What it can do to a process
+
+Right click (or the menu key) on a row, Delete, or the button at the foot: end task, end process tree, suspend and resume, priority,
+affinity, efficiency mode, open the file's folder, search the web for its name, properties. On the Processes page, ending an app's row ends
+everything in it. The search opens the browser at Bing with the program's name, which is the only thing that leaves the PC.
+
+- It asks first where Windows does (ending from the Details page or a tree, a priority, the efficiency mode), and when an app's row has other
+  programs the app opened: they are named. A tree with a process that can't be ended is left whole.
+- Before each action the process is opened with the least right it needs, and its start time is compared: a number Windows gave to
+  another program meanwhile is never touched.
+- A process Windows stops without (its critical flag) is refused; the kernel's own have nothing to choose.
+- What was set is read back; when Windows kept another value (Realtime without administrator rights), it says so.
+- An anti-cheat's processes are only listed (known by the file's name; one in a user's own folder doesn't count). With [anti-cheat compatibility](anticheat.md) on, so are games: what runs from the folders the
+  known stores use, so a game installed anywhere else isn't recognized.
+- Without administrator rights, what Windows refuses offers to restart KOS Tasks as an administrator (also in the File menu).
 
 ## Where the numbers come from
 
@@ -80,11 +105,11 @@ receives, and a button that opens Windows' Resource Monitor.
 | Network adapters | `GetIfTable2` and `GetAdaptersAddresses` (counters and addresses only; no socket) |
 | Names and icons | each program's file, on this PC's drives only |
 
-**It opens no other process**, not even to read it: there is no `OpenProcess` in the code, and a test holds that. A game an anti-cheat
-protects is listed from the same system tables as everything else.
+**It opens no process to show it**: only an action the user asks for does, and the row's menu (to mark its priority). They are all in one
+file (`Actions.cpp`), and a test holds that. A game an anti-cheat protects is listed from the same system tables as everything else.
 
-The menu bar is black in Classic through two messages Windows sends a window with a menu but doesn't document; without them it would only be
+The menu bar is black through two messages Windows sends a window with a menu but doesn't document; without them it would only be
 light again.
 
-Settings (style, columns (Classic has its own), sorting, view, window place, always on top) are in `HKCU\Software\TheKOS\Tasks`. The language is KOS's (`HKCU\Software\TheKOS`,
+Settings (columns, sorting, view, window place, always on top) are in `HKCU\Software\TheKOS\Tasks`. The language is KOS's (`HKCU\Software\TheKOS`,
 `Language`); every text is in `shell/tasks/Text.h`.

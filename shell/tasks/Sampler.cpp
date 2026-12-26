@@ -205,6 +205,8 @@ namespace KosTasks
         }
     }
 
+    std::wstring PathOf(uint32_t pid) { return DosPath(KernelPath(pid), Drives()); }
+
     bool SameProgram(uint32_t pid)
     {
         const std::wstring path = KernelPath(pid);
@@ -381,6 +383,7 @@ namespace KosTasks
             const bool rates = Collected; // a rate needs two collections
             Collected = true;
             if (!rates) return;
+            sample.Counted = true;
             std::map<uint64_t, double> engines;
             Each(GpuUse, [&](const wchar_t* name, double value)
             {
