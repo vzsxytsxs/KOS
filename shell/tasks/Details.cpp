@@ -211,7 +211,8 @@ namespace KosTasks
         const size_t first = command.find_first_not_of(L' ');
         if (first == std::wstring::npos) return L"";
         const std::wstring text = command.substr(first, command.find_last_not_of(L' ') - first + 1);
-        if (text.starts_with(L"\\\\") || text.starts_with(L"//")) return text.substr(0, text.find(L' ')); // another PC's: not asked
+        const auto slash = [](wchar_t c) { return c == L'\\' || c == L'/'; };
+        if (text.size() > 1 && slash(text[0]) && slash(text[1])) return text.substr(0, text.find(L' ')); // another PC's: not asked
         std::wstring program;
         if (text[0] == L'"') program = text.substr(1, text.find(L'"', 1) - 1);
         else

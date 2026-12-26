@@ -460,8 +460,12 @@
                     for (const auto& n : nodes) if (n.App == static_cast<int>(i) && n.Id != p.Id && !n.Ended) { keys.push_back(n.Id); known.push_back(n); }
             // other programs that the app opened go with it (an installer, a console): said first, by name
             const std::wstring folder = p.Path.substr(0, p.Path.rfind(L'\\') + 1);
+            wchar_t windows[MAX_PATH] = L"";
+            GetWindowsDirectoryW(windows, ARRAYSIZE(windows));
+            const bool shared = _wcsnicmp(folder.c_str(), windows, wcslen(windows)) == 0; // cmd's folder is everybody's
             std::set<std::wstring> others;
-            for (const Process& k : known) if (CompareStringOrdinal(k.Path.c_str(), static_cast<int>((std::min)(folder.size(), k.Path.size())), folder.c_str(), static_cast<int>(folder.size()), TRUE) != CSTR_EQUAL && _wcsicmp(k.Name.c_str(), L"conhost.exe") != 0) others.insert(k.Name);
+            for (const Process& k : known) if ((shared && _wcsicmp(k.Name.c_str(), p.Name.c_str()) != 0) || CompareStringOrdinal(k.Path.c_str(), static_cast<int>((std::min)(folder.size(), k.Path.size())), folder.c_str(), static_cast<int>(folder.size()), TRUE) != CSTR_EQUAL) others.insert(k.Name);
+            others.erase(L"conhost.exe"); // a console's own window
             if (!others.empty())
             {
                 std::wstring names;

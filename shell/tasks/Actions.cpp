@@ -81,7 +81,7 @@ namespace KosTasks
     DWORD MayEnd(const Key& id)
     {
         Handle process;
-        const DWORD error = Open(id, 0, process);
+        const DWORD error = Open(id, PROCESS_TERMINATE, process); // the right it would need, not used
         return error ? error : Harmless(process.It);
     }
 

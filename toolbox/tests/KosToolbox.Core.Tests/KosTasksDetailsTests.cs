@@ -123,6 +123,7 @@ public sealed class KosTasksDetailsTests : IDisposable
             Assert.Equal("", Of("nosuchprogram-kos"));
             Assert.Equal("", Of("  "));
             Assert.Equal(@"\\pc\share\a.exe", Of(@"\\pc\share\a.exe -x"));
+            Assert.Equal(@"\/pc\share\a.exe", Of(@"\/pc\share\a.exe -x"));
             Assert.Equal(@"C:\open.exe", Of("\"C:\\open.exe")); // a quote never closed
         }
         finally { Directory.Delete(folder, true); }

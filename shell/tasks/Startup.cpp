@@ -135,7 +135,7 @@ namespace KosTasks
             const std::wstring key = std::wstring(StoreApps) + L"Repository\\Packages\\" + names[0];
             wchar_t text[1024] = L"", name[256] = L"";
             DWORD size = sizeof text;
-            if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"DisplayName", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS && wcsncmp(text, L"@{", 2) == 0 && SUCCEEDED(SHLoadIndirectString(text, name, ARRAYSIZE(name), nullptr)) && *name) item.Name = name;
+            if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"DisplayName", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS && _wcsnicmp(text, (std::wstring(L"@{") + names[0]).c_str(), wcslen(names[0]) + 2) == 0 && SUCCEEDED(SHLoadIndirectString(text, name, ARRAYSIZE(name), nullptr)) && *name) item.Name = name;
             size = sizeof text;
             if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"PackageRootFolder", RRF_RT_REG_SZ, nullptr, text, &size) == ERROR_SUCCESS) item.Path = text;
         }
