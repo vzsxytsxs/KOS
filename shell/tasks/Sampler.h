@@ -11,7 +11,7 @@
 #include <memory>
 #include <string>
 #include <vector>
-#include "TasksCore.h"
+#include "Details.h"
 
 namespace KosTasks
 {
@@ -27,6 +27,7 @@ namespace KosTasks
         uint64_t Cache[3]{}, Installed = 0; // the processor's three levels; the memory in the slots
         bool Virtualization = false;
         MemoryModules Modules;
+        std::vector<CoreMark> Marks; // of each logical processor
     };
 
     struct Sample
@@ -38,6 +39,7 @@ namespace KosTasks
         bool Early = false;    // asked for between two regular readings: the charts, one point a second, leave it out
         bool Measured = false; // the second reading on: CPU, disk and network have numbers
         double Cpu = 0, Mhz = 0;
+        std::vector<double> CoreUse; // each logical processor's, percent; empty at the first reading
         std::wstring CpuName;
         uint32_t Count = 0, Threads = 0, Handles = 0; // Count: the processes
         Machine Pc;

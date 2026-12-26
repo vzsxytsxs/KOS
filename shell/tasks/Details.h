@@ -55,6 +55,18 @@ namespace KosTasks
     /// The process and everything it opened, itself first; a parent counts only when it is older than its child.
     std::vector<Key> Branch(const std::vector<Process>& processes, const Key& root);
 
+    /// A logical processor as Windows describes it: how strong its core is (Class, higher is stronger), and which last-level cache it is on.
+    struct LogicalCore { int Class = 0, Cache = 0; uint64_t L3 = 0; };
+    /// What kind of core it is, where a processor has more than one kind or more than one cluster.
+    struct CoreMark
+    {
+        enum class Kind { None, Performance, Efficient, LowPower, Ccd, Ccx } Is = Kind::None;
+        int Number = 0;       // the CCD's, or the CCX's
+        bool VCache = false;  // it is the CCD with the stacked cache
+    };
+    /// The same rules as KOS Governor's (Cpus.cs), so both call a core the same.
+    std::vector<CoreMark> MarkCores(const std::vector<LogicalCore>& cores, bool amd);
+
     /// Why KOS Tasks leaves a process alone.
     enum class Leave { Nothing, Windows, AntiCheat, Game };
     /// name and path: of the process. gamesToo: the anti-cheat switch is on, so a game is only read.

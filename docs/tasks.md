@@ -61,6 +61,11 @@ Each page says what the processor is (sockets, cores, caches), how the memory is
 free) and what is in its slots, a second chart with a disk's reads and writes or a card's memory, what a network adapter sends (dashed) and
 receives, and a button that opens Windows' Resource Monitor.
 
+A right click on the processor's chart (or the View menu) changes it to one chart for each logical processor. Where a processor has more than
+one kind of core, each has a sign: P-core, E-core or LP E-core on a hybrid Intel; the CCD on a Ryzen with more than one, and V-Cache on the
+one with the stacked cache (64 MB or more). On a Ryzen whose caches are under 32 MB each (the 3000 series, some laptops) the number is the
+CCX's. The rules are KOS Governor's, so both call a core the same.
+
 ## Startup
 
 What starts with Windows, as Windows' own list has it: the Run keys (this user's, all users', the 32-bit ones), the two Startup folders and

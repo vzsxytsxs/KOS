@@ -27,6 +27,8 @@ public sealed class KosTasksDetailsTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksProgramOf(string command, string windows, char[] output, int length);
     [DllImport(D)] static extern int KosTasksStartsWithWindows(byte[] mark, int size);
 
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMarkCores(int[] cores, int count, int amd, char[] output, int length);
+
     const int Name = 0, Pid = 1, Memory = 5, WorkingSetDelta = 13, MemoryDelta = 14, Switches = 27, SwitchDelta = 28;
     const long Mb = 1024 * 1024;
     readonly IntPtr _list = KosDetailsNew();
@@ -105,6 +107,25 @@ public sealed class KosTasksDetailsTests : IDisposable
     [InlineData(99, "game.exe", @"D:\Steam\steamapps\common\Game\game.exe", 0, 0)]
     [InlineData(99, "steam.exe", @"D:\Steam\steam.exe", 1, 0)]
     public void WindowsAntiCheatsAndGamesAreLeftAlone(int pid, string name, string path, int antiCheat, int why) => Assert.Equal(why, KosTasksWhyLeave(P(pid, name, path: path), antiCheat));
+
+    /// <summary>The kinds of core, with the same rules as KOS Governor. Each processor as (how many, class, cache, L3 in MB).</summary>
+    [Theory]
+    [InlineData(0, "- - - -", new[] { 4, 0, 0, 9 })] // one kind: nothing to say
+    [InlineData(0, "P P E E", new[] { 2, 1, 0, 30, 2, 0, 0, 30 })] // 12th to 14th generation
+    [InlineData(0, "P P E E L L", new[] { 2, 1, 0, 24, 2, 0, 0, 24, 2, 0, 5, 0 })] // the low-power ones have no part in that cache
+    [InlineData(1, "D0 D0 D1 D1", new[] { 2, 0, 0, 32, 2, 0, 8, 32 })] // 5950X, 9950X
+    [InlineData(1, "D0V D0V D1 D1", new[] { 2, 0, 0, 96, 2, 0, 8, 32 })] // 7950X3D, 9950X3D
+    [InlineData(1, "- - - -", new[] { 4, 0, 0, 96 })] // 7800X3D: one CCD
+    [InlineData(1, "X0 X0 X1 X1 X2 X2", new[] { 2, 0, 0, 16, 2, 0, 4, 16, 2, 0, 8, 16 })] // Ryzen 3000: two caches in a CCD
+    [InlineData(1, "X0 X0 X1 X1", new[] { 2, 0, 0, 16, 2, 0, 4, 8 })] // a laptop's two unequal caches are no V-Cache
+    [InlineData(0, "- - - -", new[] { 2, 0, 0, 32, 2, 0, 8, 32 })] // another maker's two sockets have no CCD
+    public void AProcessorsKindsOfCore(int amd, string marks, int[] cores)
+    {
+        var all = new List<int>();
+        for (var i = 0; i < cores.Length; i += 4) for (var n = 0; n < cores[i]; n++) all.AddRange(cores[(i + 1)..(i + 4)]);
+        var length = KosTasksMarkCores([.. all], all.Count / 3, amd, _buffer, _buffer.Length);
+        Assert.Equal(marks, new string(_buffer, 0, length));
+    }
 
     [Fact]
     public void TheProgramOfACommandLine()

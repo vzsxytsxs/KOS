@@ -87,6 +87,16 @@ namespace KosTasks::Text
     // performance
     inline const Pair Resources{ L"Resources", L"Recursos" };
     inline const Pair DiskN{ L"Disk %d", L"Disco %d" };
+    inline const Pair ChangeGraph{ L"Change &graph to", L"Alterar &gr\u00E1fico para" };
+    inline const Pair GraphWhole{ L"&Overall utilization", L"&Utiliza\u00E7\u00E3o geral" };
+    inline const Pair GraphCores{ L"&Logical processors", L"&Processadores l\u00F3gicos" };
+    inline const Pair CoresUse{ L"%% Utilization over 60 seconds", L"%% de utiliza\u00E7\u00E3o em 60 segundos" };
+    inline const Pair CoreP{ L"P-core", L"P-core" };
+    inline const Pair CoreE{ L"E-core", L"E-core" };
+    inline const Pair CoreLp{ L"LP E-core", L"LP E-core" };
+    inline const Pair CoreCcd{ L"CCD %d", L"CCD %d" };
+    inline const Pair CoreCcx{ L"CCX %d", L"CCX %d" };
+    inline const Pair CoreV{ L"V-Cache", L"V-Cache" };
     inline const Pair LastMinute{ L"60 seconds", L"60 segundos" };
     inline const Pair PercentUse{ L"%% Utilization", L"%% de utiliza\u00E7\u00E3o" };
     inline const Pair MemoryUse{ L"Memory usage", L"Uso da mem\u00F3ria" };

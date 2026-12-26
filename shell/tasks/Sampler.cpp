@@ -149,6 +149,35 @@ namespace KosTasks
         /// Windows says the processor has no virtualization to give when it is itself running over its hypervisor, which uses it.
         bool HypervisorRuns() { int r[4]; __cpuid(r, 1); return (r[2] & (1u << 31)) != 0; }
 
+        bool IsAmd() { int r[4]; __cpuid(r, 0); return r[1] == 0x68747541 && r[3] == 0x69746E65 && r[2] == 0x444D4163; } // "AuthenticAMD"
+
+        /// Each logical processor's kind of core, from the CPU sets Windows describes.
+        std::vector<CoreMark> ReadMarks(const std::vector<uint8_t>& relations)
+        {
+            ULONG length = 0;
+            GetSystemCpuSetInformation(nullptr, 0, &length, GetCurrentProcess(), 0);
+            std::vector<uint8_t> buffer(length);
+            if (!length || !GetSystemCpuSetInformation(reinterpret_cast<SYSTEM_CPU_SET_INFORMATION*>(buffer.data()), length, &length, GetCurrentProcess(), 0)) return {};
+            std::map<std::pair<int, int>, LogicalCore> cores; // by group and number
+            for (ULONG at = 0; at + sizeof(SYSTEM_CPU_SET_INFORMATION) <= length;)
+            {
+                const auto* one = reinterpret_cast<const SYSTEM_CPU_SET_INFORMATION*>(buffer.data() + at);
+                if (one->Size == 0) break;
+                if (one->Type == CpuSetInformation) cores[{ one->CpuSet.Group, one->CpuSet.LogicalProcessorIndex }] = { one->CpuSet.EfficiencyClass, one->CpuSet.Group << 8 | one->CpuSet.LastLevelCacheIndex, 0 };
+                at += one->Size;
+            }
+            for (size_t at = 0; at < relations.size();)
+            {
+                const auto* one = reinterpret_cast<const SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX*>(relations.data() + at);
+                if (one->Relationship == RelationCache && one->Cache.Level == 3)
+                    for (auto& [where, core] : cores) if (where.first == one->Cache.GroupMask.Group && (one->Cache.GroupMask.Mask >> where.second & 1)) core.L3 = one->Cache.CacheSize;
+                at += one->Size;
+            }
+            std::vector<LogicalCore> all;
+            for (const auto& [where, core] : cores) all.push_back(core);
+            return MarkCores(all, IsAmd());
+        }
+
         Machine ReadMachine()
         {
             Machine pc;
@@ -168,6 +197,8 @@ namespace KosTasks
                     else if (one->Relationship == RelationCache && one->Cache.Level >= 1 && one->Cache.Level <= 3) pc.Cache[one->Cache.Level - 1] += one->Cache.CacheSize;
                     at += one->Size;
                 }
+            buffer.resize(length);
+            pc.Marks = ReadMarks(buffer);
             ULONGLONG kilobytes = 0;
             if (GetPhysicallyInstalledSystemMemory(&kilobytes)) pc.Installed = kilobytes * 1024;
             constexpr DWORD Smbios = 0x52534D42; // 'RSMB'
@@ -436,8 +467,34 @@ namespace KosTasks
             sample.Mhz = base * percent / 100;
         }
 
+        /// What each logical processor did since the last reading, a group of 64 at a time.
+        struct Times { int64_t Idle, Kernel, User, Dpc, Interrupt; uint32_t Interrupts, Unused; };
+        std::vector<Times> LastTimes;
+        void ReadCores(Sample& sample)
+        {
+            using Query = NTSTATUS(NTAPI*)(ULONG, void*, ULONG, void*, ULONG, ULONG*);
+            static const Query query = reinterpret_cast<Query>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformationEx")));
+            constexpr ULONG ProcessorTimes = 8;
+            std::vector<Times> now;
+            for (USHORT group = 0; query && group < GetActiveProcessorGroupCount(); group++)
+            {
+                std::vector<Times> part(GetActiveProcessorCount(group));
+                ULONG needed = 0;
+                if (query(ProcessorTimes, &group, sizeof group, part.data(), static_cast<ULONG>(part.size() * sizeof(Times)), &needed) < 0) return;
+                now.insert(now.end(), part.begin(), part.end());
+            }
+            if (now.size() == LastTimes.size())
+                for (size_t i = 0; i < now.size(); i++)
+                {
+                    const int64_t all = now[i].Kernel + now[i].User - LastTimes[i].Kernel - LastTimes[i].User, idle = now[i].Idle - LastTimes[i].Idle; // the kernel's time counts the idle one
+                    sample.CoreUse.push_back(all > 0 ? std::clamp(100.0 * (1 - static_cast<double>(idle) / static_cast<double>(all)), 0.0, 100.0) : 0);
+                }
+            LastTimes = std::move(now);
+        }
+
         void ReadTotals(Sample& sample)
         {
+            ReadCores(sample);
             FILETIME idle, kernel, user;
             if (GetSystemTimes(&idle, &kernel, &user))
             {

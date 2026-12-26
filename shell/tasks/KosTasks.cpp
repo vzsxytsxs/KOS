@@ -40,7 +40,7 @@ namespace
 
     constexpr UINT_PTR TimerAgain = 1;
     constexpr UINT WM_APP_SAMPLE = WM_APP + 1, WM_APP_FILE = WM_APP + 2, WM_APP_SHOW = WM_APP + 3, WM_APP_STARTUP = WM_APP + 4;
-    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdSearch = 105, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdSortBy = 200, IdShow = 300, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor, IdStartupTab, IdDetailsTab, IdAct, IdDetailList, IdStartupList, IdTicks, IdRestartAdmin, IdFields, IdHideField,
+    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdSearch = 105, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdSortBy = 200, IdShow = 300, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor, IdStartupTab, IdDetailsTab, IdAct, IdDetailList, IdStartupList, IdTicks, IdRestartAdmin, IdFields, IdHideField, IdGraphWhole, IdGraphCores,
               IdActEnd = 450, IdActTree, IdActSuspend, IdActResume, IdActAffinity, IdActEfficient, IdActDetails, IdActFolder, IdActSearch, IdActProperties, IdActCopy, IdActToggleStartup, IdActLast = IdActToggleStartup, IdActExpand, IdPriority = 500 };
     enum class Page { Processes, Performance, Startup, Details, Count };
     constexpr int Pages = static_cast<int>(Page::Count), PageIds[Pages] = { IdProcesses, IdPerformance, IdStartupTab, IdDetailsTab };
@@ -115,6 +115,9 @@ namespace
     ProcessList g_processes;
     std::unique_ptr<Sample> g_last;     // the newest reading; its processes move into the list when the list is on screen
     std::vector<Resource> g_resourceList;
+    std::vector<std::vector<double>> g_cores; // each logical processor's last minute
+    std::vector<CoreMark> g_marks;
+    bool g_perCore = false;                   // the processor's page shows them, not the whole
     std::map<std::wstring, FileInfo> g_files; // by path
     std::vector<ColumnInfo> g_shown;
     DWORD g_columns = DefaultColumns; // the columns shown
@@ -492,6 +495,7 @@ namespace
         SaveSetting(L"Descending", g_processes.Descending());
         SaveSetting(L"Tree", g_processes.CurrentView() == View::Tree);
         SaveSetting(L"Topmost", g_topmost);
+        SaveSetting(L"PerCore", g_perCore);
         WINDOWPLACEMENT place{ sizeof place };
         if (g_simple) place = g_full;
         if (g_simple || GetWindowPlacement(g_window, &place)) RegSetKeyValueW(HKEY_CURRENT_USER, SettingsKey, L"Window", REG_BINARY, &place, sizeof place);
@@ -505,6 +509,7 @@ namespace
         g_processes.SetSort(sort < static_cast<DWORD>(Column::Count) ? static_cast<Column>(sort) : Column::Cpu, ReadSetting(L"Descending", 1) != 0);
         g_processes.SetView(ReadSetting(L"Tree", 0) ? View::Tree : View::Grouped);
         g_topmost = ReadSetting(L"Topmost", 0) != 0;
+        g_perCore = ReadSetting(L"PerCore", 0) != 0;
         g_processes.OpenGroups();
         wchar_t language[8] = L"";
         DWORD size = sizeof language;
@@ -582,6 +587,16 @@ namespace
         SubMenu(menu, columns, T::Columns());
     }
 
+    /// The processor's page: the whole, or each logical processor.
+    void FillGraph(HMENU menu)
+    {
+        const HMENU graph = CreatePopupMenu();
+        Item(graph, IdGraphWhole, T::GraphWhole());
+        Item(graph, IdGraphCores, T::GraphCores());
+        CheckMenuRadioItem(graph, IdGraphWhole, IdGraphCores, g_perCore ? IdGraphCores : IdGraphWhole, MF_BYCOMMAND);
+        SubMenu(menu, graph, T::ChangeGraph());
+    }
+
     void AdminItem(HMENU menu)
     {
         if (IsElevated()) return;
@@ -600,6 +615,7 @@ namespace
             if (i == 0) { AdminItem(menu); Item(menu, IdExit, T::Exit()); }
             else if (i == 1) FillOptions(menu);
             else if (g_page == Page::Details) Item(menu, IdFields, T::SelectColumns());
+            else if (g_page == Page::Performance) FillGraph(menu);
             else FillView(menu);
         }
     }
@@ -931,6 +947,9 @@ namespace
         cpu.Rows = { { { T::Utilization(), percent(s.Cpu) }, { T::Speed(), speed } }, { { T::Processes(), std::to_wstring(s.Count) }, { T::Threads(), std::to_wstring(s.Threads) }, { T::Handles(), std::to_wstring(s.Handles) } }, { { T::UpTime(), uptime } } };
         cpu.Pairs = { { T::BaseSpeed(), Fmt(L"%.2f GHz", pc.BaseMhz / 1000) }, { T::Sockets(), std::to_wstring(pc.Sockets) }, { T::Cores(), std::to_wstring(pc.Cores) }, { T::Logical(), std::to_wstring(pc.Logical) }, { T::Virtualization(), pc.Virtualization ? T::Enabled() : T::Disabled() } };
         for (int i = 0; i < 3; i++) if (pc.Cache[i]) cpu.Pairs.emplace_back(Fmt(T::CacheN(), i + 1), SizeText(pc.Cache[i]));
+        g_marks = pc.Marks;
+        if (g_cores.size() != s.CoreUse.size()) g_cores.assign(s.CoreUse.size(), {});
+        for (size_t i = 0; i < s.CoreUse.size(); i++) Add(g_cores[i], s.CoreUse[i]);
         const uint64_t used = s.MemoryTotal - s.MemoryAvailable;
         Resource& memory = Measure(L"memory", T::Memory(), GigaText(s.MemoryTotal), s.MemoryTotal ? 100.0 * static_cast<double>(used) / static_cast<double>(s.MemoryTotal) : 0, T::MemoryUse(), GigaText(s.MemoryTotal));
         const std::wstring total = GigaText(s.MemoryTotal), kind = pc.Installed ? GigaText(pc.Installed) : total;
@@ -1104,6 +1123,60 @@ namespace
         if ((state & ODS_FOCUS) && !(state & ODS_NOFOCUSRECT)) Frame(dc, r, Ink);
     }
 
+    bool ShowsCores() { return g_perCore && g_resource == L"cpu" && !g_cores.empty(); }
+
+    /// "P-core", "CCD 0 V-Cache"; empty when the processor has one kind of core.
+    std::wstring MarkText(const CoreMark& m)
+    {
+        using Kind = CoreMark::Kind;
+        const std::wstring stacked = m.VCache ? std::wstring(L" ") + T::CoreV() : L"";
+        return m.Is == Kind::Performance ? T::CoreP() : m.Is == Kind::Efficient ? T::CoreE() : m.Is == Kind::LowPower ? T::CoreLp() : m.Is == Kind::Ccd ? Fmt(T::CoreCcd(), m.Number) + stacked : m.Is == Kind::Ccx ? Fmt(T::CoreCcx(), m.Number) + stacked : L"";
+    }
+
+    /// One small chart for each logical processor, in as many columns as leave them closest to a chart's shape.
+    void DrawCores(HDC dc, const RECT& r, COLORREF color, unsigned tick)
+    {
+        using Kind = CoreMark::Kind;
+        const int count = static_cast<int>(g_cores.size()), gap = Px(count > 32 ? 3 : 6), wide = r.right - r.left, high = r.bottom - r.top;
+        int columns = 1;
+        double nearest = 1e9;
+        for (int c = 1; c <= count; c++)
+        {
+            const int lines = (count + c - 1) / c;
+            const double w = static_cast<double>(wide - gap * (c - 1)) / c, h = static_cast<double>(high - gap * (lines - 1)) / lines;
+            if (w < 8 || h < 8) continue;
+            const double off = std::abs(std::log(w / h / 1.7)) + 3.0 * (lines * c - count) / count; // full rows first: a cluster then has rows of its own
+            if (off < nearest) { nearest = off; columns = c; }
+        }
+        const int lines = (count + columns - 1) / columns;
+        for (int i = 0; i < count; i++)
+        {
+            const auto across = [&](int c) { return r.left + (wide + gap) * c / columns; };
+            const auto down = [&](int l) { return r.top + (high + gap) * l / lines; };
+            const int c = i % columns, l = i / columns;
+            const RECT box{ across(c), down(l), across(c + 1) - gap, down(l + 1) - gap };
+            const int w = box.right - box.left, h = box.bottom - box.top;
+            DrawHistory(dc, box, color, g_cores[i], nullptr, 100, tick, w >= Px(110) && h >= Px(60));
+            // its kind: a small sign, and the words where they fit
+            int from = box.left + Px(4);
+            const CoreMark mark = static_cast<size_t>(i) < g_marks.size() ? g_marks[i] : CoreMark{};
+            if (mark.Is != Kind::None && w >= Px(22) && h >= Px(20))
+            {
+                const COLORREF paint = mark.VCache ? Graphs[3] : mark.Is == Kind::Performance ? Accent : mark.Is == Kind::Efficient ? Graphs[2] : mark.Is == Kind::LowPower ? Muted : mark.Number % 2 ? Graphs[1] : Accent;
+                const std::wstring sign = mark.VCache ? L"V" : mark.Is == Kind::Performance ? L"P" : mark.Is == Kind::Efficient ? L"E" : mark.Is == Kind::LowPower ? L"L" : std::to_wstring(mark.Number);
+                const RECT place{ from, box.top + Px(4), from + (std::max)(Px(14), WidthOf(dc, sign, g_caption) + Px(6)), box.top + Px(18) };
+                Fill(dc, place, paint);
+                Write(dc, sign, place, g_caption, Win, DT_CENTER);
+                from = place.right + Px(4);
+                std::wstring words = MarkText(mark);
+                if (mark.VCache && from + WidthOf(dc, words, g_caption) + Px(4) > box.right) words = T::CoreV(); // the shorter half says it
+                if (from + WidthOf(dc, words, g_caption) + Px(4) <= box.right) { Put(dc, words, from, box.top + Px(3), g_caption, Ink); from += WidthOf(dc, words, g_caption) + Px(6); }
+            }
+            const std::wstring number = Fmt(T::CpuN(), i);
+            if (h >= Px(20) && from + WidthOf(dc, number, g_caption) + Px(4) <= box.right) Put(dc, number, box.right - Px(4), box.top + Px(3), g_caption, Muted, true);
+        }
+    }
+
     void DrawPage(HDC dc, const RECT& page, const Resource& resource)
     {
         const COLORREF color = ColorOf(resource);
@@ -1117,14 +1190,16 @@ namespace
         Put(dc, title, left - Px(2), page.top + Px(15), g_huge, Ink);
         const RECT what{ left + WidthOf(dc, title, g_huge) + Px(16), page.top + Px(29), right, page.top + Px(51) };
         if (what.left < what.right) Write(dc, resource.Subtitle, what, g_big, Ink, DT_RIGHT);
-        Put(dc, resource.Unit, left, page.top + Px(58), g_caption, Muted);
+        const bool cores = ShowsCores();
+        Put(dc, cores ? Fmt(T::CoresUse()) : resource.Unit, left, page.top + Px(58), g_caption, Muted);
         Put(dc, resource.Top, right, page.top + Px(58), g_caption, Muted, true);
 
         // from the bottom up: the numbers, the second chart, and the first takes the rest
         RECT chart{ left, page.top + Px(74), right, (std::max)(page.top + Px(135), roomFor(second ? wanted : 0)) };
-        DrawHistory(dc, chart, color, net ? resource.Solid : resource.History, net ? &resource.Dashed : nullptr, resource.Max, resource.Tick, true);
+        if (cores) DrawCores(dc, chart, color, resource.Tick);
+        else DrawHistory(dc, chart, color, net ? resource.Solid : resource.History, net ? &resource.Dashed : nullptr, resource.Max, resource.Tick, true);
         const auto time = [&](int y) { Put(dc, T::LastMinute(), left, y, g_caption, Muted); Put(dc, L"0", right, y, g_caption, Muted, true); };
-        time(chart.bottom + Px(2));
+        if (!cores) time(chart.bottom + Px(2));
         int bottom = chart.bottom;
         if (second)
         {
@@ -1204,6 +1279,12 @@ namespace
         std::wstring text = r->Title + L", " + r->Subtitle + L", " + r->Side;
         for (const auto& row : r->Rows) for (const Stat& stat : row) text += L". " + stat.Name + L": " + stat.Value;
         for (const auto& [name, value] : r->Pairs) text += L". " + name + L" " + value;
+        if (ShowsCores())
+            for (size_t i = 0; i < g_cores.size(); i++)
+            {
+                const std::wstring kind = i < g_marks.size() ? MarkText(g_marks[i]) : L"";
+                text += L". " + Fmt(T::CpuN(), static_cast<int>(i)) + (kind.empty() ? L"" : L", " + kind) + (g_cores[i].empty() ? L"" : Fmt(L": %.0f%%", g_cores[i].back()));
+            }
         return text;
     }
 
@@ -1215,6 +1296,14 @@ namespace
             case WM_PAINT: PaintWindow(window, DrawChart); return 0;
             case WM_SETFOCUS: case WM_KILLFOCUS: InvalidateRect(window, nullptr, FALSE); return 0;
             case WM_LBUTTONDOWN: SetFocus(window); return 0;
+            case WM_CONTEXTMENU:
+            {
+                if (g_resource != L"cpu") return 0;
+                POINT at{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+                if (at.x == -1 && at.y == -1) { at = { Px(40), Px(90) }; ClientToScreen(window, &at); } // the menu key
+                PopUp(at, FillGraph);
+                return 0;
+            }
             case WM_GETTEXTLENGTH: return static_cast<LRESULT>(ChartText().size());
             case WM_GETTEXT:
             {
@@ -1311,7 +1400,9 @@ namespace
         show(page == Page::Startup, { g_startupTable.List });
         show(!performance && !g_simple, { g_strip, g_detail });
         show(performance, { g_resources, g_chart });
-        show(!g_simple, { g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3], g_search });
+        show(!g_simple, { g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3] });
+        if (performance && Focused(g_search)) SetFocus(g_resources);
+        show(!g_simple && !performance, { g_search }); // there is nothing to look for in the charts
         show(performance, { g_monitor });
         show(!performance, { g_act });
         for (int i = 0; i < Pages; i++) Button_SetCheck(g_tabs[i], i == static_cast<int>(page) ? BST_CHECKED : BST_UNCHECKED);
@@ -1675,9 +1766,12 @@ namespace
         if (!g_simple)
         {
             Fill(dc, { 0, Px(25) - 1, r.right, Px(25) }, Line);
-            const RECT box = SearchPlace();
-            Fill(dc, box, Control);
-            Frame(dc, box, Focused(g_search) ? Accent : Line);
+            if (g_page != Page::Performance)
+            {
+                const RECT box = SearchPlace();
+                Fill(dc, box, Control);
+                Frame(dc, box, Focused(g_search) ? Accent : Line);
+            }
         }
         if (g_page != Page::Performance) Fill(dc, { 0, foot - 1, r.right, foot }, Line2);
         else Fill(dc, { Px(211), Px(47), Px(211) + 1, foot - Px(5) }, Line);
@@ -1707,6 +1801,7 @@ namespace
             case IdFewer: SetSimple(!g_simple); break;
             case IdMonitor: OpenResourceMonitor(); break;
             case IdFields: ChooseFields(); break;
+            case IdGraphWhole: case IdGraphCores: g_perCore = id == IdGraphCores; InvalidateRect(g_chart, nullptr, FALSE); break;
             case IdHideField: HideField(); break;
             case IdRestartAdmin: RestartAsAdministrator(); break;
             case IdActExpand: ToggleRow(ListView_GetNextItem(g_list, -1, LVNI_SELECTED)); break;
@@ -1893,7 +1988,7 @@ namespace
         if (message.wParam == VK_CONTROL) { SetPaused(true); return false; }
         if (message.wParam == VK_RETURN && Focused(g_list)) { ListKey(VK_RETURN); return true; }
         if (g_simple) return false; // no search, no pages
-        if (control && message.wParam == 'F') { SetFocus(g_search); SendMessageW(g_search, EM_SETSEL, 0, -1); return true; }
+        if (control && message.wParam == 'F') { if (g_page == Page::Performance) ShowPage(Page::Processes); SetFocus(g_search); SendMessageW(g_search, EM_SETSEL, 0, -1); return true; }
         if (control && message.wParam == VK_TAB) { ShowPage(static_cast<Page>((static_cast<int>(g_page) + (GetKeyState(VK_SHIFT) < 0 ? Pages - 1 : 1)) % Pages)); SetFocus(CurrentList()); return true; }
         if (message.wParam == VK_F5) { Command(IdSortNow); return true; }
         if (message.wParam == VK_DOWN && Focused(g_search) && (g_page == Page::Processes || g_page == Page::Details))

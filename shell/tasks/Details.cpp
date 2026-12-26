@@ -193,6 +193,33 @@ namespace KosTasks
         return branch;
     }
 
+    std::vector<CoreMark> MarkCores(const std::vector<LogicalCore>& cores, bool amd)
+    {
+        using Kind = CoreMark::Kind;
+        std::vector<CoreMark> marks(cores.size());
+        if (cores.empty()) return marks;
+        const auto weaker = [](const LogicalCore& a, const LogicalCore& b) { return a.Class < b.Class; };
+        const int top = std::max_element(cores.begin(), cores.end(), weaker)->Class, least = std::min_element(cores.begin(), cores.end(), weaker)->Class;
+        if (top != least)
+        {
+            for (size_t i = 0; i < cores.size(); i++)
+            {
+                // an efficient core away from the performance ones' cache is a low-power one
+                const bool beside = std::any_of(cores.begin(), cores.end(), [&](const LogicalCore& c) { return c.Class == top && c.Cache == cores[i].Cache; });
+                marks[i].Is = cores[i].Class == top ? Kind::Performance : beside ? Kind::Efficient : Kind::LowPower;
+            }
+            return marks;
+        }
+        std::vector<int> caches; // in the order of the processors
+        for (const LogicalCore& c : cores) if (std::find(caches.begin(), caches.end(), c.Cache) == caches.end()) caches.push_back(c.Cache);
+        if (!amd || caches.size() < 2) return marks;
+        constexpr uint64_t Mb = 1024 * 1024;
+        const bool whole = std::all_of(cores.begin(), cores.end(), [](const LogicalCore& c) { return c.L3 >= 32 * Mb; }); // a CCD has one cache of 32 MB or more; with less, each CCD (or the only one) has two
+        for (size_t i = 0; i < cores.size(); i++)
+            marks[i] = { whole ? Kind::Ccd : Kind::Ccx, static_cast<int>(std::find(caches.begin(), caches.end(), cores[i].Cache) - caches.begin()), cores[i].L3 >= 64 * Mb };
+        return marks;
+    }
+
     Leave WhyLeave(const Process& p, bool gamesToo)
     {
         if (p.Id.Pid == 0 || p.Id.Pid == 4 || p.Path.find(L'\\') == std::wstring::npos) return Leave::Windows; // the kernel's own
@@ -276,6 +303,19 @@ extern "C"
     {
         std::wstring text;
         for (const auto& key : KosTasks::Branch(KosTasks::TestProcesses(processes), { pid, created })) text += (text.empty() ? L"" : L" ") + std::to_wstring(key.Pid);
+        return Give(text, out, outLength);
+    }
+    /// cores: class, cache and L3 in MB, three numbers each. One mark a core: "P", "E", "L", "D0", "D1V", "X0" or "-", separated by spaces.
+    __declspec(dllexport) int KosTasksMarkCores(const int* cores, int count, int amd, wchar_t* out, int outLength)
+    {
+        std::vector<KosTasks::LogicalCore> all;
+        for (int i = 0; i < count; i++) all.push_back({ cores[i * 3], cores[i * 3 + 1], static_cast<uint64_t>(cores[i * 3 + 2]) << 20 });
+        std::wstring text;
+        for (const KosTasks::CoreMark& m : KosTasks::MarkCores(all, amd != 0))
+        {
+            text += (text.empty() ? L"" : L" ") + std::wstring(1, L"-PELDX"[static_cast<int>(m.Is)]);
+            if (m.Is >= KosTasks::CoreMark::Kind::Ccd) text += std::to_wstring(m.Number) + (m.VCache ? L"V" : L"");
+        }
         return Give(text, out, outLength);
     }
     __declspec(dllexport) int KosTasksWhyLeave(const wchar_t* process, int gamesToo) { return static_cast<int>(KosTasks::WhyLeave(KosTasks::TestProcesses(process).at(0), gamesToo != 0)); }
