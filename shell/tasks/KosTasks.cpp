@@ -1548,7 +1548,12 @@ namespace
     {
         wchar_t system[MAX_PATH] = L"";
         if (!GetSystemDirectoryW(system, ARRAYSIZE(system))) return;
-        ShellExecuteW(g_window, nullptr, (std::wstring(system) + L"\\resmon.exe").c_str(), nullptr, system, SW_SHOWNORMAL);
+        const std::wstring exe = std::wstring(system) + L"\\resmon.exe";
+        STARTUPINFOW start{ sizeof start };
+        PROCESS_INFORMATION made{};
+        // directly first: as an administrator, the way through the shell would follow what any program of the user set for .exe files
+        if (CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, system, &start, &made)) { CloseHandle(made.hThread); CloseHandle(made.hProcess); }
+        else if (GetLastError() == ERROR_ELEVATION_REQUIRED) ShellExecuteW(g_window, nullptr, exe.c_str(), nullptr, system, SW_SHOWNORMAL);
     }
 
     void SetPaused(bool paused)
@@ -1883,6 +1888,7 @@ namespace
         // Windows leaves what it says on this thread's stack; an address another program sent is not there (a posted one: the message loop)
         ULONG_PTR low = 0, high = 0;
         GetCurrentThreadStackLimits(&low, &high);
+        low = reinterpret_cast<ULONG_PTR>(&low); // what is below this function's own part may not even be there to read
         const auto at = static_cast<ULONG_PTR>(lParam);
         if (!g_bar || at < low || at >= high || high - at < sizeof(MenuItemDraw)) return false;
         MENUBARINFO info{ sizeof info };

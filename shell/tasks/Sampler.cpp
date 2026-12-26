@@ -133,7 +133,7 @@ namespace KosTasks
             if (DeviceIoControl(disk, IOCTL_STORAGE_QUERY_PROPERTY, &query, sizeof query, answer.data(), static_cast<DWORD>(answer.size() - 1), &size, nullptr) && size >= sizeof(STORAGE_DEVICE_DESCRIPTOR))
             {
                 const DWORD offset = reinterpret_cast<const STORAGE_DEVICE_DESCRIPTOR*>(answer.data())->ProductIdOffset;
-                if (offset && offset < size) to.Model = Trimmed(reinterpret_cast<const char*>(answer.data()) + offset);
+                if (offset && offset < size) to.Model = Shown(Trimmed(reinterpret_cast<const char*>(answer.data()) + offset)); // the device's word
             }
             DEVICE_SEEK_PENALTY_DESCRIPTOR seek{};
             query.PropertyId = StorageDeviceSeekPenaltyProperty;
