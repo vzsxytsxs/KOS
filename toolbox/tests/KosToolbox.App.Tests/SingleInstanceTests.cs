@@ -38,6 +38,65 @@ public sealed class SingleInstanceTests
         Assert.Throws<WaitHandleCannotBeOpenedException>(() => Views.SingleInstance.Ask(app, equalizer: false)); // nothing under the plain names
     }
 
+    /// <summary>KOS Engine's session notice, KOS Start's and KOS Bar's buttons, with the toolbox open: the page they name used to be lost.</summary>
+    [Fact]
+    public void ASecondStartHandsOverWhatItWasToOpen()
+    {
+        var app = "KosTest" + Guid.NewGuid().ToString("N");
+        using var show = new EventWaitHandle(false, EventResetMode.ManualReset, $@"Local\{app}.ShowUi");
+        Views.SingleInstance.Ask(app, equalizer: false, open: ["--page", "stability"]); // an older copy, without the memory: only to the front
+        Assert.True(show.WaitOne(0));
+
+        using var request = Views.SingleInstance.OwnRequest($@"Local\{app}.Request");
+        using var open = new EventWaitHandle(false, EventResetMode.AutoReset, $@"Local\{app}.Open");
+        Assert.Empty(Views.SingleInstance.Requested(request!));
+        Assert.Null(Views.SingleInstance.OwnRequest($@"Local\{app}.Request")); // made by another process first: not listened to
+
+        show.Reset();
+        Views.SingleInstance.Ask(app, equalizer: false, open: ["--page", "stability"]);
+        Assert.True(show.WaitOne(0));
+        Assert.True(open.WaitOne(0));
+        Assert.Equal(["--page", "stability"], Views.SingleInstance.Requested(request!));
+
+        Views.SingleInstance.Ask(app, equalizer: false, open: ["--item", "bluetooth"]); // shorter or longer, only the last one is read
+        Assert.True(open.WaitOne(0));
+        Assert.Equal(["--item", "bluetooth"], Views.SingleInstance.Requested(request!));
+
+        Views.SingleInstance.Ask(app, equalizer: false, open: []); // a plain second start doesn't change the page
+        Views.SingleInstance.Ask(app, equalizer: false);
+        Assert.False(open.WaitOne(0));
+
+        Views.SingleInstance.Ask(app, equalizer: false, open: ["--page", new string('x', 5000)]); // too long: what was there isn't half overwritten
+        Assert.Equal(["--item", "bluetooth"], Views.SingleInstance.Requested(request!));
+    }
+
+    sealed class Page() : KosToolbox.ViewModels.PageViewModel("stability", "Stability", "", "")
+    {
+        public int Reads;
+        public override Task RefreshAsync() { Reads++; return Task.CompletedTask; }
+    }
+
+    [Fact]
+    public void ThePageAskedFor_AlreadyShown_IsReadAgain()
+    {
+        var (page, selected) = (new Page(), new List<KosToolbox.ViewModels.PageViewModel>());
+        KosToolbox.ViewModels.MainViewModel.Show(page, null, selected.Add, _ => { });
+        Assert.Equal((1, 0), (selected.Count, page.Reads)); // its visit reads it
+        KosToolbox.ViewModels.MainViewModel.Show(page, page, selected.Add, _ => { });
+        Assert.Equal((1, 1), (selected.Count, page.Reads));
+    }
+
+    [Fact]
+    public void TheToolboxTakesOverWhatAnotherStartAsksFor()
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!System.IO.File.Exists(System.IO.Path.Combine(folder, "toolbox", "KosToolbox.sln"))) folder = System.IO.Path.GetDirectoryName(folder)!;
+        string Read(params string[] path) => System.IO.File.ReadAllText(System.IO.Path.Combine([folder, .. path]));
+        Assert.Contains("open: args)) return 0;", Read("toolbox", "src", "KosToolbox", "Program.cs"));
+        Assert.Contains("asked => vm.OpenFromArguments(asked));", Read("toolbox", "src", "KosToolbox", "App.xaml.cs"));
+        Assert.Contains("Click: () => Tray.Open(ToolboxPath, \"--page\", \"stability\")", Read("governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs"));
+    }
+
     [Fact]
     public void AStartThatFindsNoEventItMayUseFocusesTheRunningWindowFromHere()
     {
