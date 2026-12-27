@@ -98,7 +98,7 @@ public static class KosCheck
             Step();
             var k = expected.KeysAbsent[i];
             compared++;
-            if (!KosReg.KeyExists(k.Root, k.Key)) continue;
+            if (!IsBack(k, KosReg.KeyExists)) continue;
             var name = k.Key[(k.Key.LastIndexOf('\\') + 1)..];
             items.Add(new KosItem($"k:{i}", KosSection.Outside, AreaOf(k.Key) ?? (IsService(k.Key) ? KosArea.Services : KosArea.Registry),
                 IsService(k.Key) ? Txt.KosServiceKey(name) : Txt.KosKey(name), $@"{k.Root}\{k.Key}", Txt.KosDeleted, Txt.KosExists,
@@ -363,6 +363,9 @@ public static class KosCheck
         catch (Exception ex) { Log.Warn($"{t.Id}: availability couldn't be read: {ex.Message}"); return true; } // read failure: owned, as before
     }
 
+    /// <summary>A key the KOS deletes is there again, and not because the user chose what is in it (KOS Tasks as the Task Manager).</summary>
+    internal static bool IsBack(KosKey k, Func<string, string, bool> exists) => exists(k.Root, k.Key) && !Settings.TaskManagerApp.Chose(k.Root, k.Key);
+
     /// <summary>The value applies on this PC: its guard key exists, and so does the service or autologger it configures.</summary>
     internal static bool Applies(KosExpectedValue e) => (e.IfKeyExists is not { } guard || KeyExists(guard)) && !KosReg.OwnerMissing(e.Root, e.Key);
 
@@ -371,7 +374,7 @@ public static class KosCheck
     /// catalog setting, or one Windows changes by itself.
     /// </summary>
     internal static IEnumerable<Difference> OtherDifferences(KosExpected expected, KosKey sk, KosSnapshotKey before, KosSnapshotKey now) =>
-        Differences(before, now).Where(d => !expected.Listed(sk.Root, sk.Key, d.Name) && !expected.Ignored(sk.Root, sk.Key, d.Name)
+        Differences(before, now).Where(d => !Settings.TaskManagerApp.Chose(sk.Root, sk.Key, d.Name) && !expected.Listed(sk.Root, sk.Key, d.Name) && !expected.Ignored(sk.Root, sk.Key, d.Name)
             && !(KosReg.Setting(sk.Root, sk.Key, d.Name, "sz") is { } probe && Owned.Value.Contains(probe.Key)));
 
     internal sealed record Difference(string Name, KosSnapshotValue? Before, KosSnapshotValue? Now);

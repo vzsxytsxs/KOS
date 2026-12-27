@@ -10,7 +10,7 @@ namespace KosTasks
     {
         Name, Pid, Status, User, Cpu, Memory, Description, Session, Parent, CpuTime, Cycles, WorkingSet, PeakWorkingSet, WorkingSetDelta, MemoryDelta, SharedMemory,
         Commit, Paged, Nonpaged, Virtual, PageFaults, PageFaultDelta, HardFaults, Priority, Handles, Threads, PeakThreads, Switches, SwitchDelta, Reads, Writes, Others,
-        ReadBytes, WriteBytes, OtherBytes, ReadDelta, WriteDelta, Gpu, GpuMemory, Started, Architecture, Company, Services, Path, Count
+        ReadBytes, WriteBytes, OtherBytes, ReadDelta, WriteDelta, Gpu, GpuMemory, Started, Architecture, Company, Services, Path, Disk, Network, Count
     };
     /// Whether a field is words, sorted as such and at the left of its column.
     bool IsWords(Field field);

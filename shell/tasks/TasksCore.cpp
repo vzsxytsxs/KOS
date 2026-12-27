@@ -8,6 +8,7 @@
 #include <cwchar>
 #include <iterator>
 #include <numeric>
+#include "Services.h"
 #include "TasksCore.h"
 
 namespace
@@ -54,11 +55,22 @@ namespace KosTasks
 {
     // ---------- Windows' list ----------
 
-    bool ParseProcesses(const uint8_t* data, size_t size, std::vector<Process>& out)
+    bool ReadTraffic(uint8_t opcode, const uint8_t* data, size_t size, uint32_t& pid, uint32_t& bytes)
+    {
+        // sent and received: TCP (10, 11) and UDP (42, 43: games, QUIC), the same number for both IPs
+        if ((opcode != 10 && opcode != 11 && opcode != 42 && opcode != 43) || !data || size < 8) return false;
+        pid = At<uint32_t>(data, 0);
+        bytes = At<uint32_t>(data, 4);
+        return true;
+    }
+
+    bool ParseProcesses(const uint8_t* data, size_t size, std::vector<Process>& out, bool full)
     {
         // SYSTEM_PROCESS_INFORMATION (256 bytes) and SYSTEM_THREAD_INFORMATION (80 bytes) on x64, as KOS Governor's Snapshot.cs reads them
         constexpr size_t Next = 0, ThreadCount = 4, PrivateSet = 8, Created = 32, User = 40, Kernel = 48, NameLength = 56, NamePointer = 64, Pid = 80, Parent = 88, HandleCount = 96, Header = 256;
-        constexpr size_t ThreadState = 68, ThreadWait = 72, ThreadSize = 80;
+        // full: SYSTEM_EXTENDED_THREAD_INFORMATION (136 bytes, the same start), then SYSTEM_PROCESS_INFORMATION_EXTENSION, which begins with the bytes read and written
+        constexpr size_t ThreadState = 68, ThreadWait = 72;
+        const size_t ThreadSize = full ? 136 : 80;
         const uint64_t base = reinterpret_cast<uint64_t>(data);
         for (size_t at = 0;;)
         {
@@ -79,6 +91,7 @@ namespace KosTasks
                     process.Name.resize(length / sizeof(wchar_t));
                     memcpy(process.Name.data(), data + (name - base), process.Name.size() * sizeof(wchar_t));
                 }
+                if (full) process.Name.erase(0, process.Name.rfind(L'\\') + 1); // the whole path comes there
                 process.Name = Shown(std::move(process.Name));
                 process.CpuTime = At<int64_t>(p, User) + At<int64_t>(p, Kernel);
                 process.Memory = At<uint64_t>(p, PrivateSet);
@@ -88,6 +101,7 @@ namespace KosTasks
                 process.Priority = At<int32_t>(p, 72); process.Session = At<uint32_t>(p, 100); process.Virtual = At<uint64_t>(p, 120); process.PageFaults = At<uint32_t>(p, 128);
                 process.PeakWorkingSet = At<uint64_t>(p, 136); process.WorkingSet = At<uint64_t>(p, 144); process.Paged = At<uint64_t>(p, 160); process.Nonpaged = At<uint64_t>(p, 176); process.Commit = At<uint64_t>(p, 184);
                 process.Reads = At<uint64_t>(p, 208); process.Writes = At<uint64_t>(p, 216); process.Others = At<uint64_t>(p, 224); process.ReadBytes = At<uint64_t>(p, 232); process.WriteBytes = At<uint64_t>(p, 240); process.OtherBytes = At<uint64_t>(p, 248);
+                if (const size_t after = at + Header + threads * ThreadSize; full && size - after >= 16) process.DiskBytes = At<uint64_t>(data, after) + At<uint64_t>(data, after + 8);
                 for (uint32_t t = 0; t < threads; t++) process.Switches += At<uint32_t>(p, Header + t * ThreadSize + 64);
                 process.Suspended = threads > 0;
                 for (uint32_t t = 0; t < threads && process.Suspended; t++) // waiting (5) because it was suspended (5): every thread
@@ -111,14 +125,16 @@ namespace KosTasks
 
     void CpuMeter::Apply(std::vector<Process>& processes, int64_t elapsed, unsigned processors, int64_t since)
     {
-        std::map<Key, int64_t> now;
+        std::map<Key, std::pair<int64_t, uint64_t>> now;
         for (Process& p : processes)
         {
             const auto before = _times.find(p.Id);
             const bool born = before == _times.end() && since > 0 && p.Id.Created >= since;
             p.Cpu = (before == _times.end() && !born) || elapsed <= 0 ? 0
-                  : std::clamp(100.0 * static_cast<double>(p.CpuTime - (born ? 0 : before->second)) / (static_cast<double>(elapsed) * (std::max)(1u, processors)), 0.0, 100.0);
-            now.emplace(p.Id, p.CpuTime);
+                  : std::clamp(100.0 * static_cast<double>(p.CpuTime - (born ? 0 : before->second.first)) / (static_cast<double>(elapsed) * (std::max)(1u, processors)), 0.0, 100.0);
+            const uint64_t disk = born ? 0 : before == _times.end() ? p.DiskBytes : before->second.second;
+            p.Disk = elapsed > 0 && p.DiskBytes > disk ? static_cast<double>(p.DiskBytes - disk) * 1e7 / static_cast<double>(elapsed) : 0;
+            now.emplace(p.Id, std::pair{ p.CpuTime, p.DiskBytes });
         }
         _times = std::move(now);
     }
@@ -204,8 +220,8 @@ namespace KosTasks
 
     int Heat(Column column, double value)
     {
-        static const double percent[] = { 0.05, 15, 19, 50 }, memory[] = { 0, 1000, 3000, 6000 }, video[] = { 0.05, 500, 2000, 4000 }; // bytes in MB
-        const double* steps = column == Column::Cpu || column == Column::Gpu ? percent : column == Column::Memory ? memory : column == Column::GpuMemory ? video : nullptr;
+        static const double percent[] = { 0.05, 15, 19, 50 }, memory[] = { 0, 1000, 3000, 6000 }, video[] = { 0.05, 500, 2000, 4000 }, disk[] = { 0.05, 5, 20, 80 }, network[] = { 0.0125, 1, 4, 12 }; // bytes in MB
+        const double* steps = column == Column::Cpu || column == Column::Gpu ? percent : column == Column::Memory ? memory : column == Column::GpuMemory ? video : column == Column::Disk ? disk : column == Column::Network ? network : nullptr;
         if (!steps) return 0;
         if (steps != percent) value /= 1024 * 1024;
         return static_cast<int>(std::count_if(steps, steps + 4, [value](double step) { return value >= step; }));
@@ -240,6 +256,79 @@ namespace KosTasks
             at += 2;
         }
         return found;
+    }
+
+    // ---------- who used the most ----------
+
+    Moment MomentOf(const std::vector<Process>& processes, int64_t when, size_t most, const std::vector<Process>& left)
+    {
+        Moment moment;
+        moment.When = when;
+        moment.Known = true;
+        std::map<std::wstring, std::vector<const Process*>> programs; // by path, or the name when there is none
+        for (const Process& p : processes) programs[p.Path.empty() ? p.Name : p.Path].push_back(&p);
+        for (int use = 0; use < static_cast<int>(Use::Count); use++)
+        {
+            std::vector<User>& list = moment.Most[use];
+            for (const auto& [program, own] : programs)
+            {
+                User user{ own.front()->Name, own.front()->Path, static_cast<int>(own.size()) };
+                std::vector<const std::vector<EngineUse>*> engines;
+                for (const Process* p : own)
+                {
+                    engines.push_back(&p->Gpu);
+                    user.Value += static_cast<Use>(use) == Use::Cpu ? p->Cpu : static_cast<Use>(use) == Use::Memory ? static_cast<double>(p->Memory) : static_cast<Use>(use) == Use::Disk ? p->Disk : static_cast<Use>(use) == Use::Network ? p->Network : 0;
+                }
+                if (static_cast<Use>(use) == Use::Gpu) user.Value = BusiestEngine(engines);
+                if (user.Value > 0) list.push_back(std::move(user));
+            }
+            std::stable_sort(list.begin(), list.end(), [](const User& a, const User& b) { return a.Value > b.Value; });
+            if (list.size() > most) list.resize(most);
+        }
+        if (!left.empty())
+        {
+            std::vector<Process> all = processes;
+            all.insert(all.end(), left.begin(), left.end());
+            constexpr size_t network = static_cast<size_t>(Use::Network);
+            moment.Most[network] = MomentOf(all, when, most).Most[network];
+        }
+        return moment;
+    }
+
+    void LastSeen::Remember(const std::vector<Process>& processes)
+    {
+        _before = std::move(_last);
+        _last.clear();
+        for (const Process& p : processes)
+        {
+            Process& kept = _last[p.Id.Pid];
+            kept.Id = p.Id; kept.Name = p.Name; kept.Path = p.Path;
+        }
+    }
+
+    std::vector<Process> LastSeen::Left(const std::vector<Process>& processes, const std::map<uint32_t, double>& rates) const
+    {
+        std::set<uint32_t> here;
+        for (const Process& p : processes) here.insert(p.Id.Pid);
+        std::vector<Process> left;
+        for (const auto& [pid, rate] : rates)
+        {
+            if (here.contains(pid)) continue;
+            for (const auto* names : { &_last, &_before })
+                if (const auto known = names->find(pid); known != names->end()) { left.push_back(known->second); left.back().Network = rate; break; }
+        }
+        return left;
+    }
+
+    void Keep(std::vector<Moment>& moments, Moment moment, size_t seconds)
+    {
+        if (moment.Network && !moments.empty())
+        {
+            moments.back().Network = true;
+            moments.back().Most[static_cast<size_t>(Use::Network)] = moment.Most[static_cast<size_t>(Use::Network)];
+        }
+        moments.push_back(std::move(moment));
+        if (moments.size() > seconds) moments.erase(moments.begin());
     }
 
     // ---------- the list ----------
@@ -287,11 +376,12 @@ namespace KosTasks
                 if (found == now.end())
                 {
                     node.Ended = true;
-                    node.Cpu = 0; node.Memory = node.GpuMemory = 0; node.Threads = node.Handles = 0;
+                    node.Cpu = node.Disk = node.Network = 0; node.Memory = node.GpuMemory = 0; node.Threads = node.Handles = 0;
                     node.Gpu.clear();
                     continue;
                 }
                 Process& p = *found->second;
+                node.Disk = p.Disk; node.Network = p.Network;
                 node.Cpu = p.Cpu; node.CpuTime = p.CpuTime; node.Memory = p.Memory; node.GpuMemory = p.GpuMemory; node.Threads = p.Threads; node.Handles = p.Handles; node.Suspended = p.Suspended;
                 node.Gpu = std::move(p.Gpu);
                 now.erase(found);
@@ -365,7 +455,7 @@ namespace KosTasks
         {
             const Node& n = _nodes[i];
             sum += column == Column::Cpu ? n.Cpu : column == Column::Memory ? static_cast<double>(n.Memory) : column == Column::GpuMemory ? static_cast<double>(n.GpuMemory)
-                 : column == Column::Threads ? n.Threads : column == Column::Handles ? n.Handles : column == Column::Pid ? n.Id.Pid : column == Column::Status ? n.Suspended : 0;
+                 : column == Column::Threads ? n.Threads : column == Column::Handles ? n.Handles : column == Column::Pid ? n.Id.Pid : column == Column::Status ? n.Suspended : column == Column::Disk ? n.Disk : column == Column::Network ? n.Network : 0;
         }
         return sum;
     }
@@ -623,6 +713,7 @@ namespace KosTasks
             for (const std::wstring& use : Split(f[11], L' '))
                 if (const auto e = Split(use, L':'); e.size() == 2) p.Gpu.push_back({ std::stoull(e[0]), static_cast<double>(std::stoul(e[1])) });
             p.Suspended = f.size() > 12 && f[12] == L"1";
+            if (f.size() > 14) { p.DiskBytes = std::stoull(f[13]); p.Disk = std::stod(f[13]); p.Network = std::stod(f[14]); }
             processes.push_back(std::move(p));
         }
         return processes;
@@ -640,6 +731,15 @@ extern "C"
             text += std::to_wstring(p.Id.Pid) + L"|" + std::to_wstring(p.Parent) + L"|" + std::to_wstring(p.Id.Created) + L"|" + p.Name + L"|" + std::to_wstring(p.CpuTime) + L"|" +
                     std::to_wstring(p.Memory) + L"|" + std::to_wstring(p.Threads) + L"|" + std::to_wstring(p.Handles) + L"|" + (p.Suspended ? L"1|" : L"0|") +
                     std::to_wstring(p.Session) + L"|" + std::to_wstring(p.Priority) + L"|" + std::to_wstring(p.WorkingSet) + L"|" + std::to_wstring(p.Commit) + L"|" + std::to_wstring(p.Switches) + L"|" + std::to_wstring(p.WriteBytes) + L"\n";
+        return Give(text, out, outLength);
+    }
+
+    int KosTasksParseFull(const unsigned char* data, int size, wchar_t* out, int outLength)
+    {
+        std::vector<Process> processes;
+        if (!ParseProcesses(data, static_cast<size_t>(size), processes, true)) return -2;
+        std::wstring text;
+        for (const Process& p : processes) text += std::to_wstring(p.Id.Pid) + L"|" + p.Name + L"|" + std::to_wstring(p.DiskBytes) + L"|" + std::to_wstring(p.Switches) + (p.Suspended ? L"|1\n" : L"|0\n");
         return Give(text, out, outLength);
     }
 
@@ -687,6 +787,63 @@ extern "C"
         }
         return Give(text, out, outLength);
     }
+
+    int KosTasksTraffic(int opcode, const unsigned char* data, int size, wchar_t* out, int outLength)
+    {
+        uint32_t pid = 0, bytes = 0;
+        return Give(ReadTraffic(static_cast<uint8_t>(opcode), data, static_cast<size_t>(size), pid, bytes) ? std::to_wstring(pid) + L"|" + std::to_wstring(bytes) : L"", out, outLength);
+    }
+
+    int KosTasksMoment(const wchar_t* text, const wchar_t* left, int most, wchar_t* out, int outLength)
+    {
+        std::vector<Process> processes = TestProcesses(text);
+        for (Process& p : processes) p.Cpu = static_cast<double>(p.CpuTime);
+        const Moment moment = MomentOf(processes, 1, static_cast<size_t>(most), TestProcesses(left));
+        std::wstring lines;
+        for (const auto& list : moment.Most)
+        {
+            std::wstring line;
+            for (const User& u : list) line += (line.empty() ? L"" : L", ") + u.Name + L" (" + std::to_wstring(u.Processes) + L") " + std::to_wstring(static_cast<int64_t>(u.Value));
+            lines += line + L"\n";
+        }
+        return Give(lines, out, outLength);
+    }
+
+    int KosTasksLeft(const wchar_t* before, const wchar_t* last, const wchar_t* now, const wchar_t* rates, wchar_t* out, int outLength)
+    {
+        LastSeen seen;
+        seen.Remember(TestProcesses(before));
+        seen.Remember(TestProcesses(last));
+        std::map<uint32_t, double> by;
+        for (const std::wstring& rate : Split(rates, L' ')) if (const auto r = Split(rate, L':'); r.size() == 2) by[static_cast<uint32_t>(std::stoul(r[0]))] = std::stod(r[1]);
+        std::wstring text;
+        for (const Process& p : seen.Left(TestProcesses(now), by)) text += std::to_wstring(p.Id.Pid) + L" " + p.Path + L" " + std::to_wstring(static_cast<int64_t>(p.Network)) + L"\n";
+        return Give(text, out, outLength);
+    }
+    int KosTasksKeep(const int* seconds, int count, int most, wchar_t* out, int outLength)
+    {
+        std::vector<Moment> moments;
+        for (int i = 0; i < count; i++)
+        {
+            Moment m;
+            m.Known = seconds[i] != -1; m.Network = seconds[i] >= 0;
+            if (m.Network) m.Most[static_cast<size_t>(Use::Network)].push_back({ L"a", L"", 1, static_cast<double>(seconds[i]) });
+            Keep(moments, std::move(m), static_cast<size_t>(most));
+        }
+        std::wstring text;
+        for (const Moment& m : moments) text += (text.empty() ? L"" : L" ") + (!m.Known ? L"-1" : !m.Network ? L"-2" : std::to_wstring(static_cast<int>(m.Most[static_cast<size_t>(Use::Network)][0].Value)));
+        return Give(text, out, outLength);
+    }
+    int KosTasksServiceCan(int state, int start, int acceptsStop, const wchar_t* path, wchar_t* out, int outLength)
+    {
+        ServiceItem s;
+        s.State = static_cast<DWORD>(state); s.Start = static_cast<DWORD>(start); s.CanStop = acceptsStop != 0; s.Pid = state == SERVICE_STOPPED ? 0 : 77;
+        std::wstring text;
+        for (const bool can : { CanStart(s), CanStop(s, path), CanRestart(s, path), OfAntiCheat(s, path) }) text += (text.empty() ? L"" : L"|") + std::wstring(can ? L"1" : L"0");
+        return Give(text, out, outLength);
+    }
+    int KosTasksGroupOf(const wchar_t* command, wchar_t* out, int outLength) { return Give(GroupOf(command), out, outLength); }
+    int KosTasksDiskRate(void* list) { const auto& nodes = static_cast<TestList*>(list)->List.Nodes(); return nodes.empty() ? -1 : static_cast<int>(nodes[0].Disk); }
 
     int KosTasksBurst(const long long* times, int count, wchar_t* out, int outLength)
     {

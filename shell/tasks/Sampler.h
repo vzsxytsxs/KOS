@@ -33,10 +33,13 @@ namespace KosTasks
     struct Sample
     {
         std::vector<Process> Processes;
+        std::vector<Process> Left; // closed since the last reading: only a name, a path and what it did on the network, which comes late
         long Error = 0;       // the process list couldn't be read: Windows' status
         bool Light = false;    // no process list in it: the window is minimized
         bool Counted = false;  // the graphics cards and disks have numbers: Windows' counters answered
         bool Early = false;    // asked for between two regular readings: the charts, one point a second, leave it out
+        bool HasDisk = false, HasNetwork = false; // each process has its own: only as an administrator
+        int64_t When = 0;      // the time of day, a FILETIME
         bool Measured = false; // the second reading on: CPU, disk and network have numbers
         double Cpu = 0, Mhz = 0;
         std::vector<double> CoreUse; // each logical processor's, percent; empty at the first reading
