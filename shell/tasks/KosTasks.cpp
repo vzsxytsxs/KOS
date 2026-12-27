@@ -834,7 +834,7 @@ namespace
             if (on) Write(dc, g_processes.Descending() ? L"\uE70D" : L"\uE70E", { cell.left, cell.top + Px(2), right ? cell.left + Px(24) : cell.right, cell.top + Px(12) }, g_icons, Muted, DT_CENTER);
             const int x = right ? cell.right - Px(6) : cell.left + Px(6);
             Put(dc, total, x, cell.top, g_big, Ink, right);
-            if (!Told(is) && !IsElevated()) Write(dc, L"\uE7EF", { cell.left, cell.top + Px(6), cell.right - Px(6), cell.top + Px(22) }, g_icons, Accent, DT_RIGHT); // a click asks for an administrator
+            if (!Told(is) && !IsElevated()) Write(dc, L"\uEA18", { cell.left, cell.top + Px(6), cell.right - Px(6), cell.top + Px(22) }, g_icons, Accent, DT_RIGHT); // a click asks for an administrator
             RECT name{ cell.left + Px(6), cell.top + Px(24), cell.right - Px(6), cell.top + Px(40) };
             Write(dc, (*g_shown[i].Name)(), name, g_text, Muted, right ? DT_RIGHT : DT_LEFT);
         }
@@ -988,16 +988,8 @@ namespace
     {
         if (!s.Measured || s.Early) return;
         Moment moment;
-        if (!s.Light && !s.Error) { moment = MomentOf(s.Processes, s.When, 6); moment.Disk = s.HasDisk; moment.Network = s.HasNetwork; }
-        if (moment.Network && !g_moments.empty())
-        {
-            // Windows' network events come a second late: they are the last moment's (this one keeps them until its own come)
-            Moment& last = g_moments.back();
-            last.Network = last.Known;
-            last.Most[static_cast<size_t>(Use::Network)] = moment.Most[static_cast<size_t>(Use::Network)];
-        }
-        g_moments.push_back(std::move(moment));
-        if (g_moments.size() > Seconds) g_moments.erase(g_moments.begin());
+        if (!s.Light && !s.Error) { moment = MomentOf(s.Processes, s.When, 6, s.Left); moment.Disk = s.HasDisk; moment.Network = s.HasNetwork; }
+        Keep(g_moments, std::move(moment), Seconds);
         g_second++;
         if (g_second - g_moment >= static_cast<int64_t>(Seconds)) g_moment = -1; // it left the chart
         for (Resource& r : g_resourceList) r.Seen = false;

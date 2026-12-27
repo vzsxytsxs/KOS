@@ -1,4 +1,6 @@
+using System.Text.Json;
 using KosToolbox.Core.Catalog;
+using KosToolbox.Core.KosState;
 using KosToolbox.Core.Settings;
 using Microsoft.Win32;
 using Xunit;
@@ -127,8 +129,44 @@ public sealed class TaskManagerTests
         Assert.False(TaskManagerApp.Chose(t.Root, t.Exe, wholeKey: false));
     }
 
-    [Theory]
-    [InlineData("HKLM", @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\notepad.exe")]
-    [InlineData("HKCU", TaskManagerApp.RedirectKey)]
-    public void KosStateLooksAwayFromNoOtherKey(string root, string key) => Assert.False(TaskManagerApp.Chose(root, key));
+    /// <summary>KOS state doesn't report the user's choice, and still reports another program's redirection, another key and another value.</summary>
+    [Fact]
+    public void KosStateLeavesOutTheChoiceAlone()
+    {
+        using var t = new Place();
+        TaskManagerApp.Elsewhere.Value = (t.Path, t.Exe);
+        const string another = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\notepad.exe";
+        static bool Back(string root, string key) => KosCheck.IsBack(new KosKey { Root = root, Key = key }, (_, _) => true);
+        static string[] Changed(string root, string key) => KosCheck.OtherDifferences(new KosExpected(), new KosKey { Root = root, Key = key }, new KosSnapshotKey { Root = root, Key = key, Exists = true, Values = [] },
+            new KosSnapshotKey { Root = root, Key = key, Exists = true, Values = [Value("Debugger"), Value("GlobalFlag")] }).Select(d => d.Name).ToArray();
+        static KosSnapshotValue Value(string name) => new() { Name = name, Type = "sz", Data = JsonSerializer.SerializeToElement("x") };
+
+        t.Redirect = $"\"{t.Other}\"";
+        Assert.True(Back("HKLM", TaskManagerApp.RedirectKey)); // another program's
+        Assert.Equal(["Debugger", "GlobalFlag"], Changed("HKLM", TaskManagerApp.RedirectKey));
+        TaskManagerApp.TurnOn(t.Root, t.Exe);
+        Assert.False(Back("HKLM", TaskManagerApp.RedirectKey));
+        Assert.Equal(["GlobalFlag"], Changed("HKLM", TaskManagerApp.RedirectKey));
+        Assert.True(Back("HKLM", another));
+        Assert.True(Back("HKCU", TaskManagerApp.RedirectKey));
+        Assert.Equal(["Debugger", "GlobalFlag"], Changed("HKLM", another));
+    }
+
+    /// <summary>The setting as the Toolbox uses it: a file that others can change (here, the user's temp folder) is refused, and nothing is written.</summary>
+    [Fact]
+    public void AFileOthersCanChangeIsRefused_AndNothingIsWritten()
+    {
+        using var t = new Place();
+        TaskManagerApp.Elsewhere.Value = (t.Path, t.Exe);
+        t.Redirect = $"\"{t.Other}\"";
+        var setting = new TaskManagerSetting();
+        Assert.Throws<InvalidOperationException>(() => setting.Write("on"));
+        Assert.Equal($"\"{t.Other}\"", t.Redirect);
+        Assert.Null(t.Root.OpenSubKey(TaskManagerApp.SavedKey));
+        Assert.Equal("off", setting.Read());
+        TaskManagerApp.TurnOn(t.Root, t.Exe); // and "off" works whatever the file is
+        Assert.Equal("on", setting.Read());
+        setting.Write("off");
+        Assert.Equal($"\"{t.Other}\"", t.Redirect);
+    }
 }

@@ -168,6 +168,15 @@ public class TasksPackagingTests
         Assert.DoesNotContain("ShellExecute", own);
     }
 
+    /// <summary>A service's menu, its button and a command another program posts all ask the same question first.</summary>
+    [Fact]
+    public void AServiceIsOnlyChangedWhenItMayBe()
+    {
+        var pages = Read("shell", "tasks", "Pages.inl").Replace("\r\n", "\n");
+        Assert.Contains("g_page != Page::Services || !MayService(*s, id)) return;", pages);
+        Assert.Equal(1, Regex.Matches(Read("shell", "tasks", "Pages.inl") + Read("shell", "tasks", "KosTasks.cpp"), @"\bChangeService\(").Count);
+    }
+
     /// <summary>The network events are listened to only while the list is on screen, and nobody's address is read from them.</summary>
     [Fact]
     public void TheNetworkIsListenedToOnlyWhileItIsShown()

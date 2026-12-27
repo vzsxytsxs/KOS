@@ -18,7 +18,11 @@ public static class TaskManagerApp
     internal const string SavedKey = @"SOFTWARE\TheKOS\TaskManager";
     internal const string Redirect = "Debugger", Previous = "Previous";
 
-    public static string Exe => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "KOS", "tasks", "KosTasks.exe");
+    /// <summary>Tests: a key of HKCU instead of HKLM, and another exe, for the calls of this test alone.</summary>
+    internal static readonly AsyncLocal<(string Root, string Exe)?> Elsewhere = new();
+    internal static RegistryKey Machine() => Elsewhere.Value is { } e ? Registry.CurrentUser.OpenSubKey(e.Root, writable: true)! : RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+
+    public static string Exe => Elsewhere.Value?.Exe ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "KOS", "tasks", "KosTasks.exe");
 
     /// <summary>Whether the redirection leads to this exe.</summary>
     internal static bool LeadsTo(string? redirect, string exe) => string.Equals(CommandLine.Executable(redirect), exe, StringComparison.OrdinalIgnoreCase);
@@ -67,7 +71,7 @@ public static class TaskManagerApp
     {
         if (name is not null && !name.Equals(Redirect, StringComparison.OrdinalIgnoreCase)) return false;
         if (root != "HKLM" || !key.Equals(RedirectKey, StringComparison.OrdinalIgnoreCase)) return false;
-        using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var machine = Machine();
         return Chose(machine, Exe, wholeKey: name is null);
     }
 
@@ -85,7 +89,7 @@ public static class TaskManagerApp
     /// </summary>
     public static bool Heal(long now)
     {
-        using var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
+        using var root = Machine();
         return Heal(root, Exe, File.Exists, now, ref _goneSince);
     }
 
@@ -110,13 +114,13 @@ public sealed class TaskManagerSetting : ISetting
 
     public string? Read()
     {
-        using var root = Root();
+        using var root = TaskManagerApp.Machine();
         return TaskManagerApp.LeadsTo(TaskManagerApp.ReadRedirect(root), TaskManagerApp.Exe) ? "on" : "off";
     }
 
     public void Write(string? value)
     {
-        using var root = Root();
+        using var root = TaskManagerApp.Machine();
         if (value != "on") { TaskManagerApp.TurnOff(root, TaskManagerApp.Exe, File.Exists); return; }
         // Windows opens it as an administrator too: never a file a program of the user could have put there
         var folder = Path.GetDirectoryName(TaskManagerApp.Exe)!;
@@ -124,5 +128,4 @@ public sealed class TaskManagerSetting : ISetting
         TaskManagerApp.TurnOn(root, TaskManagerApp.Exe);
     }
 
-    static RegistryKey Root() => RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
 }

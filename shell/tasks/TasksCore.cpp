@@ -260,7 +260,7 @@ namespace KosTasks
 
     // ---------- who used the most ----------
 
-    Moment MomentOf(const std::vector<Process>& processes, int64_t when, size_t most)
+    Moment MomentOf(const std::vector<Process>& processes, int64_t when, size_t most, const std::vector<Process>& left)
     {
         Moment moment;
         moment.When = when;
@@ -285,7 +285,25 @@ namespace KosTasks
             std::stable_sort(list.begin(), list.end(), [](const User& a, const User& b) { return a.Value > b.Value; });
             if (list.size() > most) list.resize(most);
         }
+        if (!left.empty())
+        {
+            std::vector<Process> all = processes;
+            all.insert(all.end(), left.begin(), left.end());
+            constexpr size_t network = static_cast<size_t>(Use::Network);
+            moment.Most[network] = MomentOf(all, when, most).Most[network];
+        }
         return moment;
+    }
+
+    void Keep(std::vector<Moment>& moments, Moment moment, size_t seconds)
+    {
+        if (moment.Network && !moments.empty())
+        {
+            moments.back().Network = true;
+            moments.back().Most[static_cast<size_t>(Use::Network)] = moment.Most[static_cast<size_t>(Use::Network)];
+        }
+        moments.push_back(std::move(moment));
+        if (moments.size() > seconds) moments.erase(moments.begin());
     }
 
     // ---------- the list ----------
@@ -751,11 +769,11 @@ extern "C"
         return Give(ReadTraffic(static_cast<uint8_t>(opcode), data, static_cast<size_t>(size), pid, bytes) ? std::to_wstring(pid) + L"|" + std::to_wstring(bytes) : L"", out, outLength);
     }
 
-    int KosTasksMoment(const wchar_t* text, int most, wchar_t* out, int outLength)
+    int KosTasksMoment(const wchar_t* text, const wchar_t* left, int most, wchar_t* out, int outLength)
     {
         std::vector<Process> processes = TestProcesses(text);
         for (Process& p : processes) p.Cpu = static_cast<double>(p.CpuTime);
-        const Moment moment = MomentOf(processes, 1, static_cast<size_t>(most));
+        const Moment moment = MomentOf(processes, 1, static_cast<size_t>(most), TestProcesses(left));
         std::wstring lines;
         for (const auto& list : moment.Most)
         {
@@ -766,6 +784,28 @@ extern "C"
         return Give(lines, out, outLength);
     }
 
+    int KosTasksKeep(const int* seconds, int count, int most, wchar_t* out, int outLength)
+    {
+        std::vector<Moment> moments;
+        for (int i = 0; i < count; i++)
+        {
+            Moment m;
+            m.Known = seconds[i] != -1; m.Network = seconds[i] >= 0;
+            if (m.Network) m.Most[static_cast<size_t>(Use::Network)].push_back({ L"a", L"", 1, static_cast<double>(seconds[i]) });
+            Keep(moments, std::move(m), static_cast<size_t>(most));
+        }
+        std::wstring text;
+        for (const Moment& m : moments) text += (text.empty() ? L"" : L" ") + (!m.Known ? L"-1" : !m.Network ? L"-2" : std::to_wstring(static_cast<int>(m.Most[static_cast<size_t>(Use::Network)][0].Value)));
+        return Give(text, out, outLength);
+    }
+    int KosTasksServiceCan(int state, int start, int acceptsStop, const wchar_t* path, wchar_t* out, int outLength)
+    {
+        ServiceItem s;
+        s.State = static_cast<DWORD>(state); s.Start = static_cast<DWORD>(start); s.CanStop = acceptsStop != 0; s.Pid = state == SERVICE_STOPPED ? 0 : 77;
+        std::wstring text;
+        for (const bool can : { CanStart(s), CanStop(s, path), CanRestart(s, path), OfAntiCheat(s, path) }) text += (text.empty() ? L"" : L"|") + std::wstring(can ? L"1" : L"0");
+        return Give(text, out, outLength);
+    }
     int KosTasksGroupOf(const wchar_t* command, wchar_t* out, int outLength) { return Give(GroupOf(command), out, outLength); }
     int KosTasksDiskRate(void* list) { const auto& nodes = static_cast<TestList*>(list)->List.Nodes(); return nodes.empty() ? -1 : static_cast<int>(nodes[0].Disk); }
 

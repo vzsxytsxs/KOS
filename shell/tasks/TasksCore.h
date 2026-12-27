@@ -128,7 +128,11 @@ namespace KosTasks
         bool Known = false, Disk = false, Network = false; // there was a list; it had disks and network
         std::vector<User> Most[static_cast<size_t>(Use::Count)];
     };
-    Moment MomentOf(const std::vector<Process>& processes, int64_t when, size_t most);
+    /// One more second, the oldest given up after so many. Windows' network events come a second late: a moment's network is the one before's (and stays its own until
+    /// the next comes).
+    void Keep(std::vector<Moment>& moments, Moment moment, size_t seconds);
+    /// left: programs that closed since the last reading; they count for the network alone.
+    Moment MomentOf(const std::vector<Process>& processes, int64_t when, size_t most, const std::vector<Process>& left = {});
 
     /// The memory modules as the board's firmware lists them (its SMBIOS table, type 17). Every length in it is checked.
     struct MemoryModules { int Slots = 0, Used = 0, Speed = 0; /* MT/s; 0: not given */ std::wstring Type, Form; /* "DDR4", "DIMM"; empty: not known */ };
@@ -259,10 +263,14 @@ extern "C"
     __declspec(dllexport) int KosTasksTraffic(int opcode, const unsigned char* data, int size, wchar_t* out, int outLength);
     /// The bytes a second on the disks CpuMeter gives to the first process.
     __declspec(dllexport) int KosTasksDiskRate(void* list);
+    /// Seconds one after another, each what one program did on the network (-1: the window was minimized; -2: Windows doesn't say); what is kept of each, the same way.
+    __declspec(dllexport) int KosTasksKeep(const int* seconds, int count, int most, wchar_t* out, int outLength);
+    /// "start|stop|restart|anti-cheat", each 1 or 0.
+    __declspec(dllexport) int KosTasksServiceCan(int state, int start, int acceptsStop, const wchar_t* path, wchar_t* out, int outLength);
     /// The "-k" group of a svchost's command line (Services.h).
     __declspec(dllexport) int KosTasksGroupOf(const wchar_t* command, wchar_t* out, int outLength);
     /// The processes as in KosTasksUpdate, with "|disk bytes a second|network bytes a second" after the suspended mark; a line for each use: "name (processes) value, ...".
-    __declspec(dllexport) int KosTasksMoment(const wchar_t* processes, int most, wchar_t* out, int outLength);
+    __declspec(dllexport) int KosTasksMoment(const wchar_t* processes, const wchar_t* left, int most, wchar_t* out, int outLength);
     /// As --unregister gives the task manager back, under this key of HKEY_CURRENT_USER instead of HKEY_LOCAL_MACHINE.
     __declspec(dllexport) int KosTasksRestoreTaskManager(const wchar_t* root, const wchar_t* exe);
     /// Whether Windows started this in place of its Task Manager (Register.h).

@@ -1,7 +1,7 @@
 // Windows' services (Services.h).
 #include "Services.h"
 #include <map>
-#include "TasksCore.h"
+#include "Details.h"
 
 namespace KosTasks
 {
@@ -45,6 +45,19 @@ namespace KosTasks
             }
         }
     }
+
+    bool OfAntiCheat(const ServiceItem& s, const std::wstring& path)
+    {
+        if (!s.Pid) return false;
+        Process p;
+        p.Id.Pid = s.Pid;
+        p.Path = path;
+        p.Name = path.substr(path.rfind(L'\\') + 1);
+        return WhyLeave(p, false) == Leave::AntiCheat;
+    }
+    bool CanStart(const ServiceItem& s) { return s.State == SERVICE_STOPPED && s.Start != SERVICE_DISABLED; }
+    bool CanStop(const ServiceItem& s, const std::wstring& path) { return s.State == SERVICE_RUNNING && s.CanStop && !OfAntiCheat(s, path); }
+    bool CanRestart(const ServiceItem& s, const std::wstring& path) { return CanStop(s, path) && s.Start != SERVICE_DISABLED; }
 
     std::wstring GroupOf(const std::wstring& command)
     {

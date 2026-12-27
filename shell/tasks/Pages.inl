@@ -380,23 +380,13 @@
         if (failed.second) Failed(failed.first, failed.second);
     }
 
-    /// The process a service runs in is an anti-cheat's: it is left alone, as the process itself is.
-    bool OfAntiCheat(const ServiceItem& s)
-    {
-        if (!s.Pid) return false;
-        Process p;
-        p.Id.Pid = s.Pid;
-        p.Path = PathOf(s.Pid);
-        p.Name = p.Path.substr(p.Path.rfind(L'\\') + 1);
-        return WhyLeave(p, false) == Leave::AntiCheat;
-    }
-    bool CanStart(const ServiceItem& s) { return s.State == SERVICE_STOPPED && s.Start != SERVICE_DISABLED; }
-    bool CanStop(const ServiceItem& s) { return s.State == SERVICE_RUNNING && s.CanStop && !OfAntiCheat(s); }
+    std::wstring FileOfService(const ServiceItem& s) { return s.Pid ? PathOf(s.Pid) : L""; }
+    bool MayService(const ServiceItem& s, int id) { return id == IdServiceStart ? CanStart(s) : id == IdServiceStop ? CanStop(s, FileOfService(s)) : CanRestart(s, FileOfService(s)); }
 
     void DoService(int id)
     {
         const ServiceItem* s = ChosenService();
-        if (!s || g_page != Page::Services || !(id == IdServiceStart ? CanStart(*s) : CanStop(*s)) || (id == IdServiceRestart && s->Start == SERVICE_DISABLED)) return; // it wouldn't start again
+        if (!s || g_page != Page::Services || !MayService(*s, id)) return;
         std::thread([name = s->Name, what = id == IdServiceStart ? ServiceDo::Start : id == IdServiceStop ? ServiceDo::Stop : ServiceDo::Restart]
         {
             const DWORD error = ChangeService(name, what);
@@ -408,11 +398,10 @@
     void ServiceMenu(HMENU menu, const ServiceItem& s)
     {
         const auto item = [&](UINT id, const wchar_t* text, bool can = true) { AppendMenuW(menu, MF_STRING | (can ? 0 : MF_GRAYED), id, text); };
-        const bool stop = CanStop(s);
-        if (s.Running() && OfAntiCheat(s)) { item(0, T::LeaveAntiCheat(), false); AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); }
-        item(IdServiceStart, T::ServiceStart(), CanStart(s));
-        item(IdServiceStop, T::ServiceStop(), stop);
-        item(IdServiceRestart, T::ServiceRestart(), stop && s.Start != SERVICE_DISABLED);
+        if (OfAntiCheat(s, FileOfService(s))) { item(0, T::LeaveAntiCheat(), false); AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); }
+        item(IdServiceStart, T::ServiceStart(), MayService(s, IdServiceStart));
+        item(IdServiceStop, T::ServiceStop(), MayService(s, IdServiceStop));
+        item(IdServiceRestart, T::ServiceRestart(), MayService(s, IdServiceRestart));
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         item(IdOpenServices, T::OpenServices());
         item(IdActSearch, T::ActSearch());
@@ -770,7 +759,7 @@
         const StartupItem* item = g_page == Page::Startup ? ChosenStartup() : nullptr;
         const ServiceItem* service = g_page == Page::Services ? ChosenService() : nullptr;
         SetText(g_act, Plain(g_page == Page::Services ? service && service->Running() ? T::ServiceStop() : T::ServiceStart() : g_page != Page::Startup ? T::ActEnd() : item && !item->On ? T::TurnOn() : T::TurnOff()));
-        const bool can = g_page == Page::Services ? service && (CanStart(*service) || CanStop(*service)) : g_page == Page::Startup ? item && item->Known && !item->Policy : CanAct();
+        const bool can = g_page == Page::Services ? service && MayService(*service, service->Running() ? IdServiceStop : IdServiceStart) : g_page == Page::Startup ? item && item->Known && !item->Policy : CanAct();
         if ((IsWindowEnabled(g_act) != FALSE) != can) { if (!can && Focused(g_act)) SetFocus(CurrentList()); EnableWindow(g_act, can); InvalidateRect(g_act, nullptr, FALSE); }
     }
 

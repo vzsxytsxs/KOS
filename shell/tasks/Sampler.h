@@ -33,6 +33,7 @@ namespace KosTasks
     struct Sample
     {
         std::vector<Process> Processes;
+        std::vector<Process> Left; // closed since the last reading: only a name, a path and what it did on the network, which comes late
         long Error = 0;       // the process list couldn't be read: Windows' status
         bool Light = false;    // no process list in it: the window is minimized
         bool Counted = false;  // the graphics cards and disks have numbers: Windows' counters answered

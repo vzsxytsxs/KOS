@@ -21,7 +21,9 @@ public sealed class KosTasksThirdTests
     const string D = "KosTasksCore.dll";
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksParseFull(byte[] data, int size, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksTraffic(int opcode, byte[] data, int size, char[] output, int length);
-    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMoment(string processes, int most, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMoment(string processes, string left, int most, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksKeep(int[] seconds, int count, int most, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCan(int state, int start, int acceptsStop, string path, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGroupOf(string command, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRestoreTaskManager(string root, string exe);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksInPlace(string commandLine);
@@ -129,7 +131,12 @@ public sealed class KosTasksThirdTests
             "web.exe (2) 200, game.exe (1) 150, idle.exe (1) 2", // the first three
             "game.exe (1) 60, web.exe (2) 50", // the busiest engine, not the sum of all
             "game.exe (1) 900",
-            "web.exe (2) 110"], Of(o => KosTasksMoment(processes, 3, o, o.Length)).TrimEnd('\n').Split('\n'));
+            "web.exe (2) 110"], Of(o => KosTasksMoment(processes, "", 3, o, o.Length)).TrimEnd('\n').Split('\n'));
+        // one that closed since the last reading: its network came after it, and nothing else of it counts
+        var left = @"9|0|1|web.exe|C:\w\web.exe||||0|100|0||0|0|200" + "\n" + @"8|0|1|get.exe|C:\d\get.exe||||0|100|0||0|0|500";
+        var both = Of(o => KosTasksMoment(processes, left, 3, o, o.Length)).TrimEnd('\n').Split('\n');
+        Assert.Equal("get.exe (1) 500, web.exe (3) 310", both[4]);
+        Assert.Equal("web.exe (2) 200, game.exe (1) 150, idle.exe (1) 2", both[1]);
     }
 
     // ---------- the services ----------
@@ -140,6 +147,24 @@ public sealed class KosTasksThirdTests
     [InlineData(@"C:\Windows\system32\svchost.exe -k ", "")]
     [InlineData(@"""C:\Program Files\A\a.exe"" --k x", "")]
     public void TheGroupOfAServiceHost(string command, string group) => Assert.Equal(group, Of(o => KosTasksGroupOf(command, o, o.Length)));
+
+    [Theory]
+    [InlineData(1, 3, false, "", "1|0|0|0")]                                                                  // stopped, manual
+    [InlineData(1, 4, false, "", "0|0|0|0")]                                                                  // disabled: Windows wouldn't start it
+    [InlineData(4, 2, true, @"C:\Windows\System32\spoolsv.exe", "0|1|1|0")]                                   // running
+    [InlineData(4, 4, true, @"C:\Windows\System32\spoolsv.exe", "0|1|0|0")]                                   // running but disabled: a restart would leave it stopped
+    [InlineData(4, 2, false, @"C:\Windows\System32\svchost.exe", "0|0|0|0")]                                  // takes no stop
+    [InlineData(3, 2, true, @"C:\Windows\System32\spoolsv.exe", "0|0|0|0")]                                   // stopping already
+    [InlineData(4, 3, true, @"C:\Program Files\Riot Vanguard\vgc.exe", "0|0|0|1")]                           // an anti-cheat's
+    [InlineData(4, 3, true, @"C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe", "0|0|0|1")]
+    public void WhatMayBeDoneToAService(int state, int start, bool acceptsStop, string path, string can) => Assert.Equal(can, Of(o => KosTasksServiceCan(state, start, acceptsStop ? 1 : 0, path, o, o.Length)));
+
+    /// <summary>What comes with a second is what the network did in the one before; a minimized second stays unknown.</summary>
+    [Theory]
+    [InlineData(new[] { -2, 10, 20, 30 }, 60, "10 20 30 30")]
+    [InlineData(new[] { 10, -1, 20, 30 }, 60, "10 -1 30 30")]
+    [InlineData(new[] { 10, 20, 30, 40 }, 2, "40 40")]
+    public void TheNetworkOfAMomentIsItsOwn(int[] seconds, int most, string kept) => Assert.Equal(kept, Of(o => KosTasksKeep(seconds, seconds.Length, most, o, o.Length)));
 
     // ---------- the task manager ----------
 
