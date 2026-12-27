@@ -46,6 +46,8 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// <summary>Share of one core a thread must use to get a core of its own, and to keep it (released after <see cref="ReleaseSamples"/> low samples in a row).</summary>
     internal const double HeavyShare = 0.4, KeepShare = 0.2;
     internal const int ReleaseSamples = 5;
+    /// <summary>How long a core no thread has any more stays off the rest of the game, so it isn't given and taken back all the time.</summary>
+    internal const long EmptyCoreMs = 15_000;
     /// <summary>A thread busier than this with fewer context switches per second spins on a wait: a core of its own would be wasted on it.</summary>
     internal const double SpinShare = 0.5, SpinSwitches = 200;
     /// <summary>Game load (CPU used / its cores) that widens it to the other cores after <see cref="WidenSeconds"/>, and narrows it back after <see cref="NarrowSeconds"/>.</summary>
@@ -62,13 +64,18 @@ public sealed class ThreadDirector(CpuTopology topo)
 
     (int Pid, long Create)? _game;
     string _gameName = "";
-    ulong _gameCores, _gameMask;
+    ulong _gameCores;
     /// <summary>The core kept for the compositor (<see cref="GamemodeSystemSettings.CompositorCore"/>); 0 = none.</summary>
     ulong _compositor;
     (int Pid, long Create)? _dwm;
     /// <summary>Whether an image is Windows' own compositor (the tests let a stand-in process pass, so the host's dwm.exe is never placed).</summary>
     internal Func<string?, bool> CompositorImage { get; init; } = IsWindowsCompositor;
+    /// <summary>The cores the busiest threads may get. The game keeps them until one is really given: only <see cref="_held"/> are taken from it.</summary>
     List<ulong> _cores = new();
+    /// <summary>The cores taken from the rest of the game, and when a thread last had each (ms): an empty one goes back after <see cref="EmptyCoreMs"/>.</summary>
+    readonly Dictionary<ulong, long> _held = new();
+    /// <summary>The CPU sets the game has now (0 = none), and where other programs were last moved (0 = nowhere).</summary>
+    ulong _placed, _others;
     long _windowStart;
     bool _refusedLogged, _dirty, _widened;
     double _hot, _cool;
@@ -151,6 +158,8 @@ public sealed class ThreadDirector(CpuTopology topo)
         _compositor = 0;
         _dwm = null;
         _cores = new();
+        _held.Clear();
+        _placed = _others = 0;
         _last = new();
         _smooth = new();
         _switches = new();
@@ -175,7 +184,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     {
         var s = new DirectorSnapshot { At = Now(), History = _history.ToList() };
         if (_game is not { } g) return s;
-        var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
+        var reserved = Reserved;
         var mask = GameMask(topo.AllMask, _widened ? topo.AllMask : _gameCores, reserved, _compositor);
         var own = state?.Isolated.Where(t => t.Pid == g.Pid).ToList() ?? new();
         s.Active = true;
@@ -249,12 +258,10 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         _since = Now();
         _avoided = Avoided(topo, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c), interrupts?.CpuMs, interrupts?.InputCpus);
-        var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
-        _gameMask = GameMask(topo.AllMask, _gameCores, reserved, _compositor);
-        if (_gameMask == topo.AllMask) _gameMask = 0;
-        var changed = _gameMask != current && Place(state, h, game.Pid, game.CreateTime, _gameMask, current);
+        _placed = current == topo.AllMask ? 0 : current;
+        var changed = PlaceGame(state, game);
         Log.Info($"Thread director: {game.Name} on CPUs {CpuSpec.FormatList(_gameCores)}"
-                 + (_cores.Count == 0 ? " (too few cores to give its busiest threads their own)." : $"; CPUs {CpuSpec.FormatList(reserved)} kept for its {_cores.Count} busiest thread(s).")
+                 + (_cores.Count == 0 ? " (too few cores to give its busiest threads their own)." : $"; its {_cores.Count} busiest thread(s) can get CPUs {CpuSpec.FormatList(_cores.Aggregate(0UL, (m, c) => m | c))}.")
                  + (interrupts is null ? "" : $" Most interrupt work: {interrupts.Busiest()}."));
         Note(Txt.EngDirStarted(game.Name, CpuSpec.FormatList(_gameCores)));
         Measure(game, 0); // the starting point of the first window
@@ -309,6 +316,32 @@ public sealed class ThreadDirector(CpuTopology topo)
         var rest = all & ~gameCores & ~compositor;
         return rest != 0 ? rest : all & ~reserved & ~compositor;
     }
+
+    /// <summary>The cores the rest of the game stays off now.</summary>
+    ulong Reserved => _held.Keys.Aggregate(0UL, (m, c) => m | c);
+
+    /// <summary>Which cores stay off the rest of the game: those a thread has (<paramref name="used"/>), and one left empty until it has been so for <see cref="EmptyCoreMs"/>.</summary>
+    internal static void Hold(Dictionary<ulong, long> held, IEnumerable<ulong> used, long nowMs)
+    {
+        foreach (var core in used) held[core] = nowMs;
+        foreach (var core in held.Where(h => nowMs - h.Value >= EmptyCoreMs).Select(h => h.Key).ToList()) held.Remove(core);
+    }
+
+    /// <summary>Gives the game the CPU sets that go with the cores held and whether it is wide; false when nothing changed (tried again at the next sample).</summary>
+    bool PlaceGame(GamemodeSystemState state, ProcessEntry game)
+    {
+        var mask = PlacedMask(_widened);
+        if (mask == _placed) return false;
+        using var h = ProcessControl.Open(game.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
+        if (h is null || !Affinity.Same(h, game.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not { } current) return false;
+        var previous = state.Placed.Find(p => p.Pid == game.Pid && p.Create == game.CreateTime)?.Previous ?? current;
+        if (!Place(state, h, game.Pid, game.CreateTime, mask, previous)) return false;
+        _placed = mask;
+        return true;
+    }
+
+    /// <summary>The game's CPU sets, narrow or wide (0 = none: every core).</summary>
+    ulong PlacedMask(bool wide) => GameMask(topo.AllMask, wide ? topo.AllMask : _gameCores, Reserved, _compositor) is var m && m == topo.AllMask ? 0 : m;
 
     /// <summary>The game's CPU sets: its cores (or all of them, wide) without the busiest threads' and the compositor's.</summary>
     internal static ulong GameMask(ulong all, ulong cores, ulong busy, ulong compositor) => all & cores & ~busy & ~compositor;
@@ -469,7 +502,8 @@ public sealed class ThreadDirector(CpuTopology topo)
             Log.Info($"Thread director: {game.Name} thread {t.Tid} calmed down; back to the game's cores.");
             Note(Txt.EngDirCalmed(t.Tid));
         }
-        var free = new Queue<ulong>(_cores.Where(c => !state.Isolated.Exists(t => t.Pid == game.Pid && t.Mask == c)));
+        var free = new Queue<ulong>(_cores.Where(c => !state.Isolated.Exists(t => t.Pid == game.Pid && t.Mask == c))
+            .OrderBy(c => _held.ContainsKey(c) ? 0 : 1)); // one already off the rest of the game first
         foreach (var key in add)
         {
             if (!free.TryPeek(out var core)) break;
@@ -478,6 +512,9 @@ public sealed class ThreadDirector(CpuTopology topo)
             free.Dequeue();
             changed = true;
         }
+        // Only now, with the thread really on its core, the rest of the game leaves it; a core left empty goes back to the game after a while.
+        Hold(_held, state.Isolated.Where(t => t.Pid == game.Pid).Select(t => t.Mask), nowMs);
+        changed |= PlaceGame(state, game);
         // the Director page: the busiest threads with what was decided and why
         var view = new List<DirectorThread>();
         foreach (var m in measured.OrderByDescending(m => m.Busy).Take(ThreadsShown))
@@ -497,22 +534,17 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// <summary>The game keeps its cores busy (<see cref="Widen"/>): its CPU sets go to every core but the busiest threads'; back once it calms down.</summary>
     bool WidenOrNarrow(GamemodeSystemState state, ProcessEntry game, double used, double seconds)
     {
-        var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
-        var wideMask = GameMask(topo.AllMask, topo.AllMask, reserved, _compositor); // the compositor's core stays kept while wide
-        if (wideMask == topo.AllMask) wideMask = 0;
-        if (wideMask == _gameMask || seconds <= 0) return false; // already on every core it could get
-        var load = used / Math.Max(1, BitOperations.PopCount(GameMask(topo.AllMask, _gameCores, reserved, _compositor)));
+        var (wideMask, narrowMask) = (PlacedMask(true), PlacedMask(false)); // the compositor's core stays kept while wide
+        if (wideMask == narrowMask || seconds <= 0) return false; // already on every core it could get
+        var load = used / Math.Max(1, BitOperations.PopCount(GameMask(topo.AllMask, _gameCores, Reserved, _compositor)));
         _load = load;
         var wide = Widen(_widened, load, seconds, ref _hot, ref _cool);
         if (wide == _widened) return false;
-        using var h = ProcessControl.Open(game.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
-        if (h is null || !Affinity.Same(h, game.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not { } current) return false;
-        var previous = state.Placed.Find(p => p.Pid == game.Pid && p.Create == game.CreateTime)?.Previous ?? current;
-        if (!Place(state, h, game.Pid, game.CreateTime, wide ? wideMask : _gameMask, previous)) return false;
         _widened = wide;
+        if (!PlaceGame(state, game)) { _widened = !wide; return false; }
         Log.Info(wide ? $"Thread director: {game.Name} kept its cores {load:P0} busy for {WidenSeconds:0} s; widened to CPUs {CpuSpec.FormatList(wideMask == 0 ? topo.AllMask : wideMask)}."
-                      : $"Thread director: {game.Name} calmed down; back to CPUs {CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)}.");
-        Note(wide ? Txt.EngDirWidened($"{load:P0}", $"{WidenSeconds:0}") : Txt.EngDirNarrowed(CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)));
+                      : $"Thread director: {game.Name} calmed down; back to CPUs {CpuSpec.FormatList(narrowMask == 0 ? topo.AllMask : narrowMask)}.");
+        Note(wide ? Txt.EngDirWidened($"{load:P0}", $"{WidenSeconds:0}") : Txt.EngDirNarrowed(CpuSpec.FormatList(narrowMask == 0 ? topo.AllMask : narrowMask)));
         return true;
     }
 
@@ -580,12 +612,26 @@ public sealed class ThreadDirector(CpuTopology topo)
         return true;
     }
 
-    /// <summary>Other programs, once per start, off the game's cores. Left as they are: the game and what it opened, programs with a rule, anti-cheats,
+    /// <summary>Other programs, once per start, off the game's cores; when no core is left over but the busiest threads', off those, moved again whenever
+    /// one is given or goes back. Left as they are: the game and what it opened, programs with a rule, anti-cheats,
     /// voice and capture programs, the processes in <see cref="NeverMoved"/>, and ones with CPU sets or an affinity of their own.</summary>
     bool Move(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, Func<ProcessEntry, bool> leaveAlone)
     {
-        var target = OthersMask(topo.AllMask, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c), _compositor);
-        if (target is 0 || target == topo.AllMask) return false;
+        var target = OthersMask(topo.AllMask, _gameCores, Reserved, _compositor);
+        if (target == topo.AllMask) target = 0;
+        var undone = false;
+        if (target != _others)
+        {
+            undone = state.Placed.RemoveAll(p =>
+            {
+                if (p.Pid == _game?.Pid || p.Pid == _dwm?.Pid) return false;
+                Unplace(p, topo);
+                return true;
+            }) > 0;
+            _moved.Clear();
+            _others = target;
+        }
+        if (target == 0) return undone;
         var moved = 0;
         foreach (var p in snapshot)
         {
@@ -598,7 +644,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         if (moved > 0) Log.Info($"Thread director: {moved} other program(s) moved to CPUs {CpuSpec.FormatList(target)}.");
         if (moved > 0) Note($"{moved} other program(s) moved off the game's cores");
-        return moved > 0;
+        return undone || moved > 0;
     }
 
     /// <summary>
