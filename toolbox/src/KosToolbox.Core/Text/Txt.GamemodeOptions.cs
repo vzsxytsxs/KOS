@@ -23,8 +23,8 @@ public static partial class Txt
     public static string GmDirectorShort => L("The game's busiest threads get a core of their own.", "As threads mais ocupadas do jogo ganham um núcleo só delas.");
     public static string GmDirectorHelp => L("The game's busiest threads get a core of their own that the rest of the game stays off; worker and pool threads, threads the game pinned and threads with a rule are left alone. Undone when the game closes.", "As threads mais ocupadas do jogo ganham um núcleo só delas, do qual o resto do jogo fica fora; threads de trabalho e de pool, threads que o jogo fixou e threads com regra ficam como estão. Desfeito quando o jogo fecha.");
     public static string GmHeavyName => L("Threads with their own core", "Threads com núcleo próprio");
-    public static string GmHeavyShort => L("How many of the busiest threads (1 to 4).", "Quantas das threads mais ocupadas (1 a 4).");
-    public static string GmHeavyHelp => L("How many of the game's busiest threads (1 to 4) get a core of their own.", "Quantas das threads mais ocupadas do jogo (1 a 4) ganham um núcleo só delas.");
+    public static string GmHeavyShort => L("How many of the busiest threads (Automatic, or 1 to 4).", "Quantas das threads mais ocupadas (Automático, ou de 1 a 4).");
+    public static string GmHeavyHelp => L("How many of the game's busiest threads (1 to 4) get a core of their own. Automatic: one when the game has up to 6 physical cores, two when it has more.", "Quantas das threads mais ocupadas do jogo (1 a 4) ganham um núcleo só delas. Automático: uma quando o jogo tem até 6 núcleos físicos, duas quando tem mais.");
     public static string GmMoveName => L("Move other programs off the game's cores", "Tirar outros programas dos núcleos do jogo");
     public static string GmMoveShort => L("Other programs leave the game's cores.", "Os outros programas saem dos núcleos do jogo.");
     public static string GmMoveHelp => L("While the thread director runs, other programs leave the cores the game uses.", "Enquanto o diretor de threads roda, os outros programas saem dos núcleos que o jogo usa.");

@@ -88,7 +88,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     Dictionary<(int, long), uint> _switches = new();
     readonly Dictionary<(int, long), int> _low = new();
     /// <summary>Since when (ms) each waiting thread has been far busier than the weakest one with a core, and when a core last changed hands.</summary>
-    readonly Dictionary<(int, long), long> _over = new();
+    readonly Dictionary<(int Tid, long Create), long> _over = new();
     long? _swapped;
     readonly HashSet<(int, long)> _moved = new(), _classChecked = new(), _threadsChecked = new(), _refused = new();
     readonly Dictionary<(int, long), bool> _leftAlone = new();
@@ -112,6 +112,8 @@ public sealed class ThreadDirector(CpuTopology topo)
     long _placementAt;
     /// <summary>Opens a thread of the game to read or change it (a test counts and refuses them).</summary>
     internal Func<int, uint, SafeAccessTokenHandle?> OpenThread { get; init; } = ThreadControl.Open;
+    /// <summary>Writes the journal (a test keeps its own, not the one file every test would share).</summary>
+    internal Action<GamemodeSystemState> SaveJournal { get; init; } = GamemodeSystem.Save;
     /// <summary>Clock of the history and the snapshot (a test sets it).</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
 
@@ -128,7 +130,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         {
             if (_dirty)
             {
-                GamemodeSystem.Save(state);
+                SaveJournal(state);
                 _dirty = false;
             }
         }
@@ -146,7 +148,7 @@ public sealed class ThreadDirector(CpuTopology topo)
                 Log.Info($"Thread director: {_gameName} closed or is no longer the game; undoing its changes.");
                 changed |= Undo(state);
             }
-            if (game is not null) changed |= Start(state, game, Math.Clamp(s.HeavyThreads, 1, 4), s.AvoidInterrupts ? interrupts : null, s.CompositorCore, nowMs);
+            if (game is not null) changed |= Start(state, game, s.HeavyThreads, s.AvoidInterrupts ? interrupts : null, s.CompositorCore, nowMs);
         }
         if (game is not null && _game is not null)
         {
@@ -165,7 +167,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     public void Stop(GamemodeSystemState state)
     {
         if (_game is null && !Journaled(state)) return;
-        if (Undo(state)) GamemodeSystem.Save(state);
+        if (Undo(state)) SaveJournal(state);
     }
 
     /// <summary>Gamemode off: the journal is undone by <see cref="Restore"/>; this forgets the rest.</summary>
@@ -266,12 +268,13 @@ public sealed class ThreadDirector(CpuTopology topo)
             return false;
         }
         _gameCores = GameCores(topo, current == topo.AllMask ? 0 : current);
-        _cores = Reserve(topo, _gameCores, heavy, interrupts?.CpuMs, interrupts?.InputCpus);
+        List<ulong> Plan(ulong cores) => Reserve(topo, cores, HeavyCount(heavy, topo, cores), interrupts?.CpuMs, interrupts?.InputCpus);
+        _cores = Plan(_gameCores);
         if (compositor)
         {
             var problem = CompositorCoreProblem(topo, (int)Native.GetActiveProcessorCount(0xFFFF));
             _compositor = problem == CompositorRefusal.None ? CompositorCore(topo, _gameCores, _cores) : 0;
-            if (_compositor != 0) _cores = Reserve(topo, _gameCores & ~_compositor, heavy, interrupts?.CpuMs, interrupts?.InputCpus);
+            if (_compositor != 0) _cores = Plan(_gameCores & ~_compositor);
             Log.Info(_compositor != 0 ? $"Thread director: CPUs {CpuSpec.FormatList(_compositor)} kept for the desktop compositor."
                      : $"Thread director: no core kept for the desktop compositor ({(problem == CompositorRefusal.None ? "the game would keep too few cores" : problem)}).");
         }
@@ -291,6 +294,13 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// Windows' best-rated core (several equal CCDs) or all.</summary>
     internal static ulong GameCores(CpuTopology topo, ulong current) =>
         current != 0 ? current : topo.VCacheMask ?? (topo.IsHybrid ? topo.PCoreMask : topo.BestRankedCcdMask ?? topo.AllMask);
+
+    /// <summary>With up to this many whole cores for the game, <see cref="GamemodeSystemSettings.HeavyThreads"/> on Automatic gives one thread a core; with more, two.</summary>
+    internal const int OneThreadCores = 6;
+
+    /// <summary>How many threads may get a core: the number chosen (1–4), or on Automatic (0) by the whole physical cores the game has.</summary>
+    internal static int HeavyCount(int setting, CpuTopology topo, ulong game) =>
+        setting is >= 1 and <= 4 ? setting : topo.Cores.Count(c => c.All(l => (game >> l.Index & 1) == 1)) <= OneThreadCores ? 1 : 2;
 
     /// <summary>
     /// Cores for the busiest threads, one mask per physical core with all its processors among <paramref name="game"/>: at most

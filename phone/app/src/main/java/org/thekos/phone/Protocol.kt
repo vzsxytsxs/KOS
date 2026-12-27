@@ -265,7 +265,7 @@ object Options {
     val FALLBACK = listOf(
         OptionText("autoGamemode", "Turning on", "Turn on when a game starts", "Gamemode turns on by itself when a listed game opens, and off after the last one closes. Turned on by hand stays on until you turn it off; turned off by hand while a game runs stays off until that game closes."),
         OptionText("threadDirector", "CPU", "Thread director", "The game's busiest threads get a core of their own that the rest of the game stays off; worker and pool threads, threads the game pinned and threads with a rule are left alone. Undone when the game closes."),
-        OptionText("heavyThreads", "CPU", "Threads with their own core", "How many of the game's busiest threads (1 to 4) get a core of their own."),
+        OptionText("heavyThreads", "CPU", "Threads with their own core", "How many of the game's busiest threads (1 to 4) get a core of their own. Automatic: one when the game has up to 6 physical cores, two when it has more."),
         OptionText("moveBackground", "CPU", "Move other programs off the game's cores", "While the thread director runs, other programs leave the cores the game uses."),
         OptionText("normalizePriorities", "CPU", "Lower other programs' Realtime and time-critical threads", "While the thread director runs, other programs' Realtime priority drops to High and their time-critical threads to Highest, so none can push the game's threads aside."),
         OptionText("avoidInterrupts", "CPU", "Avoid the cores with the most interrupt work", "The game's busiest threads stay off the cores busiest with driver work (DPC/ISR). A short trace once a minute outside gamemode finds them."),

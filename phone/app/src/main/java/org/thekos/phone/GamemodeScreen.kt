@@ -129,7 +129,7 @@ private fun Options(s: PcState, texts: List<OptionText>, online: Boolean, onOpti
         val enabled = online && (o.key !in sub || director)
         val held = if (o.key in s.held) stringResource(R.string.options_held) else null
         if (o.key == "heavyThreads") OptionRow(o.name, o.help, { info = o }, muted = true, note = held) {
-            Seg(listOf("1", "2", "3", "4"), value - 1, Modifier.width(150.dp), enabled = enabled) { onOption(o.key, it + 1) }
+            Seg(listOf(stringResource(R.string.heavy_auto), "1", "2", "3", "4"), value, Modifier.width(190.dp), enabled = enabled, perRow = 5) { onOption(o.key, it) }
         }
         else OptionRow(o.name, o.help, { info = o }, muted = !enabled, note = held) { KSwitch(value == 1, enabled) { onOption(o.key, if (it) 1 else 0) } }
     }

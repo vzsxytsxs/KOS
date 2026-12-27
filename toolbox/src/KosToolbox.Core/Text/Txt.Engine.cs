@@ -215,7 +215,7 @@ public static partial class Txt
     public static string EngVGameList(string problem) => L($"Game list: {problem}", $"Lista de jogos: {problem}");
     public static string EngVGameListTwice(string game) => L($"Game list: {game} appears twice.", $"Lista de jogos: {game} aparece duas vezes.");
     public static string EngVPowerPlan(string profile) => L($"{profile}: pick the power plan for gamemode.", $"{profile}: escolha o plano de energia do Gamemode.");
-    public static string EngVHeavyThreads(string profile) => L($"{profile}: the thread director gives 1–4 threads a core of their own.", $"{profile}: o diretor de threads dá um núcleo próprio a 1–4 threads.");
+    public static string EngVHeavyThreads(string profile) => L($"{profile}: the thread director gives 1–4 threads a core of their own, or 0 for Automatic.", $"{profile}: o diretor de threads dá um núcleo próprio a 1–4 threads, ou 0 para Automático.");
     public static string EngVCleanDelay(string profile, int max) => L($"{profile}: the memory clean delay must be 0–{max} s.", $"{profile}: o atraso da limpeza de memória precisa ser de 0–{max} s.");
     public static string EngVStandby(string profile) => L($"{profile}: the standby list limits must be 64 MB or more.", $"{profile}: os limites da lista de espera precisam ser de 64 MB ou mais.");
     public static string EngVRtssLimit(string profile) => L($"{profile}: the RTSS frame limit must be 10–1000 FPS, or 0 to keep RTSS's own.", $"{profile}: o limite de quadros do RTSS precisa ser de 10–1000 FPS, ou 0 para manter o do próprio RTSS.");

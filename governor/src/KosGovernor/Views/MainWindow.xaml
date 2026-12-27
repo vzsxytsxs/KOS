@@ -1130,7 +1130,7 @@
                                                     <Expander.Header>
                                                         <DockPanel>
                                                             <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysDirector}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmDirectorName}" AutomationProperties.HelpText="{x:Static t:Txt.GmDirectorHelp}" />
-                                                            <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding HeavyThreadOptions}" SelectedItem="{Binding SysHeavyThreads}" ItemStringFormat="{x:Static t:Txt.GvBusiestThreads}" IsEnabled="{Binding SysDirector}" AutomationProperties.Name="{x:Static t:Txt.GmHeavyName}" ToolTip="{x:Static t:Txt.GmHeavyHelp}" /></Grid>
+                                                            <Grid DockPanel.Dock="Right" VerticalAlignment="Center" Margin="12,0,0,0"><ComboBox Style="{StaticResource CompactCombo}" Width="150" ItemsSource="{Binding HeavyThreadOptions}" DisplayMemberPath="Label" SelectedValuePath="Value" SelectedValue="{Binding SysHeavyThreads}" IsEnabled="{Binding SysDirector}" AutomationProperties.Name="{x:Static t:Txt.GmHeavyName}" ToolTip="{x:Static t:Txt.GmHeavyHelp}" /></Grid>
                                                             <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmDirectorName}" />
                                                         </DockPanel>
                                                     </Expander.Header>

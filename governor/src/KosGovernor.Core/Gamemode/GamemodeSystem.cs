@@ -50,8 +50,8 @@ public sealed class GamemodeSystemSettings
     public string? GameCoresSpec { get; set; }
     /// <summary>While a listed game runs, its busiest threads get cores of their own (see <see cref="Core.ThreadDirector"/>).</summary>
     public bool ThreadDirector { get; set; }
-    /// <summary>How many of the game's busiest threads get a core of their own (1–4).</summary>
-    public int HeavyThreads { get; set; } = 2;
+    /// <summary>How many of the game's busiest threads get a core of their own: 1–4, or 0 = Automatic (<see cref="Core.ThreadDirector.HeavyCount"/>).</summary>
+    public int HeavyThreads { get; set; }
     /// <summary>Thread director: other programs move off the game's cores.</summary>
     public bool MoveBackground { get; set; } = true;
     /// <summary>Programs behind the game stay off its cores without the thread director (<see cref="BackgroundChanges.OffGameCores"/>). With the director on it does the
