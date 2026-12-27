@@ -50,7 +50,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     internal const long EmptyCoreMs = 15_000;
     /// <summary>A thread busier than this with fewer context switches per second spins on a wait: a core of its own would be wasted on it.</summary>
     internal const double SpinShare = 0.5, SpinSwitches = 200;
-    /// <summary>Game load (CPU used / its cores) that widens it to the other cores after <see cref="WidenSeconds"/>, and narrows it back after <see cref="NarrowSeconds"/>.</summary>
+    /// <summary>Load of the cores the game's threads share (<see cref="SharedLoad"/>) that widens it to the other cores after <see cref="WidenSeconds"/>, and narrows it back after <see cref="NarrowSeconds"/>.</summary>
     internal const double WidenAt = 0.85, NarrowAt = 0.6, WidenSeconds = 10, NarrowSeconds = 30;
     const uint Realtime = 0x100, High = 0x80;
     const int TimeCritical = 15, Highest = 2;
@@ -480,10 +480,10 @@ public sealed class ThreadDirector(CpuTopology topo)
         var smooth = new Dictionary<(int, long), double>();
         var measured = raw.Select(m => (m.Key, Busy: smooth[m.Key] = _smooth.TryGetValue(m.Key, out var old) ? (old + m.Busy) / 2 : m.Busy, m.Cycles)).ToList();
         _smooth = smooth;
-        changed |= WidenOrNarrow(state, game, raw.Sum(m => m.Busy), seconds);
-        if (_cores.Count == 0) return changed;
         var isolated = state.Isolated.Where(t => t.Pid == game.Pid).ToList();
         var ids = isolated.Select(t => (t.Tid, t.Create)).ToHashSet();
+        changed |= WidenOrNarrow(state, game, SharedLoad(raw.Select(m => (m.Key, m.Busy)), ids, GameMask(topo.AllMask, _gameCores, Reserved, _compositor)), seconds);
+        if (_cores.Count == 0) return changed;
         // An isolated thread keeps its core until it has been under the keep share ReleaseSamples times in a row.
         foreach (var key in ids) _low[key] = measured.Any(m => m.Key == key && m.Busy >= KeepShare) ? 0 : _low.GetValueOrDefault(key) + 1;
         foreach (var key in _low.Keys.Where(k => !ids.Contains(k)).ToList()) _low.Remove(key);
@@ -531,12 +531,18 @@ public sealed class ThreadDirector(CpuTopology topo)
         return changed;
     }
 
+    /// <summary>
+    /// How busy the cores the game's other threads share are (0..1): what those threads used, over those logical processors. A thread with a
+    /// core of its own counts on neither side: it neither uses the shared cores nor needs more of them.
+    /// </summary>
+    internal static double SharedLoad<T>(IEnumerable<(T Key, double Busy)> used, IReadOnlySet<T> own, ulong shared) =>
+        used.Where(u => !own.Contains(u.Key)).Sum(u => u.Busy) / Math.Max(1, BitOperations.PopCount(shared));
+
     /// <summary>The game keeps its cores busy (<see cref="Widen"/>): its CPU sets go to every core but the busiest threads'; back once it calms down.</summary>
-    bool WidenOrNarrow(GamemodeSystemState state, ProcessEntry game, double used, double seconds)
+    bool WidenOrNarrow(GamemodeSystemState state, ProcessEntry game, double load, double seconds)
     {
         var (wideMask, narrowMask) = (PlacedMask(true), PlacedMask(false)); // the compositor's core stays kept while wide
         if (wideMask == narrowMask || seconds <= 0) return false; // already on every core it could get
-        var load = used / Math.Max(1, BitOperations.PopCount(GameMask(topo.AllMask, _gameCores, Reserved, _compositor)));
         _load = load;
         var wide = Widen(_widened, load, seconds, ref _hot, ref _cool);
         if (wide == _widened) return false;
