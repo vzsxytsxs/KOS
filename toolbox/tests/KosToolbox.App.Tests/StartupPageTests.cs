@@ -292,13 +292,15 @@ public sealed class StartupPageTests : IDisposable
     }
 
     [Fact]
-    public async Task HomesButtonTurnsOffAsThePageDoesWithItsConfirmation()
+    public async Task HomesButtonTurnsOffOnlyTheUsersOwnEntriesAndSendsTheRestToThePage()
     {
-        var rig = NewRig(confirm: false);
-        await rig.Page.TurnOffAgainAsync(["run|alpha", "run|beta", "run|gone", "svc|wu"]);
-        Assert.Equal(["disable run|alpha"], rig.Svc.Calls.Where(c => c.StartsWith("disable"))); // beta is off, gone is gone, Windows Update asks and was refused
-        Assert.Single(rig.Confirmer.Asked);
+        var rig = NewRig();
+        Assert.False(await rig.Page.TurnOffAgainAsync(["run|alpha", "run|beta", "run|gone"]));
+        Assert.Equal(["disable run|alpha"], rig.Svc.Calls.Where(c => c.StartsWith("disable"))); // beta is off already, gone is gone
         Assert.Contains((Txt.StartupChanged("Alpha App", false), ToastKind.Success), Toasted());
+        rig.Svc.ForgetCalls();
+        foreach (var id in new[] { "svc|spool", "svc|core", "task|backup", "driver|disk" }) Assert.True(await rig.Page.TurnOffAgainAsync([id]), id); // a planted id can't disable one from Home
+        Assert.DoesNotContain(rig.Svc.Calls, c => c.StartsWith("disable"));
     }
 
     // ---------- construction and the first read ----------

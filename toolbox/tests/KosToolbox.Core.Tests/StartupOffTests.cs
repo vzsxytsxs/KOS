@@ -115,6 +115,32 @@ public sealed class StartupOffTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{"Items":null}""")]
+    [InlineData("""{"Items":[null,{"Id":null}]}""")]
+    [InlineData("not json")]
+    public async Task ADamagedFileIsAnEmptyOne(string text)
+    {
+        Directory.CreateDirectory(AppPaths.DataRoot);
+        File.WriteAllText(Path.Combine(AppPaths.DataRoot, "startup-off.json"), text);
+        Assert.Empty(StartupOff.All());
+        await StartupManager.SetEnabledAsync(Entry(), false);
+        Assert.Equal(Id, Assert.Single(StartupOff.All()).Id);
+    }
+
+    [Theory]
+    [InlineData("driver|disk", "disk (Driver)")]
+    [InlineData("service|WinDefend", "WinDefend (Service)")]
+    [InlineData(@"task|\A\Updater", "Updater (Scheduled task)")]
+    [InlineData(@"folder|C:\x\App.lnk", "App")]
+    [InlineData(@"run|HKCU\Run|My|App", "My|App")]
+    public void TheNameIsTheIdsNeverTheFiles(string id, string name)
+    {
+        Directory.CreateDirectory(AppPaths.DataRoot);
+        File.WriteAllText(Path.Combine(AppPaths.DataRoot, "startup-off.json"), System.Text.Json.JsonSerializer.Serialize(new { Items = new[] { new { Id = id, Name = "Discord" } } }));
+        Assert.Equal(name, Assert.Single(StartupOff.All()).Name);
+    }
+
+    [Theory]
     [InlineData("<Settings><Enabled>false</Enabled></Settings>", false)]
     [InlineData("<Settings><Enabled>true</Enabled></Settings>", true)]
     [InlineData("<Settings />", true)]
@@ -128,6 +154,9 @@ public sealed class StartupOffTests : IDisposable
     [InlineData(@"task|\..\config\SAM")]
     [InlineData(@"task|\kos no such task")]
     [InlineData(@"folder|C:\kos-nowhere\x.lnk")]
+    [InlineData(@"folder|\\127.0.0.1\C$\Windows\win.ini")] // never a share, nor a file elsewhere
+    [InlineData(@"folder|C:\Windows\win.ini")]
+    [InlineData(@"task|\x/../../drivers/etc/hosts")]
     [InlineData("run|HKCU")]
     [InlineData("something else")]
     [InlineData("")]

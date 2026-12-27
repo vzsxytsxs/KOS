@@ -227,7 +227,7 @@ public sealed partial class HomeViewModel : PageViewModel
         });
         TurnOffAgainCommand = new AsyncCommand(async () =>
         {
-            if (TurnOffAgain is { } off) await off(_back.Select(i => i.Id).ToList());
+            if (TurnOffAgain is { } off && await off(_back.Select(i => i.Id).ToList())) OpenStartup?.Invoke(); // the rest is turned off where it can be seen
             await ReadStartupAsync();
         }, () => _back.Count > 0);
         OpenStartupCommand = new RelayCommand(() => OpenStartup?.Invoke());
@@ -325,7 +325,7 @@ public sealed partial class HomeViewModel : PageViewModel
     public ICommand TurnOffAgainCommand { get; }
     public ICommand OpenStartupCommand { get; }
     /// <summary>Set by the window: the Startup page's own way of turning entries off, and the page.</summary>
-    internal Func<IReadOnlyCollection<string>, Task>? TurnOffAgain { get; set; }
+    internal Func<IReadOnlyCollection<string>, Task<bool>>? TurnOffAgain { get; set; }
     internal Action? OpenStartup { get; set; }
 
     async Task ReadStartupAsync()

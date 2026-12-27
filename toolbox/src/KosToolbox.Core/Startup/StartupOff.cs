@@ -2,16 +2,26 @@ using System.Xml;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Settings;
+using KosToolbox.Core.Text;
 using Microsoft.Win32;
 
 namespace KosToolbox.Core.Startup;
 
-/// <summary>A startup entry the user turned off in KOS (<see cref="StartupEntry.Id"/> and its name). <see cref="Dropped"/>: no longer watched, said in the user's
+/// <summary>A startup entry the user turned off in KOS, by <see cref="StartupEntry.Id"/>. <see cref="Dropped"/>: no longer watched, said in the user's
 /// file when the administrators' one couldn't be changed.</summary>
 public sealed class StartupOffItem
 {
     public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
+    /// <summary>What to call it, from the id itself: any program of the user can write their file, so a name kept there could say "Discord" over a driver.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public string Name => Id.Split('|', 3) switch
+    {
+        ["run", _, var value] => value,
+        ["folder", var file] => Path.GetFileNameWithoutExtension(file),
+        ["task", var path] => $"{path[(path.LastIndexOf('\\') + 1)..]} ({Txt.SourceTask})",
+        ["service", var service] => $"{service} ({Txt.SourceService})",
+        ["driver", var driver] => $"{driver} ({Txt.SourceDriver})",
+        _ => Id,
+    };
     public bool Dropped { get; set; }
 }
 
@@ -35,7 +45,12 @@ public static class StartupOff
     /// <summary>Tests: whether the administrators' file can be written.</summary>
     internal static Func<bool> IsAdmin { get; set; } = () => Elevation.IsAdmin;
 
-    static StartupOffFile Load(string path) => JsonFile.Load(path, KosJson.Default.StartupOffFile);
+    static StartupOffFile Load(string path)
+    {
+        var file = JsonFile.Load(path, KosJson.Default.StartupOffFile);
+        (file.Items ??= new()).RemoveAll(i => i?.Id is null); // edited by hand
+        return file;
+    }
     static StartupOffFile LoadAdmin() =>
         File.Exists(AdminFile) && (AdminFolder.Problem(AppPaths.TheKosRoot, AdminDirectory) ?? AdminFolder.OwnerProblem(AdminFile)) is null ? Load(AdminFile) : new();
 
@@ -51,7 +66,7 @@ public static class StartupOff
         }
     }
 
-    public static void Remember(StartupEntry e) => Change(e.Id, new StartupOffItem { Id = e.Id, Name = e.Name }, e.MachineWide && IsAdmin());
+    public static void Remember(StartupEntry e) => Change(e.Id, new StartupOffItem { Id = e.Id }, e.MachineWide && IsAdmin());
 
     public static void Forget(string id) => Change(id, null, false);
 
@@ -97,9 +112,11 @@ public static class StartupOff
                 }
                 case ["folder", var file]:
                 {
-                    if (!File.Exists(file)) return null;
-                    var common = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup);
-                    return StartupApproved.Read(Same(Path.GetDirectoryName(file) ?? "", common) ? Hive.LocalMachine : Hive.CurrentUser, "StartupFolder", Path.GetFileName(file)).Enabled;
+                    // Only the two Startup folders: the user can write this id, and KOS Engine reads it elevated (a share would get its sign-in).
+                    var folder = Path.GetDirectoryName(file) ?? "";
+                    var common = Same(folder, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
+                    if (folder.Length == 0 || !common && !Same(folder, Environment.GetFolderPath(Environment.SpecialFolder.Startup)) || !File.Exists(file)) return null;
+                    return StartupApproved.Read(common ? Hive.LocalMachine : Hive.CurrentUser, "StartupFolder", Path.GetFileName(file)).Enabled;
                 }
                 case ["task", var path]:
                     return TaskIsOn(path);
@@ -122,8 +139,9 @@ public static class StartupOff
     /// <summary>The task's definition file (System32\Tasks): the Task Scheduler's own API is COM, which KOS Engine can't use. Only administrators may read most of them.</summary>
     static bool? TaskIsOn(string path)
     {
-        if (!path.StartsWith('\\') || path.Split('\\').Contains("..")) return null;
-        var file = Path.Combine(Environment.SystemDirectory, "Tasks") + path;
+        var tasks = Path.Combine(Environment.SystemDirectory, "Tasks");
+        var file = Path.GetFullPath(tasks + path);
+        if (!path.StartsWith('\\') || !file.StartsWith(tasks + '\\', StringComparison.OrdinalIgnoreCase)) return null; // the user can write this id
         return File.Exists(file) ? TaskIsOn(new StringReader(File.ReadAllText(file))) : null;
     }
 

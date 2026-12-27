@@ -213,18 +213,20 @@ public sealed class StartupPageViewModel : PageViewModel
         await ScanAsync(_driversLoaded && _filter.Key == FilterDrivers);
     }
 
-    /// <summary>Home's button: turns these off again as the row's switch does (its warnings and confirmation, read back). An entry gone or off meanwhile is skipped.</summary>
-    internal async Task TurnOffAgainAsync(IReadOnlyCollection<string> ids)
+    /// <summary>Home's button: turns the user's own sign-in entries off again as the row's switch does (read back). The ids come from a file any program of the user
+    /// can write, so nothing else is changed from Home: true when a service, driver, task or all-users entry is left, to be seen on this page first.</summary>
+    internal async Task<bool> TurnOffAgainAsync(IReadOnlyCollection<string> ids)
     {
-        if (_busy || _loading) return;
-        var drivers = ids.Any(i => i.StartsWith("driver|", StringComparison.OrdinalIgnoreCase));
-        var scan = await Task.Run(() => _svc.Scan(true, drivers, null)); // every entry, whatever the page shows
-        foreach (var e in scan.Entries.Where(e => e.Enabled == true && ids.Contains(e.Id, StringComparer.OrdinalIgnoreCase)).ToList())
+        while (_busy || _loading) await Task.Delay(100); // the page is reading or changing something: after it
+        var scan = await Task.Run(() => _svc.Scan(true, false, null)); // every entry, whatever the page shows
+        var on = scan.Entries.Where(e => e.Enabled == true && ids.Contains(e.Id, StringComparer.OrdinalIgnoreCase)).ToList();
+        var own = on.Where(e => e is { Group: StartupGroup.Logon, MachineWide: false, WindowsComponent: false, CriticalReason: null }).ToList();
+        foreach (var e in own)
         {
-            Message = null;
             await ToggleAsync(new StartupRowViewModel(e), false);
             if (Message is { } said) Toasts.Show(said, IsError ? ToastKind.Error : ToastKind.Success);
         }
+        return on.Count > own.Count || ids.Any(i => i.StartsWith("driver|", StringComparison.OrdinalIgnoreCase));
     }
 
     public override bool ScrollsItself => true;

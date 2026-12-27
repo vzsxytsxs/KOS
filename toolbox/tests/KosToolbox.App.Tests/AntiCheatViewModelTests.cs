@@ -203,6 +203,23 @@ public sealed class AntiCheatViewModelTests
         Assert.Contains("ContentControl Content=\"{Binding Switch}\"", templates);
     }
 
+    /// <summary>What came back on Home, its button and the engine's notice (phase 29e), checked in the source as above.</summary>
+    [Fact]
+    public void AStartupItemThatCameBackIsOnHomeWithItsButtonAndInTheEnginesNotice()
+    {
+        var pages = Source("ViewModels", "Pages.cs");
+        Assert.Contains("new HomeSystemRow(\"startup\", Txt.StartupBackHomeTitle, this)", pages);
+        Assert.Contains("Row(\"startup\", _back.Count > 0, StartupBackText, HomeLevel.Warning);", pages);
+        Assert.Contains("MainViewModel.Fire(ReadStartupAsync());", pages[pages.IndexOf("public override async Task RefreshAsync()", StringComparison.Ordinal)..]);
+        var templates = Source("Views", "Templates.xaml");
+        Assert.Contains("Value=\"startup\"><Setter Property=\"ContentTemplate\" Value=\"{StaticResource HomeStartupSection}\"", templates);
+        Assert.Contains("Command=\"{Binding TurnOffAgainCommand}\"", templates);
+        Assert.Contains("home.TurnOffAgain = startup.TurnOffAgainAsync;", Source("ViewModels", "MainViewModel.cs"));
+        var engine = Source("..", "..", "..", "governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs");
+        Assert.Contains("StartupBack.News()", engine);
+        Assert.Contains("TimeSpan.FromMinutes(1), Timeout.InfiniteTimeSpan", engine);
+    }
+
     [Fact]
     public async Task TheChecklistsAreShownWithWhatToChangeOnlyWhereALineDoesNotPass()
     {

@@ -10,7 +10,10 @@ namespace KosGovernor.Core;
 /// </summary>
 internal static class StartupBack
 {
-    static string SaidPath => Path.Combine(ConfigStore.Directory, "startup-said.json");
+    /// <summary>One per account: each has its own entries.</summary>
+    internal static string SaidPath => Path.Combine(ConfigStore.Directory, $"startup-said-{User}.json");
+    static readonly string User = GetUser();
+    static string GetUser() { using var me = System.Security.Principal.WindowsIdentity.GetCurrent(); return me.User?.Value ?? "unknown"; }
 
     /// <summary>The entries to tell about now; what was said is saved before they are returned, so a failed save says nothing rather than every time.</summary>
     internal static IReadOnlyList<StartupOffItem> News(IReadOnlyList<StartupOffItem>? on = null)

@@ -15,7 +15,7 @@ public sealed class StartupBackTests : IDisposable
         try { Directory.Delete(Path.GetDirectoryName(_root)!, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* temp cleanup: left to the OS */ }
     }
 
-    static StartupOffItem[] On(params string[] ids) => ids.Select(i => new StartupOffItem { Id = i, Name = i }).ToArray();
+    static StartupOffItem[] On(params string[] ids) => ids.Select(i => new StartupOffItem { Id = i }).ToArray();
     static string[] News(params string[] ids) => StartupBack.News(On(ids)).Select(i => i.Id).ToArray();
 
     [Fact]
