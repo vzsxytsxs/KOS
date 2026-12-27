@@ -1,4 +1,4 @@
-﻿# Mede, com o monitor ligado, quanto tempo um quadro leva até aparecer na tela, com e sem a baixa latência da NVIDIA. Um clique: "Medir latencia.cmd".
+﻿# Mede, com o monitor ligado, quanto tempo um quadro leva até aparecer na tela, com e sem a baixa latência da NVIDIA. Um clique: o atalho que montar.ps1 faz.
 # Só muda o ajuste da NVIDIA do próprio programa de teste (KosBenchLatencia.exe). Um vigia, em outro processo, devolve tudo se a janela for fechada no meio.
 # -Ensaio (só para testar este script com o monitor desligado): pula a pergunta e o monitor, e não mede tela. -SemTrava: quem chama já tem a vez.
 param([switch]$Ensaio, [switch]$SemTrava, [int]$Vigia = 0, [int]$Rodadas = 4, [int]$Segundos = 15)
