@@ -144,6 +144,8 @@ public static class EngineHost
                 SyncReplay(replay);
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }
+                try { if (KosToolbox.Core.Settings.TaskManagerApp.Heal(Environment.TickCount64)) Log.Info("KOS Tasks' file is gone: the task manager from before it is back"); }
+                catch (Exception ex) { Log.Error("Checking the task manager failed", ex); }
                 tray.Refresh();
                 // Once, after the first cycle: the pages used only at startup (config, game list, the ~12 MB that
                 // NVML zeroes on init) leave the working set; the ones used again come back on their own.
