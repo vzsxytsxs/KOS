@@ -421,8 +421,8 @@ internal sealed class Tray : IDisposable
     /// <summary>The engine's own notice (any thread): shown even where Windows' notifications are off, as on a KOS install.</summary>
     public void Notice(string title, string text, bool warning) => Notice(new Notice(title, text, warning));
 
-    /// <summary>What a key or a button the user just pressed came to (a clip saved, a screenshot that failed): shown with Do Not Disturb on
-    /// too, since it interrupts nobody.</summary>
+    /// <summary>What screenshots, the replay, the quick panel and couch mode say, nearly always the answer to a key or a button the user just
+    /// pressed (a clip saved, a screenshot that failed): shown with Do Not Disturb on too.</summary>
     public void Answer(string title, string text, bool warning) => Notice(new Notice(title, text, warning, Important: true));
 
     /// <summary>A notice with a click action or held over a full-screen game (any thread).</summary>

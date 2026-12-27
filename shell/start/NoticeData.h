@@ -30,6 +30,8 @@ namespace
         PipeLines(pipe, [](const std::wstring& line) { std::lock_guard g(g_noticeLock); ParseNotices(line, g_noticesShared); });
     }
 
+    // shortcut: asked when the channel is offered only; a taskbar changed to the Windows 10 style later keeps the list until KosStart.exe or
+    // the engine starts again.
     bool XamlTaskbar();
     /// The hook thread's: a name the engine handed. Refused on a Windows 10-style taskbar, where nothing opens the list: the engine then
     /// takes nobody to be listing, and keeps no notice off the screen.

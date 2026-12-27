@@ -3352,6 +3352,7 @@ namespace
         case KeyAction::Open: QueryPerformanceCounter(&g_keyAt); PostThreadMessageW(g_hookThread, HookOpen, 0, 0); break;
         default: break;
         }
+        if (g_keys.Down != wasDown) g_winKeyAt = GetTickCount64();
         if (g_keys.Down != wasDown) g_notesHeld = false; // Win again: another press, whatever became of the last N's release
         if (g_keys.Down != wasDown) PostThreadMessageW(g_hookThread, g_keys.Down ? HookMouseOn : HookMouseOff, 0, 0);
         return action == KeyAction::OpenSwallow || action == KeyAction::Swallow;

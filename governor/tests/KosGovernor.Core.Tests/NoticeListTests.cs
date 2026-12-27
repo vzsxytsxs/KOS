@@ -95,7 +95,8 @@ public class NoticeListTests
         var engine = File.ReadAllLines(Path.Combine(folder, "governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs"));
         var raised = engine.Where(l => l.Contains("Notice(") && !l.Contains("EndNotice(") && (l.Contains("Killswitch") || l.Contains("FirewallWatch("))).ToArray();
         Assert.Equal(5, raised.Length); // on, off, failed, hotkey taken, KOS Firewall's
-        Assert.All(raised, l => Assert.Contains("Important: ", l));
+        Assert.All(raised, l => Assert.Matches(@"Important: (true|id == HotkeyKillswitch)\)", l));
+        Assert.Equal(4, engine.Count(l => l.Contains(", tray.Answer"))); // screenshots, the replay, the quick panel, couch mode
     }
 
     [Theory]

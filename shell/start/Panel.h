@@ -30,6 +30,7 @@ namespace
     std::vector<PHit> g_panelHits;
     PTarget g_panelHover, g_panelFocus, g_panelPress;
     int g_drag = -1; float g_dragX, g_dragW; bool g_dragMoved; int g_wheelRest;
+    std::atomic<ULONGLONG> g_winKeyAt; // when the Windows key last went down or up (the hook thread writes it)
     std::atomic<ULONGLONG> g_panelHiddenAt; // also read by the hook thread
     const int NoView = -1, QuickView = 0; // what the window shows (PanelPress); the clock's are ClockView's
     int g_hiddenView = NoView; // when it closed last
@@ -1170,7 +1171,7 @@ namespace
         if (object != OBJID_WINDOW || !XamlTaskbar()) return;
         // Win+N with the list in front: Windows doesn't call this program's keyboard hook then, so its own opens. That press meant to close
         // the list (which lost the focus to it just now): both close.
-        if (WindowsCalendarFront(window) && (IsWindowVisible(g_panel) || GetTickCount64() - g_panelHiddenAt < 1500) && g_noticesOn && (OnCalendar() || g_hiddenView > QuickView))
+        if (WindowsCalendarFront(window) && GetTickCount64() - g_winKeyAt < 1500 /* not the bell's click */ && (IsWindowVisible(g_panel) || GetTickCount64() - g_panelHiddenAt < 1500) && g_noticesOn && (OnCalendar() || g_hiddenView > QuickView))
         {
             PanelHide();
             // It may not take keys from its first moment.
@@ -1231,7 +1232,11 @@ namespace
 #endif
         const int want = static_cast<int>(ViewFor(!key, together));
         if (!PanelTurn(want, key)) return;
-        if (WindowsCalendarFront(GetForegroundWindow())) CloseWindowsCalendar(); // KOS's takes their place
+        if (WindowsCalendarFront(GetForegroundWindow())) // KOS's takes their place, once they are gone: the Esc must not reach it
+        {
+            CloseWindowsCalendar();
+            for (int i = 0; i < 12 && WindowsCalendarFront(GetForegroundWindow()); i++) Sleep(15);
+        }
         if (!g_panel || !PanelOpen(pressed, want)) { Log(L"the calendar can't be drawn: Windows' own"); WindowsCalendar(); }
     }
 }

@@ -3106,7 +3106,7 @@ tweak kos-quiet-gamemode
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, and the answer to a key you just pressed (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu."
+  Description = "While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, and what KOS\u0027s screenshots, instant replay, quick panel and couch mode say (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
@@ -3133,7 +3133,7 @@ tweak kos-quiet-gamemode
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Do Not Disturb in gamemode (KOS notifications) While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, and the answer to a key you just pressed (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu. Visuals Start menu"
+  SearchText = "Do Not Disturb in gamemode (KOS notifications) While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, and what KOS\u0027s screenshots, instant replay, quick panel and couch mode say (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "governor\\src\\KosGovernor.Core\\Ui\\NoticeList.cs (Quiet)"
