@@ -174,6 +174,49 @@
   },
   {
     "type": "tweak",
+    "id": "kos-start-clock",
+    "kind": "choice",
+    "name": "Calendar and notifications style",
+    "description": "What KOS Start opens from the Windows 11 taskbar's clock and with Win+N. Separate: the clock opens the calendar, Win+N the notifications. Together: either opens both, the notifications above the calendar. Applies the next time one opens.",
+    "pt": {
+      "name": "Estilo do calendário e das notificações",
+      "description": "O que o KOS Start abre pelo relógio da barra de tarefas do Windows 11 e com Win+N. Separados: o relógio abre o calendário, Win+N abre as notificações. Juntos: qualquer um dos dois abre os dois, as notificações em cima do calendário. Vale na próxima vez que um deles abrir.",
+      "options": {"separate": "Separados", "together": "Juntos"}
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "options": [
+      {"key": "separate", "label": "Separate"},
+      {"key": "together", "label": "Together"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "PanelsTogether", "kind": "DWord", "targets": {"separate": null, "together": "1"}}
+    ],
+    "kosDefault": "separate",
+    "source": "shell\\start\\Panel.h (CalendarToggle)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-quiet-gamemode",
+    "kind": "toggle",
+    "name": "Do Not Disturb in gamemode (KOS notifications)",
+    "description": "While gamemode is on, KOS's own notices go to KOS Start's notifications list (Win+N) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. Important ones still show: the network killswitch, KOS Firewall's and KOS Start's own problems, and gamemode turning on. Off, notices show during a game as usual. Only with KOS Start as the Start menu.",
+    "pt": {
+      "name": "Não perturbe no modo jogo (avisos do KOS)",
+      "description": "Com o modo jogo ligado, os avisos do próprio KOS vão para a lista de notificações do KOS Start (Win+N) sem aparecer na tela; o Não perturbe ligado à mão continua ligado depois do jogo. Os importantes continuam aparecendo: o killswitch da rede, os problemas do KOS Firewall e do KOS Start, e o modo jogo ligando. Desligado, os avisos aparecem durante o jogo como sempre. Só com o KOS Start como menu Iniciar."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "QuietInGamemode", "kind": "DWord", "targets": {"on": null, "off": "0"}}
+    ],
+    "kosDefault": "on",
+    "source": "governor\\src\\KosGovernor.Core\\Ui\\NoticeList.cs (Quiet)"
+  },
+  {
+    "type": "tweak",
     "id": "windows-search",
     "measurable": true,
     "kind": "choice",

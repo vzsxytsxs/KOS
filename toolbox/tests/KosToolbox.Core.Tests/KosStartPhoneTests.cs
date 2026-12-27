@@ -146,10 +146,13 @@ public class KosStartPhoneTests
     public void KOS_Start_s_phone_code_logs_fixed_texts_only_and_opens_only_the_pipe()
     {
         var folder = Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "shell", "start");
-        var code = string.Concat(new[] { "PhoneCore.h", "PhoneData.h", "PhonePanel.h" }.Select(f => File.ReadAllText(Path.Combine(folder, f))));
+        var code = string.Concat(new[] { "PhoneCore.h", "PhoneData.h", "PhonePanel.h", "NoticeCore.h", "NoticeData.h", "Notices.h" }.Select(f => File.ReadAllText(Path.Combine(folder, f))));
         foreach (System.Text.RegularExpressions.Match log in System.Text.RegularExpressions.Regex.Matches(code, @"\bLog\((.*?)\);")) Assert.Matches("^L\"[^\"]*\"$", log.Groups[1].Value);
         Assert.DoesNotMatch(@"\bWriteText\(|WriteLogLine|RegSet|OutputDebugString|ofstream|_wfopen", code);
-        Assert.Contains(@"CreateFileW((L""\\\\.\\pipe\\KOS-phone-"" + name).c_str()", code);
+        Assert.Contains(@"CreateFileW((L""\\\\.\\pipe\\"" + name).c_str()", code); // the one way to a pipe, which refuses any that isn't the engine's
+        Assert.Contains("if (pipe == INVALID_HANDLE_VALUE || EngineAt(pipe)) return pipe;", code);
+        Assert.Contains(@"OpenEnginePipe(L""KOS-phone-"" + name)", code);
+        Assert.Contains(@"OpenEnginePipe(L""KOS-notices-"" + name)", code);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW"));
     }
 

@@ -16,6 +16,7 @@
 #include "PanelCore.h"
 #include "PhoneCore.h"
 #include "CalendarCore.h"
+#include "NoticeCore.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -1437,6 +1438,45 @@ namespace KosStart
         catch (const winrt::hresult_error&) { return PhoneLine::Bad; }
     }
 
+    bool ParseNotices(const std::wstring& json, NoticesView& view)
+    {
+        JsonObject o{ nullptr };
+        if (json.empty() || json.size() > MaxPhoneLine || !DepthOk(json, 4) || !JsonObject::TryParse(json, o)) return false;
+        try // as ParsePhoneLine: a missing field or another type makes the whole line bad
+        {
+            if (o.GetNamedString(L"t") != L"notices") return false;
+            NoticesView v;
+            v.There = true;
+            v.Quiet = o.GetNamedBoolean(L"quiet");
+            v.ByGame = o.GetNamedBoolean(L"byGame");
+            const auto items = o.GetNamedArray(L"items");
+            if (items.Size() > MaxNotices) return false;
+            for (const auto& value : items)
+            {
+                const auto i = value.GetObject();
+                NoticeItem n;
+                const double id = i.GetNamedNumber(L"id"), when = i.GetNamedNumber(L"when");
+                n.Title = i.GetNamedString(L"title"); n.Text = i.GetNamedString(L"text");
+                if (!(id >= 1 && id <= 2147483647.0) || !(when >= 0 && when <= 4e12) || n.Title.size() > MaxNoticeTitle || n.Text.size() > MaxNoticeText) return false;
+                n.Id = static_cast<int>(id); n.When = static_cast<long long>(when);
+                n.Warning = i.GetNamedBoolean(L"warning"); n.Act = i.GetNamedBoolean(L"act");
+                v.Items.push_back(std::move(n));
+            }
+            view = std::move(v);
+            return true;
+        }
+        catch (const winrt::hresult_error&) { return false; }
+    }
+
+    std::wstring NoticeAskLine(const std::wstring& what, int id, bool on)
+    {
+        JsonObject o;
+        o.SetNamedValue(L"t", JsonValue::CreateStringValue(what));
+        if (what == L"quiet") o.SetNamedValue(L"on", JsonValue::CreateBooleanValue(on));
+        if (id > 0) o.SetNamedValue(L"id", JsonValue::CreateStringValue(std::to_wstring(id)));
+        return std::wstring(o.Stringify());
+    }
+
     std::wstring PhoneAskLine(const std::wstring& what, bool on, const std::wstring& id, const std::wstring& text)
     {
         JsonObject o;
@@ -1592,6 +1632,28 @@ extern "C"
         const auto s = KosStart::PanelSpot(edge, left, top, right, bottom, width, height, gap);
         *x = s.X; *y = s.Y;
     }
+}
+
+// ---------- tests of the notifications (NoticeCore.h; declared here only) ----------
+extern "C"
+{
+    /// Reads the lines one after another; "there|quiet|game" and each item's "id|title|text|when|w|a" lines. Returns whether the last was taken.
+    __declspec(dllexport) int KosNotices(const wchar_t* const* lines, int count, wchar_t* out, int length)
+    {
+        KosStart::NoticesView v;
+        bool ok = false;
+        for (int i = 0; i < count; i++) ok = KosStart::ParseNotices(lines[i], v);
+        std::wstring text = std::wstring(v.There ? L"1" : L"0") + (v.Quiet ? L"|1" : L"|0") + (v.ByGame ? L"|1" : L"|0");
+        for (const auto& n : v.Items) text += L"\n" + std::to_wstring(n.Id) + L"|" + n.Title + L"|" + n.Text + L"|" + std::to_wstring(n.When) + (n.Warning ? L"|w" : L"|") + (n.Act ? L"|a" : L"|");
+        return wcscpy_s(out, length, text.c_str()) == 0 ? (ok ? 1 : 0) : -2;
+    }
+    __declspec(dllexport) int KosNoticeAsk(const wchar_t* what, int id, int on, wchar_t* out, int length)
+    {
+        const auto line = KosStart::NoticeAskLine(what, id, on != 0);
+        return wcscpy_s(out, length, line.c_str()) == 0 ? static_cast<int>(line.size()) : -2;
+    }
+    __declspec(dllexport) int KosNoticesView(int clock, int together) { return static_cast<int>(KosStart::ViewFor(clock != 0, together != 0)); }
+    __declspec(dllexport) float KosNoticesRoom(float asked, float room, float calendar, float gap) { return KosStart::NoticesRoom(asked, room, calendar, gap); }
 }
 
 // ---------- tests of the calendar's days (CalendarCore.h; declared here only) ----------

@@ -11,6 +11,7 @@ namespace
     int g_calendarRest;
     com_ptr<IDWriteTextFormat> g_calendarTime; // the time's own size (28)
     struct WorldClock { std::wstring Name; DYNAMIC_TIME_ZONE_INFORMATION Zone{}; };
+    bool g_clocksOn = true; // a low screen with the notifications above it: the clocks give them their place
     std::vector<WorldClock> g_clocks; // Windows' additional clocks (Settings: up to two)
 
     std::wstring LocaleText(LCTYPE what)
@@ -170,7 +171,7 @@ namespace
             Write(DayText(c.Day) + L", " + distance, { x, y, x + w, y + 20 }, Size::Small, false, S3);
         }
         y += 20;
-        if (!g_clocks.empty())
+        if (g_clocksOn && !g_clocks.empty())
         {
             y += 10;
             const float cw = (w - 6) / 2;
@@ -230,6 +231,7 @@ namespace
             const auto at = g_panelKeys ? std::find(stops.begin(), stops.end(), g_panelFocus) : stops.end();
             g_panelFocus = stops[at == stops.end() ? (back == 1 ? 0 : count - 1) : (static_cast<int>(at - stops.begin()) + back) % count];
             g_panelKeys = true;
+            for (size_t i = 0; i < g_panelHits.size(); i++) if (PTarget{ g_panelHits[i].What, g_panelHits[i].Arg } == g_panelFocus) { PanelFocus(static_cast<int>(i)); break; } // a notification: scrolled into sight
             return true;
         }
         const int dir = key == VK_LEFT ? 0 : key == VK_UP ? 1 : key == VK_RIGHT ? 2 : key == VK_DOWN ? 3 : -1;

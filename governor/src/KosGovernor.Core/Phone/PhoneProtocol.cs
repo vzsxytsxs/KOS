@@ -289,6 +289,7 @@ public sealed record PhoneSnapshot(int Cpu, int CpuTemp, int Gpu, int GpuTemp, i
 [JsonSerializable(typeof(PhoneLinkLine))]
 [JsonSerializable(typeof(PanelLine))]
 [JsonSerializable(typeof(PanelAsk))]
+[JsonSerializable(typeof(NoticesLine))]
 public sealed partial class PhoneJson : JsonSerializerContext
 {
     /// <summary>A line as a request; null when it isn't one (bad JSON, wrong types).</summary>
@@ -311,6 +312,7 @@ public sealed partial class PhoneJson : JsonSerializerContext
         catch (JsonException) { return null; } // as Parse
     }
 
+    public static string Write(NoticesLine line) => JsonSerializer.Serialize(line, Default.NoticesLine);
     public static string Write(PanelLine line) => JsonSerializer.Serialize(line, Default.PanelLine);
     public static string Write(PhoneDirector director) => JsonSerializer.Serialize(director, Default.PhoneDirector);
 }

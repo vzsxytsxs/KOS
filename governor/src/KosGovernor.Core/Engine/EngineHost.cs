@@ -66,22 +66,23 @@ public static class EngineHost
         QuickPanelHost? panelState = null;
         BarHost? barState = null;
         CouchHost? couchState = null;
-        using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Notice(title, text, warning: true));
+        using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Notice(new Notice(title, text, true, Important: true)));
         using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState, couchState), sample), firewall.Answer);
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
+        engine.GamemodeSwitched += _ => tray.NoticesChanged(); // Do Not Disturb follows it
         using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), tray.Notice);
         engine.ConfigChanged += screenshots.Refresh;
         // Every notice is the engine's own (NoticePopup), never a balloon: Windows' notifications are off on a KOS install. "Gamemode on" closes when gamemode turns off.
         string? gamemodeTitle = null; // the title it was shown with: the language may change before gamemode ends
         // Held over an exclusive full-screen game; shown once it leaves only if gamemode is still on.
-        engine.GamemodeStarted += text => tray.Notice(new Notice(gamemodeTitle = Txt.PanelGamemodeOnTitle, text, false, StillValid: () => engine.Gamemode));
+        engine.GamemodeStarted += text => tray.Notice(new Notice(gamemodeTitle = Txt.PanelGamemodeOnTitle, text, false, StillValid: () => engine.Gamemode, Important: true)); // it says that notices go quiet from here
         engine.GamemodeSwitched += on => { if (!on && gamemodeTitle is { } title) tray.EndNotice(title); };
         engine.SessionEnded += report => tray.Notice(new Notice(Txt.EngSessionTitle, Txt.EngSessionText(report.Summary),
             report.Sections.Any(s => s.Lines.Any(l => l.Warning)), Click: () => Tray.Open(ToolboxPath, "--page", "stability"), StillValid: () => true));
         var shell = new ShellHost(text => tray.Notice(Txt.EngTaskbarStyle, text, warning: true));
-        var start = new StartHost(text => tray.Notice("KOS Start", text, warning: true)); // its own notice: the way back when no Start menu opens
+        var start = new StartHost(text => tray.Notice(new Notice("KOS Start", text, true, Important: true))); // its own notice: the way back when no Start menu opens
         // The instant replay: KosReplay.exe runs only while it is wanted (on, and gamemode on unless it records always).
         using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Notice);
         replayState = ReplayHost.Current = replay;
@@ -353,6 +354,9 @@ internal sealed class Tray : IDisposable
     readonly StatusWindow _status;
     readonly FirewallPopup _popup;
     readonly NoticePopup _notice;
+    readonly IntPtr _noticeIcon;
+    readonly NoticeList _list = new();
+    readonly NoticeHost _listHost; // to KOS Start's list
     readonly System.Collections.Concurrent.ConcurrentQueue<(Notice? Show, string? End)> _notices = new();
     readonly System.Collections.Concurrent.ConcurrentQueue<FirewallAsk> _asks = new();
     readonly DarkApps _dark = new(), _folders = new("FolderHook", "No blank between folders", "CabinetWClass"),
@@ -364,8 +368,10 @@ internal sealed class Tray : IDisposable
     public Tray(Engine engine, EventWaitHandle stop, Func<TaskMeter.Sample, StatusView> status, Action<FirewallAsk, FirewallAnswer?> firewallAnswer)
     {
         _popup = new FirewallPopup(firewallAnswer);
-        _notice = new NoticePopup(() => _popup.Window);
         _engine = engine;
+        _noticeIcon = LoadImage(GetModuleHandle(null), (IntPtr)32512, 1, 40, 40, 0); // the engine's own icon, drawn at 20 (sharp up to 200 %)
+        _notice = new NoticePopup(() => _popup.Window, _noticeIcon, n => { _list.Remove(n); NoticesChanged(); });
+        _listHost = new NoticeHost(_list, () => Quiet.Read(engine.Gamemode));
         _stop = stop;
         _proc = Proc; // reference kept: Windows calls the delegate while the window exists
         _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
@@ -420,6 +426,16 @@ internal sealed class Tray : IDisposable
     {
         _notices.Enqueue((n, null));
         PostMessage(_hwnd, WmNotice, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>The list for KOS Start changed, or Do Not Disturb did (any thread).</summary>
+    public void NoticesChanged() => _listHost.Poke();
+
+    /// <summary>On the tray's thread: into the list always, and on the screen unless Do Not Disturb keeps it off.</summary>
+    void Show(Notice n)
+    {
+        _list.Add(n);
+        if (!Quiet.Read(_engine.Gamemode).Holds(n, _listHost.Listed)) _notice.Show(n);
     }
 
     /// <summary>Closes the notices with this title (any thread): "Gamemode on" when gamemode turns off.</summary>
@@ -526,13 +542,16 @@ internal sealed class Tray : IDisposable
                 return IntPtr.Zero;
             case WmNotice:
                 while (_notices.TryDequeue(out var n))
-                    if (n.Show is { } shown) _notice.Show(shown);
-                    else _notice.End(n.End!);
+                    if (n.Show is { } shown) Show(shown);
+                    else { _list.End(n.End!); _notice.End(n.End!); }
+                NoticesChanged();
                 return IntPtr.Zero;
             case WmRefresh:
                 RegisterHotkey();
                 Notify(NimModify);
                 SyncDevices();
+                _list.Prune(); // a battery that charged
+                NoticesChanged();
                 return IntPtr.Zero;
             case WmClose:
                 DestroyWindow(hwnd);
@@ -541,6 +560,8 @@ internal sealed class Tray : IDisposable
                 _status.Close();
                 _popup.Close();
                 _notice.Close();
+                _listHost.Dispose();
+                DestroyIcon(_noticeIcon);
                 Notify(NimDelete);
                 foreach (var d in _devices.Values) { DeviceIcon(NimDelete, d.Id, IntPtr.Zero, ""); DestroyIcon(d.Icon); }
                 _devices.Clear();
@@ -617,14 +638,14 @@ internal sealed class Tray : IDisposable
         catch (Exception ex)
         {
             Log.Error("Turning the killswitch on failed", ex);
-            Notice(Txt.EngKillswitch, Txt.EngKillswitchFailed(ex.Message), warning: true);
+            Notice(new Notice(Txt.EngKillswitch, Txt.EngKillswitchFailed(ex.Message), true, Important: true));
             return;
         }
         (_killswitchOn, _killswitchLan) = (true, lan);
         KillswitchIcon(true);
         Log.Info($"Killswitch on: {(lan ? "every connection, the local network too," : "the internet")} cut.");
         EndNotice(Txt.EngKillswitchOffTitle);
-        Notice(new Notice(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), true, StillValid: () => _killswitchOn, HoldOverGame: true));
+        Notice(new Notice(Txt.EngKillswitchOnTitle, Txt.EngKillswitchOn(lan, hotkey), true, StillValid: () => _killswitchOn, HoldOverGame: true, Important: true));
         Notify(NimModify);
     }
 

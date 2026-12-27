@@ -123,6 +123,14 @@ namespace KosStart::Text
     inline const Pair CalendarAgoOne{ L"%d day ago", L"h\u00E1 %d dia" };
     inline const Pair CalendarAgoFormat{ L"%d days ago", L"h\u00E1 %d dias" };
 
+    // KOS's notifications (Notices.h).
+    inline const Pair Notices{ L"Notifications", L"Notifica\u00E7\u00F5es" };
+    inline const Pair NoticesClear{ L"Clear", L"Limpar" };
+    inline const Pair NoticesNone{ L"Nothing new here.", L"Nada novo por aqui." };
+    inline const Pair NoticesNoEngine{ L"KOS Engine isn't running.", L"O KOS Engine n\u00E3o est\u00E1 aberto." };
+    inline const Pair NoticesByGame{ L"Do Not Disturb is on until gamemode ends.", L"N\u00E3o perturbe ligado at\u00E9 o modo jogo acabar." };
+    inline const Pair NoticeOpen{ L"Open", L"Abrir" };
+
     // The phone's panel (PhonePanel.h).
     inline const Pair PhoneTitle{ L"Phone", L"Celular" };
     inline const Pair PhoneConnected{ L"Connected over Wi-Fi", L"Conectado pelo Wi-Fi" };
