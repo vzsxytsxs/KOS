@@ -210,7 +210,7 @@ public sealed class KosStartAppNoticesTests : IDisposable
     {
         Assert.Equal("A|b\nc|", Parse(Visual("<image src='https://example.invalid/x.png'/><text> A </text><text></text><group><subgroup><text>b</text></subgroup><subgroup><text>c</text></subgroup></group><text placement='attribution'>via X</text>")));
         Assert.Equal("Old|style|", Parse("<toast><visual><binding template='ToastText02'><text id='1'>Old</text><text id='2'>style</text></binding></visual></toast>"));
-        Assert.Equal("a & <b>||", Parse(Visual("<text>a &amp; &lt;b></text>")) + "|");
+        Assert.Equal("a & <b>||", Parse(Visual("<text>a &amp; &lt;b></text>")));
     }
 
     [Fact]
