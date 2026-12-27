@@ -312,7 +312,21 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         }
     }
 
+    /// <summary>
+    /// The readings' only thread. <see cref="_sampler"/> is cleared after the sensors closed, never before: a phone that signs in during the
+    /// close finds this thread, which opens them again itself (a second thread's sensors would be closed by the first one's close).
+    /// </summary>
     void SampleLoop()
+    {
+        while (!_stopped)
+        {
+            SampleWhileInFront();
+            lock (_lock) if (!_connections.Any(c => c.InFront)) { _sampler = null; return; }
+        }
+    }
+
+    /// <summary>Opens the sensors, sends the readings until no phone has the app open, and closes them.</summary>
+    void SampleWhileInFront()
     {
         try
         {
@@ -321,11 +335,8 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
             while (!_stopped)
             {
                 List<Connection> signedIn;
-                lock (_lock)
-                {
-                    signedIn = _connections.Where(c => c.InFront).ToList(); // a background connection alone reads no sensor
-                    if (signedIn.Count == 0) { _sampler = null; break; }
-                }
+                lock (_lock) signedIn = _connections.Where(c => c.InFront).ToList(); // a background connection alone reads no sensor
+                if (signedIn.Count == 0) break;
                 using (TaskMeter.Measure(EngineTask.Phone))
                 {
                     PhoneSnapshot now;
@@ -340,7 +351,6 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         {
             try { _host.Sampling(false); }
             catch (Exception ex) { Log.Warn($"Phone API: closing the sensors failed: {ex.Message}"); }
-            lock (_lock) if (_sampler == Thread.CurrentThread) _sampler = null;
         }
     }
 

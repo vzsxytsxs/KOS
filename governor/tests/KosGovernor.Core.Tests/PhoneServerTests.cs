@@ -26,9 +26,26 @@ public sealed partial class PhoneServerTests : IDisposable
         public readonly List<int> Profiles = new();
         public readonly List<(string Path, string Arguments, bool Hold)> Pressed = new();
         public volatile string[] RunningIds = [];
-        public volatile int Reads, SamplingOn;
-        public PhoneSnapshot Read() { Interlocked.Increment(ref Reads); return Now; }
-        public void Sampling(bool on) { if (on) Interlocked.Increment(ref SamplingOn); }
+        public volatile int Reads, SamplingOn, Overlaps;
+        /// <summary>The sensors as the real host has them: closed, there is no CPU temperature.</summary>
+        public volatile bool SensorsOpen;
+        /// <summary>Runs inside Sampling, before the sensors change: a test holds it or makes it fail.</summary>
+        public volatile Action<bool>? OnSampling;
+        int _inside;
+        /// <summary>Counts a call that starts while another thread is still opening, reading or closing.</summary>
+        void Enter() { if (Interlocked.Increment(ref _inside) > 1) Interlocked.Increment(ref Overlaps); }
+        public PhoneSnapshot Read()
+        {
+            Enter();
+            try { Interlocked.Increment(ref Reads); return SensorsOpen ? Now : Now with { CpuTemp = -1 }; }
+            finally { Interlocked.Decrement(ref _inside); }
+        }
+        public void Sampling(bool on)
+        {
+            Enter();
+            try { if (on) Interlocked.Increment(ref SamplingOn); OnSampling?.Invoke(on); SensorsOpen = on; }
+            finally { Interlocked.Decrement(ref _inside); }
+        }
         public void SetGamemode(bool on) { lock (Gamemode) Gamemode.Add(on); }
         public string? SetProfile(int index) { lock (Profiles) Profiles.Add(index); return index is 0 or 1 ? null : "no such profile"; }
         public string[] Running(IReadOnlyList<DeckButton> deck) => RunningIds.Where(id => deck.Any(b => b.Id == id)).ToArray();
