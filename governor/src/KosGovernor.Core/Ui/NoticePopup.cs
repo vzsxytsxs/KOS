@@ -45,7 +45,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         var state = QueryState();
         var fullscreen = Skip(state);
         if (Hold(n, state))
-            Log.Info($"Notice {(n.StillValid is null ? "not shown" : "held until the game leaves full screen")} (a game is in exclusive full screen): {n.Title}: {n.Text}");
+            Log.Info($"Notice {(n.StillValid is null ? "not shown" : "held until the game leaves full screen")} (a game is in exclusive full screen): {n.ForLog}");
         if (_queue.Add(n, Now, fullscreen)) Sync();
         Arm();
     }
@@ -118,7 +118,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         foreach (var e in _queue.Shown.Where(e => !_windows.ContainsKey(e.Id)))
         {
             var hwnd = Open();
-            if (hwnd == IntPtr.Zero) { Log.Warn($"The notice window couldn't be created: {e.Notice.Title}: {e.Notice.Text}"); continue; }
+            if (hwnd == IntPtr.Zero) { Log.Warn($"The notice window couldn't be created: {e.Notice.ForLog}"); continue; }
             _windows[e.Id] = (hwnd, Measure(e.Notice.Text));
         }
         Place();

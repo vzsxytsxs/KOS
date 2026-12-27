@@ -275,4 +275,25 @@
     <string name="panel_ring_channel">Find my phone</string>
     <string name="panel_ring_title">The PC is looking for this phone</string>
     <string name="panel_ring_stop">Stop ringing</string>
+    <string name="panel_items_help">More, each off until you turn it on:</string>
+    <string name="panel_item_files">Files from the PC</string>
+    <string name="panel_item_files_why">A file sent from the PC arrives in Downloads/KOS. Nothing there is ever replaced. Up to 2 GB each.</string>
+    <string name="panel_item_photos">Recent photos</string>
+    <string name="panel_item_photos_why">The PC shows your four newest photos, small. A click there saves one on the PC and opens it. You can let the app see only the photos you choose.</string>
+    <string name="panel_item_photos_needs">Android doesn\'t let the app see photos now: turn it off and on again to allow it.</string>
+    <string name="panel_item_clip">Copied text</string>
+    <string name="panel_item_clip_why">Paste there, on the PC, puts the text copied there on this phone. The other way, copy a text here and tap Send copied text to the PC, on this app\'s PC tab (or share it and choose Copy on the PC). Never by itself.</string>
+    <string name="panel_item_calls">Calls</string>
+    <string name="panel_item_calls_why">The PC shows who is calling, with Silence and Decline. You answer and talk on the phone.</string>
+    <string name="panel_item_calls_needs">Needs the notification access above.</string>
+    <string name="panel_item_calls_dnd">To silence from the PC it also needs the Do Not Disturb access above.</string>
+    <string name="panel_file_channel">Files from the PC</string>
+    <string name="panel_file_here">From the PC, in Downloads/KOS</string>
+    <string name="panel_share">Copy on the PC</string>
+    <string name="panel_share_sent">Sending to the PC.</string>
+    <string name="panel_share_none">There is no text to copy.</string>
+    <string name="panel_share_long">That text is too long: up to 4,000 characters.</string>
+    <string name="panel_share_away">The PC isn\'t connected now.</string>
+    <string name="panel_share_do">Copy</string>
+    <string name="panel_copy">Send copied text to the PC</string>
 </resources>
