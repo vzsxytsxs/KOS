@@ -250,7 +250,7 @@ namespace KosTasks
         std::vector<uint8_t> Buffer = std::vector<uint8_t>(1 << 20);
         CpuMeter Meter;
         Traffic Net;
-        std::map<Key, std::pair<std::wstring, std::wstring>> Names; // of the last reading, for one that closed after it
+        LastSeen Before;
         bool Full = true; // until Windows refuses it
         int64_t LastTime = 0, LastDay = 0;
         uint64_t LastIdle = 0, LastBusy = 0;
@@ -330,14 +330,7 @@ namespace KosTasks
             {
                 sample.HasNetwork = true;
                 for (Process& p : sample.Processes) if (const auto own = rates->find(p.Id.Pid); own != rates->end()) p.Network = own->second;
-                std::set<uint32_t> here;
-                for (const Process& p : sample.Processes) here.insert(p.Id.Pid);
-                for (const auto& [id, names] : Names)
-                    if (const auto own = rates->find(id.Pid); own != rates->end() && !here.contains(id.Pid))
-                    {
-                        Process& p = sample.Left.emplace_back();
-                        p.Id = id; p.Name = names.first; p.Path = names.second; p.Network = own->second;
-                    }
+                sample.Left = Before.Left(sample.Processes, *rates);
             }
             Meter.Apply(sample.Processes, LastTime ? now - LastTime : 0, GetActiveProcessorCount(ALL_PROCESSOR_GROUPS), LastDay);
             LastDay = sample.When;
@@ -372,8 +365,7 @@ namespace KosTasks
                 if (const auto service = ServiceNames.find(p.Id.Pid); service != ServiceNames.end()) p.Services = service->second;
             }
             Seen = std::move(seen);
-            Names.clear();
-            for (const Process& p : sample.Processes) Names.emplace(p.Id, std::pair{ p.Name, p.Path });
+            Before.Remember(sample.Processes);
         }
         bool UsersRead = false, Listening = false;
 

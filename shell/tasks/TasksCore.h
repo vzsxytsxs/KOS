@@ -69,6 +69,17 @@ namespace KosTasks
     /// full: the longer records an administrator gets, with what each process read from and wrote to the disks.
     bool ParseProcesses(const uint8_t* data, size_t size, std::vector<Process>& out, bool full = false);
 
+    /// The names of the last two readings: what the network says is of the time between them, so a program in it may have closed before the second.
+    class LastSeen
+    {
+    public:
+        void Remember(const std::vector<Process>& processes);
+        /// The ones that did something on the network (bytes a second, by number) and aren't among the processes any more.
+        std::vector<Process> Left(const std::vector<Process>& processes, const std::map<uint32_t, double>& rates) const;
+    private:
+        std::map<uint32_t, Process> _last, _before; // by number
+    };
+
     /// One of Windows' network events: who and how many bytes. False when it is about something else than bytes sent or received.
     bool ReadTraffic(uint8_t opcode, const uint8_t* data, size_t size, uint32_t& pid, uint32_t& bytes);
 
@@ -263,6 +274,8 @@ extern "C"
     __declspec(dllexport) int KosTasksTraffic(int opcode, const unsigned char* data, int size, wchar_t* out, int outLength);
     /// The bytes a second on the disks CpuMeter gives to the first process.
     __declspec(dllexport) int KosTasksDiskRate(void* list);
+    /// Two readings and the one now (processes as in KosTasksUpdate), and "number:bytes a second" separated by spaces: "number path bytes", one a line, of the ones that left.
+    __declspec(dllexport) int KosTasksLeft(const wchar_t* before, const wchar_t* last, const wchar_t* now, const wchar_t* rates, wchar_t* out, int outLength);
     /// Seconds one after another, each what one program did on the network (-1: the window was minimized; -2: Windows doesn't say); what is kept of each, the same way.
     __declspec(dllexport) int KosTasksKeep(const int* seconds, int count, int most, wchar_t* out, int outLength);
     /// "start|stop|restart|anti-cheat", each 1 or 0.

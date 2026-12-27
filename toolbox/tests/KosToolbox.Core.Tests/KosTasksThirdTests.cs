@@ -22,6 +22,7 @@ public sealed class KosTasksThirdTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksParseFull(byte[] data, int size, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksTraffic(int opcode, byte[] data, int size, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMoment(string processes, string left, int most, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksLeft(string before, string last, string now, string rates, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksKeep(int[] seconds, int count, int most, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCan(int state, int start, int acceptsStop, string path, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGroupOf(string command, char[] output, int length);
@@ -158,6 +159,17 @@ public sealed class KosTasksThirdTests
     [InlineData(4, 3, true, @"C:\Program Files\Riot Vanguard\vgc.exe", "0|0|0|1")]                           // an anti-cheat's
     [InlineData(4, 3, true, @"C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe", "0|0|0|1")]
     public void WhatMayBeDoneToAService(int state, int start, bool acceptsStop, string path, string can) => Assert.Equal(can, Of(o => KosTasksServiceCan(state, start, acceptsStop ? 1 : 0, path, o, o.Length)));
+
+    /// <summary>The network's numbers are of the time between the last two readings: a program that closed before the second of them, or after it, is still named.</summary>
+    [Fact]
+    public void AProgramThatClosedKeepsItsLastNetwork()
+    {
+        static string At(int pid, string name, int created = 1) => $@"{pid}|0|{created}|{name}|C:\{name}||||0|0|0|";
+        var before = string.Join('\n', At(1, "stays.exe"), At(2, "closed-first.exe"), At(3, "closed-later.exe"), At(4, "old.exe"));
+        var last = string.Join('\n', At(1, "stays.exe"), At(3, "closed-later.exe"), At(4, "new.exe", 2)); // 4: the number of another program now
+        Assert.Equal(["2 C:\\closed-first.exe 20", "3 C:\\closed-later.exe 30", "4 C:\\new.exe 40"], // 9: seen by no reading
+            Of(o => KosTasksLeft(before, last, At(1, "stays.exe"), "1:10 2:20 3:30 4:40 9:90", o, o.Length)).TrimEnd('\n').Split('\n'));
+    }
 
     /// <summary>What comes with a second is what the network did in the one before; a minimized second stays unknown.</summary>
     [Theory]

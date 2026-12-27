@@ -295,6 +295,31 @@ namespace KosTasks
         return moment;
     }
 
+    void LastSeen::Remember(const std::vector<Process>& processes)
+    {
+        _before = std::move(_last);
+        _last.clear();
+        for (const Process& p : processes)
+        {
+            Process& kept = _last[p.Id.Pid];
+            kept.Id = p.Id; kept.Name = p.Name; kept.Path = p.Path;
+        }
+    }
+
+    std::vector<Process> LastSeen::Left(const std::vector<Process>& processes, const std::map<uint32_t, double>& rates) const
+    {
+        std::set<uint32_t> here;
+        for (const Process& p : processes) here.insert(p.Id.Pid);
+        std::vector<Process> left;
+        for (const auto& [pid, rate] : rates)
+        {
+            if (here.contains(pid)) continue;
+            for (const auto* names : { &_last, &_before })
+                if (const auto known = names->find(pid); known != names->end()) { left.push_back(known->second); left.back().Network = rate; break; }
+        }
+        return left;
+    }
+
     void Keep(std::vector<Moment>& moments, Moment moment, size_t seconds)
     {
         if (moment.Network && !moments.empty())
@@ -784,6 +809,17 @@ extern "C"
         return Give(lines, out, outLength);
     }
 
+    int KosTasksLeft(const wchar_t* before, const wchar_t* last, const wchar_t* now, const wchar_t* rates, wchar_t* out, int outLength)
+    {
+        LastSeen seen;
+        seen.Remember(TestProcesses(before));
+        seen.Remember(TestProcesses(last));
+        std::map<uint32_t, double> by;
+        for (const std::wstring& rate : Split(rates, L' ')) if (const auto r = Split(rate, L':'); r.size() == 2) by[static_cast<uint32_t>(std::stoul(r[0]))] = std::stod(r[1]);
+        std::wstring text;
+        for (const Process& p : seen.Left(TestProcesses(now), by)) text += std::to_wstring(p.Id.Pid) + L" " + p.Path + L" " + std::to_wstring(static_cast<int64_t>(p.Network)) + L"\n";
+        return Give(text, out, outLength);
+    }
     int KosTasksKeep(const int* seconds, int count, int most, wchar_t* out, int outLength)
     {
         std::vector<Moment> moments;
