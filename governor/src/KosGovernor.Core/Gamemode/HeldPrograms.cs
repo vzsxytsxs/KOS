@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using KosToolbox.Core.SystemInfo;
 
 namespace KosGovernor.Core;
@@ -10,6 +11,8 @@ public sealed class HeldProcess
     public string Exe { get; set; } = "";
     /// <summary>True: suspended. False: in efficiency mode.</summary>
     public bool Suspended { get; set; }
+    /// <summary>By an ordinary rule of the user's, while gamemode was on: it stays suspended until gamemode ends, whatever is in front.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool UntilEnd { get; set; }
 }
 
 /// <summary>
@@ -47,6 +50,7 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
         foreach (var h in state.Held.ToList())
         {
             var there = alive.TryGetValue(h.Pid, out var p) && p.CreateTime == h.Create;
+            if (there && h.UntilEnd) continue;
             if (there && wanted.TryGetValue(h.Exe, out var r) && r.Action == RuleAction.Suspend == h.Suspended) continue;
             if (there && !Release(h, p!)) continue; // still held: tried again at the next look
             state.Held.Remove(h);
@@ -70,6 +74,20 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
             Refuse(p, suspend ? "Windows didn't suspend it" : "it can't be changed, or has a mode of its own");
         }
         if (changed) save(state);
+    }
+
+    /// <summary>An ordinary Suspend rule applied during gamemode: journaled first, resumed when gamemode ends. Returns what failed, like the other rules.</summary>
+    public List<string> SuspendUntilEnd(GamemodeSystemState state, ProcessEntry p)
+    {
+        // The rules are applied again when the configuration is read again, and the process list can lag: a second suspend would outlive the one resume.
+        if (state.Held.Any(h => h.Suspended && h.Pid == p.Pid && h.Create == p.CreateTime)) return [];
+        var held = new HeldProcess { Pid = p.Pid, Create = p.CreateTime, Exe = p.Name, Suspended = true, UntilEnd = true };
+        state.Held.Add(held);
+        try { save(state); }
+        catch (Exception ex) { state.Held.Remove(held); return [$"not suspended, it couldn't be written down to be resumed later: {ex.Message}"]; }
+        if (hold.Suspend(p)) return [];
+        state.Held.Remove(held); // the journal still names it until the next save: resuming a program that runs changes nothing
+        return ["suspend failed"];
     }
 
     void Refuse(ProcessEntry p, string why)

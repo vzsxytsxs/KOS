@@ -31,7 +31,7 @@ public sealed class Engine
     long _directorPublishedMs = long.MinValue;
     bool _directorIdlePublished;
     /// <summary>The thread director has a game: the engine samples every second (its measurements need it).</summary>
-    public bool Directing => _director.Game is not null || _system is { Held.Count: > 0 }; // a program held back returns soon after the game leaves the front
+    public bool Directing => _director.Game is not null || _system?.Held.Exists(h => !h.UntilEnd) == true; // a program held back returns soon after the game leaves the front
     /// <summary>The last interrupt trace (thread director), written by its own thread.</summary>
     volatile InterruptLoad? _interrupts;
     volatile bool _tracing;
@@ -343,6 +343,8 @@ public sealed class Engine
     HeldPrograms? Holder => HeldBack ?? (SystemEffects ? HeldPrograms.Real : null);
     internal GamemodeSystemState? State => _system;
     List<ProcessRule> _heldRules = [];
+    /// <summary>Programs a rule suspends with or without gamemode: its end doesn't resume them.</summary>
+    HashSet<string> _suspendedAnyway = [];
     /// <summary>A gamemode that ended with programs Windows wouldn't resume yet.</summary>
     GamemodeSystemState? _unreleased;
 
@@ -581,6 +583,8 @@ public sealed class Engine
             if (Validation.RuleProblem(r, list, Config.Masks, _topo) is { } problem) Log.Warn($"Rule {exe} ignored: {problem}");
             else _active[exe] = r;
         }
+        _suspendedAnyway = !Gamemode ? [] : ActiveRules(Config.Active, false).Values.Where(r => r.Action == RuleAction.Suspend && Validation.RuleProblem(r, Config.Active.Rules, Config.Masks, _topo) is null)
+            .Select(r => r.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _heldRules = !Gamemode ? [] : profile.OnEnable.Rules.Where(r => r.UndoAtEnd && Validation.RuleProblem(r, profile.OnEnable.Rules, Config.Masks, _topo) is null).ToList();
         var system = Sys;
         _gameRule = null;
@@ -850,10 +854,13 @@ public sealed class Engine
         catch (Exception ex) { Log.Error("Undoing the rules' CPU limits, power plan, screen mode or timer resolution at exit failed", ex); }
     }
 
-    void ApplyProcess(ProcessEntry p, ProcessRule rule, Dictionary<int, List<HostedService>>? services)
+    internal void ApplyProcess(ProcessEntry p, ProcessRule rule, Dictionary<int, List<HostedService>>? services)
     {
         // Already suspended (rule reapplied after rereading the configuration): suspending again would add another suspension.
-        if (!(rule.Action == RuleAction.Suspend && p.Suspended) && !rule.IsEmpty) Report(p, rule.Exe, ProcessControl.Apply(p.Pid, rule, Config.Masks, _topo, p.CreateTime));
+        if (!(rule.Action == RuleAction.Suspend && p.Suspended) && !rule.IsEmpty)
+            Report(p, rule.Exe, rule.Action == RuleAction.Suspend && Gamemode && !_suspendedAnyway.Contains(p.Name) && Holder is { } holder
+                ? holder.SuspendUntilEnd(_system ??= new(), p) // back when gamemode ends; one suspended before it isn't touched, then or now
+                : ProcessControl.Apply(p.Pid, rule, Config.Masks, _topo, p.CreateTime));
         if (rule.Services.Count == 0 || services?.TryGetValue(p.Pid, out var hosted) != true) return;
         foreach (var s in rule.Services)
             if (!s.IsEmpty && hosted!.Any(h => h.Name.Equals(s.Service, StringComparison.OrdinalIgnoreCase)))

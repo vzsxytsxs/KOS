@@ -64,6 +64,7 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
   - *Always* creates a +T rule that matches by description (or by module, if the thread has no description).
 - **Rules**
   - Per-`.exe` rules with an action (*Apply settings*, *Suspend* or *Terminate*) and the settings.
+  - A *Suspend* rule applied while gamemode is on is undone when gamemode ends (for a game that turned it on, when the game closes and the delay passes), when the engine exits, or at its next start after a crash. A program that was already suspended stays so, and so does one that a rule outside gamemode suspends too.
   - *Delay* (0–600 s): the rule applies that long after the program started, for programs that reset their own priority or affinity while loading. Checked every interval, so it applies up to one interval later. The rules list shows it as "(after N s)".
   - *Also the programs it opens* (Apply settings rules): programs opened by this one (a launcher's game, for example), and the ones those open, get the same process settings once per start, unless they have a rule of their own. A program opened by a parent that closed before the next engine tick (3 s by default) isn't covered.
   - *+ Add From Open Programs*: the open programs with their icon, games first; the ticked ones get the chosen cores. Games get them as CPU sets (Windows can still use the other cores when it has to, and anti-cheats accept it better), other programs as affinity. An existing rule keeps everything else.

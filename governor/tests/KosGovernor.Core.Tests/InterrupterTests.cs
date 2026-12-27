@@ -449,6 +449,71 @@ public class InterrupterTests
         Assert.False(File.Exists(GamemodeSystem.StatePath));
     }
 
+    static readonly ProcessRule Ordinary = new() { Exe = "backup.exe", Action = RuleAction.Suspend };
+
+    [Fact]
+    public void AnOrdinarySuspendRuleAppliedDuringTheGameIsUndoneWhenItCloses()
+    {
+        var engine = NewEngine(Ordinary);
+        List<ProcessEntry> open = [R(10, GameExe), R(7, "backup.exe")];
+        engine.Automatic(open);
+        engine.ApplyProcess(open[1], Ordinary, null);
+        Assert.Contains("backup.exe", File.ReadAllText(GamemodeSystem.StatePath)); // a crash puts it back too
+        engine.ApplyProcess(open[1], Ordinary, null); // the configuration read again before the process list shows it stopped
+        _front = 99;
+        engine.Hold(open); // unlike the report's choice, leaving the game doesn't bring it back
+        Assert.False(engine.Directing);
+        Assert.Equal(["suspend 7"], _hold.Did);
+        engine.Automatic([R(7, "backup.exe", true)]);
+        engine.RestoreSystem([R(7, "backup.exe", true)]);
+        Assert.Equal(["suspend 7", "resume 7"], _hold.Did);
+        Assert.False(File.Exists(GamemodeSystem.StatePath));
+    }
+
+    [Fact]
+    public void WhatWasSuspendedBeforeTheGameOpenedStaysSuspended()
+    {
+        var engine = NewEngine(Ordinary);
+        List<ProcessEntry> open = [R(10, GameExe), R(7, "backup.exe", true)];
+        engine.Automatic(open);
+        engine.ApplyProcess(open[1], Ordinary, null);
+        engine.Automatic([open[1]]);
+        engine.RestoreSystem([open[1]]);
+        Assert.Empty(_hold.Did);
+    }
+
+    [Fact]
+    public void ARuleThatSuspendsWithoutGamemodeTooIsNotUndoneByItsEnd()
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        try
+        {
+            ProcessEntry Now() => Snapshot.Take().First(x => x.Pid == p.Id);
+            var always = new ProcessRule { Exe = "ping.exe", Action = RuleAction.Suspend };
+            var engine = NewEngine();
+            engine.Config.Active.Rules.Add(always);
+            engine.Use(engine.Config);
+            engine.Automatic([R(10, GameExe)]);
+            engine.ApplyProcess(Now(), always, null); // it opened during the game
+            Assert.True(SpinWait.SpinUntil(() => Now().Suspended, 5000));
+            Assert.True(engine.State is null or { Held.Count: 0 });
+            Assert.Empty(_hold.Did);
+        }
+        finally { p.Kill(); }
+    }
+
+    [Fact]
+    public void AnOrdinaryRuleThatFailsLeavesNothingToUndo()
+    {
+        _hold.Refuses = true;
+        Assert.NotEmpty(new HeldPrograms(_hold, _ => { }).SuspendUntilEnd(_state, P(7)));
+        Assert.Empty(_state.Held);
+        _hold.Refuses = false;
+        Assert.NotEmpty(new HeldPrograms(_hold, _ => throw new IOException("full")).SuspendUntilEnd(_state, P(7)));
+        Assert.Empty(_state.Held);
+        Assert.Empty(_hold.Did); // not written down, not done
+    }
+
     [Fact]
     public void AnEngineThatCrashedPutsBackARealProgramAtItsNextStart()
     {
@@ -487,6 +552,7 @@ public class InterrupterTests
         static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (!File.Exists(Path.Combine(d.FullName, "KosGovernor.sln"))) d = d.Parent!; return d.FullName; }
         var engine = Source("Engine", "Engine.cs");
         Assert.Contains("        Hold(snapshot);", engine);
+        Assert.Contains("                ApplyProcess(p, rule, services);", engine);
         Assert.Contains("            TakeUnreleased();", engine);
         Assert.Contains("            Look(now);", Source("Gamemode", "StutterWatch.cs"));
         Assert.Contains("Interrupters = _stutters?.Interrupters();", Source("Gamemode", "SessionRecorder.cs"));
@@ -535,10 +601,10 @@ public class InterrupterTests
     [Fact]
     public void TheJournalSurvivesTheEngine()
     {
-        _state.Held.Add(new() { Pid = 7, Create = 5, Exe = "backup.exe", Suspended = true });
+        _state.Held.Add(new() { Pid = 7, Create = 5, Exe = "backup.exe", Suspended = true, UntilEnd = true });
         var json = System.Text.Json.JsonSerializer.Serialize(_state, GovernorJson.Default.GamemodeSystemState);
         var back = Assert.Single(System.Text.Json.JsonSerializer.Deserialize(json, GovernorJson.Default.GamemodeSystemState)!.Held);
-        Assert.Equal((7, 5L, "backup.exe", true), (back.Pid, back.Create, back.Exe, back.Suspended));
+        Assert.Equal((7, 5L, "backup.exe", true, true), (back.Pid, back.Create, back.Exe, back.Suspended, back.UntilEnd));
     }
 
     [Fact]
