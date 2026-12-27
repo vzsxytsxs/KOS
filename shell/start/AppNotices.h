@@ -124,10 +124,15 @@ namespace
             { std::lock_guard g(g_noticeLock); view = g_appsShared; }
             std::erase_if(view.Items, [](const AppNotice& n) { return g_dismissed.Has(-n.Id, n.Arrived); });
             AppsPublish(std::move(view));
+            const auto history = winrt::Windows::UI::Notifications::ToastNotificationManager::History();
+            std::set<std::wstring> cleared;
             for (const auto& n : gone)
             {
-                if (n.Tag.empty()) continue;
-                try { winrt::Windows::UI::Notifications::ToastNotificationManager::History().Remove(n.Tag, n.Group, n.App); }
+                try
+                {
+                    if (all) { if (cleared.insert(n.App).second) history.Clear(n.App); }
+                    else if (!n.Tag.empty()) history.Remove(n.Tag, n.Group, n.App);
+                }
                 catch (const winrt::hresult_error&) {} // not that app's: only KOS's list lets it go
             }
         });
