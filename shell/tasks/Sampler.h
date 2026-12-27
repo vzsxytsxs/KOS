@@ -37,6 +37,8 @@ namespace KosTasks
         bool Light = false;    // no process list in it: the window is minimized
         bool Counted = false;  // the graphics cards and disks have numbers: Windows' counters answered
         bool Early = false;    // asked for between two regular readings: the charts, one point a second, leave it out
+        bool HasDisk = false, HasNetwork = false; // each process has its own: only as an administrator
+        int64_t When = 0;      // the time of day, a FILETIME
         bool Measured = false; // the second reading on: CPU, disk and network have numbers
         double Cpu = 0, Mhz = 0;
         std::vector<double> CoreUse; // each logical processor's, percent; empty at the first reading

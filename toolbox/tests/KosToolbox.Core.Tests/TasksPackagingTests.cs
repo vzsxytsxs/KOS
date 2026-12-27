@@ -59,7 +59,7 @@ public class TasksPackagingTests
     public void AMessageCarriesNoPointer_AndLateDllsComeFromSystem32()
     {
         var app = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
-        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW", "WM_APP_STARTUP" })
+        foreach (var name in new[] { "WM_APP_SAMPLE", "WM_APP_FILE", "WM_APP_SHOW", "WM_APP_STARTUP", "WM_APP_SERVICES" })
         {
             var at = app.IndexOf($"case {name}:", StringComparison.Ordinal);
             Assert.True(at > 0, name);
@@ -145,6 +145,33 @@ public class TasksPackagingTests
         Assert.All(app.Split('\n').Where(l => l.Contains("SetWinEventHook(")), l => Assert.Contains("WINEVENT_OUTOFCONTEXT", l));
         Assert.Contains("SetWinEventHook(", app);
         Assert.DoesNotContain("SetWindowsHookEx", app);
+    }
+
+    /// <summary>There is always a task manager to open: removing KOS Tasks gives the one before back, KOS Engine does when the file is gone, and a window that can't open leaves it to Windows' own.</summary>
+    [Fact]
+    public void InPlaceOfTheTaskManager_SomethingAlwaysOpens()
+    {
+        var main = Read("shell", "tasks", "KosTasks.cpp").Replace("\r\n", "\n");
+        main = main[main.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
+        Assert.Contains("ok = RestoreTaskManager(HKEY_LOCAL_MACHINE, exe); ok = Unregister(programs) && ok;", main);
+        Assert.Contains("const auto failed = [&] { if (inPlace) OpenWindowsTaskManager(); return 1; };", main);
+        Assert.Equal(2, Regex.Matches(main, @"return failed\(\);").Count); // the window's classes, the window
+        Assert.DoesNotContain("return 1;", main[main.IndexOf("const auto failed", StringComparison.Ordinal)..].Replace("OpenWindowsTaskManager(); return 1; };", ""));
+        Assert.Contains("TaskManagerApp.Heal(Environment.TickCount64)", Read("governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs"));
+        // started by a debugger, the one way Windows doesn't redirect: any other would come back here, without end
+        var own = Read("shell", "tasks", "Actions.cpp").Replace("\r\n", "\n");
+        own = own[own.IndexOf("bool OpenWindowsTaskManager(", StringComparison.Ordinal)..];
+        own = own[..own.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.Contains("DEBUG_ONLY_THIS_PROCESS", own);
+        Assert.DoesNotContain("ShellExecute", own);
+    }
+
+    /// <summary>The network events are listened to only while the list is on screen, and nobody's address is read from them.</summary>
+    [Fact]
+    public void TheNetworkIsListenedToOnlyWhileItIsShown()
+    {
+        Assert.Contains("else if (Listening) { Net.Listen(false); Listening = false; }", Read("shell", "tasks", "Sampler.cpp"));
+        Assert.DoesNotMatch(@"\b(daddr|saddr|sockaddr)\b", Read("shell", "tasks", "Traffic.cpp"));
     }
 
     /// <summary>What is shown comes from the system's own tables. Only an action the user asks for opens another process, and all of them are in one file.</summary>

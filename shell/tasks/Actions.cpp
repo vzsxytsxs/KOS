@@ -163,6 +163,47 @@ namespace KosTasks
 
     void ShowProperties(HWND window, const std::wstring& path) { SHObjectProperties(window, SHOP_FILEPATH, path.c_str(), nullptr); }
 
+    bool OpenWindowsTaskManager()
+    {
+        wchar_t system[MAX_PATH] = L"";
+        if (!GetSystemDirectoryW(system, ARRAYSIZE(system))) return false;
+        const std::wstring exe = std::wstring(system) + L"\\taskmgr.exe";
+        // Windows doesn't redirect a program that is started by a debugger, so this is one for a moment. Without an administrator, it opens
+        // without one too: any other way of asking for it would be redirected, back to here.
+        const bool plain = !IsElevated();
+        if (plain) SetEnvironmentVariableW(L"__COMPAT_LAYER", L"RunAsInvoker");
+        STARTUPINFOW start{ sizeof start };
+        PROCESS_INFORMATION made{};
+        const bool ok = CreateProcessW(exe.c_str(), nullptr, nullptr, nullptr, FALSE, DEBUG_ONLY_THIS_PROCESS, nullptr, system, &start, &made) != FALSE;
+        if (plain) SetEnvironmentVariableW(L"__COMPAT_LAYER", nullptr);
+        if (!ok) return false;
+        DebugSetProcessKillOnExit(FALSE);
+        DebugActiveProcessStop(made.dwProcessId);
+        AllowSetForegroundWindow(made.dwProcessId);
+        CloseHandle(made.hThread);
+        CloseHandle(made.hProcess);
+        return true;
+    }
+
+    void RunNewTask(HWND window)
+    {
+        // shell32's own box, by number since Windows 95: the one Win+R opens
+        using RunBox = void(WINAPI*)(HWND, HICON, const wchar_t*, const wchar_t*, const wchar_t*, UINT);
+        if (const auto box = reinterpret_cast<RunBox>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), MAKEINTRESOURCEA(61))))) box(window, nullptr, nullptr, nullptr, nullptr, 0);
+    }
+
+    void OpenServices(HWND window)
+    {
+        wchar_t system[MAX_PATH] = L"";
+        if (!GetSystemDirectoryW(system, ARRAYSIZE(system))) return;
+        const std::wstring mmc = std::wstring(system) + L"\\mmc.exe", what = L"\"" + mmc + L"\" \"" + system + L"\\services.msc\"";
+        std::wstring line = what;
+        STARTUPINFOW start{ sizeof start };
+        PROCESS_INFORMATION made{};
+        if (CreateProcessW(mmc.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, system, &start, &made)) { CloseHandle(made.hThread); CloseHandle(made.hProcess); }
+        else if (GetLastError() == ERROR_ELEVATION_REQUIRED) ShellExecuteW(window, nullptr, mmc.c_str(), (L"\"" + std::wstring(system) + L"\\services.msc\"").c_str(), system, SW_SHOWNORMAL);
+    }
+
     bool IsElevated() { return IsUserAnAdmin() != FALSE; }
 
     bool StartElevated(HWND window, const wchar_t* arguments)

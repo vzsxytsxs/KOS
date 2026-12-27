@@ -6,7 +6,7 @@ list, the CPU and GPU arithmetic, the groups, the tree, the order, the search) a
 load (`KosTasksCoreTests`).
 
 It is installed by default (a part of KOS Setup of its own, `tasks`) with a shortcut in the Start menu, which `KosTasks.exe --register`
-writes and `--unregister` takes back. Windows' own Task Manager stays as it is.
+writes and `--unregister` takes back. Windows' own Task Manager stays as it is, unless you choose otherwise ([below](#in-place-of-windows-task-manager)).
 
 ## The window
 
@@ -17,7 +17,7 @@ foot (the apps' names alone, in a small window). **Options** keeps the window on
 ## Processes
 
 Each row has the process's CPU (a share of the whole processor), memory (its private working set), GPU (its busiest engine, not the sum of
-all of them) and video memory. **Columns** chooses which are shown (also PID, threads, handles, user and path) and has the sorting for the
+all of them), video memory and, for an administrator, disk and network. **Columns** chooses which are shown (also PID, threads, handles, user and path) and has the sorting for the
 keyboard; a click on a column's name sorts by it, a second one the other way.
 
 - **Grouped**: Apps, Background, Windows. An app is a process with a window, with the processes it opened inside it; closed, its row adds
@@ -30,6 +30,9 @@ keyboard; a click on a column's name sorts by it, a second one the other way.
   program for it), except while the mouse is over the list, which holds still.
 - **Tree**: who opened whom. Windows gives the number of a closed process to a new one, so a parent counts only when it is older than its
   child.
+- **Disk** is what the process had read from and written to the disks, what Windows wrote later on its behalf included; **Network** is what it sent and
+  received over TCP and UDP, both IPs, a second late (Windows takes up to half a second to tell). Windows tells only an administrator: without those rights both columns are off, and when shown they have a
+  shield and a dash, and a click on the name offers to restart KOS Tasks as an administrator.
 - Each `svchost` shows the services it runs.
 - **Search** looks in the name, the number, the path and the services.
 - **The list holds still under the mouse**: only the numbers change. A process that closes stays in its place, dimmed, and new ones wait
@@ -57,6 +60,12 @@ The last 60 seconds of the processor, the memory, each disk, each connected netw
 the adapter it goes through). While the window is minimized only what the charts show is read, so they have
 no hole.
 
+**A click on the chart** (or the arrow keys on it) chooses a second: a box says when it was, how high the chart was and the six programs that used the
+most of it then, each with all its processes, also the ones that closed since. Holding the button down moves along the chart; Esc or a click outside
+closes the box. It covers the chart's 60 seconds and is only in memory. For seconds when the window was minimized it says that who used it wasn't
+kept, and for the disk and the network it needs an administrator. With several disks, adapters or cards the programs' numbers are of all of them
+together. A process that started and closed between two readings (one a second) isn't seen.
+
 Each page says what the processor is (sockets, cores, caches), how the memory is divided (in use, changed, standby,
 free) and what is in its slots, a second chart with a disk's reads and writes or a card's memory, what a network adapter sends (dashed) and
 receives, and a button that opens Windows' Resource Monitor.
@@ -72,11 +81,35 @@ What starts with Windows, as Windows' own list has it: the Run keys (this user's
 the Store apps' tasks. It is read on a thread of its own once the processes are on screen with their numbers, and again when the page is
 opened. **Enable** and **Disable** write Windows' own mark (`StartupApproved`, or a Store task's `State`), as KOS Toolbox's Startup page does,
 and read it back; an entry is never deleted. All users' entries need administrator rights. RunOnce, scheduled tasks and services aren't here:
-KOS Toolbox has them.
+KOS Toolbox has them, and services have [a page](#services).
+
+## Services
+
+Every Windows service, with its process, name, state, startup type and the `svchost` group it is in; read again each second while the page is shown.
+**Start**, **Stop** and **Restart** are in the menu and at the foot (an administrator's right). A service that doesn't take a stop is gray, and so is
+one whose process is an anti-cheat's; when other services need it, Windows refuses and says so. How a service starts isn't changed here: KOS
+Toolbox has that (Services, with its snapshots, and Startup), and the menu opens Windows' own list.
+
+## In place of Windows' Task Manager
+
+KOS Toolbox › Tweaks › System › *KOS Tasks as the Task Manager*. On, Ctrl+Shift+Esc, the taskbar's menu and everything else that starts `taskmgr.exe`
+open KOS Tasks. It is off until you turn it on: the image, a new install and *Apply KOS defaults* leave the task manager as it is.
+
+- It is Windows' own way to start another program instead: the value `Debugger` of
+  `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe`. No file of Windows is changed, and no other program is removed.
+- What was in that value before (another program, or nothing) is kept in `HKLM\SOFTWARE\TheKOS\TaskManager` and comes back when it is turned off. If that
+  program's file is gone by then, Windows' own Task Manager opens.
+- It leads only to the `KosTasks.exe` in `Program Files\KOS\tasks`, and only when an administrator owns that file.
+- There is always a task manager: removing KOS Tasks turns it off first; if its file disappears, KOS Engine turns it off after a minute; and if KOS Tasks
+  can't open its window, it opens Windows' own. With the file gone and KOS Engine not running, turn it off in KOS Toolbox.
+- The image's script *Taskmgr Enable-Disable* writes the same value. What it writes later stands, and KOS Toolbox then shows this entry as off.
+
+**File** has *Run new task* (Windows' own Run box; what it starts has KOS Tasks' rights) and *Open Windows' Task Manager*, which works also while KOS Tasks is in its
+place.
 
 ## Details
 
-One row a process, with 44 columns to choose from (right click on a column's name, or the View menu): among them context switches and
+One row a process, with 46 columns to choose from (right click on a column's name, or the View menu): among them context switches and
 their change since the last reading, page faults, reads and writes, cycles, commit size, base priority, architecture and image path. The
 columns can be dragged and resized, and stay as they were left. "I/O" counts everything a program reads and writes, the network and
 Windows' cache included, as in Windows' own.
@@ -105,7 +138,9 @@ everything in it. The search opens the browser at Bing with the program's name, 
 | GPU, video memory, disks, processor speed | Windows' performance counters (PDH) |
 | Processor's cores and caches, memory slots | `GetLogicalProcessorInformationEx`; the firmware's table (`GetSystemFirmwareTable`), read once |
 | GPU temperature | the graphics driver, through Windows (`D3DKMTQueryAdapterInfo`); not shown when the driver gives none |
-| Services of a svchost | the service manager |
+| Services | the service manager |
+| Disk of each process | `NtQuerySystemInformation`, the longer records an administrator gets |
+| Network of each process | Windows' network events (ETW, `Microsoft-Windows-Kernel-Network`), an administrator's right, only while the window is on screen: who and how many bytes; the addresses in them aren't read and nothing is kept |
 | User | `WTSEnumerateProcesses`: without administrator rights Windows gives only some, and the others stay empty |
 | Network adapters | `GetIfTable2` and `GetAdaptersAddresses` (counters and addresses only; no socket) |
 | Names and icons | each program's file, on this PC's drives only |

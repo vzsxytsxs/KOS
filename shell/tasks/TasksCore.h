@@ -59,14 +59,20 @@ namespace KosTasks
         int Priority = 0; // its base
         uint64_t Cycles = 0, WorkingSet = 0, PeakWorkingSet = 0, Virtual = 0, Commit = 0, Paged = 0, Nonpaged = 0, Switches = 0; // Switches: its threads' context switches
         uint64_t Reads = 0, Writes = 0, Others = 0, ReadBytes = 0, WriteBytes = 0, OtherBytes = 0;
+        uint64_t DiskBytes = 0;                          // read and written on the disks so far, when Windows says (Sample::HasDisk)
+        double Disk = 0, Network = 0;                    // bytes a second since the last reading
         std::wstring Description, Company, Architecture; // from its file
     };
 
     /// Reads SYSTEM_PROCESS_INFORMATION records (x64). Every offset is checked against the buffer's size, and a name against the
     /// buffer's place in memory. The idle "process" (0) is left out. False when the records don't add up (what was read stays).
-    bool ParseProcesses(const uint8_t* data, size_t size, std::vector<Process>& out);
+    /// full: the longer records an administrator gets, with what each process read from and wrote to the disks.
+    bool ParseProcesses(const uint8_t* data, size_t size, std::vector<Process>& out, bool full = false);
 
-    /// The CPU use of each process between two reads, as a share of every logical processor together.
+    /// One of Windows' network events: who and how many bytes. False when it is about something else than bytes sent or received.
+    bool ReadTraffic(uint8_t opcode, const uint8_t* data, size_t size, uint32_t& pid, uint32_t& bytes);
+
+    /// The CPU use of each process between two reads, as a share of every logical processor together, and its bytes on the disks a second.
     class CpuMeter
     {
     public:
@@ -74,7 +80,7 @@ namespace KosTasks
         /// born after it used all its time in between; one that was there before but is seen for the first time gets 0.
         void Apply(std::vector<Process>& processes, int64_t elapsed, unsigned processors, int64_t since = 0);
     private:
-        std::map<Key, int64_t> _times;
+        std::map<Key, std::pair<int64_t, uint64_t>> _times; // and the bytes
     };
 
     /// "pid_123_luid_0x0_0xABC_phys_0_eng_3_engtype_3D": Windows' names for a process on a graphics engine, or (no eng_) its memory.
@@ -96,7 +102,7 @@ namespace KosTasks
     /// Whether it is a full path on a drive letter: the only files whose icon and version are read.
     bool IsDrivePath(const std::wstring& path);
 
-    enum class Column { Name, Pid, Cpu, Memory, Gpu, GpuMemory, Threads, Handles, User, Path, Status, Count }; // kept in the settings by number: a new one goes last
+    enum class Column { Name, Pid, Cpu, Memory, Gpu, GpuMemory, Threads, Handles, User, Path, Status, Disk, Network, Count }; // kept in the settings by number: a new one goes last
     enum class Group { Apps, Background, Windows, Count };
     enum class View { Grouped, Tree };
 
@@ -112,6 +118,17 @@ namespace KosTasks
     /// How strong a number's cell is, 0 (nothing) to 4: any use at all is a step up from none, and only a program that takes a good part of
     /// the PC stands out.
     int Heat(Column column, double value);
+
+    /// Who used the most of the PC in one second, kept after they close: what a click on a chart shows.
+    enum class Use { Cpu, Memory, Gpu, Disk, Network, Count };
+    struct User { std::wstring Name, Path; int Processes = 0; double Value = 0; }; // a program: its processes together
+    struct Moment
+    {
+        int64_t When = 0;                                // a FILETIME
+        bool Known = false, Disk = false, Network = false; // there was a list; it had disks and network
+        std::vector<User> Most[static_cast<size_t>(Use::Count)];
+    };
+    Moment MomentOf(const std::vector<Process>& processes, int64_t when, size_t most);
 
     /// The memory modules as the board's firmware lists them (its SMBIOS table, type 17). Every length in it is checked.
     struct MemoryModules { int Slots = 0, Used = 0, Speed = 0; /* MT/s; 0: not given */ std::wstring Type, Form; /* "DDR4", "DIMM"; empty: not known */ };
@@ -208,6 +225,8 @@ extern "C"
 {
     /// Lines "pid|parent|created|name|cpuTime|memory|threads|handles|suspended|session|base priority|working set|commit|context switches|bytes written". Returns the length; -1 when out is too small, -2 when the records don't add up.
     __declspec(dllexport) int KosTasksParse(const unsigned char* data, int size, wchar_t* out, int outLength);
+    /// The same for an administrator's longer records: lines "pid|name|bytes on the disks|context switches|suspended".
+    __declspec(dllexport) int KosTasksParseFull(const unsigned char* data, int size, wchar_t* out, int outLength);
     __declspec(dllexport) void* KosTasksNew(const wchar_t* windowsFolder);
     __declspec(dllexport) void KosTasksFree(void* list);
     /// One process a line: "pid|parent|created|name|path|title|services|window|cpuTime|memory|gpuMemory|engine:percent engine:percent", and "|1" after it when it is suspended.
@@ -236,6 +255,18 @@ extern "C"
     __declspec(dllexport) int KosTasksBurst(const long long* times, int count, wchar_t* out, int outLength);
     /// Registers (remove 0) or unregisters (1): the shortcut in this folder. Returns 1 when it worked.
     __declspec(dllexport) int KosTasksRegister(const wchar_t* exe, const wchar_t* programs, int remove);
+    /// "pid|bytes", or empty for an event that isn't traffic.
+    __declspec(dllexport) int KosTasksTraffic(int opcode, const unsigned char* data, int size, wchar_t* out, int outLength);
+    /// The bytes a second on the disks CpuMeter gives to the first process.
+    __declspec(dllexport) int KosTasksDiskRate(void* list);
+    /// The "-k" group of a svchost's command line (Services.h).
+    __declspec(dllexport) int KosTasksGroupOf(const wchar_t* command, wchar_t* out, int outLength);
+    /// The processes as in KosTasksUpdate, with "|disk bytes a second|network bytes a second" after the suspended mark; a line for each use: "name (processes) value, ...".
+    __declspec(dllexport) int KosTasksMoment(const wchar_t* processes, int most, wchar_t* out, int outLength);
+    /// As --unregister gives the task manager back, under this key of HKEY_CURRENT_USER instead of HKEY_LOCAL_MACHINE.
+    __declspec(dllexport) int KosTasksRestoreTaskManager(const wchar_t* root, const wchar_t* exe);
+    /// Whether Windows started this in place of its Task Manager (Register.h).
+    __declspec(dllexport) int KosTasksInPlace(const wchar_t* commandLine);
     /// What a command line asks (Register.h).
     __declspec(dllexport) int KosTasksVerb(const wchar_t* commandLine);
 }
