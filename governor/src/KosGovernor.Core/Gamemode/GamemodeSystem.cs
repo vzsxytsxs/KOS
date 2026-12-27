@@ -166,6 +166,8 @@ public sealed class GamemodeSystemState
     public uint? RtssModeSet { get; set; }
     /// <summary>Per-game RTSS profiles written while gamemode is on; put back (or removed when gamemode created them) on disable.</summary>
     public List<RtssGameState> RtssGames { get; set; } = new();
+    /// <summary>Programs suspended or in efficiency mode by the user's choice in a session's report: put back on disable.</summary>
+    public List<HeldProcess> Held { get; set; } = new();
 }
 
 /// <summary>Applies and undoes the <see cref="GamemodeSystemSettings"/>. Each step continues even if another fails (it goes to the log).</summary>
@@ -176,7 +178,7 @@ public static class GamemodeSystem
     const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     static readonly HashSet<string> Restarted = new(StringComparer.OrdinalIgnoreCase);
 
-    static string StatePath => Path.Combine(ConfigStore.Directory, "gamemode-state.json");
+    internal static string StatePath => Path.Combine(ConfigStore.Directory, "gamemode-state.json");
 
     /// <summary>On gamemode enable. Returns the state to undo (null = nothing was changed).</summary>
     public static GamemodeSystemState? Apply(GamemodeSystemSettings s)
@@ -353,8 +355,12 @@ public static class GamemodeSystem
     /// On disable: undoes in reverse order, and only what is still as gamemode left it (if the user changed the power plan
     /// during the game, their change stays).
     /// </summary>
-    public static void Restore(GamemodeSystemState state)
+    public static void Restore(GamemodeSystemState state) => Restore(state, HeldPrograms.Real, null);
+
+    /// <param name="running">Null = read now.</param>
+    internal static void Restore(GamemodeSystemState state, HeldPrograms holder, IReadOnlyList<ProcessEntry>? running)
     {
+        if (state.Held.Count > 0) Step("programs held back during the game", () => holder.Restore(state, running ?? Snapshot.Take()));
         Step("RTSS limiter mode", () =>
         {
             // The journal is admin-only, but the value still goes to the elevated DLL call: only RTSS's own modes.
@@ -427,8 +433,15 @@ public static class GamemodeSystem
             Power.Activate(before);
             Log.Info($"Gamemode: power plan {before} restored.");
         });
+        Forget(state);
+    }
+
+    /// <summary>The journal goes, unless a program is still held: then only that stays in it, for the next try or the next start.</summary>
+    internal static void Forget(GamemodeSystemState state)
+    {
         try
         {
+            if (state.Held.Count > 0) { Save(new() { Held = state.Held }); return; }
             // A folder that is a link (or not the administrators') could point the delete at another file.
             if (ConfigStore.FolderProblem() is { } problem) Log.Warn($"Gamemode: {StatePath} wasn't deleted: {problem}");
             else File.Delete(StatePath);

@@ -31,7 +31,7 @@ public sealed class Engine
     long _directorPublishedMs = long.MinValue;
     bool _directorIdlePublished;
     /// <summary>The thread director has a game: the engine samples every second (its measurements need it).</summary>
-    public bool Directing => _director.Game is not null;
+    public bool Directing => _director.Game is not null || _system?.Held.Exists(h => !h.UntilEnd) == true; // a program held back returns soon after the game leaves the front
     /// <summary>The last interrupt trace (thread director), written by its own thread.</summary>
     volatile InterruptLoad? _interrupts;
     volatile bool _tracing;
@@ -287,6 +287,7 @@ public sealed class Engine
         _extras.Tick(snapshot, p => p.SessionId == _session ? ExtrasRule(p) : null, Gamemode && Sys.PowerPlan);
         GameTimers(snapshot);
         if (Gamemode) Memory(snapshot, nowMs);
+        Hold(snapshot);
         if (_recorder is not null && !Config.General.SessionReport)
         {
             _recorder.Dispose(); // turned off during the session: nothing saved
@@ -310,6 +311,42 @@ public sealed class Engine
         var tip = $"KOS Engine\n{Current.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
         Tooltip = tip.Length > 127 ? tip[..127] : tip;
     }
+
+    /// <summary>Programs the user chose to hold back during games, in the profile in use.</summary>
+    internal void Hold(IReadOnlyList<ProcessEntry> snapshot)
+    {
+        if (Holder is not { } holder) return;
+        try
+        {
+            if (!Gamemode)
+            {
+                if (_unreleased is null) return;
+                var before = _unreleased.Held.Count;
+                holder.Restore(_unreleased, snapshot); // tried again until it works
+                if (_unreleased.Held.Count != before) GamemodeSystem.Forget(_unreleased);
+                if (_unreleased.Held.Count == 0) _unreleased = null;
+                return;
+            }
+            if (_heldRules.Count == 0 && _system is not { Held.Count: > 0 }) return;
+            var state = _system ??= new(); // no other gamemode option is on
+            var rules = _heldRules.Where(r => !IsGame(r.Exe));
+            var tree = snapshot.Any(p => IsGame(p.Name)) ? GameTree(snapshot) : [];
+            var front = Foreground();
+            holder.Tick(state, snapshot, rules, tree, tree.Contains(front) || front == Environment.ProcessId, _session); // the engine's own panel over the game is still the game
+        }
+        catch (Exception ex) { Log.Warn($"Gamemode: holding programs back failed: {ex.Message}"); }
+    }
+
+    /// <summary>Tests: held programs that are only made up, and which window is in front.</summary>
+    internal HeldPrograms? HeldBack { get; init; }
+    internal Func<int> Foreground { get; init; } = Native.ForegroundPid;
+    HeldPrograms? Holder => HeldBack ?? (SystemEffects ? HeldPrograms.Real : null);
+    internal GamemodeSystemState? State => _system;
+    List<ProcessRule> _heldRules = [];
+    /// <summary>Programs a rule suspends with or without gamemode: its end doesn't resume them.</summary>
+    HashSet<string> _suspendedAnyway = [];
+    /// <summary>A gamemode that ended with programs Windows wouldn't resume yet.</summary>
+    GamemodeSystemState? _unreleased;
 
     readonly CompositorMonitor _compositor = new();
     long _watchCheckMs = long.MinValue / 2;
@@ -530,8 +567,8 @@ public sealed class Engine
     internal static Dictionary<string, ProcessRule> ActiveRules(Profile profile, bool gamemode)
     {
         var rules = new Dictionary<string, ProcessRule>(StringComparer.OrdinalIgnoreCase);
-        foreach (var r in profile.Rules) rules[r.Exe] = r;
-        if (gamemode) foreach (var r in profile.OnEnable.Rules) rules[r.Exe] = r;
+        foreach (var r in profile.Rules) if (!r.UndoAtEnd) rules[r.Exe] = r;
+        if (gamemode) foreach (var r in profile.OnEnable.Rules) if (!r.UndoAtEnd) rules[r.Exe] = r; // those are HeldPrograms'
         return rules;
     }
 
@@ -546,6 +583,11 @@ public sealed class Engine
             if (Validation.RuleProblem(r, list, Config.Masks, _topo) is { } problem) Log.Warn($"Rule {exe} ignored: {problem}");
             else _active[exe] = r;
         }
+        _suspendedAnyway = !Gamemode ? [] : ActiveRules(Config.Active, false).Values.Where(r => r.Action == RuleAction.Suspend && Validation.RuleProblem(r, Config.Active.Rules, Config.Masks, _topo) is null)
+            .Select(r => r.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A rule for always, new during the game, takes the program over. The journal can keep it: after a crash that rule suspends it again.
+        _system?.Held.RemoveAll(h => h.UntilEnd && _suspendedAnyway.Contains(h.Exe));
+        _heldRules = !Gamemode ? [] : profile.OnEnable.Rules.Where(r => r.UndoAtEnd && Validation.RuleProblem(r, profile.OnEnable.Rules, Config.Masks, _topo) is null).ToList();
         var system = Sys;
         _gameRule = null;
         if (Gamemode && system.GameCores)
@@ -602,8 +644,8 @@ public sealed class Engine
     /// Can go into efficiency mode in the background: a program of this session at normal priority or lower (audio and capture programs
     /// often raise theirs), not a game or something a game opened, without a rule of its own or from the program that opened it.
     /// </summary>
-    bool Throttleable(ProcessEntry p, Dictionary<int, ProcessEntry> byPid) =>
-        p.SessionId == _session && p.BasePriority <= 8 && !IsGame(p.Name) && !_active.ContainsKey(p.Name) && !_tree.ContainsKey(p.Pid)
+    internal bool Throttleable(ProcessEntry p, Dictionary<int, ProcessEntry> byPid) =>
+        p.SessionId == _session && p.BasePriority <= 8 && !IsGame(p.Name) && !_active.ContainsKey(p.Name) && !_tree.ContainsKey(p.Pid) && !_heldRules.Any(r => r.Exe.Equals(p.Name, StringComparison.OrdinalIgnoreCase))
         && !(byPid.TryGetValue(p.ParentPid, out var parent) && parent.CreateTime <= p.CreateTime && IsGame(parent.Name));
 
     /// <summary>
@@ -656,6 +698,7 @@ public sealed class Engine
             _gamemodeFlag ??= new EventWaitHandle(false, EventResetMode.ManualReset, Names.GamemodeOn);
             // Windows changes (plan, services, transparency...): the previous state is saved so it can be undone.
             if (_system is null) _system = GamemodeSystem.Apply(Sys);
+            TakeUnreleased();
             _directorSummary = new DirectorSummary();
             _directorIdlePublished = false;
             try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name, stutters: () => new StutterWatch()); }
@@ -681,7 +724,7 @@ public sealed class Engine
             RestoreSystem();
             ResetGameCores();
             // "On Disable": once, on the programs open now.
-            var once = profile.OnDisable.Rules.Where(r => Validation.RuleProblem(r, profile.OnDisable.Rules, Config.Masks, _topo) is null)
+            var once = profile.OnDisable.Rules.Where(r => !r.UndoAtEnd && Validation.RuleProblem(r, profile.OnDisable.Rules, Config.Masks, _topo) is null)
                 .ToDictionary(r => r.Exe, StringComparer.OrdinalIgnoreCase);
             if (once.Count > 0)
             {
@@ -762,12 +805,22 @@ public sealed class Engine
         catch (Exception ex) { Log.Warn($"Gamemode: turning low-latency audio off failed: {ex.Message}"); }
     }
 
-    void RestoreSystem()
+    internal void RestoreSystem(IReadOnlyList<ProcessEntry>? running = null)
     {
         _director.Reset();
         if (_system is null) return;
-        GamemodeSystem.Restore(_system);
+        GamemodeSystem.Restore(_system, Holder ?? HeldPrograms.Real, running);
+        if (_system.Held.Count > 0) _unreleased = _system;
         _system = null;
+    }
+
+    /// <summary>A new gamemode carries on with what the last one couldn't put back: its journal takes the place of the old one.</summary>
+    internal void TakeUnreleased()
+    {
+        if (_unreleased is not { } left) return;
+        (_system ??= new()).Held.AddRange(left.Held);
+        _unreleased = null;
+        GamemodeSystem.Save(_system); // the new gamemode's journal was written without them
     }
 
     /// <summary>Saves the running session's report (once). At exit the host calls it last: nothing that must be put back waits for it.</summary>
@@ -803,10 +856,13 @@ public sealed class Engine
         catch (Exception ex) { Log.Error("Undoing the rules' CPU limits, power plan, screen mode or timer resolution at exit failed", ex); }
     }
 
-    void ApplyProcess(ProcessEntry p, ProcessRule rule, Dictionary<int, List<HostedService>>? services)
+    internal void ApplyProcess(ProcessEntry p, ProcessRule rule, Dictionary<int, List<HostedService>>? services)
     {
         // Already suspended (rule reapplied after rereading the configuration): suspending again would add another suspension.
-        if (!(rule.Action == RuleAction.Suspend && p.Suspended) && !rule.IsEmpty) Report(p, rule.Exe, ProcessControl.Apply(p.Pid, rule, Config.Masks, _topo, p.CreateTime));
+        if (!(rule.Action == RuleAction.Suspend && p.Suspended) && !rule.IsEmpty)
+            Report(p, rule.Exe, rule.Action == RuleAction.Suspend && Gamemode && !_suspendedAnyway.Contains(p.Name) && Holder is { } holder
+                ? holder.SuspendUntilEnd(_system ??= new(), p) // back when gamemode ends; one suspended before it isn't touched, then or now
+                : ProcessControl.Apply(p.Pid, rule, Config.Masks, _topo, p.CreateTime));
         if (rule.Services.Count == 0 || services?.TryGetValue(p.Pid, out var hosted) != true) return;
         foreach (var s in rule.Services)
             if (!s.IsEmpty && hosted!.Any(h => h.Name.Equals(s.Service, StringComparison.OrdinalIgnoreCase)))

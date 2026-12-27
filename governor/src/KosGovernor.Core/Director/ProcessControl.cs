@@ -134,6 +134,15 @@ public static class ProcessControl
         void Nt(int status, string what) { if (status < 0) errors.Add($"{what}: {Native.NtMessage(status)}"); }
     }
 
+    /// <summary>False when Windows has no efficiency mode to give: power throttling turned off (PowerThrottlingOff, as the KOS image sets it)
+    /// makes every call fail, for any process, until it is turned on and the PC restarts.</summary>
+    public static bool EfficiencyWorks()
+    {
+        using var h = Open(Environment.ProcessId, Native.ProcessQueryLimited);
+        var s = new Native.ProcessPowerThrottling { Version = 1 };
+        return h is not null && Native.GetProcessInformation(h, Native.ProcessPowerThrottlingClass, ref s, Marshal.SizeOf<Native.ProcessPowerThrottling>());
+    }
+
     static Efficiency Decode(Native.ProcessPowerThrottling s) =>
         (s.ControlMask & 1) == 0 ? Efficiency.Auto : (s.StateMask & 1) == 1 ? Efficiency.On : Efficiency.Off;
 
@@ -156,11 +165,24 @@ public static class ProcessControl
         return Native.SetProcessInformation(h, Native.ProcessPowerThrottlingClass, ref s, size);
     }
 
-    public static void Resume(int pid)
+    /// <param name="created">Its start time: nothing is done to another process that has the number now.</param>
+    public static void Resume(int pid, long? created = null)
     {
-        using var h = Open(pid, Native.ProcessSuspendResume) ?? throw LastError("can't open the process");
+        using var h = Open(pid, Native.ProcessSuspendResume | Native.ProcessQueryLimited) ?? throw LastError("can't open the process");
+        if (created is { } start && !(Native.GetProcessTimes(h, out var creation, out _, out _, out _) && creation == start)) return; // it closed: nothing left to resume
         if (Native.NtResumeProcess(h) is var status and < 0) throw new InvalidOperationException(Native.NtMessage(status));
     }
+
+    /// <summary>The process may drive other programs' windows (UIAccess: screen readers, magnifiers, on-screen keyboards). False when it can't be read.</summary>
+    public static bool HasUiAccess(int pid)
+    {
+        using var h = Open(pid, Native.ProcessQueryLimited);
+        if (h is null || !OpenProcessToken(h, 8, out var token)) return false; // TOKEN_QUERY
+        using (token) return GetTokenInformation(token, 26, out var on, 4, out _) && on != 0; // TokenUIAccess
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(SafeAccessTokenHandle token, int cls, out int info, int length, out int returned);
 
     internal static SafeProcessHandle? Open(int pid, uint access)
     {

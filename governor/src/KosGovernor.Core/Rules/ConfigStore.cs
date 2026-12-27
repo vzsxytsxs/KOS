@@ -25,7 +25,18 @@ public static class ConfigStore
         if (OwnerProblem(FilePath) is { } owner) throw new InvalidOperationException(owner);
         var config = JsonSerializer.Deserialize(File.ReadAllText(FilePath), GovernorJson.Default.GovernorConfig) ?? new GovernorConfig();
         if (config.Profiles.Count == 0) config.Profiles.Add(new Profile());
+        DropBrokenHolds(config);
         return Migrate(config);
+    }
+
+    /// <summary>A program held back during games that may not be anymore (KOS learned what it is, or the file was edited) leaves with the load:
+    /// every save checks the whole file, so two of them would lock it, each deletion refused because of the other.</summary>
+    internal static void DropBrokenHolds(GovernorConfig config)
+    {
+        foreach (var p in config.Profiles)
+            foreach (var list in new[] { p.Rules, p.OnEnable.Rules, p.OnDisable.Rules })
+                if (list.RemoveAll(r => r.UndoAtEnd && (list != p.OnEnable.Rules || Validation.HeldProblem(r) is not null)) is > 0 and var n)
+                    Log.Warn($"{p.Name}: {n} rule(s) that hold a program back during games were left out: they can't be used anymore.");
     }
 
     /// <summary>

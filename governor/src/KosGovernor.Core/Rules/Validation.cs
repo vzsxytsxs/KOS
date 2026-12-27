@@ -49,6 +49,7 @@ public static class Validation
         {
             foreach (var list in new[] { p.Rules, p.OnEnable.Rules, p.OnDisable.Rules })
             {
+                if (list != p.OnEnable.Rules && list.FirstOrDefault(r => r.UndoAtEnd) is { } lost) yield return $"{p.Name}: {lost.Exe}: {Txt.InterrupterOnlyGamemode}"; // nothing would undo it there
                 foreach (var r in list)
                     if (RuleProblem(r, list, c.Masks, topo) is { } e) yield return $"{p.Name}: {r.Exe}: {e}";
             }
@@ -146,6 +147,7 @@ public static class Validation
         if (ExeProblem(r.Exe) is { } exe) return exe;
         if (siblings.Any(o => !ReferenceEquals(o, r) && o.Exe.Equals(r.Exe, StringComparison.OrdinalIgnoreCase))) return Txt.EngVRuleExists(r.Exe);
         if (CommonProblem(r, masks, topo, allowNone: false) is { } common) return common;
+        if (r.UndoAtEnd && HeldProblem(r) is { } held) return held;
         if (r.IncludeChildren && r.Action != RuleAction.Apply) return Txt.EngVChildrenNeedApply;
         if (r.DelaySeconds is < 0 or > MaxRuleDelay) return Txt.EngVDelay(MaxRuleDelay);
         if (r.CpuLimit is { } l && (l.Percent is < 1 or > 100 || l.OverSeconds is < 1 or > MaxRuleDelay || l.Cores < 1 || l.Cores >= topo.Cpus.Count || l.ForSeconds is < 1 or > 3600))
@@ -167,6 +169,16 @@ public static class Validation
             if (CommonProblem(t, masks, topo, allowNone: true) is { } e) return Txt.EngVThread((t.Description ?? t.Module)!, e);
         }
         return null;
+    }
+
+    /// <summary>A rule undone after the game only suspends an ordinary program or puts one in efficiency mode: nothing else of it could be put back.</summary>
+    internal static string? HeldProblem(ProcessRule r)
+    {
+        var suspend = r.Action == RuleAction.Suspend;
+        if (!suspend && (r.Action != RuleAction.Apply || r.Efficiency != Efficiency.On) || suspend && r.Efficiency is not null || r.Priority is not null || r.GpuPriority is not null || r.Io is not null
+            || r.Memory is not null || r.Boost is not null || r.Affinity is not null || r.CpuSets is not null || r.IncludeChildren || r.DelaySeconds != 0 || r.HasExtras || r.Services.Count > 0 || r.Threads.Count > 0)
+            return Txt.InterrupterOnlyThat;
+        return Interruptions.RuledOut(r.Exe) is not { } kind || !suspend && KosToolbox.Core.SystemInfo.Interrupter.MayThrottle(kind) ? null : suspend ? Txt.InterrupterNoSuspend(r.Exe) : Txt.InterrupterNoChange(r.Exe);
     }
 
     static string? CommonProblem(RuleBase r, IReadOnlyList<CpuMask> masks, CpuTopology topo, bool allowNone)

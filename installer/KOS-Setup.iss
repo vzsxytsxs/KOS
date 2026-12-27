@@ -1316,6 +1316,7 @@ begin
   if KeepEqualizer then Log('The equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosVideo.exe /IM KosTasks.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
+  if FileExists(Engine) then Exec(Engine, '--setup gamemode-undo', '', SW_HIDE, ewWaitUntilTerminated, Code); // nothing starts the engine again to do it
   // KOS Photos' entries in "Open with" and the Start menu (it removes only what it wrote: the default apps stay as they are).
   if FileExists(Kos + '\photos\KosPhotos.exe') then Exec(Kos + '\photos\KosPhotos.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if FileExists(Kos + '\video\KosVideo.exe') then Exec(Kos + '\video\KosVideo.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);

@@ -42,6 +42,9 @@ public sealed class ProcessRule : ProcessLevelRule
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool IncludeChildren { get; set; }
     /// <summary>Waits this long after the program starts before applying (games and anti-cheats that check while loading). 0 = right away.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public int DelaySeconds { get; set; }
+    /// <summary>A gamemode rule chosen in a session's report ("who interrupted the game"): the program is suspended or in efficiency mode only during
+    /// the game and put back after it (<see cref="HeldPrograms"/>). It adds to the program's other rule instead of taking its place.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool UndoAtEnd { get; set; }
     /// <summary>Power plan while the program runs (back to the previous one when its last instance closes). Gamemode's plan wins.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public Guid? PowerPlan { get; set; }
     /// <summary>Takes cores away from the program while it uses too much CPU.</summary>

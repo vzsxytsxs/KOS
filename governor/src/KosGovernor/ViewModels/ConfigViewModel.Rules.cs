@@ -59,21 +59,31 @@ public sealed partial class ConfigViewModel
         if (Dialog.Confirm(Txt.GcDelete, Txt.GcDeleteAsk(what), Txt.GcDelete)) Mutate(remove, Txt.GcDeleted);
     }
 
+    /// <summary>What the dialog doesn't show stays: without the mark, a program suspended only during the game would stay suspended for good.</summary>
+    internal static ProcessRule Edited(ProcessRule edited, ProcessRule? old)
+    {
+        edited.UndoAtEnd = old?.UndoAtEnd == true;
+        return edited;
+    }
+
+    /// <summary>The edited rule in the old one's place, with what the dialog doesn't show.</summary>
+    internal static void Put(List<ProcessRule> l, string? exe, ProcessRule edited)
+    {
+        var old = exe is null ? null : Find(l, exe);
+        Edited(edited, old);
+        edited.Services = old?.Services ?? new();
+        edited.Threads = old?.Threads ?? new();
+        if (old is null) l.Add(edited);
+        else l[l.IndexOf(old)] = edited;
+    }
+
     void EditRule(Func<Profile, List<ProcessRule>> list, string? exe)
     {
         var existing = exe is null ? null : Find(list(_config.Active), exe);
         var edited = RuleDialog.EditProcess(existing is null ? null : Clone(existing), _main.RunningNames, _config,
-            r => Validation.RuleProblem(r, list(_config.Active).Where(x => x != existing).Append(r), _config.Masks, _main.Topology));
+            r => Validation.RuleProblem(Edited(r, existing), list(_config.Active).Where(x => x != existing).Append(r), _config.Masks, _main.Topology));
         if (edited is null) return;
-        Mutate(c =>
-        {
-            var l = list(c.Active);
-            var old = exe is null ? null : Find(l, exe);
-            edited.Services = old?.Services ?? new();
-            edited.Threads = old?.Threads ?? new();
-            if (old is null) l.Add(edited);
-            else l[l.IndexOf(old)] = edited;
-        }, Txt.GcRuleForSaved(edited.Exe));
+        Mutate(c => Put(list(c.Active), exe, edited), Txt.GcRuleForSaved(edited.Exe));
     }
 
     /// <summary>

@@ -360,17 +360,18 @@ internal sealed class SessionRecorder : IDisposable
         var events = new List<StabilityEvent>();
         try { events = Stability.Events(100, _start).Where(e => e.Time <= end.AddMinutes(1)).ToList(); }
         catch (Exception ex) { Log.Warn($"Session report: the System log couldn't be read ({ex.Message})."); }
-        try { Stutters = _stutters?.Finish(events.Where(e => e.Kind == StabilityKind.DriverReset).Select(e => e.Time)) ?? (_stutterProblem && Program is not null ? new() : null); }
+        try { Stutters = _stutters?.Finish(events.Where(e => e.Kind == StabilityKind.DriverReset).Select(e => e.Time)) ?? (_stutterProblem && Program is not null ? new() : null); Interrupters = _stutters?.Interrupters(); }
         catch (Exception ex) { Log.Warn($"Session report: the stutters were lost ({ex.Message})."); }
         return Build(end, events);
     }
 
     /// <summary>Set by <see cref="Finish"/>; null without a listed game.</summary>
     internal SessionStutters? Stutters;
+    internal SessionInterrupters? Interrupters;
 
     internal GamemodeSession Build(DateTime end, IReadOnlyList<StabilityEvent> events)
     {
-        var report = new GamemodeSession { Start = _start, End = end, Game = _game, Profile = _profile, Stutters = Stutters };
+        var report = new GamemodeSession { Start = _start, End = end, Game = _game, Profile = _profile, Stutters = Stutters, Interrupters = Interrupters };
         var warnings = new List<string>();
         SessionSection Section(string title) { var s = new SessionSection { Title = title }; report.Sections.Add(s); return s; }
         // brief: the warning's name in the one-line summary (the label otherwise)

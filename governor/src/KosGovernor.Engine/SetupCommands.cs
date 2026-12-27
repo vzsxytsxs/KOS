@@ -4,7 +4,8 @@ namespace KosGovernor.Engine;
 
 /// <summary>
 /// "KosEngine.exe --setup &lt;command&gt;": what the KOS installer asks of the engine, silently (no window), exit code 0 on success.
-/// sign-in on|off: the "KOS Engine" sign-in task; firewall-off: KOS Firewall off and the Windows Firewall profiles back on (uninstall).
+/// sign-in on|off: the "KOS Engine" sign-in task; firewall-off: KOS Firewall off and the Windows Firewall profiles back on (uninstall);
+/// gamemode-undo: what a gamemode still on changed, put back (uninstall, once no engine runs).
 /// </summary>
 public static class SetupCommands
 {
@@ -20,6 +21,7 @@ public static class SetupCommands
                 // The Windows page's way: under the lock, Windows Firewall back on or nothing removed, no filter left; skipped
                 // only when the config says off and BFE isn't running.
                 case "firewall-off": new KosToolbox.Core.Settings.KosFirewallSetting().Write("off"); break;
+                case "gamemode-undo": ProcessControl.EnablePrivileges(); GamemodeSystem.RecoverAtStart(); break; // what an engine that had to be ended left: a suspended program would stay so
                 default: Log.Warn($"Setup: unknown command '{command}'."); return 2;
             }
             Log.Info($"Setup: {command} done.");
