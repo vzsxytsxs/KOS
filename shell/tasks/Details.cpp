@@ -64,6 +64,8 @@ namespace KosTasks
             case Field::WriteDelta: return n(i.WriteDelta);
             case Field::Gpu: return BusiestEngine({ &i.Gpu });
             case Field::GpuMemory: return n(i.GpuMemory);
+            case Field::Disk: return i.Disk;
+            case Field::Network: return i.Network;
             case Field::Started: return n(i.Id.Created);
             default: return 0;
         }
@@ -80,7 +82,7 @@ namespace KosTasks
             case Field::Company: return i.Company;
             case Field::Services: return i.Services;
             case Field::Path: return Shown(i.Path);
-            case Field::Status: case Field::Priority: case Field::Started: return L"";
+            case Field::Status: case Field::Priority: case Field::Started: case Field::Disk: case Field::Network: return L"";
             case Field::Pid: case Field::Parent: case Field::Session: return std::to_wstring(static_cast<int64_t>(Value(i, field))); // a number that is a name has no thousands
             case Field::Cpu: case Field::Gpu:
             {
@@ -127,7 +129,7 @@ namespace KosTasks
             for (Item& item : _items)
             {
                 const auto found = now.find(item.Id);
-                if (found == now.end()) { item.Ended = true; item.Cpu = 0; item.Gpu.clear(); continue; }
+                if (found == now.end()) { item.Ended = true; item.Cpu = item.Disk = item.Network = 0; item.Gpu.clear(); continue; }
                 item = std::move(found->second);
                 now.erase(found);
             }

@@ -30,6 +30,7 @@ namespace Gdiplus { using std::max; using std::min; } // its header wants the ma
 #include "Actions.h"
 #include "Details.h"
 #include "Register.h"
+#include "Services.h"
 #include "Startup.h"
 #include "Text.h"
 
@@ -39,11 +40,11 @@ namespace
     namespace T = KosTasks::Text;
 
     constexpr UINT_PTR TimerAgain = 1;
-    constexpr UINT WM_APP_SAMPLE = WM_APP + 1, WM_APP_FILE = WM_APP + 2, WM_APP_SHOW = WM_APP + 3, WM_APP_STARTUP = WM_APP + 4;
-    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdSearch = 105, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdSortBy = 200, IdShow = 300, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor, IdStartupTab, IdDetailsTab, IdAct, IdDetailList, IdStartupList, IdTicks, IdRestartAdmin, IdFields, IdHideField, IdGraphWhole, IdGraphCores,
-              IdActEnd = 450, IdActTree, IdActSuspend, IdActResume, IdActAffinity, IdActEfficient, IdActDetails, IdActFolder, IdActSearch, IdActProperties, IdActCopy, IdActToggleStartup, IdActLast = IdActToggleStartup, IdActExpand, IdPriority = 500 };
-    enum class Page { Processes, Performance, Startup, Details, Count };
-    constexpr int Pages = static_cast<int>(Page::Count), PageIds[Pages] = { IdProcesses, IdPerformance, IdStartupTab, IdDetailsTab };
+    constexpr UINT WM_APP_SAMPLE = WM_APP + 1, WM_APP_FILE = WM_APP + 2, WM_APP_SHOW = WM_APP + 3, WM_APP_STARTUP = WM_APP + 4, WM_APP_SERVICES = WM_APP + 5;
+    enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdSearch = 105, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdSortBy = 200, IdShow = 300, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor, IdStartupTab, IdDetailsTab, IdAct, IdDetailList, IdStartupList, IdTicks, IdRestartAdmin, IdFields, IdHideField, IdGraphWhole, IdGraphCores, IdServicesTab, IdServiceList, IdRunTask, IdWindowsOwn, IdOpenServices,
+              IdActEnd = 450, IdActTree, IdActSuspend, IdActResume, IdActAffinity, IdActEfficient, IdActDetails, IdActFolder, IdActSearch, IdActProperties, IdActCopy, IdActToggleStartup, IdActLast = IdActToggleStartup, IdActExpand, IdServiceStart, IdServiceStop, IdServiceRestart, IdPriority = 500 };
+    enum class Page { Processes, Performance, Startup, Details, Services, Count };
+    constexpr int Pages = static_cast<int>(Page::Count), PageIds[Pages] = { IdProcesses, IdPerformance, IdStartupTab, IdDetailsTab, IdServicesTab };
 
     // ---------- colors (0xBBGGRR) ----------
 
@@ -74,8 +75,8 @@ namespace
     struct ColumnInfo { Column Is; const T::Pair* Name; int Width; bool Right; };
     const ColumnInfo Columns[] = {
         { Column::Name, &T::Name, 234, false }, { Column::Status, &T::Status, 118, false }, { Column::Pid, &T::Pid, 50, true }, { Column::Cpu, &T::Cpu, 73, true }, { Column::Memory, &T::Memory, 73, true }, { Column::Gpu, &T::Gpu, 73, true },
-        { Column::GpuMemory, &T::GpuMemory, 98, true }, { Column::Threads, &T::Threads, 62, true }, { Column::Handles, &T::Handles, 92, true }, { Column::User, &T::User, 110, false }, { Column::Path, &T::Path, 380, false } };
-    constexpr DWORD DefaultColumns = 0b10000111101; // name, CPU, memory, GPU, GPU memory, status
+        { Column::GpuMemory, &T::GpuMemory, 98, true }, { Column::Disk, &T::Disk, 80, true }, { Column::Network, &T::Network, 80, true }, { Column::Threads, &T::Threads, 62, true }, { Column::Handles, &T::Handles, 92, true }, { Column::User, &T::User, 110, false }, { Column::Path, &T::Path, 380, false } };
+    constexpr DWORD DefaultColumns = 0b10000111101, AdminColumns = 0b1100000000000; // name, CPU, memory, GPU, GPU memory, status; disk and network, where Windows gives them
     constexpr const wchar_t* SettingsKey = L"Software\\TheKOS\\Tasks";
 
     /// What was read from a program's file, on the thread that reads files.
@@ -112,11 +113,15 @@ namespace
     HIMAGELIST g_rowHeight, g_tableHeight;
     int g_dpi = 96;
     Sampler* g_sampler;
+    bool g_opened = false; // the window is on screen with its list
     ProcessList g_processes;
     std::unique_ptr<Sample> g_last;     // the newest reading; its processes move into the list when the list is on screen
     std::vector<Resource> g_resourceList;
     std::vector<std::vector<double>> g_cores; // each logical processor's last minute
     std::vector<CoreMark> g_marks;
+    std::vector<Moment> g_moments;            // who used the most in each of the last seconds, the newest last
+    int64_t g_second = 0, g_moment = -1;      // the newest one's number, and the chosen one's (-1: none)
+    RECT g_history{};                         // where the page's chart was drawn
     bool g_perCore = false;                   // the processor's page shows them, not the whole
     std::map<std::wstring, FileInfo> g_files; // by path
     std::vector<ColumnInfo> g_shown;
@@ -140,14 +145,15 @@ namespace
         { Field::Virtual, &T::FVirtual, 110 }, { Field::PageFaults, &T::FPageFaults, 90 }, { Field::PageFaultDelta, &T::FPageFaultDelta, 70 }, { Field::HardFaults, &T::FHardFaults, 80 }, { Field::Priority, &T::FPriority, 90 }, { Field::Handles, &T::Handles, 80 },
         { Field::Threads, &T::Threads, 60 }, { Field::PeakThreads, &T::FPeakThreads, 84 }, { Field::Switches, &T::FSwitches, 110 }, { Field::SwitchDelta, &T::FSwitchDelta, 130 }, { Field::Reads, &T::FReads, 80 }, { Field::Writes, &T::FWrites, 80 },
         { Field::Others, &T::FOthers, 80 }, { Field::ReadBytes, &T::FReadBytes, 110 }, { Field::WriteBytes, &T::FWriteBytes, 110 }, { Field::OtherBytes, &T::FOtherBytes, 110 }, { Field::ReadDelta, &T::FReadDelta, 100 }, { Field::WriteDelta, &T::FWriteDelta, 100 },
-        { Field::Gpu, &T::Gpu, 40 }, { Field::GpuMemory, &T::GpuMemory, 100 }, { Field::Started, &T::FStarted, 120 }, { Field::Architecture, &T::FArchitecture, 80 }, { Field::Company, &T::FCompany, 160 }, { Field::Services, &T::FServices, 160 }, { Field::Path, &T::FPath, 340 } };
+        { Field::Gpu, &T::Gpu, 40 }, { Field::GpuMemory, &T::GpuMemory, 100 }, { Field::Disk, &T::Disk, 80 }, { Field::Network, &T::Network, 80 }, { Field::Started, &T::FStarted, 120 }, { Field::Architecture, &T::FArchitecture, 80 }, { Field::Company, &T::FCompany, 160 }, { Field::Services, &T::FServices, 160 }, { Field::Path, &T::FPath, 340 } };
     const FieldInfo& InfoOf(Field f) { return *std::find_if(std::begin(Fields), std::end(Fields), [f](const FieldInfo& i) { return i.Is == f; }); }
 
     /// A column of the Details page, in the order on screen; its width in 96ths of an inch, as the user left it.
     struct FieldColumn { BYTE Is; BYTE Unused; WORD Width; };
     std::vector<FieldColumn> g_fields;
 
-    struct Table { HWND List = nullptr, Header = nullptr; int Hot = -1; } g_detailTable, g_startupTable;
+    struct Table { HWND List = nullptr, Header = nullptr; int Hot = -1; } g_detailTable, g_startupTable, g_serviceTable;
+    Table* const Tables[] = { &g_detailTable, &g_startupTable, &g_serviceTable };
     DetailList g_details;
     std::vector<StartupItem> g_startup;
     bool g_startupRead = false, g_startupAsked = false;
@@ -156,7 +162,17 @@ namespace
     struct StartupWork { std::mutex Lock; std::vector<StartupItem> Items; };
     StartupWork& g_startupWork = *new StartupWork(); // never destroyed: its thread may outlive the window
 
+    std::vector<ServiceItem> g_allServices, g_services; // as read; and the ones on screen, in their order
+    std::wstring g_service, g_serviceFilter;            // the chosen one's name; the search
+    bool g_servicesAsked = false;
+    int g_serviceSort = 0;
+    bool g_serviceDown = false;
+    struct ServiceWork { std::mutex Lock; std::vector<ServiceItem> Items; std::queue<std::pair<std::wstring, DWORD>> Failed; bool Read = false; };
+    ServiceWork& g_serviceWork = *new ServiceWork(); // never destroyed: the same
+
     // Pages.inl's, used before it
+    const ServiceItem* ChosenService();
+    void AskServices(bool all);
     const Process* ChosenProcess();
     const StartupItem* ChosenStartup();
     void ShowActButton();
@@ -165,15 +181,22 @@ namespace
     void ApplyDetails(bool still, bool fresh = false);
     void AskStartup();
     int TableHeaderHeight();
+    std::wstring TimeText(int64_t time);
     void MakeTableColumns(Table& t);
     std::vector<FieldColumn> ColumnsNow();
     std::wstring Plain(const wchar_t* menuText);
+    bool Ask(const std::wstring& question, const wchar_t* more, const std::wstring& yes);
+    void RestartAsAdministrator();
     void ShowPage(Page page);
+    void Failed(const std::wstring& name, DWORD error, int others = 0);
+    void ShowServices();
+    void SearchOnline(const std::wstring& name);
+    void GoToDetails(const Key& id);
     void CopyChosen();
     void SaveSettings();
     void Act(int id);
     HWND Child(const wchar_t* type, const wchar_t* text, DWORD style, int id);
-    HWND CurrentList() { return g_page == Page::Details ? g_detailTable.List : g_page == Page::Startup ? g_startupTable.List : g_page == Page::Performance ? g_resources : g_list; }
+    HWND CurrentList() { return g_page == Page::Details ? g_detailTable.List : g_page == Page::Startup ? g_startupTable.List : g_page == Page::Services ? g_serviceTable.List : g_page == Page::Performance ? g_resources : g_list; }
     /// The End task button, or the Delete key.
     void PressAct() { if (IsWindowEnabled(g_act)) PostMessageW(g_window, WM_COMMAND, IdAct, 0); }
 
@@ -347,8 +370,9 @@ namespace
     void ShowDetail()
     {
         const Process* n = ChosenProcess();
-        std::wstring text = g_page == Page::Startup ? T::DetailNoneStartup() : T::DetailNone();
+        std::wstring text = g_page == Page::Startup ? T::DetailNoneStartup() : g_page == Page::Services ? T::DetailNoneService() : T::DetailNone();
         if (const StartupItem* s = g_page == Page::Startup ? ChosenStartup() : nullptr) text = s->Name + L"\n" + (s->Path.empty() ? Shown(s->Command) : Shown(s->Path));
+        if (const ServiceItem* s = g_page == Page::Services ? ChosenService() : nullptr) text = s->Title + L"\n" + (s->About.empty() ? s->Name : s->About);
         if (n)
         {
             text = n->Name + L"\n" + Fmt(T::DetailPid(), n->Id.Pid);
@@ -366,6 +390,12 @@ namespace
         {
             const auto on = std::count_if(g_startup.begin(), g_startup.end(), [](const StartupItem& s) { return s.On; });
             SetText(g_strip, g_startupRead ? Fmt(T::CountStartup(), static_cast<int>(g_startup.size()), static_cast<int>(on)) : std::wstring(T::Loading()));
+            return;
+        }
+        if (g_page == Page::Services)
+        {
+            const auto running = std::count_if(g_services.begin(), g_services.end(), [](const ServiceItem& s) { return s.Running(); });
+            SetText(g_strip, g_allServices.empty() ? std::wstring(T::Loading()) : Fmt(T::CountServices(), static_cast<int>(g_services.size()), static_cast<int>(running)));
             return;
         }
         const bool details = g_page == Page::Details;
@@ -432,8 +462,12 @@ namespace
         ShowRows();
     }
 
+    /// Whether the last reading has a number for it: only an administrator is told each process's disk and network.
+    bool Told(Column c) { return !g_last || (c != Column::Disk && c != Column::Network) || (c == Column::Disk ? g_last->HasDisk : g_last->HasNetwork); }
+
     void SortBy(Column column)
     {
+        if (!Told(column) && !IsElevated()) { if (Ask(T::AskAdmin(), T::AskAdminMore(), Plain(T::RestartAdmin()))) RestartAsAdministrator(); return; }
         const bool text = column == Column::Name || column == Column::User || column == Column::Path || column == Column::Pid;
         g_processes.SetSort(column, g_processes.SortColumn() == column ? !g_processes.Descending() : !text);
         ShowRows();
@@ -454,10 +488,20 @@ namespace
         return text;
     }
 
+    /// Bytes a second on the disk or the network, always in one unit, as a column is read down.
+    std::wstring RateCell(double bytes, bool network)
+    {
+        if (!network) return FormatMegabytes(static_cast<uint64_t>(bytes), T::Portuguese) + L"/s";
+        std::wstring text = Fmt(L"%.1f Mbps", bytes * 8 / 1e6);
+        if (T::Portuguese) std::replace(text.begin(), text.end(), L'.', L',');
+        return text;
+    }
+
     /// A cell's words: the memory in MB, and a decimal comma where Portuguese has one.
     std::wstring Number(const Row& row, Column column)
     {
         if (column == Column::GpuMemory && g_processes.Value(row, column) == 0) return L"0 MB";
+        if (column == Column::Disk || column == Column::Network) return Told(column) ? RateCell(g_processes.Value(row, column), column == Column::Network) : L"\u2013";
         if (column == Column::Memory || column == Column::GpuMemory) return FormatMegabytes(static_cast<uint64_t>(g_processes.Value(row, column)), T::Portuguese);
         if (column == Column::Status) { if (row.IsGroup) return L""; const auto& n = g_processes.Nodes()[row.Node]; return n.Ended ? T::StatusEnded() : n.Suspended ? T::StatusSuspended() : L""; }
         std::wstring text = g_processes.Text(row, column);
@@ -503,7 +547,7 @@ namespace
 
     void ReadSettings()
     {
-        g_columns = (ReadSetting(L"ShownColumns", DefaultColumns) & ((1u << static_cast<int>(Column::Count)) - 1)) | 1; // the name is always there
+        g_columns = (ReadSetting(L"ShownColumns", IsElevated() ? DefaultColumns | AdminColumns : DefaultColumns) & ((1u << static_cast<int>(Column::Count)) - 1)) | 1; // the name is always there
         ReadFields();
         const DWORD sort = ReadSetting(L"Sort", static_cast<DWORD>(Column::Cpu));
         g_processes.SetSort(sort < static_cast<DWORD>(Column::Count) ? static_cast<Column>(sort) : Column::Cpu, ReadSetting(L"Descending", 1) != 0);
@@ -612,10 +656,11 @@ namespace
         {
             if (menu != g_menus[i]) continue;
             while (DeleteMenu(menu, 0, MF_BYPOSITION)) {}
-            if (i == 0) { AdminItem(menu); Item(menu, IdExit, T::Exit()); }
+            if (i == 0) { Item(menu, IdRunTask, T::RunTask()); AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); AdminItem(menu); Item(menu, IdWindowsOwn, T::WindowsOwn()); AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); Item(menu, IdExit, T::Exit()); }
             else if (i == 1) FillOptions(menu);
             else if (g_page == Page::Details) Item(menu, IdFields, T::SelectColumns());
             else if (g_page == Page::Performance) FillGraph(menu);
+            else if (g_page == Page::Services) Item(menu, IdOpenServices, T::OpenServices());
             else FillView(menu);
         }
     }
@@ -682,7 +727,7 @@ namespace
     /// A row's little arrow: where it starts.
     int ArrowAt(const Row& row) { return Px(5) + Px(18) * row.Depth; }
 
-    bool Measured(Column c) { return c == Column::Cpu || c == Column::Memory || c == Column::Gpu || c == Column::GpuMemory; }
+    bool Measured(Column c) { return c == Column::Cpu || c == Column::Memory || c == Column::Gpu || c == Column::GpuMemory || c == Column::Disk || c == Column::Network; }
 
     /// A line of text with its top at y; right: ending at x.
     void Put(HDC dc, const std::wstring& text, int x, int y, HFONT font, COLORREF color, bool right = false)
@@ -777,6 +822,10 @@ namespace
             {
                 const double memory = g_last->MemoryTotal ? 100.0 * static_cast<double>(g_last->MemoryTotal - g_last->MemoryAvailable) / static_cast<double>(g_last->MemoryTotal) : 0;
                 if (is == Column::Cpu || is == Column::Memory || is == Column::Gpu) total = Fmt(L"%.0f%%", use = is == Column::Cpu ? g_last->Cpu : is == Column::Gpu ? g_last->Gpu() : memory);
+                double busiest = 0; // the busiest disk's time, the busiest adapter's share of its speed
+                for (const auto& d : g_last->Disks) if (is == Column::Disk) busiest = (std::max)(busiest, d.Active);
+                for (const auto& n : g_last->Networks) if (is == Column::Network && n.Link > 0) busiest = (std::max)(busiest, (std::min)(100.0, 100 * (std::max)(n.Send, n.Receive) / n.Link));
+                if (is == Column::Disk || is == Column::Network) total = Told(is) ? Fmt(L"%.0f%%", use = busiest) : L"";
             }
             // nearly all of it in use: the name's cell turns red
             if (use >= 90 && !hot) for (LONG y = cell.top; y < cell.bottom; y++) Fill(dc, { cell.left, y, cell.right, y + 1 }, Mix(RGB(48, 18, 10), RGB(116, 40, 20), static_cast<int>(100 * (y - cell.top) / (cell.bottom - cell.top))));
@@ -785,6 +834,7 @@ namespace
             if (on) Write(dc, g_processes.Descending() ? L"\uE70D" : L"\uE70E", { cell.left, cell.top + Px(2), right ? cell.left + Px(24) : cell.right, cell.top + Px(12) }, g_icons, Muted, DT_CENTER);
             const int x = right ? cell.right - Px(6) : cell.left + Px(6);
             Put(dc, total, x, cell.top, g_big, Ink, right);
+            if (!Told(is) && !IsElevated()) Write(dc, L"\uEA18", { cell.left, cell.top + Px(6), cell.right - Px(6), cell.top + Px(22) }, g_icons, Accent, DT_RIGHT); // a click asks for an administrator
             RECT name{ cell.left + Px(6), cell.top + Px(24), cell.right - Px(6), cell.top + Px(40) };
             Write(dc, (*g_shown[i].Name)(), name, g_text, Muted, right ? DT_RIGHT : DT_LEFT);
         }
@@ -937,6 +987,11 @@ namespace
     void MeasureAll(const Sample& s)
     {
         if (!s.Measured || s.Early) return;
+        Moment moment;
+        if (!s.Light && !s.Error) { moment = MomentOf(s.Processes, s.When, 6, s.Left); moment.Disk = s.HasDisk; moment.Network = s.HasNetwork; }
+        Keep(g_moments, std::move(moment), Seconds);
+        g_second++;
+        if (g_second - g_moment >= static_cast<int64_t>(Seconds)) g_moment = -1; // it left the chart
         for (Resource& r : g_resourceList) r.Seen = false;
         const ULONGLONG up = GetTickCount64() / 1000;
         const auto percent = [](double value) { return Fmt(L"%.0f%%", value); };
@@ -1109,6 +1164,85 @@ namespace
         Frame(dc, r, color);
     }
 
+    // ---------- a moment of the chart ----------
+
+    bool ShowsCores() { return g_perCore && g_resource == L"cpu" && !g_cores.empty(); }
+
+    Use UseOf(const Resource& r) { return r.Key == L"memory" ? Use::Memory : r.Key.starts_with(L"disk:") ? Use::Disk : r.Key.starts_with(L"net:") ? Use::Network : r.Key.starts_with(L"gpu:") ? Use::Gpu : Use::Cpu; }
+
+    std::wstring UseText(Use use, double value) { return use == Use::Memory ? SizeText(static_cast<uint64_t>(value)) : use == Use::Disk ? RateText(value) : use == Use::Network ? BitsText(value * 8) : Fmt(value < 10 ? L"%.1f%%" : L"%.0f%%", value); }
+
+    /// How many seconds ago the chosen moment was; -1 without one, or when this chart doesn't go that far.
+    int MomentAge(const Resource& r)
+    {
+        const int64_t age = g_second - g_moment;
+        return g_moment < 0 || age < 0 || age >= static_cast<int64_t>((std::min)(r.History.size(), g_moments.size())) ? -1 : static_cast<int>(age);
+    }
+
+    /// The moment in words: when and how much, then who, or why it isn't known.
+    std::vector<std::pair<std::wstring, std::wstring>> MomentLines(const Resource& r, int age)
+    {
+        const Moment& m = g_moments[g_moments.size() - 1 - age];
+        const Use use = UseOf(r);
+        const double value = r.History[r.History.size() - 1 - age];
+        const auto of = [&](const wchar_t* kind) { return std::count_if(g_resourceList.begin(), g_resourceList.end(), [&](const Resource& o) { return o.Key.starts_with(kind); }) > 1; };
+        FILETIME now;
+        GetSystemTimeAsFileTime(&now);
+        const std::wstring when = TimeText(m.When ? m.When : (static_cast<int64_t>(now.dwHighDateTime) << 32 | now.dwLowDateTime) - age * 10'000'000LL);
+        std::vector<std::pair<std::wstring, std::wstring>> lines{ { when.substr(when.find(L' ') + 1), use == Use::Network ? BitsText(value) : Fmt(L"%.0f%%", value) } };
+        if (use == Use::Disk && of(L"disk:")) lines.emplace_back(T::MomentAllDisks(), L"");
+        if (use == Use::Network && of(L"net:")) lines.emplace_back(T::MomentAllNetworks(), L"");
+        if (use == Use::Gpu && of(L"gpu:")) lines.emplace_back(T::MomentAllCards(), L"");
+        const bool told = use == Use::Disk ? m.Disk : use == Use::Network ? m.Network : true;
+        const auto& most = m.Most[static_cast<size_t>(use)];
+        if (!m.Known || !told || most.empty()) { lines.emplace_back(!m.Known ? T::MomentUnknown() : told ? T::MomentNobody() : IsElevated() ? T::MomentNone() : T::MomentAdmin(), L""); return lines; }
+        for (const User& u : most)
+        {
+            const auto file = g_files.find(u.Path);
+            std::wstring name = file != g_files.end() && !file->second.Title.empty() ? file->second.Title : u.Name;
+            if (u.Processes > 1) name += Fmt(L" (%d)", u.Processes);
+            lines.emplace_back(std::move(name), UseText(use, u.Value));
+        }
+        return lines;
+    }
+
+    void ChooseMoment(int64_t moment)
+    {
+        const Resource* r = ChosenResource();
+        if (moment >= 0 && r) moment = std::clamp(moment, g_second + 1 - static_cast<int64_t>((std::min)(r->History.size(), g_moments.size())), g_second);
+        if (moment == g_moment) return;
+        g_moment = moment;
+        InvalidateRect(g_chart, nullptr, FALSE);
+        NotifyWinEvent(EVENT_OBJECT_NAMECHANGE, g_chart, OBJID_CLIENT, CHILDID_SELF); // a screen reader reads the chart's words again
+    }
+
+    void DrawMoment(HDC dc, const RECT& chart, const Resource& r, COLORREF color)
+    {
+        const int age = MomentAge(r);
+        if (age < 0) return;
+        const LONG x = chart.right - 1 - static_cast<LONG>((chart.right - chart.left - 1) * age / static_cast<int>(Seconds - 1));
+        Fill(dc, { x, chart.top, x + 1, chart.bottom }, Ink);
+        auto lines = MomentLines(r, age);
+        const int height = Px(17), room = (chart.bottom - chart.top - Px(20)) / height;
+        if (room < 2) return; // a very short chart has the line alone; the words are the screen reader's
+        if (static_cast<int>(lines.size()) > room) lines.resize(static_cast<size_t>(room));
+        int wide = Px(200);
+        for (const auto& [name, value] : lines) wide = (std::max)(wide, WidthOf(dc, name, g_text) + (value.empty() ? 0 : WidthOf(dc, value, g_text) + Px(20)) + Px(16));
+        wide = (std::min)(wide, static_cast<int>((std::max)(x - chart.left, chart.right - x)) - Px(12));
+        const LONG left = chart.right - x > x - chart.left ? x + Px(6) : x - Px(6) - wide; // the side with more room
+        const RECT box{ left, chart.top + Px(6), left + wide, chart.top + Px(14) + height * static_cast<int>(lines.size()) };
+        Fill(dc, box, Control);
+        Frame(dc, box, color);
+        for (size_t i = 0; i < lines.size(); i++)
+        {
+            RECT row{ box.left + Px(8), box.top + Px(4) + height * static_cast<int>(i), box.right - Px(8), box.top + Px(4) + height * static_cast<int>(i + 1) };
+            const COLORREF ink = i && lines[i].second.empty() ? Muted : Ink;
+            Write(dc, lines[i].second, row, i ? g_text : g_bold, ink, DT_RIGHT);
+            if (!lines[i].second.empty()) row.right -= WidthOf(dc, lines[i].second, i ? g_text : g_bold) + Px(8);
+            Write(dc, lines[i].first, row, i ? g_text : g_bold, ink);
+        }
+    }
+
     void DrawSide(HDC dc, const RECT& r, const Resource& resource, UINT state)
     {
         if (state & ODS_SELECTED) Fill(dc, r, state & ODS_FOCUS ? Press : Quiet);
@@ -1122,8 +1256,6 @@ namespace
         Write(dc, resource.Side, text, g_text, Ink);
         if ((state & ODS_FOCUS) && !(state & ODS_NOFOCUSRECT)) Frame(dc, r, Ink);
     }
-
-    bool ShowsCores() { return g_perCore && g_resource == L"cpu" && !g_cores.empty(); }
 
     /// "P-core", "CCD 0 V-Cache"; empty when the processor has one kind of core.
     std::wstring MarkText(const CoreMark& m)
@@ -1200,6 +1332,13 @@ namespace
         else DrawHistory(dc, chart, color, net ? resource.Solid : resource.History, net ? &resource.Dashed : nullptr, resource.Max, resource.Tick, true);
         const auto time = [&](int y) { Put(dc, T::LastMinute(), left, y, g_caption, Muted); Put(dc, L"0", right, y, g_caption, Muted, true); };
         if (!cores) time(chart.bottom + Px(2));
+        g_history = cores ? RECT{} : chart;
+        if (!cores)
+        {
+            DrawMoment(dc, chart, resource, color);
+            const int middle = left + WidthOf(dc, T::LastMinute(), g_caption) + Px(12);
+            if (MomentAge(resource) < 0 && middle < right - Px(20)) Write(dc, T::MomentHint(), { middle, chart.bottom + Px(1), right - Px(20), chart.bottom + Px(17) }, g_caption, Line2, DT_CENTER);
+        }
         int bottom = chart.bottom;
         if (second)
         {
@@ -1279,6 +1418,7 @@ namespace
         std::wstring text = r->Title + L", " + r->Subtitle + L", " + r->Side;
         for (const auto& row : r->Rows) for (const Stat& stat : row) text += L". " + stat.Name + L": " + stat.Value;
         for (const auto& [name, value] : r->Pairs) text += L". " + name + L" " + value;
+        if (const int age = ShowsCores() ? -1 : MomentAge(*r); age >= 0) for (const auto& [name, value] : MomentLines(*r, age)) text += L". " + name + (value.empty() ? L"" : L": " + value);
         if (ShowsCores())
             for (size_t i = 0; i < g_cores.size(); i++)
             {
@@ -1295,7 +1435,20 @@ namespace
             case WM_ERASEBKGND: return 1;
             case WM_PAINT: PaintWindow(window, DrawChart); return 0;
             case WM_SETFOCUS: case WM_KILLFOCUS: InvalidateRect(window, nullptr, FALSE); return 0;
-            case WM_LBUTTONDOWN: SetFocus(window); return 0;
+            case WM_LBUTTONDOWN: case WM_MOUSEMOVE: // a click, or holding it down along the chart
+            {
+                if (message == WM_MOUSEMOVE && !(wParam & MK_LBUTTON)) return 0;
+                if (message == WM_LBUTTONDOWN) SetFocus(window);
+                const POINT at{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
+                const LONG wide = g_history.right - g_history.left - 1;
+                if (wide > 0 && PtInRect(&g_history, at)) ChooseMoment(g_second - ((g_history.right - 1 - at.x) * static_cast<LONG>(Seconds - 1) + wide / 2) / wide);
+                else if (message == WM_LBUTTONDOWN) ChooseMoment(-1);
+                return 0;
+            }
+            case WM_GETDLGCODE: return DLGC_WANTARROWS;
+            case WM_KEYDOWN:
+                if ((wParam == VK_LEFT || wParam == VK_RIGHT) && !ShowsCores()) ChooseMoment(g_moment < 0 ? g_second : g_moment + (wParam == VK_LEFT ? -1 : 1));
+                return 0;
             case WM_CONTEXTMENU:
             {
                 if (g_resource != L"cpu") return 0;
@@ -1329,18 +1482,18 @@ namespace
         g_value = Font(20, FW_NORMAL, L"Segoe UI");
         g_caption = Font(11, FW_NORMAL, L"Segoe UI");
         g_icons = Font(8, FW_NORMAL, L"Segoe MDL2 Assets", ANTIALIASED_QUALITY);
-        for (const HWND child : { g_list, g_search, g_resources, g_detail, g_strip, g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3], g_fewer, g_monitor, g_act, g_detailTable.List, g_startupTable.List }) SetWindowFont(child, g_text, FALSE);
+        for (const HWND child : { g_list, g_search, g_resources, g_detail, g_strip, g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3], g_tabs[4], g_fewer, g_monitor, g_act, g_detailTable.List, g_startupTable.List, g_serviceTable.List }) SetWindowFont(child, g_text, FALSE);
         if (g_rowHeight) ImageList_Destroy(g_rowHeight);
         g_rowHeight = ImageList_Create(1, Px(27), ILC_COLOR, 1, 1); // the way to give Windows' list a row height: this and one more
         ListView_SetImageList(g_list, g_rowHeight, LVSIL_SMALL);
         const HIMAGELIST before = g_tableHeight;
         g_tableHeight = ImageList_Create(1, Px(18), ILC_COLOR, 1, 1);
-        for (const Table* t : { &g_detailTable, &g_startupTable }) ListView_SetImageList(t->List, g_tableHeight, LVSIL_SMALL);
+        for (const Table* t : Tables) ListView_SetImageList(t->List, g_tableHeight, LVSIL_SMALL);
         if (before) ImageList_Destroy(before);
         ListBox_SetItemHeight(g_resources, 0, ResourceHeight());
     }
 
-    int LeastWidth() { return g_simple ? 300 : 560; }
+    int LeastWidth() { return g_simple ? 300 : 620; } // the tabs and the search
     int LeastHeight() { return g_simple ? 200 : 460; } // the processor's page whole
     /// The search box's frame, at the right of the tabs.
     RECT SearchPlace()
@@ -1382,7 +1535,7 @@ namespace
         const int from = g_footLine + Px(10), strip = (end - from) * 45 / 100;
         put(g_detail, from, foot + Px(4), end - strip - from, Px(40));
         put(g_strip, end - strip, foot + Px(4), strip, Px(40));
-        for (const Table* t : { &g_detailTable, &g_startupTable }) put(t->List, Px(1), Px(38), c.right - Px(1), foot - 1 - Px(38));
+        for (const Table* t : Tables) put(t->List, Px(1), Px(38), c.right - Px(1), foot - 1 - Px(38));
         put(g_resources, Px(4), Px(37), Px(207), foot - Px(37) - Px(1));
         put(g_chart, Px(212), Px(25), c.right - Px(212), foot - Px(25)); // from the tabs' line down: its places are measured from there
         ReleaseDC(g_window, dc);
@@ -1398,9 +1551,10 @@ namespace
         show(processes, { g_list });
         show(page == Page::Details, { g_detailTable.List });
         show(page == Page::Startup, { g_startupTable.List });
+        show(page == Page::Services, { g_serviceTable.List });
         show(!performance && !g_simple, { g_strip, g_detail });
         show(performance, { g_resources, g_chart });
-        show(!g_simple, { g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3] });
+        show(!g_simple, { g_tabs[0], g_tabs[1], g_tabs[2], g_tabs[3], g_tabs[4] });
         if (performance && Focused(g_search)) SetFocus(g_resources);
         show(!g_simple && !performance, { g_search }); // there is nothing to look for in the charts
         show(performance, { g_monitor });
@@ -1411,6 +1565,7 @@ namespace
         if (processes) ApplyProcesses(false);
         if (page == Page::Details) ApplyDetails(false);
         if (page == Page::Startup && g_measured) AskStartup(); // as it is now
+        if (page == Page::Services) AskServices(true);
         ShowStrip();
         ShowDetail();
         InvalidateRect(g_window, nullptr, FALSE);
@@ -1444,11 +1599,11 @@ namespace
         ListView_SetBkColor(g_list, Sheet);
         ListView_SetTextBkColor(g_list, Sheet);
         ListView_SetTextColor(g_list, Ink);
-        for (const Table* t : { &g_detailTable, &g_startupTable }) { ListView_SetBkColor(t->List, Sheet); ListView_SetTextBkColor(t->List, Sheet); ListView_SetTextColor(t->List, Ink); }
-        for (const HWND window : { g_list, g_resources, g_search, g_detailTable.List, g_startupTable.List }) SetWindowTheme(window, L"DarkMode_Explorer", nullptr);
+        for (const Table* t : Tables) { ListView_SetBkColor(t->List, Sheet); ListView_SetTextBkColor(t->List, Sheet); ListView_SetTextColor(t->List, Ink); }
+        for (const HWND window : { g_list, g_resources, g_search, g_detailTable.List, g_startupTable.List, g_serviceTable.List }) SetWindowTheme(window, L"DarkMode_Explorer", nullptr);
         MakeFonts();
         MakeColumns();
-        for (Table* t : { &g_detailTable, &g_startupTable }) MakeTableColumns(*t);
+        for (Table* t : Tables) MakeTableColumns(*t);
         ShowPage(g_page);
     }
 
@@ -1517,6 +1672,7 @@ namespace
         if (g_last->Error) ShowStrip();
         if (g_page == Page::Processes && !g_last->Light) ApplyProcesses(Still());
         if (g_page == Page::Details && !g_last->Light) ApplyDetails(Still(), true);
+        if (g_page == Page::Services && !g_last->Light) AskServices(false);
         if (g_last->Measured && !g_measured) AskStartup(); // the processes are on screen with their numbers: now the rest
         g_measured = g_measured || g_last->Measured;
         if (g_page == Page::Processes) InvalidateRect(g_header, nullptr, FALSE);
@@ -1739,10 +1895,12 @@ namespace
         g_tabs[1] = Child(WC_BUTTONW, T::Performance(), choice, IdPerformance);
         g_tabs[2] = Child(WC_BUTTONW, T::Startup(), choice, IdStartupTab);
         g_tabs[3] = Child(WC_BUTTONW, T::Details(), choice, IdDetailsTab);
+        g_tabs[4] = Child(WC_BUTTONW, T::Services(), choice, IdServicesTab);
         g_strip = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdStrip);
         g_list = Child(WC_LISTVIEWW, T::Processes(), WS_VISIBLE | WS_TABSTOP | WS_GROUP | LVS_REPORT | LVS_OWNERDATA | LVS_SINGLESEL | LVS_SHOWSELALWAYS, IdList);
         MakeTable(g_startupTable, T::Startup(), IdStartupList);
         MakeTable(g_detailTable, T::Details(), IdDetailList);
+        MakeTable(g_serviceTable, T::Services(), IdServiceList);
         g_detail = Child(WC_STATICW, L"", WS_VISIBLE | SS_LEFT | SS_NOPREFIX, IdDetail);
         Child(WC_STATICW, T::Resources(), SS_LEFT, 0); // the same, for the list
         g_resources = Child(WC_LISTBOXW, T::Resources(), WS_TABSTOP | WS_GROUP | WS_VSCROLL | LBS_OWNERDRAWFIXED | LBS_HASSTRINGS | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT, IdResources);
@@ -1781,12 +1939,13 @@ namespace
     /// What a menu's item or a button asks for.
     void Command(int id)
     {
+        if (id >= IdServiceStart && id <= IdServiceRestart) { DoService(id); return; }
         if ((id >= IdActEnd && id <= IdActLast) || (id >= IdPriority && id < IdPriority + 6)) { Act(id); return; }
         if (id > IdShow && id < IdShow + static_cast<int>(Column::Count)) { g_columns ^= 1u << (id - IdShow); MakeColumns(); return; }
         if (id >= IdSortBy && id < IdSortBy + static_cast<int>(Column::Count)) { SortBy(static_cast<Column>(id - IdSortBy)); return; }
         switch (id)
         {
-            case IdProcesses: case IdPerformance: case IdStartupTab: case IdDetailsTab:
+            case IdProcesses: case IdPerformance: case IdStartupTab: case IdDetailsTab: case IdServicesTab:
                 if (const Page page = static_cast<Page>(std::find(std::begin(PageIds), std::end(PageIds), id) - std::begin(PageIds)); page != g_page) ShowPage(page);
                 break;
             case IdGrouped: case IdTree:
@@ -1800,6 +1959,9 @@ namespace
             case IdExpand: case IdCollapse: g_processes.ExpandAll(id == IdExpand); ShowRows(); break;
             case IdFewer: SetSimple(!g_simple); break;
             case IdMonitor: OpenResourceMonitor(); break;
+            case IdRunTask: RunNewTask(g_window); break;
+            case IdWindowsOwn: if (!OpenWindowsTaskManager()) MessageBeep(MB_ICONWARNING); break;
+            case IdOpenServices: OpenServices(g_window); break;
             case IdFields: ChooseFields(); break;
             case IdGraphWhole: case IdGraphCores: g_perCore = id == IdGraphCores; InvalidateRect(g_chart, nullptr, FALSE); break;
             case IdHideField: HideField(); break;
@@ -1807,6 +1969,7 @@ namespace
             case IdActExpand: ToggleRow(ListView_GetNextItem(g_list, -1, LVNI_SELECTED)); break;
             case IdAct:
                 if (g_page == Page::Startup) { ToggleStartup(); break; }
+                if (g_page == Page::Services) { if (const ServiceItem* s = ChosenService()) DoService(s->Running() ? IdServiceStop : IdServiceStart); break; }
                 if (!CanAct()) break;
                 g_target = std::make_unique<Process>(*ChosenProcess());
                 Act(IdActEnd);
@@ -1896,7 +2059,7 @@ namespace
                 g_fields = ColumnsNow(); // their widths in the old scale
                 g_dpi = HIWORD(wParam);
                 MakeFonts();
-                for (Table* t : { &g_detailTable, &g_startupTable }) MakeTableColumns(*t);
+                for (Table* t : Tables) MakeTableColumns(*t);
                 {
                     // the icons again at the new size; the names stay
                     const std::scoped_lock lock(g_work.Lock);
@@ -1911,6 +2074,7 @@ namespace
             case WM_GETMINMAXINFO: reinterpret_cast<MINMAXINFO*>(lParam)->ptMinTrackSize = { Px(LeastWidth()), Px(LeastHeight()) }; return 0;
             case WM_APP_SAMPLE: if (auto sample = g_sampler ? g_sampler->Take() : nullptr) TakeSample(std::move(sample)); return 0;
             case WM_APP_STARTUP: TakeStartup(); return 0;
+            case WM_APP_SERVICES: TakeServices(); return 0;
             case WM_APP_FILE:
             {
                 const std::scoped_lock lock(g_work.Lock);
@@ -1931,7 +2095,7 @@ namespace
             {
                 auto* header = reinterpret_cast<NMHDR*>(lParam);
                 if (header->hwndFrom == g_list) return ListNotify(header);
-                for (Table* t : { &g_detailTable, &g_startupTable }) if (header->hwndFrom == t->List) return TableNotify(*t, header);
+                for (Table* t : Tables) if (header->hwndFrom == t->List) return TableNotify(*t, header);
                 if (header->code == NM_CUSTOMDRAW) return DrawButton(*reinterpret_cast<const NMCUSTOMDRAW*>(lParam));
                 return 0;
             }
@@ -1954,11 +2118,14 @@ namespace
                     if ((g_page == Page::Performance || g_page == Page::Startup) && *text) ShowPage(Page::Processes);
                     g_processes.SetFilter(text);
                     g_details.SetFilter(text);
+                    g_serviceFilter = text;
+                    ShowServices();
                     ShowRows();
                     ShowTable(g_detailTable);
                     InvalidateRect(g_search, nullptr, TRUE); // the hint comes or goes
                 }
                 if (id == IDCANCEL && Focused(g_search)) SetWindowTextW(g_search, L"");
+                if (id == IDCANCEL && g_page == Page::Performance) ChooseMoment(-1);
                 if (id == IdResources && code == LBN_SELCHANGE)
                 {
                     const int at = ListBox_GetCurSel(g_resources);
@@ -2033,7 +2200,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     // first of all: nothing loaded later may come from the folder the exe is in (it may be Downloads)
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     g_instance = instance;
-    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
+    // nor may a program started from here (Run new task) be looked for in the folder of whoever started this
+    wchar_t system[MAX_PATH] = L"";
+    if (GetSystemDirectoryW(system, ARRAYSIZE(system))) SetCurrentDirectoryW(system);
+    // in place of Windows' Task Manager, a window must open: when this one can't, Windows' own does
+    const bool inPlace = InPlaceOfTaskManager(GetCommandLineW());
+    const auto failed = [&] { if (inPlace) OpenWindowsTaskManager(); return 1; };
+    if (inPlace) SetUnhandledExceptionFilter([](EXCEPTION_POINTERS*) -> LONG { if (!g_opened) OpenWindowsTaskManager(); return EXCEPTION_CONTINUE_SEARCH; });
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return failed();
     // KOS Setup, the KOS image's first boot and /publish, as an administrator: the Start menu shortcut (Register.h)
     if (const int verb = KosTasks::Verb(GetCommandLineW()))
     {
@@ -2041,14 +2215,15 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         PWSTR programs = nullptr;
         const DWORD length = GetModuleFileNameW(nullptr, exe, ARRAYSIZE(exe));
         bool ok = length > 0 && length < ARRAYSIZE(exe) && SUCCEEDED(SHGetKnownFolderPath(FOLDERID_CommonPrograms, 0, nullptr, &programs));
-        if (ok) ok = verb == 1 ? Register(exe, programs) : Unregister(programs);
+        if (ok && verb == 1) ok = Register(exe, programs);
+        else if (ok) { ok = RestoreTaskManager(HKEY_LOCAL_MACHINE, exe); ok = Unregister(programs) && ok; }
         CoTaskMemFree(programs);
         return ok ? 0 : 1;
     }
     if (wcsstr(GetCommandLineW(), L" --again")) for (int i = 0; i < 50 && FindWindowW(L"KosTasks", nullptr); i++) Sleep(100); // "Restart as administrator": the one before is closing
     CreateMutexW(nullptr, FALSE, L"Local\\KosTasks");
     if (GetLastError() == ERROR_ALREADY_EXISTS || GetLastError() == ERROR_ACCESS_DENIED)
-        if (const HWND open = FindWindowW(L"KosTasks", nullptr))
+        if (const HWND open = FindWindowW(L"KosTasks", nullptr); open && !IsHungAppWindow(open)) // one that stopped answering doesn't keep a new one from opening
         {
             DWORD pid = 0;
             GetWindowThreadProcessId(open, &pid);
@@ -2075,8 +2250,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     chartClass.hInstance = instance;
     chartClass.hCursor = windowClass.hCursor;
     chartClass.lpszClassName = L"KosTasksChart";
-    if (!RegisterClassExW(&windowClass) || !RegisterClassExW(&chartClass)) return 1;
-    if (!CreateWindowExW(0, windowClass.lpszClassName, T::AppName(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 0, 0, nullptr, nullptr, instance, nullptr)) return 1;
+    if (!RegisterClassExW(&windowClass) || !RegisterClassExW(&chartClass)) return failed();
+    if (!CreateWindowExW(0, windowClass.lpszClassName, T::AppName(), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 0, 0, nullptr, nullptr, instance, nullptr)) return failed();
     g_dpi = static_cast<int>(GetDpiForWindow(g_window));
 
     Sampler sampler;
@@ -2098,6 +2273,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     ShowFirst(show);
     SetFocus(g_list);
     UpdateWindow(g_window);
+    g_opened = true;
     std::thread(ReadFiles).detach();
     sampler.Start(g_window, WM_APP_SAMPLE);
     for (const DWORD what : { EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED }) SetWinEventHook(what, what, nullptr, WindowAppeared, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);

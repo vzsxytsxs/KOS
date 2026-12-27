@@ -127,6 +127,13 @@ public sealed class PhoneMessage
     /// <summary>"l-ring", "l-dnd": on or off; "l-media": playpause or next.</summary>
     public bool? On { get; set; }
     public string? Key { get; set; }
+
+    // ---------- version 5 ----------
+    /// <summary>"l-file": the file that comes; "l-got": the picture's bytes the PC has.</summary>
+    public string? Name { get; set; }
+    public long? Size { get; set; }
+    /// <summary>"l-data": the file's next bytes, base64.</summary>
+    public string? Data { get; set; }
 }
 
 /// <summary>A library game for the phone: its id (an added game's as a hash, never its path), name, launcher, last played (Unix seconds, 0
