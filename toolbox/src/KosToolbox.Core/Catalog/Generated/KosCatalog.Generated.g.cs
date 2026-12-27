@@ -72,6 +72,7 @@ public static partial class KosCatalog
         "quick-access",
         "visual-effects",
         "taskbar-end-task",
+        "task-manager",
         "explorer-home",
         "background-mouse-rate",
         "mouse-acceleration",

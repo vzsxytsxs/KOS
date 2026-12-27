@@ -51,6 +51,8 @@ namespace KosTasks::Text
     inline const Pair User{ L"User", L"Usu\u00E1rio" };
     inline const Pair Path{ L"Path", L"Caminho" };
 
+    inline const Pair Disk{ L"Disk", L"Disco" };
+    inline const Pair Network{ L"Network", L"Rede" };
     inline const Pair Status{ L"Status", L"Status" };
     inline const Pair StatusSuspended{ L"Suspended", L"Suspenso" };
     inline const Pair StatusEnded{ L"Closed", L"Fechado" };
@@ -149,9 +151,24 @@ namespace KosTasks::Text
     inline const Pair SideSend{ L"S:", L"E:" };
     inline const Pair SideReceive{ L"R:", L"R:" };
 
+    // performance: a moment of the chart
+    inline const Pair MomentHint{ L"Click the chart to see who used the most", L"Clique no gr\u00E1fico para ver quem mais usava" };
+    inline const Pair MomentAllDisks{ L"All disks together", L"Todos os discos juntos" };
+    inline const Pair MomentAllNetworks{ L"All adapters together", L"Todos os adaptadores juntos" };
+    inline const Pair MomentAllCards{ L"All graphics cards", L"Todas as placas de v\u00EDdeo" };
+    inline const Pair MomentNobody{ L"No program used it", L"Nenhum programa usava" };
+    inline const Pair MomentUnknown{ L"The window was minimized: who used it wasn't kept", L"A janela estava minimizada: quem usava n\u00E3o foi guardado" };
+    inline const Pair MomentAdmin{ L"As an administrator, KOS Tasks also shows who used it", L"Como administrador, o KOS Tasks tamb\u00E9m mostra quem usava" };
+    inline const Pair MomentNone{ L"Windows doesn't say who used it", L"O Windows n\u00E3o informa quem usava" };
+    inline const Pair AskAdmin{ L"Do you want to restart KOS Tasks as an administrator?", L"Deseja reiniciar o KOS Tasks como administrador?" };
+    inline const Pair AskAdminMore{ L"Windows tells only an administrator what each program does on the disk and the network.", L"O Windows s\u00F3 informa a um administrador o que cada programa faz no disco e na rede." };
+
     // the pages
     inline const Pair Startup{ L"Startup", L"Inicializar" };
     inline const Pair Details{ L"Details", L"Detalhes" };
+    inline const Pair Services{ L"Services", L"Servi\u00E7os" };
+    inline const Pair RunTask{ L"Run &new task...", L"Executar &nova tarefa..." };
+    inline const Pair WindowsOwn{ L"Open &Windows' Task Manager", L"Abrir o Gerenciador de Tarefas do &Windows" };
     inline const Pair RestartAdmin{ L"Restart as &administrator", L"Reiniciar como &administrador" };
 
     inline const Pair ActEnd{ L"&End task", L"&Finalizar tarefa" };
@@ -257,5 +274,22 @@ namespace KosTasks::Text
     inline const Pair FromStore{ L"Store app", L"App da Loja" };
     inline const Pair CountStartup{ L"%d programs, %d enabled", L"%d programas, %d habilitados" };
     inline const Pair Loading{ L"Reading...", L"Lendo..." };
+    inline const Pair SGroup{ L"Group", L"Grupo" };
+    inline const Pair SStart{ L"Startup type", L"Tipo de inicializa\u00E7\u00E3o" };
+    inline const Pair StateStopped{ L"Stopped", L"Parado" };
+    inline const Pair StateStarting{ L"Starting", L"Iniciando" };
+    inline const Pair StateStopping{ L"Stopping", L"Parando" };
+    inline const Pair StateRunning{ L"Running", L"Em execu\u00E7\u00E3o" };
+    inline const Pair StatePaused{ L"Paused", L"Pausado" };
+    inline const Pair StartAuto{ L"Automatic", L"Autom\u00E1tico" };
+    inline const Pair StartDelayed{ L"Automatic (delayed)", L"Autom\u00E1tico (atrasado)" };
+    inline const Pair StartManual{ L"Manual", L"Manual" };
+    inline const Pair StartDisabled{ L"Disabled", L"Desativado" };
+    inline const Pair ServiceStart{ L"&Start", L"&Iniciar" };
+    inline const Pair ServiceStop{ L"S&top", L"&Parar" };
+    inline const Pair ServiceRestart{ L"&Restart", L"&Reiniciar" };
+    inline const Pair OpenServices{ L"&Open Windows' Services", L"&Abrir Servi\u00E7os do Windows" };
+    inline const Pair CountServices{ L"%d services, %d running", L"%d servi\u00E7os, %d em execu\u00E7\u00E3o" };
+    inline const Pair DetailNoneService{ L"Choose a service to see what it does.", L"Escolha um servi\u00E7o para ver o que ele faz." };
     inline const Pair DetailNoneStartup{ L"Choose a program to see where it is.", L"Escolha um programa para ver onde ele est\u00E1." };
 }
