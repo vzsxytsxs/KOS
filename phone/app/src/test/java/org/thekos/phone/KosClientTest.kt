@@ -755,6 +755,33 @@ class KosClientTest {
         }
     }
 
+    /** Something on the PC's address takes the connection and says nothing: the handshake alone would wait 5 s. */
+    @Test fun a_shortcut_s_time_limit_also_ends_the_connecting() {
+        java.net.ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { mute ->
+            val started = System.nanoTime()
+            assertEquals(QuickResult(QuickEnd.NoAnswer), Quick.setGamemode(saved(mute.localPort), true, { emptyList() }, deadlineMs = 800))
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 3500)
+        }
+    }
+
+    @Test fun only_the_last_tap_speaks_with_its_time_and_not_for_long() {
+        val r = StringsXml.en
+        fun says(action: String?, last: LastTap?, working: Set<String> = emptySet(), paired: Boolean = true, mac: Boolean = true, now: Long = 1000) =
+            Quick.words(r, paired, mac, working, last, action, now) { "at $it" }
+        val woke = LastTap(Quick.WAKE, QuickEnd.WakeSent, 900)
+        // the PC was off: gamemode got no answer, then Wake PC was tapped: the widget says what Wake did
+        assertEquals(r.s(R.string.quick_wake_sent) + " · at 900", says(null, woke))
+        assertEquals(r.s(R.string.quick_wake_sent) + " · at 900", says(Quick.WAKE, woke))
+        assertNull(says(Quick.GAMEMODE, woke))
+        assertEquals(r.s(R.string.link_connecting), says(null, woke, working = setOf(Quick.GAMEMODE)))
+        assertEquals(r.s(R.string.link_connecting), says(Quick.GAMEMODE, woke, working = setOf(Quick.GAMEMODE)))
+        assertNull(says(null, woke, now = 901 + Quick.SAID_MS))
+        assertNull(says(null, LastTap(Quick.GAMEMODE, QuickEnd.None, 900)))
+        assertEquals(r.s(R.string.quick_no_mac), says(Quick.WAKE, null, mac = false))
+        assertNull(says(Quick.GAMEMODE, null, mac = false))
+        assertEquals(r.s(R.string.quick_not_paired), says(null, woke, paired = false))
+    }
+
     @Test fun every_end_of_a_tap_has_words_except_the_one_that_worked() {
         for (e in QuickEnd.entries) assertEquals(e.name, e == QuickEnd.None, Quick.text(StringsXml.en, e) == null)
     }
