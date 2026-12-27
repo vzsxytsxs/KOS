@@ -26,8 +26,14 @@ public sealed class StabilityPageViewModel : PageViewModel
     IReadOnlyList<SessionChoice> _sessions = Array.Empty<SessionChoice>();
     SessionChoice? _session;
 
-    public StabilityPageViewModel() : base("stability", Txt.PageStability, "", Txt.PageStabilitySubtitle)
+    readonly IGamesHost _host;
+    KosGovernor.Core.GovernorConfig? _config;
+    InterruptersView? _interrupters;
+
+    public StabilityPageViewModel() : this(new GamesHost()) { }
+    internal StabilityPageViewModel(IGamesHost host) : base("stability", Txt.PageStability, "", Txt.PageStabilitySubtitle)
     {
+        _host = host;
         OpenDumpsCommand = new RelayCommand(() =>
         {
             var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -52,11 +58,15 @@ public sealed class StabilityPageViewModel : PageViewModel
     public SessionChoice? SelectedSession
     {
         get => _session;
-        set { if (Set(ref _session, value)) { Raise(nameof(SessionSections)); Raise(nameof(Stutters)); } }
+        set { if (Set(ref _session, value)) { Raise(nameof(SessionSections)); Raise(nameof(Stutters)); ShowInterrupters(); } }
     }
     public IReadOnlyList<SessionSection> SessionSections => _session?.Session.Sections ?? new List<SessionSection>();
     /// <summary>Null without a listed game, or in a report from before stutters were recorded.</summary>
     public StutterReportView? Stutters => _session?.Session.Stutters is { } s ? new(s) : null;
+
+    /// <summary>Null when the session had no look at them.</summary>
+    public InterruptersView? Interrupters { get => _interrupters; private set => Set(ref _interrupters, value); }
+    void ShowInterrupters() => Interrupters = _session?.Session is { Interrupters: not null } s ? new(s, _config, KosGovernor.Core.ProcessControl.EfficiencyWorks(), change => GamesPageViewModel.Mutate(_host, c => { change(c); _config = c; })) : null;
 
     public override async Task RefreshAsync()
     {
@@ -87,6 +97,11 @@ public sealed class StabilityPageViewModel : PageViewModel
         {
             try { return GamemodeSessions.Load(); }
             catch (Exception ex) { Log.Warn($"Stability: the gamemode sessions couldn't be read: {ex.Message}"); return new List<GamemodeSession>(); }
+        });
+        _config = await Task.Run(() =>
+        {
+            try { return _host.LoadGovernor(); }
+            catch (Exception ex) { Log.Warn($"Stability: the Governor's rules couldn't be read: {ex.Message}"); return null; }
         });
         Sessions = sessions.Select(s => new SessionChoice(Txt.StabilitySessionLabel(s.Start, s.End, s.Game), s)).ToList();
         SelectedSession = Sessions.FirstOrDefault();

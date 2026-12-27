@@ -31,7 +31,7 @@ public sealed class Engine
     long _directorPublishedMs = long.MinValue;
     bool _directorIdlePublished;
     /// <summary>The thread director has a game: the engine samples every second (its measurements need it).</summary>
-    public bool Directing => _director.Game is not null;
+    public bool Directing => _director.Game is not null || _system is { Held.Count: > 0 }; // a program held back returns soon after the game leaves the front
     /// <summary>The last interrupt trace (thread director), written by its own thread.</summary>
     volatile InterruptLoad? _interrupts;
     volatile bool _tracing;
@@ -287,6 +287,7 @@ public sealed class Engine
         _extras.Tick(snapshot, p => p.SessionId == _session ? ExtrasRule(p) : null, Gamemode && Sys.PowerPlan);
         GameTimers(snapshot);
         if (Gamemode) Memory(snapshot, nowMs);
+        if (Gamemode && _system is { } holding) Hold(holding, snapshot);
         if (_recorder is not null && !Config.General.SessionReport)
         {
             _recorder.Dispose(); // turned off during the session: nothing saved
@@ -309,6 +310,21 @@ public sealed class Engine
         var mode = KosToolbox.Core.Text.Txt.EngTooltipMode(Gamemode, _auto.TurnedOnByAuto ? _autoGame : null);
         var tip = $"KOS Engine\n{Current.Name} · Gamemode {mode}\nCPU {_load.CpuPercent():0}%";
         Tooltip = tip.Length > 127 ? tip[..127] : tip;
+    }
+
+    /// <summary>Programs the user chose to hold back during games, in the profile in use.</summary>
+    void Hold(GamemodeSystemState state, List<ProcessEntry> snapshot)
+    {
+        var profile = Current;
+        var rules = profile.OnEnable.Rules.Where(r => r.UndoAtEnd && Validation.RuleProblem(r, profile.OnEnable.Rules, Config.Masks, _topo) is null).ToList();
+        if (rules.Count == 0 && state.Held.Count == 0) return;
+        try
+        {
+            var tree = snapshot.Any(p => IsGame(p.Name)) ? GameTree(snapshot) : [];
+            var front = Native.ForegroundPid();
+            HeldPrograms.Real.Tick(state, snapshot, rules, tree, tree.Contains(front) || front == Environment.ProcessId, _session); // the engine's own panel over the game is still the game
+        }
+        catch (Exception ex) { Log.Warn($"Gamemode: holding programs back failed: {ex.Message}"); }
     }
 
     readonly CompositorMonitor _compositor = new();
@@ -531,7 +547,7 @@ public sealed class Engine
     {
         var rules = new Dictionary<string, ProcessRule>(StringComparer.OrdinalIgnoreCase);
         foreach (var r in profile.Rules) rules[r.Exe] = r;
-        if (gamemode) foreach (var r in profile.OnEnable.Rules) rules[r.Exe] = r;
+        if (gamemode) foreach (var r in profile.OnEnable.Rules) if (!r.UndoAtEnd) rules[r.Exe] = r; // those are HeldPrograms'
         return rules;
     }
 

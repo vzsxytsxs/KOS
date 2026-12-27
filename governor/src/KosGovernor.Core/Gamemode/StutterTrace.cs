@@ -6,16 +6,17 @@ using KosToolbox.Core.Latency;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// The two ETW sessions behind the stutter report. Frames: the game's Present calls, from DXGI (Direct3D 10 and later), or from the graphics
+/// The ETW sessions behind the stutter report. Frames: the game's Present calls, from DXGI (Direct3D 10 and later), or from the graphics
 /// kernel for a game that makes none there (<see cref="Kernel"/>: it costs more, so only then). Ring: interrupts and disk operations kept
-/// only in 16 MB of memory, written to a file and read when a stutter asks (<see cref="Read"/>). Reads only: nothing is opened in the game or
+/// only in 16 MB of memory, written to a file and read when a stutter asks (<see cref="Read"/>). Switches: which thread each processor runs, for
+/// a few seconds at a time (<see cref="StartSwitches"/>: many more events, so never all along). Reads only: nothing is opened in the game or
 /// put into it, the filter is a process number. Needs administrator.
 /// </summary>
 internal sealed unsafe class StutterTrace : IDisposable
 {
-    const string FramesName = "KOS Engine Frames", RingName = "KOS Engine Stutter Ring";
+    const string FramesName = "KOS Engine Frames", RingName = "KOS Engine Stutter Ring", SwitchesName = "KOS Engine Switches";
     static readonly Guid Dxgi = new("CA11C036-0102-4A2D-A6AD-F03CFED5D3C9"), DxgKrnl = new("802EC45A-1E99-4B83-9920-87C98277BA9D"),
-        DiskIo = new("3d6fa8d4-fe05-11d0-9dda-00c04fd7ba7c");
+        DiskIo = new("3d6fa8d4-fe05-11d0-9dda-00c04fd7ba7c"), ThreadEvents = new("3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c");
     const ushort DxgiPresent = 42, KernelPresent = 184;
     const uint DxgiPresentTest = 1; // DXGI_PRESENT_TEST: asks, shows no frame
 
@@ -23,7 +24,7 @@ internal sealed unsafe class StutterTrace : IDisposable
     public static double Now => Stopwatch.GetTimestamp() * MsPerTick;
 
     // One trace at a time: the callbacks are static (Native AOT, kept alive for ETW).
-    static readonly Callback OnFrameCallback = OnFrame, OnRingCallback = OnRing;
+    static readonly Callback OnFrameCallback = OnFrame, OnRingCallback = OnRing, OnSwitchCallback = OnSwitch;
     static StutterTrace? _current;
     /// <summary>One starts or ends at a time: an old one whose thread was stuck may still be ending when the next begins.</summary>
     static readonly object Turn = new();
@@ -53,7 +54,7 @@ internal sealed unsafe class StutterTrace : IDisposable
     }
 
     /// <summary>By name, whoever started them: also when the thread that should close them is stuck.</summary>
-    public static void StopSessions() { Control(FramesName, null, Stop); Control(RingName, null, Stop); }
+    public static void StopSessions() { Control(FramesName, null, Stop); Control(RingName, null, Stop); Control(SwitchesName, null, Stop); }
     static void Delete(string file) { try { File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Log.Warn($"Stutters: {file} couldn't be deleted ({ex.Message})."); } }
 
     /// <param name="folder">Null = the engine's own folder, made here.</param>
@@ -164,20 +165,60 @@ internal sealed unsafe class StutterTrace : IDisposable
         into.Routines = new();
         into.Disk = new();
         if (!Ring || !ReferenceEquals(_current, this)) return;
+        (_into, _gameThreads) = (into, gameThreads);
+        try { FromMemory(RingName, OnRingCallback); }
+        finally { (_into, _gameThreads) = (null, null); }
+    }
+
+    /// <summary>Writes what a session holds in memory to the file, reads it and deletes it.</summary>
+    void FromMemory(string session, Callback callback)
+    {
         try
         {
             File.Delete(_file);
-            if (Control(RingName, _file, Flush) < 0) return;
-            var trace = Open(null, _file, OnRingCallback);
-            (_into, _gameThreads) = (into, gameThreads);
+            if (Control(session, _file, Flush) < 0) return;
+            var trace = Open(null, _file, callback);
             ProcessTrace(&trace, 1, 0, 0);
             CloseTrace(trace);
         }
-        finally
-        {
-            (_into, _gameThreads) = (null, null);
-            Delete(_file);
-        }
+        finally { Delete(_file); }
+    }
+
+    List<Switch>? _switches;
+
+    /// <summary>Starts recording which thread each processor runs; false when Windows refuses. The oldest are overwritten past 32 MB.</summary>
+    public bool StartSwitches()
+    {
+        if (!ReferenceEquals(_current, this)) return false;
+        Control(SwitchesName, null, Stop);
+        try { Start(SwitchesName, Buffering | SystemLogger, FlagSwitch | FlagReady | FlagNoSysConfig, null, 512); return true; }
+        catch (Win32Exception ex) { Log.Warn($"Interruptions: thread switches can't be recorded ({ex.Message})."); return false; }
+    }
+
+    /// <summary>Stops it and returns what was recorded, oldest first; <paramref name="read"/> false = thrown away.</summary>
+    public List<Switch> EndSwitches(bool read)
+    {
+        var list = _switches = new();
+        if (!ReferenceEquals(_current, this)) return list; // a newer watch has the sessions
+        try { if (read) FromMemory(SwitchesName, OnSwitchCallback); }
+        finally { _switches = null; Control(SwitchesName, null, Stop); }
+        return list;
+    }
+
+    static void OnSwitch(IntPtr record)
+    {
+        try { if (_current?._switches is { } list && SwitchOf((byte*)record) is { } s) list.Add(s); }
+        catch { } // never let an exception reach ETW's native caller
+    }
+
+    /// <summary>ReadyThread (50): the thread that woke up at 0. CSwitch (36): the new thread at 0, the old one at 4, and the old one's state at 14 (1 = ready: it still had work and was put aside).</summary>
+    internal static Switch? SwitchOf(byte* r)
+    {
+        if (*(Guid*)(r + 24) != ThreadEvents) return null;
+        var data = *(byte**)(r + 96);
+        if (r[45] == 50 && *(ushort*)(r + 86) >= 4) return Switch.Woke(*(long*)(r + 16) * MsPerTick, *(int*)data);
+        if (r[45] != 36 || *(ushort*)(r + 86) < 16) return null;
+        return new(*(long*)(r + 16) * MsPerTick, r[80], *(int*)data, *(int*)(data + 4), data[14] == 1);
     }
 
     static void OnRing(IntPtr record)
@@ -218,7 +259,7 @@ internal sealed unsafe class StutterTrace : IDisposable
 
     const uint Query = 0, Stop = 1, Flush = 3;
     const uint RealTime = 0x100, Buffering = 0x400, SystemLogger = 0x02000000;
-    const uint FlagDpc = 0x20, FlagInterrupt = 0x40, FlagDiskIo = 0x100, FlagNoSysConfig = 0x10000000;
+    const uint FlagDpc = 0x20, FlagInterrupt = 0x40, FlagDiskIo = 0x100, FlagSwitch = 0x10, FlagReady = 0x800, FlagNoSysConfig = 0x10000000;
     const int PropertiesSize = 120, NameBytes = 2048;
 
     static ulong Start(string name, uint mode, uint flags, string? file, uint buffers)

@@ -146,6 +146,7 @@ public static class Validation
         if (ExeProblem(r.Exe) is { } exe) return exe;
         if (siblings.Any(o => !ReferenceEquals(o, r) && o.Exe.Equals(r.Exe, StringComparison.OrdinalIgnoreCase))) return Txt.EngVRuleExists(r.Exe);
         if (CommonProblem(r, masks, topo, allowNone: false) is { } common) return common;
+        if (r.UndoAtEnd && HeldProblem(r) is { } held) return held;
         if (r.IncludeChildren && r.Action != RuleAction.Apply) return Txt.EngVChildrenNeedApply;
         if (r.DelaySeconds is < 0 or > MaxRuleDelay) return Txt.EngVDelay(MaxRuleDelay);
         if (r.CpuLimit is { } l && (l.Percent is < 1 or > 100 || l.OverSeconds is < 1 or > MaxRuleDelay || l.Cores < 1 || l.Cores >= topo.Cpus.Count || l.ForSeconds is < 1 or > 3600))
@@ -167,6 +168,14 @@ public static class Validation
             if (CommonProblem(t, masks, topo, allowNone: true) is { } e) return Txt.EngVThread((t.Description ?? t.Module)!, e);
         }
         return null;
+    }
+
+    /// <summary>A rule undone after the game only suspends an ordinary program or puts one in efficiency mode: nothing else of it could be put back.</summary>
+    static string? HeldProblem(ProcessRule r)
+    {
+        var kind = Interruptions.RuledOut(r.Exe);
+        if (r.Action == RuleAction.Suspend) return kind is null ? null : Txt.InterrupterNoSuspend(r.Exe);
+        return r.Action == RuleAction.Apply && r.Efficiency == Efficiency.On && (kind is null || KosToolbox.Core.SystemInfo.Interrupter.MayThrottle(kind.Value)) ? null : Txt.InterrupterNoChange(r.Exe);
     }
 
     static string? CommonProblem(RuleBase r, IReadOnlyList<CpuMask> masks, CpuTopology topo, bool allowNone)

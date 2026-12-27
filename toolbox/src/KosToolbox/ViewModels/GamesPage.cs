@@ -342,14 +342,16 @@ public sealed class GamesPageViewModel : PageViewModel
     }
 
     /// <summary>Reads the config, changes it, saves it (validated), wakes the engine. Null when saved, else why not.</summary>
-    internal string? Mutate(Action<GovernorConfig> change)
+    internal string? Mutate(Action<GovernorConfig> change) => Mutate(_host, change);
+
+    internal static string? Mutate(IGamesHost host, Action<GovernorConfig> change)
     {
         try
         {
-            var c = _host.LoadGovernor();
+            var c = host.LoadGovernor();
             change(c);
-            _host.SaveGovernor(c);
-            _host.WakeEngine();
+            host.SaveGovernor(c);
+            host.WakeEngine();
             return null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)

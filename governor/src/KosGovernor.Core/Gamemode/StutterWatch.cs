@@ -22,6 +22,9 @@ internal sealed class StutterWatch : IDisposable
     const double KernelAfterMs = 10_000;
     /// <summary>Less of the game than this (a launcher's window) isn't enough to say it didn't stutter.</summary>
     const double MinJudgedMs = 10_000;
+    /// <summary>Who interrupts the game: a look of <see cref="LookMs"/> after a minute in front, then every five, at most <see cref="MaxLooks"/> a session.</summary>
+    internal const double LookMs = 5000, FirstLookMs = 60_000, NextLookMs = 300_000;
+    internal const int MaxLooks = 12, MaxInterrupters = 8;
 
     readonly StutterTrace _trace;
     readonly StutterFinder _finder = new();
@@ -57,6 +60,12 @@ internal sealed class StutterWatch : IDisposable
     long _lost;
     IReadOnlyList<ProcessEntry> _snapshot = [];
     double _snapshotAt;
+    double _lookSince = double.NaN, _lookDue = double.NaN;
+    int _looks;
+    double _lookedSeconds;
+    readonly Dictionary<int, int> _owners = new();
+    readonly Dictionary<int, ProcessEntry> _met = new();
+    readonly Dictionary<string, Interrupter> _interrupters = new(StringComparer.OrdinalIgnoreCase);
 
     /// <param name="folder">Where the ring's file is for a moment; null = the engine's administrators-only folder.</param>
     public StutterWatch(string? folder = null)
@@ -70,7 +79,7 @@ internal sealed class StutterWatch : IDisposable
         // This thread owns the trace, the counters and the sensors: it closes them itself, however late it ends.
         Run("Stutter watch", () =>
         {
-            try { Loop(); if (_waiting.Count > 0) Judge(StutterTrace.Now); }
+            try { Loop(); if (!double.IsNaN(_lookSince)) _trace.EndSwitches(read: false); if (_waiting.Count > 0) Judge(StutterTrace.Now); }
             catch { _failed = true; throw; }
             finally { _done.Set(); _trace.Dispose(); _cpuSensors?.Dispose(); _pdh?.Dispose(); }
         });
@@ -120,6 +129,7 @@ internal sealed class StutterWatch : IDisposable
             if (_followed == 0) continue;
             if (now - focus >= FocusMs) { focus = now; Focus(now); }
             if (now - programs >= ProgramsMs) { programs = now; Programs(now); }
+            Look(now);
             if (now - second < SecondMs) continue;
             second = now;
             Pc(now);
@@ -172,6 +182,66 @@ internal sealed class StutterWatch : IDisposable
                 used[p.Name] = used.GetValueOrDefault(p.Name) + time / 10_000.0 / cpuMs * 100;
         return used.OrderByDescending(u => u.Value).Take(3).Select(u => (u.Key, u.Value)).ToList();
     }
+
+    /// <summary>A few seconds of thread switches, only while the game stays in front: elsewhere the answer isn't about playing.</summary>
+    void Look(double now)
+    {
+        if (!double.IsNaN(_lookSince))
+        {
+            foreach (var p in _snapshot)
+            {
+                _met[p.Pid] = p; // also one that closes before the end
+                foreach (var t in p.Threads) _owners[t.Tid] = p.Pid;
+            }
+            var left = double.IsNaN(_frontSince) || _frontSince > _lookSince;
+            if (!left && now - _lookSince < LookMs) return;
+            var switches = _trace.EndSwitches(read: !left);
+            (_lookSince, _lookDue) = (double.NaN, now + (left ? FirstLookMs : NextLookMs));
+            if (!left) Interrupted(switches);
+            _owners.Clear();
+            _met.Clear();
+            return;
+        }
+        if (double.IsNaN(_frontSince) || _looks >= MaxLooks || now - _frontSince < FirstLookMs || now < _lookDue) return;
+        if (_trace.StartSwitches()) _lookSince = now; else _looks = MaxLooks; // refused: not asked again this session
+    }
+
+    void Interrupted(List<Switch> switches)
+    {
+        var (by, seconds) = Interruptions.Count(switches, _owners, _followed);
+        if (seconds <= 0) return;
+        _looks++;
+        _lookedSeconds += seconds;
+        foreach (var (pid, (ms, times)) in by)
+        {
+            if (!_met.TryGetValue(pid, out var p)) continue;
+            if (!_interrupters.TryGetValue(p.Name, out var i))
+            {
+                var path = ProcessControl.ImagePath(pid);
+                _interrupters[p.Name] = i = new() { Exe = p.Name, Title = Title(path), Kind = Interruptions.KindOf(p.Name, path, _tree.Contains(pid), p.SessionId == Session) };
+            }
+            i.Ms += ms;
+            i.Times += times;
+        }
+    }
+
+    static readonly int Session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+
+    static string Title(string? path)
+    {
+        if (path is null) return "";
+        try { return System.Diagnostics.FileVersionInfo.GetVersionInfo(path).FileDescription?.Trim() ?? ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; } // its name is enough
+    }
+
+    /// <summary>Who took the processor from the game, after <see cref="Finish"/>; null when there was no look (a short session).</summary>
+    public SessionInterrupters? Interrupters() => !_done.IsSet || _looks == 0 ? null : Top(_looks, _lookedSeconds, _interrupters.Values);
+
+    internal static SessionInterrupters Top(int looks, double seconds, IEnumerable<Interrupter> all) => new()
+    {
+        Samples = looks, Seconds = Math.Round(seconds, 1),
+        List = all.Where(i => i.Ms >= seconds * 0.05).OrderByDescending(i => i.Ms).Take(MaxInterrupters).ToList(), // below 0.05 ms a second there is nothing to win
+    };
 
     void Pc(double now)
     {

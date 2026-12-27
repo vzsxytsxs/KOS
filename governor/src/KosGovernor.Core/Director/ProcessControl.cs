@@ -134,6 +134,15 @@ public static class ProcessControl
         void Nt(int status, string what) { if (status < 0) errors.Add($"{what}: {Native.NtMessage(status)}"); }
     }
 
+    /// <summary>False when Windows has no efficiency mode to give: power throttling turned off (PowerThrottlingOff, as the KOS image sets it)
+    /// makes every call fail, for any process, until it is turned on and the PC restarts.</summary>
+    public static bool EfficiencyWorks()
+    {
+        using var h = Open(Environment.ProcessId, Native.ProcessQueryLimited);
+        var s = new Native.ProcessPowerThrottling { Version = 1 };
+        return h is not null && Native.GetProcessInformation(h, Native.ProcessPowerThrottlingClass, ref s, Marshal.SizeOf<Native.ProcessPowerThrottling>());
+    }
+
     static Efficiency Decode(Native.ProcessPowerThrottling s) =>
         (s.ControlMask & 1) == 0 ? Efficiency.Auto : (s.StateMask & 1) == 1 ? Efficiency.On : Efficiency.Off;
 

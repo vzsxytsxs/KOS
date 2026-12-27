@@ -1,0 +1,343 @@
+using KosToolbox.Core.SystemInfo;
+using Xunit;
+using static KosToolbox.Core.SystemInfo.InterrupterKind;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>Who takes the processor from the game (made-up thread switches), what each program is, and holding one back and putting it back.</summary>
+public class InterrupterTests
+{
+    // ---------- counting ----------
+    const int Game = 100, Backup = 200, Sys = 4;
+    static readonly Dictionary<int, int> Owner = new() { [1] = Game, [2] = Game, [3] = Game, [20] = Backup, [40] = Sys };
+
+    /// <summary>The game's thread 1 runs on processor 0 for a second; <paramref name="more"/> comes in time order between.</summary>
+    static Dictionary<int, (double Ms, int Times)> Count(params Switch[] more) =>
+        Interruptions.Count([new(0, 0, 1, 0, false), .. more, new(1000, 0, 0, 1, false)], Owner, Game).By;
+
+    [Fact]
+    public void AProgramThatPutsABusyThreadAsideIsCountedUntilItRunsAgain()
+    {
+        var by = Count(new(500, 0, 20, 1, true), new(512, 0, 1, 20, false));
+        Assert.Equal((12, 1), by[Backup]);
+        Assert.Single(by);
+    }
+
+    [Fact]
+    public void AThreadThatWentToSleepByItselfWasNotInterrupted() => Assert.Empty(Count(new(500, 0, 20, 1, false), new(512, 0, 1, 20, false)));
+
+    [Fact]
+    public void WhenItGoesOnElsewhereTheCountStops()
+    {
+        var by = Count(new(500, 0, 20, 1, true), new(503, 1, 1, 0, false), new(600, 0, 0, 20, false), new(601, 1, 0, 1, false), new(602, 0, 1, 0, false));
+        Assert.Empty(by); // it had another, idle processor 3 ms later: the program kept nobody waiting
+    }
+
+    [Fact]
+    public void EachOfTwoInARowGetsItsOwnTime()
+    {
+        var by = Count(new(500, 0, 20, 1, true), new(510, 0, 40, 20, false), new(515, 0, 1, 40, false));
+        Assert.Equal((10, 1), by[Backup]);
+        Assert.Equal((5, 1), by[Sys]);
+    }
+
+    [Fact]
+    public void TheGamesOwnThreadsAnIdleProcessorAndAnotherProcessorDontCount()
+    {
+        Assert.Empty(Count(new(500, 0, 2, 1, true), new(520, 0, 1, 2, false)));
+        Assert.Empty(Count(new(500, 0, 0, 1, true), new(520, 0, 1, 0, false)));
+        Assert.Empty(Count(new(500, 1, 20, 0, false), new(520, 1, 0, 20, false)));
+    }
+
+    [Fact]
+    public void AThreadThatHardlyRunsIsNotOneTheGameWaitsFor() =>
+        Assert.Empty(Count(new(500, 1, 3, 0, false), new(501, 1, 20, 3, true), new(520, 1, 3, 20, false), new(521, 1, 0, 3, false)));
+
+    [Fact]
+    public void AThreadThatWokeUpAndHadToWaitCountsFromThen()
+    {
+        var by = Count(new(500, 0, 20, 1, false), Switch.Woke(507, 1), new(512, 0, 1, 20, false));
+        Assert.Equal((5, 1), by[Backup]);
+        Assert.Empty(Count(Switch.Woke(500, 20), new(501, 1, 20, 0, false), new(520, 1, 0, 20, false))); // somebody else's thread waking up
+    }
+
+    [Fact]
+    public void AGameThatHardlyGetsToRunIsTheWorstCaseNotNone()
+    {
+        // 1 ms of the game, then 97 of another program, over and over: the game wants the processor all the time and has it 1 % of it.
+        var list = new List<Switch>();
+        for (double t = 1; t < 900; t += 98) { list.Add(new(t, 0, 20, 1, true)); list.Add(new(t + 97, 0, 1, 20, false)); }
+        var by = Count([.. list]);
+        Assert.Equal((970, 10), by[Backup]);
+    }
+
+    [Fact]
+    public void OneStillWaitingAtTheEndWaitedForItsOldProcessor()
+    {
+        var by = Interruptions.Count([new(0, 0, 1, 0, false), new(100, 0, 20, 1, true), new(900, 0, 40, 20, false), new(1000, 0, 20, 40, false)], Owner, Game).By;
+        Assert.Equal((800, 100), (by[Backup].Ms, by[Sys].Ms));
+    }
+
+    [Fact]
+    public void NothingRecordedOrAGameThatNeverRanSaysNothing()
+    {
+        Assert.Equal(0, Interruptions.Count([], Owner, Game).Seconds);
+        Assert.Equal(0, Interruptions.Count([new(0, 0, 20, 40, false), new(500, 0, 40, 20, true), new(1000, 0, 20, 40, true)], Owner, Game).Seconds);
+        Assert.Equal(1, Interruptions.Count([new(0, 0, 1, 0, false), new(1000, 0, 0, 1, false)], Owner, Game).Seconds);
+    }
+
+    [Fact]
+    public void OnlyWhatCanMatterIsListedMostFirst()
+    {
+        var all = Enumerable.Range(1, 12).Select(i => new Interrupter { Exe = $"p{i}.exe", Ms = i }).Append(new() { Exe = "tiny.exe", Ms = 0.4 });
+        var top = StutterWatch.Top(2, 10, all);
+        Assert.Equal((StutterWatch.MaxInterrupters, "p12.exe"), (top.List.Count, top.List[0].Exe));
+        Assert.DoesNotContain(StutterWatch.Top(2, 10, all.TakeLast(1)).List, i => i.Exe == "tiny.exe");
+    }
+
+    [Fact]
+    public unsafe void ASwitchIsReadFromItsEvent()
+    {
+        var data = stackalloc byte[24]; var record = stackalloc byte[112];
+        Switch? Read(byte state, byte opcode = 36)
+        {
+            new Span<byte>(data, 24).Clear(); new Span<byte>(record, 112).Clear();
+            *(int*)data = 11; *(int*)(data + 4) = 22; data[12] = 1; data[14] = state;
+            record[45] = opcode; record[80] = 3;
+            *(Guid*)(record + 24) = new("3d6fa8d1-fe05-11d0-9dda-00c04fd7ba7c");
+            *(ushort*)(record + 86) = 24; *(byte**)(record + 96) = data;
+            return StutterTrace.SwitchOf(record);
+        }
+        Assert.Equal((3, 11, 22, true), (Read(1)!.Value.Cpu, Read(1)!.Value.New, Read(1)!.Value.Old, Read(1)!.Value.Preempted));
+        Assert.False(Read(5)!.Value.Preempted); // waiting: it had nothing to do
+        Assert.Null(Read(1, opcode: 1));
+        Assert.Equal((-1, 11), (Read(1, opcode: 50)!.Value.Cpu, Read(1, opcode: 50)!.Value.New)); // it woke up
+    }
+
+    // ---------- what a program is ----------
+    static readonly string Windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+    [Theory]
+    [InlineData("backup.exe", Program)]
+    [InlineData("chrome.exe", Program)]
+    [InlineData("vgc.exe", AntiCheat)]
+    [InlineData("EasyAntiCheat_EOS.exe", AntiCheat)]
+    [InlineData("BEService.exe", AntiCheat)]
+    [InlineData("steam.exe", Launcher)]
+    [InlineData("steamwebhelper.exe", Launcher)]
+    [InlineData("EpicGamesLauncher.exe", Launcher)]
+    [InlineData("RiotClientServices.exe", Launcher)]
+    [InlineData("RTSS.exe", Overlay)]
+    [InlineData("NVIDIA Overlay.exe", Overlay)]
+    [InlineData("Discord.exe", VoiceOrRecording)]
+    [InlineData("obs64.exe", VoiceOrRecording)]
+    [InlineData("ms-teams.exe", VoiceOrRecording)]
+    [InlineData("lghub_agent.exe", Peripheral)]
+    [InlineData("Razer Synapse 3.exe", Peripheral)]
+    [InlineData("AutoHotkey64.exe", Peripheral)]
+    [InlineData("KosEngine.exe", Kos)]
+    [InlineData("KosReplay.exe", Kos)]
+    public void WhatEachProgramIsAndOnlyAnOrdinaryOneMayBeSuspended(string exe, InterrupterKind kind)
+    {
+        Assert.Equal(kind, Interruptions.KindOf(exe, @"C:\Program Files\x\" + exe, false, true));
+        Assert.Equal(kind == Program, Interrupter.MaySuspend(kind));
+        Assert.Equal(kind == Program ? null : kind, Interruptions.RuledOut(exe));
+    }
+
+    [Fact]
+    public void WindowsServicesTheGamesOwnAndProtectedProgramsAreNoOrdinaryPrograms()
+    {
+        Assert.Equal(InterrupterKind.Windows, Interruptions.KindOf("explorer.exe", Windir + @"\explorer.exe", false, true));
+        Assert.Equal(InterrupterKind.Windows, Interruptions.KindOf("System", null, false, false));
+        Assert.Equal(Service, Interruptions.KindOf("helper.exe", @"C:\Program Files\x\helper.exe", false, false));
+        Assert.Equal(Launcher, Interruptions.KindOf("anything.exe", @"C:\Games\anything.exe", true, true));
+        Assert.Equal(Unknown, Interruptions.KindOf("anything.exe", null, false, true));
+        Assert.Equal([Program], Enum.GetValues<InterrupterKind>().Where(Interrupter.MaySuspend));
+        Assert.Equal([Program, Launcher, Overlay], Enum.GetValues<InterrupterKind>().Where(Interrupter.MayThrottle));
+    }
+
+    // ---------- the rule ----------
+
+    [Fact]
+    public void AChoiceIsAGamemodeRuleOfTheSessionsProfileAndNothingTakesItAway()
+    {
+        var c = new GovernorConfig { Profiles = [new() { Name = "A" }, new() { Name = "B" }] };
+        Assert.Equal(InterrupterChoice.Nothing, InterrupterRules.Of(c.Profiles[1], "backup.exe"));
+        InterrupterRules.Choose(c, "B", "backup.exe", InterrupterChoice.Suspend);
+        Assert.Equal((InterrupterChoice.Suspend, 0), (InterrupterRules.Of(c.Profiles[1], "BACKUP.exe"), c.Profiles[0].OnEnable.Rules.Count));
+        InterrupterRules.Choose(c, "B", "backup.exe", InterrupterChoice.Efficiency);
+        var r = Assert.Single(c.Profiles[1].OnEnable.Rules);
+        Assert.Equal((RuleAction.Apply, Efficiency.On, true), (r.Action, r.Efficiency, r.UndoAtEnd));
+        Assert.Empty(Validation.Problems(c, CpuTopology.Current));
+        InterrupterRules.Choose(c, "B", "backup.exe", InterrupterChoice.Nothing);
+        Assert.Empty(c.Profiles[1].OnEnable.Rules);
+        InterrupterRules.Choose(c, "gone", "backup.exe", InterrupterChoice.Suspend); // the session's profile was deleted
+        Assert.Single(c.Active.OnEnable.Rules);
+    }
+
+    [Fact]
+    public void ARuleTheUserWroteStays()
+    {
+        var mine = new ProcessRule { Exe = "backup.exe", Priority = CpuPriority.Idle };
+        var c = new GovernorConfig { Profiles = [new() { Name = "A", OnEnable = new() { Rules = [mine] } }] };
+        Assert.True(InterrupterRules.HasOwnRule(c.Active, "backup.exe"));
+        Assert.Throws<InvalidOperationException>(() => InterrupterRules.Choose(c, "A", "backup.exe", InterrupterChoice.Suspend));
+        Assert.Same(mine, Assert.Single(c.Active.OnEnable.Rules));
+    }
+
+    [Theory]
+    [InlineData("vgc.exe", RuleAction.Suspend, false)]
+    [InlineData("steam.exe", RuleAction.Suspend, false)]
+    [InlineData("Discord.exe", RuleAction.Suspend, false)]
+    [InlineData("KosEngine.exe", RuleAction.Suspend, false)]
+    [InlineData("backup.exe", RuleAction.Suspend, true)]
+    [InlineData("backup.exe", RuleAction.Terminate, false)] // nothing brings it back
+    [InlineData("steam.exe", RuleAction.Apply, true)]
+    [InlineData("vgc.exe", RuleAction.Apply, false)]
+    public void AnImportedOrEditedFileCantHoldWhatTheReportWouldntOffer(string exe, RuleAction action, bool valid)
+    {
+        var r = new ProcessRule { Exe = exe, UndoAtEnd = true, Action = action, Efficiency = action == RuleAction.Apply ? Efficiency.On : null };
+        Assert.Equal(valid, Validation.RuleProblem(r, [r], [], CpuTopology.Current) is null);
+    }
+
+    [Fact]
+    public void ItAddsToTheProgramsOtherRuleInsteadOfReplacingIt()
+    {
+        var always = new ProcessRule { Exe = "backup.exe", Priority = CpuPriority.BelowNormal };
+        var p = new Profile { Rules = [always], OnEnable = new() { Rules = [new() { Exe = "backup.exe", UndoAtEnd = true, Action = RuleAction.Suspend }] } };
+        Assert.Same(always, Engine.ActiveRules(p, gamemode: true)["backup.exe"]);
+    }
+
+    // ---------- holding back ----------
+
+    sealed class FakeHold : HeldPrograms.IHold
+    {
+        public List<string> Did = [];
+        public bool Refuses;
+        public string? PathOf = @"C:\Apps\backup.exe";
+        public string? Path(ProcessEntry p) => PathOf;
+        bool Do(string what) { if (Refuses) return false; Did.Add(what); return true; }
+        public bool Suspend(ProcessEntry p) => Do($"suspend {p.Pid}");
+        public bool Resume(ProcessEntry p) => Do($"resume {p.Pid}");
+        public bool Efficiency(ProcessEntry p, bool on) => Do($"eco {(on ? "on" : "off")} {p.Pid}");
+    }
+
+    static ProcessEntry P(int pid, string name = "backup.exe", bool suspended = false, long create = 5) =>
+        new(pid, 0, name, create, 8, 0, 1, 0, [new(pid * 10, 1, 8, 8, 5, suspended ? 5 : 6)]);
+    static readonly ProcessRule Suspend = new() { Exe = "backup.exe", UndoAtEnd = true, Action = RuleAction.Suspend }, Eco = new() { Exe = "backup.exe", UndoAtEnd = true, Efficiency = Efficiency.On };
+    readonly GamemodeSystemState _state = new();
+    readonly FakeHold _hold = new();
+    int _saves;
+    HeldPrograms? _held;
+    void Tick(ProcessRule? rule, bool front = true, bool game = true, params ProcessEntry[] running) =>
+        (_held ??= new(_hold, s => { _saves++; })).Tick(_state, running, rule is null ? [] : [rule], game ? [1] : [], front, 1);
+
+    [Fact]
+    public void ASuspendedProgramComesBackWhenTheGameLeavesTheFrontAndStopsAgainWithIt()
+    {
+        Tick(Suspend, running: P(7));
+        Tick(Suspend, running: P(7, suspended: true));       // still so: nothing more
+        Tick(Suspend, front: false, running: P(7, suspended: true));
+        Assert.Empty(_state.Held);
+        Tick(Suspend, running: P(7));
+        Tick(Suspend, game: false, front: false, running: P(7, suspended: true));
+        Assert.Equal(["suspend 7", "resume 7", "suspend 7", "resume 7"], _hold.Did);
+    }
+
+    [Fact]
+    public void EfficiencyModeLastsAsLongAsTheGameIsOpen()
+    {
+        Tick(Eco, running: P(7));
+        Tick(Eco, front: false, running: P(7));
+        Assert.Equal(["eco on 7"], _hold.Did);
+        Tick(Eco, game: false, front: false, running: P(7));
+        Assert.Equal(["eco on 7", "eco off 7"], _hold.Did);
+    }
+
+    [Fact]
+    public void ItIsWrittenDownBeforeItIsDone()
+    {
+        var order = new List<string>();
+        var hold = new FakeHold();
+        new HeldPrograms(hold, s => order.Add($"saved {s.Held.Count} after {hold.Did.Count}")).Tick(_state, [P(7)], [Suspend], [1], true, 1);
+        Assert.Equal("saved 1 after 0", order[0]);
+    }
+
+    [Fact]
+    public void ChangingTheChoiceOrTakingItBackUndoesTheOldOne()
+    {
+        Tick(Suspend, running: P(7));
+        Tick(Eco, running: P(7, suspended: true));
+        Tick(null, running: P(7));
+        Assert.Equal(["suspend 7", "resume 7", "eco on 7", "eco off 7"], _hold.Did);
+    }
+
+    [Fact]
+    public void WhatWasAlreadySuspendedOrIsNoOrdinaryProgramIsLeftAlone()
+    {
+        Tick(Suspend, running: P(7, suspended: true));
+        _hold.PathOf = Windir + @"\System32\backup.exe";
+        Tick(Suspend, running: P(8));
+        _hold.PathOf = null;
+        Tick(Suspend, running: P(9));
+        Assert.Empty(_hold.Did);
+        Assert.Empty(_state.Held);
+    }
+
+    [Fact]
+    public void ARefusalIsNotKeptAndNotAskedAgain()
+    {
+        _hold.Refuses = true;
+        Tick(Suspend, running: P(7));
+        Assert.Empty(_state.Held);
+        _hold.Refuses = false;
+        Tick(Suspend, running: P(7));
+        Assert.Empty(_hold.Did);
+    }
+
+    [Fact]
+    public void AnotherProcessWithTheSameNumberIsNotResumedAndRestorePutsTheRestBack()
+    {
+        Tick(Suspend, running: [P(7), P(8)]);
+        _held!.Restore(_state, [P(7, suspended: true), P(8, suspended: true, create: 99)]);
+        Assert.Equal(["suspend 7", "suspend 8", "resume 7"], _hold.Did);
+        Assert.Empty(_state.Held);
+        _state.Held.Add(new() { Pid = 7, Create = 5, Exe = "backup.exe", Suspended = true });
+        _held.Restore(_state, [P(7)]); // not shown as suspended (yet, or anymore): still resumed, or it could stay frozen
+        Assert.Equal("resume 7", _hold.Did[3]);
+    }
+
+    [Fact]
+    public void TheJournalSurvivesTheEngine()
+    {
+        _state.Held.Add(new() { Pid = 7, Create = 5, Exe = "backup.exe", Suspended = true });
+        var json = System.Text.Json.JsonSerializer.Serialize(_state, GovernorJson.Default.GamemodeSystemState);
+        var back = Assert.Single(System.Text.Json.JsonSerializer.Deserialize(json, GovernorJson.Default.GamemodeSystemState)!.Held);
+        Assert.Equal((7, 5L, "backup.exe", true), (back.Pid, back.Create, back.Exe, back.Suspended));
+    }
+
+    [Fact]
+    public void ARealProgramStopsAndGoesOn()
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        try
+        {
+            ProcessEntry Now() => Snapshot.Take().First(x => x.Pid == p.Id);
+            var hold = new HeldPrograms.Windows();
+            Assert.True(hold.Suspend(Now()));
+            Assert.True(SpinWait.SpinUntil(() => Now().Suspended, 5000)); // its threads stop as they leave the kernel
+            Assert.True(hold.Resume(Now()));
+            Assert.True(SpinWait.SpinUntil(() => !Now().Suspended, 5000));
+            Assert.True(hold.Resume(Now())); // one more on a running program changes nothing
+            Assert.True(hold.Suspend(Now()));
+            Assert.True(hold.Resume(Now())); // at once, before the process list shows it
+            Thread.Sleep(300);
+            Assert.False(Now().Suspended);
+            var works = ProcessControl.EfficiencyWorks(); // not with power throttling off, as on a KOS install
+            Assert.Equal(works, hold.Efficiency(Now(), true));
+            Assert.False(hold.Efficiency(Now(), true)); // already in it, or never
+            Assert.Equal(works, hold.Efficiency(Now(), false));
+        }
+        finally { p.Kill(); }
+    }
+}

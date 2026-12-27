@@ -166,6 +166,8 @@ public sealed class GamemodeSystemState
     public uint? RtssModeSet { get; set; }
     /// <summary>Per-game RTSS profiles written while gamemode is on; put back (or removed when gamemode created them) on disable.</summary>
     public List<RtssGameState> RtssGames { get; set; } = new();
+    /// <summary>Programs suspended or in efficiency mode by the user's choice in a session's report: put back on disable.</summary>
+    public List<HeldProcess> Held { get; set; } = new();
 }
 
 /// <summary>Applies and undoes the <see cref="GamemodeSystemSettings"/>. Each step continues even if another fails (it goes to the log).</summary>
@@ -355,6 +357,7 @@ public static class GamemodeSystem
     /// </summary>
     public static void Restore(GamemodeSystemState state)
     {
+        if (state.Held.Count > 0) Step("programs held back during the game", () => HeldPrograms.Real.Restore(state, Snapshot.Take()));
         Step("RTSS limiter mode", () =>
         {
             // The journal is admin-only, but the value still goes to the elevated DLL call: only RTSS's own modes.
