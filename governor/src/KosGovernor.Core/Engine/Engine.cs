@@ -585,6 +585,8 @@ public sealed class Engine
         }
         _suspendedAnyway = !Gamemode ? [] : ActiveRules(Config.Active, false).Values.Where(r => r.Action == RuleAction.Suspend && Validation.RuleProblem(r, Config.Active.Rules, Config.Masks, _topo) is null)
             .Select(r => r.Exe).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // A rule for always, new during the game, takes the program over. The journal can keep it: after a crash that rule suspends it again.
+        _system?.Held.RemoveAll(h => h.UntilEnd && _suspendedAnyway.Contains(h.Exe));
         _heldRules = !Gamemode ? [] : profile.OnEnable.Rules.Where(r => r.UndoAtEnd && Validation.RuleProblem(r, profile.OnEnable.Rules, Config.Masks, _topo) is null).ToList();
         var system = Sys;
         _gameRule = null;

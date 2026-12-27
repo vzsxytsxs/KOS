@@ -503,6 +503,21 @@ public class InterrupterTests
     }
 
     [Fact]
+    public void ARuleForAlwaysMadeDuringTheGameKeepsTheProgramSuspended()
+    {
+        var engine = NewEngine(Ordinary);
+        List<ProcessEntry> open = [R(10, GameExe), R(7, "backup.exe")];
+        engine.Automatic(open);
+        engine.ApplyProcess(open[1], Ordinary, null);
+        engine.Config.Active.Rules.Add(new() { Exe = "Backup.exe", Action = RuleAction.Suspend });
+        engine.Use(engine.Config);
+        engine.Automatic([R(7, "backup.exe", true)]);
+        engine.RestoreSystem([R(7, "backup.exe", true)]);
+        Assert.Equal(["suspend 7"], _hold.Did);
+        Assert.False(File.Exists(GamemodeSystem.StatePath));
+    }
+
+    [Fact]
     public void AnOrdinaryRuleThatFailsLeavesNothingToUndo()
     {
         _hold.Refuses = true;
