@@ -818,6 +818,7 @@ public static partial class Txt
     public static string DriveHotWhat => L("What to do", "O que fazer");
     public static string DriveHotShort => L("It may slow down. Check the case's air flow after the game.", "Ele pode ficar mais lento. Confira o fluxo de ar do gabinete depois do jogo.");
     public static string DriveLimit => L("Warning limit (the drive's own)", "Limite de aviso (do próprio disco)");
+    public static string GameHddBadge => L("HDD", "HD");
     public static string GameOnHdd => L("This game is on a hard disk", "Este jogo está num HD");
     public static string GameOnHddHelp => L("Loading, and some stutters while the game reads new areas, get better on an SSD. To move it, use the launcher's own option to move the game.", "O carregamento, e algumas travadas quando o jogo lê áreas novas, melhoram num SSD. Para mover, use a opção do próprio launcher de mover o jogo.");
     public static string HealthTemperature => L("Temperature", "Temperatura");

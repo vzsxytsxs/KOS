@@ -22,7 +22,7 @@
                     <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="6" Padding="6,1" CornerRadius="4" Background="#CC000000"
                             BorderBrush="{StaticResource WarningBrush}" BorderThickness="1" ToolTip="{x:Static t:Txt.GameOnHdd}"
                             Visibility="{Binding OnHardDisk, Converter={StaticResource BoolToVis}}">
-                        <TextBlock Text="HDD" FontSize="11" Foreground="{StaticResource WarningBrush}" />
+                        <TextBlock Text="{x:Static t:Txt.GameHddBadge}" FontSize="11" Foreground="{StaticResource WarningBrush}" />
                     </Border>
                 </Grid>
             </Border>

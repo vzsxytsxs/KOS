@@ -35,10 +35,11 @@ public static class DriveNotices
     /// <summary>The drives over their own warning limit now.</summary>
     public static IReadOnlyList<DriveHeat> Hot() => Enumerable.Range(0, MaxDisks).Select(Heat).OfType<DriveHeat>().Where(h => h.IsHot).ToList();
 
-    /// <summary>Null when the drive doesn't exist, or reports no temperature or no limit.</summary>
+    /// <summary>Null when the drive doesn't exist, sleeps (it isn't woken for this, and it isn't hot), or reports no temperature or no limit.</summary>
     public static DriveHeat? Heat(int disk)
     {
         var path = $@"\\.\PhysicalDrive{disk}";
+        if (!Awake(path)) return null;
         var read = Property(path, 52, 512) is { } d ? Temperature(d) : null; // StorageDeviceTemperatureProperty
         // Many NVMe drives answer only in their own protocol: the limit in Identify Controller, the temperature in the health log.
         read ??= Nvme(path, 1, 1, 4096) is { } identify && Nvme(path, 2, 2, 512) is { } log ? NvmeTemperature(identify, log) : null;
@@ -61,6 +62,13 @@ public static class DriveNotices
     {
         int limit = BinaryPrimitives.ReadUInt16LittleEndian(identify[266..]), now = BinaryPrimitives.ReadUInt16LittleEndian(log[1..]);
         return limit is > 273 and < 423 && now is > 273 and < 423 ? (now - 273, limit - 273) : null;
+    }
+
+    /// <summary>Whether the disk spins (or has power), without waking it.</summary>
+    internal static bool Awake(string path)
+    {
+        using var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        return !h.IsInvalid && GetDevicePowerState(h, out var on) && on;
     }
 
     static byte[]? Property(string path, int property, int size)
@@ -88,6 +96,8 @@ public static class DriveNotices
 
     [DllImport("kernel32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
     static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+    [DllImport("kernel32.dll", SetLastError = true)]
+    static extern bool GetDevicePowerState(SafeFileHandle h, out bool on);
     [DllImport("kernel32.dll", SetLastError = true)]
     static extern bool DeviceIoControl(SafeFileHandle h, uint code, byte[] input, int inputSize, byte[] output, int outputSize, out int returned, IntPtr overlapped);
 }

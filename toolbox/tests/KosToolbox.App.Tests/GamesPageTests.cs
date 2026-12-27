@@ -639,6 +639,7 @@ public sealed class GamesPageTests : IDisposable
         Assert.True(new GameSettingsPage(page, host, tile).OnHardDisk);
         Assert.False(new GameSettingsPage(page, host, page.Tiles.First(t => !t.OnHardDisk)).OnHardDisk);
         Assert.False(new GameSettingsPage(page, host, null).OnHardDisk);
+        Assert.Equal(["steam:730"], (await page.HomeAsync()).Recent.Where(t => t.OnHardDisk).Select(t => t.Game.Id)); // Home's cards too
     }
 
     [Fact]

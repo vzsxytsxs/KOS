@@ -106,7 +106,7 @@ public static class EngineHost
                     using var task = TaskMeter.Measure(EngineTask.Tray);
                     var hot = KosToolbox.Core.Storage.DriveNotices.Hot();
                     lock (heat) if (!heat.Say(hot)) return;
-                    tray.Notice(new Notice(Txt.DriveHotTitle, string.Join("\n", hot.Select(h => Txt.DriveHot(h.Model, h.NowC, h.LimitC))) + "\n" + Txt.DriveHotShort, true, StillValid: () => engine.Gamemode, HoldOverGame: true));
+                    tray.Notice(new Notice(Txt.DriveHotTitle, string.Join("\n", hot.Select(h => Txt.DriveHot(h.Model, h.NowC, h.LimitC))) + "\n" + Txt.DriveHotShort, true, StillValid: () => true, HoldOverGame: true));
                 }
                 catch (Exception ex) { Log.Warn($"Reading the drives' temperatures failed: {ex.Message}"); }
             });

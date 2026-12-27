@@ -123,6 +123,10 @@ public sealed class GamesPageViewModel : PageViewModel
     /// <summary>Opens Games › Every game on a tab (the GPU and Peripherals pages' "In gamemode" links); set by the main window.</summary>
     public static Action<string>? OpenEveryGame { get; set; }
 
+    static string Root(LibraryGame g) => Path.GetPathRoot(g.Folder) ?? "";
+    /// <summary>The drives of these games that are hard disks, each asked once. shortcut: a disk mounted into a folder of another drive counts as that drive; ask per folder if someone has one.</summary>
+    HashSet<string> HardDisks(IEnumerable<LibraryGame> games) => games.Select(Root).Distinct(StringComparer.OrdinalIgnoreCase).Where(r => r.Length > 0 && _host.OnHardDisk(r)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Home's cards: the games played last (covers read as the grid's are) and the last gamemode session's line. Two small files
     /// are read (the engine's library and the history): no launcher is scanned, and the grid is not filled.</summary>
     internal async Task<(IReadOnlyList<GameTile> Recent, string? LastSession)> HomeAsync(int count = 5)
@@ -133,7 +137,9 @@ public sealed class GamesPageViewModel : PageViewModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return ((GameLibraryFile?)null, new GameHistoryFile()); }
         });
         var games = library?.Games ?? [];
-        var recent = games.Where(g => g.LastPlayed is not null).OrderByDescending(g => g.LastPlayed).Take(count).Select(g => new GameTile(g, g.Program)).ToList();
+        var played = games.Where(g => g.LastPlayed is not null).OrderByDescending(g => g.LastPlayed).Take(count).ToList();
+        var hdd = await Task.Run(() => HardDisks(played));
+        var recent = played.Select(g => new GameTile(g, g.Program) { OnHardDisk = hdd.Contains(Root(g)) }).ToList();
         foreach (var t in recent) _ = LoadImage(t);
         var last = history.Games.SelectMany(g => g.Value.Select(s => (Program: g.Key, Session: s))).OrderByDescending(x => x.Session.Start).FirstOrDefault();
         if (last.Session is not { } s) return (recent, null);
@@ -247,13 +253,12 @@ public sealed class GamesPageViewModel : PageViewModel
         var (library, config, hdd) = await Task.Run(() =>
         {
             var read = _host.Library();
-            // each drive is asked once
-            return (read, Load(), (read?.Games ?? []).Select(g => Path.GetPathRoot(g.Folder) ?? "").Distinct(StringComparer.OrdinalIgnoreCase).Where(r => r.Length > 0 && _host.OnHardDisk(r)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+            return (read, Load(), HardDisks(read?.Games ?? []));
         });
         GovernorConfig? Load() { try { return _host.LoadGovernor(); } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return null; } }
         var chosen = config?.AutoGamemode.Games ?? [];
         DownloadCovers = config?.AutoGamemode.DownloadCovers ?? false;
-        _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g)) { OnHardDisk = hdd.Contains(Path.GetPathRoot(g.Folder) ?? "") }).ToList();
+        _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g)) { OnHardDisk = hdd.Contains(Root(g)) }).ToList();
         Status = library is null ? Txt.GamesNoEngine : _all.Count == 0 ? Txt.GamesEmpty : null;
         Fill();
         if (config is not null) Count(config);

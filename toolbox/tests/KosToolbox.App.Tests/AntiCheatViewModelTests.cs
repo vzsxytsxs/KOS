@@ -203,6 +203,24 @@ public sealed class AntiCheatViewModelTests
         Assert.Contains("ContentControl Content=\"{Binding Switch}\"", templates);
     }
 
+    /// <summary>A hot drive's row on Home, its lines on the disk's detail and the engine's notice (phase 29d), checked in the source as above.</summary>
+    [Fact]
+    public void AHotDriveIsOnHomeOnItsDetailAndInTheEnginesNotice()
+    {
+        var pages = Source("ViewModels", "Pages.cs");
+        Assert.Contains("new HomeSystemRow(\"drive\", Txt.DriveHotTitle, this)", pages);
+        Assert.Contains("Row(\"drive\", _hotDrives.Count > 0, HotDrivesText, HomeLevel.Warning);", pages);
+        Assert.Contains("MainViewModel.Fire(ReadHotDrivesAsync());", pages[pages.IndexOf("public override async Task RefreshAsync()", StringComparison.Ordinal)..]);
+        Assert.Contains("Value=\"drive\"><Setter Property=\"ContentTemplate\" Value=\"{StaticResource HomeDriveSection}\"", Source("Views", "Templates.xaml"));
+        var detail = Source("ViewModels", "HomeDetails.cs");
+        Assert.Contains("if (heat is { IsHot: true }) overview.Sections.Add(", detail);
+        Assert.Contains("new InfoRow(Txt.DriveLimit,", detail);
+        var engine = Source("..", "..", "..", "governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs");
+        Assert.Contains("                SyncHeat();", engine);
+        Assert.Contains("heat.Due(engine.Gamemode,", engine);
+        Assert.Contains("tray.Notice(new Notice(Txt.DriveHotTitle,", engine);
+    }
+
     [Fact]
     public async Task TheChecklistsAreShownWithWhatToChangeOnlyWhereALineDoesNotPass()
     {

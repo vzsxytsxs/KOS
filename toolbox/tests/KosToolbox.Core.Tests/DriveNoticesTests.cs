@@ -88,6 +88,8 @@ public class DriveNoticesTests(ITestOutputHelper output)
     public void ThisPcsDrivesAreRead()
     {
         for (var i = 0; i < 4; i++) output.WriteLine($"disk {i}: {DriveNotices.Heat(i)?.ToString() ?? "says no limit"}");
+        Assert.True(DriveNotices.Awake(@"\\.\" + Path.GetPathRoot(Environment.SystemDirectory)![..2])); // Windows runs from it
+        Assert.False(DriveNotices.Awake(@"\\.\PhysicalDrive99"));
         foreach (var d in DriveInfo.GetDrives()) output.WriteLine($"{d.Name} hard disk: {DriveNotices.IsHardDisk(d.Name)}");
         Assert.All(DriveNotices.Hot(), h => Assert.True(h.NowC >= h.LimitC));
     }
