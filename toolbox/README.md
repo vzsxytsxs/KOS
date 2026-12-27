@@ -539,7 +539,7 @@ Read without running anything. Besides what is in the tables above:
 | `Setup\4-Tweaking\Timer Resolution` | Removed: KOS Governor holds the timer resolution (Gamemode view). |
 | Network tweaks (Autotuning, Hop limit, static IP) | Not integrated: interactive scripts or ones that depend on the chosen network adapter; they need their own screen. Nagle is the *Nagle's algorithm* setting. DSCP and fullscreen optimizations per game are KOS Governor's *Windows settings* (`Auto DSCP & FSE.bat` was removed from the image). |
 | `Disable Drivers`, `exes.bat` | Not integrated: they rename system files; risky without a dedicated restore flow. |
-| TextInputHost, Explorer Patcher, Notepad | Not integrated: they are installers or replace shell components. The Start Menu is integrated (*Start menu* card). |
+| Explorer Patcher, Notepad | Not integrated: they are installers or replace shell components. The Start Menu is integrated (*Start menu* card). |
 | `set-int-steer-mode.bat` | Not integrated: the script has errors (see below). The "Interrupt Steering" card uses `InterruptSteering.bat`. |
 | CSRSS CPU and IO priority | Not integrated: Windows ignores `PerfOptions` for csrss (it already runs at High, base 13; Realtime changed no thread in a 26H2 test), so the CPU priority setting was removed. A value set by an older toolbox stays in `Image File Execution Options\csrss.exe\PerfOptions` and does nothing. |
 | Restart to BIOS | The *Restart to UEFI settings* action (`shutdown /r /fw`). |

@@ -826,6 +826,13 @@ begin
     SuppressibleMsgBox('Windows'' notifications and calendar couldn''t be turned back on. Install KOS Toolbox again and turn on Windows notifications and calendar there.', mbError, MB_OK, IDOK);
 end;
 
+{ Windows' emoji, clipboard history and touch keyboard, likewise. }
+procedure RestoreTextInput;
+begin
+  if not RenameBack(ExpandConstant('{win}\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost'), 'Windows'' emoji, clipboard history and touch keyboard') then
+    SuppressibleMsgBox('Windows'' emoji, clipboard history and touch keyboard couldn''t be turned back on. Install KOS Toolbox again and turn them on there.', mbError, MB_OK, IDOK);
+end;
+
 { superUser in the Windows folder (as in the KOS image, where PowerRun was): KOS Toolbox, the KOS scripts and RestoreWindowsStart run commands as TrustedInstaller
   through it, so it is always the pinned file (manifests\dependencies.json, SHA-256 checked before and after the copy). Another superUser64.exe there is replaced
   (its SHA-256 is logged): deleted first, so the new file gets the Windows folder's own permissions. The setup records when there was none (SuperUser = 1): the
@@ -1097,7 +1104,10 @@ begin
       if (Part = 'toolbox') and not EqualizerOffEverywhere then
         Log('The equalizer couldn''t be turned off on every device: KOS Toolbox stays installed.')
       else begin
-        if Part = 'toolbox' then RestoreNotifications;
+        if Part = 'toolbox' then begin
+          RestoreNotifications;
+          RestoreTextInput;
+        end;
         if (Part = 'engine') and (EngineCommand('--setup sign-in off') <> 0) then // Windows' Start menu is back already (above)
           Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
         // The boot safety net needs both: the Toolbox runs its SYSTEM task, KOS Engine confirms a good start. Without one, it would undo for nothing.
@@ -1301,6 +1311,7 @@ begin
     Exit;
   end;
   RestoreNotifications;
+  RestoreTextInput;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   Config := ExpandConstant('{commonappdata}\TheKOS\Firewall\config.json');
   if InstalledReg('engine') and FileExists(Engine) then begin
