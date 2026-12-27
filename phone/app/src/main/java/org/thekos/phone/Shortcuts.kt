@@ -96,6 +96,7 @@ object Quick {
     fun run(c: Context, action: String, on: Boolean, done: () -> Unit) {
         val pc = Saved.load(c)
         if (pc == null || !can(c, action) || !working.add(action)) { refresh(c); done(); return }
+        prefs(c).edit().putString("tap", action).remove("end").apply() // the last tap from here on, whichever ends first
         refresh(c)
         Thread({
             val result = try {
@@ -108,7 +109,7 @@ object Quick {
                 if (now != null && now.id == pc.id && now.fingerprint == pc.fingerprint) {
                     if (result.host != null && now.hosts.firstOrNull() != result.host) Saved.save(c, now.answeredAt(result.host))
                     result.gamemode?.let { saw(c, it) }
-                    prefs(c).edit().putString("tap", action).putString("end", result.end.name).putLong("tapAt", System.currentTimeMillis()).apply()
+                    if (prefs(c).getString("tap", null) == action) prefs(c).edit().putString("end", result.end.name).putLong("tapAt", System.currentTimeMillis()).apply()
                 }
                 refresh(c)
                 // before Android 10 a tile has no second line of its own
