@@ -215,6 +215,8 @@ public sealed partial class CouchAppTests
         Assert.Equal("all,Steam,*,?", At(two, "filters")); // no button for a store without a game, none for the user's own programs
         var riot = "feed games-begin\n" + G("riot:9", "Only", "Riot", 5) + "\nfeed games-end" + Open;
         Assert.Equal("all,Riot,*,?", At(riot, "filters"));
+        var newer = "feed games-begin\n" + G("minecraft:java", "J", "Minecraft", 5) + "\n" + G("rockstar:gta5", "V", "Rockstar", 4) + "\n" + G("battlenet:wow", "W", "Battle.net", 3) + "\n" + G("xbox:A.B_8wekyb3d8bbwe!Game", "X", "Xbox", 2) + "\nfeed games-end" + Open;
+        Assert.Equal("all,Xbox,Battle.net,Rockstar,Minecraft,*,?", At(newer, "filters"));
         Assert.Equal("all,*,?", At("feed games-begin\nfeed games-end" + Open, "filters"));
     }
 

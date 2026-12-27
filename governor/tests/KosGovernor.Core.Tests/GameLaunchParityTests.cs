@@ -75,9 +75,13 @@ public sealed class GameLaunchParityTests : IDisposable
         var gog = File_(@"GOG Games\Witcher 3\bin\x64\witcher3.exe");
         var added = File_(@"Games\Ünï\Game.exe");
         var outside = File_(@"Elsewhere\game.exe");
+        var bnet = File_(@"Battle.net\Battle.net.exe");
+        var gta = File_(@"Rockstar Games\Grand Theft Auto V\PlayGTAV.exe");
+        var minecraft = File_(@"Minecraft Launcher\MinecraftLauncher.exe");
+        var userBnet = UserOwned(File_(@"Planted\Battle.net\Battle.net.exe"));
         var userRiot = UserOwned(File_(@"Planted\Riot Client\RiotClientServices.exe"));
         var userGog = UserOwned(File_(@"GOG Games\Witcher 3\bin\x64\planted.exe"));
-        var files = new[] { riot, gog, added, outside, userRiot, userGog };
+        var files = new[] { riot, gog, added, outside, userRiot, userGog, bnet, gta, minecraft, userBnet };
         Assert.Null(KosToolbox.Core.Persistence.AdminFolder.OwnerProblem(riot));   // made by the elevated test: the Administrators group owns it
         Assert.NotNull(KosToolbox.Core.Persistence.AdminFolder.OwnerProblem(userRiot));
         LibraryGame G(string id, string? exe = null, string? data = null, string folder = @"C:\Games\A") => new() { Id = id, Name = "A game", Launcher = "X", Folder = folder, Exe = exe, LaunchData = data };
@@ -94,6 +98,12 @@ public sealed class GameLaunchParityTests : IDisposable
             G("gog:12a", exe: gog, folder: Path.Combine(_dir, @"GOG Games\Witcher 3")), G("gog:1207664663", exe: Path.Combine(_dir, @"GOG Games\Witcher 3\missing.exe"), folder: Path.Combine(_dir, @"GOG Games\Witcher 3")),
             G(GameLibrary.AddedId(added), exe: added), G(GameLibrary.AddedId(added), exe: outside), G(GameLibrary.AddedId(outside) + "x", exe: outside),
             G("battlenet:wow"), G("xbox:halo"), G(""),
+            G("battlenet:hs_beta", data: "WTCG:" + bnet), G("battlenet:newgame", data: ":" + bnet), G("battlenet:hs_beta", data: bnet), G("battlenet:hs_beta", data: "W TCG:" + bnet), G("battlenet:hs_beta", data: "WTCG:" + outside),
+            G("battlenet:HS", data: "WTCG:" + bnet), G("battlenet:hs_beta", data: "WTCG:" + userBnet), G("battlenet:hs_beta", data: "WTCG123456:" + bnet),
+            G("xbox:Contoso.Racing_8wekyb3d8bbwe!Game"), G("xbox:Contoso.Racing_8wekyb3d8bbwe!A.B"), G("xbox:Contoso.Racing_8wekyb3d8bbwe"), G("xbox:Contoso.Racing_8WEKYB3D8BBWE!Game"), G("xbox:Contoso.Racing_8wekyb3d8bbwe!1a"),
+            G("xbox:Contoso Racing_8wekyb3d8bbwe!Game"), G("xbox:Contoso.Racing_8wekyb3d8bbwe!Ga me"), G("xbox:a_b_8wekyb3d8bbwe!Game"), G("xbox:Co_8wekyb3d8bbwe!Game"), G("xbox:Contoso!Racing_8wekyb3d8bbwe!Game"),
+            G("rockstar:gta5", exe: gta, folder: Path.GetDirectoryName(gta)!), G("rockstar:gta5", exe: outside, folder: Path.GetDirectoryName(gta)!), G("rockstar:GTA5", exe: gta, folder: Path.GetDirectoryName(gta)!), G("rockstar:gta5"),
+            G("minecraft:java", data: minecraft), G("minecraft:java", data: outside), G("minecraft:java"), G("minecraft:bedrock", data: minecraft),
             G("riot:valorant.live", data: userRiot),                                                          // another account's program: refused by both
             G("gog:1207664663", exe: userGog, folder: Path.Combine(_dir, @"GOG Games\Witcher 3")),
         };
@@ -105,6 +115,6 @@ public sealed class GameLaunchParityTests : IDisposable
             Assert.True(Equals(engine, start), $"{game.Id} ({game.Exe ?? game.LaunchData}): engine {engine?.ToString() ?? "none"}, KOS Start {start?.ToString() ?? "none"}");
             if (engine is not null) offered++;
         }
-        Assert.Equal(8, offered); // the valid ones above: the comparison isn't "none" everywhere
+        Assert.Equal(14, offered); // the valid ones above: the comparison isn't "none" everywhere
     }
 }

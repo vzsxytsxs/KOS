@@ -28,7 +28,7 @@ public sealed class LibraryGame
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public DateTime? LastPlayed { get; set; }
     /// <summary>The launcher's own window where its storage is managed (null = none known): Steam's storage manager.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? Storage { get; set; }
-    /// <summary>Launcher-specific part Play needs (Riot: RiotClientServices.exe; Epic: namespace:catalog:app); validated again at launch.</summary>
+    /// <summary>Launcher-specific part Play needs (Riot: RiotClientServices.exe; Epic: namespace:catalog:app; Battle.net: code:Battle.net.exe; Minecraft: MinecraftLauncher.exe); validated again at launch.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] public string? LaunchData { get; set; }
 
     /// <summary>The program name the per-game settings and the game list use: the main program, else null (not known yet).</summary>
@@ -54,9 +54,10 @@ public sealed class AddedGame
 
 /// <summary>Where the readers look; the tests point it at synthetic folders and a fake registry. <see cref="Covers"/>: the user's chosen covers
 /// (<see cref="GameCovers"/>); <see cref="Downloaded"/>: the covers downloaded before, null while the option is off (<see cref="CoverDownload"/>).</summary>
-public sealed record LibraryRoots(string ProgramData, string? SteamPath, IRegistryView Registry, string? Covers = null, string? Downloaded = null)
+public sealed record LibraryRoots(string ProgramData, string? SteamPath, IRegistryView Registry, string? Covers = null, string? Downloaded = null, string? LocalAppData = null)
 {
-    public static LibraryRoots Local() => new(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), SteamLibrary.SteamPath(), LocalRegistry.Local, GameCovers.Folder);
+    public static LibraryRoots Local() => new(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), SteamLibrary.SteamPath(), LocalRegistry.Local, GameCovers.Folder,
+        LocalAppData: Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
 }
 
 /// <summary>The registry as the readers see it: "HKLM\..." or "HKCU\..." paths; a missing key or value is null, never an exception.</summary>
@@ -117,7 +118,11 @@ public static class GameLibrary
             catch (Exception ex) { Log.Warn($"Game library: {launcher} couldn't be read ({ex.GetType().Name}: {ex.Message})."); return; }
             if (games.Count > 0) file.Launchers.Add(launcher);
             foreach (var g in games)
+            {
+                // Rockstar's launcher also lists its games bought on another store: that store's entry starts them as they were bought
+                if (launcher == "Rockstar" && file.Games.Exists(o => o.Folder.Equals(g.Folder, StringComparison.OrdinalIgnoreCase))) continue;
                 if (file.Games.Count < MaxGames && g.Id.Length > 0 && g.Name.Length > 0 && seen.Add(g.Id)) file.Games.Add(g);
+            }
         }
         Take("Steam", () => SteamLibrary.Library(roots.SteamPath));
         foreach (var (name, reader) in LauncherReaders.All) Take(name, () => reader(roots));

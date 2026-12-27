@@ -836,7 +836,7 @@ namespace KosStart
     }
 
     // ---------- games (KOS Engine's library cache) ----------
-    const wchar_t* const GameLaunchers[] = { L"steam:", L"epic:", L"ea:", L"ubisoft:", L"riot:", L"gog:", L"added:" };
+    const wchar_t* const GameLaunchers[] = { L"steam:", L"epic:", L"ea:", L"ubisoft:", L"riot:", L"gog:", L"xbox:", L"battlenet:", L"rockstar:", L"minecraft:", L"added:" };
 
     static bool StartsWith(const std::wstring& s, const wchar_t* prefix) { return s.rfind(prefix, 0) == 0; }
 
@@ -957,6 +957,11 @@ namespace KosStart
         start = {};
         const auto& id = game.Id;
         const auto rest = [&](const wchar_t* prefix) { return id.substr(wcslen(prefix)); };
+        // The launcher's own program, by its fixed name.
+        const auto launcher = [&](const std::wstring& path, const wchar_t* name)
+        {
+            return !path.empty() && LocalPath(path) == path && _wcsicmp(path.substr(path.find_last_of(L'\\') + 1).c_str(), name) == 0 && isFile(path) && AdminOwned(path);
+        };
         if (StartsWith(id, L"steam:") && Chars(rest(L"steam:"), 1, 10, Digit)) { start = { true, L"steam://rungameid/" + rest(L"steam:") }; return true; }
         if (StartsWith(id, L"riot:"))
         {
@@ -966,8 +971,7 @@ namespace KosStart
             if (dot != std::wstring::npos && Chars(r.substr(0, dot), 1, 40, riotChar) && Chars(r.substr(dot + 1), 1, 20, riotChar))
             {
                 const auto& client = game.LaunchData;
-                const auto name = client.substr(client.find_last_of(L'\\') + 1);
-                if (client.empty() || LocalPath(client) != client || _wcsicmp(name.c_str(), L"RiotClientServices.exe") != 0 || !isFile(client) || !AdminOwned(client)) return false;
+                if (!launcher(client, L"RiotClientServices.exe")) return false;
                 start = { false, client, L"--launch-product=" + r.substr(0, dot) + L" --launch-patchline=" + r.substr(dot + 1) };
                 return true;
             }
@@ -984,9 +988,36 @@ namespace KosStart
         if (StartsWith(id, L"ea:") && Chars(rest(L"ea:"), 1, 64, [](wchar_t c) { return Letter(c) || Digit(c) || (c && wcschr(L"._:-", c)); }))
         { start = { true, L"origin2://game/launch?offerIds=" + rest(L"ea:") + L"&autoDownload=1" }; return true; }
         if (StartsWith(id, L"ubisoft:") && Chars(rest(L"ubisoft:"), 1, 10, Digit)) { start = { true, L"uplay://launch/" + rest(L"ubisoft:") }; return true; }
-        if (StartsWith(id, L"gog:") && Chars(rest(L"gog:"), 1, 15, Digit))
+        const auto lowerDigit = [](wchar_t c) { return (c >= L'a' && c <= L'z') || Digit(c); };
+        if (StartsWith(id, L"xbox:"))
         {
-            // GOG games carry no DRM: the program the game's own .info names, inside the game's folder.
+            // <package family>!<app>: Windows starts it, as its tile does.
+            const auto app = rest(L"xbox:");
+            const auto bang = app.find(L'!'), mark = app.find(L'_');
+            const auto appId = [](wchar_t c) { return Letter(c) || Digit(c) || c == L'.'; };
+            if (bang == std::wstring::npos || mark == std::wstring::npos || mark > bang || !Chars(app.substr(0, mark), 3, 50, [&](wchar_t c) { return appId(c) || c == L'-'; })
+                || !Chars(app.substr(mark + 1, bang - mark - 1), 13, 13, lowerDigit) || !Chars(app.substr(bang + 1), 1, 64, appId) || !Letter(app[bang + 1])) return false;
+            start = { true, L"shell:AppsFolder\\" + app };
+            return true;
+        }
+        if (StartsWith(id, L"battlenet:") && Chars(rest(L"battlenet:"), 1, 40, [&](wchar_t c) { return lowerDigit(c) || c == L'_'; }))
+        {
+            const auto colon = game.LaunchData.find(L':');
+            if (colon == std::wstring::npos || !Chars(game.LaunchData.substr(0, colon), 0, 8, [](wchar_t c) { return Letter(c) || Digit(c); })) return false;
+            const auto client = game.LaunchData.substr(colon + 1);
+            if (!launcher(client, L"Battle.net.exe")) return false;
+            start = { false, client, colon ? L"--exec=\"launch " + game.LaunchData.substr(0, colon) + L"\"" : L"--game=" + rest(L"battlenet:") };
+            return true;
+        }
+        if (id == L"minecraft:java")
+        {
+            if (!launcher(game.LaunchData, L"MinecraftLauncher.exe")) return false;
+            start = { false, game.LaunchData };
+            return true;
+        }
+        if ((StartsWith(id, L"gog:") && Chars(rest(L"gog:"), 1, 15, Digit)) || (StartsWith(id, L"rockstar:") && Chars(rest(L"rockstar:"), 1, 30, [&](wchar_t c) { return lowerDigit(c) || c == L'_'; })))
+        {
+            // GOG games carry no DRM: the program the game's own .info names; a Rockstar game's own program brings its launcher up. Inside the game's folder.
             const auto& exe = game.Exe;
             if (!InFolder(exe, game.Folder) || LocalPath(exe) != exe || !ExeName(exe) || !isFile(exe) || !AdminOwned(exe)) return false;
             start = { false, exe };
