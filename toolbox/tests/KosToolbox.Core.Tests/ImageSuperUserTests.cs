@@ -164,6 +164,7 @@ public class ImageSuperUserTests
         Assert.Contains("if exist \"%SEH%.old\" if not exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
         Assert.Contains("-NewName \"ShellExperienceHost.exe\"\r\nif exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
         var tih = Read(@"image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\TextInputHost Enable-Disable.bat");
+        Assert.Contains("Image File Execution Options\\TextInputHost.exe\" /v Debugger >nul 2>&1 && goto failed\r\nif not exist \"%TIH%.exe\"", tih); // still blocked: not on
         Assert.Contains("Move-Item -Force -Path \"%TIH%.exe\" -Destination \"%TIH%.old\"", tih);
         Assert.Contains("if exist \"%TIH%.old\" if not exist \"%TIH%.exe\" goto done\r\ngoto failed", tih);
         Assert.Contains("-NewName \"TextInputHost.exe\"\r\nif exist \"%TIH%.exe\" goto done\r\ngoto failed", tih);

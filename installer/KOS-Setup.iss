@@ -826,10 +826,17 @@ begin
     SuppressibleMsgBox('Windows'' notifications and calendar couldn''t be turned back on. Install KOS Toolbox again and turn on Windows notifications and calendar there.', mbError, MB_OK, IDOK);
 end;
 
-{ Windows' emoji, clipboard history and touch keyboard, likewise. }
+{ Windows' emoji, clipboard history and touch keyboard, likewise; and the block KOS's script wrote until 2026-12-27 instead of renaming (KOS's own value only). }
 procedure RestoreTextInput;
+var
+  Key, Debugger: String;
+  Back: Boolean;
 begin
-  if not RenameBack(ExpandConstant('{win}\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost'), 'Windows'' emoji, clipboard history and touch keyboard') then
+  Back := RenameBack(ExpandConstant('{win}\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost'), 'Windows'' emoji, clipboard history and touch keyboard');
+  Key := 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\TextInputHost.exe';
+  if RegQueryStringValue(HKLM64, Key, 'Debugger', Debugger) and (Pos('\systray.exe', Lowercase(Debugger)) > 0) then
+    if not RegDeleteValue(HKLM64, Key, 'Debugger') then Back := False;
+  if not Back then
     SuppressibleMsgBox('Windows'' emoji, clipboard history and touch keyboard couldn''t be turned back on. Install KOS Toolbox again and turn them on there.', mbError, MB_OK, IDOK);
 end;
 

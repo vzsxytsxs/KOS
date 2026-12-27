@@ -52,6 +52,7 @@ public class InstallerWindowsStartTests
         Assert.Contains(@"ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost')", Body(Iss(), "procedure RestoreNotifications;"));
         Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, "RestoreTextInput;"));
         Assert.Contains(@"MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost')", Body(Iss(), "procedure RestoreTextInput;"));
+        Assert.Matches(@"Pos\('\\systray\.exe', Lowercase\(Debugger\)\) > 0\) then\s+if not RegDeleteValue\(HKLM64, Key, 'Debugger'\) then Back := False;", Body(Iss(), "procedure RestoreTextInput;")); // the older script's block
         Assert.Matches(@"if Part = 'toolbox' then begin\s+RestoreNotifications;\s+RestoreTextInput;\s+end;", Body(Iss(), "procedure InstallParts;")); // the Toolbox alone taken away
     }
 

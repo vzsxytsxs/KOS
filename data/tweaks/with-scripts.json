@@ -252,8 +252,8 @@
       {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\TextInputHost.exe", "name": "Debugger", "kind": "String", "targets": {"on": null, "off": {"any": true}}}
     ],
     "scripts": {
-      "on": {"path": "Setup\\3-Support\\Windows Features\\TextInputHost Enable-Disable.bat", "sha256": "9AE873EA06628C30E645E8F35B5D16770788D0FA61C92CD3982D8E475CDC7C71", "args": "1"},
-      "off": {"path": "Setup\\3-Support\\Windows Features\\TextInputHost Enable-Disable.bat", "sha256": "9AE873EA06628C30E645E8F35B5D16770788D0FA61C92CD3982D8E475CDC7C71", "args": "2"}
+      "on": {"path": "Setup\\3-Support\\Windows Features\\TextInputHost Enable-Disable.bat", "sha256": "AF15046E592F4659A8D7B45837611517B695F483834610CE26A98EBD5E0B7E19", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\TextInputHost Enable-Disable.bat", "sha256": "AF15046E592F4659A8D7B45837611517B695F483834610CE26A98EBD5E0B7E19", "args": "2"}
     },
     "kosDefault": "on",
     "windowsDefault": "on",
