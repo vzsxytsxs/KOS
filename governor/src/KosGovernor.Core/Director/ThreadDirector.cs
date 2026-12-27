@@ -365,6 +365,8 @@ public sealed class ThreadDirector(CpuTopology topo)
         if (h is null || !Affinity.Same(h, game.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not { } current) return false;
         var previous = state.Placed.Find(p => p.Pid == game.Pid && p.Create == game.CreateTime)?.Previous ?? current;
         if (!Place(state, h, game.Pid, game.CreateTime, mask, previous)) return false;
+        // Back to what the game had: nothing left to keep or undo, and CPU sets something else gives it later stay.
+        if (mask == previous) state.Placed.RemoveAll(p => p.Pid == game.Pid && p.Create == game.CreateTime);
         _placed = mask;
         return true;
     }

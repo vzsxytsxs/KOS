@@ -110,6 +110,30 @@ public sealed class ThreadDirectorCoresTests : IDisposable
         Run(30, 0.0);
         Assert.Equal(0UL, GameSets);
         Assert.DoesNotContain(_director.Snapshot(_state).Cores, c => c.Role is "Free" or "Own");
+        // nothing of the director's is left: CPU sets something else gives the game now stay
+        Assert.Empty(_state.Placed);
+        var first = 1UL << Topo.Cpus[0].Index;
+        using (var h = ProcessControl.Open(_process.Id, Native.ProcessQueryLimited | Native.ProcessSetLimited)!)
+        {
+            var ids = Topo.CpuSetIds(first);
+            Assert.True(Native.SetProcessDefaultCpuSets(h, ids, (uint)ids.Length));
+        }
+        Run(25, 0.0);
+        Assert.Equal(first, GameSets);
+    }
+
+    [Fact]
+    public void OnAutomaticABusyThreadReallyGetsACore()
+    {
+        if (TooSmall) return;
+        _director.Stop(_state);
+        _settings.HeavyThreads = 0;
+        Tick();
+        Run(2, 0.9, 0.8, 0.7);
+        var given = ThreadDirector.HeavyCount(0, Topo, Topo.AllMask);
+        Assert.Equal(Math.Min(given, Topo.Cores.Count - 2), _state.Isolated.Count);
+        Assert.NotEqual(0UL, Core(0));
+        Assert.Equal(Topo.AllMask & ~Core(0) & ~Core(1), GameSets);
     }
 
     [Fact]
@@ -211,13 +235,13 @@ public sealed class ThreadDirectorCoresTests : IDisposable
         Run(1, 0.42, 0.1);                                                                           // a dip starts over
         Run(5, 0.42, 1.0);
         Assert.Equal(core, Core(0));
-        Run(4, 0.42, 1.0);
+        for (var s = 0; Core(1) == 0 && s < 4; s++) Run(1, 0.42, 1.0);
         Assert.Equal((0UL, core), (Core(0), Core(1)));
         Assert.Equal(Topo.AllMask & ~core, GameSets);
-        // the other way round at once: the core stays for ten seconds
-        Run(7, 1.0, 0.3);
-        Assert.Equal(core, Core(1));
-        Run(6, 1.0, 0.3);
+        // the other way round at once: five seconds of it are over by the eighth, but the core stays until ten after the last change
+        Run(9, 1.0, 0.21);
+        Assert.Equal((0UL, core), (Core(0), Core(1)));
+        Run(1, 1.0, 0.21);
         Assert.Equal((core, 0UL), (Core(0), Core(1)));
     }
 
@@ -293,9 +317,9 @@ public sealed class ThreadDirectorCoresTests : IDisposable
     [Fact]
     public void TheGamesLoadIsWhatIsMeasuredOnItsSharedCores()
     {
-        if (Topo.Cores.Count < 6) return;
-        // the first half of this PC's cores as a V-Cache CCD
-        var half = Topo.Cpus.Count / 2;
+        if (TooSmall) return;
+        // the first half of this PC's cores as a V-Cache CCD, three at least (one to give, two shared): CI's four are three and one
+        var half = Math.Max(3, Topo.Cpus.Count / 2);
         var x3d = new CpuTopology(Topo.Cpus.Select((c, i) => c with { Cache = i < half ? 0 : 1 }), new Dictionary<int, long> { [0] = 96L << 20, [1] = 32L << 20 });
         var vcache = x3d.VCacheMask!.Value;
         var director = new ThreadDirector(x3d) { SaveJournal = _ => { } };
