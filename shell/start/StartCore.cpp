@@ -15,6 +15,7 @@
 #include "BarClick.h"
 #include "PanelCore.h"
 #include "PhoneCore.h"
+#include "CalendarCore.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -1589,5 +1590,38 @@ extern "C"
     {
         const auto s = KosStart::PanelSpot(edge, left, top, right, bottom, width, height, gap);
         *x = s.X; *y = s.Y;
+    }
+}
+
+// ---------- tests of the calendar's days (CalendarCore.h; declared here only) ----------
+extern "C"
+{
+    __declspec(dllexport) int KosCalendarDay(int y, int m, int d) { return KosStart::DayNumber({ y, m, d }); }
+    __declspec(dllexport) void KosCalendarDate(int number, int* out) { const auto d = KosStart::DateOf(number); out[0] = d.Y; out[1] = d.M; out[2] = d.D; }
+    __declspec(dllexport) int KosCalendarGrid(int y, int m, int first) { return KosStart::GridStart(y, m, first); }
+    __declspec(dllexport) int KosCalendarDaysIn(int y, int m) { return KosStart::DaysIn(y, m); }
+    __declspec(dllexport) int KosCalendarWheel(int delta, int* rest) { return KosStart::WheelNotches(delta, *rest); }
+    /// Opened on today (year, month, day), then count steps of (what, value): 0 Go, 1 Pick, 2 Month, 3 Months, 4 Back, 5 NewDay (a day
+    /// number). out: today, the chosen day, the year and month in view, whether the months show, how far the day is, AtToday.
+    __declspec(dllexport) int KosCalendarView(const int* today, const int* steps, int count, int* out)
+    {
+        KosStart::CalendarView v;
+        v.Open({ today[0], today[1], today[2] });
+        for (int i = 0; i < count; i++)
+        {
+            const int value = steps[i * 2 + 1];
+            switch (steps[i * 2])
+            {
+            case 0: v.Go(value); break;
+            case 1: v.Pick(value); break;
+            case 2: v.Month(value); break;
+            case 3: v.Months = value != 0; break;
+            case 4: v.Back(); break;
+            default: v.NewDay(KosStart::DateOf(value)); break;
+            }
+        }
+        const int all[] = { v.Today.Y, v.Today.M, v.Today.D, v.Day.Y, v.Day.M, v.Day.D, v.Y, v.M, v.Months ? 1 : 0, v.Away(), v.AtToday() ? 1 : 0 };
+        std::copy(std::begin(all), std::end(all), out);
+        return 11;
     }
 }

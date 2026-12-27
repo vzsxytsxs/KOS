@@ -349,6 +349,21 @@ namespace
         })), false);
     }
 
+#ifdef KOS_START_PROBE
+    /// The parts inside a tray button, for the log: the type, the name, the automation id and the size of each.
+    void LogTree(const DependencyObject& element, int depth = 0)
+    {
+        for (int i = 0, n = Media::VisualTreeHelper::GetChildrenCount(element); i < n && depth < 24; i++)
+        {
+            const auto child = Media::VisualTreeHelper::GetChild(element, i);
+            if (const auto e = child.try_as<FrameworkElement>())
+                StartLog(std::wstring(depth * 2 + 2, L' ') + std::wstring(winrt::get_class_name(e)) + L" '" + std::wstring(e.Name()) + L"' id '" + std::wstring(Automation::AutomationProperties::GetAutomationId(e)) + L"' "
+                    + std::to_wstring(static_cast<int>(e.ActualWidth())) + L"x" + std::to_wstring(static_cast<int>(e.ActualHeight())) + (e.Visibility() == Visibility::Visible ? L"" : L" collapsed"));
+            LogTree(child, depth + 1);
+        }
+    }
+#endif
+
     /// The tray button's icons (network, volume, battery) are controls of their own that answer a click before the button around them
     /// hears of it: each one's template root gets the handlers too. They come and go: looked for again whenever the pointer comes in.
     void AttachInside(const DependencyObject& element, const std::shared_ptr<bool>& taken, int depth = 0)
@@ -455,6 +470,13 @@ void KosStartElement(const std::wstring& name, const std::wstring& type, const F
 {
 #ifdef KOS_START_TEST_UNKNOWN // VM failure build: an Explorer whose Start button isn't the one expected
     if (name != L"LaunchListButton-unknown") return;
+#endif
+#ifdef KOS_START_PROBE
+    if (name == L"NotificationCenterButton")
+    {
+        StartLog(L"clock button: " + type);
+        element.PointerEntered([](const winrt::Windows::Foundation::IInspectable& sender, auto&&) { try { StartLog(L"clock button's parts:"); LogTree(sender.as<DependencyObject>()); } catch (...) { /* inside Explorer: never throw */ } });
+    }
 #endif
     const bool tray = KosStart::TrayGroupButton(type.c_str(), name.c_str());
     if (!tray && (name != L"LaunchListButton" || type != L"Taskbar.ExperienceToggleButton" || Automation::AutomationProperties::GetAutomationId(element) != L"StartButton")) return;

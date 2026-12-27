@@ -116,6 +116,13 @@ namespace KosStart::Text
     inline const Pair PanelBtLockedHow{ L"To use Bluetooth again, turn it on in KOS Toolbox.", L"Para usar o Bluetooth de novo, ligue-o no KOS Toolbox." };
     inline const Pair PanelOpenToolbox{ L"Open KOS Toolbox", L"Abrir o KOS Toolbox" };
 
+    // The clock's calendar (Calendar.h), in the language of Windows' regional format.
+    inline const Pair CalendarToday{ L"Today", L"Hoje" };
+    inline const Pair CalendarInOne{ L"in %d day", L"daqui a %d dia" };
+    inline const Pair CalendarInFormat{ L"in %d days", L"daqui a %d dias" };
+    inline const Pair CalendarAgoOne{ L"%d day ago", L"h\u00E1 %d dia" };
+    inline const Pair CalendarAgoFormat{ L"%d days ago", L"h\u00E1 %d dias" };
+
     // The phone's panel (PhonePanel.h).
     inline const Pair PhoneTitle{ L"Phone", L"Celular" };
     inline const Pair PhoneConnected{ L"Connected over Wi-Fi", L"Conectado pelo Wi-Fi" };
