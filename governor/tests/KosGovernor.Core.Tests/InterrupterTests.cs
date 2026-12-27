@@ -5,6 +5,7 @@ using static KosToolbox.Core.SystemInfo.InterrupterKind;
 namespace KosGovernor.Core.Tests;
 
 /// <summary>Who takes the processor from the game (made-up thread switches), what each program is, and holding one back and putting it back.</summary>
+[Collection("ConfigStore.Root")] // the journal and the log go to the test's own folder
 public class InterrupterTests
 {
     // ---------- counting ----------
@@ -39,6 +40,13 @@ public class InterrupterTests
         var by = Count(new(500, 0, 20, 1, true), new(510, 0, 40, 20, false), new(515, 0, 1, 40, false));
         Assert.Equal((10, 1), by[Backup]);
         Assert.Equal((5, 1), by[Sys]);
+    }
+
+    [Fact]
+    public void OneThatRanTwiceInTheSameWaitInterruptedOnce()
+    {
+        var by = Count(new(500, 0, 20, 1, true), new(505, 0, 40, 20, false), new(510, 0, 20, 40, false), new(520, 0, 1, 20, false));
+        Assert.Equal((15, 1), by[Backup]);
     }
 
     [Fact]
@@ -143,6 +151,11 @@ public class InterrupterTests
     [InlineData("NordVPN.exe", Security)]
     [InlineData("msedgewebview2.exe", Shared)]
     [InlineData("DSX.exe", Peripheral)]
+    [InlineData("Obsidian.exe", Program)]      // not OBS
+    [InlineData("CiscoCollabHost.exe", Program)] // not Comodo's cis.exe
+    [InlineData("Kostal.exe", Program)]        // not KOS
+    [InlineData("AgentRansack.exe", Program)]  // not Battle.net's Agent.exe
+    [InlineData("Agent.exe", Launcher)]
     public void WhatEachProgramIsAndOnlyAnOrdinaryOneMayBeSuspended(string exe, InterrupterKind kind)
     {
         Assert.Equal(kind, Interruptions.KindOf(exe, @"C:\Program Files\x\" + exe, false, true));
@@ -353,6 +366,138 @@ public class InterrupterTests
         var more = Rule();
         more.Priority = CpuPriority.Idle;
         Assert.NotNull(Validation.RuleProblem(more, [more], [], CpuTopology.Current));
+    }
+
+    // ---------- the engine around it ----------
+
+    const string GameExe = "kostestgamea.exe";
+    static readonly int Session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+    static ProcessEntry R(int pid, string name, bool suspended = false) => P(pid, name, suspended) with { SessionId = Session };
+    int _front = 10;
+    Engine NewEngine(params ProcessRule[] rules)
+    {
+        var engine = new Engine { SystemEffects = false, HeldBack = new(_hold, GamemodeSystem.Save), Foreground = () => _front };
+        engine.Use(new() { Profiles = [new() { Name = "A", System = new() { BackgroundEfficiency = false }, OnEnable = new() { Rules = [.. rules] } }],
+            AutoGamemode = new() { OffDelaySeconds = 0, Games = [new GameEntry("kostestgamea", "Game A", false)] } });
+        return engine;
+    }
+
+    [Fact]
+    public void TheEngineHoldsTheChosenProgramWhileTheGameIsInFrontAndPutsItBackWhenGamemodeEnds()
+    {
+        var engine = NewEngine(Suspend);
+        List<ProcessEntry> open = [R(10, GameExe), R(7, "backup.exe")], held = [R(10, GameExe), R(7, "backup.exe", true)];
+        engine.Hold(open);
+        Assert.Empty(_hold.Did); // no gamemode
+        engine.Automatic(open);
+        engine.Hold(open);       // every other gamemode option is off: it works all the same
+        Assert.True(engine.Directing); // looked at every second from now on
+        _front = 99;
+        engine.Hold(held);
+        _front = 10;
+        engine.Hold(open);
+        Assert.Equal(["suspend 7", "resume 7", "suspend 7"], _hold.Did);
+        Assert.Contains("backup.exe", File.ReadAllText(GamemodeSystem.StatePath)); // journaled
+        engine.Automatic([R(7, "backup.exe", true)]);
+        engine.RestoreSystem([R(7, "backup.exe", true)]);
+        Assert.Equal("resume 7", _hold.Did[^1]);
+        Assert.Null(engine.State);
+        Assert.False(File.Exists(GamemodeSystem.StatePath));
+    }
+
+    [Fact]
+    public void TheGameItselfIsNeverHeldAndNobodyElsePutsAChosenProgramInAnotherMode()
+    {
+        var game = new ProcessRule { Exe = GameExe, UndoAtEnd = true, Efficiency = Efficiency.On };
+        var engine = NewEngine(game, Suspend);
+        List<ProcessEntry> open = [R(10, GameExe), R(7, "backup.exe"), R(8, "other.exe")];
+        var byPid = open.ToDictionary(p => p.Pid);
+        Assert.True(engine.Throttleable(open[1], byPid));
+        engine.Automatic(open);
+        engine.Hold(open);
+        Assert.Equal(["suspend 7"], _hold.Did);
+        Assert.False(engine.Throttleable(open[1], byPid));
+        Assert.True(engine.Throttleable(open[2], byPid));
+        engine.RestoreSystem(open);
+    }
+
+    [Fact]
+    public void WhatGamemodesEndCouldntResumeStaysInTheJournalAndIsTriedOnAndByTheNextGamemode()
+    {
+        var engine = NewEngine(Suspend);
+        List<ProcessEntry> open = [R(10, GameExe), R(7, "backup.exe")], left = [R(7, "backup.exe", true)];
+        engine.Automatic(open);
+        engine.Hold(open);
+        _hold.WontResume = true;
+        engine.Automatic(left);
+        engine.RestoreSystem(left);
+        Assert.Contains("backup.exe", File.ReadAllText(GamemodeSystem.StatePath)); // a crash now still finds it
+        engine.Hold(left);
+        Assert.Contains("backup.exe", File.ReadAllText(GamemodeSystem.StatePath));
+        engine.TakeUnreleased();
+        Assert.Equal(7, Assert.Single(engine.State!.Held).Pid);
+        engine.RestoreSystem(left);
+        _hold.WontResume = false;
+        engine.Hold(left);
+        Assert.Equal(["suspend 7", "resume 7"], _hold.Did);
+        Assert.False(File.Exists(GamemodeSystem.StatePath));
+    }
+
+    [Fact]
+    public void AnEngineThatCrashedPutsBackARealProgramAtItsNextStart()
+    {
+        using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("ping.exe", "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false })!;
+        try
+        {
+            ProcessEntry Now() => Snapshot.Take().First(x => x.Pid == p.Id);
+            GamemodeSystem.Save(new() { Held = [new() { Pid = p.Id, Create = Now().CreateTime, Exe = "PING.EXE", Suspended = true }] });
+            Assert.True(new HeldPrograms.Windows().Suspend(Now()));
+            Assert.True(SpinWait.SpinUntil(() => Now().Suspended, 5000));
+            GamemodeSystem.RecoverAtStart();
+            Assert.True(SpinWait.SpinUntil(() => !Now().Suspended, 5000));
+            Assert.False(File.Exists(GamemodeSystem.StatePath));
+        }
+        finally { p.Kill(); }
+    }
+
+    // ---------- when it looks, and the report ----------
+
+    [Fact]
+    public void ItLooksAfterAMinuteInFrontThenEveryFiveAndAtMostTwelveTimes()
+    {
+        var s = new LookSchedule();
+        var starts = new List<double>();
+        for (double t = 0; t < 3 * 3_600_000; t += 250) if (s.Next(t, 0) == LookStep.Start) starts.Add(t);
+        Assert.Equal((LookSchedule.MaxLooks, 60_000, 365_000), (starts.Count, starts[0], starts[1])); // five minutes after the first ended
+    }
+
+    [Fact]
+    public void LeavingTheGameThrowsTheLookAwayAndARefusalEndsThem()
+    {
+        var s = new LookSchedule();
+        Assert.Equal(LookStep.None, s.Next(59_000, 0));
+        Assert.Equal(LookStep.Start, s.Next(60_000, 0));
+        Assert.Equal(LookStep.Wait, s.Next(62_000, 0));
+        Assert.Equal(LookStep.Discard, s.Next(63_000, double.NaN));
+        Assert.Equal(LookStep.None, s.Next(124_000, 100_000));
+        Assert.Equal(LookStep.Start, s.Next(160_000, 100_000));
+        Assert.Equal(LookStep.Discard, s.Next(166_000, 161_000)); // out and back in during it
+        Assert.Equal(LookStep.Start, s.Next(300_000, 161_000));
+        Assert.Equal(LookStep.Read, s.Next(305_000, 161_000));
+        s = new LookSchedule();
+        s.Next(60_000, 0);
+        s.GiveUp();
+        Assert.False(s.Looking);
+        Assert.Equal(LookStep.None, s.Next(10_000_000, 0));
+    }
+
+    [Fact]
+    public void TheSessionReportCarriesThem()
+    {
+        var rec = new SessionRecorder("Default", live: false) { Interrupters = new() { Samples = 2, Seconds = 10, List = [new() { Exe = "backup.exe", Kind = Security, Ms = 5, Times = 3 }] } };
+        var json = System.Text.Json.JsonSerializer.Serialize(new GamemodeSessionList { Sessions = [rec.Build(DateTime.Now, [])] });
+        var back = System.Text.Json.JsonSerializer.Deserialize<GamemodeSessionList>(json)!.Sessions[0].Interrupters!;
+        Assert.Equal((2, "backup.exe", Security, 3), (back.Samples, back.List[0].Exe, back.List[0].Kind, back.List[0].Times));
     }
 
     [Fact]

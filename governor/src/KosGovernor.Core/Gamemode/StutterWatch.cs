@@ -22,9 +22,7 @@ internal sealed class StutterWatch : IDisposable
     const double KernelAfterMs = 10_000;
     /// <summary>Less of the game than this (a launcher's window) isn't enough to say it didn't stutter.</summary>
     const double MinJudgedMs = 10_000;
-    /// <summary>Who interrupts the game: a look of <see cref="LookMs"/> after a minute in front, then every five, at most <see cref="MaxLooks"/> a session.</summary>
-    internal const double LookMs = 5000, FirstLookMs = 60_000, NextLookMs = 300_000;
-    internal const int MaxLooks = 12, MaxInterrupters = 8;
+    internal const int MaxInterrupters = 8;
 
     readonly StutterTrace _trace;
     readonly StutterFinder _finder = new();
@@ -60,7 +58,7 @@ internal sealed class StutterWatch : IDisposable
     long _lost;
     IReadOnlyList<ProcessEntry> _snapshot = [];
     double _snapshotAt;
-    double _lookSince = double.NaN, _lookDue = double.NaN;
+    readonly LookSchedule _look = new();
     int _looks;
     double _lookedSeconds;
     readonly Dictionary<int, int> _owners = new();
@@ -79,7 +77,7 @@ internal sealed class StutterWatch : IDisposable
         // This thread owns the trace, the counters and the sensors: it closes them itself, however late it ends.
         Run("Stutter watch", () =>
         {
-            try { Loop(); if (!double.IsNaN(_lookSince)) _trace.EndSwitches(read: false); if (_waiting.Count > 0) Judge(StutterTrace.Now); }
+            try { Loop(); if (_look.Looking) _trace.EndSwitches(read: false); if (_waiting.Count > 0) Judge(StutterTrace.Now); }
             catch { _failed = true; throw; }
             finally { _done.Set(); _trace.Dispose(); _cpuSensors?.Dispose(); _pdh?.Dispose(); }
         });
@@ -186,24 +184,21 @@ internal sealed class StutterWatch : IDisposable
     /// <summary>A few seconds of thread switches, only while the game stays in front: elsewhere the answer isn't about playing.</summary>
     void Look(double now)
     {
-        if (!double.IsNaN(_lookSince))
+        var next = _look.Next(now, _frontSince);
+        if (next == LookStep.Start && !_trace.StartSwitches()) _look.GiveUp();
+        if (next is LookStep.Wait or LookStep.Read or LookStep.Discard)
         {
             foreach (var p in _snapshot)
             {
                 _met[p.Pid] = p; // also one that closes before the end
                 foreach (var t in p.Threads) _owners[t.Tid] = p.Pid;
             }
-            var left = double.IsNaN(_frontSince) || _frontSince > _lookSince;
-            if (!left && now - _lookSince < LookMs) return;
-            var switches = _trace.EndSwitches(read: !left);
-            (_lookSince, _lookDue) = (double.NaN, now + (left ? FirstLookMs : NextLookMs));
-            if (!left) Interrupted(switches);
+            if (next == LookStep.Wait) return;
+            var switches = _trace.EndSwitches(read: next == LookStep.Read);
+            if (next == LookStep.Read) Interrupted(switches);
             _owners.Clear();
             _met.Clear();
-            return;
         }
-        if (double.IsNaN(_frontSince) || _looks >= MaxLooks || now - _frontSince < FirstLookMs || now < _lookDue) return;
-        if (_trace.StartSwitches()) _lookSince = now; else _looks = MaxLooks; // refused: not asked again this session
     }
 
     void Interrupted(List<Switch> switches)
@@ -348,4 +343,37 @@ internal sealed class StutterWatch : IDisposable
 
     [StructLayout(LayoutKind.Sequential)] struct CursorInfo { public int Size, Flags; public IntPtr Cursor; public int X, Y; }
     [DllImport("user32.dll")] static extern bool GetCursorInfo(ref CursorInfo info);
+}
+
+internal enum LookStep { None, Start, Wait, Read, Discard }
+
+/// <summary>When to look at who interrupts the game: <see cref="LookMs"/> after a minute in front, then every five, at most <see cref="MaxLooks"/> a
+/// session. One during which the game left the front is thrown away and tried again after another minute.</summary>
+internal sealed class LookSchedule
+{
+    internal const double LookMs = 5000, FirstMs = 60_000, NextMs = 300_000;
+    internal const int MaxLooks = 12;
+    double _since = double.NaN, _due = double.NaN;
+    int _done;
+    public bool Looking => !double.IsNaN(_since);
+
+    /// <param name="frontSince">Since when the game has been in front; NaN = it isn't.</param>
+    public LookStep Next(double now, double frontSince)
+    {
+        if (Looking)
+        {
+            var left = double.IsNaN(frontSince) || frontSince > _since;
+            if (!left && now - _since < LookMs) return LookStep.Wait;
+            (_since, _due) = (double.NaN, now + (left ? FirstMs : NextMs));
+            if (left) return LookStep.Discard;
+            _done++;
+            return LookStep.Read;
+        }
+        if (double.IsNaN(frontSince) || _done >= MaxLooks || now - frontSince < FirstMs || now < _due) return LookStep.None;
+        _since = now;
+        return LookStep.Start;
+    }
+
+    /// <summary>Windows refused the trace: not asked again this session.</summary>
+    public void GiveUp() => (_since, _done) = (double.NaN, MaxLooks);
 }

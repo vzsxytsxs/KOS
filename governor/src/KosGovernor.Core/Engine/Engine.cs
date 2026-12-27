@@ -313,15 +313,15 @@ public sealed class Engine
     }
 
     /// <summary>Programs the user chose to hold back during games, in the profile in use.</summary>
-    void Hold(List<ProcessEntry> snapshot)
+    internal void Hold(IReadOnlyList<ProcessEntry> snapshot)
     {
-        if (!SystemEffects) return;
+        if (Holder is not { } holder) return;
         try
         {
             if (!Gamemode)
             {
                 if (_unreleased is null) return;
-                HeldPrograms.Real.Restore(_unreleased, snapshot); // tried again until it works
+                holder.Restore(_unreleased, snapshot); // tried again until it works
                 GamemodeSystem.Forget(_unreleased);
                 if (_unreleased.Held.Count == 0) _unreleased = null;
                 return;
@@ -330,12 +330,17 @@ public sealed class Engine
             var state = _system ??= new(); // no other gamemode option is on
             var rules = _heldRules.Where(r => !IsGame(r.Exe));
             var tree = snapshot.Any(p => IsGame(p.Name)) ? GameTree(snapshot) : [];
-            var front = Native.ForegroundPid();
-            HeldPrograms.Real.Tick(state, snapshot, rules, tree, tree.Contains(front) || front == Environment.ProcessId, _session); // the engine's own panel over the game is still the game
+            var front = Foreground();
+            holder.Tick(state, snapshot, rules, tree, tree.Contains(front) || front == Environment.ProcessId, _session); // the engine's own panel over the game is still the game
         }
         catch (Exception ex) { Log.Warn($"Gamemode: holding programs back failed: {ex.Message}"); }
     }
 
+    /// <summary>Tests: held programs that are only made up, and which window is in front.</summary>
+    internal HeldPrograms? HeldBack { get; init; }
+    internal Func<int> Foreground { get; init; } = Native.ForegroundPid;
+    HeldPrograms? Holder => HeldBack ?? (SystemEffects ? HeldPrograms.Real : null);
+    internal GamemodeSystemState? State => _system;
     List<ProcessRule> _heldRules = [];
     /// <summary>A gamemode that ended with programs Windows wouldn't resume yet.</summary>
     GamemodeSystemState? _unreleased;
@@ -632,7 +637,7 @@ public sealed class Engine
     /// Can go into efficiency mode in the background: a program of this session at normal priority or lower (audio and capture programs
     /// often raise theirs), not a game or something a game opened, without a rule of its own or from the program that opened it.
     /// </summary>
-    bool Throttleable(ProcessEntry p, Dictionary<int, ProcessEntry> byPid) =>
+    internal bool Throttleable(ProcessEntry p, Dictionary<int, ProcessEntry> byPid) =>
         p.SessionId == _session && p.BasePriority <= 8 && !IsGame(p.Name) && !_active.ContainsKey(p.Name) && !_tree.ContainsKey(p.Pid) && !_heldRules.Any(r => r.Exe.Equals(p.Name, StringComparison.OrdinalIgnoreCase))
         && !(byPid.TryGetValue(p.ParentPid, out var parent) && parent.CreateTime <= p.CreateTime && IsGame(parent.Name));
 
@@ -686,7 +691,7 @@ public sealed class Engine
             _gamemodeFlag ??= new EventWaitHandle(false, EventResetMode.ManualReset, Names.GamemodeOn);
             // Windows changes (plan, services, transparency...): the previous state is saved so it can be undone.
             if (_system is null) _system = GamemodeSystem.Apply(Sys);
-            if (_unreleased is { } left) { (_system ??= new()).Held.AddRange(left.Held); _unreleased = null; }
+            TakeUnreleased();
             _directorSummary = new DirectorSummary();
             _directorIdlePublished = false;
             try { if (Config.General.SessionReport) _recorder ??= new SessionRecorder(profile.Name, stutters: () => new StutterWatch()); }
@@ -793,13 +798,21 @@ public sealed class Engine
         catch (Exception ex) { Log.Warn($"Gamemode: turning low-latency audio off failed: {ex.Message}"); }
     }
 
-    void RestoreSystem()
+    internal void RestoreSystem(IReadOnlyList<ProcessEntry>? running = null)
     {
         _director.Reset();
         if (_system is null) return;
-        GamemodeSystem.Restore(_system);
+        GamemodeSystem.Restore(_system, Holder ?? HeldPrograms.Real, running);
         if (_system.Held.Count > 0) _unreleased = _system;
         _system = null;
+    }
+
+    /// <summary>A new gamemode carries on with what the last one couldn't put back: its journal takes the place of the old one.</summary>
+    internal void TakeUnreleased()
+    {
+        if (_unreleased is not { } left) return;
+        (_system ??= new()).Held.AddRange(left.Held);
+        _unreleased = null;
     }
 
     /// <summary>Saves the running session's report (once). At exit the host calls it last: nothing that must be put back waits for it.</summary>

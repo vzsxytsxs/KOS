@@ -178,7 +178,7 @@ public static class GamemodeSystem
     const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     static readonly HashSet<string> Restarted = new(StringComparer.OrdinalIgnoreCase);
 
-    static string StatePath => Path.Combine(ConfigStore.Directory, "gamemode-state.json");
+    internal static string StatePath => Path.Combine(ConfigStore.Directory, "gamemode-state.json");
 
     /// <summary>On gamemode enable. Returns the state to undo (null = nothing was changed).</summary>
     public static GamemodeSystemState? Apply(GamemodeSystemSettings s)
@@ -355,9 +355,12 @@ public static class GamemodeSystem
     /// On disable: undoes in reverse order, and only what is still as gamemode left it (if the user changed the power plan
     /// during the game, their change stays).
     /// </summary>
-    public static void Restore(GamemodeSystemState state)
+    public static void Restore(GamemodeSystemState state) => Restore(state, HeldPrograms.Real, null);
+
+    /// <param name="running">Null = read now.</param>
+    internal static void Restore(GamemodeSystemState state, HeldPrograms holder, IReadOnlyList<ProcessEntry>? running)
     {
-        if (state.Held.Count > 0) Step("programs held back during the game", () => HeldPrograms.Real.Restore(state, Snapshot.Take()));
+        if (state.Held.Count > 0) Step("programs held back during the game", () => holder.Restore(state, running ?? Snapshot.Take()));
         Step("RTSS limiter mode", () =>
         {
             // The journal is admin-only, but the value still goes to the elevated DLL call: only RTSS's own modes.

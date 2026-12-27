@@ -12,6 +12,11 @@ public class HeldRuleEditTests
     public void SavingItInTheDialogKeepsThatItIsUndone()
     {
         var old = new ProcessRule { Exe = "backup.exe", UndoAtEnd = true, Action = RuleAction.Suspend };
+        var rules = new List<ProcessRule> { old };
+        ConfigViewModel.Put(rules, "backup.exe", new() { Exe = "backup.exe", Action = RuleAction.Suspend }); // as the dialog hands it over: without the mark
+        Assert.True(Assert.Single(rules).UndoAtEnd);
+        ConfigViewModel.Put(rules, null, new() { Exe = "other.exe", Action = RuleAction.Suspend });
+        Assert.False(rules[1].UndoAtEnd);
         Assert.True(ConfigViewModel.Edited(new() { Exe = "backup.exe", Action = RuleAction.Suspend }, old).UndoAtEnd);
         Assert.False(ConfigViewModel.Edited(new() { Exe = "backup.exe" }, new()).UndoAtEnd);
         Assert.False(ConfigViewModel.Edited(new() { Exe = "backup.exe" }, null).UndoAtEnd);

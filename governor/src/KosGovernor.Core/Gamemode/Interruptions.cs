@@ -75,19 +75,20 @@ internal static class Interruptions
         return (by, length / 1000);
     }
 
-    // Names without ".exe", or their beginnings. A program that isn't here and is one of these can still be chosen by the user: the text says what suspending does.
-    static readonly string[] Launchers = ["steam", "epicgameslauncher", "epicwebhelper", "eosoverlay", "riotclient", "battle.net", "agent", "eadesktop", "ealauncher", "eabackground", "origin",
-        "ubisoft", "upc", "uplay", "galaxyclient", "gog", "rockstar", "launcher", "socialclub", "minecraftlauncher", "xboxpcapp", "xboxapp", "gamingservices", "amazon games", "itch", "playnite", "heroic"];
+    // Beginnings of names without ".exe" ("$" at the end: the whole name). A program that isn't here and is one of these can still be chosen by the user: the text says what suspending does.
+    static readonly string[] Launchers = ["steam", "epicgameslauncher", "epicwebhelper", "eosoverlay", "riotclient", "battle.net", "agent$", "eadesktop", "ealauncher", "eabackground", "origin$", "originwebhelper",
+        "ubisoft", "upc$", "uplay", "galaxyclient", "gog galaxy", "goggalaxy", "rockstar", "launcher$", "launcherpatcher", "socialclub", "minecraftlauncher", "xboxpcapp", "xboxapp", "gamingservices", "amazon games", "itch$", "playnite", "heroic"];
     static readonly string[] Overlays = ["rtss", "encoderserver", "msiafterburner", "nvidia overlay", "nvidia share", "nvidia app", "nvcontainer", "nvsphelper", "gamebar", "overwolf", "capframex",
         "presentmon", "frameview", "fraps", "hwinfo", "radeonsoftware", "amdrsserv", "gameoverlay", "specialk", "lossless"];
-    static readonly string[] Voice = ["obs", "streamlabs", "xsplit", "discord", "voicemeeter", "teamspeak", "ts3client", "mumble", "skype", "teams", "ms-teams", "zoom", "slack", "telegram", "whatsapp",
-        "nvidia broadcast", "nvbroadcast", "voicemod", "krisp", "medal", "action", "bandicam", "elgato", "wavelink", "streamdeck", "sonar", "equalizerapo", "peace", "audiodg", "soundpad", "audacity", "ffmpeg", "sunshine", "moonlight", "parsec"];
-    static readonly string[] Peripherals = ["razer", "rzs", "synapse", "lghub", "logi", "lcore", "icue", "corsair", "steelseries", "ggengine", "armoury", "asus", "lightingservice", "aura", "openrgb", "signalrgb",
-        "nahimic", "wootility", "ds4windows", "rewasd", "joytokey", "xpadder", "antimicro", "vigem", "autohotkey", "powertoys", "xmousebutton", "dsx", "ditto", "copyq", "espanso", "beeftext", "sharex", "greenshot", "lightshot", "textexpander", "phraseexpress", "interception", "wacom", "tablet", "synaptics", "syntp", "etd", "hyperx", "ngenuity", "roccat", "glorious"];
+    static readonly string[] Voice = ["obs$", "obs32$", "obs64$", "obs-", "streamlabs", "xsplit", "discord", "voicemeeter", "teamspeak", "ts3client", "mumble", "skype", "teams$", "ms-teams", "zoom$", "zoomit$", "slack$", "telegram", "whatsapp",
+        "nvidia broadcast", "nvbroadcast", "voicemod", "krisp", "medal$", "medalencoder", "action$", "bandicam", "elgato", "wavelink", "streamdeck", "sonar", "equalizerapo", "peace$", "audiodg", "soundpad", "audacity", "ffmpeg", "sunshine", "moonlight", "parsec"];
+    static readonly string[] Peripherals = ["razer", "rzs", "synapse", "lghub", "logi_", "logioptions", "logitech", "logibolt", "lcore", "icue", "corsair", "steelseries", "ggengine", "armoury", "asus", "lightingservice", "aura", "openrgb", "signalrgb",
+        "nahimic", "wootility", "ds4windows", "rewasd", "joytokey", "xpadder", "antimicro", "vigem", "autohotkey", "powertoys", "xmousebutton", "dsx", "ditto", "copyq", "espanso", "beeftext", "sharex", "greenshot", "lightshot", "textexpander", "phraseexpress", "interception", "wacom", "tabletdriver", "tabtip", "tabletinput", "synaptics", "syntp", "etdctrl", "etdservice", "hyperx", "ngenuity", "roccat", "glorious"];
 
-    static readonly string[] Accessibility = ["nvda", "jfw", "jaws", "fusion", "zoomtext", "narrator", "magnif", "osk", "dragon", "natspeak", "talon", "tobii", "eviacam"];
-    static readonly string[] Security = ["avast", "avg", "avp", "avira", "bdagent", "bitdefender", "mbam", "malwarebytes", "eset", "egui", "norton", "mcafee", "mcui", "sophos", "fsecure", "f-secure", "trend", "uiseagnt",
-        "wrsa", "webroot", "psanhost", "panda", "comodo", "cis", "zonealarm", "gdata", "vipre", "glasswire", "simplewall", "portmaster", "openvpn", "wireguard", "nordvpn", "protonvpn", "mullvad", "expressvpn", "surfshark", "cloudflare warp", "tailscale", "zerotier"];
+    static readonly string[] Own = ["kosengine$", "kostoolbox$", "kosgovernor$", "kosfirewall$", "kosbuilder$", "kosequalizer$", "kosstart$", "kosbar$", "kosreplay$", "koscouch$", "kostasks$", "kosphotos$", "kosvideo$", "kos-setup"];
+    static readonly string[] Accessibility = ["nvda", "jfw", "jaws", "fusion$", "zoomtext", "narrator", "magnif", "osk$", "dragonbar", "dragon$", "natspeak", "talon$", "tobii", "eviacam"];
+    static readonly string[] Security = ["avast", "avgui$", "avgsvc", "avgtools", "avp$", "avpui$", "avira", "bdagent", "bitdefender", "mbam", "malwarebytes", "eset", "egui$", "norton", "mcafee", "mcui", "sophos", "fsecure", "f-secure", "trendmicro", "uiseagnt",
+        "wrsa", "webroot", "psanhost", "pandasec", "psua", "comodo", "cis$", "cistray", "zonealarm", "gdata", "vipre", "glasswire", "simplewall", "portmaster", "openvpn", "wireguard", "nordvpn", "protonvpn", "mullvad", "expressvpn", "surfshark", "cloudflare warp", "tailscale", "zerotier"];
     /// <summary>One program with many users (its window is another program's): a hold by name would stop them all.</summary>
     static readonly string[] Shared = ["msedgewebview2", "cefsharp", "qtwebengineprocess", "runtimebroker", "conhost", "openconsole"];
 
@@ -98,9 +99,9 @@ internal static class Interruptions
     public static InterrupterKind KindOf(string exe, string? path, bool ofTheGame, bool ownSession, bool uiAccess = false)
     {
         var name = exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe;
-        bool Any(string[] list) => list.Any(l => name.StartsWith(l, StringComparison.OrdinalIgnoreCase));
+        bool Any(string[] list) => list.Any(l => l[^1] == '$' ? name.Equals(l[..^1], StringComparison.OrdinalIgnoreCase) : name.StartsWith(l, StringComparison.OrdinalIgnoreCase));
         if (GamemodeSystem.IsAntiCheat(exe)) return InterrupterKind.AntiCheat;
-        if (name.StartsWith("kos", StringComparison.OrdinalIgnoreCase) || path?.Contains(@"\KOS\", StringComparison.OrdinalIgnoreCase) == true) return InterrupterKind.Kos;
+        if (Any(Own) || path?.Contains(@"\KOS\", StringComparison.OrdinalIgnoreCase) == true) return InterrupterKind.Kos;
         if (uiAccess || Any(Accessibility)) return InterrupterKind.Accessibility;
         if (Any(Security)) return InterrupterKind.Security;
         if (Any(Shared)) return InterrupterKind.Shared;
