@@ -229,12 +229,29 @@ public sealed partial class PhoneServerTests
         // two at a time: an address may have only two connections not signed in
         for (var round = 0; round < 6; round++)
         {
-            var clients = new System.Collections.Concurrent.ConcurrentBag<Client>();
-            Parallel.For(0, 2, _ => clients.Add(LinkUp(phone, out var _)));
+            var clients = new System.Collections.Concurrent.ConcurrentBag<(Client Client, bool Hello)>();
+            Parallel.For(0, 2, _ =>
+            {
+                var c = new Client(_server.Port);
+                c.Send($$"""{"t":"auth","n":1,"id":"{{phone.Id}}","token":"{{phone.Token}}","link":true}""");
+                var first = c.Next(); // null: the newer one replaced it before its answer was written, so it only sees the connection close
+                if (first is { } hello) Assert.Equal(("hello", true), (hello.GetProperty("t").GetString(), hello.GetProperty("panel").GetBoolean()));
+                clients.Add((c, first is not null));
+            });
             Until(() => LinkCount() == 1, "one connection");
-            foreach (var c in clients) c.Dispose();
+            Assert.Single(clients, c => c.Hello && Answers(c.Client)); // the one that stays was welcomed and works; the other is closed, not left silent
+            foreach (var c in clients) c.Client.Dispose();
             Until(() => LinkCount() == 0, "none left");
         }
+    }
+
+    /// <summary>Whether the server still answers there; false once it closed the connection (one that is open and silent throws).</summary>
+    static bool Answers(Client c)
+    {
+        try { c.Send("""{"t":"ping","n":9}"""); }
+        catch (IOException) { return false; }
+        while (c.Next() is { } m) if (m.GetProperty("t").GetString() == "pong") return true;
+        return false;
     }
 
     int LinkCount()
