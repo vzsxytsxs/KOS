@@ -16,6 +16,7 @@ public class KosStartPanelTests
 
     const string Core = "KosStartCore.dll";
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelTrayButton(string? type, string? name);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelClockButton(string? type, string? name, int parts, int clocks);
     [DllImport(Core)] static extern int KosPanelTiles(int has, int[] output);
     [DllImport(Core)] static extern int KosPanelLook(int available, int locked, int on);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelBluetooth(string[] keys, string[] names, int[] flags, int[] batteries, int count, char[] output, int length);
@@ -51,6 +52,17 @@ public class KosStartPanelTests
     [InlineData(null, "ControlCenterButton", false)]
     [InlineData("SystemTray.OmniButton", null, false)]
     public void Tray_OnlyTheNetworkVolumeBatteryButton(string? type, string? name, bool taken) => Assert.Equal(taken, KosPanelTrayButton(type, name) == 1);
+
+    [Theory]
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 1, 1, true)]
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 2, 1, false)] // the bell beside the time: the same button
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 1, 0, false)] // a part without the time: the bell alone, or another Windows
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 0, 0, false)]
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 2, 2, false)]
+    [InlineData("SystemTray.OmniButton", "ControlCenterButton", 1, 1, false)]
+    [InlineData("SystemTray.OmniButton2", "NotificationCenterButton", 1, 1, false)]
+    [InlineData(null, null, 1, 1, false)]
+    public void Clock_OnlyWhenNothingElseIsInItsButton(string? type, string? name, int parts, int clocks, bool taken) => Assert.Equal(taken, KosPanelClockButton(type, name, parts, clocks) == 1);
 
     // ---------- the blocks ----------
 

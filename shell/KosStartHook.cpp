@@ -1,5 +1,5 @@
 // KOS Start's part inside Explorer, in KosShell.dll (loaded the same way, through XAML diagnostics). It takes only the Start button's
-// click, and the tray's network/volume/battery button's (the quick panel, the same way): once the Tap has found the taskbar's Start button (Taskbar.ExperienceToggleButton LaunchListButton with the AutomationId
+// click, and the tray's network/volume/battery button's (the quick panel, the same way) and clock's (the calendar): once the Tap has found the taskbar's Start button (Taskbar.ExperienceToggleButton LaunchListButton with the AutomationId
 // StartButton), a handler on the button's own template root sees the press before the button does, and marks it handled only when
 // KosStart.exe's hook thread took it (its message-only window KosStart.Claim is there, belongs to the KosStart.exe next to this DLL and
 // isn't hung; that thread then hands the press to the menu, or to Windows' Start menu when the menu doesn't claim it within 250 ms and
@@ -83,7 +83,7 @@ namespace
 
     /// Hands the Start menu to KosStart.exe: true only when its hook thread's window took the message (then the press is handled here).
     /// That thread claims the press for the menu, or opens Windows' Start menu when the menu doesn't take it in time.
-    /// button: 2 the Start button, 3 the tray's network/volume/battery one (the same claim; late, Windows' own quick settings open).
+    /// button: 2 the Start button, 3 the tray's network/volume/battery one, 4 its clock (the same claim; late, Windows' own open).
     bool Forward(WPARAM button = 2)
     {
 #ifdef KOS_START_TEST_NOFORWARD // VM failure build: the hook is there but never hands the click over
@@ -97,7 +97,7 @@ namespace
         AllowSetForegroundWindow(pid); // Explorer just got the input: the menu may take the foreground
         LARGE_INTEGER now; // when it was pressed: only for KosStart.log's times
         QueryPerformanceCounter(&now);
-        if (!PostMessageW(claim, g_toggle, button, button == 3 ? static_cast<LPARAM>(now.QuadPart) : 0)) { StartLog(L"post failed: Windows' Start menu"); return false; }
+        if (!PostMessageW(claim, g_toggle, button, button > 2 ? static_cast<LPARAM>(now.QuadPart) : 0)) { StartLog(L"post failed: Windows' Start menu"); return false; }
         StartLog(L"click forwarded");
         return true;
 #endif
@@ -324,17 +324,40 @@ namespace
         root.ContextRequested([taken](auto&&, const Input::ContextRequestedEventArgs& e) { if (*taken) e.Handled(true); });
     }
 
+    /// The parts on screen inside the clock's button, and those that hold the time.
+    void ClockParts(const DependencyObject& element, int& parts, int& clocks, int depth = 0)
+    {
+        for (int i = 0, n = Media::VisualTreeHelper::GetChildrenCount(element); i < n && depth < 16; i++)
+        {
+            const auto child = Media::VisualTreeHelper::GetChild(element, i);
+            const auto e = child.try_as<FrameworkElement>();
+            if (e && e.Visibility() != Visibility::Visible) continue;
+            const auto type = winrt::get_class_name(child);
+            if (type == L"SystemTray.IconView" && e && e.ActualWidth() > 0) parts++;
+            if (type == L"SystemTray.DateTimeIconContent") clocks++;
+            ClockParts(child, parts, clocks, depth + 1);
+        }
+    }
+    bool OnlyClock(const UIElement& root)
+    {
+        int parts = 0, clocks = 0;
+        if (root) ClockParts(root, parts, clocks);
+        return KosStart::ClockAlone(parts, clocks);
+    }
+
     /// Handlers on the button's template root: routed pointer events reach it before the button's own handling, and a handled press
     /// never becomes a click. Released and Tapped of a taken press are handled too.
-    void AttachTo(const UIElement& root, const std::shared_ptr<bool>& taken, WPARAM which)
+    /// outer: the clock's own button, whose parts say at each press whether it is the clock's alone.
+    void AttachTo(const UIElement& root, const std::shared_ptr<bool>& taken, WPARAM which, const winrt::weak_ref<UIElement>& outer)
     {
-        root.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(Input::PointerEventHandler([taken, which](auto&&, const Input::PointerRoutedEventArgs& e)
+        root.AddHandler(UIElement::PointerPressedEvent(), winrt::box_value(Input::PointerEventHandler([taken, which, outer](auto&&, const Input::PointerRoutedEventArgs& e)
         {
             *taken = false;
             try
             {
                 if (e.Pointer().PointerDeviceType() == winrt::Windows::Devices::Input::PointerDeviceType::Mouse
                     && !e.GetCurrentPoint(nullptr).Properties().IsLeftButtonPressed()) return; // the right button keeps Windows' own menu
+                if (which == 4 && !OnlyClock(outer.get())) { StartLog(L"more than the clock in its button: Windows' own"); return; }
                 if (Forward(which)) { *taken = true; e.Handled(true); }
             }
             catch (...) { /* inside Explorer: never throw out of a handler; the press goes on to Windows' Start menu */ }
@@ -366,14 +389,14 @@ namespace
 
     /// The tray button's icons (network, volume, battery) are controls of their own that answer a click before the button around them
     /// hears of it: each one's template root gets the handlers too. They come and go: looked for again whenever the pointer comes in.
-    void AttachInside(const DependencyObject& element, const std::shared_ptr<bool>& taken, int depth = 0)
+    void AttachInside(const DependencyObject& element, const std::shared_ptr<bool>& taken, WPARAM which, const winrt::weak_ref<UIElement>& outer, int depth = 0)
     {
         for (int i = 0, n = Media::VisualTreeHelper::GetChildrenCount(element); i < n && depth < 16; i++)
         {
             const auto child = Media::VisualTreeHelper::GetChild(element, i);
             if (const auto control = child.try_as<Controls::Control>())
-                if (const auto root = NewRoot(control)) { AttachTo(root, taken, 3); StartLog(L"tray icon handlers on"); }
-            AttachInside(child, taken, depth + 1);
+                if (const auto root = NewRoot(control)) { AttachTo(root, taken, which, outer); StartLog(L"tray icon handlers on"); }
+            AttachInside(child, taken, which, outer, depth + 1);
         }
     }
 
@@ -382,13 +405,14 @@ namespace
         const auto root = NewRoot(button);
         if (!root) return;
         const auto taken = std::make_shared<bool>(false);
-        AttachTo(root, taken, which);
-        StartLog(which == 3 ? L"tray button handlers on" : L"Start button handlers on");
-        if (which != 3) return;
-        AttachInside(root, taken);
-        root.PointerEntered([taken, weak = winrt::make_weak(root)](auto&&, auto&&)
+        const auto outer = winrt::make_weak(root);
+        AttachTo(root, taken, which, outer);
+        StartLog(which == 4 ? L"clock handlers on" : which == 3 ? L"tray button handlers on" : L"Start button handlers on");
+        if (which == 2) return;
+        AttachInside(root, taken, which, outer);
+        root.PointerEntered([taken, which, weak = outer](auto&&, auto&&)
         {
-            try { if (const auto r = weak.get()) AttachInside(r, taken); }
+            try { if (const auto r = weak.get()) AttachInside(r, taken, which, weak); }
             catch (...) { /* inside Explorer: never throw out of a handler; an icon without handlers opens Windows' own */ }
         });
     }
@@ -464,7 +488,7 @@ void KosStartAppButton(const FrameworkElement& element)
 #endif
 }
 
-/// Called by the Tap for the elements named LaunchListButton and ControlCenterButton (on that element's UI thread). Until the Start button is found nothing is
+/// Called by the Tap for the elements named LaunchListButton, ControlCenterButton and NotificationCenterButton (on that element's UI thread). Until the Start button is found nothing is
 /// attached: an Explorer that doesn't have it is left alone.
 void KosStartElement(const std::wstring& name, const std::wstring& type, const FrameworkElement& element)
 {
@@ -478,10 +502,10 @@ void KosStartElement(const std::wstring& name, const std::wstring& type, const F
         element.PointerEntered([](const winrt::Windows::Foundation::IInspectable& sender, auto&&) { try { StartLog(L"clock button's parts:"); LogTree(sender.as<DependencyObject>()); } catch (...) { /* inside Explorer: never throw */ } });
     }
 #endif
-    const bool tray = KosStart::TrayGroupButton(type.c_str(), name.c_str());
-    if (!tray && (name != L"LaunchListButton" || type != L"Taskbar.ExperienceToggleButton" || Automation::AutomationProperties::GetAutomationId(element) != L"StartButton")) return;
-    const WPARAM which = tray ? 3 : 2;
-    StartLog(tray ? L"tray button found" : L"Start button found");
+    const bool tray = KosStart::TrayGroupButton(type.c_str(), name.c_str()), clock = KosStart::TrayClockButton(type.c_str(), name.c_str());
+    if (!tray && !clock && (name != L"LaunchListButton" || type != L"Taskbar.ExperienceToggleButton" || Automation::AutomationProperties::GetAutomationId(element) != L"StartButton")) return;
+    const WPARAM which = tray ? 3 : clock ? 4 : 2;
+    StartLog(tray ? L"tray button found" : clock ? L"clock found" : L"Start button found");
     if (Media::VisualTreeHelper::GetChildrenCount(element) > 0) { Attach(element, which); return; }
     // Its template isn't applied yet: once, when it is.
     auto token = std::make_shared<winrt::event_token>();

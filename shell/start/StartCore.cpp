@@ -1481,6 +1481,7 @@ extern "C"
 // ---------- tests of the quick panel's logic (PanelCore.h; declared here only: nothing but the tests calls them) ----------
 extern "C"
 {
+    __declspec(dllexport) int KosPanelClockButton(const wchar_t* type, const wchar_t* name, int parts, int clocks) { return KosStart::TrayClockButton(type, name) && KosStart::ClockAlone(parts, clocks) ? 1 : 0; }
     __declspec(dllexport) int KosPanelTrayButton(const wchar_t* type, const wchar_t* name) { return KosStart::TrayGroupButton(type, name) ? 1 : 0; }
     /// Bits by Tile (has: 1 mic, 2 HDR, 4 VPN, 8 night light); writes the tiles in order.
     __declspec(dllexport) int KosPanelTiles(int has, int* out)
