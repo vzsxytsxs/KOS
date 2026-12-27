@@ -44,12 +44,14 @@ namespace
             wchar_t* name = nullptr;
             if (SUCCEEDED(SHCreateItemFromParsingName((L"shell:AppsFolder\\" + app).c_str(), nullptr, IID_PPV_ARGS(item.put()))) && SUCCEEDED(item->GetDisplayName(SIGDN_NORMALDISPLAY, &name))) f = { name, true };
             CoTaskMemFree(name);
-            HKEY key = nullptr;
-            if (!f.Opens && RegOpenKeyExW(HKEY_CLASSES_ROOT, (L"AppUserModelId\\" + app).c_str(), 0, KEY_QUERY_VALUE, &key) == ERROR_SUCCESS)
+            // A Windows component's is "@a DLL,-a text": loaded only as this PC's own registration says it, never as a user's does.
+            for (const HKEY root : { HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER })
             {
                 wchar_t text[256];
-                if (RegLoadMUIStringW(key, L"DisplayName", text, sizeof text, nullptr, 0, nullptr) == ERROR_SUCCESS) f.Name = text; // plain text too
-                RegCloseKey(key);
+                DWORD size = sizeof text;
+                if (f.Opens || !f.Name.empty() || RegGetValueW(root, (L"SOFTWARE\\Classes\\AppUserModelId\\" + app).c_str(), L"DisplayName", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, text, &size) != ERROR_SUCCESS) continue;
+                if (text[0] == L'@' && (root != HKEY_LOCAL_MACHINE || FAILED(SHLoadIndirectString(std::wstring(text).c_str(), text, static_cast<UINT>(std::size(text)), nullptr)))) continue;
+                f.Name = text;
             }
         }
         if (f.Name.empty()) f.Name = app.substr(app.find_last_of(L"\\.") + 1);
@@ -112,7 +114,7 @@ namespace
     /// The list closed: the file isn't kept open, nor what it said in memory.
     void AppsEnd() { g_appsWorker.Post([] { g_appsFile.Close(); AppsPublish({}); }); }
 
-    /// Gone from KOS's list for good, and from Windows' where it lets another program do that (by the app's own tag; not every app has one).
+    /// Gone from KOS's list for good, and from Windows' where it lets another program do that (by the app's own tag and group; not every app gives both).
     void AppsDismiss(std::vector<AppNotice> gone, bool all)
     {
         g_appsWorker.Post([gone = std::move(gone), all]
@@ -131,7 +133,7 @@ namespace
                 try
                 {
                     if (all) { if (cleared.insert(n.App).second) history.Clear(n.App); }
-                    else if (!n.Tag.empty()) history.Remove(n.Tag, n.Group, n.App);
+                    else if (!n.Tag.empty() && !n.Group.empty()) history.Remove(n.Tag, n.Group, n.App);
                 }
                 catch (const winrt::hresult_error&) {} // not that app's: only KOS's list lets it go
             }

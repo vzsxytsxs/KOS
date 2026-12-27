@@ -27,7 +27,7 @@ rem C++20 because C++/WinRT needs the coroutine header (the old experimental/cor
 cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING %CXXFLAGS% /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" %CFGLINK% /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
 if not exist "%OUT%\start" mkdir "%OUT%\start"
 if not exist "%OUT%\core" mkdir "%OUT%\core"
-cl /nologo %DEFS% %CXXFLAGS% "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" %CFGLINK% /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
+cl /nologo %DEFS% %CXXFLAGS% "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" %CFGLINK% /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib shlwapi.lib || exit /b 1
 cl /nologo %CXXFLAGS% /LD "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStartCore.dll" /Fo"%OUT%\core\\" %CFGLINK% windowsapp.lib user32.lib advapi32.lib || exit /b 1
 rem KOS Replay (replay\): the engine's instant replay process (Windows' capture, the GPU's hardware encoder through Media Foundation), and
 rem KosReplayCore.dll, its ring buffers, timeline and command line for the xUnit tests. No network library is linked.
