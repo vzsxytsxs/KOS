@@ -230,7 +230,7 @@ public class ValidationTests
         var old = Saved("""{"Version":3,"Hotkey":{"Modifiers":3,"Key":71},"KillswitchHotkey":{"Modifiers":3,"Key":75}}""");
         Assert.Equal((CtrlShift, 0x47u), Key(old.Hotkey));
         Assert.Equal((CtrlShift, 0x4Bu), Key(old.KillswitchHotkey));
-        Assert.Equal(4, old.Version);
+        Assert.Equal(5, old.Version);
         Assert.Empty(Validation.Problems(old, Topo));
         // Saved again (version 4) with Ctrl+Alt+G chosen on purpose afterwards: it stays.
         old.Hotkey = new Hotkey { Modifiers = CtrlAlt, Key = 0x47 };

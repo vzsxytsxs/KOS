@@ -18,7 +18,7 @@ public static class PhoneOptions
     static readonly Option[] All =
     [
         new("autoGamemode", c => B(c.AutoGamemode.Enabled), (c, v) => c.AutoGamemode.Enabled = v == 1),
-        Sys("stopWindowsUpdate", s => s.StopWindowsUpdate, (s, v) => s.StopWindowsUpdate = v),
+        new("stopWindowsUpdate", c => B(c.HoldUpdates), (c, v) => c.HoldUpdates = v == 1), // the key from when it was the profile's
         Sys("stopSearch", s => s.StopSearch, (s, v) => s.StopSearch = v),
         Sys("transparencyOff", s => s.TransparencyOff, (s, v) => s.TransparencyOff = v),
         Sys("cStatesOff", s => s.CStatesOff, (s, v) => s.CStatesOff = v),

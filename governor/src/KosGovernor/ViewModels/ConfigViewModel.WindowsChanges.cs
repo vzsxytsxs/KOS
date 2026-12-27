@@ -62,8 +62,8 @@ public sealed partial class ConfigViewModel
 
     public bool SysStopUpdate
     {
-        get => Sys.StopWindowsUpdate;
-        set { if (value != Sys.StopWindowsUpdate) SetSystem(s => s.StopWindowsUpdate = value, Txt.GcSaved); }
+        get => Config.HoldUpdates; // every profile's
+        set { if (value != Config.HoldUpdates) Mutate(c => c.HoldUpdates = value, Txt.GcSaved); }
     }
 
     public bool SysStopSearch

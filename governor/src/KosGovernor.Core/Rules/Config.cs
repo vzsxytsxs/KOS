@@ -304,8 +304,8 @@ public sealed class GeneralSettings
 public sealed class GovernorConfig
 {
     /// <summary>2: the engine's default interval went from 2 s to 3 s. 3: KOS default rules (<see cref="DefaultRules"/>). 4: the gamemode and
-    /// killswitch default hotkeys went from Ctrl+Alt to Ctrl+Shift.</summary>
-    public int Version { get; set; } = 4;
+    /// killswitch default hotkeys went from Ctrl+Alt to Ctrl+Shift. 5: stopping Windows Update went from a profile's option to <see cref="HoldUpdates"/>.</summary>
+    public int Version { get; set; } = 5;
     public List<Profile> Profiles { get; set; } = new() { new Profile { Rules = DefaultRules.Create() } };
     public int ActiveProfile { get; set; }
     public List<CpuMask> Masks { get; set; } = new();
@@ -315,6 +315,8 @@ public sealed class GovernorConfig
     public AutoGamemodeSettings AutoGamemode { get; set; } = new();
     public TimerSettings Timer { get; set; } = new();
     public GeneralSettings General { get; set; } = new();
+    /// <summary>No updates while a listed game is open or gamemode is on, in every profile (<see cref="UpdateHold"/>).</summary>
+    public bool HoldUpdates { get; set; } = true;
     public ScreenshotSettings Screenshots { get; set; } = new();
     /// <summary>KOS Engine's instant replay (KosReplay.exe); off by default.</summary>
     public ReplaySettings Replay { get; set; } = new();

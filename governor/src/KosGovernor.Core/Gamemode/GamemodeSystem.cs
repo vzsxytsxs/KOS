@@ -12,8 +12,8 @@ public sealed class GamemodeSystemSettings
     /// <summary>Activates <see cref="PowerPlanId"/> and goes back to the previous plan.</summary>
     public bool PowerPlan { get; set; }
     public Guid? PowerPlanId { get; set; }
-    /// <summary>Stops wuauserv, UsoSvc and DoSvc (without changing startup) and stops them again if Windows turns them back on.</summary>
-    public bool StopWindowsUpdate { get; set; }
+    /// <summary>Before config v5: updates stopped only with this profile's gamemode. Now <see cref="GovernorConfig.HoldUpdates"/>, for every profile; read only to carry the choice over.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] public bool StopWindowsUpdate { get; set; }
     /// <summary>Stops WSearch (indexing) the same way.</summary>
     public bool StopSearch { get; set; }
     public bool TransparencyOff { get; set; }
@@ -86,7 +86,7 @@ public sealed class GamemodeSystemSettings
     /// <summary>A shallow copy (the lists are shared: a copy replaces them, never edits them).</summary>
     public GamemodeSystemSettings Copy() => (GamemodeSystemSettings)MemberwiseClone();
 
-    [JsonIgnore] public bool Any => PowerPlan || StopWindowsUpdate || StopSearch || TransparencyOff || CStatesOff || CleanMemory || BackgroundEfficiency
+    [JsonIgnore] public bool Any => PowerPlan || StopSearch || TransparencyOff || CStatesOff || CleanMemory || BackgroundEfficiency
         || PurgeStandby || KeepAwake || WifiLowLatency || RestrainBackground || BackgroundLowDiskMemory || MoveBackgroundAlone || LowLatencyAudio || DwmMmcss || ThreadDirector || RtssOsd || RtssFrameLimit > 0
         || RtssLimiterMode != RtssLimiterMode.Own || RtssGameLimits.Count > 0;
 }
@@ -182,6 +182,7 @@ public sealed class GamemodeSystemState
 /// <summary>Applies and undoes the <see cref="GamemodeSystemSettings"/>. Each step continues even if another fails (it goes to the log).</summary>
 public static class GamemodeSystem
 {
+    /// <summary>Update services: <see cref="UpdateHold"/> stops them; here only for a journal an older version left.</summary>
     public static readonly string[] UpdateServices = { "wuauserv", "UsoSvc", "DoSvc" }, SearchServices = { "WSearch" };
     static readonly Guid SubProcessor = new("54533251-82be-4824-96c1-47b60b740d00"), IdleDisable = new("5d76a2ca-e8c0-402f-a133-2158492d58ad");
     const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
@@ -218,7 +219,7 @@ public static class GamemodeSystem
             Power.WriteIdle(plan, 1, 1);
             Log.Info("Gamemode: processor idle states (C-states) off.");
         });
-        foreach (var name in (s.StopWindowsUpdate ? UpdateServices : Array.Empty<string>()).Concat(s.StopSearch ? SearchServices : Array.Empty<string>()))
+        foreach (var name in s.StopSearch ? SearchServices : [])
             Step($"service {name}", () =>
             {
                 if (Scm.State(name) is null) return; // doesn't exist on this installation
@@ -407,6 +408,7 @@ public static class GamemodeSystem
             Native.BroadcastSettingChange("ImmersiveColorSet");
             Log.Info("Gamemode: transparency effects restored.");
         });
+        // the update services: a journal from before UpdateHold
         foreach (var name in state.WereRunning.Where(n => UpdateServices.Contains(n) || SearchServices.Contains(n)))
             Step($"service {name}", () =>
             {

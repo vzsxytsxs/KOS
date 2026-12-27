@@ -263,6 +263,7 @@ public sealed class Engine
         var nowMs = Environment.TickCount64;
         _usage.Update(snapshot, nowMs, _topo.Cpus.Count);
         Automatic(snapshot);
+        HoldUpdates(snapshot);
         TimerResolution.Sync(Config.Timer, Gamemode);
         if (Gamemode && _system is { KeepStopped.Count: > 0 } system) GamemodeSystem.Keep(system);
         var services = _active.Values.Any(r => r.Services.Count > 0) ? Services.ByProcess() : null;
@@ -621,6 +622,17 @@ public sealed class Engine
         }
     }
 
+    /// <summary>What stops updates while a game is open; null in tests that change nothing in Windows.</summary>
+    internal UpdateHold? Updates { get; init; }
+    bool _updatesFailed;
+    internal void HoldUpdates(List<ProcessEntry> snapshot)
+    {
+        if (Updates is not { } updates) return;
+        // The game is looked for here too: automatic gamemode may be off.
+        try { updates.Sync(Config.HoldUpdates && (Gamemode || snapshot.Exists(p => p.SessionId == _session && IsGame(p.Name)))); }
+        catch (Exception ex) { if (!_updatesFailed) Log.Warn($"Holding updates failed (logged once): {ex.Message}"); _updatesFailed = true; }
+    }
+
     /// <summary>The listed game of this session that started first (several open: that one's settings apply); null = none.</summary>
     internal static string? FirstOpened(IReadOnlyList<ProcessEntry> snapshot, int session, Func<string, bool> isGame)
     {
@@ -974,6 +986,8 @@ public sealed class Engine
         // The OSD goes last: its Dispose waits for a running update, which a driver reset can hold.
         try { KeepAwake.Set(false); SetDwmMmcss(false); StopAudio(); RestoreSystem(); ResetGameCores(); EtwDriverTrace.Close(); _osd?.Dispose(); _osd = null; }
         catch (Exception ex) { Log.Error("Restoring gamemode's system changes at exit failed", ex); }
+        try { Updates?.Sync(false); }
+        catch (Exception ex) { Log.Error("Giving updates back at exit failed", ex); }
         try { _limiter.Release(); _extras.Release(); TimerResolution.Release(); }
         catch (Exception ex) { Log.Error("Undoing the rules' CPU limits, power plan, screen mode or timer resolution at exit failed", ex); }
         EndSession();

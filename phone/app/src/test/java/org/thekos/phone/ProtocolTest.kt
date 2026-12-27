@@ -167,7 +167,7 @@ class ProtocolTest {
         assertEquals("Wi-Fi without scans (PC)", texts.single { it.key == "wifiLowLatency" }.name)
         assertEquals("From the PC.", texts.single { it.key == "wifiLowLatency" }.help)
         assertEquals("Disable processor idle states", texts.single { it.key == "cStatesOff" }.name) // an empty name keeps the app's
-        assertEquals("Stop Windows Update", texts.single { it.key == "stopWindowsUpdate" }.name) // not sent: the app's
+        assertEquals("No updates while you play", texts.single { it.key == "stopWindowsUpdate" }.name) // not sent: the app's
         assertFalse(texts.any { it.name == "Injected" })
         assertEquals(Replies.text(StringsXml.en, "device-dock-battery").contains("battery"), true)
     }

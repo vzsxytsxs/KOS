@@ -676,6 +676,23 @@ public sealed class GamesPageTests : IDisposable
     }
 
     [Fact]
+    public async Task The_updates_switch_is_the_configurations_and_goes_back_when_it_isnt_saved()
+    {
+        var (page, host) = await Open();
+        Assert.True(page.HoldUpdates);                                    // on by default
+        page.HoldUpdatesCommand.Execute(null);
+        Assert.False(page.HoldUpdates);
+        Assert.False(host.Saved.HoldUpdates);
+        Assert.Contains((Txt.GamesHoldUpdatesOff, ToastKind.Success), _toasts);
+        await page.RefreshAsync();
+        Assert.False(page.HoldUpdates);                                   // read back from the config
+        host.FailSave = true;
+        page.HoldUpdatesCommand.Execute(null);
+        Assert.False(page.HoldUpdates);
+        Assert.Contains(("disk full", ToastKind.Error), _toasts);
+    }
+
+    [Fact]
     public void A_new_image_gets_a_new_file_the_old_ones_go_and_the_default_cover_removes_them_all()
     {
         var before = AppPaths.DataRoot;

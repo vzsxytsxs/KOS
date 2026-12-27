@@ -27,6 +27,8 @@ public static class EngineHost
         TaskMeter.MarkBase();
         Native.EnablePrivileges("SeDebugPrivilege", "SeIncreaseBasePriorityPrivilege", "SeProfileSingleProcessPrivilege", "SeIncreaseQuotaPrivilege");
         GamemodeSystem.RecoverAtStart();
+        var updates = new UpdateHold();
+        updates.RecoverAtStart();
         EtwDriverTrace.StopSession(); // a thread director trace left by a crash
         RuleExtras.RecoverAtStart();
         try { Log.Prune(); }
@@ -41,7 +43,7 @@ public static class EngineHost
         // while another process holds a handle) isn't meant for this one.
         stop.Reset();
         toggle.Reset();
-        var engine = new Engine();
+        var engine = new Engine { Updates = updates };
         using var library = new GameLibraryHost(() => engine.Config, covers: new CoverDownload());
         engine.Library = library;
         engine.Guard.Answered += () => engine.Wake.Set(); // a game cleared (or not) while it loads
