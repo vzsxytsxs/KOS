@@ -63,6 +63,8 @@ class PcSession(private val context: Context) {
     private var client: KosClient? = null
     private var started = false
     private var retryMs = 1000L
+    /** This connection sent its first readings. */
+    private var heard = false
     private val lans = Lans(context) { main.post { lansChanged() } }
     private val finding = Finding(SystemClock::elapsedRealtime) { Saved.save(context, it) }
     private val reconnect = Runnable { if (started && client == null) saved?.let { connect(it.hosts, it.port, it.fingerprint, null) } }
@@ -141,6 +143,7 @@ class PcSession(private val context: Context) {
     }
 
     fun stop() {
+        if (link == Link.Online && heard) Quick.saw(context, state.gamemode) // the time the shortcuts show: the last moment the app was with the PC
         started = false
         lans.stop()
         main.removeCallbacksAndMessages(null)
@@ -166,6 +169,7 @@ class PcSession(private val context: Context) {
         PanelChoice.forget(context)
         panelOn = false
         Saved.forget(context)
+        Quick.forget(context)
         saved = null
         state = PcState()
         deck = emptyList()
@@ -321,26 +325,13 @@ class PcSession(private val context: Context) {
     /** Wake-on-LAN with the MAC the PC sent: UDP port 9, the broadcast of the phone's network that holds the PC and 255.255.255.255. */
     fun wake() {
         val pc = saved ?: return
-        val packet = WakeOnLan.packet(pc.mac) ?: return
+        if (pc.mac.isEmpty()) return
         finding.again() // the router may give it another address as it wakes: searched again soon
         io {
-            val nets = try {
-                java.net.NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
-                    .flatMap { i -> i.interfaceAddresses.filter { it.address is java.net.Inet4Address }.map { LocalNet(it.address.hostAddress ?: "", it.networkPrefixLength.toInt()) } }
-            } catch (_: Exception) { emptyList() }
-            var sent = 0
-            for ((from, to) in WakeOnLan.targets(nets, pc.hosts)) try {
-                java.net.DatagramSocket(from?.let { java.net.InetSocketAddress(java.net.InetAddress.getByAddress(ipv4Bytes(it)), 0) }).use { s ->
-                    s.broadcast = true
-                    s.send(java.net.DatagramPacket(packet, packet.size, java.net.InetAddress.getByAddress(ipv4Bytes(to)), WakeOnLan.PORT))
-                    sent++
-                }
-            } catch (_: Exception) { } // that network refused it: the others may still reach the PC
-            main.post { woke = r.s(if (sent > 0) R.string.wake_sent else R.string.wake_not_sent) }
+            val sent = WakeOnLan.send(pc)
+            main.post { woke = r.s(if (sent) R.string.wake_sent else R.string.wake_not_sent) }
         }
     }
-
-    private fun ipv4Bytes(text: String) = text.split('.').map { it.toInt().toByte() }.toByteArray()
 
     private fun io(work: () -> Unit) = Thread({ try { work() } catch (_: Exception) { } }, "kos-send").start() // a failed send shows as a dropped connection
 
@@ -351,6 +342,7 @@ class PcSession(private val context: Context) {
         shotPending = false
         main.removeCallbacks(typeFlush)
         typePacer.reset()
+        heard = false
         link =if (link == Link.Off) Link.Connecting else Link.Retrying
         val began = finding.begin()
         val search = pairing == null && began.first
@@ -464,6 +456,7 @@ class PcSession(private val context: Context) {
         override fun onState(state: PcState) = mine {
             val before = this@PcSession.state
             this@PcSession.state = state
+            if (!heard || before.gamemode != state.gamemode) { heard = true; Quick.saw(context, state.gamemode) }
             if (before.typing != state.typing) { main.removeCallbacks(typeFlush); typePacer.reset() } // a new field starts empty
             if (pendingGamemode == state.gamemode && before.gamemode != state.gamemode) {
                 gamemodeSeenMs = SystemClock.elapsedRealtime() - pressedAt
@@ -499,7 +492,7 @@ class PcSession(private val context: Context) {
             if (how == Ended.Closed) return@mine
             if (how == Ended.Refused) {
                 missing = null // it did answer
-                val text = if (pairingEnded(how, error)) { Saved.forget(context); saved = null; r.s(R.string.msg_access_ended) } else when (error) {
+                val text = if (pairingEnded(how, error)) { Saved.forget(context); Quick.forget(context); saved = null; r.s(R.string.msg_access_ended) } else when (error) {
                     "pair-code", "pair-closed", "pair-expired" -> r.s(R.string.msg_code_used)
                     "full" -> r.s(R.string.msg_full)
                     else -> r.s(R.string.msg_refused, error.toString())

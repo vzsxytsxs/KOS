@@ -51,6 +51,7 @@ fun LanguageChoice(activity: Activity) {
     Section(stringResource(R.string.language))
     Seg(listOf(stringResource(R.string.language_en), stringResource(R.string.language_pt)), if (Language.isPortuguese(activity)) 1 else 0, perRow = 2) {
         Language.set(activity, it == 1)
+        Quick.refresh(activity)
         activity.recreate()
     }
 }

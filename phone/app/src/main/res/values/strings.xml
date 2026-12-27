@@ -296,4 +296,19 @@
     <string name="panel_share_away">The PC isn\'t connected now.</string>
     <string name="panel_share_do">Copy</string>
     <string name="panel_copy">Send copied text to the PC</string>
+    <!-- Quick Settings tiles and the home screen widget -->
+    <string name="quick_widget_help">Gamemode and Wake PC, with the PC\'s last state.</string>
+    <string name="quick_gamemode">Gamemode: %1$s</string>
+    <string name="quick_on_at">On · read %1$s</string>
+    <string name="quick_off_at">Off · read %1$s</string>
+    <string name="quick_never">not read yet</string>
+    <string name="quick_widget_when">Read again only when you tap a button here or open the app.</string>
+    <string name="quick_not_paired">Pair a PC in the app first</string>
+    <string name="quick_no_mac">Open the app once with the PC on</string>
+    <string name="quick_no_answer">No answer: the PC is off or on another network</string>
+    <string name="quick_removed">The PC removed this phone: open the app</string>
+    <string name="quick_refused">The PC refused it</string>
+    <string name="quick_not_confirmed">Sent, but the PC didn\'t confirm it</string>
+    <string name="quick_wake_sent">Wake-up packet sent</string>
+    <string name="quick_wake_not_sent">Not sent: is Wi-Fi on?</string>
 </resources>
