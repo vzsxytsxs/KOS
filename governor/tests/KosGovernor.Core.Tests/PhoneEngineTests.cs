@@ -100,6 +100,29 @@ public sealed class PhoneEngineTests : IDisposable
         Assert.Null(PhoneApi.Load().PanelDevice);
     }
 
+    /// <summary>The toolbox, the quick panel and the server read phone.json while phones and the toolbox change it.</summary>
+    [Fact]
+    public void The_phone_s_state_is_read_while_it_is_changed_and_neither_fails()
+    {
+        PhoneApi.Change(s => { s.Port = 1; return 0; });
+        var done = false;
+        var readers = Enumerable.Range(0, 3).Select(_ => Task.Run(() =>
+        {
+            var last = 0;
+            while (!Volatile.Read(ref done))
+            {
+                var port = PhoneApi.Load().Port;
+                Assert.True(port >= last && port > 0, $"{port} after {last}"); // whole, and never an older one
+                last = port;
+                Thread.Sleep(1);
+            }
+        })).ToArray();
+        try { for (var i = 2; i <= 200; i++) PhoneApi.Change(s => { s.Port = i; return 0; }); }
+        finally { Volatile.Write(ref done, true); }
+        Task.WaitAll(readers);
+        Assert.Equal(200, PhoneApi.Load().Port);
+    }
+
     [Fact]
     public void The_profile_from_the_phone_is_checked_against_the_profiles_there_are()
     {
