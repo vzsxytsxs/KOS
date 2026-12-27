@@ -12,7 +12,7 @@ namespace
     std::atomic<bool> g_appsWaiting;
     // The worker's only.
     AppNoticeFile& g_appsFile = *new AppNoticeFile;
-    Dismissed g_dismissed;
+    Dismissed& g_dismissed = *new Dismissed;
     AppsState g_appsLogged = AppsState::Off;
     const wchar_t* const StartKey = L"Software\\TheKOS\\Start", * const DismissedName = L"AppNoticesDismissed";
 
@@ -58,7 +58,7 @@ namespace
     /// Settings › Notifications › the app › "Show notifications in notification center", turned off by the user.
     bool AppListed(const std::wstring& app)
     {
-        return !AppIdOk(app) || RegDword(HKEY_CURRENT_USER, (L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\" + app).c_str(), L"ShowInActionCenter", 1) != 0;
+        return RegDword(HKEY_CURRENT_USER, (L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\" + app).c_str(), L"ShowInActionCenter", 1) != 0;
     }
 
     void AppsPublish(AppNoticesView view)
@@ -75,14 +75,14 @@ namespace
             || RegDword(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Services\\WpnService", L"Start", 2) == 4) view.State = AppsState::WindowsOff;
         else
         {
-            static const std::wstring path = []
+            static const std::wstring& path = *new std::wstring([]
             {
                 wchar_t* local = nullptr;
                 std::wstring p;
                 if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &local))) p = std::wstring(local) + L"\\Microsoft\\Windows\\Notifications\\wpndatabase.db";
                 CoTaskMemFree(local);
                 return p;
-            }();
+            }());
             static const bool loaded = [] { DismissedLoad(); return true; }();
             FILETIME now; GetSystemTimeAsFileTime(&now);
             const auto before = g_dismissed.Save();
@@ -99,8 +99,18 @@ namespace
         AppsPublish(std::move(view));
     }
     void AppsSoon() { PostOnce(g_appsWorker, g_appsWaiting, AppsRead); }
-    /// The list closed: the file isn't kept open.
-    void AppsEnd() { g_appsWorker.Post([] { g_appsFile.Close(); }); }
+    /// The list is about to show: read before its first drawing, which waits for it a moment at most (the rest comes when it comes).
+    void AppsNow()
+    {
+        if (RegDword(HKEY_CURRENT_USER, StartKey, L"AppNotices", 0) != 1) return;
+        static const HANDLE read = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        if (!read) { AppsSoon(); return; }
+        ResetEvent(read);
+        g_appsWorker.Post([] { AppsRead(); SetEvent(read); });
+        WaitForSingleObject(read, 60);
+    }
+    /// The list closed: the file isn't kept open, nor what it said in memory.
+    void AppsEnd() { g_appsWorker.Post([] { g_appsFile.Close(); AppsPublish({}); }); }
 
     /// Gone from KOS's list for good, and from Windows' where it lets another program do that (by the app's own tag; not every app has one).
     void AppsDismiss(std::vector<AppNotice> gone, bool all)

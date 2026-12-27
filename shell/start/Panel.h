@@ -835,7 +835,7 @@ namespace
         g_calendarOn = calendar && view != static_cast<int>(ClockView::Notices);
         g_noticesOn = calendar && view != static_cast<int>(ClockView::Calendar);
         if (g_calendarOn) CalendarOpen();
-        if (g_noticesOn) { g_noticeOpen = 0; TakeNotices(); NoticeAsk(L"look"); AppsSoon(); }
+        if (g_noticesOn) { g_noticeOpen = 0; AppsNow(); TakeNotices(); NoticeAsk(L"look"); }
         g_phoneWanted = g_phone.There && !calendar; g_phoneScroll = 0; g_noteOpen.clear(); g_reply.clear(); g_said.clear();
         g_openGlide = g_panelAnimate ? Glide{ 0, 1, Now(), 120 } : Glide{ 1, 1 };
         g_pageGlide = { 1, 1 };

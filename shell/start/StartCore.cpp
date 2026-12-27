@@ -1549,7 +1549,8 @@ namespace KosStart
             if (title.empty()) return false;
             notice.Title = Shown(title, MaxNoticeTitle); notice.Text = Shown(text, MaxNoticeText);
             notice.Uri.clear();
-            if (root.GetAttribute(L"activationType") == L"protocol")
+            // One meant for one app only (a sign-in's answer, say) isn't handed to whatever opens such links: that app is opened instead.
+            if (root.GetAttribute(L"activationType") == L"protocol" && root.GetAttribute(L"protocolActivationTargetApplicationPfn").empty())
             {
                 const std::wstring link(root.GetAttribute(L"launch"));
                 const auto colon = link.find(L':'); // a scheme of its own: no drive letter, and no file

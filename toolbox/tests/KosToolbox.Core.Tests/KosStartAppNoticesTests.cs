@@ -246,6 +246,10 @@ public sealed class KosStartAppNoticesTests : IDisposable
     public void OnlyALinkOpens(string activation, string launch, string uri) =>
         Assert.Equal("T||" + uri, Parse(Visual("<text>T</text>", $"activationType='{activation}' launch='{launch}'")));
 
+    [Fact]
+    public void ALinkMeantForOneApp_IsntHandedToAnother() =>
+        Assert.Equal("T||", Parse(Visual("<text>T</text>", "activationType='protocol' launch='myapp:token=1' protocolActivationTargetApplicationPfn='Maker.App_x'")));
+
     [Theory]
     [InlineData("Microsoft.WindowsStore_8wekyb3d8bbwe!App", 1)]
     [InlineData("{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe", 1)]
