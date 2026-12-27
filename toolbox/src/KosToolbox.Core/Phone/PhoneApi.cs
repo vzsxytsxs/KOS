@@ -105,7 +105,7 @@ public static class PhoneApi
     public static PhoneApiState Load()
     {
         if (!File.Exists(StatePath)) return new PhoneApiState();
-        if (AdminFolder.Problem(AppPaths.TheKosRoot, Directory) is { } problem) throw new InvalidOperationException(problem); // before the lock's file is opened there
+        if ((AdminFolder.Problem(AppPaths.TheKosRoot, Directory) ?? AdminFolder.OwnerProblem(AppPaths.TheKosRoot)) is { } problem) throw new InvalidOperationException(problem); // before the lock's file is opened there
         FileStream gate;
         try { gate = Lock(); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
