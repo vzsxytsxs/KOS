@@ -755,6 +755,32 @@ public sealed class AutoClipTests
 
     // ---------- settings and state ----------
 
+    /// <summary>Off until the user turns a game on (user decision, 2026-12-27; LoL also waits for KOS's registration with Riot before any public
+    /// version): in a new configuration, one from before the feature, and one with parts missing, also with the replay recording and both games open.</summary>
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("{ \"Replay\": { \"Enabled\": true, \"When\": \"Always\" } }")]
+    [InlineData("{ \"Replay\": { \"Enabled\": true, \"AutoClips\": null } }")]
+    [InlineData("{ \"Replay\": { \"Enabled\": true, \"AutoClips\": {} } }")]
+    [InlineData("{ \"Replay\": { \"Enabled\": true, \"AutoClips\": { \"Cs2\": null, \"Lol\": null } } }")]
+    [InlineData("{ \"Replay\": { \"Enabled\": true, \"AutoClips\": { \"Cs2\": { \"Kills\": 4 }, \"Lol\": { \"Win\": true } } } }")]
+    public void NoGameHasAutomaticClipsUntilTheUserTurnsItOn(string saved)
+    {
+        var c = JsonSerializer.Deserialize(saved, GovernorJson.Default.GovernorConfig)!;
+        ReplaySettings.Migrate(c);
+        Assert.False(c.Replay.AutoClips.Cs2.On, "Counter-Strike 2 came turned on");
+        Assert.False(c.Replay.AutoClips.Lol.On, "League of Legends came turned on");
+
+        using var game = new FakeLol { Answer = Events() };
+        var (port, looked, files) = (FreePort(), 0, new List<bool>());
+        using var host = new AutoClipHost(() => c.Replay, () => true, _ => true, _ => { looked++; return true; }, on => { files.Add(on); return on ? Token : null; }, _ => { }, port, game.Client);
+        Assert.False(host.Step(0));
+        Assert.False(host.Step(10_000));
+        Assert.False(Listens(port));
+        Assert.Equal((0, 0), (looked, game.Asked));
+        Assert.DoesNotContain(true, files); // CS2's file is never written
+    }
+
     [Fact]
     public void AutomaticClipsAreOffByDefaultKeptInTheConfigurationAndChecked()
     {
