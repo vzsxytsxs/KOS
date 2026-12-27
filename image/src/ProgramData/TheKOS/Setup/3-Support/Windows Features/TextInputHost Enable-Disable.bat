@@ -13,7 +13,7 @@ exit /b %errorlevel%
 title Enable/Disable TextInputHost.exe
 :: 1 = on (as Windows), 2 = off: the exe is renamed to .old. Without an argument it asks.
 set "TIH=%SystemRoot%\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost"
-echo [1] Enable TextInputHost (emoji, clipboard history, voice typing and touch keyboard)
+echo [1] Enable TextInputHost (emoji, clipboard history and touch keyboard)
 echo [2] Disable TextInputHost
 set "input=%~1"
 if not defined input set /p input=":"
