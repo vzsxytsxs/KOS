@@ -4417,7 +4417,7 @@ tweak shell-experience-host
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, the notification and calendar panel (the clock, Win\u002BN), Windows\u0027 own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then."
+  Description = "The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, Windows\u0027 notification and calendar panel (Win\u002BN, the bell and the clock; with KOS Start on the Windows 11 taskbar and the bell hidden, the clock opens KOS\u0027s own calendar instead), Windows\u0027 own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Search and notifications"
@@ -4447,7 +4447,7 @@ tweak shell-experience-host
     off: script { Setup\3-Support\Windows Features\ShellExperienceHost Enable-Disable.bat | sha256 461FFB73BB5BD7310764C4429BFAA89950AE01C5A75C7FDDC6E23D4447D690AB | args "2" | stdin null | admin True | timeout 00:05:00 }
     on: script { Setup\3-Support\Windows Features\ShellExperienceHost Enable-Disable.bat | sha256 461FFB73BB5BD7310764C4429BFAA89950AE01C5A75C7FDDC6E23D4447D690AB | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Windows notifications and calendar (ShellExperienceHost) The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, the notification and calendar panel (the clock, Win\u002BN), Windows\u0027 own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then. System Search and notifications"
+  SearchText = "Windows notifications and calendar (ShellExperienceHost) The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, Windows\u0027 notification and calendar panel (Win\u002BN, the bell and the clock; with KOS Start on the Windows 11 taskbar and the bell hidden, the clock opens KOS\u0027s own calendar instead), Windows\u0027 own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then. System Search and notifications"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\3-Support\\Windows Features\\ShellExperienceHost Enable-Disable.bat"
