@@ -3899,6 +3899,24 @@ tweak cross-device-resume
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
+            Display = "HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity \u2192 DisableCrossDeviceResume"
+            Hive = LocalMachine
+            Key = "reg:HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity\\DisableCrossDeviceResume"
+            Kind = DWord
+            MachineWide = True
+            Name = "DisableCrossDeviceResume"
+            Path = "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = True, Value = , AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
             Display = "HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume \u2192 value"
             Hive = LocalMachine
             Key = "reg:HKLM\\SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume\\value"

@@ -2,7 +2,9 @@ using System.Diagnostics;
 using KosToolbox.Core.Catalog;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.KosState;
+using KosToolbox.Core.Persistence;
 using KosToolbox.Core.Settings;
+using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Tweaks;
 using Xunit;
 
@@ -21,8 +23,8 @@ public class CrossDeviceResumeTests
     public void EveryOffValueOfTheCatalogIsWhatTheImageLeaves()
     {
         Assert.Equal(Tweak.Off, Entry.KosDefault);
-        Assert.Equal(5, Entry.Specs.Count);
-        foreach (var spec in Entry.Specs.Where(s => s.Setting is not CrossDeviceResumeExeSetting && !UserPolicy(s))) // the user policy: next test
+        Assert.Equal(6, Entry.Specs.Count);
+        foreach (var spec in Entry.Specs.Where(s => s.Setting is not CrossDeviceResumeExeSetting && !UserPolicy(s) && !s.Targets[Tweak.Off].Ignore)) // the user policy: next test
         {
             var reg = Assert.IsType<RegistrySetting>(spec.Setting);
             var root = reg.Hive == Hive.LocalMachine ? "HKLM" : "HKCU";
@@ -68,6 +70,81 @@ public class CrossDeviceResumeTests
             Assert.Null(setting.Read());
         }
         finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(parent, false); }
+    }
+
+    /// <summary>A standard user who elevates with an administrator's password: the elevated process is the administrator's, the policy must be the user's.</summary>
+    [Fact]
+    public async Task ElevatedWithAnotherAccountTheUsersPolicyIsWrittenReadBackAndRemoved()
+    {
+        if (!Elevation.IsAdmin) return; // writes a test key in HKLM
+        const string user = "S-1-5-21-1111111111-2222222222-3333333333-1001";
+        var own = System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value;
+        Assert.NotEqual(own, user);
+        var parent = @"SOFTWARE\KosTest-" + Guid.NewGuid().ToString("N");
+        var policy = new RegistrySetting(Hive.LocalMachine, parent + @"\{user-sid}\Connectivity", "Off", Microsoft.Win32.RegistryValueKind.DWord);
+        var tweak = Tweak.Toggle("test-user-policy", "t", "d", "p").Add(policy, (Tweak.On, new Target(false, null)), (Tweak.Off, Target.Set("1")));
+        var (find, sid) = (ElevatedJob.FindTweak, SignedInUser.Sid);
+        using var hklm = Microsoft.Win32.RegistryKey.OpenBaseKey(Microsoft.Win32.RegistryHive.LocalMachine, Microsoft.Win32.RegistryView.Registry64);
+        object? Value(string who) { using var k = hklm.OpenSubKey($@"{parent}\{who}\Connectivity"); return k?.GetValue("Off"); }
+        try
+        {
+            ElevatedJob.FindTweak = id => id == tweak.Id ? tweak : null;
+            SignedInUser.Sid = () => user;
+            using (var k = hklm.CreateSubKey($@"{parent}\{own}\Connectivity")) k.SetValue("Off", 7); // the administrator's own: never touched
+            var off = new ElevatedJob { TweakId = tweak.Id, Option = Tweak.Off };
+            off.Validate();
+            Assert.Equal(ElevatedJob.ExitOk, await off.ExecuteAsync());
+            Assert.Equal(1, Value(user));
+            Assert.Equal("1", policy.Read()); // the unelevated side reads the same one back
+            Assert.Equal(ElevatedJob.ExitOk, await new ElevatedJob { TweakId = tweak.Id, Option = Tweak.On }.ExecuteAsync());
+            Assert.Null(Value(user));
+            Assert.Null(policy.Read());
+            Assert.Equal(7, Value(own));
+        }
+        finally
+        {
+            (ElevatedJob.FindTweak, SignedInUser.Sid) = (find, sid);
+            hklm.DeleteSubKeyTree(parent, false);
+        }
+    }
+
+    [Fact]
+    public void TheUserIsTheSessionsNotTheProcesss()
+    {
+        const string admin = "S-1-5-21-1-2-3-500", user = "S-1-5-21-1-2-3-1001";
+        string Never(string d, string u) => throw new Xunit.Sdk.XunitException("looked up");
+        Assert.Equal(user, SignedInUser.Resolve("Ana", "PC", @"PC\Admin", admin, (d, u) => (d, u) == ("PC", "Ana") ? user : ""));
+        Assert.Equal(admin, SignedInUser.Resolve("ADMIN", "pc", @"PC\Admin", admin, Never)); // the same account, no lookup
+        Assert.Equal("S-1-5-18", SignedInUser.Resolve("", "", @"NT AUTHORITY\SYSTEM", "S-1-5-18", Never)); // session 0
+        foreach (var bad in new[] { "S-1-5-18", "S-1-5-32-544", "S-1-1-0", @"S-1-5-21-1-2-3-1001\..\device", "device", "" })
+            Assert.Throws<InvalidOperationException>(() => SignedInUser.Resolve("Ana", "PC", @"PC\Admin", admin, (_, _) => bad));
+        Assert.True(SignedInUser.IsPerson("S-1-12-1-1-2-3-4"));
+        Assert.Equal(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, SignedInUser.Sid()); // these tests run as whoever is signed in
+    }
+
+    /// <summary>The KOS state check covers the policy through this entry (its SID isn't in kos-expected.json, which is one list for every PC): lost, it is reported and offered back.</summary>
+    [Fact]
+    public void TheKosStateCheckReportsALostPolicyAndOffersItBack()
+    {
+        Assert.Contains(KosCatalog.Tweaks, t => t == Entry && t.DefaultFor(KosProfile.Basic) == Tweak.Off && t.DefaultFor(KosProfile.Advanced) == Tweak.Off);
+        List<KosItem> items = [];
+        int compared = 0, unreadable = 0;
+        KosCheck.CheckTweaks([Entry], t => t.DefaultFor(KosProfile.Basic), new Dictionary<string, HistoryEntry>(), KosCatalog.Find, _ => new TweakState(TweakStatus.Partial, null, null), () => false,
+            items, ref compared, ref unreadable, () => { }, default);
+        var item = Assert.Single(items);
+        Assert.Equal("tweak:cross-device-resume", item.Id);
+        Assert.True(item.Machine);
+        Assert.Null(item.NotFixable);
+    }
+
+    /// <summary>Older images left the policy under current\device, where nothing reads it: turning the feature on clears it, off leaves it.</summary>
+    [Fact]
+    public void TurningItOnClearsWhatOlderImagesLeft()
+    {
+        var old = Assert.Single(Entry.Specs, s => s.Setting is RegistrySetting { Path: @"SOFTWARE\Microsoft\PolicyManager\current\device\Connectivity" });
+        Assert.True(old.Targets[Tweak.Off].Ignore);
+        Assert.False(old.Targets[Tweak.On].Ignore);
+        Assert.Null(old.Targets[Tweak.On].Value);
     }
 
     [Fact]

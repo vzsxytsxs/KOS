@@ -8,13 +8,13 @@ public enum Hive { CurrentUser, LocalMachine }
 /// <summary>A registry value. DWORD/QWORD are compared numerically.</summary>
 public sealed class RegistrySetting : ISetting
 {
-    /// <summary>In a path: the SID of the user KOS runs as (HKLM keys Windows keeps per user, such as PolicyManager\current\SID).</summary>
+    /// <summary>In a path: the SID of the user signed in to this session (<see cref="SignedInUser"/>; HKLM keys Windows keeps per user, such as PolicyManager\current\SID).</summary>
     public const string UserSid = "{user-sid}";
 
     public Hive Hive { get; }
     public string Path { get; }
     /// <summary><see cref="Path"/> with <see cref="UserSid"/> filled in: what is read and written. The setting's key keeps the placeholder.</summary>
-    internal string RealPath => Path.Contains(UserSid, StringComparison.Ordinal) ? Path.Replace(UserSid, CurrentSid()) : Path;
+    internal string RealPath => Path.Contains(UserSid, StringComparison.Ordinal) ? Path.Replace(UserSid, SignedInUser.Sid()) : Path;
     public string Name { get; }
     public RegistryValueKind Kind { get; }
 
@@ -34,12 +34,6 @@ public sealed class RegistrySetting : ISetting
             RequiredKey = $@"SYSTEM\CurrentControlSet\Services\{service}",
             RequiredKeyMessage = Txt.SetNoService(service),
         };
-
-    static string CurrentSid()
-    {
-        using var id = System.Security.Principal.WindowsIdentity.GetCurrent();
-        return id.User!.Value;
-    }
 
     string HiveName => Hive == Hive.LocalMachine ? "HKLM" : "HKCU";
     public string Key => $"reg:{HiveName}\\{Path}\\{Name}";

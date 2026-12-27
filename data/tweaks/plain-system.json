@@ -353,6 +353,7 @@
     "settings": [
       {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity", "name": "DisableCrossDeviceResume", "kind": "DWord", "targets": {"on": null, "off": "1"}},
       {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity", "name": "DisableCrossDeviceResume_ProviderSet", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity", "name": "DisableCrossDeviceResume", "kind": "DWord", "targets": {"on": null, "off": {"any": true}}},
       {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume", "name": "value", "kind": "DWord", "targets": {"on": "0", "off": "1"}},
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Configuration", "name": "IsResumeAllowed", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}},
       {"type": "custom", "class": "CrossDeviceResumeExeSetting", "args": [], "targets": {"on": "present", "off": "present"}}

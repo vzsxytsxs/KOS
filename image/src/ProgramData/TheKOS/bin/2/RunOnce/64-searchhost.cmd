@@ -3,7 +3,7 @@
 call "%KOS_LIB%" --lib :KOSLog "module" "START" "0" "64-searchhost"
 
 :: cross-device resume off for this user. DisableCrossDeviceResume is a user policy: before it starts CrossDeviceResume.exe at sign-in, the shell reads it only under
-:: PolicyManager\current\<user SID>, and only counts it as set with _ProviderSet (current\device is never read for it).
+:: PolicyManager\current\<user SID>, and only counts it as set with _ProviderSet (current\device is never read for it). Only this account gets it: any other one turns it off in KOS Toolbox.
 for /f "tokens=2 delims=," %%S in ('%SystemRoot%\System32\whoami.exe /user /fo csv /nh') do (
 	reg add "HKLM\SOFTWARE\Microsoft\PolicyManager\current\%%~S\Connectivity" /v "DisableCrossDeviceResume" /t REG_DWORD /d "1" /f >nul 2>&1
 	reg add "HKLM\SOFTWARE\Microsoft\PolicyManager\current\%%~S\Connectivity" /v "DisableCrossDeviceResume_ProviderSet" /t REG_DWORD /d "1" /f >nul 2>&1
