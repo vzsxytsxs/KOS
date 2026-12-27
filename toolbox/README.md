@@ -324,6 +324,7 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | Transparency effects | Disabled / Enabled | C# | no (Explorer) | Disabled | Registry (`EnableTransparency`); RunOnce.cmd |
 | Visual effects | Reduced (KOS) / Full (Windows) | C# | yes (sign out) | Reduced | RunOnce.cmd (visual effects) |
 | End task in the taskbar | Disabled / Enabled | C# | no | Enabled | bin\2\TheKOS_reg.reg (`TaskbarEndTask`) |
+| KOS Tasks as the Task Manager | Disabled / Enabled | C# | no | none (off until turned on) | `HKLM\...\Image File Execution Options\taskmgr.exe` (`Debugger`); what was there before is kept in `HKLM\SOFTWARE\TheKOS\TaskManager` and comes back when it is turned off ([docs/tasks.md](../docs/tasks.md#in-place-of-windows-task-manager)) |
 | Taskbar style (KOS Shell) | Windows / Transparent / Blur / Acrylic | KOS Engine | no | Windows | `HKCU\Software\TheKOS\Shell` (`TransparentTaskbar`); Blur and Acrylic also `EnableTransparency` = 1 |
 | Taskbar tint (KOS Shell) | None / Black, light / medium / dark / Accent color | KOS Engine | no | None | `HKCU\Software\TheKOS\Shell` (`TaskbarColor`) |
 | Taskbar buttons and indicators (KOS Shell) | Windows / White / Accent color | KOS Engine | no | Windows | `HKCU\Software\TheKOS\Shell` (`TaskbarButtons`) |
