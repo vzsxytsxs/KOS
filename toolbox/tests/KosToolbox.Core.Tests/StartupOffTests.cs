@@ -163,6 +163,19 @@ public sealed class StartupOffTests : IDisposable
     [InlineData("")]
     public void WhatIsGoneOrOddIsUnknown(string id) => Assert.Null(StartupOff.IsOn(id));
 
+    [Fact]
+    public void ATaskIsOnlyReadInsideTheTasksFolder()
+    {
+        Directory.CreateDirectory(_root);
+        var file = Path.Combine(_root, "task.xml");
+        File.WriteAllText(file, "<Task><Settings /></Task>"); // read, it would be "on"
+        var way = Path.GetRelativePath(Path.Combine(Environment.SystemDirectory, "Tasks"), file);
+        if (Path.IsPathRooted(way)) { _out.WriteLine("NOT RUN: the temp folder is on another drive."); return; }
+        Assert.True(File.Exists(Path.Combine(Environment.SystemDirectory, "Tasks") + "\\" + way));
+        Assert.Null(StartupOff.IsOn("task|\\" + way));
+        Assert.Null(StartupOff.IsOn("task|\\" + way.Replace('\\', '/')));
+    }
+
     /// <summary>The same answer as the Startup page's own sources, for every entry of this PC that can be read; and what the check costs with all of them.</summary>
     [Fact]
     public void AgreesWithTheStartupPage()
