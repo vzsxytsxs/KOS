@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
@@ -207,5 +208,15 @@ class ScreenShots(private val device: String) {
     @Test fun pairing() =shot(null, "KOS", "Not connected", message = "That code was used or has expired: make a new QR code in the toolbox.") {
         PairContent(false, {}, {}, {}) {}
     }
-}
 
+    /** The home screen widget at its smallest size, with the last reading. */
+    @Test fun widget() {
+        val view = paparazzi.inflate<android.view.View>(R.layout.kos_widget)
+        view.findViewById<android.widget.TextView>(R.id.pc).text = "GAMING-PC"
+        val r = view.context.res()
+        view.findViewById<android.widget.TextView>(R.id.state).text = r.s(R.string.quick_gamemode, r.s(R.string.quick_on_at, "14:32"))
+        view.findViewById<android.widget.TextView>(R.id.gamemode).setTextColor(Kos.Go.toArgb())
+        val dp = view.resources.displayMetrics.density
+        paparazzi.snapshot(android.widget.FrameLayout(view.context).apply { addView(view, (250 * dp).toInt(), (180 * dp).toInt()) })
+    }
+}

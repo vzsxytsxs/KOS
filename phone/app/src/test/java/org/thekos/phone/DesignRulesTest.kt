@@ -50,4 +50,13 @@ class DesignRulesTest {
             assertTrue("$name uses Material's tabs (the bottom bar is the app's)", !Regex("""\bTabRow\b""").containsMatchIn(c))
         }
     }
+
+    /** The widget is drawn by the home screen from XML, so its colours and sizes are written there: only the theme's. */
+    @Test fun the_widget_has_only_the_theme_s_colours_and_sizes() {
+        val theme = Regex("""Color\(0x(\w{8})\)""").findAll(sources.getValue("Theme.kt")).map { it.groupValues[1] }.toSet()
+        val xml = listOf("layout/kos_widget", "drawable/widget_bg", "drawable/widget_button").joinToString("\n") { File("src/main/res/$it.xml").readText() }
+        val colours = Regex("#(FF\\w{6})\\b").findAll(xml).map { it.groupValues[1] }.toSet()
+        assertTrue("$colours", colours.size >= 4 && theme.containsAll(colours))
+        assertEquals(setOf("14", "16"), Regex("""(\d+)sp"""").findAll(xml).map { it.groupValues[1] }.toSet())
+    }
 }

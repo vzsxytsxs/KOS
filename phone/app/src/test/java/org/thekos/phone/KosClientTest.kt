@@ -700,4 +700,89 @@ class KosClientTest {
         KosClient(fingerprint, Recorder()).search(listOf("8.8.8.8", "example.com", "127.0.0.1").map { h -> Place(h) { tied.add(h) } }, port)
         assertEquals(listOf("127.0.0.1"), tied.toList())
     }
+
+    // ---------- the shortcuts' short connection ----------
+    private fun saved(port: Int) = SavedPc(listOf("127.0.0.1"), port, fingerprint, "dev1", "tok1", "PC")
+    private fun hello(m: JSONObject, on: Boolean) = listOf("""{"t":"hello","n":${m.getInt("n")},"v":2,"pc":"PC"}""", """{"t":"state","cpu":5,"gamemode":$on}""")
+
+    @Test fun a_shortcut_asks_once_and_believes_only_the_state_read_back() {
+        FakePc { m ->
+            when (m.getString("t")) {
+                "auth" -> hello(m, false)
+                // answered and other readings first: neither says gamemode is on
+                "gamemode" -> listOf("""{"t":"ok","n":${m.getInt("n")}}""", """{"t":"state","cpu":6}""", """{"t":"state","gamemode":true}""")
+                else -> null
+            }
+        }.use { pc ->
+            assertEquals(QuickResult(QuickEnd.None, true, "127.0.0.1"), Quick.setGamemode(saved(pc.port), true, { emptyList() }))
+            assertEquals("tok1", pc.received.poll(5, TimeUnit.SECONDS)!!.getString("token"))
+            assertTrue(pc.received.poll(5, TimeUnit.SECONDS)!!.getBoolean("on"))
+            assertNull(pc.received.poll(300, TimeUnit.MILLISECONDS)) // asked once, and the connection is closed
+        }
+    }
+
+    @Test fun a_shortcut_sends_nothing_when_the_PC_is_already_so() {
+        FakePc { m -> if (m.getString("t") == "auth") hello(m, true) else null }.use { pc ->
+            assertEquals(QuickResult(QuickEnd.None, true, "127.0.0.1"), Quick.setGamemode(saved(pc.port), true, { emptyList() }))
+            assertEquals("auth", pc.received.poll(5, TimeUnit.SECONDS)!!.getString("t"))
+            assertNull(pc.received.poll(300, TimeUnit.MILLISECONDS))
+        }
+    }
+
+    @Test fun a_shortcut_says_when_the_PC_never_confirms_or_refuses() {
+        FakePc { m -> if (m.getString("t") == "auth") hello(m, false) else listOf("""{"t":"ok","n":${m.getInt("n")}}""") }.use { pc ->
+            assertEquals(QuickResult(QuickEnd.NotConfirmed, false, "127.0.0.1"), Quick.setGamemode(saved(pc.port), true, { emptyList() }, deadlineMs = 1500))
+        }
+        FakePc { m -> if (m.getString("t") == "auth") hello(m, false) else listOf("""{"t":"error","n":${m.getInt("n")},"error":"busy"}""") }.use { pc ->
+            assertEquals(QuickEnd.Refused, Quick.setGamemode(saved(pc.port), true, { emptyList() }).end)
+        }
+        FakePc { m -> listOf("""{"t":"error","n":${m.getInt("n")},"error":"expired"}""", "CLOSE") }.use { pc ->
+            assertEquals(QuickResult(QuickEnd.Removed, null, "127.0.0.1"), Quick.setGamemode(saved(pc.port), true, { emptyList() }))
+        }
+    }
+
+    @Test fun a_shortcut_gives_up_on_a_PC_that_is_off_or_silent() {
+        val port = java.net.ServerSocket(0).use { it.localPort }
+        assertEquals(QuickResult(QuickEnd.NoAnswer), Quick.setGamemode(saved(port), true, { emptyList() }))
+        FakePc { listOf() }.use { pc -> // signs in, then nothing
+            val started = System.nanoTime()
+            assertEquals(QuickResult(QuickEnd.NoAnswer, null, "127.0.0.1"), Quick.setGamemode(saved(pc.port), true, { emptyList() }, deadlineMs = 1500))
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 4000)
+        }
+        FakePc(with = stranger) { listOf() }.use { other ->
+            assertEquals(QuickResult(QuickEnd.NoAnswer), Quick.setGamemode(saved(other.port), true, { emptyList() }))
+            assertTrue(other.received.isEmpty()) // another PC gets no token
+        }
+    }
+
+    /** Something on the PC's address takes the connection and says nothing: the handshake alone would wait 5 s. */
+    @Test fun a_shortcut_s_time_limit_also_ends_the_connecting() {
+        java.net.ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { mute ->
+            val started = System.nanoTime()
+            assertEquals(QuickResult(QuickEnd.NoAnswer), Quick.setGamemode(saved(mute.localPort), true, { emptyList() }, deadlineMs = 800))
+            assertTrue((System.nanoTime() - started) / 1_000_000 < 3500)
+        }
+    }
+
+    @Test fun only_the_last_tap_speaks_with_its_time_and_not_for_long() {
+        val r = StringsXml.en
+        fun says(action: String?, last: LastTap?, working: Set<String> = emptySet(), paired: Boolean = true, mac: Boolean = true, now: Long = 1000) =
+            Quick.words(r, paired, mac, working, last, action, now) { "at $it" }
+        val woke = LastTap(Quick.WAKE, QuickEnd.WakeSent, 900)
+        // the PC was off: gamemode got no answer, then Wake PC was tapped: the widget says what Wake did
+        assertEquals(r.s(R.string.quick_wake_sent) + " · at 900", says(null, woke))
+        assertEquals(r.s(R.string.quick_wake_sent) + " · at 900", says(Quick.WAKE, woke))
+        assertNull(says(Quick.GAMEMODE, woke))
+        assertEquals(r.s(R.string.link_connecting), says(null, woke, working = setOf(Quick.GAMEMODE)))
+        assertEquals(r.s(R.string.link_connecting), says(Quick.GAMEMODE, woke, working = setOf(Quick.GAMEMODE)))
+        assertNull(says(null, woke, now = 901 + Quick.SAID_MS))
+        assertNull(says(null, LastTap(Quick.GAMEMODE, QuickEnd.None, 900)))
+        assertEquals(r.s(R.string.quick_no_mac), says(Quick.WAKE, null, mac = false))
+        assertNull(says(Quick.GAMEMODE, null, mac = false))
+        assertEquals(r.s(R.string.quick_not_paired), says(null, woke, paired = false))
+    }
+
+    @Test fun every_end_of_a_tap_has_words_except_the_one_that_worked() {
+        for (e in QuickEnd.entries) assertEquals(e.name, e == QuickEnd.None, Quick.text(StringsXml.en, e) == null)
+    }
 }

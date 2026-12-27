@@ -1,11 +1,18 @@
 package org.thekos.phone
 
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.Inet4Address
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.NetworkInterface
+
 /** One IPv4 address of the phone and its network's prefix length (from java.net.NetworkInterface: no permission needed). */
 data class LocalNet(val address: String, val prefix: Int)
 
 /**
  * Wake-on-LAN (docs/phone-api.md): the magic packet for the MAC the PC sent in "hello", and where it goes: UDP port 9 of the
- * broadcast address of the phone's network that holds the PC, and 255.255.255.255. Nowhere else. Pure (tested on the JVM).
+ * broadcast address of the phone's network that holds the PC, and 255.255.255.255. Nowhere else.
  */
 object WakeOnLan {
     const val PORT = 9
@@ -41,6 +48,25 @@ object WakeOnLan {
         return out.ifEmpty { listOf(null to LIMITED) }
     }
 
+    /** Sends it on the phone's networks; false when none took it. Blocking. */
+    fun send(pc: SavedPc): Boolean {
+        val packet = packet(pc.mac) ?: return false
+        val nets = try {
+            NetworkInterface.getNetworkInterfaces()?.toList().orEmpty().filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+                .flatMap { i -> i.interfaceAddresses.filter { it.address is Inet4Address }.map { LocalNet(it.address.hostAddress ?: "", it.networkPrefixLength.toInt()) } }
+        } catch (_: Exception) { emptyList() }
+        var sent = false
+        for ((from, to) in targets(nets, pc.hosts)) try {
+            DatagramSocket(from?.let { InetSocketAddress(InetAddress.getByAddress(bytes(it)), 0) }).use { s ->
+                s.broadcast = true
+                s.send(DatagramPacket(packet, packet.size, InetAddress.getByAddress(bytes(to)), PORT))
+                sent = true
+            }
+        } catch (_: Exception) { } // that network refused it: the others may still reach the PC
+        return sent
+    }
+
+    private fun bytes(text: String) = text.split('.').map { it.toInt().toByte() }.toByteArray()
     private fun ipv4(text: String) = text.split('.').fold(0L) { acc, p -> (acc shl 8) or p.toLong() }
     private fun dotted(v: Long) = (3 downTo 0).joinToString(".") { ((v shr (8 * it)) and 0xFF).toString() }
 }

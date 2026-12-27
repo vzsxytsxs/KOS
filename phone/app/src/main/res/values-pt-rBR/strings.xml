@@ -296,4 +296,19 @@
     <string name="panel_share_away">O PC não está conectado agora.</string>
     <string name="panel_share_do">Copiar</string>
     <string name="panel_copy">Enviar texto copiado ao PC</string>
+    <!-- Quick Settings tiles and the home screen widget -->
+    <string name="quick_widget_help">Gamemode e Ligar o PC, com o último estado do PC.</string>
+    <string name="quick_gamemode">Gamemode: %1$s</string>
+    <string name="quick_on_at">Ligado · lido %1$s</string>
+    <string name="quick_off_at">Desligado · lido %1$s</string>
+    <string name="quick_never">ainda não lido</string>
+    <string name="quick_widget_when">Só é lido de novo quando você toca num botão daqui ou abre o app.</string>
+    <string name="quick_not_paired">Pareie um PC no app primeiro</string>
+    <string name="quick_no_mac">Abra o app uma vez com o PC ligado</string>
+    <string name="quick_no_answer">Sem resposta: o PC está desligado ou em outra rede</string>
+    <string name="quick_removed">O PC removeu este celular: abra o app</string>
+    <string name="quick_refused">O PC recusou</string>
+    <string name="quick_not_confirmed">Enviado, mas o PC não confirmou</string>
+    <string name="quick_wake_sent">Pacote para ligar enviado</string>
+    <string name="quick_wake_not_sent">Não enviado: o Wi-Fi está ligado?</string>
 </resources>
