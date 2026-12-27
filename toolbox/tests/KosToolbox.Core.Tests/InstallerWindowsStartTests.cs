@@ -50,7 +50,10 @@ public class InstallerWindowsStartTests
         // Turned off in the Toolbox, which the uninstall removes: back too, after the part that may stop it.
         Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, "RestoreNotifications;"));
         Assert.Contains(@"ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost')", Body(Iss(), "procedure RestoreNotifications;"));
-        Assert.Contains("if Part = 'toolbox' then RestoreNotifications;", Body(Iss(), "procedure InstallParts;")); // the Toolbox alone taken away
+        Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, "RestoreTextInput;"));
+        Assert.Contains(@"MicrosoftWindows.Client.CBS_cw5n1h2txyewy\TextInputHost')", Body(Iss(), "procedure RestoreTextInput;"));
+        Assert.Matches(@"Pos\('\\systray\.exe', Lowercase\(Debugger\)\) > 0\) then\s+if not RegDeleteValue\(HKLM64, Key, 'Debugger'\) then Back := False;", Body(Iss(), "procedure RestoreTextInput;")); // the older script's block
+        Assert.Matches(@"if Part = 'toolbox' then begin\s+RestoreNotifications;\s+RestoreTextInput;\s+end;", Body(Iss(), "procedure InstallParts;")); // the Toolbox alone taken away
     }
 
     [Fact]

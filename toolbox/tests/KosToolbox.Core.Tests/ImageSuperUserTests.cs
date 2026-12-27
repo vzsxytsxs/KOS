@@ -163,6 +163,11 @@ public class ImageSuperUserTests
         Assert.Contains("Move-Item -Force -Path \"%SEH%.exe\" -Destination \"%SEH%.old\"", seh);
         Assert.Contains("if exist \"%SEH%.old\" if not exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
         Assert.Contains("-NewName \"ShellExperienceHost.exe\"\r\nif exist \"%SEH%.exe\" goto done\r\ngoto failed", seh);
+        var tih = Read(@"image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\TextInputHost Enable-Disable.bat");
+        Assert.Contains("Image File Execution Options\\TextInputHost.exe\" /v Debugger >nul 2>&1 && goto failed\r\nif not exist \"%TIH%.exe\"", tih); // still blocked: not on
+        Assert.Contains("Move-Item -Force -Path \"%TIH%.exe\" -Destination \"%TIH%.old\"", tih);
+        Assert.Contains("if exist \"%TIH%.old\" if not exist \"%TIH%.exe\" goto done\r\ngoto failed", tih);
+        Assert.Contains("-NewName \"TextInputHost.exe\"\r\nif exist \"%TIH%.exe\" goto done\r\ngoto failed", tih);
         Assert.Contains(@"(Test-Path ""$env:SystemRoot\System32\ShellHost.old"") -and -not (Test-Path ""$env:SystemRoot\System32\ShellHost.exe"")", Read(@"image\tests\verify-iso.ps1"));
         // A Start menu rename that fails leaves the quick settings no worse off.
         Assert.Contains("call :shellhost_on\r\necho The Windows Start menu could not be restored", start);

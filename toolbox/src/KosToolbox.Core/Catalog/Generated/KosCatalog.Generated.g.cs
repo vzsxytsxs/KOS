@@ -69,6 +69,7 @@ public static partial class KosCatalog
         "diagnostics-services",
         "windows-search",
         "shell-experience-host",
+        "text-input-host",
         "themes-service",
         "quick-access",
         "visual-effects",

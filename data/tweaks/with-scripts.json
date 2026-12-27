@@ -236,6 +236,31 @@
   },
   {
     "type": "tweak",
+    "id": "text-input-host",
+    "kind": "toggle",
+    "name": "Emoji, clipboard history and touch keyboard (TextInputHost)",
+    "description": "The Windows app behind these panels. Off renames TextInputHost.exe to .old, so it never runs, for every account on this PC. You lose: the emoji panel (Win+.), the clipboard history (Win+V) and the touch keyboard. Typing works in everything tested: Notepad and the search of Settings (accents too), Run, the search of KOS Start and of Windows' Start menu, File Explorer's address bar and search; and the On-Screen Keyboard (osk) stays. Not tested: voice typing (Win+H) and typing in Chinese, Japanese or Korean, which may need it. On brings everything back at once (the first Win+. may need a second press). A Windows update can put the file back: turn it off again then.",
+    "pt": {
+      "name": "Emoji, histórico da área de transferência e teclado virtual (TextInputHost)",
+      "description": "O app do Windows por trás desses painéis. Desligado renomeia o TextInputHost.exe para .old, então ele nunca roda, em nenhuma conta deste PC. Você perde: o painel de emoji (Win+.), o histórico da área de transferência (Win+V) e o teclado virtual de toque. Digitar funciona em tudo o que foi testado: Bloco de Notas e a busca das Configurações (com acentos também), Executar, a busca do KOS Start e do menu Iniciar do Windows, a barra de endereço e a busca do Explorador de Arquivos; e o Teclado Virtual clássico (osk) continua. Não testado: o ditado (Win+H) e digitar em chinês, japonês ou coreano, que podem precisar dele. Ligado traz tudo de volta na hora (o primeiro Win+. pode precisar ser apertado de novo). Uma atualização do Windows pode trazer o arquivo de volta: nesse caso, desligue de novo."
+    },
+    "page": "windows",
+    "tab": "System",
+    "group": "Sign-in and input",
+    "settings": [
+      {"type": "custom", "class": "RenamedExeSetting", "args": ["file:text-input-host", {"windowsFolder": "SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\TextInputHost.exe"}, true], "targets": {"on": "on", "off": "off"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\TextInputHost.exe", "name": "Debugger", "kind": "String", "targets": {"on": null, "off": {"any": true}}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\TextInputHost Enable-Disable.bat", "sha256": "AF15046E592F4659A8D7B45837611517B695F483834610CE26A98EBD5E0B7E19", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\TextInputHost Enable-Disable.bat", "sha256": "AF15046E592F4659A8D7B45837611517B695F483834610CE26A98EBD5E0B7E19", "args": "2"}
+    },
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\TextInputHost Enable-Disable.bat"
+  },
+  {
+    "type": "tweak",
     "id": "serial-ports",
     "kind": "toggle",
     "name": "Serial and parallel ports",

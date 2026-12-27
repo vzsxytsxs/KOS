@@ -209,6 +209,17 @@ public class KosStartSettingsTests
     }
 
     [Fact]
+    public void TextInputHost_IsAnOption_OnByDefault_AndSaysWhatIsLostAndWhatWasntTested()
+    {
+        var entry = KosCatalog.Tweaks.Single(t => t.Id == "text-input-host");
+        Assert.Equal(("on", "on"), (entry.KosDefault, entry.WindowsDefault));
+        Assert.Equal(("1", "2"), (entry.Scripts["on"].Args, entry.Scripts["off"].Args));
+        Assert.Contains(entry.Specs, s => s.Setting.Display.Contains(@"\TextInputHost.exe (.old = off)"));
+        Assert.Contains(entry.Specs, s => s.Setting.Display.Contains("Debugger")); // the older script's block reads as not on
+        foreach (var said in new[] { "Win+.", "Win+V", "touch keyboard", "Not tested: voice typing" }) Assert.Contains(said, entry.Description);
+    }
+
+    [Fact]
     public void TheKosStateLine_HasTheBuildAndHowManySettingsDiffered()
     {
         var json = KosStateSummary.Json("26300.9457", 3, new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc));
