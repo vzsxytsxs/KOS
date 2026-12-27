@@ -57,7 +57,7 @@ echo systemapps\
 
 :: SoftLanding is an app inside the Client.CBS package, which can't be removed: only its files go.
 :: CrossDeviceResume stays: the shell starts its exe at every sign-in and, when the exe is missing, shows "Windows cannot find ...".
-:: It is turned off by the Connectivity/DisableCrossDeviceResume policy instead (TheKOS_reg.reg).
+:: It is turned off by the Connectivity/DisableCrossDeviceResume user policy instead (RunOnce\64-searchhost.cmd).
 set "cbs=%mountDir%\Windows\SystemApps\MicrosoftWindows.Client.CBS_cw5n1h2txyewy"
 for %%d in (SoftLanding SoftLandingTask) do %TI% /c rmdir /s /q "%cbs%\%%d"
 

@@ -62,7 +62,7 @@ static class TrustedInstaller
 
     public static void RegWrite(RegistrySetting s, string? value)
     {
-        var key = $@"HKLM\{s.Path}";
+        var key = $@"HKLM\{s.RealPath}";
         Log.Info($"Access denied on {s.Display}; writing as TrustedInstaller.");
         Run(Reg, value is null
             ? $"delete {ProcessRunner.Quote(key)} /v {ProcessRunner.Quote(s.Name)} /f"

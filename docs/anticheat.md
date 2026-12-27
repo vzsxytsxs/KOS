@@ -49,6 +49,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 - It does not skip the programs the user chose to suspend or put in efficiency mode during games (`HeldPrograms.cs`): like a rule for a program's own priority, each is the user's explicit choice, off by default, and touches only that program; an anti-cheat's own processes are always refused.
 - It does not change a Windows protection (VBS, memory integrity, the driver blocklist, KOS Firewall, test signing): those are the user's own switches; the check lists them.
 - It does not touch KOS Shell: its DLL goes into Explorer and some Windows programs, never into games (`DarkApps.cs`); the check reports it as information only.
+- KOS Tasks opens no process to show it: the disk and network of each process, for an administrator, come from the system's list and from Windows' own network events. Its actions always leave an anti-cheat's processes alone (known by name; not one that runs from a user's own folder) and, with the switch on, games too ([tasks.md](tasks.md#what-it-can-do-to-a-process)).
 
 ## The check
 
