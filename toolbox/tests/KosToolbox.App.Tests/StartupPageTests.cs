@@ -161,6 +161,9 @@ public sealed class StartupPageTests : IDisposable
         }
 
         public string DelayTaskName(StartupEntry entry) => "task of " + entry.Name;
+        public HashSet<string> Off { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public IReadOnlyCollection<string> TurnedOff() => Off;
+        public void KeepOn(StartupEntry entry) { Log($"keep {entry.Id}"); Off.Remove(entry.Id); }
         public string? Signer(string path) { SignerGate?.Wait(TimeSpan.FromSeconds(10)); return Signers.GetValueOrDefault(path); }
         public bool IsHost(string path) => Hosts.Contains(path);
         public bool IsMicrosoft(string? signer) => signer is not null && MicrosoftSigners.Contains(signer);
@@ -253,6 +256,50 @@ public sealed class StartupPageTests : IDisposable
     }
 
     static void Select(Rig r, string id) => r.Page.Selected = Rows(r).First(x => x.Entry.Id == id);
+
+    // ---------- turned off in KOS and on again ----------
+
+    [Fact]
+    public async Task OnlyWhatWasTurnedOffAndIsOnSaysItCameBackAndTurningItOffAgainEndsIt()
+    {
+        var rig = NewRig();
+        rig.Svc.Off.UnionWith(["RUN|alpha", "run|beta"]); // beta is still off
+        await rig.Page.RefreshAsync();
+        await Quiet(rig);
+        Assert.Equal("run|alpha", Assert.Single(Rows(rig), r => r.CameBack).Entry.Id);
+        Select(rig, "run|edith");
+        Assert.False(rig.Page.TurnOffAgainCommand.CanExecute(null));
+        Assert.False(rig.Page.KeepOnCommand.CanExecute(null));
+        Select(rig, "run|alpha");
+        await Do(rig, rig.Page.TurnOffAgainCommand);
+        Assert.Contains("disable run|alpha", rig.Svc.Calls);
+        Assert.False(rig["run|alpha"].Enabled);
+        Assert.DoesNotContain(Rows(rig), r => r.CameBack);
+    }
+
+    [Fact]
+    public async Task LeavingItOnChangesNothingAndIsNoLongerSaid()
+    {
+        var rig = NewRig();
+        rig.Svc.Off.Add("run|alpha");
+        await rig.Page.RefreshAsync();
+        await Quiet(rig);
+        Select(rig, "run|alpha");
+        await Do(rig, rig.Page.KeepOnCommand);
+        Assert.True(rig["run|alpha"].Enabled);
+        Assert.DoesNotContain(Rows(rig), r => r.CameBack);
+        Assert.DoesNotContain(rig.Svc.Calls, c => c.StartsWith("disable"));
+    }
+
+    [Fact]
+    public async Task HomesButtonTurnsOffAsThePageDoesWithItsConfirmation()
+    {
+        var rig = NewRig(confirm: false);
+        await rig.Page.TurnOffAgainAsync(["run|alpha", "run|beta", "run|gone", "svc|wu"]);
+        Assert.Equal(["disable run|alpha"], rig.Svc.Calls.Where(c => c.StartsWith("disable"))); // beta is off, gone is gone, Windows Update asks and was refused
+        Assert.Single(rig.Confirmer.Asked);
+        Assert.Contains((Txt.StartupChanged("Alpha App", false), ToastKind.Success), Toasted());
+    }
 
     // ---------- construction and the first read ----------
 

@@ -2,6 +2,15 @@ namespace KosToolbox.Core.Text;
 
 public static partial class Txt
 {
+    public static string StartupBackBadge => L("Came back", "Voltou");
+    public static string StartupBackText => L("You turned this off in KOS, and it is on again: usually the program turned it back on when it updated. KOS doesn't turn it off by itself.", "Você desligou isto no KOS, e está ligado de novo: em geral é o próprio programa que se religa ao atualizar. O KOS não desliga sozinho.");
+    public static string StartupTurnOffAgain => L("Turn off again", "Desligar de novo");
+    public static string StartupKeepOn => L("Leave it on", "Deixar ligado");
+    public static string StartupKept(string name) => L($"{name} stays on. KOS won't say it came back.", $"{name} continua ligado. O KOS não avisa mais que ele voltou.");
+    public static string StartupBackHomeTitle => L("Startup item that came back", "Item de inicialização que voltou");
+    public static string StartupBackHome(int count, string names) => count == 1 ? L($"{names} starts with Windows again.", $"{names} voltou a iniciar com o Windows.") : L($"{count} items start with Windows again: {names}.", $"{count} itens voltaram a iniciar com o Windows: {names}.");
+    public static string StartupBackNoticeText(string names) => L($"{names}: you had turned it off. Click to see it.", $"{names}: você tinha desligado. Clique para ver.");
+
     // ---------- sources ----------
     public static string SourceRunKeys => L("Run and RunOnce registry keys", "Chaves de registro Run e RunOnce");
     public static string SourcePolicyRun => L("Policy Run keys", "Chaves Run de política");

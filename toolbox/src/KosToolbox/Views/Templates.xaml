@@ -513,6 +513,22 @@
         </Border>
     </DataTemplate>
 
+    <DataTemplate x:Key="HomeStartupSection">
+        <Border Style="{StaticResource Card}">
+            <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                <StackPanel Margin="0,0,16,0">
+                    <TextBlock Text="{Binding StartupBackText}" TextWrapping="Wrap" />
+                    <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.StartupBackText}" TextWrapping="Wrap" Margin="0,3,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="{x:Static t:Txt.StartupTurnOffAgain}" Command="{Binding TurnOffAgainCommand}" Margin="0,0,8,0" />
+                    <Button Content="{x:Static t:Txt.PageStartup}" Command="{Binding OpenStartupCommand}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
     <!-- Boot safety net: only after KOS put a change back (what and why), until dismissed. -->
     <DataTemplate x:Key="HomeBootGuardSection">
         <Border Style="{StaticResource Card}">
@@ -686,6 +702,7 @@
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding Key}" Value="update"><Setter Property="ContentTemplate" Value="{StaticResource HomeUpdateSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="kos"><Setter Property="ContentTemplate" Value="{StaticResource HomeKosSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="startup"><Setter Property="ContentTemplate" Value="{StaticResource HomeStartupSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="bootguard"><Setter Property="ContentTemplate" Value="{StaticResource HomeBootGuardSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>

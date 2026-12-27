@@ -95,6 +95,17 @@ public static class EngineHost
         var batteries = new PeripheralBatteryMonitor((title, text, warning, stillValid) => tray.Notice(new Notice(title, text, warning, StillValid: stillValid, HoldOverGame: warning)), tray.Refresh); // peripherals: tray batteries
         tray.Rescan = batteries.Poke; // a HID device plugged in or removed, the PC woke
         batteries.Start();
+        // A minute after sign-in, once: what the user turned off on the Startup page and is on again.
+        using var startupBack = new Timer(_ =>
+        {
+            try
+            {
+                if (StartupBack.News() is not { Count: > 0 } news) return;
+                tray.Notice(new Notice(Txt.StartupBackHomeTitle, Txt.StartupBackNoticeText(string.Join(", ", news.Select(i => i.Name.Length > 60 ? i.Name[..60] : i.Name))), false,
+                    Click: () => Tray.Open(ToolboxPath, "--page", "startup"), StillValid: () => true));
+            }
+            catch (Exception ex) { Log.Warn($"Startup entries that came back: {ex.Message}"); }
+        }, null, TimeSpan.FromMinutes(1), Timeout.InfiniteTimeSpan);
         // The taskbar widget (KosBar.exe), off until the toolbox turns it on: readings from its own sensors, opened only while it shows them.
         var barReadings = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
         using var bar = new BarHost(() => { var r = barReadings.Read(); return (r.Gpu, r.GpuTemp, r.CpuTemp); }, barReadings.Sampling, () => engine.Gamemode && engine.Sys.BarOff);

@@ -29,6 +29,8 @@ public sealed class StartupRowViewModel(StartupEntry entry) : ObservableObject
     /// <summary>What the row's switch shows: on only when the entry reads as enabled.</summary>
     public bool IsOn => Entry.Enabled == true;
     public bool CanToggle => Entry.CanToggle;
+    /// <summary>The user turned it off in KOS and it is on again.</summary>
+    public bool CameBack { get; init; }
     /// <summary>Why the row has its state as text and no switch.</summary>
     public string? ReadOnlyTip => Entry.CanToggle ? null : Entry.ReadOnlyReason ?? Txt.StateUnknownCantChange;
     /// <summary>The switch flips by itself on a click; when nothing was changed (a declined question) it must show what was read again.</summary>
@@ -126,6 +128,8 @@ public sealed class StartupPageViewModel : PageViewModel
         ToggleCommand = new AsyncCommand(p => p is StartupRowViewModel { Entry.Enabled: { } on } row ? ToggleAsync(row, !on) : Task.CompletedTask,
             p => !_busy && !_loading && p is StartupRowViewModel { CanToggle: true });
         _details = new StartupDrawer(this);
+        TurnOffAgainCommand = new AsyncCommand(() => ToggleAsync(_selected, false), () => _selected is { CameBack: true } && CanToggle(true));
+        KeepOnCommand = new AsyncCommand(KeepOnAsync, () => _selected is { CameBack: true } && !_busy && !_loading);
         // The window's Esc closes the drawer: the row is then no longer the selected one, so a click on it opens the drawer again.
         PropertyChanged += (_, e) => { if (e.PropertyName == nameof(Drawer) && Drawer is null) Selected = null; };
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
@@ -196,6 +200,31 @@ public sealed class StartupPageViewModel : PageViewModel
         finally { _busy = false; }
         if (Selected == row) Selected = null;
         await ScanAsync(_driversLoaded && _filter.Key == FilterDrivers); // the state shown always comes from a fresh read
+    }
+
+    public ICommand TurnOffAgainCommand { get; }
+    public ICommand KeepOnCommand { get; }
+
+    async Task KeepOnAsync()
+    {
+        if (_selected is not { CameBack: true } row) return;
+        try { await Task.Run(() => _svc.KeepOn(row.Entry)); (Message, IsError) = (Txt.StartupKept(row.Name), false); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or InvalidOperationException) { (Message, IsError) = (ex.Message, true); }
+        await ScanAsync(_driversLoaded && _filter.Key == FilterDrivers);
+    }
+
+    /// <summary>Home's button: turns these off again as the row's switch does (its warnings and confirmation, read back). An entry gone or off meanwhile is skipped.</summary>
+    internal async Task TurnOffAgainAsync(IReadOnlyCollection<string> ids)
+    {
+        if (_busy || _loading) return;
+        var drivers = ids.Any(i => i.StartsWith("driver|", StringComparison.OrdinalIgnoreCase));
+        var scan = await Task.Run(() => _svc.Scan(true, drivers, null)); // every entry, whatever the page shows
+        foreach (var e in scan.Entries.Where(e => e.Enabled == true && ids.Contains(e.Id, StringComparer.OrdinalIgnoreCase)).ToList())
+        {
+            Message = null;
+            await ToggleAsync(new StartupRowViewModel(e), false);
+            if (Message is { } said) Toasts.Show(said, IsError ? ToastKind.Error : ToastKind.Success);
+        }
     }
 
     public override bool ScrollsItself => true;
@@ -330,11 +359,11 @@ public sealed class StartupPageViewModel : PageViewModel
         try
         {
             var advanced = _advanced;
-            var result = await Task.Run(() => _svc.Scan(advanced, includeDrivers, progress));
+            var (result, off) = await Task.Run(() => (_svc.Scan(advanced, includeDrivers, progress), _svc.TurnedOff()));
             if (id != _scan) return; // another read started later (mode or filter change)
             var rows = result.Entries
                 .OrderBy(e => e.Group).ThenBy(e => e.Name, StringComparer.CurrentCultureIgnoreCase)
-                .Select(e => new StartupRowViewModel(e)).ToList();
+                .Select(e => new StartupRowViewModel(e) { CameBack = e.Enabled == true && off.Contains(e.Id) }).ToList();
             var view = new ListCollectionView(rows) { Filter = o => Visible((StartupRowViewModel)o) };
             view.GroupDescriptions.Add(new PropertyGroupDescription(nameof(StartupRowViewModel.GroupName)));
             _driversLoaded = includeDrivers;

@@ -54,6 +54,13 @@ public static class StartupManager
         return new StartupScan(entries, problems);
     }
 
+    /// <summary>Remembering what was turned off never fails the change itself.</summary>
+    internal static void Note(Action note)
+    {
+        try { note(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { Log.Warn($"Startup: what was turned off couldn't be remembered: {ex.Message}"); }
+    }
+
     public static async Task SetEnabledAsync(StartupEntry entry, bool enable, CancellationToken ct = default)
     {
         if (!entry.CanToggle) throw new InvalidOperationException(entry.ReadOnlyReason ?? Txt.StateUnknownCantChange);
@@ -62,6 +69,7 @@ public static class StartupManager
         {
             await entry.Provider.SetEnabledAsync(entry, enable, ct).ConfigureAwait(false);
             Log.Info($"Startup: {(enable ? "enable" : "disable")} {entry.Id}: verified");
+            Note(() => { if (enable) StartupOff.Forget(entry.Id); else StartupOff.Remember(entry); });
         }
         catch (Exception ex) when (ex is not Execution.ElevationCancelledException)
         {

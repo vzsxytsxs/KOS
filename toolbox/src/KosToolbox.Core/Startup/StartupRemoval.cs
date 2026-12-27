@@ -51,6 +51,7 @@ public static class StartupRemoval
             }
         }, ct).ConfigureAwait(false);
         Log.Info($"Startup: removed {e.Id}");
+        StartupManager.Note(() => StartupOff.Forget(e.Id));
         return folder;
     }
 
