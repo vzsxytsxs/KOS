@@ -50,7 +50,7 @@ public static partial class Txt
     public static string GvOnOf(int on, int total) => L($"{on} of {total} on", $"{on} de {total} ligados");
     public static string GvDirHow => L("How it decides", "Como ele decide");
     public static string GvDirHowOwn => L("A thread gets a core of its own", "Uma thread ganha um núcleo só dela");
-    public static string GvDirHowOwnText => L("The busiest first, by CPU cycles. A thread that uses little of a core waits.", "As mais ocupadas primeiro, por ciclos de CPU. Uma thread que usa pouco de um núcleo espera.");
+    public static string GvDirHowOwnText => L("The busiest first, by CPU use. A thread that uses little of a core waits; a far busier one takes the weakest one's core.", "As mais ocupadas primeiro, por uso de CPU. Uma thread que usa pouco de um núcleo espera; uma bem mais ocupada fica com o núcleo da mais fraca.");
     public static string GvDirHowWide => L("The game gets the other cores too", "O jogo recebe também os outros núcleos");
     public static string GvDirHowWideText(string at, string seconds, string narrowAt, string narrowSeconds) => L(
         $"When its load stays at {at} or more for {seconds} s. Back to its own cores after {narrowSeconds} s under {narrowAt}.",

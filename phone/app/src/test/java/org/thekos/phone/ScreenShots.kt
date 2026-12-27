@@ -56,7 +56,7 @@ class ScreenShots(private val device: String) {
                 DirectorCore(3, "Own", 74, "RenderThread"), DirectorCore(4, "Own", 66, "GameThread"), DirectorCore(5, "Game", 0, ""),
             ),
         ),
-        options = Options.FALLBACK.associate { it.key to if (it.key == "heavyThreads") 2 else if (it.key in setOf("wifiLowLatency", "lowLatencyAudio")) 0 else 1 },
+        options = Options.FALLBACK.associate { it.key to if (it.key == "heavyThreads") 0 else if (it.key in setOf("wifiLowLatency", "lowLatencyAudio")) 0 else 1 },
         held = listOf("cleanMemory"),
     )
 
