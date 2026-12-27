@@ -25,16 +25,16 @@ namespace
     {
         const SYSTEMTIME s{ static_cast<WORD>(d.Y), static_cast<WORD>(d.M), 0, static_cast<WORD>(d.D) };
         wchar_t t[128] = L"";
-        GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, flags, &s, format, t, static_cast<int>(std::size(t)), nullptr);
-        return Capital(t);
+        // shortcut: a region whose own calendar isn't the Gregorian one (Thailand, Saudi Arabia) names the month in it over a Gregorian grid;
+        // Windows' lunar and other calendars, if someone asks for them.
+        return GetDateFormatEx(LOCALE_NAME_USER_DEFAULT, flags, &s, format, t, static_cast<int>(std::size(t)), nullptr) ? Capital(t) : std::wstring();
     }
     /// "Sunday, December 27": the weekday and Windows' own order of day and month.
     std::wstring DayText(const Date& d) { return DateText(d, 0, (L"dddd, " + LocaleText(LOCALE_SMONTHDAY)).c_str()); }
     std::wstring TimeText(const SYSTEMTIME& s)
     {
         wchar_t t[64] = L"";
-        GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &s, nullptr, t, static_cast<int>(std::size(t)));
-        return t;
+        return GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &s, nullptr, t, static_cast<int>(std::size(t))) ? t : L"";
     }
 
     /// Windows' additional clocks, read only (the zones are listed only when one is on).
@@ -47,7 +47,7 @@ namespace
             if (RegDword(HKEY_CURRENT_USER, key.c_str(), L"Enable", 0) != 1) continue;
             wchar_t name[128] = L"", zone[128] = L"";
             DWORD nameSize = sizeof name, zoneSize = sizeof zone;
-            RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"DisplayName", RRF_RT_REG_SZ, nullptr, name, &nameSize);
+            if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"DisplayName", RRF_RT_REG_SZ, nullptr, name, &nameSize) != ERROR_SUCCESS) name[0] = 0;
             if (RegGetValueW(HKEY_CURRENT_USER, key.c_str(), L"TzRegKeyName", RRF_RT_REG_SZ, nullptr, zone, &zoneSize) != ERROR_SUCCESS) continue;
             WorldClock c;
             for (DWORD i = 0; EnumDynamicTimeZoneInformation(i, &c.Zone) == ERROR_SUCCESS; i++)
@@ -63,12 +63,19 @@ namespace
         g_calendarRest = 0;
         ReadClocks();
     }
+    /// After the month in view changed: other boxes under the mouse, and the keyboard's day still in sight.
+    void CalendarMoved()
+    {
+        g_glides.clear();
+        if (g_panelFocus.What == PAct::CalDay) g_panelFocus.Arg = KeepFocus(g_calendar, g_panelFocus.Arg);
+    }
     /// Once a second while it is open: true when the minute (or the day) is another one.
     bool CalendarTick()
     {
         const auto before = g_calendarNow;
         GetLocalTime(&g_calendarNow);
         const bool day = g_calendar.NewDay(Today());
+        if (day) CalendarMoved();
         return day || before.wMinute != g_calendarNow.wMinute || before.wHour != g_calendarNow.wHour;
     }
 
@@ -196,7 +203,7 @@ namespace
         case PAct::CalDay: g_calendar.Pick(t.Arg); break;
         default: return false;
         }
-        if (g_calendar.Months != months || g_calendar.Y != y || g_calendar.M != m) g_glides.clear(); // other boxes under the mouse
+        if (g_calendar.Months != months || g_calendar.Y != y || g_calendar.M != m) CalendarMoved();
         return true;
     }
 
@@ -207,16 +214,11 @@ namespace
         auto& c = g_calendar;
         const PAct box = c.Months ? PAct::CalMonth : PAct::CalDay;
         const bool inside = g_panelKeys && g_panelFocus.What == box;
-        const auto shown = [&] // where the days are entered: the chosen day when it is in view, else the month's 1st
-        {
-            if (c.Months) return PTarget{ box, c.M };
-            return PTarget{ box, c.Day.Y == c.Y && c.Day.M == c.M ? DayNumber(c.Day) : DayNumber({ c.Y, c.M, 1 }) };
-        };
+        const auto shown = [&] { return PTarget{ box, FocusIn(c) }; };
         if (key == VK_PRIOR || key == VK_NEXT)
         {
             c.Go(key == VK_PRIOR ? -1 : 1);
-            g_glides.clear();
-            if (inside) g_panelFocus = shown();
+            CalendarMoved();
             return true;
         }
         if (key == VK_TAB)
@@ -232,16 +234,11 @@ namespace
         }
         const int dir = key == VK_LEFT ? 0 : key == VK_UP ? 1 : key == VK_RIGHT ? 2 : key == VK_DOWN ? 3 : -1;
         if (dir < 0 || (g_panelKeys && g_panelFocus.What != PAct::None && !inside)) return false;
-        const bool first = !inside;
         g_panelKeys = true;
-        if (first) { g_panelFocus = shown(); return true; }
-        if (c.Months)
-        {
-            const int m = g_panelFocus.Arg + (dir == 0 ? -1 : dir == 1 ? -3 : dir == 2 ? 1 : 3), y = c.Y;
-            if (m < 1 || m > 12) { c.Go(m < 1 ? -1 : 1); if (c.Y == y) return true; g_glides.clear(); }
-            g_panelFocus.Arg = (m + 11) % 12 + 1;
-        }
-        else if (c.Show(g_panelFocus.Arg + DayStep(dir))) { g_panelFocus.Arg += DayStep(dir); }
+        if (!inside) { g_panelFocus = shown(); return true; }
+        const int y = c.Y, m = c.M;
+        g_panelFocus.Arg = WalkFocus(c, g_panelFocus.Arg, dir);
+        if (c.Y != y || c.M != m) g_glides.clear();
         return true;
     }
 
@@ -250,7 +247,7 @@ namespace
         const int n = WheelNotches(delta, g_calendarRest);
         if (!n) return;
         g_calendar.Go(-n);
-        g_glides.clear();
+        CalendarMoved();
         PanelRedraw(false);
     }
 }

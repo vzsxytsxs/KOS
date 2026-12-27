@@ -64,6 +64,24 @@ public class KosStartPanelTests
     [InlineData(null, null, 1, 1, false)]
     public void Clock_OnlyWhenNothingElseIsInItsButton(string? type, string? name, int parts, int clocks, bool taken) => Assert.Equal(taken, KosPanelClockButton(type, name, parts, clocks) == 1);
 
+    // ---------- open and close ----------
+
+    [DllImport(Core)] static extern int KosPanelPress(int shown, int hidden, ulong since, int want, int key);
+    const int None = -1, Quick = 0, Calendar = 1, Opens = 0, Closes = 1, Switches = 2, Nothing = 3;
+
+    [Theory]
+    [InlineData(None, None, 99999, Calendar, 0, Opens)]
+    [InlineData(Calendar, None, 99999, Calendar, 0, Closes)]
+    [InlineData(Quick, None, 99999, Calendar, 0, Switches)] // one KOS panel open gives its place to the other
+    [InlineData(Calendar, None, 99999, Quick, 0, Switches)]
+    [InlineData(Calendar, None, 99999, Quick, 1, Switches)]
+    [InlineData(None, Calendar, 100, Calendar, 0, Nothing)] // the click took the focus away, which closed it: not a reopen
+    [InlineData(None, Quick, 100, Calendar, 0, Opens)] // it closed the other one: this one still opens
+    [InlineData(None, Calendar, 100, Quick, 0, Opens)]
+    [InlineData(None, Calendar, 301, Calendar, 0, Opens)]
+    [InlineData(None, Quick, 100, Quick, 1, Opens)] // a shortcut takes no focus away
+    public void Press_OpensClosesOrSwitches(int shown, int hidden, int since, int want, int key, int step) => Assert.Equal(step, KosPanelPress(shown, hidden, (ulong)since, want, key));
+
     // ---------- the blocks ----------
 
     const int Wifi = 0, Bluetooth = 1, Game = 2, Mic = 3, Hdr = 4, Vpn = 5, Night = 6;

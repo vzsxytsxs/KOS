@@ -86,8 +86,33 @@ namespace KosStart
         }
     };
 
-    /// The arrows on the days: how many days to move. Any other key: 0. dir: 0 left, 1 up, 2 right, 3 down, as NextFocus.
-    inline int DayStep(int dir) { return dir == 0 ? -1 : dir == 1 ? -7 : dir == 2 ? 1 : dir == 3 ? 7 : 0; }
+    /// Where the keyboard enters the days (or the months, 1 to 12): the chosen day when its month is in view, else the month's 1st.
+    inline int FocusIn(const CalendarView& v)
+    {
+        if (v.Months) return v.M;
+        return DayNumber(v.Day.Y == v.Y && v.Day.M == v.M ? v.Day : Date{ v.Y, v.M, 1 });
+    }
+    /// The focus after an arrow (dir: 0 left, 1 up, 2 right, 3 down, as NextFocus); the view follows it to another month or year. At the
+    /// ends it stays.
+    inline int WalkFocus(CalendarView& v, int focus, int dir)
+    {
+        if (!v.Months)
+        {
+            const int to = focus + (dir == 0 ? -1 : dir == 1 ? -7 : dir == 2 ? 1 : 7);
+            return v.Show(to) ? to : focus;
+        }
+        const int m = focus + (dir == 0 ? -1 : dir == 1 ? -3 : dir == 2 ? 1 : 3), y = v.Y;
+        if (m >= 1 && m <= 12) return m;
+        v.Go(m < 1 ? -1 : 1);
+        return v.Y == y ? focus : (m + 11) % 12 + 1;
+    }
+    /// The focused day after the month in view changed under it (the wheel, midnight): kept while its month is the one in view.
+    inline int KeepFocus(const CalendarView& v, int focus)
+    {
+        if (v.Months) return focus;
+        const Date d = DateOf(focus);
+        return d.Y == v.Y && d.M == v.M ? focus : FocusIn(v);
+    }
     /// Whole notches of the wheel (120 each); what a fine wheel sends in smaller pieces is kept in rest.
     inline int WheelNotches(int delta, int& rest)
     {

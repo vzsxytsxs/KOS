@@ -30,7 +30,8 @@ namespace
     PTarget g_panelHover, g_panelFocus, g_panelPress;
     int g_drag = -1; float g_dragX, g_dragW; bool g_dragMoved; int g_wheelRest;
     std::atomic<ULONGLONG> g_panelHiddenAt; // also read by the hook thread
-    bool g_hiddenCalendar; // what it showed then: the calendar, or the quick panel
+    enum View : int { NoView = -1, QuickView = 0, CalendarView_ = 1 }; // what the window shows (PanelPress)
+    int g_hiddenView = NoView; // when it closed last
     ULONGLONG g_touched[2]; // when the user last moved the volume or the brightness: what was read before that doesn't move it back
     com_ptr<ID2D1Bitmap> g_cover; ID2D1RenderTarget* g_coverFor; bool g_coverNew = true;
     com_ptr<ID2D1Layer> g_pageLayer; ID2D1RenderTarget* g_pageLayerFor;
@@ -654,7 +655,7 @@ namespace
         if (!IsWindowVisible(g_panel)) return;
         GhostStart(g_panelDc, g_panelPos, g_panelSize, g_panelScale, g_panelDown, g_panelAnimate);
         g_panelHiddenAt = GetTickCount64();
-        g_hiddenCalendar = OnCalendar();
+        g_hiddenView = OnCalendar() ? CalendarView_ : QuickView;
         ShowWindow(g_panel, SW_HIDE);
         g_panelPacer.Stop(); KillTimer(g_panel, PanelTick);
         if (g_drag >= 0) { g_drag = -1; ReleaseCapture(); }
@@ -1139,19 +1140,26 @@ namespace
         });
     }
 
+    /// Closes what a press closes (PanelPress); true when it then opens its own view.
+    bool PanelTurn(View want, bool key)
+    {
+        const int shown = g_panel && IsWindowVisible(g_panel) ? (OnCalendar() ? CalendarView_ : QuickView) : NoView;
+        const auto step = PanelPress(shown, g_hiddenView, GetTickCount64() - g_panelHiddenAt, want, key);
+        if (step == PanelStep::Close || step == PanelStep::Switch) PanelHide();
+        return step == PanelStep::Open || step == PanelStep::Switch;
+    }
+
     /// The tray's click (key false) or Win+A, already claimed: opens or closes the panel. On a Windows 10-style taskbar Win+A stays Windows', while Windows' are there.
     void PanelToggle(bool key, LONGLONG pressed)
     {
-        if (g_panel && IsWindowVisible(g_panel)) { const bool calendar = OnCalendar(); PanelHide(); if (!calendar) return; }
-        else if (!key && !g_hiddenCalendar && GetTickCount64() - g_panelHiddenAt <= 300) return; // the click that closed it by taking the focus away isn't a reopen
+        if (!PanelTurn(QuickView, key)) return;
         if (key && !XamlTaskbar() && WindowsQuickThere()) { WindowsPanel(); return; }
         if (!g_panel || !PanelOpen(pressed, false)) { Log(L"the quick panel can't be drawn: Windows' own"); WindowsPanel(); }
     }
     /// The clock's click, already claimed: opens or closes the calendar; the quick panel, open, gives it its place.
     void CalendarToggle(LONGLONG pressed)
     {
-        if (g_panel && IsWindowVisible(g_panel)) { const bool calendar = OnCalendar(); PanelHide(); if (calendar) return; }
-        else if (g_hiddenCalendar && GetTickCount64() - g_panelHiddenAt <= 300) return; // as PanelToggle
+        if (!PanelTurn(CalendarView_, false)) return;
         if (!g_panel || !PanelOpen(pressed, true)) { Log(L"the calendar can't be drawn: Windows' own"); WindowsCalendar(); }
     }
 }

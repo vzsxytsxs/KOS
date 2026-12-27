@@ -127,6 +127,44 @@ public class KosStartCalendarTests
         Assert.Equal(new(2027, 1, 1), month.Chosen);
     }
 
+    [DllImport(Core)] static extern void KosCalendarFocus(int y, int m, int d, int months, int focus, int dir, int[] output);
+    const int Left = 0, Up = 1, Right = 2, Down = 3, OnlyKeep = -1;
+    static (int Focus, int Y, int M) Walk(DateTime opened, int months, int focus, int dir)
+    {
+        var output = new int[4];
+        KosCalendarFocus(opened.Year, opened.Month, opened.Day, months, focus, dir, output);
+        return (output[0], output[1], output[2]);
+    }
+
+    [Theory]
+    [InlineData(Left, "2026-12-26", 2026, 12)]
+    [InlineData(Up, "2026-12-20", 2026, 12)]
+    [InlineData(Right, "2026-12-28", 2026, 12)]
+    [InlineData(Down, "2027-01-03", 2027, 1)] // the view follows to the next month
+    public void Arrows_WalkTheDays(int dir, string to, int y, int m) => Assert.Equal((Day(DateTime.Parse(to)), y, m), Walk(new(2026, 12, 27), 0, Day(new(2026, 12, 27)), dir));
+
+    [Theory]
+    [InlineData(5, Down, 8, 2026)]
+    [InlineData(1, Left, 12, 2025)]
+    [InlineData(2, Up, 11, 2025)]
+    [InlineData(12, Right, 1, 2027)]
+    [InlineData(11, Down, 2, 2027)]
+    public void Arrows_WalkTheMonths_AcrossTheYear(int from, int dir, int to, int year) => Assert.Equal((to, year), Walk(new(2026, 12, 27), 1, from, dir) is var w ? (w.Focus, w.Y) : default);
+
+    [Fact]
+    public void Arrows_StopAtTheEnds()
+    {
+        Assert.Equal((Day(new(9999, 12, 31)), 9999, 12), Walk(new(9999, 12, 31), 0, Day(new(9999, 12, 31)), Right));
+        Assert.Equal((12, 9999), Walk(new(9999, 12, 31), 1, 12, Right) is var w ? (w.Focus, w.Y) : default);
+    }
+
+    [Fact]
+    public void Focus_LeftBehindByTheWheel_GoesToTheMonthInView()
+    {
+        Assert.Equal((Day(new(2027, 1, 1)), 2027, 1), Walk(new(2026, 12, 27), -1, Day(new(2026, 12, 27)), OnlyKeep));
+        Assert.Equal(Day(new(2027, 1, 9)), Walk(new(2026, 12, 27), -1, Day(new(2027, 1, 9)), OnlyKeep).Focus); // in view: it stays
+    }
+
     [Fact]
     public void Wheel_CountsWholeNotches()
     {

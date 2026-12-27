@@ -330,6 +330,7 @@ namespace
         for (int i = 0, n = Media::VisualTreeHelper::GetChildrenCount(element); i < n && depth < 16; i++)
         {
             const auto child = Media::VisualTreeHelper::GetChild(element, i);
+            if (!child) continue;
             const auto e = child.try_as<FrameworkElement>();
             if (e && e.Visibility() != Visibility::Visible) continue;
             const auto type = winrt::get_class_name(child);

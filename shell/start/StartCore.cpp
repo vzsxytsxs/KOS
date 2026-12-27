@@ -1601,6 +1601,18 @@ extern "C"
     __declspec(dllexport) void KosCalendarDate(int number, int* out) { const auto d = KosStart::DateOf(number); out[0] = d.Y; out[1] = d.M; out[2] = d.D; }
     __declspec(dllexport) int KosCalendarGrid(int y, int m, int first) { return KosStart::GridStart(y, m, first); }
     __declspec(dllexport) int KosCalendarDaysIn(int y, int m) { return KosStart::DaysIn(y, m); }
+    /// The calendar opened on a day, with its months or its days shown (or, months -1, gone to the next month), and the focus on day (or
+    /// month) `focus`: after the arrow dir (-1: only KeepFocus). out: the focus, the year and the month in view.
+    __declspec(dllexport) void KosCalendarFocus(int y, int m, int d, int months, int focus, int dir, int* out)
+    {
+        KosStart::CalendarView v;
+        v.Open({ y, m, d });
+        v.Months = months == 1;
+        if (months < 0) v.Go(1);
+        out[0] = dir < 0 ? KosStart::KeepFocus(v, focus) : KosStart::WalkFocus(v, focus, dir);
+        out[1] = v.Y; out[2] = v.M; out[3] = KosStart::FocusIn(v);
+    }
+    __declspec(dllexport) int KosPanelPress(int shown, int hidden, unsigned long long since, int want, int key) { return static_cast<int>(KosStart::PanelPress(shown, hidden, since, want, key != 0)); }
     __declspec(dllexport) int KosCalendarWheel(int delta, int* rest) { return KosStart::WheelNotches(delta, *rest); }
     /// Opened on today (year, month, day), then count steps of (what, value): 0 Go, 1 Pick, 2 Month, 3 Months, 4 Back, 5 NewDay (a day
     /// number). out: today, the chosen day, the year and month in view, whether the months show, how far the day is, AtToday.
