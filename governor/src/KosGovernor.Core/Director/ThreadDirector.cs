@@ -48,6 +48,10 @@ public sealed class ThreadDirector(CpuTopology topo)
     internal const int ReleaseSamples = 5;
     /// <summary>How long a core no thread has any more stays off the rest of the game, so it isn't given and taken back all the time.</summary>
     internal const long EmptyCoreMs = 15_000;
+    /// <summary>With every core taken, a thread at least this many times as busy as the weakest one with a core takes it, once it has been so for
+    /// <see cref="SwapAfterMs"/>; at most one change every <see cref="SwapEveryMs"/>.</summary>
+    internal const double SwapFactor = 2;
+    internal const long SwapAfterMs = 5_000, SwapEveryMs = 10_000;
     /// <summary>A thread busier than this with fewer context switches per second spins on a wait: a core of its own would be wasted on it.</summary>
     internal const double SpinShare = 0.5, SpinSwitches = 200;
     /// <summary>Load of the cores the game's threads share (<see cref="SharedLoad"/>) that widens it to the other cores after <see cref="WidenSeconds"/>, and narrows it back after <see cref="NarrowSeconds"/>.</summary>
@@ -83,6 +87,9 @@ public sealed class ThreadDirector(CpuTopology topo)
     Dictionary<(int, long), double> _smooth = new();
     Dictionary<(int, long), uint> _switches = new();
     readonly Dictionary<(int, long), int> _low = new();
+    /// <summary>Since when (ms) each waiting thread has been far busier than the weakest one with a core, and when a core last changed hands.</summary>
+    readonly Dictionary<(int, long), long> _over = new();
+    long? _swapped;
     readonly HashSet<(int, long)> _moved = new(), _classChecked = new(), _threadsChecked = new(), _refused = new();
     readonly Dictionary<(int, long), bool> _leftAlone = new();
     // ---- what the Director page shows (DirectorSnapshot): reasons, avoided cores, the last decisions, programs changed ----
@@ -164,6 +171,8 @@ public sealed class ThreadDirector(CpuTopology topo)
         _smooth = new();
         _switches = new();
         _low.Clear();
+        _over.Clear();
+        _swapped = null;
         _widened = false;
         _hot = _cool = 0;
         _moved.Clear(); _classChecked.Clear(); _threadsChecked.Clear(); _refused.Clear(); _leftAlone.Clear();
@@ -408,7 +417,7 @@ public sealed class ThreadDirector(CpuTopology topo)
 
     /// <summary>
     /// Which threads lose and get a core: an isolated one keeps it while it uses at least <see cref="KeepShare"/> of a core, and the free
-    /// cores go to the others using at least <see cref="HeavyShare"/>, most cycles first. Stable on purpose: a busier newcomer waits for a free core.
+    /// cores go to the others using at least <see cref="HeavyShare"/>, most cycles first. Stable on purpose: a busier newcomer waits for a free core, or takes the weakest one's (<see cref="Outgrown"/>).
     /// </summary>
     internal static (List<T> Release, List<T> Add) Choose<T>(IReadOnlyList<(T Key, double Busy, ulong Cycles)> measured, IReadOnlySet<T> isolated, int cores)
         where T : notnull
@@ -512,6 +521,7 @@ public sealed class ThreadDirector(CpuTopology topo)
             free.Dequeue();
             changed = true;
         }
+        changed |= Swap(state, game, measured, candidates, nowMs);
         // Only now, with the thread really on its core, the rest of the game leaves it; a core left empty goes back to the game after a while.
         Hold(_held, state.Isolated.Where(t => t.Pid == game.Pid).Select(t => t.Mask), nowMs);
         changed |= PlaceGame(state, game);
@@ -529,6 +539,44 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         _threadView = view;
         return changed;
+    }
+
+    /// <summary>
+    /// No core is free: a waiting thread takes the weakest one's when it has stayed far busier for long enough (<see cref="Outgrown"/>). The
+    /// newcomer goes first: refused, the other keeps its core.
+    /// </summary>
+    bool Swap(GamemodeSystemState state, ProcessEntry game, List<((int Tid, long Create) Key, double Busy, ulong Cycles)> measured,
+        List<((int Tid, long Create) Key, double Busy, ulong Cycles)> candidates, long nowMs)
+    {
+        var own = state.Isolated.Where(t => t.Pid == game.Pid).ToList();
+        if (own.Count < _cores.Count) { _over.Clear(); return false; }
+        double Busy(DirectedThread t) => _smooth.GetValueOrDefault((t.Tid, t.Create)); // the measured one is held up at the keep share
+        var weakest = own.MinBy(Busy)!;
+        var waiting = candidates.Where(c => !own.Exists(t => (t.Tid, t.Create) == c.Key)).OrderByDescending(c => c.Busy).ToList();
+        foreach (var key in Outgrown(_over, waiting.Select(c => (c.Key, c.Busy)), Busy(weakest), _swapped, nowMs))
+        {
+            if (!Pin(state, game, key.Tid, key.Create, weakest.Mask)) { _refused.Add(key); continue; }
+            Unpin(weakest, topo);
+            state.Isolated.Remove(weakest);
+            _swapped = nowMs;
+            _over.Clear();
+            Log.Info($"Thread director: {game.Name} thread {weakest.Tid} gave its core to thread {key.Tid}, far busier for {SwapAfterMs / 1000} s.");
+            Note(Txt.EngDirSwapped(weakest.Tid, key.Tid));
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The waiting threads that may take the weakest one's core now, busiest first: at least <see cref="SwapFactor"/> times as busy in every
+    /// sample for <see cref="SwapAfterMs"/> (<paramref name="over"/> keeps since when), and none while a core changed hands under <see cref="SwapEveryMs"/> ago.
+    /// </summary>
+    internal static List<T> Outgrown<T>(Dictionary<T, long> over, IEnumerable<(T Key, double Busy)> waiting, double weakest, long? swapped, long nowMs) where T : notnull
+    {
+        var far = waiting.Where(w => w.Busy >= SwapFactor * weakest).Select(w => w.Key).ToList();
+        foreach (var key in over.Keys.Except(far).ToList()) over.Remove(key);
+        foreach (var key in far) over.TryAdd(key, nowMs);
+        return swapped is { } s && nowMs - s < SwapEveryMs ? new() : far.Where(k => nowMs - over[k] >= SwapAfterMs).ToList();
     }
 
     /// <summary>

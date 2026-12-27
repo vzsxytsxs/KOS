@@ -452,6 +452,7 @@ public static partial class Txt
     public static string EngDirInterruptWork(string ms) => L($"interrupt work ({ms} ms in the last trace)", $"trabalho de interrupção ({ms} ms no último trace)");
     public static string EngDirStarted(string game, string cpus) => L($"Started on {game} (CPUs {cpus})", $"Iniciado em {game} (CPUs {cpus})");
     public static string EngDirCalmed(int thread) => L($"Thread {thread} calmed down; back to the game's cores", $"A thread {thread} acalmou; de volta aos núcleos do jogo");
+    public static string EngDirSwapped(int from, int to) => L($"Thread {from} gave its core to thread {to}, far busier", $"A thread {from} deu o núcleo dela à thread {to}, bem mais ocupada");
     public static string EngDirWidened(string load, string seconds) => L($"Widened: game at {load} for {seconds} s", $"Ampliado: jogo a {load} por {seconds} s");
     public static string EngDirNarrowed(string cpus) => L($"Narrowed back to CPUs {cpus}", $"Reduzido de volta às CPUs {cpus}");
     public static string EngDirGotCore(int thread, string name, string cpus) => L($"Thread {thread}{name} got CPU {cpus}", $"A thread {thread}{name} ganhou a CPU {cpus}");
