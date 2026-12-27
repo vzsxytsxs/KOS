@@ -90,6 +90,25 @@
   },
   {
     "type": "tweak",
+    "id": "task-manager",
+    "kind": "toggle",
+    "name": "KOS Tasks as the Task Manager",
+    "description": "Ctrl+Shift+Esc and the taskbar's menu open KOS Tasks instead of the program that opens there now (Windows' Task Manager, or another one set before). Off: that program is back. Nothing is removed, and if KOS Tasks is uninstalled or its file is gone, the other one opens again.",
+    "pt": {
+      "name": "KOS Tasks como Gerenciador de Tarefas",
+      "description": "Ctrl+Shift+Esc e o menu da barra de tarefas abrem o KOS Tasks no lugar do programa que abre ali hoje (o Gerenciador de Tarefas do Windows ou outro definido antes). Desligado: aquele programa volta. Nada é removido e, se o KOS Tasks for desinstalado ou o arquivo dele sumir, o outro volta a abrir."
+    },
+    "page": "windows",
+    "tab": "System",
+    "group": "Apps",
+    "settings": [
+      {"type": "custom", "class": "TaskManagerSetting", "args": [], "targets": {"on": "on", "off": "off"}}
+    ],
+    "windowsDefault": "off",
+    "source": "Image File Execution Options (Microsoft Learn), docs\\tasks.md"
+  },
+  {
+    "type": "tweak",
     "id": "windows-hello",
     "kind": "toggle",
     "name": "Windows Hello and PIN",

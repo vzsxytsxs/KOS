@@ -127,7 +127,7 @@ function Get-ServiceChoiceLine($e, $groups, $file) {
 
 $SettingClasses = @('AntiCheatCompatSetting', 'BarPartSetting', 'BcdSetting', 'CfgSetting', 'CrossDeviceResumeExeSetting', 'DmaRemappingSetting', 'DxSetting', 'FirewallRuleSetting', 'FirewallRulesSetting', 'HibernationSetting',
     'HostsGdidSetting', 'KosFirewallSetting', 'KosStartAnimationsSetting', 'KosStartFramesSetting', 'KosStartLayoutSetting', 'KosStartPanelSetting', 'KosStartSetting', 'NagleSetting', 'OpenShellAutoStartSetting', 'OptionalFeatureSetting', 'PowerSetting', 'ProcessMitigationsSetting', 'RegistryKeySetting',
-    'ReleasePinSetting', 'RenamedExeSetting', 'StartMenuHostSetting', 'UtilmanSetting', 'WriteCacheFlushSetting', 'XhciImodSetting')
+    'ReleasePinSetting', 'RenamedExeSetting', 'StartMenuHostSetting', 'TaskManagerSetting', 'UtilmanSetting', 'WriteCacheFlushSetting', 'XhciImodSetting')
 # The settings that weaken a protection (UAC bypass at the login screen, CFG, process mitigations, the firewall, the RW driver): an entry that uses one must be High risk, so it asks for confirmation.
 $RiskOnlyClasses = @('UtilmanSetting', 'CfgSetting', 'ProcessMitigationsSetting', 'KosFirewallSetting', 'XhciImodSetting')
 # Registry keys and boot elements that hold a protection: any entry that writes them must be High risk too (the 'risk' block is what makes the toolbox ask before it applies the risky option).

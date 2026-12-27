@@ -98,7 +98,7 @@ public static class KosCheck
             Step();
             var k = expected.KeysAbsent[i];
             compared++;
-            if (!KosReg.KeyExists(k.Root, k.Key)) continue;
+            if (!KosReg.KeyExists(k.Root, k.Key) || Settings.TaskManagerApp.Chose(k.Root, k.Key)) continue;
             var name = k.Key[(k.Key.LastIndexOf('\\') + 1)..];
             items.Add(new KosItem($"k:{i}", KosSection.Outside, AreaOf(k.Key) ?? (IsService(k.Key) ? KosArea.Services : KosArea.Registry),
                 IsService(k.Key) ? Txt.KosServiceKey(name) : Txt.KosKey(name), $@"{k.Root}\{k.Key}", Txt.KosDeleted, Txt.KosExists,
@@ -371,7 +371,7 @@ public static class KosCheck
     /// catalog setting, or one Windows changes by itself.
     /// </summary>
     internal static IEnumerable<Difference> OtherDifferences(KosExpected expected, KosKey sk, KosSnapshotKey before, KosSnapshotKey now) =>
-        Differences(before, now).Where(d => !expected.Listed(sk.Root, sk.Key, d.Name) && !expected.Ignored(sk.Root, sk.Key, d.Name)
+        Settings.TaskManagerApp.Chose(sk.Root, sk.Key) ? [] : Differences(before, now).Where(d => !expected.Listed(sk.Root, sk.Key, d.Name) && !expected.Ignored(sk.Root, sk.Key, d.Name)
             && !(KosReg.Setting(sk.Root, sk.Key, d.Name, "sz") is { } probe && Owned.Value.Contains(probe.Key)));
 
     internal sealed record Difference(string Name, KosSnapshotValue? Before, KosSnapshotValue? Now);
