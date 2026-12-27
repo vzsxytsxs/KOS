@@ -651,6 +651,30 @@ public class PhoneLinkTests
     }
 
     [Fact]
+    public void A_phone_that_leaves_with_its_panel_on_screen_leaves_it_closed()
+    {
+        var phones = new Phones { Now = State() };
+        var offered = new System.Collections.Concurrent.BlockingCollection<string>();
+        using var host = new PhonePanelHost(phones, () => false, id => { offered.Add(id); return true; }, _ => true);
+        var (pipe, reader) = Open(offered);
+        using var _ = pipe;
+        Assert.Equal("none", Next(reader).T);
+        Assert.Equal("phone", Next(reader).T);
+        pipe.Write("{\"t\":\"open\",\"on\":true}\n"u8);
+        Until(() => host.Open);
+        phones.Now = null;
+        host.Poke();
+        Assert.Equal("none", Next(reader).T);
+        phones.Now = State(); // back, and KOS Start shows it only at the next opening: until then a call or a copied text needs its notice
+        host.Poke();
+        Assert.Equal("none", Next(reader).T);
+        Assert.Equal("phone", Next(reader).T);
+        Assert.False(host.Open);
+        pipe.Write("{\"t\":\"open\",\"on\":true}\n"u8);
+        Until(() => host.Open);
+    }
+
+    [Fact]
     public void Fifty_small_files_in_a_row_are_not_faster_than_a_hand()
     {
         var phones = new Phones { Now = State() };
