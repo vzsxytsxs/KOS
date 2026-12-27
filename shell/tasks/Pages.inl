@@ -2,13 +2,14 @@
 
     bool OnDetails() { return g_page == Page::Details; }
     bool IsDetails(const Table& t) { return &t == &g_detailTable; }
-    Table* TableOf(HWND window) { return window == g_detailTable.List || window == g_detailTable.Header ? &g_detailTable : window == g_startupTable.List || window == g_startupTable.Header ? &g_startupTable : nullptr; }
+    bool IsServices(const Table& t) { return &t == &g_serviceTable; }
+    Table* TableOf(HWND window) { for (Table* t : Tables) if (window == t->List || window == t->Header) return t; return nullptr; }
     int TableHeaderHeight() { return Px(24); }
 
     const Process* ChosenProcess()
     {
         // only one whose row is on screen: a search, a closed app or "Fewer details" may hide it, and nothing is done to what isn't seen
-        if (g_chosen != Chosen::Process || g_page == Page::Startup || (OnDetails() ? g_details.RowOf(g_chosenId) : g_processes.RowOf(g_chosenId)) < 0) return nullptr;
+        if (g_chosen != Chosen::Process || g_page == Page::Startup || g_page == Page::Services || (OnDetails() ? g_details.RowOf(g_chosenId) : g_processes.RowOf(g_chosenId)) < 0) return nullptr;
         return OnDetails() ? static_cast<const Process*>(g_details.Find(g_chosenId)) : ChosenNode();
     }
 
@@ -16,6 +17,8 @@
 
     struct StartupColumn { const T::Pair* Name; int Width; };
     const StartupColumn StartupColumns[] = { { &T::Name, 230 }, { &T::FCompany, 180 }, { &T::Status, 90 }, { &T::StartsFrom, 180 }, { &T::CommandLine, 420 } };
+
+    const StartupColumn ServiceColumns[] = { { &T::Name, 200 }, { &T::Pid, 60 }, { &T::FDescription, 300 }, { &T::Status, 100 }, { &T::SStart, 140 }, { &T::SGroup, 200 } };
 
     std::wstring PriorityText(int base)
     {
@@ -53,21 +56,38 @@
         }
     }
 
+    std::wstring ServiceText(const ServiceItem& s, int column)
+    {
+        switch (column)
+        {
+            case 0: return s.Name;
+            case 1: return s.Pid ? std::to_wstring(s.Pid) : L"";
+            case 2: return s.Title;
+            case 3: return s.State == SERVICE_STOPPED ? T::StateStopped() : s.State == SERVICE_START_PENDING ? T::StateStarting() : s.State == SERVICE_STOP_PENDING ? T::StateStopping() : s.State == SERVICE_RUNNING ? T::StateRunning() : T::StatePaused();
+            case 4: return s.Start == SERVICE_AUTO_START ? s.Delayed ? T::StartDelayed() : T::StartAuto() : s.Start == SERVICE_DEMAND_START ? T::StartManual() : s.Start == SERVICE_DISABLED ? T::StartDisabled() : L"";
+            default: return s.Group;
+        }
+    }
+
     std::wstring TableText(const Table& t, int row, int column)
     {
+        if (IsServices(t)) return ServiceText(g_services[row], column);
         if (!IsDetails(t)) return StartupText(g_startup[row], column);
         const DetailList::Item& item = g_details.At(row);
         const Field field = static_cast<Field>(g_fields[column].Is);
         if (field == Field::Status) return item.Ended ? T::StatusEnded() : item.Suspended ? T::StatusSuspended() : T::Running();
         if (field == Field::Priority) return PriorityText(item.Priority);
         if (field == Field::Started) return TimeText(item.Id.Created);
+        if (field == Field::Disk || field == Field::Network) return Told(field == Field::Disk ? Column::Disk : Column::Network) ? RateCell(DetailList::Value(item, field), field == Field::Network) : L"\u2013";
         return DetailList::Text(item, field, T::Portuguese);
     }
 
-    int TableCount(const Table& t) { return static_cast<int>(IsDetails(t) ? g_details.Count() : g_startup.size()); }
-    int TableColumns(const Table& t) { return static_cast<int>(IsDetails(t) ? g_fields.size() : ARRAYSIZE(StartupColumns)); }
-    const wchar_t* TableColumnName(const Table& t, int column) { return IsDetails(t) ? (*InfoOf(static_cast<Field>(g_fields[column].Is)).Name)() : (*StartupColumns[column].Name)(); }
+    int TableCount(const Table& t) { return static_cast<int>(IsDetails(t) ? g_details.Count() : IsServices(t) ? g_services.size() : g_startup.size()); }
+    int TableColumns(const Table& t) { return static_cast<int>(IsDetails(t) ? g_fields.size() : IsServices(t) ? ARRAYSIZE(ServiceColumns) : ARRAYSIZE(StartupColumns)); }
+    const StartupColumn& ColumnOf(const Table& t, int column) { return IsServices(t) ? ServiceColumns[column] : StartupColumns[column]; }
+    const wchar_t* TableColumnName(const Table& t, int column) { return IsDetails(t) ? (*InfoOf(static_cast<Field>(g_fields[column].Is)).Name)() : (*ColumnOf(t, column).Name)(); }
     bool TableRight(const Table& t, int column) { return IsDetails(t) && !IsWords(static_cast<Field>(g_fields[column].Is)); }
+    int TableSort(const Table& t) { return IsServices(t) ? g_serviceSort : g_startupSort; }
 
     // ---------- drawing them ----------
 
@@ -98,7 +118,7 @@
             const RECT place = ColumnPlace(t, c);
             RECT cell{ place.left + Px(6), all.top, place.right - Px(6), all.bottom };
             if (cell.right <= 0 || cell.left >= whole.right) continue;
-            if (IsDetails(t) ? g_fields[c].Is == static_cast<BYTE>(Field::Name) : c == 0)
+            if (IsDetails(t) ? g_fields[c].Is == static_cast<BYTE>(Field::Name) : c == 0 && !IsServices(t))
             {
                 const FileInfo* file = FileOf(IsDetails(t) ? g_details.At(row).Path : g_startup[row].Path);
                 const int size = Px(16);
@@ -123,7 +143,7 @@
             Header_GetItemRect(t.Header, c, &cell);
             if (PtInRect(&cell, mouse)) Fill(dc, cell, Hover);
             Fill(dc, { cell.right - 1, cell.top + Px(2), cell.right, cell.bottom - Px(2) }, Line);
-            const bool sorted = IsDetails(t) ? static_cast<Field>(g_fields[c].Is) == g_details.SortField() : c == g_startupSort, down = IsDetails(t) ? g_details.Descending() : g_startupDown;
+            const bool sorted = IsDetails(t) ? static_cast<Field>(g_fields[c].Is) == g_details.SortField() : c == TableSort(t), down = IsDetails(t) ? g_details.Descending() : IsServices(t) ? g_serviceDown : g_startupDown;
             if (sorted) Write(dc, down ? L"\uE70D" : L"\uE70E", { cell.left, cell.top, cell.right, cell.top + Px(8) }, g_icons, Muted, DT_CENTER);
             Write(dc, TableColumnName(t, c), { cell.left + Px(6), cell.top + Px(4), cell.right - Px(6), cell.bottom }, g_text, Ink, TableRight(t, c) ? DT_RIGHT : DT_LEFT);
         }
@@ -157,7 +177,7 @@
         while (ListView_DeleteColumn(t.List, 0)) {}
         for (int c = 0; c < TableColumns(t); c++)
         {
-            LVCOLUMNW column{ LVCF_TEXT | LVCF_WIDTH | LVCF_FMT, TableRight(t, c) ? LVCFMT_RIGHT : LVCFMT_LEFT, Px(IsDetails(t) ? g_fields[c].Width : StartupColumns[c].Width), const_cast<wchar_t*>(TableColumnName(t, c)) };
+            LVCOLUMNW column{ LVCF_TEXT | LVCF_WIDTH | LVCF_FMT, TableRight(t, c) ? LVCFMT_RIGHT : LVCFMT_LEFT, Px(IsDetails(t) ? g_fields[c].Width : ColumnOf(t, c).Width), const_cast<wchar_t*>(TableColumnName(t, c)) };
             ListView_InsertColumn(t.List, c, &column);
         }
         SendMessageW(t.List, WM_SETREDRAW, TRUE, 0);
@@ -283,6 +303,111 @@
         ShowDetail();
     }
 
+    // ---------- the services ----------
+
+    const ServiceItem* ChosenService()
+    {
+        for (const ServiceItem& s : g_services) if (s.Name == g_service) return &s;
+        return nullptr;
+    }
+
+    /// The ones the search finds, in the column's order, with the chosen one's row wherever it is now.
+    void ShowServices()
+    {
+        g_services.clear();
+        for (const ServiceItem& s : g_allServices)
+            if (g_serviceFilter.empty() || FindNLSStringEx(LOCALE_NAME_USER_DEFAULT, FIND_FROMSTART | NORM_IGNORECASE, (s.Name + L"\n" + s.Title + L"\n" + s.About + L"\n" + ServiceText(s, 1)).c_str(), -1, g_serviceFilter.c_str(), -1, nullptr, nullptr, nullptr, 0) >= 0) g_services.push_back(s);
+        std::stable_sort(g_services.begin(), g_services.end(), [](const ServiceItem& a, const ServiceItem& b)
+        {
+            const int c = g_serviceSort == 1 ? static_cast<int>(a.Pid > b.Pid) - static_cast<int>(a.Pid < b.Pid) : CompareStringOrdinal(ServiceText(a, g_serviceSort).c_str(), -1, ServiceText(b, g_serviceSort).c_str(), -1, TRUE) - CSTR_EQUAL;
+            return c ? (g_serviceDown ? c > 0 : c < 0) : _wcsicmp(a.Name.c_str(), b.Name.c_str()) < 0;
+        });
+        const ServiceItem* chosen = ChosenService();
+        const int row = chosen ? static_cast<int>(chosen - g_services.data()) : -1;
+        g_applying = true;
+        ListView_SetItemCountEx(g_serviceTable.List, static_cast<int>(g_services.size()), LVSICF_NOINVALIDATEALL | LVSICF_NOSCROLL);
+        if (ListView_GetNextItem(g_serviceTable.List, -1, LVNI_SELECTED) != row)
+        {
+            ListView_SetItemState(g_serviceTable.List, -1, 0, LVIS_SELECTED);
+            if (row >= 0) ListView_SetItemState(g_serviceTable.List, row, LVIS_SELECTED | LVIS_FOCUSED, LVIS_SELECTED | LVIS_FOCUSED);
+        }
+        g_applying = false;
+        InvalidateRect(g_serviceTable.List, nullptr, FALSE);
+        if (g_page == Page::Services) { ShowStrip(); ShowDetail(); }
+    }
+
+    /// On a thread of its own, one at a time: the states every second while the page is shown, everything (all) when it is opened.
+    void AskServices(bool all)
+    {
+        if (g_servicesAsked) return;
+        g_servicesAsked = true;
+        std::thread([known = all ? std::vector<ServiceItem>() : g_allServices]
+        {
+            std::vector<ServiceItem> items;
+            try { items = ReadServices(known); }
+            catch (const std::exception&) {} // no memory: the last ones stay
+            {
+                const std::scoped_lock lock(g_serviceWork.Lock);
+                g_serviceWork.Items = std::move(items);
+                g_serviceWork.Read = true;
+            }
+            PostMessageW(g_window, WM_APP_SERVICES, 0, 0);
+        }).detach();
+    }
+
+    /// What the threads left: a reading, or a change that failed.
+    void TakeServices()
+    {
+        std::pair<std::wstring, DWORD> failed;
+        {
+            const std::scoped_lock lock(g_serviceWork.Lock);
+            if (g_serviceWork.Read)
+            {
+                g_servicesAsked = g_serviceWork.Read = false;
+                if (!g_serviceWork.Items.empty()) g_allServices = std::move(g_serviceWork.Items);
+                g_serviceWork.Items.clear();
+            }
+            if (!g_serviceWork.Failed.empty()) { failed = std::move(g_serviceWork.Failed.front()); g_serviceWork.Failed.pop(); }
+        }
+        if (!g_mouseOver || g_services.empty()) ShowServices();
+        else
+        {
+            // the order holds under the mouse, as in every list here
+            for (ServiceItem& s : g_services) for (const ServiceItem& now : g_allServices) if (now.Name == s.Name) { s = now; break; }
+            InvalidateRect(g_serviceTable.List, nullptr, FALSE);
+            if (g_page == Page::Services) { ShowStrip(); ShowActButton(); }
+        }
+        if (failed.second) Failed(failed.first, failed.second);
+    }
+
+    std::wstring FileOfService(const ServiceItem& s) { return s.Pid ? PathOf(s.Pid) : L""; }
+    bool MayService(const ServiceItem& s, int id) { return id == IdServiceStart ? CanStart(s) : id == IdServiceStop ? CanStop(s, FileOfService(s)) : CanRestart(s, FileOfService(s)); }
+
+    void DoService(int id)
+    {
+        const ServiceItem* s = ChosenService();
+        if (!s || g_page != Page::Services || !MayService(*s, id)) return;
+        std::thread([name = s->Name, what = id == IdServiceStart ? ServiceDo::Start : id == IdServiceStop ? ServiceDo::Stop : ServiceDo::Restart]
+        {
+            const DWORD error = ChangeService(name, what);
+            if (error) { const std::scoped_lock lock(g_serviceWork.Lock); g_serviceWork.Failed.emplace(name, error); }
+            PostMessageW(g_window, WM_APP_SERVICES, 0, 0);
+        }).detach();
+    }
+
+    void ServiceMenu(HMENU menu, const ServiceItem& s)
+    {
+        const auto item = [&](UINT id, const wchar_t* text, bool can = true) { AppendMenuW(menu, MF_STRING | (can ? 0 : MF_GRAYED), id, text); };
+        if (OfAntiCheat(s, FileOfService(s))) { item(0, T::LeaveAntiCheat(), false); AppendMenuW(menu, MF_SEPARATOR, 0, nullptr); }
+        item(IdServiceStart, T::ServiceStart(), MayService(s, IdServiceStart));
+        item(IdServiceStop, T::ServiceStop(), MayService(s, IdServiceStop));
+        item(IdServiceRestart, T::ServiceRestart(), MayService(s, IdServiceRestart));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        item(IdOpenServices, T::OpenServices());
+        item(IdActSearch, T::ActSearch());
+        item(IdActDetails, T::ActDetails(), s.Pid != 0);
+    }
+
     // ---------- asking and saying ----------
 
     std::wstring Upon(const wchar_t* format, const std::wstring& name) { return Fmt(format, name.c_str()); }
@@ -306,7 +431,7 @@
         if (StartElevated(g_window, L"--again")) PostMessageW(g_window, WM_CLOSE, 0, 0);
     }
 
-    void Failed(const std::wstring& name, DWORD error, int others = 0)
+    void Failed(const std::wstring& name, DWORD error, int others)
     {
         const bool denied = error == ERROR_ACCESS_DENIED, offer = denied && !IsElevated();
         std::wstring why = error == ErrorGone ? T::FailGone() : error == ErrorCritical ? T::FailCritical() : error == ErrorNotKept ? T::FailKept() : error == ErrorThrottlingOff ? T::FailThrottling() : offer ? T::FailDeniedAdmin() : denied ? T::FailDenied() : L"";
@@ -576,6 +701,13 @@
     /// An item of the menu, on what the menu was opened on.
     void Act(int id)
     {
+        if (g_page == Page::Services)
+        {
+            const ServiceItem* s = ChosenService();
+            if (s && id == IdActSearch) SearchOnline(s->Name);
+            if (s && id == IdActDetails) for (const auto& n : g_processes.Nodes()) if (n.Id.Pid == s->Pid && !n.Ended) { GoToDetails(Key{ n.Id }); return; }
+            return;
+        }
         if (id == IdActToggleStartup) { ToggleStartup(); return; }
         if (g_page == Page::Startup)
         {
@@ -625,8 +757,9 @@
     void ShowActButton()
     {
         const StartupItem* item = g_page == Page::Startup ? ChosenStartup() : nullptr;
-        SetText(g_act, Plain(g_page != Page::Startup ? T::ActEnd() : item && !item->On ? T::TurnOn() : T::TurnOff()));
-        const bool can = g_page == Page::Startup ? item && item->Known && !item->Policy : CanAct();
+        const ServiceItem* service = g_page == Page::Services ? ChosenService() : nullptr;
+        SetText(g_act, Plain(g_page == Page::Services ? service && service->Running() ? T::ServiceStop() : T::ServiceStart() : g_page != Page::Startup ? T::ActEnd() : item && !item->On ? T::TurnOn() : T::TurnOff()));
+        const bool can = g_page == Page::Services ? service && MayService(*service, service->Running() ? IdServiceStop : IdServiceStart) : g_page == Page::Startup ? item && item->Known && !item->Policy : CanAct();
         if ((IsWindowEnabled(g_act) != FALSE) != can) { if (!can && Focused(g_act)) SetFocus(CurrentList()); EnableWindow(g_act, can); InvalidateRect(g_act, nullptr, FALSE); }
     }
 
@@ -687,6 +820,7 @@
         const HMENU menu = CreatePopupMenu();
         const Row* line = g_page == Page::Processes && row < static_cast<int>(g_processes.Rows().size()) ? &g_processes.Rows()[row] : nullptr;
         if (g_page == Page::Startup) { if (const StartupItem* item = ChosenStartup()) StartupMenu(menu, *item); }
+        else if (g_page == Page::Services) { if (const ServiceItem* s = ChosenService()) ServiceMenu(menu, *s); }
         else if (line && line->IsGroup) AppendMenuW(menu, MF_STRING | (line->HasChildren ? 0 : MF_GRAYED), IdActExpand, line->Open ? T::Collapse() : T::Expand());
         else if (const Process* p = ChosenProcess()) { g_target = std::make_unique<Process>(*p); ProcessMenu(menu, *g_target, line); }
         if (GetMenuItemCount(menu) > 0) TrackPopupMenu(menu, TPM_RIGHTBUTTON, at.x, at.y, 0, g_window, nullptr); // what is chosen comes as WM_COMMAND
@@ -799,7 +933,7 @@
                 for (int i = 0; i < count; i++)
                 {
                     const int at = (find->iStart + i) % count;
-                    const std::wstring name = IsDetails(t) ? g_details.At(at).Name : g_startup[at].Name;
+                    const std::wstring name = IsDetails(t) ? g_details.At(at).Name : IsServices(t) ? g_services[at].Name : g_startup[at].Name;
                     if (static_cast<int>(name.size()) >= length && CompareStringOrdinal(name.c_str(), length, find->lvfi.psz, length, TRUE) == CSTR_EQUAL) return at;
                 }
                 return -1;
@@ -809,6 +943,7 @@
                 const auto* change = reinterpret_cast<const NMLISTVIEW*>(header);
                 if (g_applying) return 0;
                 if (IsDetails(t) && change->iItem >= 0 && change->iItem < count && (change->uNewState & LVIS_SELECTED)) { g_chosen = Chosen::Process; g_chosenId = g_details.At(change->iItem).Id; }
+                if (IsServices(t) && change->iItem >= 0 && change->iItem < count && (change->uNewState & LVIS_SELECTED)) g_service = g_services[change->iItem].Name;
                 ShowDetail();
                 return 0;
             }
@@ -817,6 +952,7 @@
                 const int column = reinterpret_cast<const NMLISTVIEW*>(header)->iSubItem;
                 if (column < 0 || column >= TableColumns(t)) return 0;
                 if (IsDetails(t)) { const Field f = static_cast<Field>(g_fields[column].Is); g_details.SetSort(f, g_details.SortField() == f ? !g_details.Descending() : !IsWords(f) && f != Field::Pid); }
+                else if (IsServices(t)) { g_serviceDown = column == g_serviceSort && !g_serviceDown; g_serviceSort = column; ShowServices(); }
                 else { const std::wstring chosen = StartupKey(ChosenStartup()); g_startupDown = column == g_startupSort && !g_startupDown; g_startupSort = column; SortStartup(); ChooseStartup(chosen); }
                 ShowTable(t);
                 InvalidateRect(t.Header, nullptr, FALSE);
