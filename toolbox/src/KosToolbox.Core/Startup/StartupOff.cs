@@ -39,6 +39,8 @@ public sealed class StartupOffFile
 public static class StartupOff
 {
     static readonly object Gate = new();
+    /// <summary>The keys whose entries can be turned off (<see cref="RunKeyProvider"/>'s, without RunOnce).</summary>
+    static readonly string[] RunKeys = [@"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", @"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Run", @"HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Run"];
     static string UserFile => Path.Combine(AppPaths.DataRoot, "startup-off.json");
     static string AdminDirectory => Path.Combine(AppPaths.TheKosRoot, "Toolbox");
     static string AdminFile => Path.Combine(AdminDirectory, "startup-off.json");
@@ -104,6 +106,7 @@ public static class StartupOff
             {
                 case ["run", var location, var name]:
                 {
+                    if (!RunKeys.Contains(location, StringComparer.OrdinalIgnoreCase)) return null; // any other key could be made to say anything in a notice
                     var hive = location.StartsWith(@"HKLM\", StringComparison.OrdinalIgnoreCase) ? Hive.LocalMachine : Hive.CurrentUser;
                     using var root = StartupApproved.OpenBase(hive);
                     using var key = location.Length > 5 ? root.OpenSubKey(location[5..]) : null;
@@ -113,6 +116,7 @@ public static class StartupOff
                 case ["folder", var file]:
                 {
                     // Only the two Startup folders: the user can write this id, and KOS Engine reads it elevated (a share would get its sign-in).
+                    if (file.StartsWith(@"\\", StringComparison.Ordinal)) return null; // also when the Startup folder itself was sent to a share
                     var folder = Path.GetDirectoryName(file) ?? "";
                     var common = Same(folder, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup));
                     if (folder.Length == 0 || !common && !Same(folder, Environment.GetFolderPath(Environment.SpecialFolder.Startup)) || !File.Exists(file)) return null;

@@ -158,6 +158,7 @@ public sealed class StartupOffTests : IDisposable
     [InlineData(@"folder|C:\Windows\win.ini")]
     [InlineData(@"task|\x/../../drivers/etc/hosts")]
     [InlineData("run|HKCU")]
+    [InlineData(@"run|HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion|ProductName")] // there, but not a Run key
     [InlineData("something else")]
     [InlineData("")]
     public void WhatIsGoneOrOddIsUnknown(string id) => Assert.Null(StartupOff.IsOn(id));
