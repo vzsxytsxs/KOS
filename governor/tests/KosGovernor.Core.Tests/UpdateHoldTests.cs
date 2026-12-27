@@ -98,8 +98,64 @@ public sealed class UpdateHoldTests : IDisposable
         _broken.Add("wuauserv");
         hold.Sync(true);
         _running.Remove("wuauserv");
-        for (var i = 0; i < 10; i++) hold.Sync(false);
+        for (var i = 0; i < UpdateHold.MaxTries; i++) { Assert.True(File.Exists(Journal)); hold.Sync(false); }
         Assert.False(File.Exists(Journal)); // let go after a few tries
+    }
+
+    [Fact]
+    public void AServiceStillStoppingWhenTheGameClosesIsStartedOnceItStopped()
+    {
+        if (!Elevation.IsAdmin) return;
+        var stopping = true;
+        var hold = new UpdateHold { Running = _running.Contains, Stop = n => _running.Remove(n), Start = n => { _calls.Add("start " + n); if (!stopping) _running.Add(n); } };
+        hold.Sync(true);
+        hold.Sync(false); // Windows takes the start as "already running", then the service stops
+        Assert.True(File.Exists(Journal));
+        stopping = false;
+        hold.Sync(false);
+        Assert.Equal(["DoSvc", "Spooler", "wuauserv"], _running.Order(StringComparer.OrdinalIgnoreCase));
+        Assert.False(File.Exists(Journal));
+    }
+
+    [Fact]
+    public void AServiceWhoseStateCouldntBeReadIsNotStoppedUntilItIsOwed()
+    {
+        if (!Elevation.IsAdmin) return;
+        var reads = 0; // the first two fail, a third in the same check would work
+        var hold = new UpdateHold { Running = n => n == "DoSvc" && reads++ < 2 ? throw new InvalidOperationException("busy") : _running.Contains(n), Stop = n => _running.Remove(n), Start = n => _running.Add(n) };
+        hold.Sync(true);
+        Assert.Contains("DoSvc", _running);
+        hold.Sync(true);
+        Assert.DoesNotContain("DoSvc", _running);
+        Assert.Contains("DoSvc", File.ReadAllText(Journal));
+        hold.Sync(false);
+        Assert.Contains("DoSvc", _running);
+    }
+
+    /// <summary>The engine's loop, start and exit can't run in a test (they change Windows), so their four lines are checked in the source; the VM round ran them.</summary>
+    [Fact]
+    public void TheEngineUsesIt()
+    {
+        var core = Path.Combine(Source(), "..", "..", "src", "KosGovernor.Core", "Engine");
+        string host = File.ReadAllText(Path.Combine(core, "EngineHost.cs")), engine = File.ReadAllText(Path.Combine(core, "Engine.cs"));
+        Assert.Contains("updates.RecoverAtStart();", host);
+        Assert.Contains("new Engine { Updates = updates }", host);
+        Assert.Contains("        HoldUpdates(snapshot);", engine[engine.IndexOf("public void Tick()", StringComparison.Ordinal)..engine.IndexOf("internal void Behind(", StringComparison.Ordinal)]);
+        Assert.Contains("Updates?.Sync(false);", engine[engine.IndexOf("public void Shutdown()", StringComparison.Ordinal)..]);
+
+        static string Source([System.Runtime.CompilerServices.CallerFilePath] string self = "") => Path.GetDirectoryName(self)!;
+    }
+
+    [Fact]
+    public void ThePhonesOptionIsTheRuleNotTheProfiles()
+    {
+        var config = new GovernorConfig();
+        Assert.Equal(1, PhoneOptions.Read(config)["stopWindowsUpdate"]);
+        Assert.Null(PhoneOptions.Apply(config, "stopWindowsUpdate", 0));
+        Assert.False(config.HoldUpdates);
+        Assert.Null(PhoneOptions.Apply(config, "stopWindowsUpdate", 1));
+        Assert.True(config.HoldUpdates);
+        Assert.False(config.Active.System.StopWindowsUpdate);
     }
 
     [Fact]

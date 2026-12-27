@@ -17,8 +17,8 @@ public sealed class UpdateHoldState
 public sealed class UpdateHold
 {
     public static readonly string[] Names = [.. GamemodeSystem.UpdateServices, "InstallService"];
-    /// <summary>A service that doesn't start (disabled meanwhile) is let go after this many tries.</summary>
-    const int MaxTries = 5;
+    /// <summary>A service that doesn't start (disabled meanwhile) is let go after this many tries, one per tick.</summary>
+    internal const int MaxTries = 10;
 
     internal Func<string, bool> Running { get; init; } = GamemodeSystem.Scm.IsRunning; // false when this Windows doesn't have it
     internal Action<string> Stop { get; init; } = GamemodeSystem.Scm.Stop;
@@ -28,6 +28,8 @@ public sealed class UpdateHold
 
     UpdateHoldState? _state;
     int _tries;
+    /// <summary>Services whose state before the hold is known: only these are stopped, or one could be stopped with nobody owing it a start.</summary>
+    readonly HashSet<string> _known = new(StringComparer.OrdinalIgnoreCase);
     readonly HashSet<string> _said = new(StringComparer.OrdinalIgnoreCase);
     public bool Holding { get; private set; }
 
@@ -44,7 +46,8 @@ public sealed class UpdateHold
         {
             // What an earlier hold still owes (a start that failed) stays owed.
             var state = _state ?? new UpdateHoldState();
-            foreach (var name in Names) if (Try(name, "reading", () => Running(name)) && !state.WereRunning.Contains(name)) state.WereRunning.Add(name);
+            _known.Clear();
+            foreach (var name in Names) Note(state, name);
             Save(state); // throws: nothing is stopped without a journal, and the next tick tries again
             (_state, Holding, _tries) = (state, true, 0);
             _said.Clear();
@@ -53,11 +56,22 @@ public sealed class UpdateHold
         foreach (var name in Names)
             Try(name, "stopping", () =>
             {
-                if (!Running(name)) return false;
+                if (!_known.Contains(name) && Note(_state!, name)) Save(_state!);
+                if (!_known.Contains(name) || !Running(name)) return false;
                 Stop(name);
                 return true;
             });
     }
+
+    /// <summary>Reads the service's state before the hold; true when it was running and is now owed a start.</summary>
+    bool Note(UpdateHoldState state, string name) => Try(name, "reading", () =>
+    {
+        var running = Running(name);
+        _known.Add(name);
+        if (!running || state.WereRunning.Contains(name)) return false;
+        state.WereRunning.Add(name);
+        return true;
+    });
 
     void GiveBack()
     {
@@ -67,7 +81,8 @@ public sealed class UpdateHold
         foreach (var name in state.WereRunning.ToList())
         {
             if (!Names.Contains(name)) { state.WereRunning.Remove(name); continue; } // the journal is the administrators', but only these are ever started
-            if (Try(name, "starting", () => { if (!Running(name)) Start(name); return true; })) state.WereRunning.Remove(name);
+            // Paid only once it reads as running: one still stopping takes a start as "already running" and then stops.
+            if (Try(name, "starting", () => { if (!Running(name)) Start(name); return Running(name); })) state.WereRunning.Remove(name);
         }
         if (state.WereRunning.Count > 0 && ++_tries < MaxTries) { Save(state); return; }
         if (state.WereRunning.Count > 0) Log.Warn($"Updates: {string.Join(", ", state.WereRunning)} didn't start again.");
