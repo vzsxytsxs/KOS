@@ -64,6 +64,6 @@ public class InstallerWindowsStartTests
         int ended = At(body, "/IM KosEngine.exe'"), undone = At(body, "--setup gamemode-undo"), gone = At(body, @"DelIf(Kos + '\engine')");
         Assert.True(ended < undone && undone < gone);
         var commands = File.ReadAllText(Path.Combine(TxtLanguageTests.TextFolder(), "..", "..", "..", "..", "governor", "src", "KosGovernor.Engine", "SetupCommands.cs"));
-        Assert.Contains("case \"gamemode-undo\": GamemodeSystem.RecoverAtStart(); break;", commands);
+        Assert.Contains("case \"gamemode-undo\": ProcessControl.EnablePrivileges(); GamemodeSystem.RecoverAtStart(); break;", commands);
     }
 }

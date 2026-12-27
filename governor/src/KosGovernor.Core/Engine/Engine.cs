@@ -321,8 +321,9 @@ public sealed class Engine
             if (!Gamemode)
             {
                 if (_unreleased is null) return;
+                var before = _unreleased.Held.Count;
                 holder.Restore(_unreleased, snapshot); // tried again until it works
-                GamemodeSystem.Forget(_unreleased);
+                if (_unreleased.Held.Count != before) GamemodeSystem.Forget(_unreleased);
                 if (_unreleased.Held.Count == 0) _unreleased = null;
                 return;
             }
@@ -813,6 +814,7 @@ public sealed class Engine
         if (_unreleased is not { } left) return;
         (_system ??= new()).Held.AddRange(left.Held);
         _unreleased = null;
+        GamemodeSystem.Save(_system); // the new gamemode's journal was written without them
     }
 
     /// <summary>Saves the running session's report (once). At exit the host calls it last: nothing that must be put back waits for it.</summary>

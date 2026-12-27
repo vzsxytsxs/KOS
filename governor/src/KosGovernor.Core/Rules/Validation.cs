@@ -172,7 +172,7 @@ public static class Validation
     }
 
     /// <summary>A rule undone after the game only suspends an ordinary program or puts one in efficiency mode: nothing else of it could be put back.</summary>
-    static string? HeldProblem(ProcessRule r)
+    internal static string? HeldProblem(ProcessRule r)
     {
         var suspend = r.Action == RuleAction.Suspend;
         if (!suspend && (r.Action != RuleAction.Apply || r.Efficiency != Efficiency.On) || suspend && r.Efficiency is not null || r.Priority is not null || r.GpuPriority is not null || r.Io is not null

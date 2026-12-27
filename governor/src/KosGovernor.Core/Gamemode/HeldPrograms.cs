@@ -33,7 +33,7 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
     }
 
     /// <summary>Told once: refused by Windows, or not one that may be held.</summary>
-    readonly HashSet<(int Pid, long Create)> _refused = new();
+    readonly HashSet<(int Pid, long Create)> _refused = new(), _stuck = new();
 
     public void Tick(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, IEnumerable<ProcessRule> rules, HashSet<int> tree, bool gameInFront, int session)
     {
@@ -84,7 +84,7 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
         // program taken for running would stay frozen for good. On one that does run it changes nothing (Windows counts suspends).
         if (!h.Suspended) { hold.Efficiency(p, false); return true; } // refused only when it chose another mode meanwhile
         if (hold.Resume(p)) return true;
-        Log.Warn($"Gamemode: {h.Exe} couldn't be resumed; it is tried again.");
+        if (_stuck.Add((h.Pid, h.Create))) Log.Warn($"Gamemode: {h.Exe} couldn't be resumed; it is tried again."); // said once, tried every time
         return false;
     }
 
@@ -107,7 +107,7 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
         public bool Resume(ProcessEntry p)
         {
             try { ProcessControl.Resume(p.Pid, p.CreateTime); return true; }
-            catch (InvalidOperationException ex) { Log.Warn($"Gamemode: {p.Name}: {ex.Message}"); return false; }
+            catch (InvalidOperationException) { return false; } // Release says so
         }
         public bool Efficiency(ProcessEntry p, bool on) => ProcessControl.SwitchEfficiency(p.Pid, p.CreateTime, on ? Core.Efficiency.Auto : Core.Efficiency.On, on ? Core.Efficiency.On : Core.Efficiency.Auto);
     }

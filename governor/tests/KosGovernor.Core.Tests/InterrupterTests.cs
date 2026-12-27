@@ -151,6 +151,10 @@ public class InterrupterTests
     [InlineData("NordVPN.exe", Security)]
     [InlineData("msedgewebview2.exe", Shared)]
     [InlineData("DSX.exe", Peripheral)]
+    [InlineData("LogiPluginService.exe", Peripheral)]
+    [InlineData("LogiAiPromptBuilder.exe", Peripheral)]
+    [InlineData("ETDGesture.exe", Peripheral)]
+    [InlineData("OpenTabletDriver.Daemon.exe", Peripheral)]
     [InlineData("Obsidian.exe", Program)]      // not OBS
     [InlineData("CiscoCollabHost.exe", Program)] // not Comodo's cis.exe
     [InlineData("Kostal.exe", Program)]        // not KOS
@@ -434,8 +438,10 @@ public class InterrupterTests
         Assert.Contains("backup.exe", File.ReadAllText(GamemodeSystem.StatePath)); // a crash now still finds it
         engine.Hold(left);
         Assert.Contains("backup.exe", File.ReadAllText(GamemodeSystem.StatePath));
+        File.Delete(GamemodeSystem.StatePath); // the next gamemode writes a journal of its own...
         engine.TakeUnreleased();
         Assert.Equal(7, Assert.Single(engine.State!.Held).Pid);
+        Assert.Contains("backup.exe", File.ReadAllText(GamemodeSystem.StatePath)); // ...and this is in it at once
         engine.RestoreSystem(left);
         _hold.WontResume = false;
         engine.Hold(left);
@@ -458,6 +464,32 @@ public class InterrupterTests
             Assert.False(File.Exists(GamemodeSystem.StatePath));
         }
         finally { p.Kill(); }
+    }
+
+    [Fact]
+    public void RulesThatCantBeUsedAnymoreLeaveWithTheLoadSoTheFileCanBeSaved()
+    {
+        static ProcessRule Hold(string exe) => new() { Exe = exe, UndoAtEnd = true, Action = RuleAction.Suspend };
+        var mine = new ProcessRule { Exe = "Discord.exe", Action = RuleAction.Suspend }; // the user's own: not this one's business
+        var c = new GovernorConfig { Profiles = [new() { Rules = [Hold("backup.exe")], OnEnable = new() { Rules = [Hold("steam.exe"), Hold("nvda.exe"), Hold("backup.exe"), mine] } }] };
+        Assert.NotEmpty(Validation.Problems(c, CpuTopology.Current));
+        ConfigStore.DropBrokenHolds(c);
+        Assert.Empty(Validation.Problems(c, CpuTopology.Current));
+        Assert.Equal(["backup.exe", "Discord.exe"], c.Active.OnEnable.Rules.Select(r => r.Exe));
+        Assert.Empty(c.Active.Rules);
+    }
+
+    [Fact]
+    public void ThePartsAreConnected()
+    {
+        // The calls the tests above make themselves: without one of them everything here is dead and green.
+        static string Source(params string[] path) => File.ReadAllText(Path.Combine([Root(), "src", "KosGovernor.Core", .. path]));
+        static string Root() { var d = new DirectoryInfo(AppContext.BaseDirectory); while (!File.Exists(Path.Combine(d.FullName, "KosGovernor.sln"))) d = d.Parent!; return d.FullName; }
+        var engine = Source("Engine", "Engine.cs");
+        Assert.Contains("        Hold(snapshot);", engine);
+        Assert.Contains("            TakeUnreleased();", engine);
+        Assert.Contains("            Look(now);", Source("Gamemode", "StutterWatch.cs"));
+        Assert.Contains("Interrupters = _stutters?.Interrupters();", Source("Gamemode", "SessionRecorder.cs"));
     }
 
     // ---------- when it looks, and the report ----------

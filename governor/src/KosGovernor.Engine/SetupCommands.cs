@@ -21,7 +21,7 @@ public static class SetupCommands
                 // The Windows page's way: under the lock, Windows Firewall back on or nothing removed, no filter left; skipped
                 // only when the config says off and BFE isn't running.
                 case "firewall-off": new KosToolbox.Core.Settings.KosFirewallSetting().Write("off"); break;
-                case "gamemode-undo": GamemodeSystem.RecoverAtStart(); break; // what an engine that had to be ended left: a suspended program would stay so
+                case "gamemode-undo": ProcessControl.EnablePrivileges(); GamemodeSystem.RecoverAtStart(); break; // what an engine that had to be ended left: a suspended program would stay so
                 default: Log.Warn($"Setup: unknown command '{command}'."); return 2;
             }
             Log.Info($"Setup: {command} done.");
