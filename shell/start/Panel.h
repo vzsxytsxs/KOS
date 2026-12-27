@@ -1142,13 +1142,42 @@ namespace
         return tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
     }
 
+    /// Windows' own notifications and calendar in front: a window of ShellExperienceHost.exe's.
+    bool WindowsCalendarFront(HWND window)
+    {
+        wchar_t name[64], windows[MAX_PATH];
+        DWORD pid = 0;
+        return window && GetClassNameW(window, name, 64) && wcscmp(name, L"Windows.UI.Core.CoreWindow") == 0 && GetWindowThreadProcessId(window, &pid) && GetWindowsDirectoryW(windows, MAX_PATH)
+            && _wcsicmp(ImageOf(pid).c_str(), (std::wstring(windows) + L"\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe").c_str()) == 0;
+    }
+    /// Closes them as the user would, with an Esc of KOS's own (it goes to the window in front, which is theirs).
+    void CloseWindowsCalendar()
+    {
+        INPUT in[2]{};
+        in[0].type = in[1].type = INPUT_KEYBOARD;
+        in[0].ki.wVk = in[1].ki.wVk = VK_ESCAPE;
+        in[0].ki.dwExtraInfo = in[1].ki.dwExtraInfo = OwnInput;
+        in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(2, in, sizeof(INPUT));
+    }
+
     /// Windows' own quick settings came to the front without us asking for them: Win+A when the hotkey couldn't be had, or a way in
     /// that isn't taken (the tray's button used from the keyboard). The KOS panel takes their place; when
     /// it was the panel that press meant to close, they are only closed.
     void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD time)
     {
         wchar_t name[64];
-        if (object != OBJID_WINDOW || !GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0 || !XamlTaskbar()) return;
+        if (object != OBJID_WINDOW || !XamlTaskbar()) return;
+        // Win+N with the list in front: Windows doesn't call this program's keyboard hook then, so its own opens. That press meant to close
+        // the list (which lost the focus to it just now): both close.
+        if (WindowsCalendarFront(window) && (IsWindowVisible(g_panel) || GetTickCount64() - g_panelHiddenAt < 1500) && g_noticesOn && (OnCalendar() || g_hiddenView > QuickView))
+        {
+            PanelHide();
+            // It may not take keys from its first moment.
+            Launch([] { for (int i = 0; i < 12 && WindowsCalendarFront(GetForegroundWindow()); i++) { CloseWindowsCalendar(); Sleep(120); } });
+            return;
+        }
+        if (!GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0) return;
         if (!ShellHostWindow(window)) return;
         const auto now = GetTickCount64();
         const auto asked = g_windowsPanelAt.load();
@@ -1202,6 +1231,7 @@ namespace
 #endif
         const int want = static_cast<int>(ViewFor(!key, together));
         if (!PanelTurn(want, key)) return;
+        if (WindowsCalendarFront(GetForegroundWindow())) CloseWindowsCalendar(); // KOS's takes their place
         if (!g_panel || !PanelOpen(pressed, want)) { Log(L"the calendar can't be drawn: Windows' own"); WindowsCalendar(); }
     }
 }

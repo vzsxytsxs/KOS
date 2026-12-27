@@ -3097,7 +3097,7 @@ namespace
                 // Once, before the first press: everything an open needs (the pins' icons, the fonts, the states) is loaded, drawn hidden.
                 g_warm = true;
                 g_panelScale = GetDpiForWindow(g_panel) / 96.0f;
-                KosIcon(); // read now, not at a click
+                if (EnsureTarget()) KosIcon(); // read now, not at a click
                 LARGE_INTEGER from; QueryPerformanceCounter(&from);
                 Refresh();
                 PlaceMenu();
@@ -3338,6 +3338,7 @@ namespace
         Log(L"Win+A stays Windows' (" + std::to_wstring(GetLastError()) + (ended ? L")" : L"; no ShellHost.exe to end)"));
     }
 
+    bool g_notesHeld; // Win+N's N is down (the hook thread's); its release isn't seen once the list is in front
     bool MenuThere() { return g_menu && !IsHungAppWindow(g_menu); }
 
     /// Acts on WinKeyStep's answer (from the hook or raw input); true: the key is swallowed (only a taken Ctrl+Esc's Esc).
@@ -3351,6 +3352,7 @@ namespace
         case KeyAction::Open: QueryPerformanceCounter(&g_keyAt); PostThreadMessageW(g_hookThread, HookOpen, 0, 0); break;
         default: break;
         }
+        if (g_keys.Down != wasDown) g_notesHeld = false; // Win again: another press, whatever became of the last N's release
         if (g_keys.Down != wasDown) PostThreadMessageW(g_hookThread, g_keys.Down ? HookMouseOn : HookMouseOff, 0, 0);
         return action == KeyAction::OpenSwallow || action == KeyAction::Swallow;
     }
@@ -3359,15 +3361,14 @@ namespace
     /// dropped, or a menu's thread that is hung: Windows' own open. True: swallowed.
     bool NotesKey(bool down, bool own)
     {
-        static bool held;
-        if (!down) { held = false; return false; }
+        if (!down) { g_notesHeld = false; return false; }
         if (own || !g_keys.Down || GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_SHIFT) < 0 || GetAsyncKeyState(VK_MENU) < 0 || !MenuThere()) return false;
-        if (!held) // not again while it repeats
+        if (!g_notesHeld) // not again while it repeats
         {
             LARGE_INTEGER now; QueryPerformanceCounter(&now);
             PostThreadMessageW(g_hookThread, HookOpen, 7, static_cast<LPARAM>(now.QuadPart));
         }
-        return held = true;
+        return g_notesHeld = true;
     }
 
     /// Esc for Ctrl+Esc; Win+N (above); any other key only marks a held Windows key as a shortcut (Windows takes the keys of its Win+ shortcuts, such as

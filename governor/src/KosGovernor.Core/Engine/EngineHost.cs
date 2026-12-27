@@ -72,7 +72,7 @@ public static class EngineHost
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
         engine.GamemodeSwitched += _ => tray.NoticesChanged(); // Do Not Disturb follows it
-        using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), tray.Notice);
+        using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), tray.Answer);
         engine.ConfigChanged += screenshots.Refresh;
         // Every notice is the engine's own (NoticePopup), never a balloon: Windows' notifications are off on a KOS install. "Gamemode on" closes when gamemode turns off.
         string? gamemodeTitle = null; // the title it was shown with: the language may change before gamemode ends
@@ -84,12 +84,12 @@ public static class EngineHost
         var shell = new ShellHost(text => tray.Notice(Txt.EngTaskbarStyle, text, warning: true));
         var start = new StartHost(text => tray.Notice(new Notice("KOS Start", text, true, Important: true))); // its own notice: the way back when no Start menu opens
         // The instant replay: KosReplay.exe runs only while it is wanted (on, and gamemode on unless it records always).
-        using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Notice);
+        using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Answer);
         replayState = ReplayHost.Current = replay;
         engine.ConfigChanged += () => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
         engine.GamemodeSwitched += _ => ThreadPool.QueueUserWorkItem(_ => SyncReplay(replay));
         // The quick panel: its window is made hidden now on its own thread, so its key shows it at once.
-        using var panel = new QuickPanelHost(engine, tray.Notice, SwitchGpu);
+        using var panel = new QuickPanelHost(engine, tray.Answer, SwitchGpu);
         panelState = panel;
         panel.Sync();
         engine.ConfigChanged += panel.Sync;
@@ -102,7 +102,7 @@ public static class EngineHost
         barState = bar;
         bar.Start();
         // Couch mode (KosCouch.exe), off until the toolbox turns it on: its own thread reads the controllers and keeps the app, hidden, ready for the logo button.
-        using var couch = new CouchHost(engine, panel, tray.Notice);
+        using var couch = new CouchHost(engine, panel, tray.Answer);
         couchState = couch;
         couch.Start();
         engine.GamemodeSwitched += _ => couch.Poke();
@@ -421,6 +421,10 @@ internal sealed class Tray : IDisposable
     /// <summary>The engine's own notice (any thread): shown even where Windows' notifications are off, as on a KOS install.</summary>
     public void Notice(string title, string text, bool warning) => Notice(new Notice(title, text, warning));
 
+    /// <summary>What a key or a button the user just pressed came to (a clip saved, a screenshot that failed): shown with Do Not Disturb on
+    /// too, since it interrupts nobody.</summary>
+    public void Answer(string title, string text, bool warning) => Notice(new Notice(title, text, warning, Important: true));
+
     /// <summary>A notice with a click action or held over a full-screen game (any thread).</summary>
     public void Notice(Notice n)
     {
@@ -435,6 +439,8 @@ internal sealed class Tray : IDisposable
     void Show(Notice n)
     {
         _list.Add(n);
+        // shortcut: one held back in the seconds before KosStart.exe's channel is known to be gone (it was killed, or hangs) is only in the list;
+        // show those when the channel closes, if that is ever seen.
         if (!Quiet.Read(_engine.Gamemode).Holds(n, _listHost.Listed)) _notice.Show(n);
     }
 
@@ -598,7 +604,7 @@ internal sealed class Tray : IDisposable
         {
             Log.Warn($"The {what} hotkey couldn't be registered (another program may use it): {Native.Win32Message(Marshal.GetLastWin32Error())}");
             UiLanguage.Reload();
-            Notice(Txt.EngHotkeyBusyTitle(HotkeyText(hk)), id == HotkeyKillswitch ? Txt.EngKillswitchHotkeyBusy : Txt.EngGamemodeHotkeyBusy, warning: true);
+            Notice(new Notice(Txt.EngHotkeyBusyTitle(HotkeyText(hk)), id == HotkeyKillswitch ? Txt.EngKillswitchHotkeyBusy : Txt.EngGamemodeHotkeyBusy, true, Important: id == HotkeyKillswitch));
         }
     }
 
@@ -623,7 +629,7 @@ internal sealed class Tray : IDisposable
             KillswitchIcon(false);
             Log.Info("Killswitch off: the network is back.");
             EndNotice(Txt.EngKillswitchOnTitle); // the opposite one goes: an amber "on" mustn't outlive the cut
-            Notice(new Notice(Txt.EngKillswitchOffTitle, Txt.EngNetworkBack, false, StillValid: () => !_killswitchOn));
+            Notice(new Notice(Txt.EngKillswitchOffTitle, Txt.EngNetworkBack, false, StillValid: () => !_killswitchOn, Important: true));
             Notify(NimModify);
             return;
         }

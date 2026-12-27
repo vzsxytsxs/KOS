@@ -30,11 +30,13 @@ namespace
         PipeLines(pipe, [](const std::wstring& line) { std::lock_guard g(g_noticeLock); ParseNotices(line, g_noticesShared); });
     }
 
-    /// The hook thread's: a name the engine handed.
+    bool XamlTaskbar();
+    /// The hook thread's: a name the engine handed. Refused on a Windows 10-style taskbar, where nothing opens the list: the engine then
+    /// takes nobody to be listing, and keeps no notice off the screen.
     bool NoticesOffered(const COPYDATASTRUCT& data)
     {
         const auto text = static_cast<const wchar_t*>(data.lpData);
-        if (data.cbData != 32 * sizeof(wchar_t) || !text || !PhonePipeId(text, 32) || g_noticeReading.exchange(true)) return false;
+        if (data.cbData != 32 * sizeof(wchar_t) || !text || !PhonePipeId(text, 32) || !XamlTaskbar() || g_noticeReading.exchange(true)) return false;
         std::thread([name = std::wstring(text, 32)]
         {
             try { winrt::init_apartment(winrt::apartment_type::multi_threaded); NoticesRead(name); }

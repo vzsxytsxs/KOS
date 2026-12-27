@@ -162,7 +162,7 @@ namespace
             break;
         case PAct::NtClear: NoticeAsk(L"clear"); items.clear(); g_listScroll = 0; g_panelFocus = { PAct::NtQuiet }; break;
         case PAct::NtCard: g_noticeOpen = g_noticeOpen == t.Arg ? 0 : t.Arg; break;
-        case PAct::NtOpen: NoticeAsk(L"open", t.Arg); PanelHide(); break;
+        case PAct::NtOpen: AllowSetForegroundWindow(ASFW_ANY); NoticeAsk(L"open", t.Arg); PanelHide(); break;
         case PAct::NtX:
         {
             if (at == items.end()) break;

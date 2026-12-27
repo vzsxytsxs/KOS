@@ -85,6 +85,19 @@ public class NoticeListTests
         Assert.False(q.Holds(N("a"), listed: false)); // no KOS Start: as before this existed
     }
 
+    /// <summary>Which notices Do Not Disturb never keeps off the screen: a program of the user can turn it on, so nothing about the network's
+    /// protection may be among the ones it hides.</summary>
+    [Fact]
+    public void Important_IsEveryKillswitchAndFirewallNotice()
+    {
+        var folder = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(folder, "governor", "KosGovernor.sln")) && Path.GetDirectoryName(folder) is { } up) folder = up;
+        var engine = File.ReadAllLines(Path.Combine(folder, "governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs"));
+        var raised = engine.Where(l => l.Contains("Notice(") && !l.Contains("EndNotice(") && (l.Contains("Killswitch") || l.Contains("FirewallWatch("))).ToArray();
+        Assert.Equal(5, raised.Length); // on, off, failed, hotkey taken, KOS Firewall's
+        Assert.All(raised, l => Assert.Contains("Important: ", l));
+    }
+
     [Theory]
     [InlineData(null, null, false, true)] // the default: automatic in gamemode
     [InlineData(1, 0, true, false)]
@@ -133,5 +146,8 @@ public class NoticeListTests
         Ask("junk"); Ask("""{"t":"run","id":"1"}"""); Ask("""{"t":"dismiss","id":"-1"}"""); // refused, nothing happens
         Ask("""{"t":"clear"}""");
         Assert.Empty(Next(reader).Items);
+        pipe.Dispose(); // KOS Start ended: nothing may be held back any more
+        for (var i = 0; i < 300 && host.Listed; i++) Thread.Sleep(10);
+        Assert.False(host.Listed);
     }
 }

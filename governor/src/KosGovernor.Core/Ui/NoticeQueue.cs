@@ -1,7 +1,8 @@
 namespace KosGovernor.Core;
 
 /// <summary>
-/// One notice of the engine. <paramref name="Click"/>: what a click on it does besides closing it (null = only closes).
+/// One notice of the engine. <paramref name="Click"/>: what a click on it does besides closing it (null = only closes). KOS Start's list can
+/// ask for it too, and any program of the user can stand in for KOS Start: it may only open a KOS window, never change anything.
 /// <paramref name="StillValid"/>: for an information held back over an exclusive full-screen game, whether it is still worth showing
 /// once the game leaves full screen (null = it is dropped then). <paramref name="HoldOverGame"/>: a warning that waits for the game too
 /// (low battery, killswitch on: the user's choice, decision 0059); other warnings show at once. <paramref name="Important"/>: shown even

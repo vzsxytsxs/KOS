@@ -201,10 +201,10 @@
     "id": "kos-quiet-gamemode",
     "kind": "toggle",
     "name": "Do Not Disturb in gamemode (KOS notifications)",
-    "description": "While gamemode is on, KOS's own notices go to KOS Start's notifications list (Win+N) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. Important ones still show: the network killswitch, KOS Firewall's and KOS Start's own problems, and gamemode turning on. Off, notices show during a game as usual. Only with KOS Start as the Start menu.",
+    "description": "While gamemode is on, KOS's own notices go to KOS Start's notifications list (Win+N) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch's, KOS Firewall's and KOS Start's own problems, gamemode turning on, and the answer to a key you just pressed (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu.",
     "pt": {
       "name": "Não perturbe no modo jogo (avisos do KOS)",
-      "description": "Com o modo jogo ligado, os avisos do próprio KOS vão para a lista de notificações do KOS Start (Win+N) sem aparecer na tela; o Não perturbe ligado à mão continua ligado depois do jogo. Os importantes continuam aparecendo: o killswitch da rede, os problemas do KOS Firewall e do KOS Start, e o modo jogo ligando. Desligado, os avisos aparecem durante o jogo como sempre. Só com o KOS Start como menu Iniciar."
+      "description": "Com o modo jogo ligado, os avisos do próprio KOS vão para a lista de notificações do KOS Start (Win+N) sem aparecer na tela; o Não perturbe ligado à mão continua ligado depois do jogo. Estes continuam aparecendo: os do killswitch da rede, os problemas do KOS Firewall e do KOS Start, o modo jogo ligando e a resposta a uma tecla que você acabou de apertar (um clipe salvo). Desligado, os avisos aparecem durante o jogo como sempre. Só com o KOS Start como menu Iniciar."
     },
     "page": "windows",
     "tab": "Visuals",

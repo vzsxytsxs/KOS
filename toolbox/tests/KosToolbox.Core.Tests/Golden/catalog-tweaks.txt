@@ -3043,6 +3043,122 @@ tweak kos-start-panel
   ]
   Tab = "Visuals"
   WindowsDefault = null
+tweak kos-start-clock
+  Ask = null
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "What KOS Start opens from the Windows 11 taskbar\u0027s clock and with Win\u002BN. Separate: the clock opens the calendar, Win\u002BN the notifications. Together: either opens both, the notifications above the calendar. Applies the next time one opens."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "kos-start-clock"
+  Kind = Choice
+  KosDefault = "separate"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Calendar and notifications style"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = separate, Label = Separate }
+    TweakOption { Key = together, Label = Together }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Calendar and notifications style What KOS Start opens from the Windows 11 taskbar\u0027s clock and with Win\u002BN. Separate: the clock opens the calendar, Win\u002BN the notifications. Together: either opens both, the notifications above the calendar. Applies the next time one opens. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\start\\Panel.h (CalendarToggle)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Start \u2192 PanelsTogether"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Start\\PanelsTogether"
+            Kind = DWord
+            MachineWide = False
+            Name = "PanelsTogether"
+            Path = "Software\\TheKOS\\Start"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          separate: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          together: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
+tweak kos-quiet-gamemode
+  Ask = null
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, and the answer to a key you just pressed (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "kos-quiet-gamemode"
+  Kind = Toggle
+  KosDefault = "on"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Do Not Disturb in gamemode (KOS notifications)"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Do Not Disturb in gamemode (KOS notifications) While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, and the answer to a key you just pressed (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "governor\\src\\KosGovernor.Core\\Ui\\NoticeList.cs (Quiet)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Start \u2192 QuietInGamemode"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Start\\QuietInGamemode"
+            Kind = DWord
+            MachineWide = False
+            Name = "QuietInGamemode"
+            Path = "Software\\TheKOS\\Start"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
 tweak recent-files
   Ask = null
   Compatibility = null
