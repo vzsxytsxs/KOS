@@ -54,7 +54,7 @@ public sealed class AddedGame
 
 /// <summary>Where the readers look; the tests point it at synthetic folders and a fake registry. <see cref="Covers"/>: the user's chosen covers
 /// (<see cref="GameCovers"/>); <see cref="Downloaded"/>: the covers downloaded before, null while the option is off (<see cref="CoverDownload"/>).</summary>
-public sealed record LibraryRoots(string ProgramData, string? SteamPath, IRegistryView Registry, string? Covers = null, string? Downloaded = null, string? LocalAppData = null)
+public sealed record LibraryRoots(string ProgramData, string? SteamPath, IRegistryView Registry, string? Covers = null, string? Downloaded = null, string? LocalAppData = null, Func<string, string?>? PackageFolder = null)
 {
     public static LibraryRoots Local() => new(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), SteamLibrary.SteamPath(), LocalRegistry.Local, GameCovers.Folder,
         LocalAppData: Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));

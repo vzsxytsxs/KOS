@@ -1,5 +1,6 @@
 #include <windows.h>
 #include <aclapi.h>
+#include <appmodel.h>
 #include <sddl.h>
 #undef GetCurrentTime
 #include <winrt/base.h>
@@ -997,6 +998,10 @@ namespace KosStart
             const auto appId = [](wchar_t c) { return Letter(c) || Digit(c) || c == L'.'; };
             if (bang == std::wstring::npos || mark == std::wstring::npos || mark > bang || !Chars(app.substr(0, mark), 3, 50, [&](wchar_t c) { return appId(c) || c == L'-'; })
                 || !Chars(app.substr(mark + 1, bang - mark - 1), 13, 13, lowerDigit) || !Chars(app.substr(bang + 1), 1, 64, appId) || !Letter(app[bang + 1])) return false;
+            // Still installed: with the package gone, a shortcut any program made with the same id would open instead.
+            UINT32 count = 0, length = 0;
+            const LONG found = GetPackagesByPackageFamily(app.substr(0, bang).c_str(), &count, nullptr, &length, nullptr);
+            if ((found != ERROR_SUCCESS && found != ERROR_INSUFFICIENT_BUFFER) || !count) return false;
             start = { true, L"shell:AppsFolder\\" + app };
             return true;
         }

@@ -1006,16 +1006,16 @@ public sealed partial class PhoneServerTests : IDisposable
     }
 
     [Fact]
-    public void At_most_300_games_are_sent_and_a_game_id_over_128_characters_is_refused()
+    public void At_most_300_games_are_sent_and_a_game_id_over_the_limit_is_refused()
     {
         _host.Library = Enumerable.Range(0, PhoneServer.MaxGames + 1).Select(i => new PhoneGame { Id = $"steam:{i}", Name = $"Game {i}", Launcher = "Steam" }).ToArray();
         using var c = SignedIn();
         c.Send("""{"t":"games","n":2}""");
         Assert.Equal(300, c.Expect("games").GetProperty("games").GetArrayLength());
-        var longest = "steam:" + new string('1', 122);
-        c.Send($$"""{"t":"cover","n":3,"id":"{{longest}}"}""");                // 128 characters: asked
+        var longest = "steam:" + new string('1', PhoneServer.MaxGameId - 6);
+        c.Send($$"""{"t":"cover","n":3,"id":"{{longest}}"}""");                // the longest: asked
         Assert.Equal("game-unknown", Error(c));
-        c.Send($$"""{"t":"play","n":4,"id":"{{longest}}1"}""");                // 129: refused, and the connection closed
+        c.Send($$"""{"t":"play","n":4,"id":"{{longest}}1"}""");                // one more: refused, and the connection closed
         Assert.Equal("unknown-action", Error(c));
         Assert.True(c.Closed());
         lock (_host.Asked) Assert.Equal(["games", "cover " + longest], _host.Asked);

@@ -85,7 +85,7 @@ public sealed class PhoneFileStore : IPhoneStore
 /// </summary>
 public sealed class PhoneServer : IDisposable, IPanelPhones
 {
-    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 4, MaxGames = 300;
+    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 4, MaxGames = 300, MaxGameId = 140;
     /// <summary>Background connections (one per phone), apart from <see cref="MaxConnections"/>.</summary>
     public const int MaxLinks = 4;
     /// <summary>The web page's port: a browser fetches the page's files on connections of their own, a few at once.</summary>
@@ -500,13 +500,13 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                     using (TaskMeter.Measure(EngineTask.Phone))
                         Send(new PhoneMessage { T = "games", N = r.N, Games = server._host.Games().Take(MaxGames).ToArray() });
                     return true;
-                case "cover" when r.Id is { Length: > 0 and <= 128 } id:
+                case "cover" when r.Id is { Length: > 0 and <= MaxGameId } id:
                     using (TaskMeter.Measure(EngineTask.Phone))
                         Send(server._host.Cover(id, out var noCover) is { } jpeg
                             ? new PhoneMessage { T = "cover", N = r.N, Id = id, Image = Convert.ToBase64String(jpeg) }
                             : new PhoneMessage { T = "error", N = r.N, Id = id, Error = noCover });
                     return true;
-                case "play" when r.Id is { Length: > 0 and <= 128 } id:
+                case "play" when r.Id is { Length: > 0 and <= MaxGameId } id:
                     using (TaskMeter.Measure(EngineTask.Phone))
                         Send(server._host.Play(id) is { } notStarted ? new PhoneMessage { T = "error", N = r.N, Error = notStarted } : new PhoneMessage { T = "ok", N = r.N });
                     return true;

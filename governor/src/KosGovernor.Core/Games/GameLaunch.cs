@@ -45,7 +45,13 @@ public static partial class GameLaunch
         if (EaId().Match(game.Id) is { Success: true } e) return new(Explorer, $"origin2://game/launch?offerIds={e.Groups[1].Value}&autoDownload=1");
         if (UbisoftId().Match(game.Id) is { Success: true } u) return new(Explorer, $"uplay://launch/{u.Groups[1].Value}");
         // an app of a package: Windows starts it, as its tile in the Start menu does
-        if (PackageId().Match(game.Id) is { Success: true } x) return new(Explorer, $@"shell:AppsFolder\{x.Groups[1].Value}");
+        if (PackageId().Match(game.Id) is { Success: true } x)
+        {
+            // still installed: with the package gone, a shortcut any program made with the same id would open instead
+            if (InstalledPackages.Has(x.Groups[1].Value.Split('!')[0])) return new(Explorer, $@"shell:AppsFolder\{x.Groups[1].Value}");
+            problem = "Windows says the game isn't installed.";
+            return null;
+        }
         if (BattleNetId().Match(game.Id) is { Success: true } b)
         {
             var data = BattleNetData().Match(game.LaunchData ?? "");

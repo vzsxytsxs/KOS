@@ -456,7 +456,7 @@
         break;
       case "games": {
         const seen = new Set();
-        S.games = arr(m.games).slice(0, 300).map(obj).filter((g) => typeof g.id === "string" && g.id && g.id.length <= 128
+        S.games = arr(m.games).slice(0, 300).map(obj).filter((g) => typeof g.id === "string" && g.id && g.id.length <= 140
           && !/[\u0000-\u001f\u007f]/.test(g.id) && !seen.has(g.id) && seen.add(g.id))
           .map((g) => ({ id: g.id, name: str(g.name, 120), launcher: str(g.launcher, 24), profile: str(g.profile, 64) }));
         break;

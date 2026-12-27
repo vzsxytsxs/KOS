@@ -9,7 +9,7 @@ public static partial class LauncherReaders
 {
     // ---------- packages (Xbox app, Microsoft Store) ----------
 
-    /// <summary>The signed-in user's packages as Windows lists them for the shell: the full name, its folder (PackageRootFolder), and a subkey per app.</summary>
+    /// <summary>The signed-in user's packages as Windows lists them for the shell: by full name. Only the names are taken from here: Windows says which are installed and where (<see cref="InstalledPackages"/>).</summary>
     internal const string Packages = @"HKCU\Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
 
     [GeneratedRegex(@"^([A-Za-z0-9.\-]{3,50})_[0-9.]{1,40}_[A-Za-z0-9]{0,12}_[^_]{0,40}_([a-z0-9]{13})$")] private static partial Regex PackageFullName();
@@ -19,18 +19,40 @@ public static partial class LauncherReaders
 
     readonly record struct Package(string Key, string Name, string Family, string Folder);
 
+    /// <summary>A folder on one of this PC's own drives: these values can be written by any program, and a mapped drive would lead the elevated read to a share.</summary>
+    static string? OwnDrive(string? folder) => SteamLibrary.LocalFolder(folder) is { } f && GameLaunch.FixedDrive(f + '\\') ? f : null;
+
     static IEnumerable<Package> PackagesOf(LibraryRoots roots)
     {
         foreach (var full in roots.Registry.SubKeys(Packages).Take(5000))
-            if (PackageFullName().Match(full) is { Success: true } m && SteamLibrary.LocalFolder(roots.Registry.Value($@"{Packages}\{full}", "PackageRootFolder")) is { } folder)
+            if (PackageFullName().Match(full) is { Success: true } m && OwnDrive((roots.PackageFolder ?? InstalledPackages.Folder)(full)) is { } folder)
                 yield return new($@"{Packages}\{full}", m.Groups[1].Value, $"{m.Groups[1].Value}_{m.Groups[2].Value}", folder);
     }
 
-    /// <summary>The app a package starts: <paramref name="wanted"/> when Windows lists it, else the first one listed; null with none.</summary>
-    static string? AppOf(LibraryRoots roots, Package p, string? wanted)
+    /// <summary>
+    /// The app a package starts, from its AppxManifest.xml (the registry lists only the apps that open a link or a file type): <paramref name="wanted"/> when
+    /// it is there, else the first one. A manifest that can't be read: <paramref name="wanted"/>, as the game's own file says.
+    /// </summary>
+    static string? AppOf(Package p, string wanted)
     {
-        var apps = roots.Registry.SubKeys(p.Key).Where(a => AppId().IsMatch(a)).ToList();
-        return apps.Find(a => a.Equals(wanted, StringComparison.OrdinalIgnoreCase)) ?? apps.FirstOrDefault();
+        var apps = ManifestApps(GameLibrary.ReadSmall(Path.Combine(p.Folder, "AppxManifest.xml")));
+        var app = apps is null ? wanted : apps.FirstOrDefault(a => a.Equals(wanted, StringComparison.OrdinalIgnoreCase)) ?? apps.FirstOrDefault();
+        return app is not null && AppId().IsMatch(app) ? app : null;
+    }
+
+    /// <summary>The Application ids of an AppxManifest.xml; null when it isn't one.</summary>
+    internal static IReadOnlyList<string>? ManifestApps(string? xml) => Xml(xml, "Package") is not { } package ? null
+        : package.Elements().Where(e => e.Name.LocalName == "Applications").Elements().Where(e => e.Name.LocalName == "Application").Select(e => e.Attribute("Id")?.Value).OfType<string>().Take(64).ToList();
+
+    static XElement? Xml(string? xml, string root)
+    {
+        if (xml is null) return null;
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            return XDocument.Load(reader).Root is { } r && r.Name.LocalName == root ? r : null;
+        }
+        catch (XmlException) { return null; }
     }
 
     /// <summary>
@@ -42,12 +64,12 @@ public static partial class LauncherReaders
         foreach (var p in PackagesOf(roots))
         {
             if (p.Name.StartsWith(BedrockName, StringComparison.OrdinalIgnoreCase) || p.Name.Equals(MinecraftLauncherName, StringComparison.OrdinalIgnoreCase)) continue; // Minecraft's
-            if (GameConfig(GameLibrary.ReadSmall(Path.Combine(p.Folder, "MicrosoftGame.config"))) is not { } config || AppOf(roots, p, config.App) is not { } app) continue;
+            if (GameConfig(GameLibrary.ReadSmall(Path.Combine(p.Folder, "MicrosoftGame.config"))) is not { } config || AppOf(p, config.App) is not { } app) continue;
             var exe = config.Programs.Select(x => ProgramIn(p.Folder, x)).FirstOrDefault(x => x is not null && !GameLibrary.IsHelper(Path.GetFileName(x)));
             yield return new LibraryGame
             {
                 Id = $"xbox:{p.Family}!{app}", Launcher = "Xbox", Name = Clip(PackageTitle(config.Name, roots.Registry.Value(p.Key, "DisplayName"), p)), Folder = p.Folder, Exe = exe,
-                Programs = config.Programs.Select(x => GameList.Key(Path.GetFileName(x))).Where(k => k.Length > 0 && !GameLibrary.IsHelper(k)).Distinct(StringComparer.OrdinalIgnoreCase).Take(GameLibrary.MaxPrograms).ToList(),
+                Programs = config.Programs.Select(x => ProgramIn(p.Folder, x)).OfType<string>().Select(x => GameList.Key(Path.GetFileName(x))).Where(k => k.Length > 0 && !GameLibrary.IsHelper(k)).Distinct(StringComparer.OrdinalIgnoreCase).Take(GameLibrary.MaxPrograms).ToList(),
             };
         }
     }
@@ -65,19 +87,12 @@ public static partial class LauncherReaders
     /// <summary>MicrosoftGame.config: the title, the PC program's app id and the PC programs; null when it isn't one or it has no PC program (an add-on).</summary>
     internal static (string? Name, string App, IReadOnlyList<string> Programs)? GameConfig(string? xml)
     {
-        if (xml is null) return null;
-        try
-        {
-            using var reader = XmlReader.Create(new StringReader(xml), new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
-            var game = XDocument.Load(reader).Root;
-            if (game?.Name.LocalName != "Game") return null;
-            string? A(XElement? e, string name) => e?.Attributes().FirstOrDefault(a => a.Name.LocalName == name)?.Value;
-            var pc = game.Elements().Where(e => e.Name.LocalName == "ExecutableList").Elements().Where(e => e.Name.LocalName == "Executable"
-                && A(e, "TargetDeviceFamily") is null or "PC" && !"true".Equals(A(e, "IsDevOnly"), StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(A(e, "Name"))).Take(16).ToList();
-            if (pc.Count == 0) return null;
-            return (A(game.Elements().FirstOrDefault(e => e.Name.LocalName == "ShellVisuals"), "DefaultDisplayName"), A(pc[0], "Id") ?? "Game", pc.Select(e => A(e, "Name")!).ToList());
-        }
-        catch (XmlException) { return null; }
+        if (Xml(xml, "Game") is not { } game) return null;
+        string? A(XElement? e, string name) => e?.Attributes().FirstOrDefault(a => a.Name.LocalName == name)?.Value;
+        var pc = game.Elements().Where(e => e.Name.LocalName == "ExecutableList").Elements().Where(e => e.Name.LocalName == "Executable"
+            && A(e, "TargetDeviceFamily") is null or "PC" && !"true".Equals(A(e, "IsDevOnly"), StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(A(e, "Name"))).Take(16).ToList();
+        if (pc.Count == 0) return null;
+        return (A(game.Elements().FirstOrDefault(e => e.Name.LocalName == "ShellVisuals"), "DefaultDisplayName"), A(pc[0], "Id") ?? "Game", pc.Select(e => A(e, "Name")!).ToList());
     }
 
     // ---------- Battle.net ----------
@@ -104,7 +119,7 @@ public static partial class LauncherReaders
         foreach (var (path, _) in UninstallEntries(roots.Registry))
         {
             var name = roots.Registry.Value(path, "DisplayName")?.Trim();
-            if (string.IsNullOrEmpty(name) || SteamLibrary.LocalFolder(roots.Registry.Value(path, "InstallLocation")) is not { } folder) continue;
+            if (string.IsNullOrEmpty(name) || OwnDrive(roots.Registry.Value(path, "InstallLocation")) is not { } folder) continue;
             if (name == "Battle.net") { client ??= ProgramIn(folder, "Battle.net.exe"); continue; }
             if (BattleNetUid().Match(roots.Registry.Value(path, "UninstallString") ?? "") is not { Success: true } m || !Directory.Exists(folder)) continue;
             var uid = LocaleSuffix().Replace(m.Groups["uid"].Value.ToLowerInvariant(), "");
@@ -139,7 +154,7 @@ public static partial class LauncherReaders
             var location = roots.Registry.Value(path, "InstallLocation")?.Replace("\"", "");
             if (location?.EndsWith(",0", StringComparison.Ordinal) == true) location = location[..^2];
             var name = roots.Registry.Value(path, "DisplayName")?.Trim();
-            if (string.IsNullOrEmpty(name) || SteamLibrary.LocalFolder(location) is not { } folder || !Directory.Exists(folder)) continue;
+            if (string.IsNullOrEmpty(name) || OwnDrive(location) is not { } folder || !Directory.Exists(folder)) continue;
             var title = m.Groups[1].Value.ToLowerInvariant();
             var known = RockstarPrograms.TryGetValue(title, out var programs);
             var exe = known && ProgramIn(folder, programs.Start) is { } start && File.Exists(start) ? start : null;
@@ -162,9 +177,9 @@ public static partial class LauncherReaders
         var java = false;
         foreach (var p in PackagesOf(roots))
         {
-            if (p.Name.Equals(BedrockName, StringComparison.OrdinalIgnoreCase) && AppOf(roots, p, null) is { } bedrock)
+            if (p.Name.Equals(BedrockName, StringComparison.OrdinalIgnoreCase) && AppOf(p, "App") is { } bedrock)
                 yield return new LibraryGame { Id = $"xbox:{p.Family}!{bedrock}", Launcher = "Minecraft", Name = "Minecraft (Bedrock)", Folder = p.Folder, Programs = ["Minecraft.Windows"] };
-            else if (!java && p.Name.Equals(MinecraftLauncherName, StringComparison.OrdinalIgnoreCase) && AppOf(roots, p, "Minecraft") is { } launcher)
+            else if (!java && p.Name.Equals(MinecraftLauncherName, StringComparison.OrdinalIgnoreCase) && AppOf(p, "Minecraft") is { } launcher)
             {
                 java = true;
                 var runtime = roots.LocalAppData is { } local ? Path.Combine(local, "Packages", p.Family, "LocalCache", "Local", "runtime") : null;
@@ -174,7 +189,7 @@ public static partial class LauncherReaders
         if (java) yield break;
         foreach (var (path, _) in UninstallEntries(roots.Registry))
         {
-            if (roots.Registry.Value(path, "DisplayName")?.Trim() != "Minecraft Launcher" || SteamLibrary.LocalFolder(roots.Registry.Value(path, "InstallLocation")) is not { } folder) continue;
+            if (roots.Registry.Value(path, "DisplayName")?.Trim() != "Minecraft Launcher" || OwnDrive(roots.Registry.Value(path, "InstallLocation")) is not { } folder) continue;
             if (ProgramIn(folder, "MinecraftLauncher.exe") is not { } launcher || !File.Exists(launcher)) continue;
             yield return new LibraryGame { Id = "minecraft:java", Launcher = "Minecraft", Name = JavaName, Folder = folder, LaunchData = launcher, Programs = ["javaw"] };
             yield break;

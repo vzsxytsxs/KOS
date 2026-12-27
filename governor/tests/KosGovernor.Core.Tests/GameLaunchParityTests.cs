@@ -100,6 +100,7 @@ public sealed class GameLaunchParityTests : IDisposable
             G("battlenet:wow"), G("xbox:halo"), G(""),
             G("battlenet:hs_beta", data: "WTCG:" + bnet), G("battlenet:newgame", data: ":" + bnet), G("battlenet:hs_beta", data: bnet), G("battlenet:hs_beta", data: "W TCG:" + bnet), G("battlenet:hs_beta", data: "WTCG:" + outside),
             G("battlenet:HS", data: "WTCG:" + bnet), G("battlenet:hs_beta", data: "WTCG:" + userBnet), G("battlenet:hs_beta", data: "WTCG123456:" + bnet),
+            G("xbox:windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"), // Settings: a package every Windows has
             G("xbox:Contoso.Racing_8wekyb3d8bbwe!Game"), G("xbox:Contoso.Racing_8wekyb3d8bbwe!A.B"), G("xbox:Contoso.Racing_8wekyb3d8bbwe"), G("xbox:Contoso.Racing_8WEKYB3D8BBWE!Game"), G("xbox:Contoso.Racing_8wekyb3d8bbwe!1a"),
             G("xbox:Contoso Racing_8wekyb3d8bbwe!Game"), G("xbox:Contoso.Racing_8wekyb3d8bbwe!Ga me"), G("xbox:a_b_8wekyb3d8bbwe!Game"), G("xbox:Co_8wekyb3d8bbwe!Game"), G("xbox:Contoso!Racing_8wekyb3d8bbwe!Game"),
             G("rockstar:gta5", exe: gta, folder: Path.GetDirectoryName(gta)!), G("rockstar:gta5", exe: outside, folder: Path.GetDirectoryName(gta)!), G("rockstar:GTA5", exe: gta, folder: Path.GetDirectoryName(gta)!), G("rockstar:gta5"),
@@ -115,6 +116,6 @@ public sealed class GameLaunchParityTests : IDisposable
             Assert.True(Equals(engine, start), $"{game.Id} ({game.Exe ?? game.LaunchData}): engine {engine?.ToString() ?? "none"}, KOS Start {start?.ToString() ?? "none"}");
             if (engine is not null) offered++;
         }
-        Assert.Equal(14, offered); // the valid ones above: the comparison isn't "none" everywhere
+        Assert.Equal(13, offered); // the valid ones above: the comparison isn't "none" everywhere
     }
 }

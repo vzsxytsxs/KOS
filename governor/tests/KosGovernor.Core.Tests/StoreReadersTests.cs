@@ -11,7 +11,11 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
     readonly string _root = Directory.CreateTempSubdirectory("kos-stores-").FullName;
     readonly Fake _reg = new();
 
-    public void Dispose() { try { Directory.Delete(_root, true); } catch (IOException) { } } // a file still open: the temp folder is left
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, true); }
+        catch (IOException) { /* a file still open: the temp folder is left */ }
+    }
 
     sealed class Fake : IRegistryView
     {
@@ -20,7 +24,9 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
         public string? Value(string path, string name) => Keys.TryGetValue(path, out var v) && v.TryGetValue(name, out var s) ? s : null;
     }
 
-    LibraryRoots Roots => new(Path.Combine(_root, "ProgramData"), null, _reg, LocalAppData: Path.Combine(_root, "Local"));
+    /// <summary>What "Windows" says is installed, by full name; the registry's own folder value is never believed.</summary>
+    readonly Dictionary<string, string> _installed = new();
+    LibraryRoots Roots => new(Path.Combine(_root, "ProgramData"), null, _reg, LocalAppData: Path.Combine(_root, "Local"), PackageFolder: n => _installed.GetValueOrDefault(n));
     string Dir(string relative) => Directory.CreateDirectory(Path.Combine(_root, relative)).FullName;
     string File_(string relative, string text = "") { var p = Path.Combine(_root, relative); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, text); return p; }
     void Uninstall(string key, string name, string? folder, string uninstall) => _reg.Keys[Un + key] = new() { ["DisplayName"] = name, ["UninstallString"] = uninstall, ["InstallLocation"] = folder ?? "" };
@@ -28,8 +34,11 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
     string Package(string name, string folder, string? app = "Game", string? display = null, string publisher = Pub)
     {
         var key = $@"{LauncherReaders.Packages}\{name}_1.2.3.0_x64__{publisher}";
-        _reg.Keys[key] = new() { ["PackageRootFolder"] = folder, ["DisplayName"] = display ?? "@{x?ms-resource://x/y}" };
-        if (app is not null) _reg.Keys[$@"{key}\{app}"] = new();
+        _installed[key[(LauncherReaders.Packages.Length + 1)..]] = folder;
+        _reg.Keys[key] = new() { ["PackageRootFolder"] = @"C:\Planted", ["DisplayName"] = display ?? "@{x?ms-resource://x/y}" };
+        // "" = no manifest; null = one without an app. The registry's own subkey is only there for some apps, and "Applications" is not one.
+        if (app != "" && !folder.StartsWith(@"\\")) File.WriteAllText(Path.Combine(folder, "AppxManifest.xml"), $"""<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"><Applications>{(app is null ? "" : $"<Application Id=\"{app}\" />")}</Applications></Package>""");
+        _reg.Keys[$@"{key}\Applications"] = new();
         return key;
     }
 
@@ -47,7 +56,9 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
         File_(@"XboxGames\Hidden Title\Content\MicrosoftGame.config", Config("ms-resource:Name", """<Executable Name="t.exe" Id="Main" />"""));
         Package("Contoso.Hidden", Path.Combine(_root, @"XboxGames\Hidden Title\Content"), app: "Main");
         File_(@"Apps\Plain\MicrosoftGame.config", Config("ms-resource:Name", """<Executable Name="p.exe" />"""));
-        Package("Contoso.PlainGame", Path.Combine(_root, @"Apps\Plain"), app: "Other");                          // the config's id isn't registered: Windows' own is used
+        Package("Contoso.PlainGame", Path.Combine(_root, @"Apps\Plain"), app: "Other");                          // the config's id isn't the package's: the package's is used
+        File_(@"Apps\NoManifest\MicrosoftGame.config", Config("No Manifest", """<Executable Name="m.exe" Id="Own" />"""));
+        Package("Contoso.NoManifest", Path.Combine(_root, @"Apps\NoManifest"), app: "");                         // can't be read: the config's id
         // left out: an add-on (no program), an app without the file, no app to start, a broken file, a DTD, another kind of XML
         File_(@"Apps\Dlc\MicrosoftGame.config", """<Game configVersion="1"><ShellVisuals DefaultDisplayName="DLC" /></Game>""");
         Package("Contoso.Dlc", Path.Combine(_root, @"Apps\Dlc"));
@@ -60,15 +71,19 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
         Package("Contoso.Dtd", Path.Combine(_root, @"Apps\Dtd"));
         Package("Contoso.Share", @"\\server\share\Game");
         Package("Contoso.Big", Path.GetDirectoryName(File_(@"Apps\Big\MicrosoftGame.config", new string(' ', GameLibrary.MaxSmallFile + 1)))!);
+        _reg.Keys[$@"{LauncherReaders.Packages}\Planted.Game_1.0.0.0_x64__{Pub}"] = new() { ["PackageRootFolder"] = racing, ["DisplayName"] = "Planted" }; // only in the registry: not installed
         _reg.Keys[$@"{LauncherReaders.Packages}\not a package"] = new() { ["PackageRootFolder"] = racing };
 
         var games = LauncherReaders.Xbox(Roots).OrderBy(g => g.Id).ToList();
-        Assert.Equal([$"xbox:Contoso.Hidden_{Pub}!Main", $"xbox:Contoso.PlainGame_{Pub}!Other", $"xbox:Contoso.Racing_{Pub}!Game"], games.Select(g => g.Id));
-        Assert.Equal(["Hidden Title", "PlainGame", "Contoso Racing"], games.Select(g => g.Name)); // the folder's title, then the package's name
+        Assert.Equal([$"xbox:Contoso.Hidden_{Pub}!Main", $"xbox:Contoso.NoManifest_{Pub}!Own", $"xbox:Contoso.PlainGame_{Pub}!Other", $"xbox:Contoso.Racing_{Pub}!Game"], games.Select(g => g.Id));
+        Assert.Equal(["Hidden Title", "No Manifest", "PlainGame", "Contoso Racing"], games.Select(g => g.Name)); // the folder's title, then the package's name
         Assert.All(games, g => Assert.Equal("Xbox", g.Launcher));
-        Assert.Equal(["Racing"], games[2].Programs); // not the helper, the console's or the developer's
-        Assert.Equal(Path.Combine(racing, @"Bin\Racing.exe"), games[2].Exe);
-        Assert.Equal(new LaunchCommand(GameLaunch.Explorer, $@"shell:AppsFolder\Contoso.Racing_{Pub}!Game"), GameLaunch.For(games[2], out _));
+        Assert.Equal(["Racing"], games[3].Programs); // not the helper, the console's or the developer's
+        Assert.Equal(Path.Combine(racing, @"Bin\Racing.exe"), games[3].Exe);
+        Assert.Null(GameLaunch.For(games[3], out var why)); // made up here: Windows doesn't have it
+        Assert.Contains("installed", why);
+        const string settings = "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"; // a package every Windows has
+        Assert.Equal(new LaunchCommand(GameLaunch.Explorer, $@"shell:AppsFolder\{settings}"), GameLaunch.For(new LibraryGame { Id = "xbox:" + settings }, out _));
     }
 
     [Theory]
@@ -174,6 +189,18 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
         Assert.Single(LauncherReaders.Minecraft(Roots)); // an entry left behind
     }
 
+    /// <summary>The longest id a package can give is one the phone may ask to play and show the cover of.</summary>
+    [Fact]
+    public void The_longest_package_id_fits_the_phone()
+    {
+        var id = $"xbox:{new string('a', 50)}_{Pub}!{new string('b', 64)}";
+        GameLaunch.For(new LibraryGame { Id = id }, out var valid);
+        Assert.Contains("installed", valid); // understood, only not installed
+        Assert.True(id.Length <= PhoneServer.MaxGameId);
+        GameLaunch.For(new LibraryGame { Id = id + "b" }, out var tooLong);
+        Assert.DoesNotContain("installed", tooLong);
+    }
+
     /// <summary>The built-in list already counts the programs Minecraft runs as, and never its launcher.</summary>
     [Fact]
     public void The_minecraft_launcher_alone_turns_nothing_on()
@@ -190,13 +217,15 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
         foreach (var name in new[] { "Xbox", "Battle.net", "Rockstar", "Minecraft" }) Assert.Empty(LauncherReaders.All.Single(l => l.Name == name).Read(Roots));
     }
 
-    /// <summary>This PC's own registry (printed): any answer is fine, none may throw, and a package's app id is the one Windows starts it by.</summary>
+    /// <summary>This PC's own registry (printed): any answer is fine, none may throw, and the packages' manifests give the app ids Windows starts them by.</summary>
     [Fact]
     public void This_pcs_registry_is_read()
     {
         var roots = LibraryRoots.Local();
         var watch = System.Diagnostics.Stopwatch.StartNew();
         foreach (var name in new[] { "Xbox", "Battle.net", "Rockstar", "Minecraft" }) output.WriteLine($"{name}: {string.Join(", ", LauncherReaders.All.Single(l => l.Name == name).Read(roots).Select(g => g.Id))}");
+        var read = roots.Registry.SubKeys(LauncherReaders.Packages).Select(p => LauncherReaders.ManifestApps(InstalledPackages.Folder(p) is { } f ? GameLibrary.ReadSmall(Path.Combine(f, "AppxManifest.xml")) : null)).ToList();
+        output.WriteLine($"{read.Count(a => a is null)} manifests not read, {read.Count(a => a is { Count: > 0 })} with apps: {string.Join(", ", read.OfType<IReadOnlyList<string>>().SelectMany(a => a).Distinct().Take(40))}");
         output.WriteLine($"{roots.Registry.SubKeys(LauncherReaders.Packages).Length} packages, {watch.ElapsedMilliseconds} ms");
     }
 }
