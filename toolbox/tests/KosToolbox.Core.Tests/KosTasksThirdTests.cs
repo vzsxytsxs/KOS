@@ -164,6 +164,7 @@ public sealed class KosTasksThirdTests
         Assert.Equal(1, KosTasksRestoreTaskManager(t.Path, t.Exe));
         Assert.Equal(after?.Replace("<other>", t.Other), t.Redirect);
         Assert.Null(t.Root.OpenSubKey(KosToolbox.Core.Settings.TaskManagerApp.SavedKey));
+        Assert.Equal(after is null, t.Root.OpenSubKey(KosToolbox.Core.Settings.TaskManagerApp.RedirectKey) is null);
     }
 
     [Fact]

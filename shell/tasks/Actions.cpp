@@ -187,9 +187,11 @@ namespace KosTasks
 
     void RunNewTask(HWND window)
     {
-        // shell32's own box, by number since Windows 95: the one Win+R opens
+        // shell32's own box, by number since Windows 95: the one Win+R opens. What is typed is looked for from Windows' folder, never from another program's
+        wchar_t system[MAX_PATH] = L"";
+        if (!GetSystemDirectoryW(system, ARRAYSIZE(system))) return;
         using RunBox = void(WINAPI*)(HWND, HICON, const wchar_t*, const wchar_t*, const wchar_t*, UINT);
-        if (const auto box = reinterpret_cast<RunBox>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), MAKEINTRESOURCEA(61))))) box(window, nullptr, nullptr, nullptr, nullptr, 0);
+        if (const auto box = reinterpret_cast<RunBox>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), MAKEINTRESOURCEA(61))))) box(window, nullptr, system, nullptr, nullptr, 0);
     }
 
     void OpenServices(HWND window)

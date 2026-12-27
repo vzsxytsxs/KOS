@@ -50,6 +50,7 @@ namespace KosTasks
             if (!ReadTraffic(e->EventHeader.EventDescriptor.Opcode, static_cast<const uint8_t*>(e->UserData), e->UserDataLength, pid, bytes)) return;
             auto& state = *static_cast<State*>(e->UserContext);
             const std::scoped_lock lock(state.Lock);
+            if (state.After.size() > 10000 || state.Before.size() > 10000) return; // no PC has so many processes: made-up events
             (e->EventHeader.TimeStamp.QuadPart <= state.Cut ? state.Before : state.After)[pid] += bytes;
         }
 

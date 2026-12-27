@@ -396,7 +396,7 @@
     void DoService(int id)
     {
         const ServiceItem* s = ChosenService();
-        if (!s || g_page != Page::Services || !(id == IdServiceStart ? CanStart(*s) : CanStop(*s))) return;
+        if (!s || g_page != Page::Services || !(id == IdServiceStart ? CanStart(*s) : CanStop(*s)) || (id == IdServiceRestart && s->Start == SERVICE_DISABLED)) return; // it wouldn't start again
         std::thread([name = s->Name, what = id == IdServiceStart ? ServiceDo::Start : id == IdServiceStop ? ServiceDo::Stop : ServiceDo::Restart]
         {
             const DWORD error = ChangeService(name, what);

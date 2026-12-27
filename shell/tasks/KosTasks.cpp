@@ -113,6 +113,7 @@ namespace
     HIMAGELIST g_rowHeight, g_tableHeight;
     int g_dpi = 96;
     Sampler* g_sampler;
+    bool g_opened = false; // the window is on screen with its list
     ProcessList g_processes;
     std::unique_ptr<Sample> g_last;     // the newest reading; its processes move into the list when the list is on screen
     std::vector<Resource> g_resourceList;
@@ -2207,7 +2208,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     // first of all: nothing loaded later may come from the folder the exe is in (it may be Downloads)
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     g_instance = instance;
-    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return 1;
+    // nor may a program started from here (Run new task) be looked for in the folder of whoever started this
+    wchar_t system[MAX_PATH] = L"";
+    if (GetSystemDirectoryW(system, ARRAYSIZE(system))) SetCurrentDirectoryW(system);
+    // in place of Windows' Task Manager, a window must open: when this one can't, Windows' own does
+    const bool inPlace = InPlaceOfTaskManager(GetCommandLineW());
+    const auto failed = [&] { if (inPlace) OpenWindowsTaskManager(); return 1; };
+    if (inPlace) SetUnhandledExceptionFilter([](EXCEPTION_POINTERS*) -> LONG { if (!g_opened) OpenWindowsTaskManager(); return EXCEPTION_CONTINUE_SEARCH; });
+    if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE))) return failed();
     // KOS Setup, the KOS image's first boot and /publish, as an administrator: the Start menu shortcut (Register.h)
     if (const int verb = KosTasks::Verb(GetCommandLineW()))
     {
@@ -2220,10 +2228,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
         CoTaskMemFree(programs);
         return ok ? 0 : 1;
     }
-    // in place of Windows' Task Manager, a window must open: when this one can't, Windows' own does
-    const bool inPlace = InPlaceOfTaskManager(GetCommandLineW());
-    const auto failed = [&] { if (inPlace) OpenWindowsTaskManager(); return 1; };
-    if (inPlace) SetUnhandledExceptionFilter([](EXCEPTION_POINTERS*) -> LONG { if (!g_sampler) OpenWindowsTaskManager(); return EXCEPTION_CONTINUE_SEARCH; });
     if (wcsstr(GetCommandLineW(), L" --again")) for (int i = 0; i < 50 && FindWindowW(L"KosTasks", nullptr); i++) Sleep(100); // "Restart as administrator": the one before is closing
     CreateMutexW(nullptr, FALSE, L"Local\\KosTasks");
     if (GetLastError() == ERROR_ALREADY_EXISTS || GetLastError() == ERROR_ACCESS_DENIED)
@@ -2277,6 +2281,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show)
     ShowFirst(show);
     SetFocus(g_list);
     UpdateWindow(g_window);
+    g_opened = true;
     std::thread(ReadFiles).detach();
     sampler.Start(g_window, WM_APP_SAMPLE);
     for (const DWORD what : { EVENT_OBJECT_SHOW, EVENT_OBJECT_UNCLOAKED }) SetWinEventHook(what, what, nullptr, WindowAppeared, 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);

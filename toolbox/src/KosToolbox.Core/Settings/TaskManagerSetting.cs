@@ -49,19 +49,32 @@ public static class TaskManagerApp
         {
             string? before;
             using (var saved = root.OpenSubKey(SavedKey)) before = saved?.GetValue(Previous) as string;
-            using var key = root.OpenSubKey(RedirectKey, writable: true)!;
-            if (before is not null && !LeadsTo(before, exe) && CommandLine.Executable(before) is { } program && exists(program)) key.SetValue(Redirect, before, RegistryValueKind.String);
-            else key.DeleteValue(Redirect, false);
+            using (var key = root.OpenSubKey(RedirectKey, writable: true)!)
+                if (before is not null && !LeadsTo(before, exe) && CommandLine.Executable(before) is { } program && exists(program)) key.SetValue(Redirect, before, RegistryValueKind.String);
+                else key.DeleteValue(Redirect, false);
+            if (IsEmpty(root)) root.DeleteSubKey(RedirectKey, false); // a key that was made for it goes too
         }
         root.DeleteSubKey(SavedKey, false);
     }
 
-    /// <summary>KOS state: whether this key is the redirection and leads to KOS Tasks, the user's own choice and not something Windows put back.</summary>
-    public static bool Chose(string root, string key)
+    static bool IsEmpty(RegistryKey root) { using var key = root.OpenSubKey(RedirectKey); return key is { SubKeyCount: 0, ValueCount: 0 }; }
+
+    /// <summary>
+    /// KOS state: whether this value is the redirection and leads to KOS Tasks, the user's own choice and not something Windows put back. No name: the whole key, when
+    /// nothing else is in it.
+    /// </summary>
+    public static bool Chose(string root, string key, string? name = null)
     {
+        if (name is not null && !name.Equals(Redirect, StringComparison.OrdinalIgnoreCase)) return false;
         if (root != "HKLM" || !key.Equals(RedirectKey, StringComparison.OrdinalIgnoreCase)) return false;
         using var machine = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64);
-        return LeadsTo(ReadRedirect(machine), Exe);
+        return Chose(machine, Exe, wholeKey: name is null);
+    }
+
+    internal static bool Chose(RegistryKey root, string exe, bool wholeKey)
+    {
+        using var key = root.OpenSubKey(RedirectKey);
+        return LeadsTo(ReadRedirect(root), exe) && (!wholeKey || key is { SubKeyCount: 0, ValueCount: 1 });
     }
 
     static long? _goneSince;
@@ -106,7 +119,8 @@ public sealed class TaskManagerSetting : ISetting
         using var root = Root();
         if (value != "on") { TaskManagerApp.TurnOff(root, TaskManagerApp.Exe, File.Exists); return; }
         // Windows opens it as an administrator too: never a file a program of the user could have put there
-        if (AdminFolder.OwnerProblem(TaskManagerApp.Exe) is { } problem) throw new InvalidOperationException(problem);
+        var folder = Path.GetDirectoryName(TaskManagerApp.Exe)!;
+        if ((AdminFolder.TrustProblem(Path.GetDirectoryName(folder)!) ?? AdminFolder.TrustProblem(folder) ?? AdminFolder.TrustProblem(TaskManagerApp.Exe)) is { } problem) throw new InvalidOperationException(problem);
         TaskManagerApp.TurnOn(root, TaskManagerApp.Exe);
     }
 

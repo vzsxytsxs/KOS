@@ -54,6 +54,13 @@ bool KosTasks::RestoreTaskManager(HKEY root, const std::wstring& exe)
         if (error) return false;
         error = !before.empty() && !leads(before) && IsFile(program) ? RegSetValueExW(key, L"Debugger", 0, REG_SZ, reinterpret_cast<const BYTE*>(before.c_str()), static_cast<DWORD>((before.size() + 1) * sizeof(wchar_t))) : RegDeleteValueW(key, L"Debugger");
         RegCloseKey(key);
+        DWORD keys = 1, values = 1; // a key that was made for it goes too
+        if (!error && RegOpenKeyExW(root, Redirected, 0, KEY_QUERY_VALUE | KEY_WOW64_64KEY, &key) == ERROR_SUCCESS)
+        {
+            RegQueryInfoKeyW(key, nullptr, nullptr, nullptr, &keys, nullptr, nullptr, &values, nullptr, nullptr, nullptr, nullptr);
+            RegCloseKey(key);
+            if (!keys && !values) RegDeleteKeyExW(root, Redirected, KEY_WOW64_64KEY, 0);
+        }
     }
     if (!error) RegDeleteKeyExW(root, Before, KEY_WOW64_64KEY, 0);
     return error == ERROR_SUCCESS;

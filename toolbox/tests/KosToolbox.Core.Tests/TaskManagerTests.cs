@@ -60,6 +60,7 @@ public sealed class TaskManagerTests
         TaskManagerApp.TurnOff(t.Root, t.Exe, File.Exists);
         Assert.Equal(after?.Replace("<other>", t.Other), t.Redirect);
         Assert.Null(t.Root.OpenSubKey(TaskManagerApp.SavedKey));
+        Assert.Equal(after is null, t.Root.OpenSubKey(TaskManagerApp.RedirectKey) is null); // no empty key is left
         Assert.True(File.Exists(t.Exe));
         Assert.Equal(!gone, File.Exists(t.Other)); // no file is ever touched
     }
@@ -109,6 +110,21 @@ public sealed class TaskManagerTests
         Assert.Null(entry.ProfileDefaults);
         Assert.True(entry.NeedsAdmin);
         Assert.Equal(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"KOS\tasks\KosTasks.exe"), TaskManagerApp.Exe);
+    }
+
+    /// <summary>Only the redirection is the user's choice: anything else in that key is still reported, and is still there after "off".</summary>
+    [Fact]
+    public void AnythingElseInTheKeyIsNotHiddenNorLost()
+    {
+        using var t = new Place();
+        TaskManagerApp.TurnOn(t.Root, t.Exe);
+        Assert.True(TaskManagerApp.Chose(t.Root, t.Exe, wholeKey: true));
+        using (var key = t.Root.CreateSubKey(TaskManagerApp.RedirectKey)) key.SetValue("GlobalFlag", 256);
+        Assert.False(TaskManagerApp.Chose(t.Root, t.Exe, wholeKey: true));
+        Assert.True(TaskManagerApp.Chose(t.Root, t.Exe, wholeKey: false));
+        TaskManagerApp.TurnOff(t.Root, t.Exe, File.Exists);
+        using (var key = t.Root.OpenSubKey(TaskManagerApp.RedirectKey)) Assert.Equal(["GlobalFlag"], key!.GetValueNames());
+        Assert.False(TaskManagerApp.Chose(t.Root, t.Exe, wholeKey: false));
     }
 
     [Theory]

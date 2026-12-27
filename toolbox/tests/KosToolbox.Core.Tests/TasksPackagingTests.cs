@@ -155,7 +155,9 @@ public class TasksPackagingTests
         main = main[main.IndexOf("int WINAPI wWinMain(", StringComparison.Ordinal)..];
         Assert.Contains("ok = RestoreTaskManager(HKEY_LOCAL_MACHINE, exe); ok = Unregister(programs) && ok;", main);
         Assert.Contains("const auto failed = [&] { if (inPlace) OpenWindowsTaskManager(); return 1; };", main);
-        Assert.Equal(2, Regex.Matches(main, @"return failed\(\);").Count); // the window's classes, the window
+        Assert.Equal(3, Regex.Matches(main, @"return failed\(\);").Count); // COM, the window's classes, the window
+        Assert.Contains("if (!g_opened) OpenWindowsTaskManager();", main); // a crash any time before the window is there
+        Assert.InRange(main.IndexOf("SetCurrentDirectoryW(system);", StringComparison.Ordinal), 0, main.IndexOf("CoInitializeEx(", StringComparison.Ordinal)); // Run new task looks for nothing in another program's folder
         Assert.DoesNotContain("return 1;", main[main.IndexOf("const auto failed", StringComparison.Ordinal)..].Replace("OpenWindowsTaskManager(); return 1; };", ""));
         Assert.Contains("TaskManagerApp.Heal(Environment.TickCount64)", Read("governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs"));
         // started by a debugger, the one way Windows doesn't redirect: any other would come back here, without end

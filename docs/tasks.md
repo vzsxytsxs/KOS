@@ -99,7 +99,7 @@ open KOS Tasks. It is off until you turn it on: the image, a new install and *Ap
   `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\taskmgr.exe`. No file of Windows is changed, and no other program is removed.
 - What was in that value before (another program, or nothing) is kept in `HKLM\SOFTWARE\TheKOS\TaskManager` and comes back when it is turned off. If that
   program's file is gone by then, Windows' own Task Manager opens.
-- It leads only to the `KosTasks.exe` in `Program Files\KOS\tasks`, and only when an administrator owns that file.
+- It leads only to the `KosTasks.exe` in `Program Files\KOS\tasks`, and only when nobody but an administrator can change that file or its folder.
 - There is always a task manager: removing KOS Tasks turns it off first; if its file disappears, KOS Engine turns it off after a minute; and if KOS Tasks
   can't open its window, it opens Windows' own. With the file gone and KOS Engine not running, turn it off in KOS Toolbox.
 - The image's script *Taskmgr Enable-Disable* writes the same value. What it writes later stands, and KOS Toolbox then shows this entry as off.
@@ -140,13 +140,16 @@ everything in it. The search opens the browser at Bing with the program's name, 
 | GPU temperature | the graphics driver, through Windows (`D3DKMTQueryAdapterInfo`); not shown when the driver gives none |
 | Services | the service manager |
 | Disk of each process | `NtQuerySystemInformation`, the longer records an administrator gets |
-| Network of each process | Windows' network events (ETW, `Microsoft-Windows-Kernel-Network`), an administrator's right, only while the window is on screen: who and how many bytes; the addresses in them aren't read and nothing is kept |
+| Network of each process | Windows' network events (ETW, `Microsoft-Windows-Kernel-Network`), an administrator's right, only while the window is on screen: who and how many bytes; the addresses in them aren't read. Any program could send Windows made-up ones: the numbers are to look at, not proof |
 | User | `WTSEnumerateProcesses`: without administrator rights Windows gives only some, and the others stay empty |
 | Network adapters | `GetIfTable2` and `GetAdaptersAddresses` (counters and addresses only; no socket) |
 | Names and icons | each program's file, on this PC's drives only |
 
 **It opens no process to show it**: only an action the user asks for does, and the row's menu (to mark its priority). They are all in one
 file (`Actions.cpp`), and a test holds that. A game an anti-cheat protects is listed from the same system tables as everything else.
+
+If KOS Tasks is ended by force, Windows keeps its session of network events until KOS Tasks opens again (as an administrator) or the PC restarts, and
+may hold events in a file only an administrator can read (`System32\LogFiles\WMI\RtBackup`). Closed normally, nothing stays.
 
 The menu bar is black through two messages Windows sends a window with a menu but doesn't document; without them it would only be
 light again.

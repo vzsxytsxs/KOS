@@ -371,7 +371,7 @@ public static class KosCheck
     /// catalog setting, or one Windows changes by itself.
     /// </summary>
     internal static IEnumerable<Difference> OtherDifferences(KosExpected expected, KosKey sk, KosSnapshotKey before, KosSnapshotKey now) =>
-        Settings.TaskManagerApp.Chose(sk.Root, sk.Key) ? [] : Differences(before, now).Where(d => !expected.Listed(sk.Root, sk.Key, d.Name) && !expected.Ignored(sk.Root, sk.Key, d.Name)
+        Differences(before, now).Where(d => !Settings.TaskManagerApp.Chose(sk.Root, sk.Key, d.Name) && !expected.Listed(sk.Root, sk.Key, d.Name) && !expected.Ignored(sk.Root, sk.Key, d.Name)
             && !(KosReg.Setting(sk.Root, sk.Key, d.Name, "sz") is { } probe && Owned.Value.Contains(probe.Key)));
 
     internal sealed record Difference(string Name, KosSnapshotValue? Before, KosSnapshotValue? Now);
