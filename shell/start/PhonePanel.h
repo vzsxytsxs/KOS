@@ -67,7 +67,7 @@ namespace
         if (!g_phone.There)
         {
             g_phoneWanted = false;
-            if (g_panelFocus.What >= PAct::PhRing) g_panelFocus = {}; // it was on one of the phone's parts
+            if (g_panelFocus.What >= PAct::PhRing && g_panelFocus.What <= PAct::PhDecline) g_panelFocus = {}; // it was on one of the phone's parts
             g_noteNumbers.clear(); g_phoneIcons.clear(); g_said.clear(); g_phoneScroll = 0;
             if (!IsWindowVisible(g_panel) && g_panelDib) // the last picture, with its notifications
             {

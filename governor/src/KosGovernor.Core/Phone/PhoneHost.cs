@@ -162,7 +162,7 @@ internal sealed class PhoneCallNotice(Action<Notice> show, Action<string> end)
             if (_title is { } title) { end(title); _title = null; }
             if (call is null || panelOpen) return;
             _title = KosToolbox.Core.Text.Txt.EngPhoneCall(call.Name);
-            show(new Notice(_title, KosToolbox.Core.Text.Txt.EngPhoneCallText, false, StillValid: () => _id == id, Private: true));
+            show(new Notice(_title, KosToolbox.Core.Text.Txt.EngPhoneCallText, false, StillValid: () => _id == id, Important: true, Private: true));
         }
     }
 }
@@ -268,8 +268,8 @@ internal sealed class PhoneApiRunner(Engine engine, Action<Notice>? notice = nul
         _panel.Copied = () => { if (!panel.Open) notice?.Invoke(TextCopied()); };
     }
 
-    /// <summary>Held over a full-screen game, never dropped: the clipboard isn't what the person left there.</summary>
-    internal static Notice TextCopied() => new(KosToolbox.Core.Text.Txt.EngPhoneText, KosToolbox.Core.Text.Txt.EngPhoneTextCopied, false, StillValid: () => true);
+    /// <summary>Held over a full-screen game, never dropped nor kept to the list: the clipboard isn't what the person left there.</summary>
+    internal static Notice TextCopied() => new(KosToolbox.Core.Text.Txt.EngPhoneText, KosToolbox.Core.Text.Txt.EngPhoneTextCopied, false, StillValid: () => true, Important: true);
 
     readonly PhoneCallNotice _calls = new(notice ?? (_ => { }), endNotice ?? (_ => { }));
 
