@@ -420,13 +420,20 @@ public sealed class GameSettingsPage : ObservableObject
         Loaded();
     }
 
-    /// <summary>The automatic clips' choices, written only when one changed. Null when saved, else why not.</summary>
-    string? SaveClips() => _clips is not { } f || !new GameField[] { f.On, f.Kills, f.Win }.Any(x => _loaded.TryGetValue(x, out var was) && was != x.Token) ? null
-        : _page.Mutate(c =>
+    /// <summary>The automatic clips' choices changed here, and only those: KOS Governor edits the same ones, and a game turned off there while
+    /// this page was open isn't turned on again by another choice. Null when saved, else why not.</summary>
+    string? SaveClips()
+    {
+        bool Changed(GameField x) => _loaded.TryGetValue(x, out var was) && was != x.Token;
+        if (_clips is not { } f || !(Changed(f.On) || Changed(f.Kills) || Changed(f.Win))) return null;
+        return _page.Mutate(c =>
         {
             var g = c.Replay.AutoClips.For(Program)!;
-            (g.On, g.Kills, g.Win) = (f.On.Value is true, f.Kills.Value as int? ?? 0, f.Win.Value is true);
+            if (Changed(f.On)) g.On = f.On.Value is true;
+            if (Changed(f.Kills)) g.Kills = f.Kills.Value as int? ?? 0;
+            if (Changed(f.Win)) g.Win = f.Win.Value is true;
         });
+    }
 
     void ResetAll()
     {
