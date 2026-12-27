@@ -233,6 +233,7 @@ public sealed class MainViewModel : ObservableObject
     public bool OpenFromArguments(IReadOnlyList<string> args)
     {
         if (args is ["--equalizer"]) return OpenEqualizer();
+        SearchText = ""; // its results would stay over the page
         if (Pages.OfType<GamesPageViewModel>().FirstOrDefault() is { } games && GamesTarget(games, args) is { } open)
         {
             SelectedPage = games;
@@ -247,7 +248,11 @@ public sealed class MainViewModel : ObservableObject
     }
 
     /// <summary>"--equalizer" (KOS Engine's tray, also forwarded to a Toolbox already open): Audio on its Equalizer tab, read once.</summary>
-    public bool OpenEqualizer() => OpenEqualizer(Pages, SelectedPage, p => SelectedPage = p, Fire);
+    public bool OpenEqualizer()
+    {
+        SearchText = "";
+        return OpenEqualizer(Pages, SelectedPage, p => SelectedPage = p, Fire);
+    }
 
     /// <summary>
     /// The Audio page on its Equalizer tab: selected (its visit reads the tab), or, when it already is the page shown, read again here

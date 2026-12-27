@@ -67,6 +67,7 @@ public sealed class SingleInstanceTests
         Assert.False(open.WaitOne(0));
 
         Views.SingleInstance.Ask(app, equalizer: false, open: ["--page", new string('x', 5000)]); // too long: what was there isn't half overwritten
+        Assert.False(open.WaitOne(0)); // and the page of before isn't opened again
         Assert.Equal(["--item", "bluetooth"], Views.SingleInstance.Requested(request!));
     }
 

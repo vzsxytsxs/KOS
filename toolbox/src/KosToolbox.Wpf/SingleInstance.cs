@@ -113,15 +113,17 @@ public static class SingleInstance
         return length is <= 0 or > RequestBytes - 4 ? [] : System.Text.Encoding.UTF8.GetString(reader.ReadBytes(length)).Split('\n');
     }
 
-    static void Leave(string name, IReadOnlyList<string> args)
+    /// <summary>False, with nothing written, when there is nothing to leave or it doesn't fit.</summary>
+    static bool Leave(string name, IReadOnlyList<string> args)
     {
         var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\n', args));
-        if (bytes.Length is 0 or > RequestBytes - 4) return;
+        if (bytes.Length is 0 or > RequestBytes - 4) return false;
         using var request = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Write);
         using var view = request.CreateViewStream(0, RequestBytes, MemoryMappedFileAccess.Write);
         using var writer = new BinaryWriter(view);
         writer.Write(bytes.Length);
         writer.Write(bytes);
+        return true;
     }
 
     /// <summary>
@@ -132,7 +134,7 @@ public static class SingleInstance
     {
         if (!equalizer && open is { Count: > 0 } && EventWaitHandle.TryOpenExisting($"{prefix}{app}.Open", out var asked))
             using (asked)
-                try { Leave($"{prefix}{app}.Request", open); asked.Set(); }
+                try { if (Leave($"{prefix}{app}.Request", open)) asked.Set(); }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // it is closing
         if (equalizer && EventWaitHandle.TryOpenExisting($"{prefix}{app}.ShowEqualizer", out var tab))
             using (tab) tab.Set();
