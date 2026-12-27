@@ -83,17 +83,27 @@ internal static class Interruptions
     static readonly string[] Voice = ["obs", "streamlabs", "xsplit", "discord", "voicemeeter", "teamspeak", "ts3client", "mumble", "skype", "teams", "ms-teams", "zoom", "slack", "telegram", "whatsapp",
         "nvidia broadcast", "nvbroadcast", "voicemod", "krisp", "medal", "action", "bandicam", "elgato", "wavelink", "streamdeck", "sonar", "equalizerapo", "peace", "audiodg", "soundpad", "audacity", "ffmpeg", "sunshine", "moonlight", "parsec"];
     static readonly string[] Peripherals = ["razer", "rzs", "synapse", "lghub", "logi", "lcore", "icue", "corsair", "steelseries", "ggengine", "armoury", "asus", "lightingservice", "aura", "openrgb", "signalrgb",
-        "nahimic", "wootility", "ds4windows", "rewasd", "joytokey", "xpadder", "antimicro", "vigem", "autohotkey", "powertoys", "xmousebutton", "interception", "wacom", "tablet", "synaptics", "syntp", "etd", "hyperx", "ngenuity", "roccat", "glorious"];
+        "nahimic", "wootility", "ds4windows", "rewasd", "joytokey", "xpadder", "antimicro", "vigem", "autohotkey", "powertoys", "xmousebutton", "dsx", "ditto", "copyq", "espanso", "beeftext", "sharex", "greenshot", "lightshot", "textexpander", "phraseexpress", "interception", "wacom", "tablet", "synaptics", "syntp", "etd", "hyperx", "ngenuity", "roccat", "glorious"];
+
+    static readonly string[] Accessibility = ["nvda", "jfw", "jaws", "fusion", "zoomtext", "narrator", "magnif", "osk", "dragon", "natspeak", "talon", "tobii", "eviacam"];
+    static readonly string[] Security = ["avast", "avg", "avp", "avira", "bdagent", "bitdefender", "mbam", "malwarebytes", "eset", "egui", "norton", "mcafee", "mcui", "sophos", "fsecure", "f-secure", "trend", "uiseagnt",
+        "wrsa", "webroot", "psanhost", "panda", "comodo", "cis", "zonealarm", "gdata", "vipre", "glasswire", "simplewall", "portmaster", "openvpn", "wireguard", "nordvpn", "protonvpn", "mullvad", "expressvpn", "surfshark", "cloudflare warp", "tailscale", "zerotier"];
+    /// <summary>One program with many users (its window is another program's): a hold by name would stop them all.</summary>
+    static readonly string[] Shared = ["msedgewebview2", "cefsharp", "qtwebengineprocess", "runtimebroker", "conhost", "openconsole"];
 
     /// <summary>What the program is. Anything that can't be told for sure (no path: a protected process) is <see cref="InterrupterKind.Unknown"/>, never an ordinary program.</summary>
     /// <param name="ofTheGame">The game's launcher, or something the game opened.</param>
     /// <param name="ownSession">It runs in the user's session; services and drivers' helpers don't.</param>
-    public static InterrupterKind KindOf(string exe, string? path, bool ofTheGame, bool ownSession)
+    /// <param name="uiAccess">Windows lets it drive other programs' windows, as a screen reader does.</param>
+    public static InterrupterKind KindOf(string exe, string? path, bool ofTheGame, bool ownSession, bool uiAccess = false)
     {
         var name = exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe[..^4] : exe;
         bool Any(string[] list) => list.Any(l => name.StartsWith(l, StringComparison.OrdinalIgnoreCase));
         if (GamemodeSystem.IsAntiCheat(exe)) return InterrupterKind.AntiCheat;
         if (name.StartsWith("kos", StringComparison.OrdinalIgnoreCase) || path?.Contains(@"\KOS\", StringComparison.OrdinalIgnoreCase) == true) return InterrupterKind.Kos;
+        if (uiAccess || Any(Accessibility)) return InterrupterKind.Accessibility;
+        if (Any(Security)) return InterrupterKind.Security;
+        if (Any(Shared)) return InterrupterKind.Shared;
         if (PeripheralRegistry.IsVendorApp(exe) || Any(Peripherals)) return InterrupterKind.Peripheral;
         if (GamemodeSystem.NeverThrottled(exe) || Any(Voice)) return InterrupterKind.VoiceOrRecording;
         if (ofTheGame || Any(Launchers)) return InterrupterKind.Launcher;

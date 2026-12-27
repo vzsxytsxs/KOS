@@ -1,7 +1,7 @@
 namespace KosToolbox.Core.SystemInfo;
 
 /// <summary>What a program that took the processor from a game is; it decides what may be done to it (<see cref="Interrupter.MaySuspend"/>).</summary>
-public enum InterrupterKind { Program, Windows, Service, AntiCheat, Launcher, Overlay, VoiceOrRecording, Peripheral, Kos, Unknown }
+public enum InterrupterKind { Program, Windows, Service, AntiCheat, Launcher, Overlay, VoiceOrRecording, Peripheral, Kos, Unknown, Accessibility, Security, Shared }
 
 /// <summary>A program that ran in place of the game's busiest threads while they still had work.</summary>
 public sealed class Interrupter

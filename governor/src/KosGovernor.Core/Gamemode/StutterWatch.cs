@@ -218,7 +218,7 @@ internal sealed class StutterWatch : IDisposable
             if (!_interrupters.TryGetValue(p.Name, out var i))
             {
                 var path = ProcessControl.ImagePath(pid);
-                _interrupters[p.Name] = i = new() { Exe = p.Name, Title = Title(path), Kind = Interruptions.KindOf(p.Name, path, _tree.Contains(pid), p.SessionId == Session) };
+                _interrupters[p.Name] = i = new() { Exe = p.Name, Title = Title(path), Kind = Interruptions.KindOf(p.Name, path, _tree.Contains(pid), p.SessionId == Session, ProcessControl.HasUiAccess(pid)) };
             }
             i.Ms += ms;
             i.Times += times;

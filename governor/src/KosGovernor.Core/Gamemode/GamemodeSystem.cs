@@ -430,8 +430,15 @@ public static class GamemodeSystem
             Power.Activate(before);
             Log.Info($"Gamemode: power plan {before} restored.");
         });
+        Forget(state);
+    }
+
+    /// <summary>The journal goes, unless a program is still held: then only that stays in it, for the next try or the next start.</summary>
+    internal static void Forget(GamemodeSystemState state)
+    {
         try
         {
+            if (state.Held.Count > 0) { Save(new() { Held = state.Held }); return; }
             // A folder that is a link (or not the administrators') could point the delete at another file.
             if (ConfigStore.FolderProblem() is { } problem) Log.Warn($"Gamemode: {StatePath} wasn't deleted: {problem}");
             else File.Delete(StatePath);

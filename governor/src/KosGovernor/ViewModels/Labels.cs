@@ -60,6 +60,7 @@ public static class Labels
 
     public static string Summary(RuleBase r)
     {
+        if (r is ProcessRule { UndoAtEnd: true } held) return Txt.InterrupterRuleSummary(held.Action == RuleAction.Suspend ? Txt.GcSuspend : Txt.InterrupterEfficiency);
         var after = r is ProcessRule { DelaySeconds: > 0 and var s } ? Txt.GcSumAfter(s) : "";
         if (r.Action == RuleAction.Terminate) return Txt.GcTerminate + after;
         if (r.Action == RuleAction.Suspend) return Txt.GcSuspend + after;

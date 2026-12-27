@@ -23,6 +23,8 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
     internal interface IHold
     {
         string? Path(ProcessEntry p);
+        /// <summary>It drives other programs' windows for somebody (a screen reader): Windows gave it the right to.</summary>
+        bool HelpsSomebody(ProcessEntry p);
         /// <summary>False when it refused, or it isn't the same process anymore.</summary>
         bool Suspend(ProcessEntry p);
         bool Resume(ProcessEntry p);
@@ -31,7 +33,7 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
     }
 
     /// <summary>Told once: refused by Windows, or not one that may be held.</summary>
-    readonly HashSet<(int, long)> _refused = new();
+    readonly HashSet<(int Pid, long Create)> _refused = new();
 
     public void Tick(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, IEnumerable<ProcessRule> rules, HashSet<int> tree, bool gameInFront, int session)
     {
@@ -40,12 +42,13 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
         if (wanted.Count == 0 && state.Held.Count == 0) return;
         var alive = new Dictionary<int, ProcessEntry>(snapshot.Count);
         foreach (var p in snapshot) alive[p.Pid] = p;
+        _refused.RemoveWhere(r => !alive.TryGetValue(r.Pid, out var p) || p.CreateTime != r.Create);
         var changed = false;
         foreach (var h in state.Held.ToList())
         {
             var there = alive.TryGetValue(h.Pid, out var p) && p.CreateTime == h.Create;
             if (there && wanted.TryGetValue(h.Exe, out var r) && r.Action == RuleAction.Suspend == h.Suspended) continue;
-            if (there) Release(h, p!);
+            if (there && !Release(h, p!)) continue; // still held: tried again at the next look
             state.Held.Remove(h);
             changed = true;
         }
@@ -53,12 +56,13 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
         {
             if (!wanted.TryGetValue(p.Name, out var r) || _refused.Contains((p.Pid, p.CreateTime)) || state.Held.Any(h => h.Pid == p.Pid && h.Create == p.CreateTime)) continue;
             var suspend = r.Action == RuleAction.Suspend;
-            var kind = Interruptions.KindOf(p.Name, hold.Path(p), tree.Contains(p.Pid), p.SessionId == session);
+            var kind = Interruptions.KindOf(p.Name, hold.Path(p), tree.Contains(p.Pid), p.SessionId == session, hold.HelpsSomebody(p));
             if (p.Pid == Environment.ProcessId || !(suspend ? Interrupter.MaySuspend(kind) : Interrupter.MayThrottle(kind))) { Refuse(p, $"it is left alone ({kind})"); continue; }
             if (suspend && p.Suspended) continue; // somebody else's: resuming it at the end would be wrong
             var held = new HeldProcess { Pid = p.Pid, Create = p.CreateTime, Exe = p.Name, Suspended = suspend };
             state.Held.Add(held);
-            save(state); // before it is done: a crash in between still finds it
+            try { save(state); } // before it is done: a crash in between still finds it
+            catch { state.Held.Remove(held); throw; } // not written down, not done
             changed = false;
             if (suspend ? hold.Suspend(p) : hold.Efficiency(p, true)) { Log.Info($"Gamemode: {p.Name} {(suspend ? "suspended" : "in efficiency mode")} while the game runs (your choice)."); continue; }
             state.Held.Remove(held);
@@ -74,24 +78,26 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
         Log.Info($"Gamemode: {p.Name} isn't held back: {why}.");
     }
 
-    void Release(HeldProcess h, ProcessEntry p)
+    bool Release(HeldProcess h, ProcessEntry p)
     {
         // One resume for the one suspend, whatever the process list says: a thread inside the kernel only shows as suspended later, and a
         // program taken for running would stay frozen for good. On one that does run it changes nothing (Windows counts suspends).
-        if (h.Suspended ? !hold.Resume(p) : !hold.Efficiency(p, false)) Log.Warn($"Gamemode: {h.Exe} couldn't be put back.");
+        if (!h.Suspended) { hold.Efficiency(p, false); return true; } // refused only when it chose another mode meanwhile
+        if (hold.Resume(p)) return true;
+        Log.Warn($"Gamemode: {h.Exe} couldn't be resumed; it is tried again.");
+        return false;
     }
 
-    /// <summary>Everything back (gamemode off, the engine exiting, or what a crash left).</summary>
+    /// <summary>Everything back (gamemode off, the engine exiting, or what a crash left). What Windows wouldn't resume stays in the list.</summary>
     public void Restore(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot)
     {
-        foreach (var h in state.Held)
-            if (snapshot.FirstOrDefault(p => p.Pid == h.Pid && p.CreateTime == h.Create) is { } p) Release(h, p);
-        state.Held.Clear();
+        state.Held.RemoveAll(h => snapshot.FirstOrDefault(p => p.Pid == h.Pid && p.CreateTime == h.Create) is not { } p || Release(h, p));
     }
 
     internal sealed class Windows : IHold
     {
         public string? Path(ProcessEntry p) => ProcessControl.ImagePath(p.Pid);
+        public bool HelpsSomebody(ProcessEntry p) => ProcessControl.HasUiAccess(p.Pid);
         public bool Suspend(ProcessEntry p)
         {
             var errors = ProcessControl.Apply(p.Pid, new ProcessRule { Exe = p.Name, Action = RuleAction.Suspend }, [], CpuTopology.Current, p.CreateTime);
@@ -100,7 +106,7 @@ internal sealed class HeldPrograms(HeldPrograms.IHold hold, Action<GamemodeSyste
         }
         public bool Resume(ProcessEntry p)
         {
-            try { ProcessControl.Resume(p.Pid); return true; }
+            try { ProcessControl.Resume(p.Pid, p.CreateTime); return true; }
             catch (InvalidOperationException ex) { Log.Warn($"Gamemode: {p.Name}: {ex.Message}"); return false; }
         }
         public bool Efficiency(ProcessEntry p, bool on) => ProcessControl.SwitchEfficiency(p.Pid, p.CreateTime, on ? Core.Efficiency.Auto : Core.Efficiency.On, on ? Core.Efficiency.On : Core.Efficiency.Auto);

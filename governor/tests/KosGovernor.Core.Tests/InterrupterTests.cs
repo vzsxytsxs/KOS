@@ -137,6 +137,12 @@ public class InterrupterTests
     [InlineData("AutoHotkey64.exe", Peripheral)]
     [InlineData("KosEngine.exe", Kos)]
     [InlineData("KosReplay.exe", Kos)]
+    [InlineData("nvda.exe", Accessibility)]
+    [InlineData("AvastUI.exe", Security)]
+    [InlineData("mbam.exe", Security)]
+    [InlineData("NordVPN.exe", Security)]
+    [InlineData("msedgewebview2.exe", Shared)]
+    [InlineData("DSX.exe", Peripheral)]
     public void WhatEachProgramIsAndOnlyAnOrdinaryOneMayBeSuspended(string exe, InterrupterKind kind)
     {
         Assert.Equal(kind, Interruptions.KindOf(exe, @"C:\Program Files\x\" + exe, false, true));
@@ -152,6 +158,7 @@ public class InterrupterTests
         Assert.Equal(Service, Interruptions.KindOf("helper.exe", @"C:\Program Files\x\helper.exe", false, false));
         Assert.Equal(Launcher, Interruptions.KindOf("anything.exe", @"C:\Games\anything.exe", true, true));
         Assert.Equal(Unknown, Interruptions.KindOf("anything.exe", null, false, true));
+        Assert.Equal(Accessibility, Interruptions.KindOf("anything.exe", @"C:\Apps\anything.exe", false, true, uiAccess: true)); // a screen reader under any name
         Assert.Equal([Program], Enum.GetValues<InterrupterKind>().Where(Interrupter.MaySuspend));
         Assert.Equal([Program, Launcher, Overlay], Enum.GetValues<InterrupterKind>().Where(Interrupter.MayThrottle));
     }
@@ -213,12 +220,13 @@ public class InterrupterTests
     sealed class FakeHold : HeldPrograms.IHold
     {
         public List<string> Did = [];
-        public bool Refuses;
+        public bool Refuses, WontResume, Helps;
         public string? PathOf = @"C:\Apps\backup.exe";
         public string? Path(ProcessEntry p) => PathOf;
         bool Do(string what) { if (Refuses) return false; Did.Add(what); return true; }
         public bool Suspend(ProcessEntry p) => Do($"suspend {p.Pid}");
-        public bool Resume(ProcessEntry p) => Do($"resume {p.Pid}");
+        public bool HelpsSomebody(ProcessEntry p) => Helps;
+        public bool Resume(ProcessEntry p) => !WontResume && Do($"resume {p.Pid}");
         public bool Efficiency(ProcessEntry p, bool on) => Do($"eco {(on ? "on" : "off")} {p.Pid}");
     }
 
@@ -280,6 +288,8 @@ public class InterrupterTests
         Tick(Suspend, running: P(8));
         _hold.PathOf = null;
         Tick(Suspend, running: P(9));
+        (_hold.PathOf, _hold.Helps) = (@"C:\Apps\backup.exe", true);
+        Tick(Suspend, running: P(10));
         Assert.Empty(_hold.Did);
         Assert.Empty(_state.Held);
     }
@@ -308,6 +318,44 @@ public class InterrupterTests
     }
 
     [Fact]
+    public void OneThatWontResumeIsKeptAndTriedAgain()
+    {
+        Tick(Suspend, running: P(7));
+        _hold.WontResume = true;
+        Tick(Suspend, front: false, running: P(7, suspended: true));
+        _held!.Restore(_state, [P(7, suspended: true)]);
+        Assert.Equal(7, Assert.Single(_state.Held).Pid);
+        _hold.WontResume = false;
+        _held.Restore(_state, [P(7, suspended: true)]);
+        Assert.Empty(_state.Held);
+        Assert.Equal(["suspend 7", "resume 7"], _hold.Did);
+    }
+
+    [Fact]
+    public void WhatCouldntBeWrittenDownIsNotDone()
+    {
+        var hold = new FakeHold();
+        var held = new HeldPrograms(hold, _ => throw new IOException("disk full"));
+        Assert.Throws<IOException>(() => held.Tick(_state, [P(7)], [Suspend], [1], true, 1));
+        Assert.Empty(hold.Did);
+        Assert.Empty(_state.Held);
+    }
+
+    [Fact]
+    public void TheRuleOnlyWorksAmongTheGamemodeRulesAndDoesNothingElse()
+    {
+        static ProcessRule Rule() => new() { Exe = "backup.exe", UndoAtEnd = true, Action = RuleAction.Suspend };
+        IEnumerable<string> Problems(Profile p) => Validation.Problems(new GovernorConfig { Profiles = [p] }, CpuTopology.Current);
+        Assert.Empty(Problems(new() { OnEnable = new() { Rules = [Rule()] } }));
+        Assert.NotEmpty(Problems(new() { Rules = [Rule()] }));
+        Assert.NotEmpty(Problems(new() { OnDisable = new() { Rules = [Rule()] } }));
+        Assert.DoesNotContain("backup.exe", Engine.ActiveRules(new() { Rules = [Rule()] }, false).Keys); // nor if one gets there anyway
+        var more = Rule();
+        more.Priority = CpuPriority.Idle;
+        Assert.NotNull(Validation.RuleProblem(more, [more], [], CpuTopology.Current));
+    }
+
+    [Fact]
     public void TheJournalSurvivesTheEngine()
     {
         _state.Held.Add(new() { Pid = 7, Create = 5, Exe = "backup.exe", Suspended = true });
@@ -333,6 +381,11 @@ public class InterrupterTests
             Assert.True(hold.Resume(Now())); // at once, before the process list shows it
             Thread.Sleep(300);
             Assert.False(Now().Suspended);
+            Assert.True(hold.Suspend(Now()));
+            Assert.True(hold.Resume(Now() with { CreateTime = 1 })); // another process with that number: nothing is done to it
+            Assert.True(SpinWait.SpinUntil(() => Now().Suspended, 5000));
+            Assert.True(hold.Resume(Now()));
+            Assert.False(hold.HelpsSomebody(Now()));
             var works = ProcessControl.EfficiencyWorks(); // not with power throttling off, as on a KOS install
             Assert.Equal(works, hold.Efficiency(Now(), true));
             Assert.False(hold.Efficiency(Now(), true)); // already in it, or never

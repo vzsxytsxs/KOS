@@ -56,4 +56,12 @@ public class InstallerWindowsStartTests
         Assert.Contains(@"ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe')", body);
         Assert.DoesNotContain("/SW:0 powershell.exe", body);
     }
+
+    [Fact]
+    public void UninstallPutsAGamemodeStillOnBackOnceTheEngineIsEndedAndBeforeItsFilesGo()
+    {
+        var body = Body(Iss(), "procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);");
+        int ended = At(body, "/IM KosEngine.exe'"), undone = At(body, "--setup gamemode-undo"), gone = At(body, @"DelIf(Kos + '\engine')");
+        Assert.True(ended < undone && undone < gone);
+    }
 }

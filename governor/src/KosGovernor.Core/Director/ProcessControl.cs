@@ -165,11 +165,24 @@ public static class ProcessControl
         return Native.SetProcessInformation(h, Native.ProcessPowerThrottlingClass, ref s, size);
     }
 
-    public static void Resume(int pid)
+    /// <param name="created">Its start time: nothing is done to another process that has the number now.</param>
+    public static void Resume(int pid, long? created = null)
     {
-        using var h = Open(pid, Native.ProcessSuspendResume) ?? throw LastError("can't open the process");
+        using var h = Open(pid, Native.ProcessSuspendResume | Native.ProcessQueryLimited) ?? throw LastError("can't open the process");
+        if (created is { } start && !(Native.GetProcessTimes(h, out var creation, out _, out _, out _) && creation == start)) return; // it closed: nothing left to resume
         if (Native.NtResumeProcess(h) is var status and < 0) throw new InvalidOperationException(Native.NtMessage(status));
     }
+
+    /// <summary>The process may drive other programs' windows (UIAccess: screen readers, magnifiers, on-screen keyboards). False when it can't be read.</summary>
+    public static bool HasUiAccess(int pid)
+    {
+        using var h = Open(pid, Native.ProcessQueryLimited);
+        if (h is null || !OpenProcessToken(h, 8, out var token)) return false; // TOKEN_QUERY
+        using (token) return GetTokenInformation(token, 26, out var on, 4, out _) && on != 0; // TokenUIAccess
+    }
+
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(SafeProcessHandle process, uint access, out SafeAccessTokenHandle token);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(SafeAccessTokenHandle token, int cls, out int info, int length, out int returned);
 
     internal static SafeProcessHandle? Open(int pid, uint access)
     {

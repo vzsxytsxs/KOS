@@ -49,6 +49,7 @@ public static class Validation
         {
             foreach (var list in new[] { p.Rules, p.OnEnable.Rules, p.OnDisable.Rules })
             {
+                if (list != p.OnEnable.Rules && list.FirstOrDefault(r => r.UndoAtEnd) is { } lost) yield return $"{p.Name}: {lost.Exe}: {Txt.InterrupterOnlyGamemode}"; // nothing would undo it there
                 foreach (var r in list)
                     if (RuleProblem(r, list, c.Masks, topo) is { } e) yield return $"{p.Name}: {r.Exe}: {e}";
             }
@@ -173,9 +174,11 @@ public static class Validation
     /// <summary>A rule undone after the game only suspends an ordinary program or puts one in efficiency mode: nothing else of it could be put back.</summary>
     static string? HeldProblem(ProcessRule r)
     {
-        var kind = Interruptions.RuledOut(r.Exe);
-        if (r.Action == RuleAction.Suspend) return kind is null ? null : Txt.InterrupterNoSuspend(r.Exe);
-        return r.Action == RuleAction.Apply && r.Efficiency == Efficiency.On && (kind is null || KosToolbox.Core.SystemInfo.Interrupter.MayThrottle(kind.Value)) ? null : Txt.InterrupterNoChange(r.Exe);
+        var suspend = r.Action == RuleAction.Suspend;
+        if (!suspend && (r.Action != RuleAction.Apply || r.Efficiency != Efficiency.On) || suspend && r.Efficiency is not null || r.Priority is not null || r.GpuPriority is not null || r.Io is not null
+            || r.Memory is not null || r.Boost is not null || r.Affinity is not null || r.CpuSets is not null || r.IncludeChildren || r.DelaySeconds != 0 || r.HasExtras || r.Services.Count > 0 || r.Threads.Count > 0)
+            return Txt.InterrupterOnlyThat;
+        return Interruptions.RuledOut(r.Exe) is not { } kind || !suspend && KosToolbox.Core.SystemInfo.Interrupter.MayThrottle(kind) ? null : suspend ? Txt.InterrupterNoSuspend(r.Exe) : Txt.InterrupterNoChange(r.Exe);
     }
 
     static string? CommonProblem(RuleBase r, IReadOnlyList<CpuMask> masks, CpuTopology topo, bool allowNone)
