@@ -1,10 +1,13 @@
 #pragma once
-// KOS's notifications: the list of the engine's own notices, alone in the quick panel's window or above the calendar (Calendar.h).
+// The notifications: the engine's own notices and, with the toolbox's option on, the other apps' (AppNotices.h), alone in the quick panel's
+// window or above the calendar (Calendar.h).
 #include "NoticeData.h"
+#include "AppNotices.h"
 
 namespace
 {
     NoticesView g_notices;            // the menu thread's copy of g_noticesShared
+    AppNoticesView g_others;          // and of g_appsShared
     int g_noticeOpen;                 // the one whose whole text shows (its id; 0: none)
     bool g_noticesOn, g_calendarOn;   // what the window shows, while its page is the clock's
     float g_noticesH, g_noticesTop;   // the list's part of the window, and where its scrolled part begins
@@ -14,8 +17,8 @@ namespace
     bool TakeNotices()
     {
         std::lock_guard g(g_noticeLock);
-        if (g_notices == g_noticesShared) return false;
-        g_notices = g_noticesShared;
+        if (g_notices == g_noticesShared && g_others == g_appsShared) return false;
+        g_notices = g_noticesShared; g_others = g_appsShared;
         return true;
     }
     /// KOS's icon, from the engine's own program (kept by Icon, which the hidden first drawing fills).
@@ -79,14 +82,28 @@ namespace
         return y + height + 6;
     }
 
+    /// Whose the ones below it are.
+    float NoticeHead(ID2D1Bitmap* picture, const std::wstring& name, float x, float y)
+    {
+        if (!g_dry)
+        {
+            const D2D1_RECT_F icon{ x, y + 7, x + 16, y + 23 };
+            if (picture) g_rt->DrawBitmap(picture, icon); else GlyphAt(0xE8BD, icon, S3, 14);
+            Write(name, { x + 24, y + 7, PanelW - 16, y + 23 }, Size::Small, false, S3);
+        }
+        return y + 30;
+    }
+
     /// The list, in the window's first g_noticesH; returns the height it asks for.
     float DrawNotices()
     {
         const float x = 16, w = PanelW - 32;
         const auto& v = g_notices;
-        g_noticesTop = v.ByGame ? 70.0f : 52.0f;
+        const wchar_t* const under = v.ByGame ? Text::NoticesByGame() : v.Quiet && g_others.State == AppsState::On ? Text::NoticesQuietKos() : nullptr;
+        const wchar_t* const apps = g_others.State == AppsState::WindowsOff ? Text::NoticesWindowsOff() : g_others.State == AppsState::Unreadable ? Text::NoticesUnreadable() : nullptr;
+        g_noticesTop = under ? 70.0f : 52.0f;
         Write(Text::Notices(), { x, 9, PanelW - 140, 43 }, Size::Normal, true, Light);
-        if (!v.Items.empty()) CalendarButton(PanelW - 50, 9, Text::NoticesClear(), false, PAct::NtClear, true);
+        if (!v.Items.empty() || !g_others.Items.empty()) CalendarButton(PanelW - 50, 9, Text::NoticesClear(), false, PAct::NtClear, true);
         const D2D1_RECT_F moon{ PanelW - 46, 8, PanelW - 10, 44 };
         const float lit = Moving(L"notices quiet", v.Quiet ? 1.0f : 0.0f, 100);
         Fill(moon, Mix(Dark, Light, lit), 8);
@@ -94,23 +111,25 @@ namespace
         GlyphAt(0xE708, moon, Mix(v.There ? Light : S3, Dark, lit), 16);
         if (Focused(PAct::NtQuiet, 0)) Outline(moon, 8, lit > 0.5f ? S3 : Light, 2, -1);
         if (v.There) PHitAdd(moon, PAct::NtQuiet);
-        if (v.ByGame) Write(Text::NoticesByGame(), { x, 46, PanelW - 16, 64 }, Size::Small, false, S3);
-        if (v.Items.empty())
+        if (under) Write(under, { x, 46, PanelW - 16, 64 }, Size::Small, false, S3);
+        if (v.Items.empty() && g_others.Items.empty())
         {
-            const wchar_t* text = v.There ? Text::NoticesNone() : Text::NoticesNoEngine();
-            return Centered(text, g_noticesTop + 8, S3) + 24;
+            const float end = Centered(v.There ? Text::NoticesNone() : Text::NoticesNoEngine(), g_noticesTop + 8, S3);
+            return (apps ? Centered(apps, end + 8, S3) : end) + 24;
         }
         if (!g_dry) g_rt->PushAxisAlignedClip({ 0, g_noticesTop, PanelW, g_noticesH }, D2D1_ANTIALIAS_MODE_ALIASED);
         const float scroll = g_dry ? 0 : g_listScroll;
         float y = g_noticesTop - scroll;
-        if (!g_dry)
-        {
-            const D2D1_RECT_F icon{ x, y + 7, x + 16, y + 23 };
-            if (const auto picture = KosIcon()) g_rt->DrawBitmap(picture, icon); else GlyphAt(0xE8BD, icon, S3, 14);
-            Write(L"KOS", { x + 24, y + 7, PanelW - 16, y + 23 }, Size::Small, false, S3);
-        }
-        y += 30;
+        if (!v.Items.empty()) y = NoticeHead(g_dry ? nullptr : KosIcon(), L"KOS", x, y);
         for (const auto& n : v.Items) y = DrawNotice(n, x, y, w);
+        const std::wstring* app = nullptr;
+        for (const auto& n : g_others.Items)
+        {
+            if (!app || *app != n.App) y = NoticeHead(g_dry || !AppIdOk(n.App) ? nullptr : Icon(n.App, static_cast<int>(16 * g_panelScale + 0.5f)), n.Name, x, y);
+            app = &n.App;
+            y = DrawNotice(n, x, y, w);
+        }
+        if (apps) y = Centered(apps, y + 8, S3) + 8;
         if (!g_dry)
         {
             g_rt->PopAxisAlignedClip();
@@ -152,7 +171,10 @@ namespace
     bool NoticeDo(PTarget t)
     {
         auto& items = g_notices.Items;
-        const auto at = std::find_if(items.begin(), items.end(), [&](const NoticeItem& n) { return n.Id == t.Arg; });
+        auto& others = g_others.Items;
+        const auto same = [&](const NoticeItem& n) { return n.Id == t.Arg; };
+        const auto at = std::find_if(items.begin(), items.end(), same);
+        const auto other = std::find_if(others.begin(), others.end(), same);
         switch (t.What)
         {
         case PAct::NtQuiet:
@@ -160,15 +182,25 @@ namespace
             g_notices.Quiet = !g_notices.Quiet;
             NoticeAsk(L"quiet", 0, g_notices.Quiet);
             break;
-        case PAct::NtClear: NoticeAsk(L"clear"); items.clear(); g_listScroll = 0; g_panelFocus = { PAct::NtQuiet }; break;
+        case PAct::NtClear: NoticeAsk(L"clear"); items.clear(); if (!others.empty()) AppsDismiss(std::move(others), true); others.clear(); g_listScroll = 0; g_panelFocus = { PAct::NtQuiet }; break;
         case PAct::NtCard: g_noticeOpen = g_noticeOpen == t.Arg ? 0 : t.Arg; break;
-        case PAct::NtOpen: AllowSetForegroundWindow(ASFW_ANY); NoticeAsk(L"open", t.Arg); PanelHide(); break;
+        case PAct::NtOpen: 
+            AllowSetForegroundWindow(ASFW_ANY);
+            if (other != others.end()) { AppsOpen(*other); AppsDismiss({ *other }, false); others.erase(other); } // as Windows': opened, it leaves
+            else NoticeAsk(L"open", t.Arg);
+            PanelHide();
+            break;
         case PAct::NtX:
         {
-            if (at == items.end()) break;
-            NoticeAsk(L"dismiss", t.Arg);
-            const auto next = items.erase(at);
-            g_panelFocus = items.empty() ? PTarget{ PAct::NtQuiet } : PTarget{ PAct::NtX, (next == items.end() ? items.back() : *next).Id }; // the keyboard goes on to the next one
+            std::vector<int> ids; // as drawn: the keyboard goes on to the next one
+            for (const auto& n : items) ids.push_back(n.Id);
+            for (const auto& n : others) ids.push_back(n.Id);
+            const auto place = std::find(ids.begin(), ids.end(), t.Arg);
+            if (place == ids.end()) break;
+            const auto next = ids.erase(place);
+            g_panelFocus = ids.empty() ? PTarget{ PAct::NtQuiet } : PTarget{ PAct::NtX, next == ids.end() ? ids.back() : *next };
+            if (at != items.end()) { NoticeAsk(L"dismiss", t.Arg); items.erase(at); }
+            else { AppsDismiss({ *other }, false); others.erase(other); }
             break;
         }
         default: return false;

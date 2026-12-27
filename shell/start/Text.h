@@ -129,6 +129,9 @@ namespace KosStart::Text
     inline const Pair NoticesNone{ L"Nothing new here.", L"Nada novo por aqui." };
     inline const Pair NoticesNoEngine{ L"KOS Engine isn't running.", L"O KOS Engine n\u00E3o est\u00E1 aberto." };
     inline const Pair NoticesByGame{ L"Do Not Disturb is on until gamemode ends.", L"N\u00E3o perturbe ligado at\u00E9 o modo jogo acabar." };
+    inline const Pair NoticesQuietKos{ L"Only KOS's own stay off the screen.", L"S\u00F3 os do KOS deixam de aparecer na tela." };
+    inline const Pair NoticesWindowsOff{ L"Other apps' don't come in: Notifications is off in KOS Toolbox (Tweaks, System).", L"Os dos outros apps n\u00E3o chegam: Notifica\u00E7\u00F5es est\u00E1 desligado no KOS Toolbox (Ajustes, Sistema)." };
+    inline const Pair NoticesUnreadable{ L"Other apps' can't be read on this Windows.", L"Os dos outros apps n\u00E3o podem ser lidos neste Windows." };
     inline const Pair NoticeOpen{ L"Open", L"Abrir" };
 
     // The phone's panel (PhonePanel.h).

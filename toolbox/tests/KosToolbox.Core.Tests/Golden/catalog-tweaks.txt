@@ -3159,6 +3159,64 @@ tweak kos-quiet-gamemode
   ]
   Tab = "Visuals"
   WindowsDefault = null
+tweak kos-app-notices
+  Ask = null
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list. Applies the next time the list opens."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Start menu"
+  Id = "kos-app-notices"
+  Kind = Toggle
+  KosDefault = "off"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Other apps\u0027 notifications in KOS Start"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Other apps\u0027 notifications in KOS Start KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list. Applies the next time the list opens. Visuals Start menu"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\start\\AppNotices.h"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Start \u2192 AppNotices"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Start\\AppNotices"
+            Kind = DWord
+            MachineWide = False
+            Name = "AppNotices"
+            Path = "Software\\TheKOS\\Start"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Visuals"
+  WindowsDefault = null
 tweak recent-files
   Ask = null
   Compatibility = null

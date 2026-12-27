@@ -56,6 +56,7 @@ public static partial class KosCatalog
         "kos-start-panel",
         "kos-start-clock",
         "kos-quiet-gamemode",
+        "kos-app-notices",
         "recent-files",
         "start-menu-search",
         "startup-sound",
