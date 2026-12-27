@@ -118,6 +118,7 @@ public class CrossDeviceResumeTests
         Assert.Equal("S-1-5-18", SignedInUser.Resolve("", "", @"NT AUTHORITY\SYSTEM", "S-1-5-18", Never)); // session 0
         foreach (var bad in new[] { "S-1-5-18", "S-1-5-32-544", "S-1-1-0", @"S-1-5-21-1-2-3-1001\..\device", "device", "" })
             Assert.Throws<InvalidOperationException>(() => SignedInUser.Resolve("Ana", "PC", @"PC\Admin", admin, (_, _) => bad));
+        Assert.Throws<InvalidOperationException>(() => SignedInUser.Resolve("Ana", "PC", @"PC\Admin", admin, (_, _) => throw new System.Security.Principal.IdentityNotMappedException()));
         Assert.True(SignedInUser.IsPerson("S-1-12-1-1-2-3-4"));
         Assert.Equal(System.Security.Principal.WindowsIdentity.GetCurrent().User!.Value, SignedInUser.Sid()); // these tests run as whoever is signed in
     }
