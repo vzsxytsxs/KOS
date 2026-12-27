@@ -81,6 +81,7 @@ public sealed class GameSettingsPage : ObservableObject
     public bool IsEveryGame => _tile is null;
     public LibraryGame? Game => _tile?.Game;
     public string Title => _tile?.Name ?? Txt.EveryGame;
+    public bool OnHardDisk => _tile?.OnHardDisk == true;
     public string Subtitle => _tile is null ? Txt.EveryGameSubtitle
         : string.Join(" · ", new[] { Game!.Launcher, Txt.GameLastPlayed(Game.LastPlayed), Program is { } p ? p + ".exe" : null }.OfType<string>());
     public ImageSource? Cover => _tile?.Cover;

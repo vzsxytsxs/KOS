@@ -594,6 +594,15 @@
         </Border>
     </DataTemplate>
 
+    <DataTemplate x:Key="HomeDriveSection">
+        <Border Style="{StaticResource Card}">
+            <StackPanel>
+                <TextBlock Text="{Binding HotDrivesText}" TextWrapping="Wrap" />
+                <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.DriveHotFix}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+    </DataTemplate>
+
     <DataTemplate x:Key="HomeLogsSection">
         <ContentControl Content="{Binding Logs}" ContentTemplate="{StaticResource LogProblem}" Focusable="False" />
     </DataTemplate>
@@ -689,6 +698,7 @@
                         <DataTrigger Binding="{Binding Key}" Value="bootguard"><Setter Property="ContentTemplate" Value="{StaticResource HomeBootGuardSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="post"><Setter Property="ContentTemplate" Value="{StaticResource HomePostSetupSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="pending"><Setter Property="ContentTemplate" Value="{StaticResource HomePendingSection}" /></DataTrigger>
+                        <DataTrigger Binding="{Binding Key}" Value="drive"><Setter Property="ContentTemplate" Value="{StaticResource HomeDriveSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="logs"><Setter Property="ContentTemplate" Value="{StaticResource HomeLogsSection}" /></DataTrigger>
                         <DataTrigger Binding="{Binding Key}" Value="anticheat"><Setter Property="ContentTemplate" Value="{StaticResource HomeAntiCheatSection}" /></DataTrigger>
                     </Style.Triggers>

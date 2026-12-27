@@ -812,6 +812,14 @@ public static partial class Txt
     public static string HealthEnduranceUsed(int percent) => L($"{percent} % of its rated endurance used", $"{percent} % da resistência nominal usada");
     public static string HealthRow => L("Health", "Saúde");
     public static string HealthGood => L("Good", "Boa");
+    public static string DriveHotTitle => L("A drive is hot", "Um disco está quente");
+    public static string DriveHot(string model, int now, int limit) => L($"{model} is at {now} °C; its own warning limit is {limit} °C.", $"{model} está a {now} °C; o limite de aviso do próprio disco é {limit} °C.");
+    public static string DriveHotFix => L("Hot drives slow down and wear out faster. Check that its fan and the case's air flow aren't blocked, clean the dust, and give an M.2 drive a heatsink.", "Disco quente fica mais lento e se desgasta mais rápido. Veja se a ventoinha e o fluxo de ar do gabinete não estão bloqueados, limpe a poeira e coloque um dissipador num disco M.2.");
+    public static string DriveHotWhat => L("What to do", "O que fazer");
+    public static string DriveHotShort => L("It may slow down. Check the case's air flow after the game.", "Ele pode ficar mais lento. Confira o fluxo de ar do gabinete depois do jogo.");
+    public static string DriveLimit => L("Warning limit (the drive's own)", "Limite de aviso (do próprio disco)");
+    public static string GameOnHdd => L("This game is on a hard disk", "Este jogo está num HD");
+    public static string GameOnHddHelp => L("Loading, and some stutters while the game reads new areas, get better on an SSD. To move it, use the launcher's own option to move the game.", "O carregamento, e algumas travadas quando o jogo lê áreas novas, melhoram num SSD. Para mover, use a opção do próprio launcher de mover o jogo.");
     public static string HealthTemperature => L("Temperature", "Temperatura");
     public static string HealthWear => L("Wear", "Desgaste");
     public static string HealthWearValue(int percent) => L($"{percent} % of the rated endurance used", $"{percent} % da resistência nominal usada");

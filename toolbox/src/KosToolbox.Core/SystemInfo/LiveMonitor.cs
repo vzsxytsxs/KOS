@@ -160,7 +160,7 @@ public sealed class LiveMonitor : IDisposable
     }
 
     /// <summary>Model and type (NVMe SSD, SSD, HDD) via IOCTL_STORAGE_QUERY_PROPERTY, without opening the disk for reading.</summary>
-    static (string Model, string Kind) DiskInfo(int number)
+    internal static (string Model, string Kind) DiskInfo(int number)
     {
         using var h = CreateFile($@"\\.\PhysicalDrive{number}", 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); // FILE_SHARE_READ|WRITE, OPEN_EXISTING
         if (h.IsInvalid) return (Txt.LiveDiskN(number), Txt.LiveDisk);
