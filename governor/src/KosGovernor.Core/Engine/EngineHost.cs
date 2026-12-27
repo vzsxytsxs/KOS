@@ -108,7 +108,7 @@ public static class EngineHost
         engine.GamemodeSwitched += _ => couch.Poke();
         engine.ConfigChanged += couch.Poke;
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
-        using var phone = new PhoneApiRunner(engine);
+        using var phone = new PhoneApiRunner(engine, tray.Notice, tray.EndNotice);
         phoneApi = phone;
         phone.Sync(); // off (no state file, or turned off): nothing more is made
         engine.GamemodeStarted += _ => phone.Poke(); // the phone sees gamemode on at once, then the rest when it is done
@@ -145,6 +145,8 @@ public static class EngineHost
                 SyncReplay(replay, clips);
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }
+                try { if (KosToolbox.Core.Settings.TaskManagerApp.Heal(Environment.TickCount64)) Log.Info("KOS Tasks' file is gone: the task manager from before it is back"); }
+                catch (Exception ex) { Log.Error("Checking the task manager failed", ex); }
                 tray.Refresh();
                 // Once, after the first cycle: the pages used only at startup (config, game list, the ~12 MB that
                 // NVML zeroes on init) leave the working set; the ones used again come back on their own.
