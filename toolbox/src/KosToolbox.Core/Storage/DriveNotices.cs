@@ -23,7 +23,18 @@ public static class DriveNotices
     const int MaxDisks = 16;
 
     /// <summary>The folder's volume is on a disk with a seek penalty (a hard disk). False for an SSD, a share, or a drive that doesn't say.</summary>
-    public static bool IsHardDisk(string? folder) => Volume(folder) is { } volume && Property(volume, 7, 12) is { } answer && SeekPenalty(answer);
+    public static bool IsHardDisk(string? folder)
+    {
+        if (Volume(folder) is not { } volume) return false;
+        if (Property(volume, 7, 12) is { } answer) return SeekPenalty(answer);
+        // A volume of a dynamic disk doesn't answer for its disk: ask the disks it is on.
+        return Ask(volume, 0x560000, [], 8 + MaxDisks * 24) is { } extents // IOCTL_VOLUME_GET_VOLUME_DISK_EXTENTS
+            && Disks(extents).Any(n => Property($@"\\.\PhysicalDrive{n}", 7, 12) is { } disk && SeekPenalty(disk));
+    }
+
+    /// <summary>VOLUME_DISK_EXTENTS: NumberOfDiskExtents, padding, then 24 bytes each (DiskNumber, padding, StartingOffset, ExtentLength).</summary>
+    internal static IReadOnlyList<int> Disks(byte[] d) => d.Length < 8 ? []
+        : Enumerable.Range(0, Math.Clamp(BitConverter.ToInt32(d, 0), 0, (d.Length - 8) / 24)).Select(i => BitConverter.ToInt32(d, 8 + i * 24)).Distinct().ToList();
 
     /// <summary>"\\.\D:" for a folder on a drive letter; null for a share, a relative path or nothing.</summary>
     internal static string? Volume(string? folder) =>
@@ -73,12 +84,17 @@ public static class DriveNotices
 
     static byte[]? Property(string path, int property, int size)
     {
-        using var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); // no access, FILE_SHARE_READ|WRITE, OPEN_EXISTING
-        if (h.IsInvalid) return null;
         var query = new byte[12];
         BitConverter.GetBytes(property).CopyTo(query, 0);
+        return Ask(path, QueryProperty, query, size);
+    }
+
+    static byte[]? Ask(string path, uint code, byte[] query, int size)
+    {
+        using var h = CreateFile(path, 0, 3, IntPtr.Zero, 3, 0, IntPtr.Zero); // no access, FILE_SHARE_READ|WRITE, OPEN_EXISTING
+        if (h.IsInvalid) return null;
         var output = new byte[size];
-        return DeviceIoControl(h, QueryProperty, query, query.Length, output, size, out var returned, IntPtr.Zero) ? output[..Math.Min(returned, size)] : null;
+        return DeviceIoControl(h, code, query, query.Length, output, size, out var returned, IntPtr.Zero) ? output[..Math.Min(returned, size)] : null;
     }
 
     /// <summary>One page through StorageDeviceProtocolSpecificProperty (as <see cref="DiskHealth"/> does): data type 1 = Identify, 2 = log page.</summary>

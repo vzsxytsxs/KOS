@@ -56,6 +56,17 @@ public class DriveNoticesTests(ITestOutputHelper output)
         Assert.False(DriveNotices.SeekPenalty([12, 0, 0, 0]));
     }
 
+    [Fact]
+    public void ADynamicDisksVolumeSaysWhichDisksItIsOn()
+    {
+        var d = new byte[8 + 3 * 24];
+        d[0] = 2; d[8] = 1; d[32] = 4; d[56] = 9; // two extents; the third is only room
+        Assert.Equal([1, 4], DriveNotices.Disks(d));
+        d[0] = 200; // more than what came back
+        Assert.Equal([1, 4, 9], DriveNotices.Disks(d));
+        Assert.Empty(DriveNotices.Disks([1, 0, 0]));
+    }
+
     [Theory]
     [InlineData(@"D:\Games\X", @"\\.\D:")]
     [InlineData(@"\\server\games", null)]

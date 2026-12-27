@@ -218,7 +218,9 @@ public sealed class AntiCheatViewModelTests
         var engine = Source("..", "..", "..", "governor", "src", "KosGovernor.Core", "Engine", "EngineHost.cs");
         Assert.Contains("                SyncHeat();", engine);
         Assert.Contains("heat.Due(engine.Gamemode,", engine);
-        Assert.Contains("tray.Notice(new Notice(Txt.DriveHotTitle,", engine);
+        var notice = engine[engine.IndexOf("tray.Notice(new Notice(Txt.DriveHotTitle,", StringComparison.Ordinal)..];
+        Assert.Contains("StillValid: () => true, HoldOverGame: true", notice[..notice.IndexOf('\n')]); // held over a full-screen game and still shown when gamemode ends with it
+        Assert.Contains("if (!Awake(path)) return null;", Source("..", "KosToolbox.Core", "Storage", "DriveNotices.cs")); // a sleeping disk stays asleep
     }
 
     [Fact]
