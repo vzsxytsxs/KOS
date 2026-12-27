@@ -48,6 +48,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 - It does not stop the session report's stutter watch (`StutterWatch.cs`): the game's frame times, interrupts and disk operations come from Windows' own event tracing (ETW), system-wide where Windows offers no filter, and the game's are picked by process and thread number; the game's process is never opened and nothing is put into it. Not tried with an anti-cheat running.
 - It does not change a Windows protection (VBS, memory integrity, the driver blocklist, KOS Firewall, test signing): those are the user's own switches; the check lists them.
 - It does not touch KOS Shell: its DLL goes into Explorer and some Windows programs, never into games (`DarkApps.cs`); the check reports it as information only.
+- KOS Tasks opens no process to show it: the disk and network of each process, for an administrator, come from the system's list and from Windows' own network events. Its actions always leave an anti-cheat's processes alone (known by name; not one that runs from a user's own folder) and, with the switch on, games too ([tasks.md](tasks.md#what-it-can-do-to-a-process)).
 
 ## The check
 
