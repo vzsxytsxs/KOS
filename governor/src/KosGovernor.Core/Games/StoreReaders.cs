@@ -20,7 +20,7 @@ public static partial class LauncherReaders
     readonly record struct Package(string Key, string Name, string Family, string Folder);
 
     /// <summary>A folder on one of this PC's own drives: these values can be written by any program, and a mapped drive would lead the elevated read to a share.</summary>
-    static string? OwnDrive(string? folder) => SteamLibrary.LocalFolder(folder) is { } f && GameLaunch.FixedDrive(f + '\\') ? f : null;
+    internal static string? OwnDrive(string? folder) => SteamLibrary.LocalFolder(folder) is { } f && GameLaunch.FixedDrive(f + '\\') ? f : null;
 
     static IEnumerable<Package> PackagesOf(LibraryRoots roots)
     {
@@ -121,7 +121,8 @@ public static partial class LauncherReaders
             var name = roots.Registry.Value(path, "DisplayName")?.Trim();
             if (string.IsNullOrEmpty(name) || OwnDrive(roots.Registry.Value(path, "InstallLocation")) is not { } folder) continue;
             if (name == "Battle.net") { client ??= ProgramIn(folder, "Battle.net.exe"); continue; }
-            if (BattleNetUid().Match(roots.Registry.Value(path, "UninstallString") ?? "") is not { Success: true } m || !Directory.Exists(folder)) continue;
+            // a real one is a few hundred characters: any program can write here, and the pattern is slow on a very long text
+            if (roots.Registry.Value(path, "UninstallString") is not { Length: <= 2048 } uninstall || BattleNetUid().Match(uninstall) is not { Success: true } m || !Directory.Exists(folder)) continue;
             var uid = LocaleSuffix().Replace(m.Groups["uid"].Value.ToLowerInvariant(), "");
             if (uid is "agent" or "battle_net") continue;
             games.Add(new LibraryGame { Id = "battlenet:" + uid, Launcher = "Battle.net", Name = Clip(name), Folder = folder });

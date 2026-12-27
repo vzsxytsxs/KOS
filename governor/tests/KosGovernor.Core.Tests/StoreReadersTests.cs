@@ -117,6 +117,7 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
         Uninstall("Share", "Share", @"\\server\share\x", Tool + "s1");
         Uninstall("Other", "Another program", Dir(@"Games\Other"), @"C:\Other\unins000.exe --uid=wow");                   // not Battle.net's uninstaller
         Uninstall("Odd", "Odd", Dir(@"Games\Odd"), Tool + "\"a b\"");
+        Uninstall("Long", "Long", Dir(@"Games\Long"), Tool + "w3 " + new string('x', 2048));                                // no real one is this long
 
         var games = LauncherReaders.BattleNet(Roots).OrderBy(g => g.Id).ToList();
         Assert.Equal(["battlenet:diablo3", "battlenet:hs_beta", "battlenet:newgame"], games.Select(g => g.Id));
@@ -187,6 +188,28 @@ public sealed class StoreReadersTests(ITestOutputHelper output) : IDisposable
         Assert.Equal(new LaunchCommand(old, ""), GameLaunch.For(java, out _));
         File.Delete(old);
         Assert.Single(LauncherReaders.Minecraft(Roots)); // an entry left behind
+    }
+
+    /// <summary>The real answer, not the stand-in the other tests use: Settings is a package every Windows has, in this folder.</summary>
+    [Fact]
+    public void Windows_gives_the_folder_of_an_installed_package_only()
+    {
+        var folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "ImmersiveControlPanel");
+        var identity = System.Xml.Linq.XDocument.Load(Path.Combine(folder, "AppxManifest.xml")).Root!.Elements().First(e => e.Name.LocalName == "Identity");
+        var version = (string)identity.Attribute("Version")!;
+        Assert.Equal(folder, InstalledPackages.Folder($"windows.immersivecontrolpanel_{version}_neutral_neutral_cw5n1h2txyewy"), ignoreCase: true);
+        Assert.Null(InstalledPackages.Folder($"Contoso.Racing_1.0.0.0_x64__{Pub}"));
+        Assert.True(InstalledPackages.Has("windows.immersivecontrolpanel_cw5n1h2txyewy"));
+        Assert.False(InstalledPackages.Has($"Contoso.Racing_{Pub}"));
+    }
+
+    [Fact]
+    public void Only_a_folder_on_a_fixed_drive_is_read()
+    {
+        Assert.NotNull(LauncherReaders.OwnDrive(Environment.GetFolderPath(Environment.SpecialFolder.Windows)));
+        var used = Environment.GetLogicalDrives().Select(d => char.ToUpperInvariant(d[0])).ToHashSet();
+        Assert.Null(LauncherReaders.OwnDrive($@"{"ZYXWVUTSRQPONMLKJIHGFED".First(c => !used.Contains(c))}:\Games\Racing")); // not a fixed drive, as a mapped one isn't
+        Assert.Null(LauncherReaders.OwnDrive(@"\\server\share\Racing"));
     }
 
     /// <summary>The longest id a package can give is one the phone may ask to play and show the cover of.</summary>
