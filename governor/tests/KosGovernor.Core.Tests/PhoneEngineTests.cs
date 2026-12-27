@@ -100,27 +100,20 @@ public sealed class PhoneEngineTests : IDisposable
         Assert.Null(PhoneApi.Load().PanelDevice);
     }
 
-    /// <summary>The toolbox, the quick panel and the server read phone.json while phones and the toolbox change it.</summary>
+    /// <summary>The toolbox, the quick panel and the server read phone.json while phones and the toolbox change it: a read in the middle of a
+    /// save fails, or makes the save fail.</summary>
     [Fact]
-    public void The_phone_s_state_is_read_while_it_is_changed_and_neither_fails()
+    public void The_phone_s_state_isn_t_read_while_it_is_changed()
     {
         PhoneApi.Change(s => { s.Port = 1; return 0; });
-        var done = false;
-        var readers = Enumerable.Range(0, 3).Select(_ => Task.Run(() =>
+        var read = PhoneApi.Change(s =>
         {
-            var last = 0;
-            while (!Volatile.Read(ref done))
-            {
-                var port = PhoneApi.Load().Port;
-                Assert.True(port >= last && port > 0, $"{port} after {last}"); // whole, and never an older one
-                last = port;
-                Thread.Sleep(1);
-            }
-        })).ToArray();
-        try { for (var i = 2; i <= 200; i++) PhoneApi.Change(s => { s.Port = i; return 0; }); }
-        finally { Volatile.Write(ref done, true); }
-        Task.WaitAll(readers);
-        Assert.Equal(200, PhoneApi.Load().Port);
+            s.Port = 2;
+            var load = Task.Run(() => PhoneApi.Load().Port);
+            Assert.NotSame(load, Task.WhenAny(load, Task.Delay(300)).Result); // it waits for this change to be saved
+            return load;
+        });
+        Assert.Equal(2, read.Result);
     }
 
     [Fact]
