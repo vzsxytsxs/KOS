@@ -56,7 +56,9 @@ public sealed class UpdateHold
         foreach (var name in Names)
             Try(name, "stopping", () =>
             {
-                if (!_known.Contains(name) && Note(_state!, name)) Save(_state!);
+                if (!_known.Contains(name) && Note(_state!, name))
+                    try { Save(_state!); }
+                    catch { _known.Remove(name); _state!.WereRunning.Remove(name); throw; } // not stopped without a journal: again at the next tick
                 if (!_known.Contains(name) || !Running(name)) return false;
                 Stop(name);
                 return true;
