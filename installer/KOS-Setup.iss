@@ -819,6 +819,13 @@ begin
   if not RenameBack(ExpandConstant('{win}\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost'), 'Windows'' Start menu') then Result := False;
 end;
 
+{ Windows' notifications and calendar, turned off in KOS Toolbox: back when it goes. Nothing depends on them, so a failure is told but stops nothing. }
+procedure RestoreNotifications;
+begin
+  if not RenameBack(ExpandConstant('{win}\SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost'), 'Windows'' notifications and calendar') then
+    SuppressibleMsgBox('Windows'' notifications and calendar couldn''t be turned back on. Install KOS Toolbox again and turn on Windows notifications and calendar there.', mbError, MB_OK, IDOK);
+end;
+
 { superUser in the Windows folder (as in the KOS image, where PowerRun was): KOS Toolbox, the KOS scripts and RestoreWindowsStart run commands as TrustedInstaller
   through it, so it is always the pinned file (manifests\dependencies.json, SHA-256 checked before and after the copy). Another superUser64.exe there is replaced
   (its SHA-256 is logged): deleted first, so the new file gets the Windows folder's own permissions. The setup records when there was none (SuperUser = 1): the
@@ -1090,6 +1097,7 @@ begin
       if (Part = 'toolbox') and not EqualizerOffEverywhere then
         Log('The equalizer couldn''t be turned off on every device: KOS Toolbox stays installed.')
       else begin
+        if Part = 'toolbox' then RestoreNotifications;
         if (Part = 'engine') and (EngineCommand('--setup sign-in off') <> 0) then // Windows' Start menu is back already (above)
           Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
         // The boot safety net needs both: the Toolbox runs its SYSTEM task, KOS Engine confirms a good start. Without one, it would undo for nothing.
@@ -1288,12 +1296,11 @@ begin
   PinPowerShellModules;
   if not RestoreWindowsStart then begin
     SuppressibleMsgBox('Windows'' Start menu or quick settings couldn''t be turned back on, so KOS wasn''t uninstalled: without KOS Start the PC would have neither. ' +
-      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and uninstall again.', mbCriticalError, MB_OK, IDOK);
+      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu (or run KOS Setup again, which installs superUser64.exe) and uninstall again.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;
-  // Turned off in KOS Toolbox, which goes too: Windows' notifications and calendar back (a failure is only logged: nothing depends on them).
-  RenameBack(ExpandConstant('{win}\SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost'), 'Windows'' notifications and calendar');
+  RestoreNotifications;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   Config := ExpandConstant('{commonappdata}\TheKOS\Firewall\config.json');
   if InstalledReg('engine') and FileExists(Engine) then begin

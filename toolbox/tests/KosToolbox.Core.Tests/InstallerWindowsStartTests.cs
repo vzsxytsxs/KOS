@@ -48,7 +48,9 @@ public class InstallerWindowsStartTests
         var body = Body(Iss(), "function InitializeUninstall: Boolean;");
         Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, "--setup firewall-off"));
         // Turned off in the Toolbox, which the uninstall removes: back too, after the part that may stop it.
-        Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, @"RenameBack(ExpandConstant('{win}\SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost')"));
+        Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, "RestoreNotifications;"));
+        Assert.Contains(@"ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost')", Body(Iss(), "procedure RestoreNotifications;"));
+        Assert.Contains("if Part = 'toolbox' then RestoreNotifications;", Body(Iss(), "procedure InstallParts;")); // the Toolbox alone taken away
     }
 
     [Fact]
