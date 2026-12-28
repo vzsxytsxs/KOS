@@ -146,7 +146,7 @@ public static partial class BiosRecommended
 
     // ---------- the IOMMU ----------
 
-    static readonly Regex IommuName = new(@"iommu|\bvt-?d\b|\bamd-vi\b|directed i/?o|\bdmar\b|\bdma (protection|remap)", RegexOptions.IgnoreCase);
+    static readonly Regex IommuName = new(@"iommu|\bvt-?d\b|\bamd-vi\b|directed i/?o|\bdmar\b|\bdma (protection|remap|control)", RegexOptions.IgnoreCase);
 
     /// <summary>A setting of the IOMMU (VT-d on Intel), which some anti-cheats need, whatever the board calls it: a name like those, or one the table finds as such.</summary>
     internal static bool IsIommu(string name) => IommuName.IsMatch(name)

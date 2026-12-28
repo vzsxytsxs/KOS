@@ -266,6 +266,7 @@ public class BiosRecommendedTests
     [InlineData("VT_d", "01", true)]          // the table finds it whatever the punctuation
     [InlineData("DMAr Support", "01", true)]
     [InlineData("Pre-boot DMA Protection", "01", true)]
+    [InlineData("DMA Control Opt-In Flag", "01", true)]
     [InlineData("BME DMA Mitigation", "01", false)]
     [InlineData("PVT DDR", "01", false)]
     [InlineData("SVM Mode", "01", false)]
@@ -285,6 +286,8 @@ public class BiosRecommendedTests
         var q = Script(List("Control Iommu Pre-boot Behavior", "[00]Disable IOMMU", "*[01]Enable IOMMU during boot")).Questions[0];
         Assert.True(BiosRecommended.TurnsIommuOff(q, "00"));
         Assert.False(BiosRecommended.TurnsIommuOff(q, "01"));
+        foreach (var (on, off) in new[] { ("On", "Off"), ("Yes", "No") })
+            Assert.True(BiosRecommended.TurnsIommuOff(Script(List("IOMMU", $"[00]{off}", $"*[01]{on}")).Questions[0], "00"), off);
         q = Script("IOMMU Mode\nValue\t=<2>").Questions[0];
         Assert.Equal(BiosKind.Numeric, q.Kind);
         Assert.True(BiosRecommended.TurnsIommuOff(q, "0"));
