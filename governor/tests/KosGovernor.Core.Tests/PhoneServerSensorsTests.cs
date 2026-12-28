@@ -67,6 +67,27 @@ public sealed partial class PhoneServerTests
     }
 
     [Fact]
+    public void A_phone_back_during_the_close_gets_one_reading_then_the_usual_pace_of_the_sensors()
+    {
+        using var closing = new ManualResetEventSlim();
+        using var closeNow = new ManualResetEventSlim();
+        _host.OnSampling = on => { if (!on) { closing.Set(); closeNow.Wait(10_000); } };
+        var c = new Client(_server.Port);
+        var phone = Pair(c, OpenPairing());
+        c.Expect("state");
+        c.Dispose();
+        Assert.True(closing.Wait(10_000));
+        PhoneServer.SampleMs = 60_000;                         // the next reading on its own is far away
+        using var back = Back(phone);
+        SignInDone(back);
+        var before = _host.Reads;
+        closeNow.Set();
+        Assert.Equal(55, FirstCpuTemp(back));
+        Thread.Sleep(300);
+        Assert.Equal(before + 1, _host.Reads);
+    }
+
+    [Fact]
     public void Two_phones_share_the_sensors_and_they_close_only_after_the_last()
     {
         using var first = SignedIn();

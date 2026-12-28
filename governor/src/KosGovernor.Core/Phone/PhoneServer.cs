@@ -332,6 +332,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         {
             try { using (TaskMeter.Measure(EngineTask.Phone)) _host.Sampling(true); }
             catch (Exception ex) { Log.Warn($"Phone API: opening the sensors failed: {ex.Message}"); }
+            _poke.Reset(); // a sign-in during the last close: the reading below answers it, not a second one right after
             while (!_stopped)
             {
                 List<Connection> signedIn;
