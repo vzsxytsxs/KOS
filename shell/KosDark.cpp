@@ -30,7 +30,7 @@
 namespace
 {
     using dark::Back, dark::Field, dark::Hot, dark::Text, dark::Dim, dark::Lines, dark::Mark;
-    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306;
+    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306, EdgeId = 0x4B4F5307, StaticId = 0x4B4F5308;
     HBRUSH g_back, g_field, g_hot, g_lines;
     std::atomic<bool> g_started{ false };
     enum class Scope { None, App, Dialogs, Files };
@@ -179,6 +179,7 @@ namespace
             break;
         case WmUahDrawMenu:
         {
+            if (reinterpret_cast<UahMenu*>(l)->Menu != GetMenu(h)) break; // a popup: Windows draws it dark itself
             MENUBARINFO bar{ sizeof bar };
             RECT window;
             if (!GetMenuBarInfo(h, OBJID_MENU, 0, &bar) || !GetWindowRect(h, &window)) break;
@@ -189,6 +190,7 @@ namespace
         case WmUahDrawMenuItem:
         {
             auto item = reinterpret_cast<UahDrawMenuItem*>(l);
+            if (item->Menu.Menu != GetMenu(h)) break;
             wchar_t text[256] = {};
             MENUITEMINFOW info{ sizeof info };
             info.fMask = MIIM_STRING;
@@ -388,6 +390,66 @@ namespace
         return DefSubclassProc(h, msg, w, l);
     }
 
+    /// A window's sunken or raised border, which Windows draws outside the program's own painting, in white and gray.
+    LRESULT CALLBACK EdgeProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
+    {
+        const auto result = DefSubclassProc(h, msg, w, l);
+        if (msg == WM_NCPAINT && dark::On())
+            if (const auto dc = GetWindowDC(h))
+            {
+                RECT rc;
+                GetWindowRect(h, &rc);
+                OffsetRect(&rc, -rc.left, -rc.top);
+                FrameRect(dc, &rc, g_lines);
+                if (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_CLIENTEDGE)
+                {
+                    InflateRect(&rc, -1, -1);
+                    FrameRect(dc, &rc, g_back);
+                }
+                ReleaseDC(h, dc);
+            }
+        if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, EdgeProc, EdgeId);
+        return result;
+    }
+
+    /// The static texts and lines Windows paints with its own 3D colors: disabled text (embossed in white) and etched lines.
+    LRESULT CALLBACK StaticProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
+    {
+        const auto type = GetWindowLongW(h, GWL_STYLE) & SS_TYPEMASK;
+        const bool etched = type == SS_ETCHEDHORZ || type == SS_ETCHEDVERT || type == SS_ETCHEDFRAME, text = type <= SS_RIGHT || type == SS_LEFTNOWORDWRAP;
+        if (msg == WM_PAINT && dark::On() && (etched || (text && !IsWindowEnabled(h))))
+        {
+            PAINTSTRUCT paint;
+            RECT rc;
+            GetClientRect(h, &rc);
+            if (const auto dc = BeginPaint(h, &paint))
+            {
+                if (type == SS_ETCHEDFRAME) FrameRect(dc, &rc, g_lines);
+                else if (etched)
+                {
+                    if (type == SS_ETCHEDHORZ) rc.bottom = rc.top + 1; else rc.right = rc.left + 1;
+                    FillRect(dc, &rc, g_lines);
+                }
+                else
+                {
+                    wchar_t caption[1024] = {};
+                    GetWindowTextW(h, caption, 1024);
+                    FillRect(dc, &rc, g_back);
+                    const auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
+                    SetBkMode(dc, TRANSPARENT);
+                    SetTextColor(dc, Dim);
+                    DrawTextW(dc, caption, -1, &rc, DT_EXPANDTABS | (type == SS_LEFTNOWORDWRAP ? 0 : DT_WORDBREAK) | (type == SS_CENTER ? DT_CENTER : type == SS_RIGHT ? DT_RIGHT : 0)
+                        | (GetWindowLongW(h, GWL_STYLE) & SS_NOPREFIX ? DT_NOPREFIX : SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL ? DT_HIDEPREFIX : 0));
+                    SelectObject(dc, font);
+                }
+            }
+            EndPaint(h, &paint);
+            return 0;
+        }
+        if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, StaticProc, StaticId);
+        return DefSubclassProc(h, msg, w, l);
+    }
+
 #ifdef KOS_SHELL_PROBE // test build: each step to %TEMP%\KosShell-probe.txt, opened per line so a crash keeps what came before it
     void Probe(const char* what, HWND h)
     {
@@ -436,14 +498,16 @@ namespace
         if (!IsWindow(h) || GetWindowThreadProcessId(h, nullptr) != GetCurrentThreadId() || GetPropW(h, Mark) || !InScope(h)) return;
         SetPropW(h, Mark, reinterpret_cast<HANDLE>(1));
         Probe(IsWindowVisible(h) ? "darken (visible)" : "darken (hidden)", h);
-        wchar_t cls[64] = {};
+        wchar_t cls[128] = {};
         // A task dialog's buttons and links sit in DirectUI, which draws the dialog's body light whatever its theme (text colors are
         // read when it's built): left as they are, so the dialog stays readable with only its title bar dark.
-        if (const auto parent = GetParent(h); parent && GetClassNameW(parent, cls, 64) && Is(cls, L"CtrlNotifySink")) return;
-        GetClassNameW(h, cls, 64);
+        if (const auto parent = GetParent(h); parent && GetClassNameW(parent, cls, 128) && Is(cls, L"CtrlNotifySink")) return;
+        GetClassNameW(h, cls, 128);
         const bool top = GetAncestor(h, GA_ROOT) == h;
         if (InWinForms(h))
         {
+            // Its text boxes and lists are Windows' own, which draw their text from inside Windows: the colors their parent answers.
+            if (wcsstr(cls, L".EDIT.") || wcsstr(cls, L".LISTBOX.") || wcsstr(cls, L".COMBOBOX.")) ParentColors(h);
             if (top)
             {
                 BOOL dark = TRUE;
@@ -453,8 +517,10 @@ namespace
             return;
         }
         if (g_allowDark) g_allowDark(h, TRUE);
+        if (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) SetWindowSubclass(h, EdgeProc, EdgeId, 0);
         if (top || Is(cls, L"#32770"))
         {
+            EnableThemeDialogTexture(h, ETDT_DISABLE); // a property page's light tab texture, behind its controls' corners
             SetWindowSubclass(h, FrameProc, FrameId, 0);
             if (top)
             {
@@ -539,7 +605,11 @@ namespace
             SendMessageW(h, EM_SETCHARFORMAT, SCF_DEFAULT, reinterpret_cast<LPARAM>(&format));
             SendMessageW(h, EM_SETCHARFORMAT, SCF_ALL, reinterpret_cast<LPARAM>(&format));
         }
-        else if (Is(cls, WC_STATICW)) ParentColors(h);
+        else if (Is(cls, WC_STATICW))
+        {
+            SetWindowSubclass(h, StaticProc, StaticId, 0);
+            ParentColors(h);
+        }
         else if (Is(cls, WC_SCROLLBARW)) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
         else return;
         InvalidateRect(h, nullptr, TRUE);
@@ -641,6 +711,10 @@ extern "C" LRESULT CALLBACK FileDialogHook(int code, WPARAM w, LPARAM l)
     }
     return CallNextHookEx(nullptr, code, w, l);
 }
+
+#ifdef KOS_SHELL_PROBE
+void dark::Note(const char* line) { Probe(line, nullptr); }
+#endif
 
 /// KOS Engine asks this before it loads the DLL anywhere: 0 no, 1 one of Windows' own programs, 2 File Explorer (its dialogs only).
 extern "C" int WINAPI DarkTarget(const wchar_t* exe, const wchar_t* commandLine) { return dark::Decide(exe, commandLine); }

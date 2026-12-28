@@ -19,4 +19,7 @@ namespace dark
     /// High contrast turned on or off while the program runs: with it on, everything is drawn as Windows does.
     void ReadContrast();
     bool On();
+#ifdef KOS_SHELL_PROBE
+    void Note(const char* line); // the test build's log (KosDark.cpp)
+#endif
 }

@@ -10,6 +10,7 @@
 #include <winternl.h>
 #include <psapi.h>
 #include <atomic>
+#include <cstdio>
 #include <initializer_list>
 
 namespace dark
@@ -88,9 +89,35 @@ namespace
         Tools& operator=(const Tools&) = delete;
     };
 
+#ifdef KOS_SHELL_PROBE // test build: a call that comes back to itself, with who called whom
+    struct Depth
+    {
+        static inline thread_local int now = 0;
+        Depth()
+        {
+            static std::atomic<bool> once{ false };
+            if (++now < 40 || once.exchange(true)) return;
+            void* frames[40];
+            const auto count = RtlCaptureStackBackTrace(0, 40, frames, nullptr);
+            for (int i = 0; i < count; i++)
+            {
+                HMODULE module = nullptr;
+                char name[MAX_PATH] = "?", line[MAX_PATH + 40];
+                if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(frames[i]), &module)) GetModuleFileNameA(module, name, MAX_PATH);
+                sprintf_s(line, "loop %.60s+%llx", strrchr(name, 0x5C) ? strrchr(name, 0x5C) + 1 : name, reinterpret_cast<ULONG_PTR>(frames[i]) - reinterpret_cast<ULONG_PTR>(module));
+                dark::Note(line);
+            }
+        }
+        ~Depth() { now--; }
+    };
+#else
+    struct Depth {};
+#endif
+
     /// The DC's text colors dark while one function draws text. SetTextColor itself is left alone: programs also use it for masks.
     struct Colors
     {
+        Depth depth;
         HDC dc = nullptr;
         COLORREF text = 0, back = 0;
         explicit Colors(HDC target)
@@ -160,8 +187,20 @@ namespace
     BOOL WINAPI HookRectangle(HDC dc, int l, int t, int r, int b) { Tools tools(dc, true, true); return Rectangle(dc, l, t, r, b); }
     BOOL WINAPI HookRoundRect(HDC dc, int l, int t, int r, int b, int w, int h) { Tools tools(dc, true, true); return RoundRect(dc, l, t, r, b, w, h); }
     BOOL WINAPI HookLineTo(HDC dc, int x, int y) { Tools tools(dc, false, true); return LineTo(dc, x, y); }
+    BOOL WINAPI HookPolygon(HDC dc, const POINT* points, int count) { Tools tools(dc, true, true); return Polygon(dc, points, count); }
     BOOL WINAPI HookPolyline(HDC dc, const POINT* points, int count) { Tools tools(dc, false, true); return Polyline(dc, points, count); }
     BOOL WINAPI HookPolylineTo(HDC dc, const POINT* points, DWORD count) { Tools tools(dc, false, true); return PolylineTo(dc, points, count); }
+
+    BOOL WINAPI HookFillRgn(HDC dc, HRGN region, HBRUSH brush)
+    {
+        COLORREF color;
+        if (!Dark(dc) || !SolidBrush(dc, brush, color) || Background(color) == color) return FillRgn(dc, region, brush);
+        const auto old = SetDCBrushColor(dc, Background(color));
+        const auto result = FillRgn(dc, region, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+        return result;
+    }
+    BOOL WINAPI HookPaintRgn(HDC dc, HRGN region) { Tools tools(dc, true, false); return PaintRgn(dc, region); }
 
     BOOL WINAPI HookGradientFill(HDC dc, PTRIVERTEX vertices, ULONG count, PVOID mesh, ULONG meshes, ULONG mode)
     {
@@ -191,6 +230,38 @@ namespace
         Colors colors(dc);
         return ScriptTextOut(dc, c, x, y, o, r, a, q, z, g, n, v, j, f);
     }
+    // An edit control's line: analysed for a DC, then drawn without naming it again.
+    thread_local SCRIPT_STRING_ANALYSIS t_line;
+    thread_local HDC t_lineDc;
+    HRESULT WINAPI HookScriptStringAnalyse(HDC dc, const void* text, int length, int glyphs, int charset, DWORD flags, int width, SCRIPT_CONTROL* control, SCRIPT_STATE* state, const int* dx, SCRIPT_TABDEF* tabs, const BYTE* classes, SCRIPT_STRING_ANALYSIS* line)
+    {
+        const auto result = ScriptStringAnalyse(dc, text, length, glyphs, charset, flags, width, control, state, dx, tabs, classes, line);
+        if (SUCCEEDED(result) && line) { t_line = *line; t_lineDc = dc; }
+        return result;
+    }
+    HRESULT WINAPI HookScriptStringOut(SCRIPT_STRING_ANALYSIS line, int x, int y, UINT options, const RECT* rect, int from, int to, BOOL disabled)
+    {
+        Colors colors(line && line == t_line ? t_lineDc : nullptr);
+        return ScriptStringOut(line, x, y, options, rect, from, to, disabled);
+    }
+
+    /// A window that leaves its background to Windows: its class's brush, dark.
+    bool Erased(HWND h, UINT message, WPARAM w)
+    {
+        COLORREF color;
+        RECT rect;
+        const auto dc = reinterpret_cast<HDC>(w);
+        if (message != WM_ERASEBKGND || !On() || (g_reach != Reach::Program && !Marked(h))) return false;
+        const auto brush = reinterpret_cast<HBRUSH>(GetClassLongPtrW(h, GCLP_HBRBACKGROUND));
+        if (!brush || !Dark(dc) || !SolidBrush(dc, brush, color) || Background(color) == color || !GetClientRect(h, &rect)) return false;
+        const auto old = SetDCBrushColor(dc, Background(color));
+        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+        return true;
+    }
+    LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Erased(h, m, w) ? 1 : DefWindowProcW(h, m, w, l); }
+    LRESULT WINAPI HookDefWindowProcA(HWND h, UINT m, WPARAM w, LPARAM l) { return Erased(h, m, w) ? 1 : DefWindowProcA(h, m, w, l); }
+
     BOOL WINAPI HookDrawStateW(HDC dc, HBRUSH b, DRAWSTATEPROC p, LPARAM l, WPARAM w, int x, int y, int cx, int cy, UINT f)
     {
         // Disabled text is drawn by Windows embossed in white over gray: here plain, dim.
@@ -343,9 +414,10 @@ namespace
         HOOK("user32.dll", BeginPaint), HOOK("user32.dll", EndPaint), HOOK("user32.dll", FillRect), HOOK("user32.dll", FrameRect),
         HOOK("user32.dll", DrawEdge), HOOK("user32.dll", DrawTextW), HOOK("user32.dll", DrawTextA), HOOK("user32.dll", DrawTextExW),
         HOOK("user32.dll", DrawTextExA), HOOK("user32.dll", DrawStateW),
-        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polyline),
+        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
         HOOK("gdi32.dll", PolylineTo), HOOK("gdi32.dll", ExtTextOutW), HOOK("gdi32.dll", ExtTextOutA), HOOK("gdi32.dll", TextOutW), HOOK("gdi32.dll", TextOutA),
-        HOOK("gdi32.dll", ScriptTextOut),
+        HOOK("gdi32.dll", ScriptTextOut), HOOK("gdi32.dll", ScriptStringAnalyse), HOOK("gdi32.dll", ScriptStringOut),
+        HOOK("user32.dll", DefWindowProcW), HOOK("user32.dll", DefWindowProcA),
         { L"msimg32.dll", "GradientFill", reinterpret_cast<void*>(&HookGradientFill), {} }, { L"gdi32.dll", "GdiGradientFill", reinterpret_cast<void*>(&HookGradientFill), {} },
         HOOK("uxtheme.dll", DrawThemeBackground), HOOK("uxtheme.dll", DrawThemeBackgroundEx), HOOK("uxtheme.dll", DrawThemeEdge),
         HOOK("uxtheme.dll", DrawThemeText), HOOK("uxtheme.dll", DrawThemeTextEx),
@@ -495,6 +567,15 @@ namespace
         return n > w && n < MAX_PATH && w > 0 && w < MAX_PATH && path[w] == L'\\' && CompareStringOrdinal(path, w, windows, w, TRUE) == CSTR_EQUAL;
     }
 
+    /// The drawing DLLs that pass a call on to one another (gdi32's functions are jumps into gdi32full): patched, a replacement calling
+    /// Windows' function would come back to itself.
+    bool PassesOn(HMODULE module)
+    {
+        for (const auto dll : { L"gdi32.dll", L"gdi32full.dll", L"msimg32.dll", L"usp10.dll" })
+            if (module == GetModuleHandleW(dll)) return true;
+        return false;
+    }
+
     /// GDI+ once the program has loaded it (kept from then on: the replacements call it).
     void FindGdiPlus()
     {
@@ -521,7 +602,7 @@ namespace
             for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024; i++)
                 if (HMODULE held; modules[i] != self && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(modules[i]), &held))
                 {
-                    if (held == modules[i] && (g_reach != Reach::FileDialogs || InWindows(held))) PatchHeld(held);
+                    if (held == modules[i] && !PassesOn(held) && (g_reach != Reach::FileDialogs || InWindows(held))) PatchHeld(held);
                     FreeLibrary(held);
                 }
         ReleaseSRWLockExclusive(&lock);
