@@ -212,6 +212,20 @@ public static class StartMenus
         return "monitor";
     }
 
+    /// <summary>What KOS Start draws with: "cpu", or "gpu" (absent, anything else, or a file KOS Start can't read). KOS Engine reads it too,
+    /// so no file makes it throw (a key written twice is an ArgumentException).</summary>
+    internal static string ReadDrawing(string? json)
+    {
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject o && o["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1
+                && o["drawing"] is JsonValue d && d.TryGetValue<string>(out var drawing) && drawing == "cpu")
+                return "cpu";
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException) { } // a broken file is KOS Start's defaults
+        return "gpu";
+    }
+
     /// <summary>The quick panel's blocks: "columns" (absent, anything else, or a file KOS Start can't read), "plain" (no boxes) or "list" (with switches).</summary>
     internal static string ReadPanel(string? json)
     {
@@ -252,6 +266,21 @@ public static class StartMenus
         catch (JsonException) { } // a broken file is replaced by a new one
         o ??= new JsonObject { ["version"] = 1 };
         if (frames == "60") o["frames"] = "60"; else o.Remove("frames");
+        return o.ToJsonString();
+    }
+
+    /// <summary>KOS Start's settings with this drawing choice ("gpu" is written as nothing, as KOS Start does); the rest is kept, as <see cref="WithAnimations"/>.</summary>
+    internal static string WithDrawing(string? json, string drawing)
+    {
+        if (drawing is not ("gpu" or "cpu")) throw new ArgumentException($"Unknown KOS Start drawing choice: {drawing}");
+        JsonObject? o = null;
+        try
+        {
+            if (json is not null && JsonNode.Parse(json) is JsonObject parsed && parsed["version"] is JsonValue v && v.TryGetValue<double>(out var version) && version == 1) o = parsed;
+        }
+        catch (JsonException) { } // a broken file is replaced by a new one
+        o ??= new JsonObject { ["version"] = 1 };
+        if (drawing == "cpu") o["drawing"] = "cpu"; else o.Remove("drawing");
         return o.ToJsonString();
     }
 }
@@ -324,6 +353,17 @@ public sealed class KosStartFramesSetting : ISetting
     public string? Unavailable() => null;
     public string? Read() => StartMenus.ReadFrames(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
     public void Write(string? value) => StartMenus.ChangeConfig(StartMenus.KosStartConfig, text => StartMenus.WithFrames(text, value ?? "monitor"));
+}
+
+/// <summary>What KOS Start draws with, in its settings file: the GPU ("gpu") or the processor ("cpu"). KOS Engine starts KosStart.exe again when it changes.</summary>
+public sealed class KosStartDrawingSetting : ISetting
+{
+    public string Key => "kosstart:drawing";
+    public string Display => @"%LocalAppData%\KOS\Start\start.json → drawing";
+    public bool MachineWide => false;
+    public string? Unavailable() => null;
+    public string? Read() => StartMenus.ReadDrawing(File.Exists(StartMenus.KosStartConfig) ? File.ReadAllText(StartMenus.KosStartConfig) : null);
+    public void Write(string? value) => StartMenus.ChangeConfig(StartMenus.KosStartConfig, text => StartMenus.WithDrawing(text, value ?? "gpu"));
 }
 
 /// <summary>Open-Shell starting with Windows for this user ("on"/"off"); read-only, the KOS script does the switching.</summary>

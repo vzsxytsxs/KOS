@@ -1617,7 +1617,8 @@ namespace
     bool EnsureTarget()
     {
         if (g_rt) return true;
-        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        // Changed while it runs: the engine starts KosStart again (StartHost).
+        const auto props = D2D1::RenderTargetProperties(g_config.CpuDrawing ? D2D1_RENDER_TARGET_TYPE_SOFTWARE : D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
         if (FAILED(g_d2d->CreateDCRenderTarget(&props, g_rt.put()))) return false;
         g_rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         g_rt->CreateSolidColorBrush(Color(Light), g_brush.put());

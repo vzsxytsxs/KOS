@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using KosToolbox.Core.Settings;
 using Microsoft.Win32;
 
 namespace KosGovernor.Core;
@@ -15,6 +16,8 @@ namespace KosGovernor.Core;
 /// renames Windows' menu away (user decision, 2026-12-06: it never opens in KOS Start's place); then nothing else opens, so KosStart.exe
 /// is tried again whenever the window allows (at most <see cref="MaxStarts"/> starts in <see cref="StartWindow"/>), never given up.</item>
 /// <item>When another menu is chosen, KosStart.exe is asked to close (WM_CLOSE to its window), and ended if it doesn't.</item>
+/// <item>When the user changes what it draws with (the GPU or the processor), it is closed the same way and started again: that end isn't
+/// counted as one of <see cref="MaxStarts"/>.</item>
 /// </list>
 /// </summary>
 internal sealed class StartHost
@@ -29,6 +32,9 @@ internal sealed class StartHost
     readonly Action<string> _warn;
     readonly List<DateTime> _starts = new();
     bool _gaveUp, _refusalLogged, _closeAsked, _waitWarned;
+    bool _cpuDrawing, _redrawing; // the choice in KOS Start's settings; KosStart.exe is being closed to start again with it
+    bool? _drawn;                 // the choice at the last tick. shortcut: one changed while no engine runs waits for KosStart's next start
+    DateTime _configTime;
 
     public StartHost(Action<string> warn) => _warn = warn;
 
@@ -45,6 +51,27 @@ internal sealed class StartHost
     {
         starts.RemoveAll(t => now - t > StartWindow);
         return starts.Count < MaxStarts;
+    }
+
+    /// <summary>The user changed what KOS Start draws with (<paramref name="last"/>: at the last tick, null at the first): it is started
+    /// again. Closed on purpose, so its starts are forgotten: changing it back and forth never reaches <see cref="MaxStarts"/>.</summary>
+    internal static bool Redraws(bool? last, bool now, List<DateTime> starts)
+    {
+        if (last is null || last == now) return false;
+        starts.Clear();
+        return true;
+    }
+
+    /// <summary>The drawing choice, read again only when KOS Start's settings file changed (this runs every tick).</summary>
+    bool CpuDrawing()
+    {
+        try
+        {
+            var time = File.GetLastWriteTimeUtc(StartMenus.KosStartConfig); // no file: a fixed time, and the default
+            if (time != _configTime) (_cpuDrawing, _configTime) = (new KosStartDrawingSetting().Read() == "cpu", time);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // being written: the next tick
+        return _cpuDrawing;
     }
 
     /// <summary>What opens while KOS Start can't: Windows' menu when it is in place, else nothing (it is renamed away).</summary>
@@ -64,11 +91,21 @@ internal sealed class StartHost
             State = null;
             (_gaveUp, _refusalLogged, _waitWarned) = (false, false, false);
             _starts.Clear();
-            Close();
+            (_drawn, _redrawing) = (null, false);
+            Close("Another Start menu is chosen: KOS Start closed.");
             return false;
         }
-        _closeAsked = false;
         var running = Running();
+        var cpu = CpuDrawing();
+        _redrawing = (_redrawing || Redraws(_drawn, cpu, _starts)) && running.Count > 0;
+        _drawn = cpu;
+        if (_redrawing)
+        {
+            Close($"KOS Start: closed to start again drawing with the {(cpu ? "processor" : "GPU")}.");
+            State = "KOS Start";
+            return true;
+        }
+        _closeAsked = false;
         if (running.Count > 0) { State = "KOS Start"; return true; }
         if (_gaveUp) { State = "KOS Start stopped (ended too often): " + Fallback(true); return true; }
         if (!File.Exists(ExePath)) { Refuse($"KOS Start: {ExePath} is missing; meanwhile: {Fallback(WindowsStartThere())}."); return true; }
@@ -123,8 +160,8 @@ internal sealed class StartHost
         return list;
     }
 
-    /// <summary>Another menu is chosen: KosStart.exe closes (its window gets WM_CLOSE); one that ignored that on the last tick is ended.</summary>
-    void Close()
+    /// <summary>Another menu is chosen, or it starts again to draw another way: KosStart.exe closes (its window gets WM_CLOSE); one that ignored that on the last tick is ended.</summary>
+    void Close(string why)
     {
         var running = Running();
         if (running.Count == 0) { _closeAsked = false; return; }
@@ -139,7 +176,7 @@ internal sealed class StartHost
         for (var w = IntPtr.Zero; (w = FindWindowEx(IntPtr.Zero, w, WindowClass, null)) != IntPtr.Zero;)
             if (GetWindowThreadProcessId(w, out var pid) != 0 && running.Contains((int)pid)) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
         _closeAsked = true;
-        Log.Info("Another Start menu is chosen: KOS Start closed.");
+        Log.Info(why);
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? name);

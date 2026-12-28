@@ -52,6 +52,7 @@ namespace KosStart
                 c.Animations = a == L"on" ? Motion::On : a == L"off" ? Motion::Off : Motion::Kos;
             }
             if (root.HasKey(L"frames") && root.GetNamedValue(L"frames").ValueType() == JsonValueType::String) c.Sixty = root.GetNamedString(L"frames") == L"60";
+            if (root.HasKey(L"drawing") && root.GetNamedValue(L"drawing").ValueType() == JsonValueType::String) c.CpuDrawing = root.GetNamedString(L"drawing") == L"cpu";
             if (root.HasKey(L"panel") && root.GetNamedValue(L"panel").ValueType() == JsonValueType::String)
             {
                 const std::wstring p{ root.GetNamedString(L"panel") };
@@ -101,6 +102,7 @@ namespace KosStart
         root.SetNamedValue(L"layout", JsonValue::CreateStringValue(LayoutName(config.Layout)));
         root.SetNamedValue(L"animations", JsonValue::CreateStringValue(config.Animations == Motion::On ? L"on" : config.Animations == Motion::Off ? L"off" : L"kos"));
         if (config.Sixty) root.SetNamedValue(L"frames", JsonValue::CreateStringValue(L"60")); // unwritten: the monitor's own rate
+        if (config.CpuDrawing) root.SetNamedValue(L"drawing", JsonValue::CreateStringValue(L"cpu")); // unwritten: the GPU
         if (config.Panel != PanelLook::Columns) root.SetNamedValue(L"panel", JsonValue::CreateStringValue(config.Panel == PanelLook::Plain ? L"plain" : L"list")); // the default unwritten too
         JsonArray quick, pins;
         for (auto& q : config.Quick) quick.Append(JsonValue::CreateStringValue(q));
@@ -1244,6 +1246,12 @@ extern "C" int KosStartFrames(const wchar_t* config, double hertz)
         return frames;
     }
     catch (...) { return -3; }
+}
+
+extern "C" int KosStartCpuDrawing(const wchar_t* config)
+{
+    try { return KosStart::ParseConfig(config ? config : L"").CpuDrawing ? 1 : 0; }
+    catch (...) { return -1; }
 }
 
 extern "C" int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings)

@@ -344,6 +344,7 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | Start menu | KOS Start / Windows / Open-Shell | script | no (Explorer) | KOS Start | Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat; RunOnce 20-installers (KOS Start) |
 | KOS Start animation rate | Monitor refresh rate / 60 Hz | C# | no (next open) | Monitor refresh rate | `%LocalAppData%\KOS\Start\start.json` (`frames`) |
 | Quick panel style | Two columns / No boxes / List with switches | C# | no (next open) | Two columns | `%LocalAppData%\KOS\Start\start.json` (`panel`) |
+| KOS Start: draw with the processor | Disabled / Enabled | KOS Engine | no | Disabled | `%LocalAppData%\KOS\Start\start.json` (`drawing`: `cpu`); the engine starts `KosStart.exe` again |
 | Start menu search | Disabled / Enabled | C# | yes | — | Registry (`DisableSearch` in `Policies\Microsoft\Windows\Windows Search` and in `PolicyManager\default\Search`) |
 | Visual styles (Themes service) | Disabled / Enabled | C# | yes | Disabled | RunOnce.cmd (service list) |
 | Quick Access in File Explorer | Disabled / Enabled | C# | no (Explorer) | Disabled | RunOnce.cmd (`HubMode`) |
