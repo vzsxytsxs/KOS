@@ -3090,7 +3090,7 @@ tweak kos-start-cpu-drawing
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "KOS Start, its taskbar menu and its quick panel (Win\u002BA) are drawn by the processor instead of the graphics card, so KOS Start doesn\u0027t keep the video driver loaded and uses less memory; the animations can be less smooth. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json). KOS Engine starts KOS Start again when you change this: for a moment the Windows key and Win\u002BA don\u0027t open it."
+  Description = "KOS Start, its taskbar menu and its quick panel (Win\u002BA) are drawn by the processor instead of the graphics card, so KOS Start doesn\u0027t keep the video driver loaded and uses less memory; the animations can be less smooth. KOS Engine starts KOS Start again when you change this: for a moment the Windows key and Win\u002BA don\u0027t open it."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
@@ -3117,21 +3117,27 @@ tweak kos-start-cpu-drawing
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Start: draw with the processor KOS Start, its taskbar menu and its quick panel (Win\u002BA) are drawn by the processor instead of the graphics card, so KOS Start doesn\u0027t keep the video driver loaded and uses less memory; the animations can be less smooth. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json). KOS Engine starts KOS Start again when you change this: for a moment the Windows key and Win\u002BA don\u0027t open it. Visuals Start menu"
+  SearchText = "KOS Start: draw with the processor KOS Start, its taskbar menu and its quick panel (Win\u002BA) are drawn by the processor instead of the graphics card, so KOS Start doesn\u0027t keep the video driver loaded and uses less memory; the animations can be less smooth. KOS Engine starts KOS Start again when you change this: for a moment the Windows key and Win\u002BA don\u0027t open it. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
-  Source = "shell\\start\\StartCore.cpp (start.json)"
+  Source = "shell\\start\\KosStart.cpp (CpuDrawing)"
   Specs = [
     { SettingSpec
         Optional = False
-        Setting = { KosStartDrawingSetting
-            Display = "%LocalAppData%\\KOS\\Start\\start.json \u2192 drawing"
-            Key = "kosstart:drawing"
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Start \u2192 CpuDrawing"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Start\\CpuDrawing"
+            Kind = DWord
             MachineWide = False
+            Name = "CpuDrawing"
+            Path = "Software\\TheKOS\\Start"
+            RequiredKey = null
+            RequiredKeyMessage = null
           }
         Targets = {
-          off: Target { Ignore = False, Value = gpu, AbsentAlsoMatches = False }
-          on: Target { Ignore = False, Value = cpu, AbsentAlsoMatches = False }
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
         }
       }
   ]
