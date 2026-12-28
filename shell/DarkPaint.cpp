@@ -315,7 +315,7 @@ namespace
         const bool window = GetObjectType(dc) == OBJ_DC;
         if (!window) BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
         GdiFlush();
-        if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = RGB(GetBValue(Back), GetGValue(Back), GetRValue(Back));
+        if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = Back; // a gray: the same in either order
         const auto pixels = static_cast<DWORD*>(bits);
         const SIZE_T count = static_cast<SIZE_T>(w) * h;
         for (SIZE_T i = 0; i < count; i++) before[i] = pixels[i] & 0xFFFFFF;

@@ -153,6 +153,9 @@ namespace
             SetBkColor(reinterpret_cast<HDC>(w), Field);
             return reinterpret_cast<LRESULT>(g_field);
         case WM_ERASEBKGND:
+            // A dialog may draw more than a background here (Services' description): its own drawing comes out dark, and what Windows
+            // fills for it takes the color answered to WM_CTLCOLORDLG.
+            if (wchar_t cls[8] = {}; GetClassNameW(h, cls, 8) && Is(cls, L"#32770") && DefSubclassProc(h, msg, w, l)) return 1;
             Fill(reinterpret_cast<HDC>(w), h, g_back);
             return 1;
         case WM_NOTIFY:
@@ -485,6 +488,7 @@ namespace
 
     void ParentColors(HWND h)
     {
+        if (dark::Skip(128)) return;
         if (auto parent = GetParent(h)) SetWindowSubclass(parent, FrameProc, FrameId, 0);
     }
 
@@ -506,6 +510,7 @@ namespace
         const bool top = GetAncestor(h, GA_ROOT) == h;
         if (InWinForms(h))
         {
+            if (dark::Skip(2048)) return;
             // Its text boxes and lists are Windows' own, which draw their text from inside Windows: the colors their parent answers.
             if (wcsstr(cls, L".EDIT.") || wcsstr(cls, L".LISTBOX.") || wcsstr(cls, L".COMBOBOX.")) ParentColors(h);
             if (top)
@@ -516,12 +521,19 @@ namespace
             }
             return;
         }
+        if (dark::Skip(512)) return;
+#ifdef KOS_SHELL_PROBE
+        wchar_t skipped[64] = {};
+        GetEnvironmentVariableW(L"KOS_DARK_NOCLASS", skipped, 64);
+        if (Is(cls, skipped)) return;
+        if (!Is(skipped, L"allow"))
+#endif
         if (g_allowDark) g_allowDark(h, TRUE);
         if (!dark::Skip(8) && (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE))) SetWindowSubclass(h, EdgeProc, EdgeId, 0);
         if (top || Is(cls, L"#32770"))
         {
             if (!dark::Skip(1)) EnableThemeDialogTexture(h, ETDT_DISABLE); // a property page's light tab texture, behind its controls' corners
-            SetWindowSubclass(h, FrameProc, FrameId, 0);
+            if (!dark::Skip(1024)) SetWindowSubclass(h, FrameProc, FrameId, 0);
             if (top)
             {
                 BOOL dark = TRUE;
@@ -584,7 +596,7 @@ namespace
             SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
             ParentColors(h);
         }
-        else if (Is(cls, TOOLBARCLASSNAMEW))
+        else if (Is(cls, TOOLBARCLASSNAMEW) && !dark::Skip(256))
         {
             // Its notifications go to the window TB_SETPARENT named, which may not be its parent: read (set and put back) and subclass it.
             const auto target = reinterpret_cast<HWND>(SendMessageW(h, TB_SETPARENT, reinterpret_cast<WPARAM>(GetParent(h)), 0));
