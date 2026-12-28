@@ -68,7 +68,9 @@ public static partial class KosCatalog
         (start.Ask, start.AskTexts) = (option => option == "openshell" ? OpenShellPackage.Question() : null, (Txt.OpenShellAskTitle, Txt.OpenShellAskApply));
         var dialogs = all.First(t => t.Id == DarkMode.FileDialogsId);
         (dialogs.Ask, dialogs.AskTexts) = (option => DarkMode.Question(option, SystemInfo.AntiCheatCompat.IsOn()), (Txt.DarkFileDialogsAskTitle, Txt.DarkFileDialogsAskApply));
-        dialogs.Refuse = option => DarkMode.Refusal(option, DarkMode.Read);
+        var dark = all.First(t => t.Id == DarkMode.WindowsId);
+        (dark.Ask, dark.AskTexts) = (option => DarkMode.MainQuestion(option, SystemInfo.AntiCheatCompat.IsOn(), DarkMode.Read), dialogs.AskTexts);
+        dialogs.Refuse = DarkMode.RefuseFileDialogs;
         return all;
     }
     internal static List<ActionItem> BuildAllActions() => BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();

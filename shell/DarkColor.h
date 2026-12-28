@@ -1,5 +1,5 @@
 // Dark mode's color rule (KosDark.cpp, DarkPaint.cpp): which color a color drawn by a light program becomes. By value, never by
-// control. Pure functions, exported through DarkColorOf for the xUnit tests (DarkColorTests).
+// control. Pure functions, exported through DarkColorOf for the xUnit tests (DarkModeTests).
 #pragma once
 #include <windows.h>
 #include <algorithm>

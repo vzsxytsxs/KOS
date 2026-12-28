@@ -20,5 +20,3 @@ namespace dark
     void ReadContrast();
     bool On();
 }
-#endif
-}

@@ -72,17 +72,65 @@ public class DarkModeTests
     [InlineData(@"System32\fontdrvhost.exe")]
     [InlineData(@"System32\conhost.exe")]
     [InlineData(@"System32\dllhost.exe")]
+    [InlineData(@"System32\mshta.exe")]
+    [InlineData(@"System32\wscript.exe")]
+    [InlineData(@"System32\taskhostw.exe")]
+    [InlineData(@"System32\svchost.exe")]
+    [InlineData(@"System32\userinit.exe")]
+    [InlineData(@"System32\sihost.exe")]
+    [InlineData(@"System32\ApplicationFrameHost.exe")]
+    [InlineData(@"System32\RuntimeBroker.exe")]
+    [InlineData(@"System32\ctfmon.exe")]
+    [InlineData(@"System32\Taskmgr.exe")]
+    [InlineData(@"System32\OpenWith.exe")]
+    [InlineData(@"System32\msiexec.exe")]
+    [InlineData(@"System32\regsvr32.exe")]
+    [InlineData(@"System32\WerFault.exe")]
     [InlineData(@"SysWOW64\regedit.exe")]
     [InlineData(@"ImmersiveControlPanel\SystemSettings.exe")]
     public void TheExceptionsAreNeverTaken(string exe) => Assert.Equal(0, Target(Path.Combine(Win, exe)));
+
+    [Fact]
+    public void TheShellsXamlHostsAreNeverTaken()
+    {
+        var hosts = Directory.EnumerateFiles(Path.Combine(Win, "SystemApps"), "*.exe", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToList();
+        Assert.All(hosts, exe => Assert.Equal(0, Target(exe)));
+    }
+
+    /// <summary>This process is the user's own, 64-bit and unprotected; the system's aren't.</summary>
+    [Fact]
+    public void OnlyAnOrdinaryProcessOfThisUser()
+    {
+        using var own = ProcessControl.Open(Environment.ProcessId, Native.ProcessQueryLimited)!;
+        Assert.True(Ordinary(own));
+        foreach (var name in new[] { "csrss", "services", "lsass", "winlogon" })
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+                using (p)
+                    if (ProcessControl.Open(p.Id, Native.ProcessQueryLimited) is { } h) using (h) Assert.False(Ordinary(h), name);
+        var light = Path.Combine(Win, @"SysWOW64\ping.exe"); // a 32-bit program
+        using var small = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(light, "-n 20 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        try { using var h = ProcessControl.Open(small.Id, Native.ProcessQueryLimited)!; Assert.False(Ordinary(h)); } finally { small.Kill(); }
+    }
 
     [Fact]
     public void Rundll32OnlyForAControlPanelApplet()
     {
         var exe = Path.Combine(Win, @"System32\rundll32.exe");
         Assert.Equal(1, Target(exe, @"""C:\Windows\system32\rundll32.exe"" Shell32.dll,Control_RunDLL mmsys.cpl"));
+        Assert.Equal(1, Target(exe, @"rundll32 C:\Windows\System32\shell32.dll,Control_RunDLLAsUser timedate.cpl"));
         Assert.Equal(0, Target(exe, "rundll32 other.dll,Entry"));
+        Assert.Equal(0, Target(exe, "rundll32 other.dll,Entry shell32.dll,Control_RunDLL")); // only as what it runs
+        Assert.Equal(0, Target(exe, "shell32.dll,Control_RunDLL"));
         Assert.Equal(0, Target(exe)); // a command line that can't be read
+    }
+
+    [Fact]
+    public void FileExplorerEndingWithin30SecondsOfGettingItIsACrash()
+    {
+        var loaded = new DateTime(2026, 12, 28).ToFileTimeUtc();
+        Assert.False(EndedSoon(loaded, 0)); // still running
+        Assert.True(EndedSoon(loaded, loaded + TimeSpan.FromSeconds(29).Ticks));
+        Assert.False(EndedSoon(loaded, loaded + TimeSpan.FromSeconds(31).Ticks));
     }
 
     static readonly string[] On = [DarkApps.Windows], Both = [DarkApps.Windows, OtherDialogs];

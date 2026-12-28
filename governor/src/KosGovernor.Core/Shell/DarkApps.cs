@@ -17,7 +17,7 @@ namespace KosGovernor.Core;
 /// <item>Never a process of another user or SYSTEM, a protected one, a 32-bit one (<see cref="Ordinary"/>), nor a console window.</item>
 /// <item>File Explorer only once it shows a dialog (#32770; the DLL then darkens only dialogs there), rundll32 only while it runs a
 /// Control Panel applet.</item>
-/// <item>No game gets the DLL, and no program outside the Windows folder but for the second switch: there only when it shows Windows'
+/// <item>No game KOS knows gets the DLL, and no program outside the Windows folder but for the second switch: there only when it shows Windows'
 /// Open or Save window (FileDialogHook), never while gamemode is on, never a game nor an anti-cheat (<see cref="FileDialogs"/>).</item>
 /// <item>Off applies to programs started afterwards: an open window stays dark until it's closed.</item>
 /// <item>A second instance does the same for KOS Shell's folder fix (NoBlankFolders = 1, shell\KosFolders.cpp): File Explorer gets the DLL
@@ -85,6 +85,35 @@ internal sealed unsafe class DarkApps
     }
 
     const string Dialog = "#32770";
+    /// <summary>In the WM_NULL that starts the DLL, so it can tell it from another program's (the same value in shell\KosDark.cpp).</summary>
+    static readonly IntPtr Mark = 0x4B4F53;
+
+    // ---------- File Explorer's crash guard ----------
+    SafeProcessHandle? _explorer;
+    long _explorerCreated, _explorerLoaded;
+    bool _explorerRefused;
+
+    /// <summary>
+    /// File Explorer gets the DLL, unless the one before it ended within 30 s of getting it: then no other does until the switch is
+    /// turned off and on. shortcut: kept in memory, so the engine's next start tries once more; a journal as ShellHost's if that isn't enough.
+    /// </summary>
+    bool GuardExplorer(int pid, long created)
+    {
+        if (created == _explorerCreated) return true;
+        if (_explorer is { } last && Native.GetProcessTimes(last, out _, out var ended, out _, out _) && EndedSoon(_explorerLoaded, ended))
+        {
+            if (!_explorerRefused) Log.Warn($"{_label}: File Explorer ended right after KOS Shell went into it; its dialogs stay as Windows draws them until the switch is turned off and on.");
+            _explorerRefused = true;
+        }
+        if (_explorerRefused) return false;
+        _explorer?.Dispose();
+        _explorer = ProcessControl.Open(pid, Native.ProcessQueryLimited);
+        (_explorerCreated, _explorerLoaded) = (created, DateTime.UtcNow.ToFileTimeUtc());
+        return true;
+    }
+
+    /// <summary>File times; <paramref name="ended"/> 0: still running.</summary>
+    internal static bool EndedSoon(long loaded, long ended) => ended != 0 && ended - loaded < TimeSpan.FromSeconds(30).Ticks;
 
     /// <summary>
     /// A program outside Windows whose Open and Save windows may go dark: not while gamemode is on, not in the Windows folder (the rule
@@ -128,6 +157,10 @@ internal sealed unsafe class DarkApps
         _wanted = wanted;
         if (wanted.Length == 0)
         {
+            _explorerRefused = false;
+            _explorer?.Dispose();
+            _explorer = null;
+            _explorerCreated = 0;
             if (_hook != IntPtr.Zero) { UnhookWinEvent(_hook); _hook = IntPtr.Zero; }
             return;
         }
@@ -176,6 +209,7 @@ internal sealed unsafe class DarkApps
             var verdict = Dark(_wanted, Target(exe, process), windowClass, () => Ordinary(process), () => OtherProgram?.Invoke(exe) == true, () => IsFileDialog(hwnd));
             _seen[key] = verdict is Verdict.NotYet or Verdict.FileDialog; // each Open or Save window: the DLL takes only the one it is told
             if (verdict is Verdict.Never or Verdict.NotYet) return;
+            if (Path.GetFileName(exe).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) && !GuardExplorer((int)pid, created)) { _seen[key] = false; return; }
             if (verdict == Verdict.FileDialog) proc = _dialogProc;
         }
         var app = Path.GetFileName(exe);
@@ -192,11 +226,11 @@ internal sealed unsafe class DarkApps
         if (hook == IntPtr.Zero) { Log.Warn($"{_label}: {app} (pid {pid}) couldn't be hooked (error {Marshal.GetLastWin32Error()})."); return; }
         bool answered;
         // WM_NULL, SMTO_ABORTIFHUNG: the hook runs in the app. Short: the tray thread waits (the killswitch hotkey arrives there too).
-        try { answered = SendMessageTimeout(hwnd, 0, IntPtr.Zero, IntPtr.Zero, 2, 1000, out _) != IntPtr.Zero; }
+        try { answered = SendMessageTimeout(hwnd, 0, Mark, IntPtr.Zero, 2, 1000, out _) != IntPtr.Zero; }
         finally { UnhookWindowsHookEx(hook); }
         if (answered && LoadedBuild((int)pid) is true) Log.Info($"{_label}: KOS Shell in {app} (pid {pid}).");
         // Busy: tried again at its next window, once (each try holds the tray thread up to a second).
-        else if (!answered) { if (_retried.Add(key)) _seen.Remove(key); else Log.Warn($"{_label}: {app} (pid {pid}) didn't answer twice; left as it is."); }
+        else if (!answered) { if (_retried.Add(key)) _seen.Remove(key); else { _seen[key] = false; Log.Warn($"{_label}: {app} (pid {pid}) didn't answer twice; left as it is."); } }
         else Log.Warn($"{_label}: KOS Shell didn't load into {app} (pid {pid}).");
     }
 
@@ -208,7 +242,7 @@ internal sealed unsafe class DarkApps
     }
 
     /// <summary>A 64-bit process of this user, not protected. Anything that can't be read: no.</summary>
-    static bool Ordinary(SafeProcessHandle process)
+    internal static bool Ordinary(SafeProcessHandle process)
     {
         var protection = new byte[1];
         if (NtQueryInformationProcess(process, 61, protection, 1, out _) != 0 || protection[0] != 0) return false; // ProcessProtectionInformation

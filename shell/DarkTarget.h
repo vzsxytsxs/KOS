@@ -23,6 +23,9 @@ namespace dark
         { L"openwith.exe", L"XAML, dark by itself" }, { L"pickerhost.exe", L"XAML, dark by itself" }, { L"taskmgr.exe", L"XAML, dark by itself" },
         { L"dllhost.exe", L"runs other programs' components" }, { L"prevhost.exe", L"runs other programs' components" }, { L"msiexec.exe", L"runs other programs' installers" },
         { L"regsvr32.exe", L"runs other programs' components" }, { L"werfault.exe", L"works on a program that crashed, a game included" },
+        { L"mshta.exe", L"runs other programs' pages" }, { L"wscript.exe", L"runs scripts" }, { L"cscript.exe", L"runs scripts" },
+        { L"powershell.exe", L"runs scripts, their windows included" }, { L"powershell_ise.exe", L"draws by itself (WPF)" },
+        { L"taskhostw.exe", L"runs other programs' tasks" }, { L"smartscreen.exe", L"a security question" }, { L"bcastdvr.exe", L"records games" },
         { L"presentationhost.exe", L"runs other programs' pages" },
     };
 
@@ -48,8 +51,9 @@ namespace dark
         wchar_t windows[MAX_PATH];
         const int n = static_cast<int>(GetSystemWindowsDirectoryW(windows, MAX_PATH)), length = exe ? lstrlenW(exe) : 0;
         if (n <= 0 || n >= MAX_PATH || length <= n + 1 || length >= MAX_PATH || exe[n] != L'\\' || !Same(exe, n, windows)) return None;
-        // Folders of XAML hosts (search, Start, the shell experience, text input, Settings) and of 32-bit programs (the DLL is 64-bit).
-        for (const auto folder : { L"\\SystemApps\\", L"\\ImmersiveControlPanel\\", L"\\SysWOW64\\" })
+        // Folders of XAML hosts (search, Start, the shell experience, text input, Settings), of 32-bit programs (the DLL is 64-bit) and
+        // of .NET's hosts of other programs' code.
+        for (const auto folder : { L"\\SystemApps\\", L"\\ImmersiveControlPanel\\", L"\\SysWOW64\\", L"\\Microsoft.NET\\" })
             if (const int f = lstrlenW(folder); length > n + f && Same(exe + n, f, folder)) return None;
         const wchar_t* name = exe + length;
         while (name[-1] != L'\\') name--;
@@ -60,10 +64,16 @@ namespace dark
         if (size == 12 && Same(name, 12, L"explorer.exe")) return ExplorerDialogs;
         if (size == 12 && Same(name, 12, L"rundll32.exe"))
         {
+            // Its first argument, right after the program's name: shell32.dll (with or without its folder) and Control_RunDLL.
+            const wchar_t* at = commandLine ? commandLine : L"";
+            if (*at == L'"') { do at++; while (*at && *at != L'"'); if (*at) at++; }
+            else while (*at && *at != L' ' && *at != L'\t') at++;
+            while (*at == L' ' || *at == L'\t' || *at == L'"') at++;
+            const wchar_t* dll = at;
+            for (; *at && *at != L','; at++) if (*at == L'\\') dll = at + 1;
             constexpr wchar_t applet[] = L"shell32.dll,Control_RunDLL";
             constexpr int part = _countof(applet) - 1;
-            for (int i = 0, all = commandLine ? lstrlenW(commandLine) : 0; i + part <= all; i++)
-                if (Same(commandLine + i, part, applet)) return Program;
+            if (lstrlenW(dll) >= part && Same(dll, part, applet)) return Program;
             return None;
         }
         return Program;

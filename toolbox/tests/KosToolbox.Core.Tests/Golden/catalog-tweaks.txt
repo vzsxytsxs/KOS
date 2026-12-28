@@ -2299,8 +2299,8 @@ tweak kos-bar-backdrop
   Tab = "Visuals"
   WindowsDefault = null
 tweak dark-windows
-  Ask = null
-  AskTexts = (, )
+  Ask = <delegate>
+  AskTexts = (Turn it on with anti-cheat compatibility on?, Turn on)
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2363,7 +2363,7 @@ tweak dark-file-dialogs
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into games, anti-cheats or protected programs, and into nothing while gamemode is on. 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened."
+  Description = "Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into the games KOS knows, anti-cheats or protected programs, and into nothing new while gamemode is on (a program that already has it keeps it until it closes). 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Dark mode"
@@ -2390,7 +2390,7 @@ tweak dark-file-dialogs
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Dark Open and Save in other programs too (KOS Shell) Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into games, anti-cheats or protected programs, and into nothing while gamemode is on. 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened. Visuals Dark mode"
+  SearchText = "Dark Open and Save in other programs too (KOS Shell) Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into the games KOS knows, anti-cheats or protected programs, and into nothing new while gamemode is on (a program that already has it keeps it until it closes). 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened. Visuals Dark mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"

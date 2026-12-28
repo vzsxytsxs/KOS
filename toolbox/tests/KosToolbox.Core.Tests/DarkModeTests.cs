@@ -68,6 +68,24 @@ public class DarkModeTests
     }
 
     [Fact]
+    public void TurningDarkModeOnAgainAsksToo_WhenTheSecondSwitchWasLeftOn()
+    {
+        object? Left(string name) => name == "DarkFileDialogs" ? 1 : null;
+        Assert.Equal(Txt.DarkFileDialogsAsk, DarkMode.MainQuestion(Tweak.On, true, Left));
+        Assert.Null(DarkMode.MainQuestion(Tweak.On, false, Left));
+        Assert.Null(DarkMode.MainQuestion(Tweak.Off, true, Left));
+        Assert.Null(DarkMode.MainQuestion(Tweak.On, true, _ => null)); // never into other programs: nothing to ask
+        Assert.NotNull(KosCatalog.Find("dark-windows")!.Ask);
+    }
+
+    /// <summary>The old switches are carried over where the programs start; nothing else would notice the call missing.</summary>
+    [Theory]
+    [InlineData(@"toolbox\src\KosToolbox\App.xaml.cs")]
+    [InlineData(@"governor\src\KosGovernor.Core\Engine\EngineHost.cs")]
+    public void TheOldSwitchesAreCarriedOverAtStart(string file) =>
+        Assert.Contains("DarkMode.CarryOver()", File.ReadAllText(Path.Combine(ImageImportTests.ImageRoot(), "..", file)));
+
+    [Fact]
     public void TurningThemOnWithAntiCheatCompatibilityOnAsksFirst()
     {
         var was = AntiCheatCompat.OnOverride;

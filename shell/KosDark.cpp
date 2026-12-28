@@ -725,7 +725,10 @@ extern "C" LRESULT CALLBACK DarkHook(int code, WPARAM w, LPARAM l)
 /// The same for the Open or Save window of a program that isn't Windows': the window the message was sent to, and only that one.
 extern "C" LRESULT CALLBACK FileDialogHook(int code, WPARAM w, LPARAM l)
 {
-    if (const auto message = reinterpret_cast<const CWPSTRUCT*>(l); code == HC_ACTION && message->message == WM_NULL && Allowed() == Scope::None && !dark::IsSystem())
+    constexpr WPARAM EngineMark = 0x4B4F53; // DarkApps.Mark: another program's WM_NULL to this thread isn't the engine's
+    wchar_t cls[8] = {};
+    if (const auto message = reinterpret_cast<const CWPSTRUCT*>(l); code == HC_ACTION && message->message == WM_NULL && message->wParam == EngineMark
+        && GetClassNameW(message->hwnd, cls, 8) && Is(cls, L"#32770") && Allowed() == Scope::None && !dark::IsSystem())
     {
         g_files = message->hwnd;
         if (g_started) { dark::PatchNew(); Darken(message->hwnd); }

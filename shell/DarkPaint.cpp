@@ -1,6 +1,7 @@
 // Dark mode's drawing: Windows' drawing functions are replaced in this process by ones that change the color as it is painted.
-// Only pointers change, never code: the import tables of the loaded modules (delay-loaded slots too) and, in Windows' own programs,
-// the export tables of the drawing DLLs, so modules loaded later and GetProcAddress get the same functions. What is recolored is
+// No code of Windows or of the program is changed, only pointers: the import tables of the loaded modules (delay-loaded slots too) and, in Windows' own programs,
+// the export tables of the drawing DLLs, so modules loaded later and GetProcAddress get the same functions (through small jumps written to
+// a page of this DLL's own, never writable and executable at once). What is recolored is
 // decided by value (DarkColor.h) and only for a screen DC: printing, metafiles, one-bit masks and copied images stay as they are.
 #include "DarkPaint.h"
 #include "DarkColor.h"
@@ -443,10 +444,22 @@ namespace
             if (hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
         return nullptr;
     }
-    void* Replacement(const char* name)
+    /// By name, for a function of this DLL only (another DLL may export a "Rectangle" of its own). An API set names Windows' DLLs.
+    void* Replacement(const char* name, const wchar_t* dll)
     {
         for (const auto& hook : g_hooks)
-            if (hook.from[0] && strcmp(hook.name, name) == 0) return hook.to; // found: its DLL is loaded and stays
+            if (hook.from[0] && strcmp(hook.name, name) == 0) // found: its DLL is loaded and stays
+                return CompareStringOrdinal(dll, -1, hook.dll, -1, TRUE) == CSTR_EQUAL ? hook.to : nullptr;
+        return nullptr;
+    }
+    void* Delayed(const char* name, const char* from)
+    {
+        wchar_t dll[64] = {};
+        if (!MultiByteToWideChar(CP_ACP, 0, from, -1, dll, 64)) return nullptr;
+        const bool set = CompareStringOrdinal(dll, 11, L"api-ms-win-", 11, TRUE) == CSTR_EQUAL || CompareStringOrdinal(dll, 11, L"ext-ms-win-", 11, TRUE) == CSTR_EQUAL;
+        for (const auto& hook : g_hooks)
+            if (hook.from[0] && wcscmp(hook.dll, L"gdiplus.dll") != 0 && strcmp(hook.name, name) == 0) // a program can have two copies of GDI+: by address only
+                return set || CompareStringOrdinal(dll, -1, hook.dll, -1, TRUE) == CSTR_EQUAL ? hook.to : nullptr;
         return nullptr;
     }
     void* Original(const char* name)
@@ -456,6 +469,9 @@ namespace
         return nullptr;
     }
 
+    /// The page's protection is put back: Internet Properties' own delay loading ends the program when it finds its table left writable.
+    /// A page the loader has just made writable is written and left to it. shortcut: a delay-load on another thread that starts between
+    /// our look and our putting it back would fault (microseconds, once per table); stopping the threads meanwhile, if it's ever seen.
     template <typename T>
     void Write(T* slot, T value)
     {
@@ -463,11 +479,12 @@ namespace
         if (!VirtualQuery(slot, &page, sizeof page)) return;
         // Never a page that is writable and executable at once.
         if (page.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) return;
-        DWORD old;
-        if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return;
+        const bool readOnly = !(page.Protect & (PAGE_READWRITE | PAGE_WRITECOPY));
+        DWORD old = 0;
+        if (readOnly && !VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return;
         if constexpr (sizeof(T) == 8) InterlockedExchange64(reinterpret_cast<LONG64*>(slot), reinterpret_cast<LONG64>(value));
         else InterlockedExchange(reinterpret_cast<LONG*>(slot), static_cast<LONG>(value));
-        VirtualProtect(slot, sizeof *slot, old, &old);
+        if (readOnly) VirtualProtect(slot, sizeof *slot, old, &old);
     }
 
     const IMAGE_NT_HEADERS* Headers(HMODULE module)
@@ -499,9 +516,9 @@ namespace
                 for (auto name = reinterpret_cast<const IMAGE_THUNK_DATA*>(base + d->ImportNameTableRVA); name->u1.AddressOfData; name++, slot++)
                 {
                     // By name: a slot not used yet still points at its loader stub.
-                    const auto to = IMAGE_SNAP_BY_ORDINAL(name->u1.Ordinal) ? Replacement(*slot)
-                        : Replacement(reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + name->u1.AddressOfData)->Name);
-                    if (to && *slot != to) Write(slot, to);
+                    const auto to = IMAGE_SNAP_BY_ORDINAL(name->u1.Ordinal) ? nullptr
+                        : Delayed(reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + name->u1.AddressOfData)->Name, reinterpret_cast<const char*>(base + d->DllNameRVA));
+                    if (const auto found = to ? to : Replacement(*slot); found && *slot != found) Write(slot, found);
                 }
             }
     }
@@ -545,7 +562,7 @@ namespace
         int count = 0;
         for (DWORD i = 0; i < exports->NumberOfNames && count < static_cast<int>(_countof(g_hooks)); i++)
         {
-            const auto to = Replacement(reinterpret_cast<const char*>(base + names[i]));
+            const auto to = Replacement(reinterpret_cast<const char*>(base + names[i]), dll);
             const auto slot = functions + ordinals[i];
             // A forwarded export is text, not code: the DLL it names is patched itself.
             if (!to || (*slot >= entry.VirtualAddress && *slot < entry.VirtualAddress + entry.Size)) continue;
@@ -561,8 +578,7 @@ namespace
         for (int i = 0; i < count; i++) Write(found[i].slot, found[i].rva);
     }
 
-    /// The loader can make a table read-only again between our protect and our write: our write faults and the slot is taken at the
-    /// next pass. A module with malformed headers ends here too.
+    /// The loader can make a table read-only between our check and our write: our write faults and the slot is taken at the next pass. A module with malformed headers ends here too.
     void PatchHeld(HMODULE module)
     {
         __try { PatchImports(module); }

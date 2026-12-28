@@ -93,9 +93,9 @@ public class HighRiskCatalogTests
     public void ANormalEntryNeverAsks()
     {
         // the exceptions: the start menu (it asks before downloading Open-Shell, OpenShellOnDemandTests) and the dark file dialogs (DarkModeTests)
-        foreach (var t in KosCatalog.Tweaks.Where(x => x.Risk == TweakRisk.Normal && x.Id is not ("start-menu" or "dark-file-dialogs")))
+        foreach (var t in KosCatalog.Tweaks.Where(x => x.Risk == TweakRisk.Normal && x.Id is not ("start-menu" or "dark-windows" or "dark-file-dialogs")))
             Assert.All(t.Options, o => Assert.Null(t.ConfirmationFor(o.Key)));
-        Assert.All(KosCatalog.Tweaks, t => Assert.True(t.Ask is null || t.Id is "start-menu" or "dark-file-dialogs", $"{t.Id}: may not ask"));
+        Assert.All(KosCatalog.Tweaks, t => Assert.True(t.Ask is null || t.Id is "start-menu" or "dark-windows" or "dark-file-dialogs", $"{t.Id}: may not ask"));
     }
 }
 
