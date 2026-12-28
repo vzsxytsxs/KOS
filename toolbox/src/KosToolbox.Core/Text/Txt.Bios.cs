@@ -94,7 +94,7 @@ public static partial class Txt
             "opcache" => lead + " " + L("The op cache holds instructions already decoded; off, every core works slower.", "O op cache guarda instruções já decodificadas; desligado, todos os núcleos ficam mais lentos."),
             "pstates" => lead + " " + L("This is how Windows asks the processor for more or less clock.", "É por aqui que o Windows pede mais ou menos clock ao processador."),
             "iommu" => antiCheatOn ? L("Kept on because anti-cheat compatibility mode is on: some games with an anti-cheat don't open without it.", "Fica ligado porque o modo de compatibilidade com anticheat está ligado: alguns jogos com anticheat não abrem sem ele.")
-                : L("Off because anti-cheat compatibility mode is off. Some games with an anti-cheat may not open without it.", "Desligado porque o modo de compatibilidade com anticheat está desligado. Alguns jogos com anticheat podem não abrir sem ele."),
+                : L("Off because anti-cheat compatibility mode is off. Without it, some games with an anti-cheat may not open, and Windows loses its protection against connected devices that read the memory directly (DMA).", "Desligado porque o modo de compatibilidade com anticheat está desligado. Sem ele, alguns jogos com anticheat podem não abrir, e o Windows perde a proteção contra dispositivos conectados que leem a memória diretamente (DMA)."),
             _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
         };
     }
@@ -102,7 +102,7 @@ public static partial class Txt
     // the question before turning VT-d or the IOMMU off
     public static string BiosIommuTitle => L("Turn off VT-d / IOMMU?", "Desligar o VT-d / IOMMU?");
     public static string BiosIommuMessage(IReadOnlyList<string> settings, IReadOnlyList<string> antiCheats) =>
-        L($"These settings will be turned off:\n{Bullets(settings)}\n\nSome games with an anti-cheat may not open without them.", $"Estas configurações serão desligadas:\n{Bullets(settings)}\n\nAlguns jogos com anticheat podem não abrir sem elas.")
+        L($"These settings will be turned off:\n{Bullets(settings)}\n\nWithout them, Windows loses its protection against connected devices that read the memory directly (DMA), and some games with an anti-cheat may not open.", $"Estas configurações serão desligadas:\n{Bullets(settings)}\n\nSem elas, o Windows perde a proteção contra dispositivos conectados que leem a memória diretamente (DMA), e alguns jogos com anticheat podem não abrir.")
         + (antiCheats.Count == 0 ? "" : " " + L($"Installed on this PC: {string.Join(", ", antiCheats)}.", $"Instalado neste PC: {string.Join(", ", antiCheats)}."));
     static string Bullets(IEnumerable<string> items) => string.Join("\n", items.Select(i => "• " + i));
     public static string BiosIommuKeep => L("Keep them on", "Manter ligadas");

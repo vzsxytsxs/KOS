@@ -44,7 +44,7 @@ public static partial class BiosRecommended
         A|=1;Enabled|APBDIS; DF APBDIS
         A|=P0;0?|Fixed SOC Pstate|From the hidden-settings script only (a raw option number): what it meant isn't confirmed, so Recommended leaves it out.
         A|=Typical Current Idle|Power Supply Idle Control
-        A|off|IOMMU|@iommu
+        A|off|IOMMU; DMAr Support|@iommu
         A|#100?|Package Power Limit; PPT Limit; PPT Limit [W]; Package Power Limit PPT|Limits the processor to 100 W (the value of the list); use your own number if the processor needs more.
 
         # Prefetchers and fabric (on)
@@ -75,7 +75,7 @@ public static partial class BiosRecommended
         A|off|CC6 memory region encryption; DRAM scrub time; Poison scrubber control; Redirect scrubber control; GMI encryption control; xGMI encryption control
         A|off|ACS Enable; PCIe ARI Support; PCIe ARI Enumeration; Enable AER Cap; CV test; Loopback Mode; SRIS; PCIe loopback Mode
         A|off|NBIO RAS Control; NBIO SyncFlood Generation; System Hub Watchdog Timer; NBIO Poison Consumption; Sata RAS Support; USB ecc SMI Enable; ALink RAS Support
-        A|off|eMMC Boot; Onboard PCIE LAN PXE ROM; PM L1 SS; Data Scramble; DMAr Support; Modern Standby Type; PSPP Policy; MCA error thresh enable; 1TB remap
+        A|off|eMMC Boot; Onboard PCIE LAN PXE ROM; PM L1 SS; Data Scramble; Modern Standby Type; PSPP Policy; MCA error thresh enable; 1TB remap
         A|off|MCA FruText; Log Transparent Errors; PCIe All Port ECRC; Advanced Error Reporting (AER); NPU Deep Sleep Enable; DRTM Support; AIM-T Support; SecureBio Support
         A|off|PCIe Power Management Features; Device Sleep for AHCI Port 0; Device Sleep for AHCI Port 1; Device Sleep for AHCI Port 2; Device Sleep for AHCI Port 3
         A|off|SMART Self Test; PPIN Opt-in; Data Poisoning; DRAM Post Package Repair; RCD Parity; Write CRC Enable; APP Center Download & Install

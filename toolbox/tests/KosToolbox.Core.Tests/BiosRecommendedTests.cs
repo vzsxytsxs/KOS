@@ -233,12 +233,14 @@ public class BiosRecommendedTests
     [Fact]
     public void AntiCheatModeKeepsTheIommuOn_OffItIsTurnedOff()
     {
-        foreach (var (cpu, names) in new[] { (Intel, VtdNames), (CpuSamples.I7_13700K, VtdNames), (Zen3, new[] { "IOMMU" }), (CpuSamples.R7950X3D, new[] { "IOMMU" }) })
+        foreach (var (cpu, names) in new[] { (Intel, VtdNames), (CpuSamples.I7_13700K, VtdNames), (Zen3, new[] { "IOMMU", "DMAr Support" }), (CpuSamples.R7950X3D, new[] { "IOMMU" }) })
             foreach (var name in names)
             {
                 var full = Script(List(name, "*[01]Enabled", "[00]Disabled", "[0F]Auto"));
                 var noAuto = Script(List(name, "[01]Enabled", "*[00]Disabled"));
-                Assert.Equal("0F", Rec(full, cpu, name, antiCheatOn: true)?.Value);
+                Assert.Equal("01", Rec(full, cpu, name, antiCheatOn: true)?.Value); // on already: it isn't moved to Auto, which can mean off
+                Assert.Equal("0F", Rec(Script(List(name, "[01]Enabled", "*[00]Disabled", "[0F]Auto")), cpu, name, antiCheatOn: true)?.Value);
+                Assert.Equal("0F", Rec(Script(List(name, "[01]Enabled", "[00]Disabled", "*[0F]Auto")), cpu, name, antiCheatOn: true)?.Value);
                 Assert.Equal("01", Rec(noAuto, cpu, name, antiCheatOn: true)?.Value);
                 Assert.Equal("00", Rec(full, cpu, name, antiCheatOn: false)?.Value);
                 Assert.NotEqual(Rec(full, cpu, name, true)!.Why, Rec(full, cpu, name, false)!.Why);
@@ -251,7 +253,7 @@ public class BiosRecommendedTests
     [InlineData(0, false)]
     public void TheModeIsReadAsEveryKosProgramReadsIt(int stored, bool on)
     {
-        var s = Script(List("VT-d", "*[01]Enabled", "[00]Disabled", "[0F]Auto"));
+        var s = Script(List("VT-d", "[01]Enabled", "[00]Disabled", "*[0F]Auto"));
         Assert.Equal(on ? "0F" : "00", Rec(s, Intel, "VT-d", AntiCheatCompat.IsOn(() => stored, () => KosProfile.Advanced))?.Value);
     }
 
@@ -261,6 +263,10 @@ public class BiosRecommendedTests
     [InlineData("VT-d", "00", false)]         // off already
     [InlineData("AMD IOMMU", "01", true)]     // names the table doesn't have are asked about too
     [InlineData("AMD-Vi", "01", true)]
+    [InlineData("VT_d", "01", true)]          // the table finds it whatever the punctuation
+    [InlineData("DMAr Support", "01", true)]
+    [InlineData("Pre-boot DMA Protection", "01", true)]
+    [InlineData("BME DMA Mitigation", "01", false)]
     [InlineData("PVT DDR", "01", false)]
     [InlineData("SVM Mode", "01", false)]
     public void KnowsWhenAChangeTurnsTheIommuOff(string name, string current, bool asks)
@@ -271,6 +277,18 @@ public class BiosRecommendedTests
         Assert.Equal(asks, BiosRecommended.TurnsIommuOff(q, "0")); // the same number written another way
         Assert.False(BiosRecommended.TurnsIommuOff(q, "0F"));
         Assert.False(BiosRecommended.TurnsIommuOff(q, "01"));
+    }
+
+    [Fact]
+    public void OffIsRecognizedHoweverTheBiosWritesIt()
+    {
+        var q = Script(List("Control Iommu Pre-boot Behavior", "[00]Disable IOMMU", "*[01]Enable IOMMU during boot")).Questions[0];
+        Assert.True(BiosRecommended.TurnsIommuOff(q, "00"));
+        Assert.False(BiosRecommended.TurnsIommuOff(q, "01"));
+        q = Script("IOMMU Mode\nValue\t=<2>").Questions[0];
+        Assert.Equal(BiosKind.Numeric, q.Kind);
+        Assert.True(BiosRecommended.TurnsIommuOff(q, "0"));
+        Assert.False(BiosRecommended.TurnsIommuOff(q, "1"));
     }
 
     [Fact]

@@ -535,7 +535,7 @@ BiosFewSettings(Int32)[count=1] = "SCEWIN found only 1 settings: this BIOS doesn
 BiosFilter = "Filter settings"
 BiosIommuKeep = "Keep them on"
 BiosIommuKept = "They stay as they are. There was nothing else to write."
-BiosIommuMessage(IReadOnlyList<String>,IReadOnlyList<String>) = "These settings will be turned off:\n• [p0a]\n• [p0b]\n\nSome games with an anti-cheat may not open without them. Installed on this PC: [p1a], [p1b]."
+BiosIommuMessage(IReadOnlyList<String>,IReadOnlyList<String>) = "These settings will be turned off:\n• [p0a]\n• [p0b]\n\nWithout them, Windows loses its protection against connected devices that read the memory directly (DMA), and some games with an anti-cheat may not open. Installed on this PC: [p1a], [p1b]."
 BiosIommuMessage(IReadOnlyList<String>,IReadOnlyList<String>)[antiCheats=null] = !NullReferenceException
 BiosIommuMessage(IReadOnlyList<String>,IReadOnlyList<String>)[settings=null] = !ArgumentNullException
 BiosIommuNotConfirmed(String) = "\"[p0]\" would be turned off without your confirmation, so nothing was written."

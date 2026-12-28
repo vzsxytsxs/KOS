@@ -135,7 +135,8 @@ public static partial class BiosRecommended
             var key = Normalize(q.Name);
             if (!index.ByName.TryGetValue(key, out var row)) row = index.Prefixes.FirstOrDefault(p => key.StartsWith(p.Prefix, StringComparison.Ordinal)).Row;
             if (row is null) continue;
-            var target = antiCheatOn && IsIommu(q.Name) ? Target.AutoOrOn : cpu.Kind == CpuKind.IntelNoECores ? row.Target : row.Other ?? row.Target;
+            var target = antiCheatOn && IsIommu(q.Name) ? Resolve(q, Target.On) is { } on && NvramScript.SameValue(q, q.Current, on) ? Target.On : Target.AutoOrOn // on already: Auto can mean off on some boards
+                : cpu.Kind == CpuKind.IntelNoECores ? row.Target : row.Other ?? row.Target;
             if (Resolve(q, target) is { } value && NvramScript.Check(q, value) is null)
                 result[q.Key] = new BiosRecommendation(value, NvramScript.Describe(q, value), row.Note, row.Optional,
                     row.Why is null ? null : Txt.BiosWhy(row.Why, cpu.Kind, antiCheatOn));
@@ -145,15 +146,19 @@ public static partial class BiosRecommended
 
     // ---------- the IOMMU ----------
 
-    static readonly Regex IommuName = new(@"iommu|\bvt-?d\b|\bamd-vi\b|directed i/?o", RegexOptions.IgnoreCase);
+    static readonly Regex IommuName = new(@"iommu|\bvt-?d\b|\bamd-vi\b|directed i/?o|\bdmar\b|\bdma (protection|remap)", RegexOptions.IgnoreCase);
 
-    /// <summary>A setting of the IOMMU (VT-d on Intel), which some anti-cheats need, whatever the board calls it.</summary>
-    internal static bool IsIommu(string name) => IommuName.IsMatch(name);
+    /// <summary>A setting of the IOMMU (VT-d on Intel), which some anti-cheats need, whatever the board calls it: a name like those, or one the table finds as such.</summary>
+    internal static bool IsIommu(string name) => IommuName.IsMatch(name)
+        || new[] { Indexes.Value.Amd, Indexes.Value.Intel }.Any(i => i.ByName.TryGetValue(Normalize(name), out var row) && row.Why == "iommu");
 
     /// <summary>Writing <paramref name="value"/> takes an IOMMU setting from on or Auto (or not known) to off: the user is asked first.</summary>
     public static bool TurnsIommuOff(BiosQuestion q, string value) => IsIommu(q.Name) && IsOff(q, value) && !IsOff(q, q.Current);
 
-    static bool IsOff(BiosQuestion q, string? value) => value is not null && Resolve(q, Target.Off) is { } off && NvramScript.SameValue(q, value, off);
+    /// <summary>Wider than what the table looks for, so the question isn't skipped: "Disable IOMMU" and a number set to 0 are off too.</summary>
+    static bool IsOff(BiosQuestion q, string? value) => value is not null && (q.Kind == BiosKind.Options
+        ? q.Options.Any(o => NvramScript.SameValue(q, value, o.Value) && Normalize(o.Label) is var label && (label is "off" or "no" || label.StartsWith("disable", StringComparison.Ordinal)))
+        : NvramScript.SameValue(q, value, "0"));
 
     /// <summary>The value (in the script's format) that means <paramref name="t"/> in this question; null if the BIOS offers nothing like it.</summary>
     static string? Resolve(BiosQuestion q, Target t)

@@ -156,7 +156,7 @@ public sealed class BiosIommuTests : IDisposable
     public void TheQuestionNamesTheSettingsAndTheInstalledAntiCheats()
     {
         var text = Txt.BiosIommuMessage(["VT-d", "IGD VTD Enable"], [AntiCheats.Faceit]);
-        foreach (var part in new[] { "VT-d", "IGD VTD Enable", AntiCheats.Faceit }) Assert.Contains(part, text);
+        foreach (var part in new[] { "VT-d", "IGD VTD Enable", "DMA", AntiCheats.Faceit }) Assert.Contains(part, text);
         Assert.DoesNotContain("Installed", Txt.BiosIommuMessage(["VT-d"], []));
     }
 }
