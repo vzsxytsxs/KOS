@@ -25,6 +25,8 @@ namespace
     std::atomic<bool> g_on{ false }, g_dirty{ false };
     thread_local HWND t_painting; // the window between BeginPaint and EndPaint: whose memory DCs these are
 
+    thread_local int t_theme; // inside a part that is recolored as a whole: what Windows draws it with is left alone
+
     bool Marked(HWND h)
     {
         const auto root = h ? GetAncestor(h, GA_ROOT) : nullptr;
@@ -34,7 +36,7 @@ namespace
     /// A DC whose drawing is recolored.
     bool Dark(HDC dc)
     {
-        if (!g_on.load(std::memory_order_relaxed) || !dc) return false;
+        if (!g_on.load(std::memory_order_relaxed) || !dc || t_theme) return false;
         const auto type = GetObjectType(dc);
         if (type != OBJ_DC && type != OBJ_MEMDC) return false;
         if (GetDeviceCaps(dc, TECHNOLOGY) != DT_RASDISPLAY) return false;
@@ -328,7 +330,8 @@ namespace
                     if ((pixels[i] & 0xFFFFFF) != before[i])
                     {
                         const auto p = reinterpret_cast<BYTE*>(pixels + i); // B, G, R, A
-                        Invert(p[2], p[1], p[0]);
+                        const auto color = RGB(p[2], p[1], p[0]);
+                        if (Spread(color) <= 80 || Bright(color) >= 190) Invert(p[2], p[1], p[0]); // a strong color (a progress bar) stays
                     }
             BitBlt(dc, box.left, box.top, w, h, memory, 0, 0, SRCCOPY);
         }
@@ -339,13 +342,11 @@ namespace
         return result;
     }
 
-    thread_local int t_theme; // inside one of these: Windows' own calls between them aren't recolored twice
-
     template <typename Draw>
     HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw)
     {
         RECT area;
-        if (!rect || t_theme || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
+        if (!rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
         if (!clip || !IntersectRect(&area, rect, clip)) area = *rect;
         t_theme++;
         const auto result = Recolor(dc, area, draw);
@@ -366,6 +367,12 @@ namespace
         return Themed(dc, rect, nullptr, [&](HDC to) { return DrawThemeEdge(theme, to, part, state, rect, edge, flags, content); });
     }
 
+    /// Check boxes, radio buttons and scroll arrows without a theme: Windows draws them with glyphs of a font, light and dark.
+    BOOL WINAPI HookDrawFrameControl(HDC dc, LPRECT rect, UINT type, UINT state)
+    {
+        return Themed(dc, rect, nullptr, [&](HDC to) { return DrawFrameControl(to, rect, type, state) ? S_OK : E_FAIL; }) == S_OK;
+    }
+
     HRESULT WINAPI HookDrawThemeTextEx(HTHEME theme, HDC dc, int part, int state, LPCWSTR text, int length, DWORD flags, LPRECT rect, const DTTOPTS* options)
     {
         if ((flags & DT_CALCRECT) || !Dark(dc)) return DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, options);
@@ -377,6 +384,7 @@ namespace
         else if (FAILED(GetThemeColor(theme, part, state, (dark.dwFlags & DTT_COLORPROP) ? dark.iColorPropId : TMT_TEXTCOLOR, &color))) color = GetTextColor(dc);
         dark.dwFlags = (dark.dwFlags & ~DTT_COLORPROP) | DTT_TEXTCOLOR;
         dark.crText = Foreground(color);
+        dark.dwFlags &= ~DTT_GLOWSIZE; // a white glow, made for dark text on glass
         return DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
     }
     HRESULT WINAPI HookDrawThemeText(HTHEME theme, HDC dc, int part, int state, LPCWSTR text, int length, DWORD flags, DWORD, LPCRECT rect)
@@ -418,7 +426,7 @@ namespace
     {
         HOOK("user32.dll", BeginPaint), HOOK("user32.dll", EndPaint), HOOK("user32.dll", FillRect), HOOK("user32.dll", FrameRect),
         HOOK("user32.dll", DrawEdge), HOOK("user32.dll", DrawTextW), HOOK("user32.dll", DrawTextA), HOOK("user32.dll", DrawTextExW),
-        HOOK("user32.dll", DrawTextExA), HOOK("user32.dll", DrawStateW),
+        HOOK("user32.dll", DrawTextExA), HOOK("user32.dll", DrawStateW), HOOK("user32.dll", DrawFrameControl),
         HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
         HOOK("gdi32.dll", PolylineTo), HOOK("gdi32.dll", ExtTextOutW), HOOK("gdi32.dll", ExtTextOutA), HOOK("gdi32.dll", TextOutW), HOOK("gdi32.dll", TextOutA),
         HOOK("gdi32.dll", ScriptTextOut), HOOK("gdi32.dll", ScriptStringAnalyse), HOOK("gdi32.dll", ScriptStringOut),
