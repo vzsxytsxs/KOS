@@ -154,8 +154,19 @@ public sealed class ThreadDirectorCoresTests : IDisposable
     }
 
     [Fact]
+    public void NothingIsTracedForAGameThatCantBeChanged()
+    {
+        _settings.FrameThread = true;
+        _game = _game with { CreateTime = _game.CreateTime + 1 }; // not the process it was: refused, as a protected game is
+        Run(3, 0.9);
+        Assert.NotNull(_director.Game);
+        Assert.Equal(0, _traces);
+    }
+
+    [Fact]
     public void ATraceThatDoesntStartIsTriedOnceAndTheRestWorks()
     {
+        if (TooSmall) return;
         var tries = 0;
         var director = new ThreadDirector(Topo) { Frames = _ => { tries++; throw new InvalidOperationException("no"); }, SaveJournal = _ => { } };
         _settings.FrameThread = true;
