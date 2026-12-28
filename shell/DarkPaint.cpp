@@ -5,6 +5,7 @@
 #include "DarkPaint.h"
 #include "DarkColor.h"
 #include <uxtheme.h>
+#include <vssym32.h>
 #include <usp10.h>
 #include <winternl.h>
 #include <psapi.h>
@@ -490,7 +491,7 @@ namespace
     bool InWindows(HMODULE module)
     {
         wchar_t path[MAX_PATH], windows[MAX_PATH];
-        const auto n = GetModuleFileNameW(module, path, MAX_PATH), w = GetSystemWindowsDirectoryW(windows, MAX_PATH);
+        const DWORD n = GetModuleFileNameW(module, path, MAX_PATH), w = GetSystemWindowsDirectoryW(windows, MAX_PATH);
         return n > w && n < MAX_PATH && w > 0 && w < MAX_PATH && path[w] == L'\\' && CompareStringOrdinal(path, w, windows, w, TRUE) == CSTR_EQUAL;
     }
 
