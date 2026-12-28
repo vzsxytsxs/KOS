@@ -4,6 +4,7 @@
 /toolbox/**/obj/
 /governor/**/bin/
 /governor/**/obj/
+/governor/tools/director-bench/results/
 /builder/**/bin/
 /builder/**/obj/
 /shell/bin/
