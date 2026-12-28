@@ -158,7 +158,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         if (game is not null && _game is not null)
         {
-            FollowFrames(s.FrameThread, game);
+            FollowFrames(s.FrameThread && _cores.Count > 0, game); // with no core to give, nothing asks who delivers them
             if (_compositor != 0) changed |= KeepCompositor(state, snapshot, game.SessionId);
             if (nowMs - _windowStart >= WindowMs) changed |= Rebalance(state, game, threadHasRule, nowMs);
             if (Moves(s)) changed |= Move(state, snapshot, leaveAlone);
