@@ -1,12 +1,13 @@
 using KosToolbox.Core.Bios;
+using KosToolbox.Core.SystemInfo;
 using Xunit;
 
 namespace KosToolbox.Core.Tests;
 
 public class BiosRecommendedTests
 {
-    static readonly BiosCpu Intel = new("GenuineIntel", 6, 0xB7);
-    static readonly BiosCpu Zen2 = new("AuthenticAMD", 0x17, 0x71), Zen3 = new("AuthenticAMD", 0x19, 0x21), Zen4 = new("AuthenticAMD", 0x19, 0x61), Zen5 = new("AuthenticAMD", 0x1A, 0x44);
+    static readonly CpuType Intel = CpuSamples.I5_9400F;
+    static readonly CpuType Zen2 = new("AuthenticAMD", 0x17, 0x71), Zen3 = CpuSamples.R5800X, Zen4 = CpuSamples.R7700X, Zen5 = new("AuthenticAMD", 0x1A, 0x44);
 
     /// <summary>A script in the SCEWIN format with these questions; each one is a list of lines after "Setup Question".</summary>
     static NvramScript Script(params string[] questions)
@@ -30,8 +31,8 @@ public class BiosRecommendedTests
     static string List(string name, params string[] options) =>
         name + "\nOptions\t=" + options[0] + "\t// Move \"*\" to the desired Option" + string.Concat(options.Skip(1).Select(o => "\n         " + o));
 
-    static BiosRecommendation? Rec(NvramScript s, BiosCpu cpu, string name) =>
-        BiosRecommended.For(s, cpu).GetValueOrDefault(s.Questions.First(q => q.Name == name).Key);
+    static BiosRecommendation? Rec(NvramScript s, CpuType cpu, string name, bool antiCheatOn = false) =>
+        BiosRecommended.For(s, cpu, antiCheatOn).GetValueOrDefault(s.Questions.First(q => q.Name == name).Key);
 
     [Fact]
     public void TableParsesWithoutRepeatedNames()
@@ -80,7 +81,7 @@ public class BiosRecommendedTests
             List("PEP CPU", "*[01]Enabled", "[00]Disabled"),
             List("PEP SATA PORT0", "*[01]Enabled", "[00]Disabled"));
 
-        var recs = BiosRecommended.For(s, Intel);
+        var recs = BiosRecommended.For(s, Intel, false);
         var changes = recs.ToDictionary(r => r.Key, r => r.Value.Value);
         Assert.Equal(new[] { "00", "0", "01", "F8", "04", "00", "00" }, s.Questions.Select(q => changes[q.Key]));
 
@@ -95,7 +96,7 @@ public class BiosRecommendedTests
             List("Intel C-State", "*[02]Auto", "[01]Enabled"),
             List("Hardware Prefetcher", "*[00]Auto", "[01]Manual"));
 
-        Assert.Empty(BiosRecommended.For(s, Intel));
+        Assert.Empty(BiosRecommended.For(s, Intel, false));
     }
 
     [Fact]
@@ -135,12 +136,12 @@ public class BiosRecommendedTests
             List("Global C-State Control", "[00]Disabled", "*[0F]Auto"),
             "Port 60/64 Emulation\nValue\t=1\t// Enabled = 1, Disabled = 0");
 
-        Assert.Equal(new[] { "EIST", "Port 60/64 Emulation" }, BiosRecommended.For(s, Intel).Keys.Select(k => s.Find(k)!.Name));
-        Assert.Equal(new[] { "Global C-State Control", "Port 60/64 Emulation" }, BiosRecommended.For(s, Zen3).Keys.Select(k => s.Find(k)!.Name));
+        Assert.Equal(new[] { "EIST", "Port 60/64 Emulation" }, BiosRecommended.For(s, Intel, false).Keys.Select(k => s.Find(k)!.Name));
+        Assert.Equal(new[] { "Global C-State Control", "Port 60/64 Emulation" }, BiosRecommended.For(s, Zen3, false).Keys.Select(k => s.Find(k)!.Name));
         // Where the lists disagree the readable one wins: Intel keeps it on, AMD turns it off.
         Assert.Equal("1", Rec(s, Intel, "Port 60/64 Emulation")!.Value);
         Assert.Equal("0", Rec(s, Zen3, "Port 60/64 Emulation")!.Value);
-        Assert.Empty(BiosRecommended.For(s, new BiosCpu("VMwareVMware", 6, 0)));
+        Assert.Empty(BiosRecommended.For(s, new CpuType("VMwareVMware", 6, 0), false));
     }
 
     [Fact]
@@ -173,35 +174,119 @@ public class BiosRecommendedTests
         Assert.Null(Rec(s, Intel, "Maximum Payload")); // no Auto: nothing recommended, never a fixed size
     }
 
-    [Fact]
-    public void NewerRyzenKeepsCStatesOnAuto()
-    {
-        var s = Script(List("Global C-state Control", "[00]Disabled", "[01]Enabled", "*[0F]Auto"));
+    // ---------- by type of processor ----------
 
-        foreach (var old in new[] { Zen2, Zen3 })
+    static readonly string[] IntelNames = ["EIST", "CPU EIST Function", "Enhanced Intel SpeedStep Technology", "Intel(R) SpeedStep(TM)", "Intel C-State", "C-States", "CPU C-State",
+        "Thermal Velocity Boost", "Enhanced Thermal Velocity Boost", "TVB Voltage Optimizations"];
+    static readonly string[] AmdNames = ["Global C-state Control", "ACPI _CST C1 Declaration", "DF Cstates", "CC1", "Core Performance Boost", "AMD Core Performance Boost", "OPCache Control",
+        "CPPC", "CPPC Preferred Cores", "AMD Cool&Quiet function", "AMD Cool'n'Quiet", "Cool'n'Quiet", "PSS Support"];
+
+    [Theory]
+    [InlineData(nameof(CpuSamples.I5_9400F), "Disabled")]
+    [InlineData(nameof(CpuSamples.I7_8700K), "Disabled")]        // Hyper-Threading changes nothing here (the user's decision)
+    [InlineData(nameof(CpuSamples.I7_13700K_ECoresOff), "Disabled")] // what is turned on counts, not the model
+    [InlineData(nameof(CpuSamples.I7_13700K), "Auto")]
+    [InlineData(nameof(CpuSamples.IntelUnreported), "Auto")]
+    [InlineData(nameof(CpuSamples.R5800X), "Auto")]
+    [InlineData(nameof(CpuSamples.R5800X3D), "Auto")]
+    [InlineData(nameof(CpuSamples.R7700X), "Auto")]
+    [InlineData(nameof(CpuSamples.R7950X), "Auto")]
+    [InlineData(nameof(CpuSamples.R7950X3D), "Auto")]
+    [InlineData(nameof(CpuSamples.AmdOld), "Auto")]
+    public void PowerBoostAndCoreChoiceFollowTheTypeOfProcessor(string sample, string expected)
+    {
+        var cpu = CpuSamples.Get(sample);
+        foreach (var name in cpu.IsIntel ? IntelNames : AmdNames)
         {
-            var r = Rec(s, old, "Global C-state Control")!;
-            Assert.Equal(("00", false), (r.Value, r.NewerRyzen));
-        }
-        foreach (var newer in new[] { Zen4, Zen5 })
-        {
-            var r = Rec(s, newer, "Global C-state Control")!;
-            Assert.Equal(("0F", true, "Auto"), (r.Value, r.NewerRyzen, r.Label));
+            // Disabled is never 00 here, and Enabled comes first: the option is found by its meaning.
+            var r = Rec(Script(List(name, "*[01]Enabled", "[02]Disabled", "[0F]Auto")), cpu, name);
+            Assert.True(r is { Optional: false, Why: not null } && r.Label == expected, $"{name} on {sample}: {r}");
+            // A board without Auto: Enabled. A checkbox has no Auto either.
+            Assert.Equal(expected == "Auto" ? "01" : "02", Rec(Script(List(name, "*[02]Disabled", "[01]Enabled")), cpu, name)?.Value);
+            Assert.Equal(expected == "Auto" ? "1" : "0", Rec(Script(name + "\nValue\t=1\t// Enabled = 1, Disabled = 0"), cpu, name)?.Value);
         }
     }
 
-    [Theory]
-    [InlineData(0x17, 0x71, false)] // Zen 2
-    [InlineData(0x19, 0x21, false)] // Zen 3 (Vermeer)
-    [InlineData(0x19, 0x44, false)] // Zen 3 (Rembrandt)
-    [InlineData(0x19, 0x50, false)] // Zen 3 (Cezanne)
-    [InlineData(0x19, 0x61, true)]  // Zen 4 (Raphael)
-    [InlineData(0x19, 0x74, true)]  // Zen 4 (Phoenix)
-    [InlineData(0x19, 0x11, true)]  // Zen 4 (Genoa)
-    [InlineData(0x1A, 0x44, true)]  // Zen 5
-    public void KnowsWhichRyzenIsNewer(int family, int model, bool newer) =>
-        Assert.Equal(newer, new BiosCpu("AuthenticAMD", family, model).IsNewerRyzen);
+    [Fact]
+    public void TheOtherVendorsNamesGetNothing_AndAnotherVendorHasNoList()
+    {
+        Assert.Null(Rec(Script(List("CPPC", "*[01]Enabled", "[00]Disabled", "[0F]Auto")), Intel, "CPPC"));
+        Assert.Null(Rec(Script(List("EIST", "*[01]Enabled", "[00]Disabled", "[0F]Auto")), Zen3, "EIST"));
+        Assert.Null(Rec(Script(List("EIST", "*[01]Enabled", "[00]Disabled", "[0F]Auto")), new CpuType(null, 0, 0), "EIST"));
+    }
 
     [Fact]
-    public void AnIntelCpuIsNeverANewerRyzen() => Assert.False(new BiosCpu("GenuineIntel", 0x1A, 0x44).IsNewerRyzen);
+    public void TheRestOfTheListStaysTheSameOnEveryIntel()
+    {
+        var s = Script(List("Energy Efficient Turbo", "*[01]Enabled", "[00]Disabled", "[02]Auto"), List("INT3400 Device", "*[01]Enabled", "[00]Disabled"),
+            List("Intel Trusted Execution Technology", "*[01]Enabled", "[00]Disabled"));
+        foreach (var cpu in new[] { Intel, CpuSamples.I7_13700K })
+            foreach (var q in s.Questions)
+                Assert.Equal("00", Rec(s, cpu, q.Name, antiCheatOn: true)?.Value);
+    }
+
+    // ---------- VT-d and the IOMMU ----------
+
+    static readonly string[] VtdNames = ["VT-d", "Intel VT-D Tech", "Intel(R) VT-d Technology", "Intel Virtualization Technology for Directed I/O", "VT for Directed I/O", "VT-d Support",
+        "IGD VTD Enable", "IPU VTD Enable", "IOP VTD Enable"];
+
+    [Fact]
+    public void AntiCheatModeKeepsTheIommuOn_OffItIsTurnedOff()
+    {
+        foreach (var (cpu, names) in new[] { (Intel, VtdNames), (CpuSamples.I7_13700K, VtdNames), (Zen3, new[] { "IOMMU" }), (CpuSamples.R7950X3D, new[] { "IOMMU" }) })
+            foreach (var name in names)
+            {
+                var full = Script(List(name, "*[01]Enabled", "[00]Disabled", "[0F]Auto"));
+                var noAuto = Script(List(name, "[01]Enabled", "*[00]Disabled"));
+                Assert.Equal("0F", Rec(full, cpu, name, antiCheatOn: true)?.Value);
+                Assert.Equal("01", Rec(noAuto, cpu, name, antiCheatOn: true)?.Value);
+                Assert.Equal("00", Rec(full, cpu, name, antiCheatOn: false)?.Value);
+                Assert.NotEqual(Rec(full, cpu, name, true)!.Why, Rec(full, cpu, name, false)!.Why);
+            }
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, true)]   // automatic, per game (PR 142): counts as on
+    [InlineData(0, false)]
+    public void TheModeIsReadAsEveryKosProgramReadsIt(int stored, bool on)
+    {
+        var s = Script(List("VT-d", "*[01]Enabled", "[00]Disabled", "[0F]Auto"));
+        Assert.Equal(on ? "0F" : "00", Rec(s, Intel, "VT-d", AntiCheatCompat.IsOn(() => stored, () => KosProfile.Advanced))?.Value);
+    }
+
+    [Theory]
+    [InlineData("VT-d", "01", true)]
+    [InlineData("VT-d", "0F", true)]          // Auto
+    [InlineData("VT-d", "00", false)]         // off already
+    [InlineData("AMD IOMMU", "01", true)]     // names the table doesn't have are asked about too
+    [InlineData("AMD-Vi", "01", true)]
+    [InlineData("PVT DDR", "01", false)]
+    [InlineData("SVM Mode", "01", false)]
+    public void KnowsWhenAChangeTurnsTheIommuOff(string name, string current, bool asks)
+    {
+        var q = Script(List(name, (current == "01" ? "*" : "") + "[01]Enabled", (current == "00" ? "*" : "") + "[00]Disabled", (current == "0F" ? "*" : "") + "[0F]Auto")).Questions[0];
+        Assert.Equal(current, q.Current);
+        Assert.Equal(asks, BiosRecommended.TurnsIommuOff(q, "00"));
+        Assert.Equal(asks, BiosRecommended.TurnsIommuOff(q, "0")); // the same number written another way
+        Assert.False(BiosRecommended.TurnsIommuOff(q, "0F"));
+        Assert.False(BiosRecommended.TurnsIommuOff(q, "01"));
+    }
+
+    [Fact]
+    public void TheElevatedSideRefusesToTurnTheIommuOffWithoutTheConfirmation()
+    {
+        var s = Script(List("VT-d", "[01]Enabled", "[00]Disabled", "*[0F]Auto"), "IOMMU\nValue\t=1\t// Enabled = 1, Disabled = 0", List("EIST", "*[01]Enabled", "[00]Disabled"));
+        BiosJob Job(bool confirmed, params (int Question, string Value)[] changes) => new()
+        {
+            Mode = BiosJob.Apply, IommuOffConfirmed = confirmed, Changes = changes.Select(c => new BiosChange { Key = s.Questions[c.Question].Key, Value = c.Value }).ToList(),
+        };
+
+        Assert.Contains("VT-d", Assert.Throws<InvalidOperationException>(() => Scewin.CheckChanges(Job(false, (2, "00"), (0, "00")), s)).Message);
+        Assert.Contains("IOMMU", Assert.Throws<InvalidOperationException>(() => Scewin.CheckChanges(Job(false, (1, "0")), s)).Message);
+        Assert.Equal(3, Scewin.CheckChanges(Job(true, (0, "00"), (1, "0"), (2, "00")), s).Count);
+        Assert.Equal(2, Scewin.CheckChanges(Job(false, (0, "01"), (2, "00")), s).Count); // nothing goes off: no confirmation needed
+        // The confirmation crosses to the elevated process in the request file.
+        Assert.True(System.Text.Json.JsonSerializer.Deserialize<BiosJob>(System.Text.Json.JsonSerializer.Serialize(Job(true, (0, "00"))))!.IommuOffConfirmed);
+    }
 }

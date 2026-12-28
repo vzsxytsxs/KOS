@@ -2,31 +2,15 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using KosToolbox.Core.SystemInfo;
-using Microsoft.Win32;
+using KosToolbox.Core.Text;
 
 namespace KosToolbox.Core.Bios;
 
-/// <summary>Processor as the recommended lists need it: vendor string and CPUID family/model.</summary>
-public sealed record BiosCpu(string? Vendor, int Family, int Model)
-{
-    public bool IsAmd => Vendor == "AuthenticAMD";
-    public bool IsIntel => Vendor == "GenuineIntel";
-    /// <summary>Zen 4 and later (Ryzen 7000/8000/9000): family 19h models 10h–1Fh and 60h up, and every family from 1Ah.</summary>
-    public bool IsNewerRyzen => IsAmd && (Family >= 0x1A || Family == 0x19 && (Model is >= 0x10 and <= 0x1F || Model >= 0x60));
-
-    public static BiosCpu Current()
-    {
-        using var k = Registry.LocalMachine.OpenSubKey(@"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
-        var sig = HardwareInfo.CpuIdSignature();
-        return new BiosCpu(k?.GetValue("VendorIdentifier") as string, sig?.Family ?? 0, sig?.Model ?? 0);
-    }
-}
-
 /// <summary>
 /// The value KOS recommends for one question of this BIOS. <see cref="Optional"/>: not marked by the Recommended button
-/// (it has a drawback the note explains). <see cref="NewerRyzen"/>: the value is the one for Zen 4 and later, not the general one.
+/// (it has a drawback the note explains). <see cref="Why"/>: why this type of processor gets this value, for the settings where the type matters.
 /// </summary>
-public sealed record BiosRecommendation(string Value, string Label, string? Note, bool Optional, bool NewerRyzen);
+public sealed record BiosRecommendation(string Value, string Label, string? Note, bool Optional, string? Why = null);
 
 /// <summary>
 /// KOS recommended BIOS settings. Boards name the same setting differently ("EIST", "CPU EIST Function", "Enhanced Intel SpeedStep") and
@@ -41,11 +25,14 @@ public static partial class BiosRecommended
     sealed record Target(Kind Kind, string[] Labels, string Number)
     {
         public static readonly Target Off = new(Kind.Off, ["Disabled", "Disable", "Off"], ""), On = new(Kind.On, ["Enabled", "Enable", "On"], ""),
-            Auto = new(Kind.Auto, ["Auto"], "");
+            Auto = new(Kind.Auto, ["Auto"], ""), AutoOrOn = new(Kind.Labels, [.. Auto.Labels, .. On.Labels], "");
     }
 
-    /// <summary>One line of the table: <paramref name="Vendor"/> is "A" (AMD), "I" (Intel) or "*" (both).</summary>
-    sealed record Row(char Vendor, Target Target, Target? NewerRyzen, bool Optional, string[] Names, string? Note);
+    /// <summary>
+    /// One line of the table: <paramref name="Vendor"/> is "A" (AMD), "I" (Intel) or "*" (both); <paramref name="Other"/> is the value where the processor
+    /// isn't an Intel without E-cores; <paramref name="Why"/> the key of the explanation (<see cref="Txt.BiosWhy"/>).
+    /// </summary>
+    sealed record Row(char Vendor, Target Target, Target? Other, bool Optional, string[] Names, string? Note, string? Why);
 
     sealed record NameIndex(Dictionary<string, Row> ByName, List<(string Prefix, Row Row)> Prefixes);
 
@@ -83,7 +70,9 @@ public static partial class BiosRecommended
             var parts = spec.Replace("?", "").Split('>');
             var names = f[2].Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             if (names.Length == 0 || parts.Length > 2) throw new FormatException($"Invalid BIOS recommendation line: {line}");
-            rows.Add(new Row(f[0][0], ParseTarget(parts[0]), parts.Length == 2 ? ParseTarget(parts[1]) : null, optional, names, f.Length > 3 ? f[3].Trim() : null));
+            var note = f.Length > 3 ? f[3].Trim() : null;
+            var why = note?.StartsWith('@') == true ? note[1..] : null;
+            rows.Add(new Row(f[0][0], ParseTarget(parts[0]), parts.Length == 2 ? ParseTarget(parts[1]) : null, optional, names, why is null ? note : null, why));
         }
         return rows;
     }
@@ -96,6 +85,7 @@ public static partial class BiosRecommended
             "off" => Target.Off,
             "on" => Target.On,
             "auto" => Target.Auto,
+            "auto/on" => Target.AutoOrOn,
             "maxgen" => new Target(Kind.MaxGen, [], ""),
             _ when s.StartsWith('=') => new Target(Kind.Labels, s[1..].Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries), ""),
             _ when s.StartsWith('#') && long.TryParse(s[1..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) => new Target(Kind.Number, [], n.ToString(CultureInfo.InvariantCulture)),
@@ -132,9 +122,10 @@ public static partial class BiosRecommended
 
     /// <summary>
     /// The recommendations that apply to <paramref name="script"/> on this processor, by question key. Intel and AMD have their own lists;
-    /// another vendor (a virtual machine, say) has none.
+    /// another vendor (a virtual machine, say) has none. <paramref name="antiCheatOn"/>: anti-cheat compatibility mode (<see cref="AntiCheatCompat.IsOn()"/>),
+    /// where the IOMMU stays on.
     /// </summary>
-    public static Dictionary<string, BiosRecommendation> For(NvramScript script, BiosCpu cpu)
+    public static Dictionary<string, BiosRecommendation> For(NvramScript script, CpuType cpu, bool antiCheatOn)
     {
         var result = new Dictionary<string, BiosRecommendation>();
         if (!cpu.IsAmd && !cpu.IsIntel) return result;
@@ -144,13 +135,25 @@ public static partial class BiosRecommended
             var key = Normalize(q.Name);
             if (!index.ByName.TryGetValue(key, out var row)) row = index.Prefixes.FirstOrDefault(p => key.StartsWith(p.Prefix, StringComparison.Ordinal)).Row;
             if (row is null) continue;
-            var newer = row.NewerRyzen is not null && cpu.IsNewerRyzen;
-            var target = newer ? row.NewerRyzen! : row.Target;
+            var target = antiCheatOn && IsIommu(q.Name) ? Target.AutoOrOn : cpu.Kind == CpuKind.IntelNoECores ? row.Target : row.Other ?? row.Target;
             if (Resolve(q, target) is { } value && NvramScript.Check(q, value) is null)
-                result[q.Key] = new BiosRecommendation(value, NvramScript.Describe(q, value), row.Note, row.Optional, newer);
+                result[q.Key] = new BiosRecommendation(value, NvramScript.Describe(q, value), row.Note, row.Optional,
+                    row.Why is null ? null : Txt.BiosWhy(row.Why, cpu.Kind, antiCheatOn));
         }
         return result;
     }
+
+    // ---------- the IOMMU ----------
+
+    static readonly Regex IommuName = new(@"iommu|\bvt-?d\b|\bamd-vi\b|directed i/?o", RegexOptions.IgnoreCase);
+
+    /// <summary>A setting of the IOMMU (VT-d on Intel), which some anti-cheats need, whatever the board calls it.</summary>
+    internal static bool IsIommu(string name) => IommuName.IsMatch(name);
+
+    /// <summary>Writing <paramref name="value"/> takes an IOMMU setting from on or Auto (or not known) to off: the user is asked first.</summary>
+    public static bool TurnsIommuOff(BiosQuestion q, string value) => IsIommu(q.Name) && IsOff(q, value) && !IsOff(q, q.Current);
+
+    static bool IsOff(BiosQuestion q, string? value) => value is not null && Resolve(q, Target.Off) is { } off && NvramScript.SameValue(q, value, off);
 
     /// <summary>The value (in the script's format) that means <paramref name="t"/> in this question; null if the BIOS offers nothing like it.</summary>
     static string? Resolve(BiosQuestion q, Target t)
