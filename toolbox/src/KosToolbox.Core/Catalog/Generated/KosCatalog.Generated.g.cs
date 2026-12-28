@@ -41,6 +41,7 @@ public static partial class KosCatalog
         "kos-bar-batteries",
         "kos-bar-all-monitors",
         "kos-bar-backdrop",
+        "kos-bar-cpu-drawing",
         "dark-regedit",
         "dark-consoles",
         "dark-notepad",

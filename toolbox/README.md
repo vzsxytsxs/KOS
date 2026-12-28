@@ -332,6 +332,7 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | KOS Bar: now playing, CPU load, memory, GPU load, temperatures, device batteries (six switches) | Disabled / Enabled | KOS Engine | no | none (never written: now playing, CPU, memory and batteries) | `HKCU\Software\TheKOS\Bar` (`Parts`, one bit each: 1, 2, 4, 8, 16, 32; `BarPartSetting` changes its own bit only) |
 | KOS Bar: on every monitor's taskbar | Disabled / Enabled | KOS Engine | no | none (never written: enabled) | `HKCU\Software\TheKOS\Bar` (`AllMonitors`) |
 | KOS Bar: background behind each part | Disabled / Enabled | KOS Engine | no | none (never written: disabled) | `HKCU\Software\TheKOS\Bar` (`Backdrop`) |
+| KOS Bar: draw with the processor | Disabled / Enabled | KOS Engine | no | none (never written: disabled) | `HKCU\Software\TheKOS\Bar` (`CpuDrawing`); the engine starts `KosBar.exe` again |
 | Dark Registry Editor (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkRegedit`) |
 | Dark management consoles (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkConsoles`) |
 | Dark classic Notepad (KOS Shell) | Disabled / Enabled | KOS Engine | next start of the app | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkNotepad`) |

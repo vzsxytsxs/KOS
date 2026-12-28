@@ -31,7 +31,7 @@ public sealed class BarTests
     const string D = "KosBarCore.dll";
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarParse(byte[] data, int length, char[] output, int outLength);
     [DllImport(D)] static extern int KosBarPlaceX(int[] bar, int[] tray, int[] tasks, int[] taken, int takenCount, int width, int where, int centred, int gap);
-    [DllImport(D)] static extern void KosBarSettings(long parts, long allMonitors, long where, long backdrop, int[] output);
+    [DllImport(D)] static extern void KosBarSettings(long parts, long allMonitors, long where, long backdrop, long cpuDrawing, int[] output);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosBarPackagedAppId(string? id);
     [DllImport(D)] static extern int KosBarClassicRoom(int width, int left, int right);
     [DllImport(D)] static extern int KosBarRuns(uint[] targets, int count, int[] output);
@@ -164,14 +164,16 @@ public sealed class BarTests
         Assert.Equal(NoRoom, KosBarPlaceX(Box(0, 0, 48, 1080), Box(0, 900, 48, 1080), Box(0, 0, 48, 400), [], 0, 40, 0, 0, 4));
 
     [Theory]
-    [InlineData(-1, -1, -1, -1, 1 | 2 | 4 | 32, 1, 0, 0)] // nothing written: the defaults
-    [InlineData(63, 0, 1, 1, 63, 0, 1, 1)]
-    [InlineData(64, 2, 2, -5, 1 | 2 | 4 | 32, 1, 0, 0)]   // out of range: the defaults again
-    public void SettingsOutOfRangeFallBack(long parts, long all, long where, long backdrop, int show, int allMonitors, int leftEdge, int withBackdrop)
+    [InlineData(-1, -1, -1, -1, -1, 1 | 2 | 4 | 32, 1, 0, 0, 0)] // nothing written: the defaults
+    [InlineData(63, 0, 1, 1, 1, 63, 0, 1, 1, 1)]
+    [InlineData(-1, -1, -1, -1, 0, 1 | 2 | 4 | 32, 1, 0, 0, 0)]
+    [InlineData(64, 2, 2, -5, 2, 1 | 2 | 4 | 32, 1, 0, 0, 0)] // out of range: the defaults again
+    public void SettingsOutOfRangeFallBack(long parts, long all, long where, long backdrop, long cpuDrawing, int show, int allMonitors, int leftEdge, int withBackdrop, int byCpu)
     {
-        var output = new int[4];
-        KosBarSettings(parts, all, where, backdrop, output);
-        Assert.Equal(new[] { show, allMonitors, leftEdge, withBackdrop }, output);
+        var output = new int[5];
+        KosBarSettings(parts, all, where, backdrop, cpuDrawing, output);
+        Assert.Equal(new[] { show, allMonitors, leftEdge, withBackdrop, byCpu }, output);
+        Assert.Equal(byCpu == 1, BarHost.Enabled(cpuDrawing < 0 ? null : (int)cpuDrawing)); // the engine starts it again on the same reading
         Assert.Equal((uint)show, BarHost.Parts(parts < 0 ? null : (int)parts)); // the engine reads the parts the same way
     }
 
@@ -774,14 +776,15 @@ public sealed class BarTests
         Assert.Equal((BarHost.PartGpu, BarHost.PartTemperatures, BarHost.PartBatteries), (Gpu, Temps, Devices));
     }
 
-    /// <summary>The option the toolbox shows for a value never written is what KosBar does then (every monitor: on; the background: off).</summary>
+    /// <summary>The option the toolbox shows for a value never written is what KosBar does then (every monitor: on; the background and drawing with the processor: off).</summary>
     [Theory]
     [InlineData("kos-bar-all-monitors", 1)]
     [InlineData("kos-bar-backdrop", 3)]
+    [InlineData("kos-bar-cpu-drawing", 4)]
     public void TheToolboxShowsANeverWrittenValueAsKosBarReadsIt(string entry, int index)
     {
-        var output = new int[4];
-        KosBarSettings(-1, -1, -1, -1, output);
+        var output = new int[5];
+        KosBarSettings(-1, -1, -1, -1, -1, output);
         var targets = KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == entry).Specs.Single().Targets;
         Assert.Equal(output[index] == 1 ? "on" : "off", targets.Single(t => t.Value.AbsentAlsoMatches).Key);
         Assert.Equal(("1", "0"), (targets["on"].Value, targets["off"].Value)); // and the values KosBar takes for on and off
@@ -790,10 +793,10 @@ public sealed class BarTests
     [Fact]
     public void TheToolboxTheEngineAndKosBarReadEveryValueOfPartsAlike()
     {
-        var output = new int[4];
+        var output = new int[5];
         for (var value = -2; value <= 70; value++)
         {
-            KosBarSettings(value, -1, -1, -1, output); // KosBar's own reader; below 0 is how it is told "not written"
+            KosBarSettings(value, -1, -1, -1, -1, output); // KosBar's own reader; below 0 is how it is told "not written"
             var written = value < 0 ? null : (object)value;
             Assert.Equal(output[0], KosToolbox.Core.Settings.BarPartSetting.Parts(written));
             Assert.Equal((uint)output[0], BarHost.Parts(written));
@@ -836,6 +839,20 @@ public sealed class BarTests
         r.Off();                                                        // turned off and on: at once, a fresh count (seen missing in the VM)
         for (var i = 0; i < 3; i++) Assert.Equal(BarRestarts.Next.Now, r.Start(t.AddMinutes(8)));
         Assert.Equal(BarRestarts.Next.GiveUp, r.Start(t.AddMinutes(8)));
+    }
+
+    [Fact]
+    public void ChangingHowItDrawsStartsItAgainAndIsNeverGivenUp()
+    {
+        var r = new BarRestarts();
+        var t = new DateTime(2026, 12, 28, 18, 0, 0, DateTimeKind.Utc);
+        Assert.Equal(BarRestarts.Next.Now, r.Start(t));
+        Assert.False(BarHost.Redraws(false, false, r)); // the same choice: nothing happens
+        for (var i = 0; i < 4; i++) // four changes within seconds, more than the limit of starts
+        {
+            Assert.True(BarHost.Redraws(i % 2 == 1, i % 2 == 0, r));
+            Assert.Equal(BarRestarts.Next.Now, r.Start(t.AddSeconds(i)));
+        }
     }
 
     /// <summary>Gamemode's "turn off the KOS Bar during the game": closed while gamemode is on with it, back after only if turned on.</summary>
@@ -954,19 +971,19 @@ public sealed class BarTests
     // ---- a device's icon beside its level, measured in the pixels KOS Bar draws (BarDraw.h, through the test DLL's KosBarRenderDevices) ----
 
     [DllImport(D, CharSet = CharSet.Unicode)]
-    static extern int KosBarRenderDevices(string textFont, string iconFont, int dpi, int barHeight, int kindA, int kindB, string level, byte[] pixels, int capacity, int[] size, int[] marks);
+    static extern int KosBarRenderDevices(string textFont, string iconFont, int dpi, int barHeight, int kindA, int kindB, string level, int cpu, byte[] pixels, int capacity, int[] size, int[] marks);
 
     /// <summary>A piece's ink in pixels. Before: from where the piece begins to its ink. Middle: the row the ink's weight is on (the mean
     /// of its rows, each counted by the ink it holds), which is where the eye puts an icon and isn't the middle of its box.</summary>
     readonly record struct PieceInk(int Before, int Left, int Right, double Middle);
 
     /// <summary>[icon A][level][icon B][level] as KOS Bar draws two devices on a taskbar barDips high: the ink of the four pieces.</summary>
-    static PieceInk[] DrawnDevices(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB, string level)
+    static PieceInk[] DrawnDevices(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB, string level, bool cpu)
     {
         var pixels = new byte[4000 * 200];
         var size = new int[2];
         var marks = new int[5];
-        Assert.Equal(1, KosBarRenderDevices(textFont, iconFont, dpi, barDips * dpi / 96, kindA, kindB, level, pixels, pixels.Length, size, marks));
+        Assert.Equal(1, KosBarRenderDevices(textFont, iconFont, dpi, barDips * dpi / 96, kindA, kindB, level, cpu ? 1 : 0, pixels, pixels.Length, size, marks));
         var pieces = new PieceInk[4];
         for (var piece = 0; piece < 4; piece++)
         {
@@ -988,24 +1005,25 @@ public sealed class BarTests
 
     /// <summary>Text font, icon font (KOS Bar's first choice and its fallback; where the first isn't installed the test DLL falls back as
     /// KOS Bar does, and the row tests the fallback again), dpi, the taskbar's height in DIPs (Windows 11's, the classic one), two
-    /// devices (BarCore.h's Glyph: 0 other, 1 mouse, 2 headset, 3 keyboard, 4 controller).</summary>
-    public static TheoryData<string, string, int, int, int, int> DevicePairs()
+    /// devices (BarCore.h's Glyph: 0 other, 1 mouse, 2 headset, 3 keyboard, 4 controller), and drawn with the GPU or the processor.</summary>
+    public static TheoryData<string, string, int, int, int, int, bool> DevicePairs()
     {
-        var rows = new TheoryData<string, string, int, int, int, int>();
+        var rows = new TheoryData<string, string, int, int, int, int, bool>();
         foreach (var text in new[] { "Segoe UI Variable Text", "Segoe UI" })
             foreach (var icons in new[] { "Segoe Fluent Icons", "Segoe MDL2 Assets" })
                 foreach (var dpi in new[] { 96, 120, 144, 168, 192 })
                     foreach (var bar in new[] { 48, 40 })
                         foreach (var (a, b) in new[] { (2, 1), (3, 4), (0, 2) })
-                            rows.Add(text, icons, dpi, bar, a, b);
+                            foreach (var cpu in new[] { false, true })
+                                rows.Add(text, icons, dpi, bar, a, b, cpu);
         return rows;
     }
 
     [Theory] // what the user saw wrong twice: the mouse higher than the headset and than its level, and further from its level
     [MemberData(nameof(DevicePairs))]
-    public void TwoDevicesIconsSitOnTheSameRowsAsTheirLevelsAndAsCloseToThem(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB)
+    public void TwoDevicesIconsSitOnTheSameRowsAsTheirLevelsAndAsCloseToThem(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB, bool cpu)
     {
-        var p = DrawnDevices(textFont, iconFont, dpi, barDips, kindA, kindB, "78%");
+        var p = DrawnDevices(textFont, iconFont, dpi, barDips, kindA, kindB, "78%", cpu);
         Assert.Equal(p[1].Middle, p[3].Middle, 3); // the same text twice is on the same rows
         Assert.True(Math.Abs(p[0].Middle - p[1].Middle) <= 1, $"the first icon's weight is {p[0].Middle - p[1].Middle:+0.00;-0.00} px from its level's");
         Assert.True(Math.Abs(p[2].Middle - p[3].Middle) <= 1, $"the second icon's weight is {p[2].Middle - p[3].Middle:+0.00;-0.00} px from its level's");
@@ -1016,9 +1034,9 @@ public sealed class BarTests
 
     [Theory] // the rows: the lowest that leave the icon's weight on the middle of a digit's ink or above it (an eighth of a pixel is forgiven)
     [MemberData(nameof(DevicePairs))]
-    public void ADevicesIconIsNeverUnderTheDigitsMiddleNorAPixelOverIt(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB)
+    public void ADevicesIconIsNeverUnderTheDigitsMiddleNorAPixelOverIt(string textFont, string iconFont, int dpi, int barDips, int kindA, int kindB, bool cpu)
     {
-        var p = DrawnDevices(textFont, iconFont, dpi, barDips, kindA, kindB, "0");
+        var p = DrawnDevices(textFont, iconFont, dpi, barDips, kindA, kindB, "0", cpu);
         Assert.InRange(p[0].Middle - p[1].Middle, -0.876, 0.126);
         Assert.InRange(p[2].Middle - p[3].Middle, -0.876, 0.126);
     }

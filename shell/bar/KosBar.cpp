@@ -154,7 +154,7 @@ namespace
 
     void LoadSettings()
     {
-        g_settings = ReadSettings(ReadDword(L"Parts"), ReadDword(L"AllMonitors"), ReadDword(L"Place"), ReadDword(L"Backdrop"));
+        g_settings = ReadSettings(ReadDword(L"Parts"), ReadDword(L"AllMonitors"), ReadDword(L"Place"), ReadDword(L"Backdrop"), ReadDword(L"CpuDrawing"));
         g_layout = ReadLayout(ReadDword(L"Layout"), g_settings.Where == Place::LeftEdge);
         for (const auto& slot : g_layout)
             if (!ReadSpot(ReadDword(SpotName(slot.Part).c_str()), SpotOf(slot.Part))) SpotOf(slot.Part) = { slot.Where, 0 };
@@ -773,7 +773,7 @@ namespace
                 {
                     // Red is the only colour: at or under the device's warning level. Asleep = dimmed. Charging = a bolt after the level.
                     const auto color = b.Low && !b.Charging ? D2D1::ColorF(0.93f, 0.26f, 0.26f, 1) : Ink(b.Asleep ? 0.4f : 1.0f);
-                    pieces.push_back({ Zone::Battery, b.Id, GlyphFor(b.Kind), icons.get(), DeviceIconWidth(Device(g_d2d.get(), g_dw.get(), GlyphFor(b.Kind), icons.get(), scale), scale), color, false, true, pieces.empty() ? 0.0f : 4.0f, DeviceInk });
+                    pieces.push_back({ Zone::Battery, b.Id, GlyphFor(b.Kind), icons.get(), DeviceIconWidth(Device(g_d2d.get(), g_settings.CpuDrawing, g_dw.get(), GlyphFor(b.Kind), icons.get(), scale), scale), color, false, true, pieces.empty() ? 0.0f : 4.0f, DeviceInk });
                     const auto level = std::to_wstring(b.Percent) + L"%" + (b.Charging ? L"\u26A1" : L"");
                     pieces.push_back({ Zone::Battery, b.Id, level, label.get(), TextWidth(label.get(), level), color, false, false, 0, 0 });
                 }
@@ -794,7 +794,7 @@ namespace
             width += p.Width + PieceGap;
         }
         width += Pad - PieceGap;
-        const float middle = DigitsMiddle(g_d2d.get(), g_dw.get(), label.get(), height, scale);
+        const float middle = DigitsMiddle(g_d2d.get(), g_settings.CpuDrawing, g_dw.get(), label.get(), height, scale);
         const SIZE px{ static_cast<LONG>(std::ceil(width * scale)), static_cast<LONG>(std::ceil(height * scale)) };
         w.Drawn.clear(); // until the picture is whole: a failure below is drawn again at the next look
         if (!Surface(w, px)) return;
@@ -845,7 +845,7 @@ namespace
                 if (SUCCEEDED(g_rt->CreateBitmap(D2D1::SizeU(32, 32), media.Cover.data(), 32 * 4, D2D1::BitmapProperties(D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED)), bitmap.put())))
                     g_rt->DrawBitmap(bitmap.get(), D2D1::RectF(x, height / 2 - 10, x + 20, height / 2 + 10), p.Color.a);
             }
-            else if (device(p)) DrawDeviceIcon(g_rt.get(), Device(g_d2d.get(), g_dw.get(), p.Text, p.Font, scale), x, middle, scale, brush.get());
+            else if (device(p)) DrawDeviceIcon(g_rt.get(), Device(g_d2d.get(), g_settings.CpuDrawing, g_dw.get(), p.Text, p.Font, scale), x, middle, scale, brush.get());
             else if (p.Icon) DrawIcon(p.Text, p.Font, x, p.Width, height, scale, brush.get());
             else if (p.Font) DrawLine(g_dw.get(), g_rt.get(), p.Text, p.Font, x, p.Width, height, brush.get());
         }
@@ -858,7 +858,7 @@ namespace
     bool EnsureTarget()
     {
         if (g_rt) return true;
-        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        const auto props = TargetKind(g_settings.CpuDrawing); // changed while it runs: the engine starts KosBar again (BarHost)
         if (FAILED(g_d2d->CreateDCRenderTarget(&props, g_rt.put()))) return false;
         g_rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         return true;
