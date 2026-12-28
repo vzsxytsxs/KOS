@@ -38,7 +38,7 @@ A run is 30 s, the first 8 left out. Five pairs per scenario, without and with t
 
 `results\<name>.log` has every run: average FPS, 1 % and 0.1 % lows, the share of its work each thread did on each processor, and whether something placed the bench's threads. `<name>.csv` has the numbers `compare.ps1` reads.
 
-It stops by itself when the numbers would mean nothing: the director does nothing in the short check before a scenario, something places the threads in a run without the director (another one is on), the window is closed, the background stops, KOS's director fails, no frame was drawn, the window can't be seen (minimised, screen off), or the graphics device is lost.
+It stops by itself when the numbers would mean nothing: the director does nothing in the short check before a scenario, something places the threads in a run without the director (another one is on), the window is closed, the background stops, KOS's director fails, no frame was drawn, the window is minimised or Windows says it can't be seen, or the graphics device is lost.
 
 ## Limits
 

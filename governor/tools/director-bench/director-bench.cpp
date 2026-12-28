@@ -250,8 +250,8 @@ static int SelfTest()
     for (int p = 0; p < 64; p++) g_core[p] = p / 2; // two processors a core
     Worked w; auto put = [&](int s, int p, unsigned b) { w.blocks[s * 64 + p] = b; };
     put(0, 0, 50); put(0, 2, 50); put(1, 4, 99); put(1, 0, 1); put(2, 5, 100); put(3, 4, 50); put(3, 5, 50); // from second 1 on core 2, on both its processors
-    for (int s = 5; s < 8; s++) { put(s, 0, 90); put(s, 2, 10); } // 90 % isn't settled
-    if (Settled(w, 0, 4) != 1 || Settled(w, 0, 3) != -1 || Settled(w, 2, 6) != -1 || Settled(w, 5, 8) != -1) { printf("FAILED: the core a thread settles on\n"); return 1; }
+    for (int s = 5; s < 8; s++) { put(s, 0, 90); put(s, 2, 10); put(s + 3, (s - 5) * 2, 100); } // 90 % isn't settled, and neither is another core each second
+    if (Settled(w, 0, 4) != 1 || Settled(w, 0, 3) != -1 || Settled(w, 2, 6) != -1 || Settled(w, 5, 8) != -1 || Settled(w, 8, 11) != -1) { printf("FAILED: the core a thread settles on\n"); return 1; }
     printf("self-test passed\n"); return 0;
 }
 
@@ -299,7 +299,7 @@ int wmain(int argc, wchar_t** argv)
         while (!stop) { toPresent.Take(); Do(me, sc.present); gpu.Draw(sc.gpu ? g_cal.gpuLoad : 1); if (!gpu.Present()) lost = true; const double t = Now() - g_start; if (last > 0) frames.push_back({ t, t - last }); last = t; } });
 
     bool closed = false; double acted = -1, look = 1;
-    while (!closed && !lost && Now() - g_start < seconds) { if (acted < 0 && Now() - g_start >= look) { look++; if (Placed(w)) acted = Now() - g_start; } MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) closed = true; DispatchMessageW(&m); } MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT); }
+    while (!closed && !lost && Now() - g_start < seconds) { if (IsIconic(window)) lost = true; if (acted < 0 && Now() - g_start >= look) { look++; if (Placed(w)) acted = Now() - g_start; } MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) { if (m.message == WM_QUIT) closed = true; DispatchMessageW(&m); } MsgWaitForMultipleObjects(0, nullptr, FALSE, 50, QS_ALLINPUT); }
     stop = true;
     // Everyone is let go of what they wait for; the process ends after the report whatever a thread still waits on.
     const double until = Now() + 0.5; while (Now() < until) { for (HANDLE t : turn) ReleaseSemaphore(t, 1, nullptr); SetEvent(done); SetEvent(handed); for (Slot* s : { &toRender, &toPresent }) { ReleaseSemaphore(s->full, 1, nullptr); ReleaseSemaphore(s->empty, 1, nullptr); } Sleep(10); }
