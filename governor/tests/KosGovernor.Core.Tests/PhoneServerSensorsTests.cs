@@ -106,6 +106,33 @@ public sealed partial class PhoneServerTests
     }
 
     [Fact]
+    public void Stopping_while_a_phone_is_still_signing_in_opens_nothing()
+    {
+        using var closing = new ManualResetEventSlim();
+        using var closeNow = new ManualResetEventSlim();
+        using var signingIn = new ManualResetEventSlim();
+        using var signInNow = new ManualResetEventSlim();
+        _host.OnSampling = on => { if (!on) { closing.Set(); closeNow.Wait(10_000); } };
+        var c = new Client(_server.Port);
+        var phone = Pair(c, OpenPairing());
+        c.Expect("state");
+        c.Dispose();
+        Assert.True(closing.Wait(10_000));
+        _host.OnMac = () => { signingIn.Set(); signInNow.Wait(10_000); };
+        using var back = Back(phone);
+        try
+        {
+            Assert.True(signingIn.Wait(10_000));               // held here: it stays in front for as long as the server stops
+            var stop = Task.Run(_server.Dispose);
+            Assert.True(back.Closed());
+            closeNow.Set();
+            Assert.True(stop.Wait(10_000));
+            Assert.Equal((1, false, 0), (_host.SamplingOn, _host.SensorsOpen, _host.Overlaps));
+        }
+        finally { signInNow.Set(); }
+    }
+
+    [Fact]
     public void Stopping_while_a_sensor_opens_slowly_returns_and_the_sensor_is_closed()
     {
         using var opening = new ManualResetEventSlim();
@@ -122,6 +149,22 @@ public sealed partial class PhoneServerTests
         Assert.True(closed.Wait(10_000), "left open");
         Until(() => !_host.SensorsOpen, "closed");
         Assert.Equal(1, _host.SamplingOn);
+    }
+
+    [Fact]
+    public void A_connection_taken_while_the_server_stops_is_closed()
+    {
+        using var asked = new ManualResetEventSlim();
+        using var answer = new ManualResetEventSlim();
+        var server = new PhoneServer(_host, _store, Cert, 0, _ => { asked.Set(); return answer.Wait(30_000); }, () => _now, System.Net.IPAddress.Loopback);
+        using var tcp = new System.Net.Sockets.TcpClient();
+        tcp.Connect(System.Net.IPAddress.Loopback, server.Port);
+        Assert.True(asked.Wait(10_000));
+        server.Dispose();                                      // gives up waiting for the thread that takes connections after 2 s
+        answer.Set();
+        tcp.ReceiveTimeout = 2000;                             // shorter than the handshake's limit: a connection kept open shows as a timeout
+        try { Assert.Equal(0, tcp.GetStream().Read(new byte[1])); }
+        catch (IOException ex) { Assert.NotEqual(System.Net.Sockets.SocketError.TimedOut, (ex.InnerException as System.Net.Sockets.SocketException)?.SocketErrorCode); }
     }
 
     [Theory]

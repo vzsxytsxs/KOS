@@ -229,7 +229,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                 Connection? connection = null;
                 var allowed = _allowed(remote);
                 lock (_lock)
-                    if (allowed && !Blocked(remote) && _connections.Count(c => c.Web == web && c.Link is null) < max
+                    if (!_stopped && allowed && !Blocked(remote) && _connections.Count(c => c.Web == web && c.Link is null) < max
                         && _connections.Count(c => c.Web == web && c.Device is null && c.Remote.Equals(remote)) < unsigned)
                         _connections.Add(connection = new Connection(this, client, remote, web));
                 if (connection is null)
@@ -369,11 +369,12 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         _listener?.Stop(); // closes the port: the accept loop ends
         _webListener?.Stop();
         List<Connection> open;
-        lock (_lock) open = _connections.ToList();
+        Thread? sampler;
+        lock (_lock) (open, sampler) = (_connections.ToList(), _sampler); // under _lock: a readings' thread seen here has started
         foreach (var c in open) c.Close(); // outside _lock, as in Update
         _poke.Set();
         foreach (var t in _accept) t.Join(2000);
-        _sampler?.Join(2000);
+        sampler?.Join(2000);
     }
 
     /// <summary>One phone's connection, on its own thread: TLS, then a pair or auth line first, then requests until it closes.</summary>

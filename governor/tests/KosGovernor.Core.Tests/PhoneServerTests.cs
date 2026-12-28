@@ -119,7 +119,9 @@ public sealed partial class PhoneServerTests : IDisposable
         public string? SaveClip() { Ask("clip"); return ClipError; }
         public volatile byte[]? ShotBytes = new byte[800_000];
         public PhoneShot? Shot(out string error) { Ask("shot"); error = "shot-failed"; return ShotBytes is { } b ? new PhoneShot(b, 1600, 900, "Screenshot 2026-12-08 120000.png") : null; }
-        public string Mac(IPAddress local) => IPAddress.IsLoopback(local) ? "AA:BB:CC:DD:EE:FF" : "";
+        /// <summary>Runs in the middle of a sign-in: the phone already counts as in front, the readings don't know it yet.</summary>
+        public volatile Action? OnMac;
+        public string Mac(IPAddress local) { OnMac?.Invoke(); return IPAddress.IsLoopback(local) ? "AA:BB:CC:DD:EE:FF" : ""; }
     }
 
     sealed class FakeTerminal(FakeHost host, Action<string> output, Action<string> ended) : IPhoneTerminal
