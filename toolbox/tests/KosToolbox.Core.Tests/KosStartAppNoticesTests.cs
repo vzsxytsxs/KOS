@@ -20,6 +20,7 @@ public sealed class KosStartAppNoticesTests : IDisposable
     const string Core = "KosStartCore.dll", Lite = "winsqlite3.dll";
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosToast(string xml, char[] output, int length);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosAppIdOk(string app);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosAppListed(string settings, string app);
     [DllImport(Core)] static extern nint KosAppNoticesOpen();
     [DllImport(Core)] static extern void KosAppNoticesClose(nint reader);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosAppNotices(nint reader, string path, long now, long[] dismissed, ref int count, char[] output, int length);
@@ -201,6 +202,24 @@ public sealed class KosStartAppNoticesTests : IDisposable
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(code, "RegSet"));
         Assert.Contains("DismissedName, REG_BINARY, numbers.data()", code);
         Assert.Contains("&db, SQLITE_OPEN_READONLY, nullptr)", File.ReadAllText(Path.Combine(folder, "StartCore.cpp")));
+    }
+
+    [Fact]
+    public void AnAppSettingsKeepsOut_IsntListed()
+    {
+        const string hidden = "{1AC1}\\Tool\\tool.exe"; // its id's backslashes are keys, as Settings writes them
+        var settings = $"Software\\KosTests-{Guid.NewGuid():N}";
+        try
+        {
+            using (var off = Microsoft.Win32.Registry.CurrentUser.CreateSubKey($"{settings}\\{hidden}")) off.SetValue("ShowInActionCenter", 0);
+            using (var on = Microsoft.Win32.Registry.CurrentUser.CreateSubKey($"{settings}\\On_x!App")) on.SetValue("ShowInActionCenter", 1);
+            using (Microsoft.Win32.Registry.CurrentUser.CreateSubKey($"{settings}\\Unset_x!App")) { }
+            Assert.Equal([0, 1, 1, 1], new[] { hidden, "On_x!App", "Unset_x!App", "Never_x!App" }.Select(app => KosAppListed(settings, app)));
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(settings, throwOnMissingSubKey: false); }
+        // The list goes through it, with Settings' own key.
+        Assert.Contains(@"OnlyListed(view.Items, L""Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings"");",
+            File.ReadAllText(Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "shell", "start", "AppNotices.h")));
     }
 
     static string Visual(string inside, string attributes = "") => $"<toast {attributes}><visual><binding template='ToastGeneric'>{inside}</binding></visual></toast>";

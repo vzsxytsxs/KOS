@@ -1576,6 +1576,15 @@ namespace KosStart
         notices = std::move(grouped);
     }
 
+    void OnlyListed(std::vector<AppNotice>& notices, const std::wstring& settings)
+    {
+        std::erase_if(notices, [&](const AppNotice& n)
+        {
+            DWORD listed = 1, size = sizeof listed;
+            return RegGetValueW(HKEY_CURRENT_USER, (settings + L"\\" + n.App).c_str(), L"ShowInActionCenter", RRF_RT_REG_DWORD, nullptr, &listed, &size) == ERROR_SUCCESS && listed == 0;
+        });
+    }
+
     std::vector<long long> Dismissed::Save() const
     {
         std::vector<long long> n{ Until };
@@ -1902,6 +1911,13 @@ extern "C"
         KosStart::AppNotice n;
         const bool ok = KosStart::ParseToast(xml, n);
         return wcscpy_s(out, length, ok ? (n.Title + L"|" + n.Text + L"|" + n.Uri).c_str() : L"") == 0 ? (ok ? 1 : 0) : -2;
+    }
+    __declspec(dllexport) int KosAppListed(const wchar_t* settings, const wchar_t* app)
+    {
+        std::vector<KosStart::AppNotice> one(1);
+        one[0].App = app;
+        KosStart::OnlyListed(one, settings);
+        return static_cast<int>(one.size());
     }
     __declspec(dllexport) int KosAppIdOk(const wchar_t* app) { return KosStart::AppIdOk(app) ? 1 : 0; }
     __declspec(dllexport) void* KosAppNoticesOpen() { return new KosStart::AppNoticeFile; }

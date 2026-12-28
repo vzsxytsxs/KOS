@@ -30,6 +30,8 @@ namespace KosStart
     bool ParseToast(const std::wstring& xml, AppNotice& notice);
     /// Each app's together, in the order of its newest; within one, as they came.
     void GroupByApp(std::vector<AppNotice>& notices);
+    /// Without the apps that Settings (its key under HKCU) keeps out of the notification center: "Show notifications in notification center", off.
+    void OnlyListed(std::vector<AppNotice>& notices, const std::wstring& settings);
 
     /// What the user dismissed here, for Windows doesn't always let it go too: everything up to a time (Clear), and single ones. Numbers only.
     struct Dismissed

@@ -57,11 +57,6 @@ namespace
         if (f.Name.empty()) f.Name = app.substr(app.find_last_of(L"\\.") + 1);
         return known[app] = f;
     }
-    /// Settings › Notifications › the app › "Show notifications in notification center", turned off by the user.
-    bool AppListed(const std::wstring& app)
-    {
-        return RegDword(HKEY_CURRENT_USER, (L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings\\" + app).c_str(), L"ShowInActionCenter", 1) != 0;
-    }
 
     void AppsPublish(AppNoticesView view)
     {
@@ -92,7 +87,7 @@ namespace
             if (got == AppNoticeFile::Got::Same || got == AppNoticeFile::Got::Busy) return;
             if (got == AppNoticeFile::Got::Failed) view.State = AppsState::Unreadable;
             else if (loaded && g_dismissed.Save() != before) DismissedSave();
-            std::erase_if(view.Items, [](const AppNotice& n) { return !AppListed(n.App); });
+            OnlyListed(view.Items, L"Software\\Microsoft\\Windows\\CurrentVersion\\Notifications\\Settings");
             for (auto& n : view.Items) { const auto& f = FactsOf(n.App); n.Name = f.Name; n.Act = f.Opens || !n.Uri.empty(); }
         }
         if (view.State != AppsState::On) g_appsFile.Close();
