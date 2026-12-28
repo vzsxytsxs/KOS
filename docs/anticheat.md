@@ -40,7 +40,7 @@ When it is on, KOS Governor acts on the profile's settings without these (`AntiC
 
 The log says once, when it takes effect, what is skipped and that rules that only set a program's own priority or CPU sets still apply as configured.
 
-KOS Toolbox's BIOS page also reads it: with the switch on, the recommended value of VT-d and the IOMMU is *Auto* (or *Enabled*) instead of off. On or off, writing one of them off asks first.
+KOS Toolbox's BIOS page also reads it: with the switch on, the recommended value of VT-d and the IOMMU is *Auto* (or *Enabled*) instead of off, and one already on *Enabled* stays there. On or off, writing one of them off asks first.
 
 ### What it does not do
 
