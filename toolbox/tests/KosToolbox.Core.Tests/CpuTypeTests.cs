@@ -31,7 +31,8 @@ internal static class CpuSamples
         R3700X = CpuType.From(AmdId, 0x17, 0x71, Cores(8, 0, 2, 16 * MB, 16 * MB)), R3950X = CpuType.From(AmdId, 0x17, 0x71, Cores(16, 0, 2, 16 * MB, 16 * MB, 16 * MB, 16 * MB)),
         R5800X = CpuType.From(AmdId, 0x19, 0x21, Cores(8, 0, 2, 32 * MB)), R5800X3D = CpuType.From(AmdId, 0x19, 0x21, Cores(8, 0, 1, 96 * MB)),
         R7700X = CpuType.From(AmdId, 0x19, 0x61, Cores(8, 0, 2, 32 * MB)), R7950X = CpuType.From(AmdId, 0x19, 0x61, Cores(16, 0, 2, 32 * MB, 32 * MB)),
-        R7950X3D = CpuType.From(AmdId, 0x19, 0x61, Cores(16, 0, 2, 96 * MB, 32 * MB)), AmdOld = CpuType.From(AmdId, 0x15, 0x02, Cores(4, 0, 2, 8 * MB)),
+        R7950X3D = CpuType.From(AmdId, 0x19, 0x61, Cores(16, 0, 2, 96 * MB, 32 * MB)), RyzenAi370 = CpuType.From(AmdId, 0x1A, 0x24, Cores(12, 0, 2, 16 * MB, 8 * MB)),
+        AmdOld = CpuType.From(AmdId, 0x15, 0x02, Cores(4, 0, 2, 8 * MB)),
         Other = CpuType.From("VMwareVMware", 6, 0, Cores(4, 0, 1, 8 * MB));
 
     public static CpuType Get(string name) => (CpuType)typeof(CpuSamples).GetField(name)!.GetValue(null)!;
@@ -53,6 +54,7 @@ public class CpuTypeTests
     [InlineData(nameof(CpuSamples.R7700X), CpuKind.Ryzen, 8, 0, true, 1, false)]
     [InlineData(nameof(CpuSamples.R7950X), CpuKind.Ryzen, 16, 0, true, 2, false)]
     [InlineData(nameof(CpuSamples.R7950X3D), CpuKind.Ryzen, 16, 0, true, 2, true)]
+    [InlineData(nameof(CpuSamples.RyzenAi370), CpuKind.Ryzen, 12, 0, true, 1, false)] // two L3s in one chip
     [InlineData(nameof(CpuSamples.AmdOld), CpuKind.Unknown, 4, 0, true, 0, false)]
     [InlineData(nameof(CpuSamples.Other), CpuKind.Unknown, 4, 0, false, 0, false)]
     public void RecognizesTheType(string sample, CpuKind kind, int p, int e, bool smt, int ccds, bool vcache)

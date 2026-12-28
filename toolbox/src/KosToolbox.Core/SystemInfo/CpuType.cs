@@ -49,13 +49,15 @@ public sealed record CpuType(string? Vendor, int Family, int Model, int PCores =
         var p = !cpu.IsIntel ? cores.Count                  // AMD's compact cores aren't E-cores
             : (family, model) == (6, 0xBE) ? 0              // Alder Lake-N and Twin Lake have E-cores only, so Windows reports a single class
             : cores.Count(c => c.EfficiencyClass == top);
-        // An L3 is a CCD, but a CCD of Zen 1 and 2 has two of them. Without 3D V-Cache a CCD has 32 MB at most, with it 96 MB.
+        // An L3 is a CCD, but a CCD of Zen 1 and 2 has two of them, and a laptop chip in one piece can too (16 + 8 MB): since Zen 3, two CCDs
+        // have 32 MB each, or 96 MB with 3D V-Cache.
         var l3 = cores.Select(c => c.Cache).Distinct().Count();
+        var largest = cores.Max(c => c.L3Bytes);
         return cpu with
         {
             PCores = p, ECores = cores.Count - p, Smt = cores.Any(c => BitOperations.PopCount(c.Mask) > 1),
-            Ccds = cpu.Zen == 0 ? 0 : cpu.Zen <= 2 ? (l3 + 1) / 2 : l3,
-            VCache = cpu.Zen >= 3 && cores.Max(c => c.L3Bytes) >= 64L << 20,
+            Ccds = cpu.Zen == 0 ? 0 : cpu.Zen <= 2 ? (l3 + 1) / 2 : largest < 32L << 20 ? 1 : l3,
+            VCache = cpu.Zen >= 3 && largest >= 64L << 20,
         };
     }
 }

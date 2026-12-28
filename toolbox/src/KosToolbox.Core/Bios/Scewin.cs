@@ -180,10 +180,12 @@ public static class Scewin
         return null;
     }
 
-    /// <summary>Tests replace these three: the admin-only folders and the owner need administrator rights, and test files carry no AMI signature.</summary>
+    /// <summary>Tests replace these four: the admin-only folders and the owner need administrator rights, test files carry no AMI signature, and SCEWIN is never run.</summary>
     internal static Action<string> PrepareFolder { get; set; } = GpuTuner.PrepareDirectory;
     internal static Func<string, string?> SignerOf { get; set; } = Installer.Signer;
     internal static Func<string, string?> OwnerProblemOf { get; set; } = ToolDiscovery.OwnerProblem;
+    internal static Func<string, CancellationToken, Task<ProcessResult>> RunTool { get; set; } = (arguments, ct) =>
+        ProcessRunner.RunAsync(Path.Combine(WorkFolder, Exe), arguments, WorkFolder, timeout: TimeSpan.FromMinutes(3), ct: ct);
 
     static bool SignedByAmi(string path) => SignerOf(path) is { } signer
         && (signer.Contains("American Megatrends", StringComparison.OrdinalIgnoreCase) || signer.StartsWith("AMI ", StringComparison.OrdinalIgnoreCase));
@@ -319,8 +321,7 @@ public static class Scewin
 
     static async Task<ProcessResult> RunScewinAsync(string arguments, CancellationToken ct)
     {
-        var r = await ProcessRunner.RunAsync(Path.Combine(WorkFolder, Exe), arguments, WorkFolder, timeout: TimeSpan.FromMinutes(3), ct: ct)
-            .ConfigureAwait(false);
+        var r = await RunTool(arguments, ct).ConfigureAwait(false);
         Log.Info($"SCEWIN {arguments}: exit code {r.ExitCode}{(r.TimedOut ? " (timed out)" : "")}. {string.Join(" | ", Messages(r.Output))}");
         return r;
     }
