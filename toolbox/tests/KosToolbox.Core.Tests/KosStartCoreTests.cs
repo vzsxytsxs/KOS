@@ -530,19 +530,6 @@ public partial class KosStartCoreTests
     }
 
     [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
-    internal static extern int KosStartCpuDrawing(string config);
-
-    [Fact]
-    public void Drawing_SurvivesARewriteOfTheConfig_AndTheDefaultStaysUnwritten()
-    {
-        var buffer = new char[4096];
-        var n = KosStartNormalizeConfig("{\"version\":1,\"drawing\":\"cpu\"}", buffer, buffer.Length);
-        Assert.Equal(1, KosStartCpuDrawing(new string(buffer, 0, n)));
-        n = KosStartNormalizeConfig("{\"version\":1}", buffer, buffer.Length);
-        Assert.DoesNotContain("drawing", new string(buffer, 0, n));
-    }
-
-    [DllImport("KosStartCore.dll", CharSet = CharSet.Unicode)]
     static extern int KosStartPanelLook(string config);
 
     [Theory]

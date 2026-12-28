@@ -15,6 +15,8 @@ public class StartHostTests
     public void KosStartIsWanted_OnlyForTheDword1(object? value, bool wanted)
     {
         Assert.Equal(wanted, StartHost.Wanted((path, name) => path == @"Software\TheKOS\Start" && name == "Enabled" ? value : null));
+        // What it draws with is read the same way: never written, or anything but 1, is the GPU.
+        Assert.Equal(wanted, StartHost.CpuDrawing((path, name) => path == @"Software\TheKOS\Start" && name == "CpuDrawing" ? value : null));
     }
 
     [Fact]

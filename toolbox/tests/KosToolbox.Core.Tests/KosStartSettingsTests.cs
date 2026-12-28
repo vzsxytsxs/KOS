@@ -2,6 +2,7 @@ using System.Text.Json;
 using KosToolbox.Core.Catalog;
 using KosToolbox.Core.KosState;
 using KosToolbox.Core.Settings;
+using KosToolbox.Core.Tweaks;
 using Xunit;
 
 namespace KosToolbox.Core.Tests;
@@ -139,38 +140,6 @@ public class KosStartSettingsTests
     }
 
     [Theory]
-    [InlineData(null, "gpu")]
-    [InlineData("broken {", "gpu")]
-    [InlineData("{\"version\":1}", "gpu")] // a file from before the choice
-    [InlineData("{\"version\":1,\"drawing\":\"cpu\"}", "cpu")]
-    [InlineData("{\"version\":1,\"drawing\":\"gpu\"}", "gpu")]
-    [InlineData("{\"version\":1,\"drawing\":\"CPU\"}", "gpu")]
-    [InlineData("{\"version\":1,\"drawing\":1}", "gpu")]
-    [InlineData("{\"version\":2,\"drawing\":\"cpu\"}", "gpu")]
-    public void TheDrawingChoice_AsKosStartReadsIt(string? json, string drawing)
-    {
-        Assert.Equal(drawing, StartMenus.ReadDrawing(json));
-        Assert.Equal(drawing == "cpu" ? 1 : 0, KosStartCoreTests.KosStartCpuDrawing(json ?? "")); // KOS Start's own reader
-    }
-
-    [Fact]
-    public void AKeyWrittenTwice_IsTheDefault_NeverAnErrorInTheEngine() => Assert.Equal("gpu", StartMenus.ReadDrawing("{\"version\":1,\"drawing\":\"cpu\",\"drawing\":\"cpu\"}"));
-
-    [Fact]
-    public void WritingTheDrawingChoice_KeepsTheRest_AndRefusesAnUnknownOne()
-    {
-        var json = StartMenus.WithDrawing("{\"version\":1,\"layout\":\"B3\",\"frames\":\"60\",\"pins\":[\"A\"]}", "cpu");
-        Assert.Equal("cpu", StartMenus.ReadDrawing(json));
-        Assert.Equal("B3", StartMenus.ReadLayout(json));
-        Assert.Equal("60", StartMenus.ReadFrames(json));
-        Assert.Equal("cpu", StartMenus.ReadDrawing(StartMenus.WithFrames(StartMenus.WithLayout(json, "B1"), "monitor"))); // the other choices keep it
-        using var back = JsonDocument.Parse(StartMenus.WithDrawing(json, "gpu"));
-        Assert.False(back.RootElement.TryGetProperty("drawing", out _)); // the default is written as nothing, as KOS Start does
-        Assert.Equal(["A"], back.RootElement.GetProperty("pins").EnumerateArray().Select(e => e.GetString()));
-        Assert.Throws<ArgumentException>(() => StartMenus.WithDrawing(null, "warp"));
-    }
-
-    [Theory]
     [InlineData(null, "columns")]
     [InlineData("broken {", "columns")]
     [InlineData("{\"version\":1,\"panel\":\"plain\"}", "plain")]
@@ -191,6 +160,14 @@ public class KosStartSettingsTests
         using var back = JsonDocument.Parse(StartMenus.WithPanel(json, "columns"));
         Assert.False(back.RootElement.TryGetProperty("panel", out _)); // the default is written as nothing, as KOS Start does
         Assert.Throws<ArgumentException>(() => StartMenus.WithPanel(null, "round"));
+    }
+
+    [Fact]
+    public void DrawingWithTheProcessor_IsOffUnlessTurnedOn()
+    {
+        var spec = Assert.Single(KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == "kos-start-cpu-drawing").Specs);
+        Assert.Equal(@"reg:HKCU\Software\TheKOS\Start\CpuDrawing", spec.Setting.Key);
+        Assert.Equal((Target.Set("1"), Target.SetOrAbsent("0")), (spec.Targets["on"], spec.Targets["off"])); // never written = the GPU, as KosStart.exe reads it
     }
 
     [Fact]

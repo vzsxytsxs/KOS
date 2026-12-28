@@ -1,6 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Text;
-using KosToolbox.Core.Settings;
 using Microsoft.Win32;
 
 namespace KosGovernor.Core;
@@ -29,20 +28,22 @@ internal sealed class StartHost
     /// <summary>The status window's line: null when KOS Start isn't the chosen menu.</summary>
     public static volatile string? State;
 
+    static readonly int Session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
     readonly Action<string> _warn;
     readonly List<DateTime> _starts = new();
     bool _gaveUp, _refusalLogged, _closeAsked, _waitWarned;
-    bool _cpuDrawing, _redrawing; // the choice in KOS Start's settings; KosStart.exe is being closed to start again with it
-    bool? _drawn;                 // the choice at the last tick. shortcut: one changed while no engine runs waits for KosStart's next start
-    DateTime _configTime;
+    bool _redrawing; // KosStart.exe is being closed to start again with the drawing choice
+    bool? _drawn;    // the choice at the last tick. shortcut: one changed while no engine runs waits for KosStart's next start
 
     public StartHost(Action<string> warn) => _warn = warn;
 
     /// <summary>KOS Start is the chosen menu: only the DWORD 1 (anything else, or nothing, is Windows' or Open-Shell's menu).</summary>
-    internal static bool Wanted(Func<string, string, object?>? read = null)
+    internal static bool Wanted(Func<string, string, object?>? read = null) => IsOne(ValueName, read);
+
+    static bool IsOne(string value, Func<string, string, object?>? read)
     {
         read ??= (path, name) => { using var key = Registry.CurrentUser.OpenSubKey(path); return key?.GetValue(name); };
-        try { return read(KeyPath, ValueName) is int v && v == 1; }
+        try { return read(KeyPath, value) is int v && v == 1; }
         catch { return false; }
     }
 
@@ -62,17 +63,8 @@ internal sealed class StartHost
         return true;
     }
 
-    /// <summary>The drawing choice, read again only when KOS Start's settings file changed (this runs every tick).</summary>
-    bool CpuDrawing()
-    {
-        try
-        {
-            var time = File.GetLastWriteTimeUtc(StartMenus.KosStartConfig); // no file: a fixed time, and the default
-            if (time != _configTime) (_cpuDrawing, _configTime) = (new KosStartDrawingSetting().Read() == "cpu", time);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // being written: the next tick
-        return _cpuDrawing;
-    }
+    /// <summary>KOS Start draws with the processor: only the DWORD 1, as KosStart.exe reads it.</summary>
+    internal static bool CpuDrawing(Func<string, string, object?>? read = null) => IsOne("CpuDrawing", read);
 
     /// <summary>What opens while KOS Start can't: Windows' menu when it is in place, else nothing (it is renamed away).</summary>
     internal static string Fallback(bool windowsStart) => windowsStart ? "Windows' Start menu"
@@ -150,13 +142,13 @@ internal sealed class StartHost
         if (!_refusalLogged) { Log.Warn(text); _refusalLogged = true; }
     }
 
-    /// <summary>KosStart.exe processes started from the engine's folder (another program of that name isn't touched).</summary>
+    /// <summary>KosStart.exe processes of this session started from the engine's folder (another program of that name, or another signed-in user's, isn't touched).</summary>
     static List<int> Running()
     {
         var list = new List<int>();
         foreach (var p in System.Diagnostics.Process.GetProcessesByName("KosStart"))
             using (p)
-                if (ProcessControl.ImagePath(p.Id) is { } image && string.Equals(image, ExePath, StringComparison.OrdinalIgnoreCase)) list.Add(p.Id);
+                if (p.SessionId == Session && ProcessControl.ImagePath(p.Id) is { } image && string.Equals(image, ExePath, StringComparison.OrdinalIgnoreCase)) list.Add(p.Id);
         return list;
     }
 

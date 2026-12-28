@@ -31,8 +31,6 @@ namespace KosStart
         Motion Animations = Motion::Kos;
         /// The menu's and the quick panel's animations at 60 frames a second instead of the monitor's own refresh rate ("frames": "60").
         bool Sixty = false;
-        /// Everything KosStart.exe draws, by the processor instead of the GPU ("drawing": "cpu"): no video driver is loaded.
-        bool CpuDrawing = false;
         PanelLook Panel = PanelLook::Columns; // "panel"
         /// B1's folders: a name of FolderNames or a full path on a drive letter; the default list until the user changes it (then saved).
         std::vector<std::wstring> Folders{ std::begin(FolderNames), std::end(FolderNames) };
@@ -333,8 +331,6 @@ extern "C"
     /// Tests: how many of a monitor's refreshes in a second are frames, for a config's JSON.
     __declspec(dllexport) int KosStartFrames(const wchar_t* config, double hertz);
     /// Tests: AnimationsOn for a config's JSON and KOS Toolbox's settings JSON.
-    /// Tests: 1 when this config draws with the processor.
-    __declspec(dllexport) int KosStartCpuDrawing(const wchar_t* config);
     __declspec(dllexport) int KosStartAnimations(const wchar_t* config, const wchar_t* toolboxSettings);
     /// Tests: ParseCommand and CommandFiles as "name\narguments\nfile|file|..."; returns the length, -1 when the query isn't a
     /// command, -2 when out is too small.
