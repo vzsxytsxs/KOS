@@ -61,6 +61,9 @@ public sealed class GamemodeSystemSettings
     public bool NormalizePriorities { get; set; } = true;
     /// <summary>Thread director: a short interrupt trace (once a minute outside gamemode) keeps the busiest threads off the processors with the most DPC/ISR work.</summary>
     public bool AvoidInterrupts { get; set; } = true;
+    /// <summary>Thread director: a trace during the game finds the thread that delivers its frames, which goes first among equally busy ones and keeps its core
+    /// (<see cref="FrameTrace"/>). Off by default and not recommended: no gain was measured.</summary>
+    public bool FrameThread { get; set; }
     /// <summary>Thread director: one physical core outside the game's is kept for the desktop compositor (dwm.exe), which goes on it while the game is directed.
     /// Off by default and not recommended: it takes a core from the game and every other program (see <see cref="Core.ThreadDirector.CompositorCore"/>).</summary>
     public bool CompositorCore { get; set; }

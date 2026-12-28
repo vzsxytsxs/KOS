@@ -28,6 +28,8 @@ public sealed class ThreadDirectorCoresTests : IDisposable
     ProcessEntry _game;
     long _now;
     bool _refuse;
+    readonly FakeFrames _frames = new();
+    int _traces;
     string _journal = "";
 
     public ThreadDirectorCoresTests()
@@ -46,6 +48,7 @@ public sealed class ThreadDirectorCoresTests : IDisposable
         _game = all.Single(p => p.Pid == _process.Id) with { Threads = tids.Select(t => mine.Single(m => m.Tid == t) with { CpuTime = 0, ContextSwitches = 0 }).ToList() };
         _director = new ThreadDirector(Topo)
         {
+            Frames = _ => { _traces++; _frames.Open = true; return _frames; },
             SaveJournal = s => _journal = JsonSerializer.Serialize(s, GovernorJson.Default.GamemodeSystemState),
             OpenThread = (tid, access) =>
             {
@@ -79,6 +82,101 @@ public sealed class ThreadDirectorCoresTests : IDisposable
     static ulong Sets(Process p) { using var h = ProcessControl.Open(p.Id, Native.ProcessQueryLimited)!; return ProcessControl.ReadCpuSets(h, Topo) ?? 99; }
     ulong GameSets => Sets(_process);
     ulong Core(int thread) { using var h = ThreadControl.Open(_game.Threads[thread].Tid, Native.ThreadQueryLimited)!; return ThreadControl.ReadCpuSets(h, Topo) ?? 99; }
+
+    sealed class FakeFrames : IFrameThread
+    {
+        public int? Tid;
+        public bool Open;
+        public int? Take() => Tid;
+        public void Dispose() => Open = false;
+    }
+
+    [Fact]
+    public void TheFrameThreadOptionIsOffAndNothingIsTracedWithoutIt()
+    {
+        Assert.False(new GamemodeSystemSettings().FrameThread);
+        Assert.False(new GovernorConfig().Active.System.FrameThread);
+        _frames.Tid = _game.Threads[1].Tid;
+        Run(3, 0.9, 0.85);
+        Assert.Equal(0, _traces);
+        if (TooSmall) return;
+        Assert.NotEqual(0UL, Core(0)); // the busiest, as without the option
+        _settings.FrameThread = true;
+        Run(3, 0.9, 0.85);
+        Assert.Equal((1, true), (_traces, _frames.Open));
+        _settings.FrameThread = false; // turned off during the game: closed at once
+        Run(1, 0.9, 0.85);
+        Assert.False(_frames.Open);
+        _settings.FrameThread = true;
+        Run(1, 0.9, 0.85);
+        _director.Stop(_state);        // and with the game
+        Assert.Equal((2, false), (_traces, _frames.Open));
+    }
+
+    [Fact]
+    public void TheFrameThreadGoesFirstOnlyAmongThreadsAboutAsBusy()
+    {
+        if (TooSmall) return;
+        _settings.FrameThread = true;
+        _frames.Tid = _game.Threads[1].Tid;
+        Run(2, 0.9, 0.85);
+        Assert.Equal(0UL, Core(0));
+        Assert.NotEqual(0UL, Core(1));
+        Assert.Equal(new[] { 1, 2, 3 }, ThreadDirector.FrameFirst([1, 2, 3], 2, t => t == 1 ? 0.9 : 0.7)); // clearly less busy: the order stays
+        Assert.Equal(new[] { 2, 1, 3 }, ThreadDirector.FrameFirst([1, 2, 3], 2, t => t == 1 ? 0.9 : 0.8));
+        Assert.Equal(new[] { 1, 3 }, ThreadDirector.FrameFirst([1, 3], 2, _ => 0.9));                      // not busy enough to be there
+    }
+
+    [Fact]
+    public void ALightFrameThreadGetsNoCore()
+    {
+        _settings.FrameThread = true;
+        _frames.Tid = _game.Threads[0].Tid;
+        Run(20, 0.3);
+        Assert.Equal((0UL, 0UL), (Core(0), GameSets));
+    }
+
+    [Fact]
+    public void TheFrameThreadKeepsItsCoreWhileItDeliversFrames()
+    {
+        if (TooSmall) return;
+        _settings.FrameThread = true;
+        _frames.Tid = _game.Threads[0].Tid;
+        Run(2, 0.9);
+        var core = Core(0);
+        Assert.NotEqual(0UL, core);
+        Run(40, 0.05, 1.0);            // calm, and another one far busier: without the option it would lose the core both ways
+        Assert.Equal((core, 0UL), (Core(0), Core(1)));
+        _frames.Tid = null;            // no frames any more: the usual rules
+        Run(12, 0.05, 1.0);
+        Assert.Equal(0UL, Core(0));
+        Assert.NotEqual(0UL, Core(1));
+    }
+
+    [Fact]
+    public void ATraceThatDoesntStartIsTriedOnceAndTheRestWorks()
+    {
+        var tries = 0;
+        var director = new ThreadDirector(Topo) { Frames = _ => { tries++; throw new InvalidOperationException("no"); }, SaveJournal = _ => { } };
+        _settings.FrameThread = true;
+        for (var i = 0; i < 5; i++) director.Tick(_state, _settings, new[] { _game }, _game, _ => false, (_, _) => false, null, _now += 1000);
+        Assert.Equal(1, tries);
+        Assert.NotNull(director.Game);
+        director.Stop(_state);
+    }
+
+    [Fact]
+    public void TheThreadThatCalledPresentWinsOverTheDriversOwn()
+    {
+        var t = new FrameTrace(1);
+        Assert.Null(t.Take());
+        for (var i = 0; i < 9; i++) t.Add(kernel: true, 70);
+        t.Add(kernel: false, 50); t.Add(kernel: false, 60); t.Add(kernel: false, 60);
+        Assert.Equal(60, t.Take());
+        Assert.Null(t.Take());         // each answer is about the time since the last
+        t.Add(kernel: true, 70);
+        Assert.Equal(70, t.Take());    // no API seen: the kernel's present
+    }
 
     [Fact]
     public void NothingLeavesTheGameWhileNoThreadIsBusyEnough()
