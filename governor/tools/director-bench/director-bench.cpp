@@ -1,5 +1,6 @@
 // A made-up game to measure any thread director from the outside (README.md): it doesn't know which one is on, if any.
 //   director-bench calibrate <file>
+//   director-bench selftest                              the arithmetic of the report, no window
 //   director-bench run <file> <scenario A-H> [--seconds 30] [--warmup 8] [--csv <file>] [--label <text>]
 // Built twice from this source: director-bench-load.exe (LOAD_EXE) is the background, another process with another name.
 #ifndef UNICODE
@@ -57,12 +58,18 @@ int wmain(int argc, wchar_t** argv)
 #include <dxgi1_3.h>
 #include <tlhelp32.h>
 
+static int g_core[64]; // the physical core of each processor
 static int PhysicalCores()
 {
     DWORD n = 0; GetLogicalProcessorInformationEx(RelationProcessorCore, nullptr, &n);
     std::vector<char> b(n); int cores = 0;
     if (!GetLogicalProcessorInformationEx(RelationProcessorCore, (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)b.data(), &n)) return 0;
-    for (DWORD o = 0; o < n; o += ((PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(b.data() + o))->Size) cores++;
+    for (DWORD o = 0; o < n; o += ((PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(b.data() + o))->Size)
+    {
+        const auto& g = ((PSYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX)(b.data() + o))->Processor.GroupMask[0];
+        if (g.Group == 0) for (int p = 0; p < 64; p++) if (g.Mask >> p & 1) g_core[p] = cores;
+        cores++;
+    }
     return cores;
 }
 
@@ -133,7 +140,7 @@ struct Gpu
         ctx->RSSetViewports(1, &vp); ctx->OMSetRenderTargets(1, &rtv, nullptr); ctx->VSSetShader(vs, nullptr, 0); ctx->PSSetShader(ps, nullptr, 0);
         ctx->PSSetConstantBuffers(0, 1, &cb); ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST); ctx->Draw(3, 0);
     }
-    bool Present() { return SUCCEEDED(sc->Present(0, DXGI_PRESENT_ALLOW_TEARING)); }
+    bool Present() { return sc->Present(0, DXGI_PRESENT_ALLOW_TEARING) == S_OK; } // a window that can't be seen isn't S_OK either: its frames cost less
 };
 static HWND Window()
 {
@@ -217,8 +224,40 @@ static Result Stats(const std::vector<std::pair<double, double>>& f, double from
     r.avg = d.size() / sum; r.low1 = low(0.01); r.low01 = low(0.001); return r;
 }
 
+/// The second in which a thread settles on one physical core, whichever of its processors: the first of three in a row with 95 % of its work there; -1 = never.
+static int Settled(const Worked& w, int from, int to)
+{
+    for (int s = from; s + 2 < to; s++)
+    {
+        int core = -1; bool same = true;
+        for (int k = 0; k < 3; k++)
+        {
+            unsigned by[64]{}, sum = 0; for (int p = 0; p < 64; p++) { const unsigned b = w.blocks[(s + k) * 64 + p]; by[g_core[p]] += b; sum += b; }
+            const int at = int(std::max_element(by, by + 64) - by);
+            same &= sum > 0 && by[at] >= 0.95 * sum && (core < 0 || core == at); core = at;
+        }
+        if (same) return s;
+    }
+    return -1;
+}
+
+static int SelfTest()
+{
+    std::vector<std::pair<double, double>> f; for (int i = 0; i < 1000; i++) f.push_back({ 10 + i * 0.01, i < 10 ? 0.02 : 0.01 });
+    f.push_back({ 5, 1 }); f.push_back({ 20, 1 }); // outside the part: not counted
+    const Result r = Stats(f, 10, 20); auto near_ = [](double a, double b) { return std::abs(a - b) < 0.01; };
+    if (r.frames != 1000 || !near_(r.avg, 1000 / 10.1) || !near_(r.low1, 50) || !near_(r.low01, 50) || Stats(f, 30, 40).frames) { printf("FAILED: the frame numbers\n"); return 1; }
+    for (int p = 0; p < 64; p++) g_core[p] = p / 2; // two processors a core
+    Worked w; auto put = [&](int s, int p, unsigned b) { w.blocks[s * 64 + p] = b; };
+    put(0, 0, 50); put(0, 2, 50); put(1, 4, 99); put(1, 0, 1); put(2, 5, 100); put(3, 4, 50); put(3, 5, 50); // from second 1 on core 2, on both its processors
+    for (int s = 5; s < 8; s++) { put(s, 0, 90); put(s, 2, 10); } // 90 % isn't settled
+    if (Settled(w, 0, 4) != 1 || Settled(w, 0, 3) != -1 || Settled(w, 2, 6) != -1 || Settled(w, 5, 8) != -1) { printf("FAILED: the core a thread settles on\n"); return 1; }
+    printf("self-test passed\n"); return 0;
+}
+
 int wmain(int argc, wchar_t** argv)
 {
+    if (argc == 2 && !wcscmp(argv[1], L"selftest")) return SelfTest();
     QueryPerformanceFrequency(&g_freq); SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (argc >= 3 && !wcscmp(argv[1], L"calibrate")) return Calibrate(argv[2]);
     Scenario sc; const int n = PhysicalCores();
@@ -252,7 +291,7 @@ int wmain(int argc, wchar_t** argv)
         if (sc.tasks) { left = sc.tasks; for (HANDLE t : turn) ReleaseSemaphore(t, 1, nullptr); if (beside) Do(me, sc.logic); WaitForSingleObject(done, INFINITE); }
         (sc.render > 0 ? toRender : toPresent).Put();
     };
-    threads.emplace_back([&] { Worked& me = w[main1]; me.tid = GetCurrentThreadId(); while (!stop && !(sc.handover && Now() - g_start >= half)) frame(me); if (sc.handover) SetEvent(handed); });
+    threads.emplace_back([&] { Worked& me = w[main1]; me.tid = GetCurrentThreadId(); while (!stop && !(sc.handover && Now() - g_start >= half)) frame(me); if (sc.handover) { SetEvent(handed); while (!stop) Sleep(50); } }); // it stays, idle: a thread that ends gives its core back by itself
     if (sc.handover) threads.emplace_back([&] { Worked& me = w[main2]; me.tid = GetCurrentThreadId(); WaitForSingleObject(handed, INFINITE); while (!stop) frame(me); });
     if (sc.render > 0) threads.emplace_back([&] { Worked& me = w[render]; me.tid = GetCurrentThreadId(); while (!stop) { toRender.Take(); Do(me, sc.render); toPresent.Put(); } });
     std::vector<std::pair<double, double>> frames; frames.reserve(1 << 20); std::atomic<bool> lost{ false };
@@ -266,14 +305,21 @@ int wmain(int argc, wchar_t** argv)
     const double until = Now() + 0.5; while (Now() < until) { for (HANDLE t : turn) ReleaseSemaphore(t, 1, nullptr); SetEvent(done); SetEvent(handed); for (Slot* s : { &toRender, &toPresent }) { ReleaseSemaphore(s->full, 1, nullptr); ReleaseSemaphore(s->empty, 1, nullptr); } Sleep(10); }
     for (auto& t : threads) t.detach();
     const bool early = job && WaitForSingleObject(job, 0) == WAIT_OBJECT_0;
-    if (closed || lost || early) { printf("INVALID: %s\n", closed ? "the window was closed" : lost ? "the graphics device was lost" : "the background stopped"); fflush(stdout); ExitProcess(1); }
+    if (closed || lost || early) { printf("INVALID: %s\n", closed ? "the window was closed" : lost ? "the graphics device was lost, or the window couldn't be seen" : "the background stopped"); fflush(stdout); ExitProcess(1); }
+
+    struct Part { const char* name; Result r; }; std::vector<Part> parts;
+    if (sc.handover) parts = { { "before", Stats(frames, warmup, half) }, { "after", Stats(frames, half, seconds) } }; else parts = { { "all", Stats(frames, warmup, seconds) } };
+    FILE* out = nullptr; if (!csv.empty()) _wfopen_s(&out, csv.c_str(), L"a");
+    const bool empty = std::any_of(parts.begin(), parts.end(), [](const Part& p) { return !p.r.frames; });
+    if (empty || (!csv.empty() && !out)) { printf("INVALID: %s\n", empty ? "no frames" : "the results file can't be written"); fflush(stdout); ExitProcess(1); }
 
     printf("scenario %lc, %d physical cores, %.0f s (first %.0f left out)%s%ls\n", towupper(argv[3][0]), n, seconds, warmup, label.empty() ? "" : ", ", label.c_str());
     if (acted < 0) printf("PLACED no\n"); else printf("PLACED yes, first seen at %.0f s\n", acted);
-    FILE* out = nullptr; if (!csv.empty()) _wfopen_s(&out, csv.c_str(), L"a");
-    auto report = [&](const char* part, double from, double to) { const Result r = Stats(frames, from, to); printf("RESULT %s avg %.1f low1 %.1f low01 %.1f frames %zu\n", part, r.avg, r.low1, r.low01, r.frames);
-        if (out) fprintf(out, "%lc,%s,%ls,%.2f,%.2f,%.2f,%zu\n", towupper(argv[3][0]), part, label.c_str(), r.avg, r.low1, r.low01, r.frames); };
-    if (sc.handover) { report("before", warmup, half); report("after", half, seconds); } else report("all", warmup, seconds);
+    for (auto& [part, r] : parts)
+    {
+        printf("RESULT %s avg %.1f low1 %.1f low01 %.1f frames %zu\n", part, r.avg, r.low1, r.low01, r.frames);
+        if (out) fprintf(out, "%lc,%s,%ls,%.2f,%.2f,%.2f,%zu\n", towupper(argv[3][0]), part, label.c_str(), r.avg, r.low1, r.low01, r.frames);
+    }
     if (out) fclose(out);
     for (auto& t : w)
     {
@@ -282,8 +328,7 @@ int wmain(int argc, wchar_t** argv)
     }
     if (sc.handover)
     {
-        // How long until the new heavy thread stays on one core: the first of three seconds in a row with 95 % of its work on the same one.
-        int since = -1; for (int s = int(half) + 1; s + 2 < int(seconds) && since < 0; s++) { int core = -1; bool same = true; for (int k = 0; k < 3; k++) { unsigned top = 0, sum = 0; int at = 0; for (int p = 0; p < 64; p++) { const unsigned b = w[main2].blocks[(s + k) * 64 + p]; sum += b; if (b > top) { top = b; at = p; } } same &= sum > 0 && top >= 0.95 * sum && (core < 0 || core == at); core = at; } if (same) since = s; }
+        const int since = Settled(w[main2], int(half) + 1, int(seconds)); // how long until the new heavy thread stays on one core
         if (since < 0) printf("the new heavy thread never settled on one core\n"); else printf("the new heavy thread settled on one core %.0f s after the change\n", since - half);
     }
     fflush(stdout); ExitProcess(0); // the background sees this process end, and ends

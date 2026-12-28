@@ -7,6 +7,7 @@ param([Parameter(Mandatory)][string]$Name, [Parameter(Mandatory)][string]$Thread
 $ErrorActionPreference = 'Stop'
 if ([bool]$With -eq [bool]$ByName) { throw 'Give -With or -ByName, one of the two.' }
 if ($With) { $With = (Resolve-Path $With).Path }
+$env:DIRECTOR_BENCH_THREADS = $Threads # for the script of -With, so what the log says is what ran
 New-Item -ItemType Directory $Out -Force | Out-Null
 $bench = "$Bin\director-bench.exe"; $on = "$Bin\director-bench-on.exe"; Copy-Item $bench $on -Force
 $cal = "$Out\calibration.txt"
@@ -20,7 +21,9 @@ function Invoke-Bench([string]$Scenario, [string]$Kind, [string]$More) {
     $tmp = "$Out\run.tmp"
     $p = Start-Process $(if ($Kind -eq 'on') { $on } else { $bench }) "run `"$cal`" $Scenario $More" -PassThru -RedirectStandardOutput $tmp; $null = $p.Handle
     $d = if ($Kind -eq 'on' -and $With) { Start-Process powershell.exe "-NoProfile -ExecutionPolicy Bypass -File `"$With`" $($p.Id)" -PassThru -WindowStyle Hidden }
+    if ($d) { $null = $d.Handle }
     $p.WaitForExit(); if ($d -and -not $d.WaitForExit(15000)) { throw 'The director did not end with the bench.' }
+    if ($d -and $d.ExitCode) { throw "The director failed (exit code $($d.ExitCode)) in scenario $Scenario. Nothing measured under this name counts." }
     $text = @(Get-Content $tmp); Remove-Item $tmp; $text | Add-Content $log -Encoding utf8
     if ($p.ExitCode) { throw "Scenario $Scenario ($Kind) was not valid: see the end of $log." }
     if ($Kind -eq 'off' -and $text -match '^PLACED yes') { throw "Something placed the bench's threads in a run without the director: another one is on, or a rule. Nothing after this counts." }
