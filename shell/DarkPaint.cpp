@@ -471,7 +471,7 @@ namespace
 
     /// The page's protection is put back: Internet Properties' own delay loading ends the program when it finds its table left writable.
     /// A page the loader has just made writable is written and left to it. shortcut: a delay-load on another thread that starts between
-    /// our look and our putting it back would fault (microseconds, once per table); stopping the threads meanwhile, if it's ever seen.
+    /// our look and our putting it back would fault (microseconds, once per function replaced); stopping the threads meanwhile, if it's ever seen.
     template <typename T>
     void Write(T* slot, T value)
     {

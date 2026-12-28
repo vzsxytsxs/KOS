@@ -64,13 +64,15 @@ namespace dark
         if (size == 12 && Same(name, 12, L"explorer.exe")) return ExplorerDialogs;
         if (size == 12 && Same(name, 12, L"rundll32.exe"))
         {
-            // Its first argument, right after the program's name: shell32.dll (with or without its folder) and Control_RunDLL.
+            // Its first argument, right after the program's name: shell32.dll (alone, or with System32's path) and Control_RunDLL.
             const wchar_t* at = commandLine ? commandLine : L"";
             if (*at == L'"') { do at++; while (*at && *at != L'"'); if (*at) at++; }
             else while (*at && *at != L' ' && *at != L'\t') at++;
-            while (*at == L' ' || *at == L'\t' || *at == L'"') at++;
-            const wchar_t* dll = at;
-            for (; *at && *at != L','; at++) if (*at == L'\\') dll = at + 1;
+            while (*at == L' ' || *at == L'\t') at++;
+            if (*at == L'"') at++;
+            wchar_t system[MAX_PATH]; // a full path only when it is System32's
+            const int m = static_cast<int>(GetSystemDirectoryW(system, MAX_PATH));
+            const wchar_t* dll = m > 0 && m < MAX_PATH && lstrlenW(at) > m && Same(at, m, system) && at[m] == L'\\' ? at + m + 1 : at;
             constexpr wchar_t applet[] = L"shell32.dll,Control_RunDLL";
             constexpr int part = _countof(applet) - 1;
             if (lstrlenW(dll) >= part && Same(dll, part, applet)) return Program;

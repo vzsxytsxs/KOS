@@ -120,6 +120,8 @@ public class DarkModeTests
         Assert.Equal(1, Target(exe, @"rundll32 C:\Windows\System32\shell32.dll,Control_RunDLLAsUser timedate.cpl"));
         Assert.Equal(0, Target(exe, "rundll32 other.dll,Entry"));
         Assert.Equal(0, Target(exe, "rundll32 other.dll,Entry shell32.dll,Control_RunDLL")); // only as what it runs
+        Assert.Equal(0, Target(exe, @"rundll32 C:\other\shell32.dll,Control_RunDLL"));
+        Assert.Equal(0, Target(exe, @"rundll32 other.dll Entry \x\shell32.dll,Control_RunDLL"));
         Assert.Equal(0, Target(exe, "shell32.dll,Control_RunDLL"));
         Assert.Equal(0, Target(exe)); // a command line that can't be read
     }

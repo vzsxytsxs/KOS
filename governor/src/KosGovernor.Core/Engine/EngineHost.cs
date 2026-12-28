@@ -391,7 +391,7 @@ internal sealed class Tray : IDisposable
         if (_icon == IntPtr.Zero)
             ExtractIconEx(Environment.ProcessPath!, 0, IntPtr.Zero, out _icon, 1);
         var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
-        _dark.OtherProgram = exe => _engine.Library is { } library && library.File.Updated != default // the games not read yet: into nothing
+        _dark.OtherProgram = exe => _engine.GamesRead && _engine.Library is { } library && library.File.Updated != default // the games not read yet: into nothing
             && DarkApps.FileDialogs(exe, windows, _engine.Gamemode, _engine.IsGame, library.Games);
         _status = new StatusWindow(status, _icon);
         AddIcon();

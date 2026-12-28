@@ -97,17 +97,25 @@ namespace
 
     constexpr const wchar_t* Taken = L"KosShell.Taken";
 
+    bool Named(HMODULE module, const wchar_t* name)
+    {
+        wchar_t path[MAX_PATH] = {};
+        const auto file = GetModuleFileNameW(module, path, MAX_PATH) ? wcsrchr(path, L'\\') : nullptr;
+        return file && Is(file + 1, name);
+    }
+
     /// The window's messages through one of the functions below, unless the program itself has already put one of its own in front of
-    /// the window's class, directly or through the common controls: the management console does, on its frames, trees and lists, and
-    /// drops what its function needs while the window is being destroyed (Task Scheduler and Computer Management crashed as they closed).
+    /// the window's class: the management console does, on its frames, trees and lists, directly or under one of the common controls',
+    /// and drops what its function needs while the window is being destroyed (Task Scheduler and Computer Management crashed as they
+    /// closed). In other programs the common controls' own is only that (a property sheet), and goes with the rest.
     void Subclass(HWND h, SUBCLASSPROC proc, UINT_PTR id)
     {
+        static const bool console = Named(nullptr, L"mmc.exe");
         const auto now = GetWindowLongPtrW(h, GWLP_WNDPROC);
         HMODULE module = nullptr;
-        wchar_t path[MAX_PATH] = {};
         if (!GetPropW(h, Taken) && now != static_cast<LONG_PTR>(GetClassLongPtrW(h, GCLP_WNDPROC))
             && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(now), &module)
-            && (module == GetModuleHandleW(nullptr) || (GetModuleFileNameW(module, path, MAX_PATH) && Is(wcsrchr(path, L'\\') + 1, L"comctl32.dll")))) return;
+            && (module == GetModuleHandleW(nullptr) || (console && Named(module, L"comctl32.dll")))) return;
         if (SetWindowSubclass(h, proc, id, 0)) SetPropW(h, Taken, reinterpret_cast<HANDLE>(1));
     }
 
