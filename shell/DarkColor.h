@@ -41,7 +41,7 @@ namespace dark
         if (Bright(c) < 190) return c;
         if (Spread(c) <= 24) return Back;
         const int low = (std::min)({ GetRValue(c), GetGValue(c), GetBValue(c) });
-        auto part = [&](int v) { return static_cast<int>(32 + (v - low) * 0.45); }; // the hue kept, on KOS's background
+        auto part = [&](int v) { return static_cast<int>(32 + (v - low) * 0.25); }; // the hue kept, on KOS's background
         return RGB(part(GetRValue(c)), part(GetGValue(c)), part(GetBValue(c)));
     }
 

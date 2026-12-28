@@ -134,6 +134,12 @@ namespace
 
     // ---- the replacements: this module's own imports are never patched, so each calls Windows' function by its name ----
 
+    void* Original(const char* name);
+    /// Windows' function as it was found at the start. usp10 and msimg32 only pass these on to gdi32, which they ask for late: by then
+    /// they get the replacement, and calling them by name from it would never end.
+    template <typename Function>
+    Function* Real(Function*, const char* name) { return reinterpret_cast<Function*>(Original(name)); }
+
     HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { const auto dc = BeginPaint(h, paint); t_painting = h; return dc; }
     BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
 
@@ -204,7 +210,7 @@ namespace
 
     BOOL WINAPI HookGradientFill(HDC dc, PTRIVERTEX vertices, ULONG count, PVOID mesh, ULONG meshes, ULONG mode)
     {
-        if (!vertices || count > 64 || !Dark(dc)) return GradientFill(dc, vertices, count, mesh, meshes, mode);
+        if (!vertices || count > 64 || !Dark(dc)) return Real(&GradientFill, "GdiGradientFill")(dc, vertices, count, mesh, meshes, mode);
         TRIVERTEX copy[64];
         for (ULONG i = 0; i < count; i++)
         {
@@ -214,7 +220,7 @@ namespace
             copy[i].Green = static_cast<COLOR16>(GetGValue(to) << 8);
             copy[i].Blue = static_cast<COLOR16>(GetBValue(to) << 8);
         }
-        return GradientFill(dc, copy, count, mesh, meshes, mode);
+        return Real(&GradientFill, "GdiGradientFill")(dc, copy, count, mesh, meshes, mode);
     }
 
     BOOL WINAPI HookExtTextOutW(HDC dc, int x, int y, UINT o, const RECT* r, LPCWSTR s, UINT n, const INT* d) { Colors colors(dc); return ExtTextOutW(dc, x, y, o, r, s, n, d); }
@@ -228,21 +234,21 @@ namespace
     HRESULT WINAPI HookScriptTextOut(const HDC dc, SCRIPT_CACHE* c, int x, int y, UINT o, const RECT* r, const SCRIPT_ANALYSIS* a, const WCHAR* q, int z, const WORD* g, int n, const int* v, const int* j, const GOFFSET* f)
     {
         Colors colors(dc);
-        return ScriptTextOut(dc, c, x, y, o, r, a, q, z, g, n, v, j, f);
+        return Real(&ScriptTextOut, "ScriptTextOut")(dc, c, x, y, o, r, a, q, z, g, n, v, j, f);
     }
     // An edit control's line: analysed for a DC, then drawn without naming it again.
     thread_local SCRIPT_STRING_ANALYSIS t_line;
     thread_local HDC t_lineDc;
     HRESULT WINAPI HookScriptStringAnalyse(HDC dc, const void* text, int length, int glyphs, int charset, DWORD flags, int width, SCRIPT_CONTROL* control, SCRIPT_STATE* state, const int* dx, SCRIPT_TABDEF* tabs, const BYTE* classes, SCRIPT_STRING_ANALYSIS* line)
     {
-        const auto result = ScriptStringAnalyse(dc, text, length, glyphs, charset, flags, width, control, state, dx, tabs, classes, line);
+        const auto result = Real(&ScriptStringAnalyse, "ScriptStringAnalyse")(dc, text, length, glyphs, charset, flags, width, control, state, dx, tabs, classes, line);
         if (SUCCEEDED(result) && line) { t_line = *line; t_lineDc = dc; }
         return result;
     }
     HRESULT WINAPI HookScriptStringOut(SCRIPT_STRING_ANALYSIS line, int x, int y, UINT options, const RECT* rect, int from, int to, BOOL disabled)
     {
         Colors colors(line && line == t_line ? t_lineDc : nullptr);
-        return ScriptStringOut(line, x, y, options, rect, from, to, disabled);
+        return Real(&ScriptStringOut, "ScriptStringOut")(line, x, y, options, rect, from, to, disabled);
     }
 
     /// A window that leaves its background to Windows: its class's brush, dark.
@@ -383,7 +389,6 @@ namespace
     // ---- GDI+ (the snap-ins' panes, Resource Monitor): it draws by itself, so its brushes and pens get the color when they're made.
     // Loaded late or never: Windows' function is known only then (Original). Only in Windows' own programs: no DC says whose window it is. ----
 
-    void* Original(const char* name);
     template <typename... Args>
     int Plus(const char* name, Args... args) { return reinterpret_cast<int(WINAPI*)(Args...)>(Original(name))(args...); }
     DWORD Argb(DWORD color, COLORREF(*rule)(COLORREF))
@@ -643,8 +648,9 @@ namespace dark
             if (const auto notify = reinterpret_cast<RegisterFn>(GetProcAddress(ntdll, "LdrRegisterDllNotification"))) notify(0, OnModule, nullptr, &cookie);
         ReadContrast();
         PatchAll();
+        // Not gdi32full: gdi32 asks it for some functions only when they are first used, and would get the replacement that called it.
         if (reach == Reach::Program)
-            for (const auto dll : { L"user32.dll", L"gdi32.dll", L"gdi32full.dll", L"msimg32.dll", L"uxtheme.dll" }) PatchExports(dll);
+            for (const auto dll : { L"user32.dll", L"gdi32.dll", L"msimg32.dll", L"uxtheme.dll" }) PatchExports(dll);
         return true;
     }
 }

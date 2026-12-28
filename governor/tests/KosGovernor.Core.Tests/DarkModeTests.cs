@@ -85,7 +85,7 @@ public class DarkModeTests
         Assert.Equal(0, Target(exe)); // a command line that can't be read
     }
 
-    static readonly string[] On = [Windows], Both = [Windows, OtherDialogs];
+    static readonly string[] On = [DarkApps.Windows], Both = [DarkApps.Windows, OtherDialogs];
     static bool Yes() => true;
     static bool No() => false;
     static bool Unasked() => throw new InvalidOperationException("asked");
@@ -93,7 +93,7 @@ public class DarkModeTests
     [Fact]
     public void TheSwitches_TheFileDialogsOnlyWithDarkModeItself()
     {
-        Assert.Equal(On, Switches(n => n == Windows ? 1 : null));
+        Assert.Equal(On, Switches(n => n == DarkApps.Windows ? 1 : null));
         Assert.Equal(Both, Switches(_ => 1));
         Assert.Empty(Switches(n => n == OtherDialogs ? 1 : null));
         Assert.Empty(Switches(n => n == "DarkRegedit" ? 1 : null)); // an older switch: carried over at start, never read here
