@@ -259,7 +259,7 @@ namespace
         COLORREF color;
         RECT rect;
         const auto dc = reinterpret_cast<HDC>(w);
-        if (message != WM_ERASEBKGND || !On() || (g_reach != Reach::Program && !Marked(h))) return false;
+        if (Skip(2) || message != WM_ERASEBKGND || !On() || (g_reach != Reach::Program && !Marked(h))) return false;
         const auto brush = reinterpret_cast<HBRUSH>(GetClassLongPtrW(h, GCLP_HBRBACKGROUND));
         if (!brush || !Dark(dc) || !SolidBrush(dc, brush, color) || Background(color) == color || !GetClientRect(h, &rect)) return false;
         const auto old = SetDCBrushColor(dc, Background(color));
@@ -310,8 +310,12 @@ namespace
             return draw(dc);
         }
         const auto old = SelectObject(memory, bitmap);
-        BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
+        // Reading a window's pixels back waits for the desktop's composition, for every part of every control: there the part is drawn
+        // over KOS's background instead, and only the pixels it touched are put on the window.
+        const bool window = GetObjectType(dc) == OBJ_DC;
+        if (!window) BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
         GdiFlush();
+        if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = RGB(GetBValue(Back), GetGValue(Back), GetRValue(Back));
         const auto pixels = static_cast<DWORD*>(bits);
         const SIZE_T count = static_cast<SIZE_T>(w) * h;
         for (SIZE_T i = 0; i < count; i++) before[i] = pixels[i] & 0xFFFFFF;
@@ -321,19 +325,25 @@ namespace
         GdiFlush();
         SIZE_T changed = 0, bright = 0;
         for (SIZE_T i = 0; i < count; i++)
-            if (const auto p = pixels[i] & 0xFFFFFF; p != before[i]) { changed++; bright += Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)); }
+            if (const auto p = pixels[i] & 0xFFFFFF; p == before[i]) before[i] = 0;
+            else { before[i] = 1; changed++; bright += Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)); }
         if (changed)
         {
             const bool light = bright / changed >= 110, whole = changed * 2 > count;
             if (light == whole)
                 for (SIZE_T i = 0; i < count; i++)
-                    if ((pixels[i] & 0xFFFFFF) != before[i])
+                    if (before[i])
                     {
                         const auto p = reinterpret_cast<BYTE*>(pixels + i); // B, G, R, A
                         const auto color = RGB(p[2], p[1], p[0]);
-                        if (Spread(color) <= 80 || Bright(color) >= 190) Invert(p[2], p[1], p[0]); // a strong color (a progress bar) stays
+                        if (Spread(color) <= 80) Invert(p[2], p[1], p[0]); // a strong color (a progress bar) stays
                     }
-            BitBlt(dc, box.left, box.top, w, h, memory, 0, 0, SRCCOPY);
+            if (window)
+            {
+                for (SIZE_T i = 0; i < count; i++) pixels[i] = before[i] ? pixels[i] | 0xFF000000 : 0;
+                GdiAlphaBlend(dc, box.left, box.top, w, h, memory, 0, 0, w, h, { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA });
+            }
+            else BitBlt(dc, box.left, box.top, w, h, memory, 0, 0, SRCCOPY);
         }
         HeapFree(GetProcessHeap(), 0, before);
         SelectObject(memory, old);
@@ -346,7 +356,7 @@ namespace
     HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw)
     {
         RECT area;
-        if (!rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
+        if (Skip(4) || !rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
         if (!clip || !IntersectRect(&area, rect, clip)) area = *rect;
         t_theme++;
         const auto result = Recolor(dc, area, draw);
@@ -354,12 +364,22 @@ namespace
         return result;
     }
 
+    /// A progress bar's moving parts are drawn see-through over one another in strong colors: Windows' own. Its trough isn't.
+    bool Moving(HDC dc, int part)
+    {
+        wchar_t cls[24] = {};
+        const auto h = t_painting ? t_painting : WindowFromDC(dc);
+        return part != PP_BAR && part != PP_TRANSPARENTBAR && h && GetClassNameW(h, cls, 24) && CompareStringOrdinal(cls, -1, L"msctls_progress32", -1, TRUE) == CSTR_EQUAL;
+    }
+
     HRESULT WINAPI HookDrawThemeBackground(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const RECT* clip)
     {
+        if (Moving(dc, part)) return DrawThemeBackground(theme, dc, part, state, rect, clip);
         return Themed(dc, rect, clip, [&](HDC to) { return DrawThemeBackground(theme, to, part, state, rect, clip); });
     }
     HRESULT WINAPI HookDrawThemeBackgroundEx(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const DTBGOPTS* options)
     {
+        if (Moving(dc, part)) return DrawThemeBackgroundEx(theme, dc, part, state, rect, options);
         return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return DrawThemeBackgroundEx(theme, to, part, state, rect, options); });
     }
     HRESULT WINAPI HookDrawThemeEdge(HTHEME theme, HDC dc, int part, int state, const RECT* rect, UINT edge, UINT flags, RECT* content)
@@ -385,7 +405,10 @@ namespace
         dark.dwFlags = (dark.dwFlags & ~DTT_COLORPROP) | DTT_TEXTCOLOR;
         dark.crText = Foreground(color);
         dark.dwFlags &= ~DTT_GLOWSIZE; // a white glow, made for dark text on glass
-        return DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
+        t_theme++; // Windows draws it black on white first, as a mask
+        const auto result = DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
+        t_theme--;
+        return result;
     }
     HRESULT WINAPI HookDrawThemeText(HTHEME theme, HDC dc, int part, int state, LPCWSTR text, int length, DWORD flags, DWORD, LPCRECT rect)
     {
@@ -444,7 +467,7 @@ namespace
     void* Replacement(void* function)
     {
         for (const auto& hook : g_hooks)
-            if (hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
+            if (!Skip(64) && !(Skip(32) && strstr(hook.name, "Paint") && !strstr(hook.name, "Rgn")) && hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
         return nullptr;
     }
     void* Replacement(const char* name)
@@ -633,6 +656,9 @@ namespace dark
     {
         HIGHCONTRASTW contrast{ sizeof contrast };
         g_on = !(SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof contrast, &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON));
+#ifdef KOS_SHELL_PROBE // test build: as if it were on
+        if (GetEnvironmentVariableW(L"KOS_DARK_CONTRAST", nullptr, 0)) g_on = false;
+#endif
     }
 
     void PatchNew() { if (g_dirty) PatchAll(); }
@@ -654,7 +680,6 @@ namespace dark
         void* cookie;
         if (const auto ntdll = GetModuleHandleW(L"ntdll.dll"))
             if (const auto notify = reinterpret_cast<RegisterFn>(GetProcAddress(ntdll, "LdrRegisterDllNotification"))) notify(0, OnModule, nullptr, &cookie);
-        ReadContrast();
         PatchAll();
         // Not gdi32full: gdi32 asks it for some functions only when they are first used, and would get the replacement that called it.
         if (reach == Reach::Program)

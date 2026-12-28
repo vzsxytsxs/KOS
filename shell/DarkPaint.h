@@ -20,6 +20,9 @@ namespace dark
     void ReadContrast();
     bool On();
 #ifdef KOS_SHELL_PROBE
+    bool Skip(int part); // KOS_DARK_SKIP in the environment turns parts off, to find which one does something
     void Note(const char* line); // the test build's log (KosDark.cpp)
+#else
+    constexpr bool Skip(int) { return false; }
 #endif
 }

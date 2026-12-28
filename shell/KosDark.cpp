@@ -55,21 +55,14 @@ namespace
         wchar_t exe[MAX_PATH];
         const auto length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
         if (length == 0 || length >= MAX_PATH || dark::IsSystem()) return Scope::None;
+#ifdef KOS_SHELL_PROBE // test build: any program as File Explorer (its dialogs only), named so in its environment
+        if (GetEnvironmentVariableW(L"KOS_DARK_DIALOGS", nullptr, 0)) return Scope::Dialogs;
+#endif
         const auto target = dark::Decide(exe, GetCommandLineW());
         return target == dark::Program ? Scope::App : target == dark::ExplorerDialogs ? Scope::Dialogs : Scope::None;
     }
 
-    /// The Run box, by shell32's fixed control ids (the command combo box, "Run in separate memory space"): it paints its own white
-    /// body and keeps a light title bar, so dark controls would sit on white. Left as it is.
-    bool IsRunBox(HWND dialog)
-    {
-        wchar_t cls[16] = {};
-        const auto command = GetDlgItem(dialog, 12298), separate = GetDlgItem(dialog, 12306);
-        return command && separate && GetClassNameW(command, cls, 16) && Is(cls, WC_COMBOBOXW) && GetClassNameW(separate, cls, 16) && Is(cls, WC_BUTTONW);
-    }
-
-    /// In File Explorer only dialogs and what's inside them: a dialog once it's shown (before its first paint; its controls exist by
-    /// then, so the Run box can be told apart), then whatever is inside a dialog that's dark.
+    /// In File Explorer only dialogs and what's inside them: a dialog once it's shown (before its first paint), then whatever is inside a dialog that's dark.
     bool InScope(HWND h)
     {
         if (g_scope == Scope::App) return true;
@@ -77,7 +70,7 @@ namespace
         wchar_t cls[16] = {};
         const auto root = GetAncestor(h, GA_ROOT);
         if (!root || !GetClassNameW(root, cls, 16) || !Is(cls, L"#32770")) return false;
-        return root == h ? IsWindowVisible(h) && !IsRunBox(h) : GetPropW(root, Mark) != nullptr;
+        return root == h ? IsWindowVisible(h) : GetPropW(root, Mark) != nullptr;
     }
 
     bool IsToolbar(HWND h)
@@ -133,6 +126,8 @@ namespace
     /// Top-level windows, dialogs and the parents of plain controls: control colors, background, menu bar.
     LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
+        if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED) dark::ReadContrast();
+        if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         switch (msg)
         {
         case WM_PAINT:
@@ -233,6 +228,7 @@ namespace
     /// The status bar draws its text with the system's dark text color: painted here, unless a part is owner-drawn (left as it is).
     LRESULT CALLBACK StatusProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
+        if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         if (msg == WM_PAINT || msg == WM_ERASEBKGND)
         {
             const bool simple = SendMessageW(h, SB_ISSIMPLE, 0, 0) != 0;
@@ -273,6 +269,7 @@ namespace
     /// MDI client (the consoles' background).
     LRESULT CALLBACK EraseProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
+        if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         if (msg == WM_ERASEBKGND) { Fill(reinterpret_cast<HDC>(w), h, g_back); return 1; }
         if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, EraseProc, EraseId);
         return DefSubclassProc(h, msg, w, l);
@@ -281,6 +278,7 @@ namespace
     /// A list view's header text: its dark theme keeps the text black, so it's set in the header's custom draw (sent to the list view).
     LRESULT CALLBACK ListProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
+        if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         if (msg == WM_NOTIFY)
             if (auto header = reinterpret_cast<NMHDR*>(l); header->code == NM_CUSTOMDRAW && header->hwndFrom == ListView_GetHeader(h))
             {
@@ -295,6 +293,7 @@ namespace
     /// Tab controls (property sheets) have no dark theme: drawn here, light text on dark, the selected tab lighter.
     LRESULT CALLBACK TabProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
+        if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
@@ -365,6 +364,7 @@ namespace
 
     LRESULT CALLBACK GroupProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
+        if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
@@ -517,10 +517,10 @@ namespace
             return;
         }
         if (g_allowDark) g_allowDark(h, TRUE);
-        if (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) SetWindowSubclass(h, EdgeProc, EdgeId, 0);
+        if (!dark::Skip(8) && (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE))) SetWindowSubclass(h, EdgeProc, EdgeId, 0);
         if (top || Is(cls, L"#32770"))
         {
-            EnableThemeDialogTexture(h, ETDT_DISABLE); // a property page's light tab texture, behind its controls' corners
+            if (!dark::Skip(1)) EnableThemeDialogTexture(h, ETDT_DISABLE); // a property page's light tab texture, behind its controls' corners
             SetWindowSubclass(h, FrameProc, FrameId, 0);
             if (top)
             {
@@ -607,7 +607,7 @@ namespace
         }
         else if (Is(cls, WC_STATICW))
         {
-            SetWindowSubclass(h, StaticProc, StaticId, 0);
+            if (!dark::Skip(16)) SetWindowSubclass(h, StaticProc, StaticId, 0);
             ParentColors(h);
         }
         else if (Is(cls, WC_SCROLLBARW)) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
@@ -642,7 +642,9 @@ namespace
 
     void Start(Scope scope)
     {
-        if (scope == Scope::None || g_started.exchange(true)) return;
+        if (scope == Scope::None) return;
+        dark::ReadContrast();
+        if (!dark::On() || g_started.exchange(true)) return; // high contrast: nothing is touched
         g_scope = scope;
         // The app's windows keep using this code until they close: never unloaded (KOS Engine removes its hook right away).
         HMODULE self;
@@ -714,6 +716,11 @@ extern "C" LRESULT CALLBACK FileDialogHook(int code, WPARAM w, LPARAM l)
 
 #ifdef KOS_SHELL_PROBE
 void dark::Note(const char* line) { Probe(line, nullptr); }
+bool dark::Skip(int part)
+{
+    static const int off = [] { wchar_t text[16] = {}; GetEnvironmentVariableW(L"KOS_DARK_SKIP", text, 16); return _wtoi(text); }();
+    return (off & part) != 0;
+}
 #endif
 
 /// KOS Engine asks this before it loads the DLL anywhere: 0 no, 1 one of Windows' own programs, 2 File Explorer (its dialogs only).
