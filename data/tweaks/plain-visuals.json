@@ -322,10 +322,10 @@
     "id": "kos-bar-cpu-drawing",
     "kind": "toggle",
     "name": "KOS Bar: draw with the processor",
-    "description": "KOS Bar is drawn by the processor instead of the graphics card, so it doesn't keep the video driver loaded and uses less memory; each drawing takes the processor a little longer. KOS Engine starts KOS Bar again when you change this: it leaves the taskbar for a moment.",
+    "description": "KOS Bar is drawn by the processor instead of the graphics card, so it doesn't keep the video driver loaded and uses less memory. KOS Engine starts KOS Bar again when you change this: it leaves the taskbar for a moment.",
     "pt": {
       "name": "KOS Bar: desenhar pelo processador",
-      "description": "O KOS Bar é desenhado pelo processador em vez da placa de vídeo, então não mantém o driver de vídeo carregado e usa menos memória; cada desenho ocupa o processador por um pouco mais de tempo. O KOS Engine reinicia o KOS Bar quando você muda isto: ele some da barra de tarefas por um instante."
+      "description": "O KOS Bar é desenhado pelo processador em vez da placa de vídeo, então não mantém o driver de vídeo carregado e usa menos memória. O KOS Engine reinicia o KOS Bar quando você muda isto: ele some da barra de tarefas por um instante."
     },
     "page": "windows",
     "tab": "Visuals",
