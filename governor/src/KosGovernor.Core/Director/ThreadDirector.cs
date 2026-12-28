@@ -542,7 +542,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         var ids = isolated.Select(t => (t.Tid, t.Create)).ToHashSet();
         changed |= WidenOrNarrow(state, game, SharedLoad(raw, ids, GameMask(topo.AllMask, _gameCores, Reserved, _compositor)), seconds);
         if (_cores.Count == 0) return changed;
-        var frame = _frames?.Take() is { } tid ? game.Threads.Where(t => t.Tid == tid).Select(t => ((int, long)?)(t.Tid, t.CreateTime)).FirstOrDefault() : null;
+        var frame = _frames?.Take() is { } presenter ? game.Threads.Where(t => t.Tid == presenter).Select(t => ((int, long)?)(t.Tid, t.CreateTime)).FirstOrDefault() : null;
         // The one that delivers the frames, with that option on, keeps its core however little it uses.
         // An isolated thread keeps its core until it has been under the keep share ReleaseSamples times in a row.
         foreach (var key in ids) _low[key] = key == frame || measured.Any(m => m.Key == key && m.Busy >= KeepShare) ? 0 : _low.GetValueOrDefault(key) + 1;
