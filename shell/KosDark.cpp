@@ -1,18 +1,15 @@
-// KOS Shell's dark mode for classic Windows tools: Registry Editor, management consoles, classic Notepad, Control Panel applets
-// (rundll32 shell32.dll,Control_RunDLL; System Properties; System Configuration, Color Management, ODBC Data Sources) and File Explorer's classic dialogs (Properties, Folder Options; not the
-// Run box, which paints its own light body).
-// KOS Engine loads this DLL into such an app when its window opens and the toolbox switch for it is on: a WH_CALLWNDPROC hook on
-// that window's thread only (DarkHook), removed right after one message. In the app the DLL checks its exe against its own fixed
-// list, then:
-// - in an app: the process's app mode (uxtheme's undocumented ordinals: dark popup and context menus) and every window;
-// - in File Explorer: only dialogs (#32770), each when it's shown, and the windows inside them; Explorer's own windows, its app mode
-//   and the taskbar are left alone;
-// - each window by its class, as it's created (a WinEvent hook inside this process only): title bar (DWM attribute 20), tree and
-//   list views, headers, tabs, status bars, edits, combo and list boxes, buttons (group boxes drawn here), scroll bars, trackbars,
-//   rebars, toolbars, the MDI client, dialogs (WM_CTLCOLOR*) and the menu bar (the undocumented UAH messages). Windows Forms
-//   controls (managed snap-ins) and what's inside them stay light: they paint with colors this DLL can't reach.
-// Nothing else: no other process is touched, and no API is hooked except GetSysColor and GetSysColorBrush in the DarkTools apps
-// (import table pointers, no code patched). The DLL stays loaded until the app exits (its windows use it).
+// KOS Shell's dark mode for Windows' own programs, File Explorer's dialogs and, by a switch of its own, the Open and Save windows of
+// other programs. KOS Engine loads this DLL into such a program when it shows a window: a WH_CALLWNDPROC hook on that window's thread
+// only (DarkHook, FileDialogHook), removed right after one message. Here the DLL asks the same rule the engine asked (DarkTarget.h),
+// then:
+// - the colors change as Windows' drawing functions paint them (DarkPaint.cpp, by the rule in DarkColor.h);
+// - what isn't painted through those functions is done here, window by window as they are created (a WinEvent hook inside this process
+//   only): title bars (DWM attribute 20), menu bars (the undocumented UAH messages), borders, scroll bars and tree and list views
+//   (Windows' own dark themes), tabs, status bars, group boxes, disabled text and what user32 paints by itself;
+// - in File Explorer only its dialogs (#32770), each when it's shown, and the windows inside them; in another program only the window
+//   the engine named. Their other windows, their app mode and the taskbar are left alone.
+// With high contrast on nothing is touched. Parts drawn by a web page engine (Services' description) or as pictures stay as they are.
+// The DLL stays loaded until the program exits (its windows use it).
 #include "DarkPaint.h"
 #include "DarkColor.h"
 #include "DarkTarget.h"
@@ -96,6 +93,22 @@ namespace
         DrawTextW(draw.nmcd.hdc, text, -1, &draw.nmcd.rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | (state & CDIS_SHOWKEYBOARDCUES ? 0 : DT_HIDEPREFIX));
         SelectObject(draw.nmcd.hdc, font);
         return CDRF_SKIPDEFAULT;
+    }
+
+    constexpr const wchar_t* Taken = L"KosShell.Taken";
+
+    /// The window's messages through one of the functions below, unless the program itself has already put one of its own in front of
+    /// the window's class, directly or through the common controls: the management console does, on its frames, trees and lists, and
+    /// drops what its function needs while the window is being destroyed (Task Scheduler and Computer Management crashed as they closed).
+    void Subclass(HWND h, SUBCLASSPROC proc, UINT_PTR id)
+    {
+        const auto now = GetWindowLongPtrW(h, GWLP_WNDPROC);
+        HMODULE module = nullptr;
+        wchar_t path[MAX_PATH] = {};
+        if (!GetPropW(h, Taken) && now != static_cast<LONG_PTR>(GetClassLongPtrW(h, GCLP_WNDPROC))
+            && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(now), &module)
+            && (module == GetModuleHandleW(nullptr) || (GetModuleFileNameW(module, path, MAX_PATH) && Is(wcsrchr(path, L'\\') + 1, L"comctl32.dll")))) return;
+        if (SetWindowSubclass(h, proc, id, 0)) SetPropW(h, Taken, reinterpret_cast<HANDLE>(1));
     }
 
     void Fill(HDC dc, HWND h, HBRUSH brush)
@@ -488,8 +501,7 @@ namespace
 
     void ParentColors(HWND h)
     {
-        if (dark::Skip(128)) return;
-        if (auto parent = GetParent(h)) SetWindowSubclass(parent, FrameProc, FrameId, 0);
+        if (auto parent = GetParent(h)) Subclass(parent, FrameProc, FrameId);
     }
 
     BOOL CALLBACK DarkenChild(HWND h, LPARAM);
@@ -510,7 +522,6 @@ namespace
         const bool top = GetAncestor(h, GA_ROOT) == h;
         if (InWinForms(h))
         {
-            if (dark::Skip(2048)) return;
             // Its text boxes and lists are Windows' own, which draw their text from inside Windows: the colors their parent answers.
             if (wcsstr(cls, L".EDIT.") || wcsstr(cls, L".LISTBOX.") || wcsstr(cls, L".COMBOBOX.")) ParentColors(h);
             if (top)
@@ -521,19 +532,12 @@ namespace
             }
             return;
         }
-        if (dark::Skip(512)) return;
-#ifdef KOS_SHELL_PROBE
-        wchar_t skipped[64] = {};
-        GetEnvironmentVariableW(L"KOS_DARK_NOCLASS", skipped, 64);
-        if (Is(cls, skipped)) return;
-        if (!Is(skipped, L"allow"))
-#endif
         if (g_allowDark) g_allowDark(h, TRUE);
-        if (!dark::Skip(8) && (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE))) SetWindowSubclass(h, EdgeProc, EdgeId, 0);
+        if (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) Subclass(h, EdgeProc, EdgeId);
         if (top || Is(cls, L"#32770"))
         {
-            if (!dark::Skip(1)) EnableThemeDialogTexture(h, ETDT_DISABLE); // a property page's light tab texture, behind its controls' corners
-            if (!dark::Skip(1024)) SetWindowSubclass(h, FrameProc, FrameId, 0);
+            EnableThemeDialogTexture(h, ETDT_DISABLE); // a property page's light tab texture, behind its controls' corners
+            Subclass(h, FrameProc, FrameId);
             if (top)
             {
                 BOOL dark = TRUE;
@@ -556,13 +560,13 @@ namespace
             ListView_SetBkColor(h, Back);
             ListView_SetTextBkColor(h, Back);
             ListView_SetTextColor(h, Text);
-            SetWindowSubclass(h, ListProc, ListId, 0);
+            Subclass(h, ListProc, ListId);
             if (auto header = ListView_GetHeader(h)) Darken(header);
         }
         else if (Is(cls, WC_HEADERW)) SetWindowTheme(h, L"DarkMode_ItemsView", nullptr);
-        else if (Is(cls, WC_TABCONTROLW)) SetWindowSubclass(h, TabProc, TabId, 0);
-        else if (Is(cls, STATUSCLASSNAMEW)) SetWindowSubclass(h, StatusProc, StatusId, 0);
-        else if (Is(cls, L"MDIClient")) SetWindowSubclass(h, EraseProc, EraseId, 0);
+        else if (Is(cls, WC_TABCONTROLW)) Subclass(h, TabProc, TabId);
+        else if (Is(cls, STATUSCLASSNAMEW)) Subclass(h, StatusProc, StatusId);
+        else if (Is(cls, L"MDIClient")) Subclass(h, EraseProc, EraseId);
         else if (Is(cls, REBARCLASSNAMEW))
         {
             SetWindowTheme(h, L"", L""); // the rebar's colors apply only unthemed
@@ -586,7 +590,7 @@ namespace
             // Push buttons have a dark theme; check boxes, radio buttons and group boxes take WM_CTLCOLOR* text colors only unthemed.
             if (push) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
             else SetWindowTheme(h, L"", L"");
-            if (type == BS_GROUPBOX) SetWindowSubclass(h, GroupProc, GroupId, 0); // unthemed, its frame would be light
+            if (type == BS_GROUPBOX) Subclass(h, GroupProc, GroupId); // unthemed, its frame would be light
             ParentColors(h);
         }
         else if (Is(cls, TRACKBAR_CLASSW))
@@ -596,14 +600,14 @@ namespace
             SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
             ParentColors(h);
         }
-        else if (Is(cls, TOOLBARCLASSNAMEW) && !dark::Skip(256))
+        else if (Is(cls, TOOLBARCLASSNAMEW))
         {
             // Its notifications go to the window TB_SETPARENT named, which may not be its parent: read (set and put back) and subclass it.
             const auto target = reinterpret_cast<HWND>(SendMessageW(h, TB_SETPARENT, reinterpret_cast<WPARAM>(GetParent(h)), 0));
             if (target)
             {
                 SendMessageW(h, TB_SETPARENT, reinterpret_cast<WPARAM>(target), 0);
-                if (GetWindowThreadProcessId(target, nullptr) == GetCurrentThreadId() && InScope(target)) SetWindowSubclass(target, FrameProc, FrameId, 0);
+                if (GetWindowThreadProcessId(target, nullptr) == GetCurrentThreadId() && InScope(target)) Subclass(target, FrameProc, FrameId);
             }
         }
         else if ((Is(cls, L"RICHEDIT50W") || Is(cls, L"RichEdit20W")))
@@ -619,7 +623,7 @@ namespace
         }
         else if (Is(cls, WC_STATICW))
         {
-            if (!dark::Skip(16)) SetWindowSubclass(h, StaticProc, StaticId, 0);
+            Subclass(h, StaticProc, StaticId);
             ParentColors(h);
         }
         else if (Is(cls, WC_SCROLLBARW)) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
@@ -630,7 +634,12 @@ namespace
     void CALLBACK OnWindowEvent(HWINEVENTHOOK, DWORD event, HWND h, LONG object, LONG child, DWORD, DWORD)
     {
         if (object != OBJID_WINDOW || child != CHILDID_SELF || !h) return;
-        if (event == EVENT_OBJECT_DESTROY) RemovePropW(h, Mark);
+        if (event == EVENT_OBJECT_DESTROY)
+        {
+            RemovePropW(h, Mark);
+            RemovePropW(h, Taken);
+            if (h == g_files) g_files = nullptr; // the handle may be another window's next
+        }
         else
         {
             if (event == EVENT_OBJECT_CREATE && GetAncestor(h, GA_ROOT) == h) dark::PatchNew(); // modules loaded since
@@ -725,15 +734,6 @@ extern "C" LRESULT CALLBACK FileDialogHook(int code, WPARAM w, LPARAM l)
     }
     return CallNextHookEx(nullptr, code, w, l);
 }
-
-#ifdef KOS_SHELL_PROBE
-void dark::Note(const char* line) { Probe(line, nullptr); }
-bool dark::Skip(int part)
-{
-    static const int off = [] { wchar_t text[16] = {}; GetEnvironmentVariableW(L"KOS_DARK_SKIP", text, 16); return _wtoi(text); }();
-    return (off & part) != 0;
-}
-#endif
 
 /// KOS Engine asks this before it loads the DLL anywhere: 0 no, 1 one of Windows' own programs, 2 File Explorer (its dialogs only).
 extern "C" int WINAPI DarkTarget(const wchar_t* exe, const wchar_t* commandLine) { return dark::Decide(exe, commandLine); }

@@ -10,7 +10,6 @@
 #include <winternl.h>
 #include <psapi.h>
 #include <atomic>
-#include <cstdio>
 #include <initializer_list>
 
 namespace dark
@@ -91,35 +90,9 @@ namespace
         Tools& operator=(const Tools&) = delete;
     };
 
-#ifdef KOS_SHELL_PROBE // test build: a call that comes back to itself, with who called whom
-    struct Depth
-    {
-        static inline thread_local int now = 0;
-        Depth()
-        {
-            static std::atomic<bool> once{ false };
-            if (++now < 40 || once.exchange(true)) return;
-            void* frames[40];
-            const auto count = RtlCaptureStackBackTrace(0, 40, frames, nullptr);
-            for (int i = 0; i < count; i++)
-            {
-                HMODULE module = nullptr;
-                char name[MAX_PATH] = "?", line[MAX_PATH + 40];
-                if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, static_cast<LPCWSTR>(frames[i]), &module)) GetModuleFileNameA(module, name, MAX_PATH);
-                sprintf_s(line, "loop %.60s+%llx", strrchr(name, 0x5C) ? strrchr(name, 0x5C) + 1 : name, reinterpret_cast<ULONG_PTR>(frames[i]) - reinterpret_cast<ULONG_PTR>(module));
-                dark::Note(line);
-            }
-        }
-        ~Depth() { now--; }
-    };
-#else
-    struct Depth {};
-#endif
-
     /// The DC's text colors dark while one function draws text. SetTextColor itself is left alone: programs also use it for masks.
     struct Colors
     {
-        Depth depth;
         HDC dc = nullptr;
         COLORREF text = 0, back = 0;
         explicit Colors(HDC target)
@@ -259,7 +232,7 @@ namespace
         COLORREF color;
         RECT rect;
         const auto dc = reinterpret_cast<HDC>(w);
-        if (Skip(2) || message != WM_ERASEBKGND || !On() || (g_reach != Reach::Program && !Marked(h))) return false;
+        if (message != WM_ERASEBKGND || !On() || (g_reach != Reach::Program && !Marked(h))) return false;
         const auto brush = reinterpret_cast<HBRUSH>(GetClassLongPtrW(h, GCLP_HBRBACKGROUND));
         if (!brush || !Dark(dc) || !SolidBrush(dc, brush, color) || Background(color) == color || !GetClientRect(h, &rect)) return false;
         const auto old = SetDCBrushColor(dc, Background(color));
@@ -356,7 +329,7 @@ namespace
     HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw)
     {
         RECT area;
-        if (Skip(4) || !rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
+        if (!rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
         if (!clip || !IntersectRect(&area, rect, clip)) area = *rect;
         t_theme++;
         const auto result = Recolor(dc, area, draw);
@@ -467,7 +440,7 @@ namespace
     void* Replacement(void* function)
     {
         for (const auto& hook : g_hooks)
-            if (!Skip(64) && !(Skip(32) && strstr(hook.name, "Paint") && !strstr(hook.name, "Rgn")) && hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
+            if (hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
         return nullptr;
     }
     void* Replacement(const char* name)
