@@ -3164,7 +3164,7 @@ tweak kos-app-notices
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list. Applies the next time the list opens."
+  Description = "KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list; Clear empties both. Applies the next time the list opens."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
@@ -3191,7 +3191,7 @@ tweak kos-app-notices
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Other apps\u0027 notifications in KOS Start KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list. Applies the next time the list opens. Visuals Start menu"
+  SearchText = "Other apps\u0027 notifications in KOS Start KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list; Clear empties both. Applies the next time the list opens. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\AppNotices.h"
