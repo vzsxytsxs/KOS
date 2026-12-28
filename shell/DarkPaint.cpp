@@ -1,0 +1,580 @@
+// Dark mode's drawing: Windows' drawing functions are replaced in this process by ones that change the color as it is painted.
+// Only pointers change, never code: the import tables of the loaded modules (delay-loaded slots too) and, in Windows' own programs,
+// the export tables of the drawing DLLs, so modules loaded later and GetProcAddress get the same functions. What is recolored is
+// decided by value (DarkColor.h) and only for a screen DC: printing, metafiles, one-bit masks and copied images stay as they are.
+#include "DarkPaint.h"
+#include "DarkColor.h"
+#include <uxtheme.h>
+#include <usp10.h>
+#include <winternl.h>
+#include <psapi.h>
+#include <atomic>
+#include <initializer_list>
+
+namespace dark
+{
+    const wchar_t* const Mark = L"KosShell.Dark";
+}
+
+namespace
+{
+    using namespace dark;
+    Reach g_reach;
+    std::atomic<bool> g_on{ false }, g_dirty{ false };
+    thread_local HWND t_painting; // the window between BeginPaint and EndPaint: whose memory DCs these are
+
+    bool Marked(HWND h)
+    {
+        const auto root = h ? GetAncestor(h, GA_ROOT) : nullptr;
+        return root && GetPropW(root, Mark);
+    }
+
+    /// A DC whose drawing is recolored.
+    bool Dark(HDC dc)
+    {
+        if (!g_on.load(std::memory_order_relaxed) || !dc) return false;
+        const auto type = GetObjectType(dc);
+        if (type != OBJ_DC && type != OBJ_MEMDC) return false;
+        if (GetDeviceCaps(dc, TECHNOLOGY) != DT_RASDISPLAY) return false;
+        if (type == OBJ_MEMDC)
+        {
+            BITMAP bitmap{};
+            if (GetObjectW(GetCurrentObject(dc, OBJ_BITMAP), sizeof bitmap, &bitmap) && bitmap.bmBitsPixel == 1) return false; // a mask
+            return g_reach == Reach::Program || Marked(t_painting);
+        }
+        return g_reach == Reach::Program || Marked(WindowFromDC(dc));
+    }
+
+    bool SolidBrush(HDC dc, HBRUSH brush, COLORREF& color)
+    {
+        if (reinterpret_cast<ULONG_PTR>(brush) - 1 <= COLOR_MENUBAR) { color = GetSysColor(static_cast<int>(reinterpret_cast<ULONG_PTR>(brush)) - 1); return true; }
+        if (brush == GetStockObject(DC_BRUSH)) { color = GetDCBrushColor(dc); return true; }
+        LOGBRUSH log{};
+        if (!GetObjectW(brush, sizeof log, &log) || log.lbStyle != BS_SOLID) return false;
+        color = log.lbColor;
+        return true;
+    }
+
+    /// The DC's brush and pen in dark colors while one function draws.
+    struct Tools
+    {
+        HDC dc = nullptr;
+        HGDIOBJ brush = nullptr, pen = nullptr;
+        COLORREF brushColor = 0;
+        HPEN made = nullptr;
+        Tools(HDC target, bool fill, bool line)
+        {
+            if (!Dark(target)) return;
+            dc = target;
+            COLORREF color;
+            if (fill)
+                if (const auto current = static_cast<HBRUSH>(GetCurrentObject(dc, OBJ_BRUSH)); SolidBrush(dc, current, color) && Background(color) != color)
+                {
+                    brush = SelectObject(dc, GetStockObject(DC_BRUSH));
+                    brushColor = SetDCBrushColor(dc, Background(color));
+                }
+            LOGPEN log{};
+            if (line && GetObjectW(GetCurrentObject(dc, OBJ_PEN), sizeof log, &log) == sizeof log && log.lopnStyle <= PS_DASHDOTDOT)
+                if (const auto to = Line(log.lopnColor); to != log.lopnColor && (made = CreatePen(log.lopnStyle, log.lopnWidth.x, to)) != nullptr) pen = SelectObject(dc, made);
+        }
+        ~Tools()
+        {
+            if (brush) { SetDCBrushColor(dc, brushColor); SelectObject(dc, brush); }
+            if (pen) SelectObject(dc, pen);
+            if (made) DeleteObject(made);
+        }
+        Tools(const Tools&) = delete;
+        Tools& operator=(const Tools&) = delete;
+    };
+
+    /// The DC's text colors dark while one function draws text. SetTextColor itself is left alone: programs also use it for masks.
+    struct Colors
+    {
+        HDC dc = nullptr;
+        COLORREF text = 0, back = 0;
+        explicit Colors(HDC target)
+        {
+            if (!Dark(target)) return;
+            dc = target;
+            text = SetTextColor(dc, Foreground(GetTextColor(dc)));
+            back = SetBkColor(dc, Background(GetBkColor(dc)));
+        }
+        ~Colors() { if (dc) { SetTextColor(dc, text); SetBkColor(dc, back); } }
+        Colors(const Colors&) = delete;
+        Colors& operator=(const Colors&) = delete;
+    };
+
+    // ---- the replacements: this module's own imports are never patched, so each calls Windows' function by its name ----
+
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { const auto dc = BeginPaint(h, paint); t_painting = h; return dc; }
+    BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
+
+    int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
+    {
+        COLORREF color;
+        if (rect && Dark(dc) && SolidBrush(dc, brush, color) && Background(color) != color)
+        {
+            const auto old = SetDCBrushColor(dc, Background(color));
+            const auto result = FillRect(dc, rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            SetDCBrushColor(dc, old);
+            return result;
+        }
+        return FillRect(dc, rect, brush);
+    }
+
+    int WINAPI HookFrameRect(HDC dc, const RECT* rect, HBRUSH brush)
+    {
+        COLORREF color;
+        if (rect && Dark(dc) && SolidBrush(dc, brush, color) && Line(color) != color)
+        {
+            const auto old = SetDCBrushColor(dc, Line(color));
+            const auto result = FrameRect(dc, rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            SetDCBrushColor(dc, old);
+            return result;
+        }
+        return FrameRect(dc, rect, brush);
+    }
+
+    BOOL WINAPI HookDrawEdge(HDC dc, LPRECT rect, UINT edge, UINT flags)
+    {
+        if (!rect || !Dark(dc)) return DrawEdge(dc, rect, edge, flags);
+        // One flat line on the asked sides instead of the light 3D ones; the rectangle comes back as DrawEdge leaves it.
+        const RECT r = *rect;
+        const auto old = SetDCBrushColor(dc, Lines);
+        const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
+        const int width = ((edge & BDR_OUTER) ? 1 : 0) + ((edge & BDR_INNER) ? 1 : 0);
+        auto side = [&](UINT flag, RECT part) { if ((flags & flag) && !(flags & BF_DIAGONAL)) FillRect(dc, &part, brush); };
+        side(BF_LEFT, { r.left, r.top, r.left + 1, r.bottom });
+        side(BF_TOP, { r.left, r.top, r.right, r.top + 1 });
+        side(BF_RIGHT, { r.right - 1, r.top, r.right, r.bottom });
+        side(BF_BOTTOM, { r.left, r.bottom - 1, r.right, r.bottom });
+        RECT inner{ r.left + (flags & BF_LEFT ? width : 0), r.top + (flags & BF_TOP ? width : 0), r.right - (flags & BF_RIGHT ? width : 0), r.bottom - (flags & BF_BOTTOM ? width : 0) };
+        if (flags & BF_MIDDLE) { SetDCBrushColor(dc, Back); FillRect(dc, &inner, brush); }
+        if (flags & BF_ADJUST) *rect = inner;
+        SetDCBrushColor(dc, old);
+        return TRUE;
+    }
+
+    BOOL WINAPI HookPatBlt(HDC dc, int x, int y, int w, int h, DWORD rop) { Tools tools(rop == PATCOPY ? dc : nullptr, true, false); return PatBlt(dc, x, y, w, h, rop); }
+    BOOL WINAPI HookRectangle(HDC dc, int l, int t, int r, int b) { Tools tools(dc, true, true); return Rectangle(dc, l, t, r, b); }
+    BOOL WINAPI HookRoundRect(HDC dc, int l, int t, int r, int b, int w, int h) { Tools tools(dc, true, true); return RoundRect(dc, l, t, r, b, w, h); }
+    BOOL WINAPI HookLineTo(HDC dc, int x, int y) { Tools tools(dc, false, true); return LineTo(dc, x, y); }
+    BOOL WINAPI HookPolyline(HDC dc, const POINT* points, int count) { Tools tools(dc, false, true); return Polyline(dc, points, count); }
+    BOOL WINAPI HookPolylineTo(HDC dc, const POINT* points, DWORD count) { Tools tools(dc, false, true); return PolylineTo(dc, points, count); }
+
+    BOOL WINAPI HookGradientFill(HDC dc, PTRIVERTEX vertices, ULONG count, PVOID mesh, ULONG meshes, ULONG mode)
+    {
+        if (!vertices || count > 64 || !Dark(dc)) return GradientFill(dc, vertices, count, mesh, meshes, mode);
+        TRIVERTEX copy[64];
+        for (ULONG i = 0; i < count; i++)
+        {
+            copy[i] = vertices[i];
+            const auto to = Background(RGB(copy[i].Red >> 8, copy[i].Green >> 8, copy[i].Blue >> 8));
+            copy[i].Red = static_cast<COLOR16>(GetRValue(to) << 8);
+            copy[i].Green = static_cast<COLOR16>(GetGValue(to) << 8);
+            copy[i].Blue = static_cast<COLOR16>(GetBValue(to) << 8);
+        }
+        return GradientFill(dc, copy, count, mesh, meshes, mode);
+    }
+
+    BOOL WINAPI HookExtTextOutW(HDC dc, int x, int y, UINT o, const RECT* r, LPCWSTR s, UINT n, const INT* d) { Colors colors(dc); return ExtTextOutW(dc, x, y, o, r, s, n, d); }
+    BOOL WINAPI HookExtTextOutA(HDC dc, int x, int y, UINT o, const RECT* r, LPCSTR s, UINT n, const INT* d) { Colors colors(dc); return ExtTextOutA(dc, x, y, o, r, s, n, d); }
+    BOOL WINAPI HookTextOutW(HDC dc, int x, int y, LPCWSTR s, int n) { Colors colors(dc); return TextOutW(dc, x, y, s, n); }
+    BOOL WINAPI HookTextOutA(HDC dc, int x, int y, LPCSTR s, int n) { Colors colors(dc); return TextOutA(dc, x, y, s, n); }
+    int WINAPI HookDrawTextW(HDC dc, LPCWSTR s, int n, LPRECT r, UINT f) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextW(dc, s, n, r, f); }
+    int WINAPI HookDrawTextA(HDC dc, LPCSTR s, int n, LPRECT r, UINT f) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextA(dc, s, n, r, f); }
+    int WINAPI HookDrawTextExW(HDC dc, LPWSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextExW(dc, s, n, r, f, p); }
+    int WINAPI HookDrawTextExA(HDC dc, LPSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextExA(dc, s, n, r, f, p); }
+    HRESULT WINAPI HookScriptTextOut(const HDC dc, SCRIPT_CACHE* c, int x, int y, UINT o, const RECT* r, const SCRIPT_ANALYSIS* a, const WCHAR* q, int z, const WORD* g, int n, const int* v, const int* j, const GOFFSET* f)
+    {
+        Colors colors(dc);
+        return ScriptTextOut(dc, c, x, y, o, r, a, q, z, g, n, v, j, f);
+    }
+    BOOL WINAPI HookDrawStateW(HDC dc, HBRUSH b, DRAWSTATEPROC p, LPARAM l, WPARAM w, int x, int y, int cx, int cy, UINT f)
+    {
+        // Disabled text is drawn by Windows embossed in white over gray: here plain, dim.
+        if ((f & DSS_DISABLED) && ((f & 0xF) == DST_TEXT || (f & 0xF) == DST_PREFIXTEXT) && l && Dark(dc))
+        {
+            const auto text = SetTextColor(dc, Dim);
+            const auto mode = SetBkMode(dc, TRANSPARENT);
+            RECT rect{ x, y, x + (cx ? cx : 4096), y + (cy ? cy : 4096) };
+            DrawTextW(dc, reinterpret_cast<LPCWSTR>(l), w ? static_cast<int>(w) : -1, &rect, DT_SINGLELINE | ((f & 0xF) == DST_TEXT ? DT_NOPREFIX : 0));
+            SetBkMode(dc, mode);
+            SetTextColor(dc, text);
+            return TRUE;
+        }
+        Colors colors(dc);
+        return DrawStateW(dc, b, p, l, w, x, y, cx, cy, f);
+    }
+
+    // ---- theme parts ----
+
+    /// Runs a drawing over a copy of what is there and turns around the lightness of what it drew when it came out light (or, for
+    /// a small part such as an arrow, dark). A part that Windows already draws dark is left as it is.
+    template <typename Draw>
+    HRESULT Recolor(HDC dc, const RECT& area, Draw draw)
+    {
+        RECT box = area, clip;
+        if (GetClipBox(dc, &clip) != ERROR && !IntersectRect(&box, &area, &clip)) return S_OK;
+        const int w = box.right - box.left, h = box.bottom - box.top;
+        if (w <= 0 || h <= 0 || w > 8192 || h > 8192) return draw(dc);
+        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB } };
+        void* bits = nullptr;
+        const auto memory = CreateCompatibleDC(dc);
+        const auto bitmap = memory ? CreateDIBSection(memory, &info, DIB_RGB_COLORS, &bits, nullptr, 0) : nullptr;
+        const auto before = bitmap ? static_cast<DWORD*>(HeapAlloc(GetProcessHeap(), 0, static_cast<SIZE_T>(w) * h * 4)) : nullptr;
+        if (!before)
+        {
+            if (bitmap) DeleteObject(bitmap);
+            if (memory) DeleteDC(memory);
+            return draw(dc);
+        }
+        const auto old = SelectObject(memory, bitmap);
+        BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
+        GdiFlush();
+        const auto pixels = static_cast<DWORD*>(bits);
+        const SIZE_T count = static_cast<SIZE_T>(w) * h;
+        for (SIZE_T i = 0; i < count; i++) before[i] = pixels[i] & 0xFFFFFF;
+        SetViewportOrgEx(memory, -box.left, -box.top, nullptr);
+        const auto result = draw(memory);
+        SetViewportOrgEx(memory, 0, 0, nullptr);
+        GdiFlush();
+        SIZE_T changed = 0, bright = 0;
+        for (SIZE_T i = 0; i < count; i++)
+            if (const auto p = pixels[i] & 0xFFFFFF; p != before[i]) { changed++; bright += Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)); }
+        if (changed)
+        {
+            const bool light = bright / changed >= 110, whole = changed * 2 > count;
+            if (light == whole)
+                for (SIZE_T i = 0; i < count; i++)
+                    if ((pixels[i] & 0xFFFFFF) != before[i])
+                    {
+                        const auto p = reinterpret_cast<BYTE*>(pixels + i); // B, G, R, A
+                        Invert(p[2], p[1], p[0]);
+                    }
+            BitBlt(dc, box.left, box.top, w, h, memory, 0, 0, SRCCOPY);
+        }
+        HeapFree(GetProcessHeap(), 0, before);
+        SelectObject(memory, old);
+        DeleteObject(bitmap);
+        DeleteDC(memory);
+        return result;
+    }
+
+    thread_local int t_theme; // inside one of these: Windows' own calls between them aren't recolored twice
+
+    template <typename Draw>
+    HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw)
+    {
+        RECT area;
+        if (!rect || t_theme || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
+        if (!clip || !IntersectRect(&area, rect, clip)) area = *rect;
+        t_theme++;
+        const auto result = Recolor(dc, area, draw);
+        t_theme--;
+        return result;
+    }
+
+    HRESULT WINAPI HookDrawThemeBackground(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const RECT* clip)
+    {
+        return Themed(dc, rect, clip, [&](HDC to) { return DrawThemeBackground(theme, to, part, state, rect, clip); });
+    }
+    HRESULT WINAPI HookDrawThemeBackgroundEx(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const DTBGOPTS* options)
+    {
+        return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return DrawThemeBackgroundEx(theme, to, part, state, rect, options); });
+    }
+    HRESULT WINAPI HookDrawThemeEdge(HTHEME theme, HDC dc, int part, int state, const RECT* rect, UINT edge, UINT flags, RECT* content)
+    {
+        return Themed(dc, rect, nullptr, [&](HDC to) { return DrawThemeEdge(theme, to, part, state, rect, edge, flags, content); });
+    }
+
+    HRESULT WINAPI HookDrawThemeTextEx(HTHEME theme, HDC dc, int part, int state, LPCWSTR text, int length, DWORD flags, LPRECT rect, const DTTOPTS* options)
+    {
+        if ((flags & DT_CALCRECT) || !Dark(dc)) return DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, options);
+        DTTOPTS dark{ sizeof dark };
+        if (options) CopyMemory(&dark, options, (std::min)(static_cast<DWORD>(sizeof dark), options->dwSize));
+        dark.dwSize = sizeof dark;
+        COLORREF color = RGB(0, 0, 0);
+        if (dark.dwFlags & DTT_TEXTCOLOR) color = dark.crText;
+        else if (FAILED(GetThemeColor(theme, part, state, (dark.dwFlags & DTT_COLORPROP) ? dark.iColorPropId : TMT_TEXTCOLOR, &color))) color = GetTextColor(dc);
+        dark.dwFlags = (dark.dwFlags & ~DTT_COLORPROP) | DTT_TEXTCOLOR;
+        dark.crText = Foreground(color);
+        return DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
+    }
+    HRESULT WINAPI HookDrawThemeText(HTHEME theme, HDC dc, int part, int state, LPCWSTR text, int length, DWORD flags, DWORD, LPCRECT rect)
+    {
+        if (!rect || !Dark(dc)) return DrawThemeText(theme, dc, part, state, text, length, flags, 0, rect);
+        RECT copy = *rect;
+        return HookDrawThemeTextEx(theme, dc, part, state, text, length, flags & ~DT_CALCRECT, &copy, nullptr);
+    }
+
+    // ---- GDI+ (the snap-ins' panes, Resource Monitor): it draws by itself, so its brushes and pens get the color when they're made.
+    // Loaded late or never: Windows' function is known only then (Original). Only in Windows' own programs: no DC says whose window it is. ----
+
+    void* Original(const char* name);
+    template <typename... Args>
+    int Plus(const char* name, Args... args) { return reinterpret_cast<int(WINAPI*)(Args...)>(Original(name))(args...); }
+    DWORD Argb(DWORD color, COLORREF(*rule)(COLORREF))
+    {
+        if (!On() || g_reach != Reach::Program || !(color >> 24)) return color;
+        const auto to = rule(RGB(color >> 16 & 255, color >> 8 & 255, color & 255));
+        return (color & 0xFF000000) | GetRValue(to) << 16 | GetGValue(to) << 8 | GetBValue(to);
+    }
+    COLORREF Solid(COLORREF c) { return Bright(c) >= 190 ? Background(c) : Bright(c) < 91 && Spread(c) <= 40 ? Text : c; } // text and shapes share brushes
+    int WINAPI HookGdipCreateSolidFill(DWORD c, void** b) { return Plus("GdipCreateSolidFill", Argb(c, Solid), b); }
+    int WINAPI HookGdipSetSolidFillColor(void* b, DWORD c) { return Plus("GdipSetSolidFillColor", b, Argb(c, Solid)); }
+    int WINAPI HookGdipCreatePen1(DWORD c, float w, int u, void** p) { return Plus("GdipCreatePen1", Argb(c, Line), w, u, p); }
+    int WINAPI HookGdipSetPenColor(void* p, DWORD c) { return Plus("GdipSetPenColor", p, Argb(c, Line)); }
+    int WINAPI HookGdipGraphicsClear(void* g, DWORD c) { return Plus("GdipGraphicsClear", g, Argb(c, Background)); }
+    int WINAPI HookGdipCreateLineBrush(const void* a, const void* z, DWORD c, DWORD d, int w, void** b) { return Plus("GdipCreateLineBrush", a, z, Argb(c, Background), Argb(d, Background), w, b); }
+    int WINAPI HookGdipCreateLineBrushI(const void* a, const void* z, DWORD c, DWORD d, int w, void** b) { return Plus("GdipCreateLineBrushI", a, z, Argb(c, Background), Argb(d, Background), w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRect(const void* r, DWORD c, DWORD d, int m, int w, void** b) { return Plus("GdipCreateLineBrushFromRect", r, Argb(c, Background), Argb(d, Background), m, w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRectI(const void* r, DWORD c, DWORD d, int m, int w, void** b) { return Plus("GdipCreateLineBrushFromRectI", r, Argb(c, Background), Argb(d, Background), m, w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRectWithAngle(const void* r, DWORD c, DWORD d, float a, BOOL s, int w, void** b) { return Plus("GdipCreateLineBrushFromRectWithAngle", r, Argb(c, Background), Argb(d, Background), a, s, w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRectWithAngleI(const void* r, DWORD c, DWORD d, float a, BOOL s, int w, void** b) { return Plus("GdipCreateLineBrushFromRectWithAngleI", r, Argb(c, Background), Argb(d, Background), a, s, w, b); }
+
+    // ---- the table and the patching ----
+
+    struct Hook { const wchar_t* dll; const char* name; void* to; void* from[2]; };
+#define HOOK(dll, name) { L##dll, #name, reinterpret_cast<void*>(&Hook##name), {} }
+    Hook g_hooks[] =
+    {
+        HOOK("user32.dll", BeginPaint), HOOK("user32.dll", EndPaint), HOOK("user32.dll", FillRect), HOOK("user32.dll", FrameRect),
+        HOOK("user32.dll", DrawEdge), HOOK("user32.dll", DrawTextW), HOOK("user32.dll", DrawTextA), HOOK("user32.dll", DrawTextExW),
+        HOOK("user32.dll", DrawTextExA), HOOK("user32.dll", DrawStateW),
+        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polyline),
+        HOOK("gdi32.dll", PolylineTo), HOOK("gdi32.dll", ExtTextOutW), HOOK("gdi32.dll", ExtTextOutA), HOOK("gdi32.dll", TextOutW), HOOK("gdi32.dll", TextOutA),
+        HOOK("gdi32.dll", ScriptTextOut),
+        { L"msimg32.dll", "GradientFill", reinterpret_cast<void*>(&HookGradientFill), {} }, { L"gdi32.dll", "GdiGradientFill", reinterpret_cast<void*>(&HookGradientFill), {} },
+        HOOK("uxtheme.dll", DrawThemeBackground), HOOK("uxtheme.dll", DrawThemeBackgroundEx), HOOK("uxtheme.dll", DrawThemeEdge),
+        HOOK("uxtheme.dll", DrawThemeText), HOOK("uxtheme.dll", DrawThemeTextEx),
+        HOOK("gdiplus.dll", GdipCreateSolidFill), HOOK("gdiplus.dll", GdipSetSolidFillColor), HOOK("gdiplus.dll", GdipCreatePen1), HOOK("gdiplus.dll", GdipSetPenColor),
+        HOOK("gdiplus.dll", GdipGraphicsClear), HOOK("gdiplus.dll", GdipCreateLineBrush), HOOK("gdiplus.dll", GdipCreateLineBrushI),
+        HOOK("gdiplus.dll", GdipCreateLineBrushFromRect), HOOK("gdiplus.dll", GdipCreateLineBrushFromRectI),
+        HOOK("gdiplus.dll", GdipCreateLineBrushFromRectWithAngle), HOOK("gdiplus.dll", GdipCreateLineBrushFromRectWithAngleI),
+    };
+#undef HOOK
+
+    void* Replacement(void* function)
+    {
+        for (const auto& hook : g_hooks)
+            if (hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
+        return nullptr;
+    }
+    void* Replacement(const char* name)
+    {
+        for (const auto& hook : g_hooks)
+            if (hook.from[0] && strcmp(hook.name, name) == 0) return hook.to; // found: its DLL is loaded and stays
+        return nullptr;
+    }
+    void* Original(const char* name)
+    {
+        for (const auto& hook : g_hooks)
+            if (strcmp(hook.name, name) == 0) return hook.from[0];
+        return nullptr;
+    }
+
+    template <typename T>
+    void Write(T* slot, T value)
+    {
+        MEMORY_BASIC_INFORMATION page;
+        if (!VirtualQuery(slot, &page, sizeof page)) return;
+        // Never a page that is writable and executable at once.
+        if (page.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY)) return;
+        DWORD old;
+        if (!VirtualProtect(slot, sizeof *slot, PAGE_READWRITE, &old)) return;
+        if constexpr (sizeof(T) == 8) InterlockedExchange64(reinterpret_cast<LONG64*>(slot), reinterpret_cast<LONG64>(value));
+        else InterlockedExchange(reinterpret_cast<LONG*>(slot), static_cast<LONG>(value));
+        VirtualProtect(slot, sizeof *slot, old, &old);
+    }
+
+    const IMAGE_NT_HEADERS* Headers(HMODULE module)
+    {
+        const auto base = reinterpret_cast<BYTE*>(module);
+        const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base);
+        if (dos->e_magic != IMAGE_DOS_SIGNATURE) return nullptr;
+        const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS*>(base + dos->e_lfanew);
+        return nt->Signature == IMAGE_NT_SIGNATURE && nt->OptionalHeader.Magic == IMAGE_NT_OPTIONAL_HDR_MAGIC
+            && nt->OptionalHeader.NumberOfRvaAndSizes > IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT ? nt : nullptr;
+    }
+
+    void PatchImports(HMODULE module)
+    {
+        const auto base = reinterpret_cast<BYTE*>(module);
+        const auto nt = Headers(module);
+        if (!nt) return;
+        const auto& iat = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IAT];
+        if (iat.VirtualAddress)
+            for (auto slot = reinterpret_cast<void**>(base + iat.VirtualAddress), end = slot + iat.Size / sizeof(void*); slot < end; slot++)
+                if (*slot)
+                    if (const auto to = Replacement(*slot)) Write(slot, to);
+        const auto& delay = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_DELAY_IMPORT];
+        if (delay.VirtualAddress)
+            for (auto d = reinterpret_cast<const IMAGE_DELAYLOAD_DESCRIPTOR*>(base + delay.VirtualAddress); d->DllNameRVA; d++)
+            {
+                if (!d->Attributes.RvaBased) continue;
+                auto slot = reinterpret_cast<void**>(base + d->ImportAddressTableRVA);
+                for (auto name = reinterpret_cast<const IMAGE_THUNK_DATA*>(base + d->ImportNameTableRVA); name->u1.AddressOfData; name++, slot++)
+                {
+                    // By name: a slot not used yet still points at its loader stub.
+                    const auto to = IMAGE_SNAP_BY_ORDINAL(name->u1.Ordinal) ? Replacement(*slot)
+                        : Replacement(reinterpret_cast<const IMAGE_IMPORT_BY_NAME*>(base + name->u1.AddressOfData)->Name);
+                    if (to && *slot != to) Write(slot, to);
+                }
+            }
+    }
+
+    /// A few bytes that jump to a function, within the 4 GB after a module that its export table can name.
+    BYTE* Near(HMODULE module, SIZE_T size)
+    {
+        using AllocFn = PVOID(WINAPI*)(HANDLE, PVOID, SIZE_T, ULONG, ULONG, MEM_EXTENDED_PARAMETER*, ULONG);
+        const auto kernel = GetModuleHandleW(L"kernelbase.dll");
+        const auto alloc = kernel ? reinterpret_cast<AllocFn>(GetProcAddress(kernel, "VirtualAlloc2")) : nullptr;
+        if (!alloc) return nullptr;
+        SYSTEM_INFO system;
+        GetSystemInfo(&system);
+        const auto base = reinterpret_cast<ULONG_PTR>(module), top = reinterpret_cast<ULONG_PTR>(system.lpMaximumApplicationAddress);
+        MEM_ADDRESS_REQUIREMENTS where{};
+        where.LowestStartingAddress = reinterpret_cast<PVOID>((base + 0xFFFF) & ~static_cast<ULONG_PTR>(0xFFFF));
+        where.HighestEndingAddress = reinterpret_cast<PVOID>((std::min)(((base + 0xFFFF0000) & ~static_cast<ULONG_PTR>(0xFFFF)) - 1, top));
+        MEM_EXTENDED_PARAMETER parameter{};
+        parameter.Type = MemExtendedParameterAddressRequirements;
+        parameter.Pointer = &where;
+        return static_cast<BYTE*>(alloc(GetCurrentProcess(), nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE, &parameter, 1));
+    }
+
+    /// The module's exports of these functions lead here from now on: GetProcAddress and modules loaded later.
+    void PatchExports(const wchar_t* dll)
+    {
+        const auto module = GetModuleHandleW(dll);
+        const auto nt = module ? Headers(module) : nullptr;
+        if (!nt) return;
+        const auto base = reinterpret_cast<BYTE*>(module);
+        const auto& entry = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+        if (!entry.VirtualAddress) return;
+        const auto exports = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + entry.VirtualAddress);
+        const auto names = reinterpret_cast<const DWORD*>(base + exports->AddressOfNames);
+        const auto ordinals = reinterpret_cast<const WORD*>(base + exports->AddressOfNameOrdinals);
+        const auto functions = reinterpret_cast<DWORD*>(base + exports->AddressOfFunctions);
+        constexpr SIZE_T Stub = 16;
+        const auto stubs = Near(module, Stub * _countof(g_hooks));
+        if (!stubs) return; // import tables only
+        struct { DWORD* slot; DWORD rva; } found[_countof(g_hooks)];
+        int count = 0;
+        for (DWORD i = 0; i < exports->NumberOfNames && count < static_cast<int>(_countof(g_hooks)); i++)
+        {
+            const auto to = Replacement(reinterpret_cast<const char*>(base + names[i]));
+            const auto slot = functions + ordinals[i];
+            // A forwarded export is text, not code: the DLL it names is patched itself.
+            if (!to || (*slot >= entry.VirtualAddress && *slot < entry.VirtualAddress + entry.Size)) continue;
+            const auto stub = stubs + Stub * count;
+            const BYTE jump[] = { 0xFF, 0x25, 0, 0, 0, 0 }; // jmp [rip]
+            CopyMemory(stub, jump, sizeof jump);
+            CopyMemory(stub + sizeof jump, &to, sizeof to);
+            found[count++] = { slot, static_cast<DWORD>(stub - base) };
+        }
+        DWORD old;
+        if (!VirtualProtect(stubs, Stub * _countof(g_hooks), PAGE_EXECUTE_READ, &old)) { VirtualFree(stubs, 0, MEM_RELEASE); return; } // no code of our own allowed here
+        FlushInstructionCache(GetCurrentProcess(), stubs, Stub * _countof(g_hooks));
+        for (int i = 0; i < count; i++) Write(found[i].slot, found[i].rva);
+    }
+
+    /// The loader can make a table read-only again between our protect and our write: our write faults and the slot is taken at the
+    /// next pass. A module with malformed headers ends here too.
+    void PatchHeld(HMODULE module)
+    {
+        __try { PatchImports(module); }
+        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) { g_dirty = true; }
+    }
+
+    bool InWindows(HMODULE module)
+    {
+        wchar_t path[MAX_PATH], windows[MAX_PATH];
+        const auto n = GetModuleFileNameW(module, path, MAX_PATH), w = GetSystemWindowsDirectoryW(windows, MAX_PATH);
+        return n > w && n < MAX_PATH && w > 0 && w < MAX_PATH && path[w] == L'\\' && CompareStringOrdinal(path, w, windows, w, TRUE) == CSTR_EQUAL;
+    }
+
+    /// GDI+ once the program has loaded it (kept from then on: the replacements call it).
+    void FindGdiPlus()
+    {
+        static bool found = false;
+        HMODULE plus;
+        if (found || g_reach != Reach::Program || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN, L"gdiplus.dll", &plus)) return;
+        found = true;
+        for (auto& hook : g_hooks)
+            if (wcscmp(hook.dll, L"gdiplus.dll") == 0) hook.from[0] = hook.from[1] = reinterpret_cast<void*>(GetProcAddress(plus, hook.name));
+        PatchExports(L"gdiplus.dll");
+    }
+
+    /// One pass at a time; each module held while it's read, so one unloaded meanwhile is skipped rather than read freed.
+    void PatchAll()
+    {
+        static SRWLOCK lock = SRWLOCK_INIT;
+        HMODULE modules[1024], self;
+        DWORD bytes = 0;
+        if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(&PatchAll), &self)) return;
+        if (!TryAcquireSRWLockExclusive(&lock)) return;
+        g_dirty = false;
+        FindGdiPlus();
+        if (K32EnumProcessModules(GetCurrentProcess(), modules, sizeof modules, &bytes))
+            for (DWORD i = 0; i < bytes / sizeof(HMODULE) && i < 1024; i++)
+                if (HMODULE held; modules[i] != self && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, reinterpret_cast<LPCWSTR>(modules[i]), &held))
+                {
+                    if (held == modules[i] && (g_reach != Reach::FileDialogs || InWindows(held))) PatchHeld(held);
+                    FreeLibrary(held);
+                }
+        ReleaseSRWLockExclusive(&lock);
+    }
+
+    /// Runs under the loader's lock, before the new module's imports are filled in: only a mark, the next window does the pass.
+    void CALLBACK OnModule(ULONG reason, const void*, void*) { if (reason == 1) g_dirty = true; } // LDR_DLL_NOTIFICATION_REASON_LOADED
+}
+
+namespace dark
+{
+    bool On() { return g_on.load(std::memory_order_relaxed); }
+
+    void ReadContrast()
+    {
+        HIGHCONTRASTW contrast{ sizeof contrast };
+        g_on = !(SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof contrast, &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON));
+    }
+
+    void PatchNew() { if (g_dirty) PatchAll(); }
+
+    bool StartPaint(Reach reach)
+    {
+        g_reach = reach;
+        for (auto& hook : g_hooks)
+        {
+            if (wcscmp(hook.dll, L"gdiplus.dll") == 0) continue;
+            const auto dll = LoadLibraryExW(hook.dll, nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32); // kept: the replacements call it
+            hook.from[0] = dll ? reinterpret_cast<void*>(GetProcAddress(dll, hook.name)) : nullptr;
+            if (!hook.from[0]) return false;
+            // gdi32's functions live in gdi32full, which an API set can name directly.
+            if (const auto full = GetModuleHandleW(L"gdi32full.dll"); full && hook.dll[0] == L'g') hook.from[1] = reinterpret_cast<void*>(GetProcAddress(full, hook.name));
+            if (!hook.from[1]) hook.from[1] = hook.from[0];
+        }
+        using RegisterFn = LONG(NTAPI*)(ULONG, void(CALLBACK*)(ULONG, const void*, void*), void*, void**);
+        void* cookie;
+        if (const auto ntdll = GetModuleHandleW(L"ntdll.dll"))
+            if (const auto notify = reinterpret_cast<RegisterFn>(GetProcAddress(ntdll, "LdrRegisterDllNotification"))) notify(0, OnModule, nullptr, &cookie);
+        ReadContrast();
+        PatchAll();
+        if (reach == Reach::Program)
+            for (const auto dll : { L"user32.dll", L"gdi32.dll", L"gdi32full.dll", L"msimg32.dll", L"uxtheme.dll" }) PatchExports(dll);
+        return true;
+    }
+}
+
+/// For the tests: the color rule. kind 0 background, 1 text, 2 line, 3 a pixel of a theme part.
+extern "C" DWORD WINAPI DarkColorOf(int kind, DWORD color)
+{
+    if (kind == 3)
+    {
+        BYTE r = GetRValue(color), g = GetGValue(color), b = GetBValue(color);
+        dark::Invert(r, g, b);
+        return RGB(r, g, b);
+    }
+    return kind == 0 ? dark::Background(color) : kind == 1 ? dark::Foreground(color) : dark::Line(color);
+}

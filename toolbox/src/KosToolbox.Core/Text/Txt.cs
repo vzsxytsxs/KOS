@@ -124,6 +124,11 @@ public static partial class Txt
     public static string OpenShellMissing => L("Open-Shell isn't installed.", "O Open-Shell não está instalado.");
     public static string OpenShellAskTitle => L("Download and install Open-Shell?", "Baixar e instalar o Open-Shell?");
     public static string OpenShellAskApply => L("Install", "Instalar");
+    public static string DarkFileDialogsAskTitle => L("Turn it on with anti-cheat compatibility on?", "Ligar com o modo anticheat ligado?");
+    public static string DarkFileDialogsAskApply => L("Turn on", "Ligar");
+    public static string DarkFileDialogsAsk => L("Anti-cheat compatibility is on. With this switch, KOS loads a DLL (KosShell.dll) into other programs when they show an Open or Save window. It never goes into games, but some anti-cheat may still object to it.",
+        "O modo anticheat está ligado. Com esta chave, o KOS carrega uma DLL (KosShell.dll) em outros programas quando eles abrem Abrir ou Salvar. Ela nunca entra em jogos, mas algum anticheat ainda pode reclamar.");
+    public static string DarkFileDialogsNeedsWindows => L("Turn on \"Dark mode in Windows' own programs\" first.", "Ligue antes \"Modo escuro nos programas do Windows\".");
     public static string OpenShellQuestion(long bytes) => L($"Its setup ({bytes / 1048576.0:0.0} MB) is downloaded from Open-Shell's releases on github.com, checked against the pinned SHA-256 and installed.", $"O instalador ({bytes / 1048576.0:0.0} MB) é baixado das versões do Open-Shell no github.com, conferido pelo SHA-256 fixado e instalado.");
     public static string OpenShellDownloadFailed(string why) => L($"Open-Shell couldn't be downloaded ({why}); nothing was installed.", $"Não foi possível baixar o Open-Shell ({why}); nada foi instalado.");
     public static string OpenShellWrongFile(string what) => L($"The Open-Shell setup downloaded doesn't match the pinned file ({what}); it was not run.", $"O instalador do Open-Shell baixado não corresponde ao arquivo fixado ({what}); ele não foi executado.");

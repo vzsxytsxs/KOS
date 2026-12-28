@@ -64,7 +64,11 @@ public static partial class KosCatalog
     internal static List<Tweak> BuildAllTweaks()
     {
         var all = InCatalogOrder(GeneratedMainTweaks()).Concat(NvidiaTweaks()).Concat(AmdTweaks()).Concat(ServicesTweaks()).ToList();
-        all.First(t => t.Id == "start-menu").Ask = option => option == "openshell" ? OpenShellPackage.Question() : null;
+        var start = all.First(t => t.Id == "start-menu");
+        (start.Ask, start.AskTexts) = (option => option == "openshell" ? OpenShellPackage.Question() : null, (Txt.OpenShellAskTitle, Txt.OpenShellAskApply));
+        var dialogs = all.First(t => t.Id == DarkMode.FileDialogsId);
+        (dialogs.Ask, dialogs.AskTexts) = (option => DarkMode.Question(option, SystemInfo.AntiCheatCompat.IsOn()), (Txt.DarkFileDialogsAskTitle, Txt.DarkFileDialogsAskApply));
+        dialogs.Refuse = option => DarkMode.Refusal(option, DarkMode.Read);
         return all;
     }
     internal static List<ActionItem> BuildAllActions() => BuildActions().Concat(NvidiaActions()).Concat(AmdActions()).ToList();

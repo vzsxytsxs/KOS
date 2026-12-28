@@ -118,6 +118,9 @@ public static class EngineHost
 
         using (TaskMeter.Measure(EngineTask.Library)) library.Start(); // reads the launchers on a pool thread
 
+        try { if (KosToolbox.Core.Settings.DarkMode.CarryOver()) Log.Info("Dark mode: the older switches are one now, on."); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { Log.Warn($"Dark mode: the older switches couldn't be read: {ex.Message}"); }
+
         var worker = new Thread(() =>
         {
             var handles = new WaitHandle[] { stop, reload, toggle, engine.Wake, showStatus, firewall.Wake };
@@ -387,6 +390,8 @@ internal sealed class Tray : IDisposable
         _icon = LoadImage(hInstance, (IntPtr)32512, 1, size, size, 0); // the .exe's icon (IDI_APPLICATION), at tray size
         if (_icon == IntPtr.Zero)
             ExtractIconEx(Environment.ProcessPath!, 0, IntPtr.Zero, out _icon, 1);
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        _dark.OtherProgram = exe => DarkApps.FileDialogs(exe, windows, _engine.Gamemode, _engine.IsGame, _engine.Library?.Games ?? []);
         _status = new StatusWindow(status, _icon);
         AddIcon();
         RegisterHotkey();

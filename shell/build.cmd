@@ -1,6 +1,6 @@
 @echo off
 rem Builds KosShell.dll into shell\bin (x64, static CRT, C++/WinRT from the Windows SDK): the taskbar (KosShell.cpp) and the dark
-rem classic apps (KosDark.cpp), the folder fix (KosFolders.cpp) and the context menu icons (KosMenus.cpp). Needs Visual Studio 2022 Build Tools (C++ workload).
+rem classic apps (KosDark.cpp, DarkPaint.cpp), the folder fix (KosFolders.cpp) and the context menu icons (KosMenus.cpp). Needs Visual Studio 2022 Build Tools (C++ workload).
 rem "build.cmd probe": the test build, into shell\bin\probe: it logs to %TEMP%\KosShell-probe.txt and takes a few scrollbar track
 rem rectangles of any XAML process as its parts, so the loading, the tree callbacks and the switch can be checked without the taskbar.
 rem Also KOS Start (start\): KosStart.exe, the menu (no .NET), and KosStartCore.dll, its config and search logic for the xUnit tests.
@@ -24,7 +24,7 @@ rem for the compiler and starts the linker options with it, so each line's own l
 set CXXFLAGS=/O2 /MT /EHsc /W4 /std:c++20 /permissive-
 set CFGLINK=/guard:cf /link /guard:cf
 rem C++20 because C++/WinRT needs the coroutine header (the old experimental/coroutine was removed from the newest MSVC); the shared_ptr atomic functions the code uses are only deprecated there, not removed.
-cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING %CXXFLAGS% /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" %CFGLINK% /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
+cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING %CXXFLAGS% /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0DarkPaint.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" %CFGLINK% /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib usp10.lib msimg32.lib || exit /b 1
 if not exist "%OUT%\start" mkdir "%OUT%\start"
 if not exist "%OUT%\core" mkdir "%OUT%\core"
 cl /nologo %DEFS% %CXXFLAGS% "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" %CFGLINK% /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
