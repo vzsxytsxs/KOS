@@ -129,7 +129,13 @@ internal sealed class PhonePanelHost : IDisposable
         while (true)
         {
             var phone = _phones.Current(out var name);
-            if (phone != shown) { if (shown is not null) _phones.StopMoves(); due = 0; icons.Clear(); shown = phone; last = null; Write(pipe, new PanelLine { T = "none" }); }
+            if (phone != shown)
+            {
+                if (shown is not null) { _phones.StopMoves(); _open = false; } // KOS Start puts that phone's panel away, and doesn't say so when it closes
+                due = 0;
+                icons.Clear(); shown = phone; last = null;
+                Write(pipe, new PanelLine { T = "none" });
+            }
             while (_done.TryDequeue(out var done)) { Write(pipe, done.Line); done.Then?.Invoke(); }
             var look = due <= Environment.TickCount64;
             if (look) due = null;

@@ -4,7 +4,7 @@ using KosToolbox.Core.Text;
 
 namespace KosToolbox.Views;
 
-public enum DialogChoice { Primary, Cancel }
+public enum DialogChoice { Primary, Secondary, Cancel }
 
 /// <summary>Dark confirmation/warning/input dialog with selectable text.</summary>
 public partial class Dialog : Window
@@ -16,6 +16,16 @@ public partial class Dialog : Window
 
     public static bool Confirm(string title, string message, string confirmText) =>
         Open(Create(title, message, confirmText, cancellable: true)) == DialogChoice.Primary;
+
+    /// <summary>Two ways to go on and Cancel. <paramref name="primary"/> is the default (focus and Enter), so it has to be the safe one.</summary>
+    public static DialogChoice Choose(string title, string message, string primary, string secondary)
+    {
+        var d = Create(title, message, primary, cancellable: true);
+        d.Other.Content = secondary;
+        d.Other.Visibility = Visibility.Visible;
+        d.Loaded += (_, _) => d.Ok.Focus();
+        return Open(d);
+    }
 
     public static void Show(string title, string message) => Open(Create(title, message, Txt.Ok, cancellable: false));
 
@@ -64,6 +74,12 @@ public partial class Dialog : Window
         InputError.Text = error ?? "";
         InputError.Visibility = error is null ? Visibility.Collapsed : Visibility.Visible;
         Ok.IsEnabled = error is null;
+    }
+
+    void OnOther(object sender, RoutedEventArgs e)
+    {
+        _choice = DialogChoice.Secondary;
+        DialogResult = true;
     }
 
     void OnOk(object sender, RoutedEventArgs e)

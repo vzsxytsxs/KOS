@@ -1,5 +1,6 @@
 using System.IO;
 using KosToolbox.Core.Bios;
+using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 using KosToolbox.ViewModels;
 using Xunit;
@@ -33,11 +34,11 @@ public sealed class BiosPageTests : IDisposable
         var q = script.Questions.ToDictionary(x => x.Name);
         var page = new BiosPageViewModel();
         Assert.Equal("none", page.HeadlineState);                 // nothing read: no dot
-        page.Show(script, new DateTime(2026, 12, 10, 10, 0, 0), new BiosCpu("GenuineIntel", 6, 0xB7), new Dictionary<string, BiosRecommendation>
+        page.Show(script, new DateTime(2026, 12, 10, 10, 0, 0), new CpuType("GenuineIntel", 6, 0x9E, PCores: 6), new Dictionary<string, BiosRecommendation>
         {
-            [q["C States"].Key] = new(q["C States"].Options[0].Value, "Disabled", null, Optional: false, NewerRyzen: false),
-            [q["Spread Spectrum"].Key] = new(q["Spread Spectrum"].Options[0].Value, "Disabled", null, Optional: true, NewerRyzen: false),
-            [q["Fast Boot"].Key] = new(q["Fast Boot"].Options[1].Value, "Enabled", null, Optional: false, NewerRyzen: false),
+            [q["C States"].Key] = new(q["C States"].Options[0].Value, "Disabled", null, Optional: false),
+            [q["Spread Spectrum"].Key] = new(q["Spread Spectrum"].Options[0].Value, "Disabled", null, Optional: true),
+            [q["Fast Boot"].Key] = new(q["Fast Boot"].Options[1].Value, "Enabled", null, Optional: false),
         });
         return page;
     }
