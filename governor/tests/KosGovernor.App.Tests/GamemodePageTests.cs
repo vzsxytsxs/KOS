@@ -51,7 +51,7 @@ public sealed class GamemodePageTests
     }
 
     [Theory]
-    [InlineData("GmCpuOn", "SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain")]
+    [InlineData("GmCpuOn", "SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain, SysLowDisk")]
     [InlineData("GmMemoryOn", "SysCleanMemory, SysPurgeStandby")]
     [InlineData("GmWindowsOn", "SysStopUpdate, SysStopSearch, SysPowerPlan")]
     [InlineData("GmDisplayOn", "SysDwmMmcss, SysTransparency, SysKeepAwake, SysBarOff, SysAudio, SysWifi")]
@@ -90,12 +90,12 @@ public sealed class GamemodePageTests
     }
 
     [Fact]
-    public void What_it_changes_is_fifteen_one_line_rows_whose_click_opens_the_long_text()
+    public void What_it_changes_is_sixteen_one_line_rows_whose_click_opens_the_long_text()
     {
         var rows = Rows(Changes);
         Assert.Equal(new[]
         {
-            "SysCStates GmCStatesName GmCStatesHelp", "SysGameCores GvGameCores GvGameCoresHelp", "SysBackgroundEfficiency GmEfficiencyName GmEfficiencyHelp", "SysRestrain GmRestrainName GmRestrainHelp",
+            "SysCStates GmCStatesName GmCStatesHelp", "SysGameCores GvGameCores GvGameCoresHelp", "SysBackgroundEfficiency GmEfficiencyName GmEfficiencyHelp", "SysRestrain GmRestrainName GmRestrainHelp", "SysLowDisk GmLowDiskName GmLowDiskHelp",
             "SysCleanMemory GmCleanName GmCleanHelp", "SysPurgeStandby GvPurgeName GvPurgeHelp",
             "SysStopUpdate GmUpdateName GmUpdateHelp", "SysStopSearch GmSearchName GmSearchHelp", "SysPowerPlan PowerPlan GvPlanHelp",
             "SysDwmMmcss GmDwmName GmDwmHelp", "SysTransparency GmTransparencyName GmTransparencyHelp", "SysKeepAwake GmAwakeName GmAwakeHelp", "SysBarOff GmBarOffName GmBarOffHelp", "SysAudio GmAudioName GmAudioHelp", "SysWifi GmWifiName GmWifiHelp",

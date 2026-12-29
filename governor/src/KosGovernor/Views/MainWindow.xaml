@@ -572,6 +572,14 @@
                                                         </DockPanel>
                                                     </Expander.Header>
                                                 </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmLowDiskHelp}" AutomationProperties.Name="{x:Static t:Txt.GmLowDiskName}" AutomationProperties.HelpText="{x:Static t:Txt.GmLowDiskHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysLowDisk}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmLowDiskName}" AutomationProperties.HelpText="{x:Static t:Txt.GmLowDiskHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmLowDiskName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
                                             </StackPanel>
                                         </Expander>
                                         <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.GcMemory}" Tag="{Binding GmMemoryOn}" Padding="0,0,0,4" Margin="0,0,0,10">

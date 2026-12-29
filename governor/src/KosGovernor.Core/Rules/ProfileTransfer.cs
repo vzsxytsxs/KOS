@@ -145,6 +145,7 @@ public static class ProfileTransfer
         Add(s.PowerPlan, Txt.GovSysPowerPlan); Add(s.StopWindowsUpdate, Txt.GovSysStopWindowsUpdate); Add(s.StopSearch, Txt.GovSysStopSearch);
         Add(s.TransparencyOff, Txt.GovSysTransparencyOff); Add(s.CStatesOff, Txt.GovSysCStatesOff); Add(s.CleanMemory, Txt.GovSysCleanMemory);
         Add(s.BackgroundEfficiency, Txt.GovSysBackgroundEfficiency); Add(s.RestrainBackground, Txt.GovSysRestrainBackground);
+        Add(s.BackgroundLowDiskMemory, Txt.GovSysLowDiskMemory);
         Add(s.PurgeStandby, Txt.GovSysPurgeStandby); Add(s.KeepAwake, Txt.GovSysKeepAwake); Add(s.WifiLowLatency, Txt.GovSysWifi);
         Add(s.LowLatencyAudio, Txt.GovSysAudio); Add(s.DwmMmcss, Txt.GovSysDwm); Add(s.ThreadDirector, Txt.GovSysThreadDirector);
         Add(s.GameCores, Txt.GovSysGameCores); Add(s.RtssOsd, Txt.GovSysRtssOsd);
