@@ -44,6 +44,7 @@ public static class EngineHost
         var engine = new Engine();
         using var library = new GameLibraryHost(() => engine.Config, covers: new CoverDownload());
         engine.Library = library;
+        engine.Guard.Answered += () => engine.Wake.Set(); // a game cleared (or not) while it loads
         var fans = new FanCurveHost();
         var gpu = new GamemodeGpuHost(fans);
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.

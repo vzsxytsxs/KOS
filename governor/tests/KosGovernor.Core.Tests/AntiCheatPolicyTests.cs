@@ -128,22 +128,27 @@ public class AntiCheatPolicyTests
     public void TheEngineReadsGamemodeSettingsOnlyThroughTheSwitch()
     {
         var source = EngineSource();
-        // Four reads of the profile's own settings: the definition of Sys, the log line of what the switch skips, a game's own profile (held in
+        // Five reads of the profile's own settings: the definition of Sys, the log line of what the switch skips, the interrupt trace with no game open (Automatic), a game's own profile (held in
         // _sessionSystem, which only those two and EffectiveSystem's null check read) and the phone's view of the active profile through the
         // same policy. Everything else reads Sys, so a gate can't be bypassed by a stray read of the raw settings.
-        Assert.Equal(4, Regex.Matches(source, @"\.System\b(?!\w)").Count);
+        Assert.Equal(5, Regex.Matches(source, @"\.System\b(?!\w)").Count);
         Assert.Contains("_anti.Effective(_sessionSystem ?? Config.Active.System)", source);
-        Assert.Contains("_anti.Refresh(AntiCheatCompat.IsOn, _sessionSystem ?? Config.Active.System,", source);
+        Assert.Contains("}, _sessionSystem ?? Config.Active.System, m => Log.Info(m), m => Log.Warn(m), () => why);", source);
+        Assert.Contains("return _compat == AntiCheatMode.Auto && Config.Active.System is { ThreadDirector: true, AvoidInterrupts: true }", source);
         Assert.Contains("_sessionSystem = WithGame((profile ?? Config.Active).System, g);", source);
         Assert.Contains("_sessionSystem is null ? Sys : AntiCheatPolicy.Effective(Config.Active.System, _anti.On)", source);
         Assert.Equal(6, Regex.Matches(source, @"\b_sessionSystem\b").Count); // declared, set twice, read in the three places above
         Assert.DoesNotContain("profile.System", source);
         // The switch is read when the configuration loads, when gamemode turns on and when a game's own profile ends, before the settings are used.
-        Assert.Equal(3, Regex.Matches(source, @"\bRefreshCompat\(\);").Count);
+        Assert.Equal(3, Regex.Matches(source, @"\bRefreshCompat\((starting: true)?\);").Count);
+        // And on Automatic every tick, before the hotkey, automatic gamemode or anything else changes something.
+        var tick = source[source.IndexOf("public void Tick()", StringComparison.Ordinal)..];
+        Assert.InRange(tick.IndexOf("SyncCompat(snapshot);", StringComparison.Ordinal), 1, tick.IndexOf("if (_toggle)", StringComparison.Ordinal));
+        Assert.InRange(tick.IndexOf("if (_toggle)", StringComparison.Ordinal), 1, tick.IndexOf("Automatic(snapshot);", StringComparison.Ordinal));
         // Every gated feature reads Sys.
         foreach (var gated in new[] { "!Sys.RtssKeepRunning", "Gamemode && Sys.RtssOsd", "if (Sys.ThreadDirector) Direct(", "GamemodeSystem.Apply(Sys)", "_director.Tick(state, Sys,", "var s = Sys;" })
             Assert.Contains(gated, source);
-        // The memory clean and the interrupt trace read it through "var s = Sys;" (both methods), not through the profile.
-        Assert.Equal(2, Regex.Matches(source, @"var s = Sys;").Count);
+        // The memory clean reads it through "var s = Sys;".
+        Assert.Equal(1, Regex.Matches(source, @"var s = Sys;").Count);
     }
 }

@@ -5,6 +5,9 @@ using Microsoft.Win32;
 
 namespace KosToolbox.Core.SystemInfo;
 
+/// <summary>The switch's three options, by the DWORD that stores each: a KOS from before <see cref="Auto"/> reads its 2 as on.</summary>
+public enum AntiCheatMode { Off = 0, On = 1, Auto = 2 }
+
 /// <summary>How much a finding matters. Info is state worth knowing; MayBlock is what the project's text (or a stated general caution) says an anti-cheat may refuse; Blocks is for a state the project knows stops one.</summary>
 public enum AntiCheatSeverity { Info = 0, MayBlock = 1, Blocks = 2 }
 
@@ -54,7 +57,7 @@ public interface ISystemReader
 
 /// <summary><see cref="Platform"/> and <see cref="Checklists"/>: what this PC shows and each known anti-cheat's checklist (<see cref="AntiCheatRequirements"/>).</summary>
 public sealed record AntiCheatReport(IReadOnlyList<string> Installed, IReadOnlyList<AntiCheatFinding> Findings, bool SwitchOn, bool SwitchSet,
-    IReadOnlyList<PlatformCheck>? Platform = null, IReadOnlyList<AntiCheatChecklist>? Checklists = null)
+    IReadOnlyList<PlatformCheck>? Platform = null, IReadOnlyList<AntiCheatChecklist>? Checklists = null, AntiCheatMode Mode = AntiCheatMode.On)
 {
     public AntiCheatSeverity Worst => Findings.Count == 0 ? AntiCheatSeverity.Info : Findings.Max(f => f.Severity);
     public int Count(AntiCheatSeverity s) => Findings.Count(f => f.Severity == s);
@@ -62,7 +65,7 @@ public sealed record AntiCheatReport(IReadOnlyList<string> Installed, IReadOnlyL
 
 /// <summary>
 /// Anti-cheat compatibility: a read-only check of what this PC shows that an anti-cheat may object to, and the machine-wide switch
-/// (<c>HKLM\SOFTWARE\TheKOS\AntiCheatCompat</c>: 1 on, 0 off, absent = the profile's default, Basic on and Advanced off) that makes KOS skip what
+/// (<c>HKLM\SOFTWARE\TheKOS\AntiCheatCompat</c>: 2 automatic, 1 on, 0 off, absent = the profile's default, Basic automatic and Advanced off) that makes KOS skip what
 /// could conflict. The check does not say that an anti-cheat will accept or refuse the PC, and it only knows the anti-cheats of
 /// <see cref="AntiCheats"/> (Riot Vanguard and FACEIT, by their services); with none of those installed every finding is Info.
 /// </summary>
@@ -74,17 +77,22 @@ public static class AntiCheatCompat
     internal static Func<bool>? OnOverride { get; set; }
 
     /// <summary>
-    /// The switch as KOS programs read it (docs/anticheat.md lists every case). Fails closed: anything that goes wrong reading the value or the profile, whatever the
+    /// The switch as what looks at the whole PC reads it (the RW option, Home's check): automatic counts as on. As KOS programs read it (docs/anticheat.md lists every case). Fails closed: anything that goes wrong reading the value or the profile, whatever the
     /// exception, counts as on (skipping features is the cautious side, as the RW check treats what it can't read as blocked).
     /// </summary>
     public static bool IsOn() => IsOn(ReadValue, () => KosProfiles.Current);
 
-    /// <summary>The same with the two reads supplied, so a test can make either fail.</summary>
-    internal static bool IsOn(Func<object?> readValue, Func<KosProfile?> profile)
+    /// <summary>The option in force, for KOS Governor: with <see cref="AntiCheatMode.Auto"/> it decides per game. Fails closed like <see cref="IsOn()"/>.</summary>
+    public static AntiCheatMode Mode() => Mode(ReadValue, () => KosProfiles.Current);
+
+    internal static AntiCheatMode Mode(Func<object?> readValue, Func<KosProfile?> profile)
     {
-        try { return OnOverride is { } forced ? forced() : Effective(readValue(), profile()); }
-        catch (Exception) { return true; } // fail closed, not only for the registry's own exceptions
+        try { return OnOverride is { } forced ? forced() ? AntiCheatMode.On : AntiCheatMode.Off : ModeOf(readValue(), profile()); }
+        catch (Exception) { return AntiCheatMode.On; } // fail closed, not only for the registry's own exceptions
     }
+
+    /// <summary>The same with the two reads supplied, so a test can make either fail.</summary>
+    internal static bool IsOn(Func<object?> readValue, Func<KosProfile?> profile) => Mode(readValue, profile) != AntiCheatMode.Off;
 
     /// <summary>The registry value as it is stored (null when the key or the value is absent).</summary>
     internal static object? ReadValue()
@@ -94,10 +102,18 @@ public static class AntiCheatCompat
     }
 
     /// <summary>
-    /// <paramref name="raw"/>: the registry value as stored. Absent follows the profile (on in Basic, off in Advanced, on when the profile couldn't be read); a DWORD 0 is off;
-    /// any other value that is present (a DWORD 1 or 2, a text "1" or "0", a QWORD, binary) is on: a value somebody wrote is never read like an absent one.
+    /// <paramref name="raw"/>: the registry value as stored. Absent follows the profile (automatic in Basic, off in Advanced, on when the profile couldn't be read); a DWORD 0 is off, 2 automatic;
+    /// any other value that is present (a DWORD 1 or 3, a text "1" or "0", a QWORD, binary) is on: a value somebody wrote is never read like an absent one.
     /// </summary>
-    internal static bool Effective(object? raw, KosProfile? profile) => raw switch { null => profile != KosProfile.Advanced, int i => i != 0, _ => true };
+    internal static AntiCheatMode ModeOf(object? raw, KosProfile? profile) => raw switch
+    {
+        null => profile switch { KosProfile.Advanced => AntiCheatMode.Off, KosProfile.Basic => AntiCheatMode.Auto, _ => AntiCheatMode.On },
+        0 => AntiCheatMode.Off,
+        2 => AntiCheatMode.Auto,
+        _ => AntiCheatMode.On,
+    };
+
+    internal static bool Effective(object? raw, KosProfile? profile) => ModeOf(raw, profile) != AntiCheatMode.Off;
 
     // Where each statement comes from. "GENERIC" marks a caution that names no vendor and has no source in the project's own text.
     const string SrcVbs = "KosCatalog entries vbs and hvci; Txt.AntiCheatVanguard, Txt.AntiCheatFaceitVbs, Txt.AntiCheatFaceitHvci; docs/security-profiles.md",
@@ -132,7 +148,7 @@ public static class AntiCheatCompat
     {
         var findings = new List<AntiCheatFinding>();
         IReadOnlyList<string> installed = Array.Empty<string>();
-        var (on, set) = (true, false);
+        var (mode, set) = (AntiCheatMode.On, false);
 
         void Unknown(string id, string text) => findings.Add(new(id, AntiCheatSeverity.Info, text, Array.Empty<string>(), null, Txt.AntiCheatSrcNotRead, false));
         void Guard(string id, string what, Action check, Func<string, string>? text = null)
@@ -149,7 +165,8 @@ public static class AntiCheatCompat
         static AntiCheatFix Fix(string text, string id, string option) => new(text, id, option);
 
         Guard("installed", Txt.AntiCheatWhatInstalled, () => installed = AntiCheats.Installed(r.ServiceExists));
-        Guard("switch", Txt.AntiCheatWhatSwitch, () => { var raw = r.MachineRaw(KeyPath, ValueName); (on, set) = (Effective(raw, r.Profile()), raw is not null); });
+        Guard("switch", Txt.AntiCheatWhatSwitch, () => { var raw = r.MachineRaw(KeyPath, ValueName); (mode, set) = (ModeOf(raw, r.Profile()), raw is not null); });
+        var (on, auto) = (mode != AntiCheatMode.Off, mode == AntiCheatMode.Auto);
         Add(installed.Count == 0 ? "none-installed" : "installed", AntiCheatSeverity.Info, installed.Count == 0 ? Txt.AntiCheatNoneInstalled : Txt.AntiCheatInstalledList(installed), NoOne, null, SrcInstalled);
 
         Guard("vbs", Txt.AntiCheatWhatVbs, () =>
@@ -188,13 +205,13 @@ public static class AntiCheatCompat
         Guard("governor", Txt.AntiCheatWhatGovernor, () =>
         {
             if (r.Governor() is not { } g) return;
-            // With the switch on, KOS skips these: they are reported as skipped, not as a problem.
+            // With the switch on (automatic counts as on), KOS skips these: they are reported as skipped, not as a problem.
             var level = on ? AntiCheatSeverity.Info : AntiCheatSeverity.MayBlock;
-            if (g.Rtss) Add("rtss-governor", level, on ? Txt.AntiCheatRtssGovernorSkipped : Txt.AntiCheatRtssGovernor, null, on ? null : new(Txt.AntiCheatRtssFix, TweakId, Tweaks.Tweak.On), SrcRtss);
-            if (g.Director) Add("director", level, on ? Txt.AntiCheatDirectorSkipped : Txt.AntiCheatDirector, null, on ? null : new(Txt.AntiCheatDirectorFix, TweakId, Tweaks.Tweak.On), SrcDirector, generic: true);
+            if (g.Rtss) Add("rtss-governor", level, auto ? Txt.AntiCheatRtssGovernorAuto : on ? Txt.AntiCheatRtssGovernorSkipped : Txt.AntiCheatRtssGovernor, null, on ? null : new(Txt.AntiCheatRtssFix, TweakId, Tweaks.Tweak.On), SrcRtss);
+            if (g.Director) Add("director", level, auto ? Txt.AntiCheatDirectorAuto : on ? Txt.AntiCheatDirectorSkipped : Txt.AntiCheatDirector, null, on ? null : new(Txt.AntiCheatDirectorFix, TweakId, Tweaks.Tweak.On), SrcDirector, generic: true);
             // Information only: KosReplay.exe reads the screen through Windows' capture API and the GPU's encoder, never inside a game.
             if (g.Replay) Add("kos-replay", AntiCheatSeverity.Info, Txt.AntiCheatReplay, NoOne, null, SrcReplay);
-            if (g.CleanMemory) Add("clean-memory", level, on ? Txt.AntiCheatMemorySkipped : Txt.AntiCheatMemory, null, on ? null : new(Txt.AntiCheatMemoryFix, TweakId, Tweaks.Tweak.On), SrcMemory, generic: true);
+            if (g.CleanMemory) Add("clean-memory", level, auto ? Txt.AntiCheatMemoryAuto : on ? Txt.AntiCheatMemorySkipped : Txt.AntiCheatMemory, null, on ? null : new(Txt.AntiCheatMemoryFix, TweakId, Tweaks.Tweak.On), SrcMemory, generic: true);
         });
 
         Guard("shell", Txt.AntiCheatWhatShell, () =>
@@ -241,7 +258,7 @@ public static class AntiCheatCompat
         }
 
         // Worst first; the order inside a level is the order above.
-        return new AntiCheatReport(installed, findings.OrderByDescending(f => f.Severity).ToList(), on, set, platform, checklists);
+        return new AntiCheatReport(installed, findings.OrderByDescending(f => f.Severity).ToList(), on, set, platform, checklists, mode);
     }
 
     static bool IsYes(string? value) => string.Equals(value, "Yes", StringComparison.OrdinalIgnoreCase);

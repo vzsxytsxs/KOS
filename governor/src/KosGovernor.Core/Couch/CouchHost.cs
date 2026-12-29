@@ -1114,7 +1114,7 @@ internal sealed class CouchHost : IDisposable
         try { gpus = KosToolbox.Core.Gpu.GamemodeGpu.Load()?.Built() ?? []; }
         catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Couch mode: the GPU profiles weren't read: {ex.Message}"); }
         _screenGrey ??= ScreenGrey();
-        var grey = (game.Program is null ? SheetGrey.NoProgram : 0) | (_engine.AntiCheatOn ? SheetGrey.FpsHeld : 0) | (gpus.Count == 0 ? SheetGrey.NoGpu : 0) | _screenGrey.Value
+        var grey = (game.Program is null ? SheetGrey.NoProgram : 0) | (_engine.AntiCheatHolds(game) ? SheetGrey.FpsHeld : 0) | (gpus.Count == 0 ? SheetGrey.NoGpu : 0) | _screenGrey.Value
             | (_light.Mode != LightMode.Game ? SheetGrey.NoLight : 0);
         return CouchSheet.Read(game.Program is { } p ? config.AutoGamemode.SettingsFor(p) : null, gpus, grey);
     }
