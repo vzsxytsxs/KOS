@@ -1200,6 +1200,7 @@ DarkFileDialogsAsk = "Anti-cheat compatibility is on. With this switch, KOS load
 DarkFileDialogsAskApply = "Turn on"
 DarkFileDialogsAskTitle = "Turn it on with anti-cheat compatibility on?"
 DarkFileDialogsNeedsWindows = "Turn on \"Dark mode in Windows' own programs\" first."
+DarkWindowsAsk = "Anti-cheat compatibility is on, and \"Dark Open and Save in other programs too\" was left on: it comes back with this switch. KOS then loads a DLL (KosShell.dll) into other programs when they show an Open or Save window. It never goes into the games KOS knows, but it stays in those programs until they close, and some anti-cheat may object to it. To avoid that, turn that switch off first."
 DataBlocksCount(Int32) = "7001 data blocks"
 DataBlocksCount(Int32)[n=0] = "0 data blocks"
 DataBlocksCount(Int32)[n=1] = "1 data block"

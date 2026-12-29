@@ -27,7 +27,7 @@ public static class DarkMode
     internal static string? Question(string option, bool antiCheat) => option == Tweak.On && antiCheat ? Txt.DarkFileDialogsAsk : null;
 
     /// <summary>The same question for dark mode itself while the second switch was left on: turning it on turns that one on again.</summary>
-    internal static string? MainQuestion(string option, bool antiCheat, Func<string, object?> read) => read(FileDialogs) is 1 ? Question(option, antiCheat) : null;
+    internal static string? MainQuestion(string option, bool antiCheat, Func<string, object?> read) => option == Tweak.On && antiCheat && read(FileDialogs) is 1 ? Txt.DarkWindowsAsk : null;
 
     /// <summary>
     /// Whoever had any of the older switches on has the new one on; the older values go. KOS Engine and the toolbox both call it when they

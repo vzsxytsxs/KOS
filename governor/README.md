@@ -212,7 +212,7 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
     - The engine loads the DLL into itself only from a file owned by SYSTEM/Administrators.
   - When it isn't loaded:
     - A process that already has the DLL is hooked again only when it's the same build (link time and image size in its PE header, read from the process): Explorer with the transparent taskbar's DLL gets dark dialogs from that module, while an older build an update renamed is skipped, because the new build's hook offset would run in the old code.
-    - A process too busy to answer within 1 s is tried again at its next window, once. The wait runs on the tray thread, where the killswitch hotkey also arrives, so an unelevated app that never answers costs at most two seconds there.
+    - A process too busy to answer within 1 s (a console still loading) is asked again at the engine's next ticks and at its next window, eight times in all, 200 ms each. The wait runs on the tray thread, where the killswitch hotkey also arrives.
   - In the program the DLL asks the same rule again, then recolors what Windows' drawing functions paint (the toolbox README has the details). Games never get it.
   - Turning the switch off applies to programs opened afterwards; an open window stays dark until it's closed.
 - **No blank between folders** (KOS Shell; the toolbox's Tweaks › Visuals › *No blank between folders in File Explorer*)

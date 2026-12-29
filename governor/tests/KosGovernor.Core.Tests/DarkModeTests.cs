@@ -73,6 +73,9 @@ public class DarkModeTests
     [InlineData(@"System32\conhost.exe")]
     [InlineData(@"System32\dllhost.exe")]
     [InlineData(@"System32\mshta.exe")]
+    [InlineData(@"System32\cscript.exe")]
+    [InlineData(@"System32\WindowsPowerShell\v1.0\powershell.exe")]
+    [InlineData(@"Microsoft.NET\Framework64\v4.0.30319\InstallUtil.exe")]
     [InlineData(@"System32\wscript.exe")]
     [InlineData(@"System32\taskhostw.exe")]
     [InlineData(@"System32\svchost.exe")]
@@ -94,6 +97,7 @@ public class DarkModeTests
     public void TheShellsXamlHostsAreNeverTaken()
     {
         var hosts = Directory.EnumerateFiles(Path.Combine(Win, "SystemApps"), "*.exe", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToList();
+        Assert.NotEmpty(hosts);
         Assert.All(hosts, exe => Assert.Equal(0, Target(exe)));
     }
 
@@ -133,6 +137,33 @@ public class DarkModeTests
         Assert.False(EndedSoon(loaded, 0)); // still running
         Assert.True(EndedSoon(loaded, loaded + TimeSpan.FromSeconds(29).Ticks));
         Assert.False(EndedSoon(loaded, loaded + TimeSpan.FromSeconds(31).Ticks));
+    }
+
+    /// <summary>A process standing in for File Explorer ends right after it got the DLL: the next one doesn't get it, until the switch goes off and on.</summary>
+    [Fact]
+    public void AfterSuchACrashTheNextFileExplorerIsLeftAlone()
+    {
+        System.Diagnostics.Process Start() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Win, @"System32\ping.exe"), "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        var dark = new DarkApps();
+        using var first = Start();
+        using var second = Start();
+        try
+        {
+            Assert.True(dark.GuardExplorer(first.Id, first.StartTime.ToFileTimeUtc()));
+            Assert.True(dark.GuardExplorer(first.Id, first.StartTime.ToFileTimeUtc())); // the same one, its next dialog
+            first.Kill();
+            first.WaitForExit();
+            Assert.False(dark.GuardExplorer(second.Id, second.StartTime.ToFileTimeUtc()));
+            Assert.False(dark.GuardExplorer(second.Id, second.StartTime.ToFileTimeUtc()));
+            dark.Sync([]); // the switch off
+            Assert.True(dark.GuardExplorer(second.Id, second.StartTime.ToFileTimeUtc()));
+        }
+        finally
+        {
+            if (!first.HasExited) first.Kill();
+            second.Kill();
+            dark.Sync([]);
+        }
     }
 
     static readonly string[] On = [DarkApps.Windows], Both = [DarkApps.Windows, OtherDialogs];

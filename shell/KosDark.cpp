@@ -660,7 +660,7 @@ namespace
     BOOL CALLBACK DarkenOpen(HWND h, LPARAM)
     {
         DWORD pid = 0;
-        if (GetWindowThreadProcessId(h, &pid) == GetCurrentThreadId() && pid == GetCurrentProcessId())
+        if (GetWindowThreadProcessId(h, &pid) == GetCurrentThreadId() && pid == GetCurrentProcessId() && !GetPropW(h, Mark))
         {
             Darken(h);
             EnumChildWindows(h, DarkenChild, 0);
@@ -673,7 +673,13 @@ namespace
     {
         if (scope == Scope::None) return;
         dark::ReadContrast();
-        if (!dark::On() || g_started.exchange(true)) return; // high contrast: nothing is touched
+        if (!dark::On()) return; // high contrast: nothing is touched
+        if (g_started.exchange(true))
+        {
+            // Already here, asked again for a window: one shown while the first was being set up, on another thread, was missed.
+            if (g_scope == scope) EnumWindows(DarkenOpen, 0);
+            return;
+        }
         g_scope = scope;
         // The app's windows keep using this code until they close: never unloaded (KOS Engine removes its hook right away).
         HMODULE self;

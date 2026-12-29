@@ -541,6 +541,9 @@ internal sealed class Tray : IDisposable
                 RegisterHotkey();
                 Notify(NimModify);
                 SyncDevices();
+                _dark.TryAgain();
+                _folders.TryAgain();
+                _menus.TryAgain();
                 return IntPtr.Zero;
             case WmClose:
                 DestroyWindow(hwnd);

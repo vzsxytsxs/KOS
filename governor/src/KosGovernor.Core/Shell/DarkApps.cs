@@ -97,7 +97,7 @@ internal sealed unsafe class DarkApps
     /// File Explorer gets the DLL, unless the one before it ended within 30 s of getting it: then no other does until the switch is
     /// turned off and on. shortcut: kept in memory, so the engine's next start tries once more; a journal as ShellHost's if that isn't enough.
     /// </summary>
-    bool GuardExplorer(int pid, long created)
+    internal bool GuardExplorer(int pid, long created)
     {
         if (created == _explorerCreated) return true;
         if (_explorer is { } last && Native.GetProcessTimes(last, out _, out var ended, out _, out _) && EndedSoon(_explorerLoaded, ended))
@@ -136,7 +136,10 @@ internal sealed unsafe class DarkApps
     readonly WinEventProc _callback;
     /// <summary>Processes (id and start time) already decided; true: waiting for a window of the trigger class.</summary>
     readonly Dictionary<(int Pid, long Created), bool> _seen = new();
-    readonly HashSet<(int Pid, long Created)> _retried = new();
+    /// <summary>Programs that didn't answer in time (starting, most often) and how often they were asked; their windows, for the next try.</summary>
+    readonly Dictionary<(int Pid, long Created), int> _asked = new();
+    readonly List<IntPtr> _busy = new();
+    const int MaxAsked = 8;
     string[] _wanted = [];
     IntPtr _hook, _module, _proc, _dialogProc;
     delegate* unmanaged<char*, char*, int> _target;
@@ -169,7 +172,7 @@ internal sealed unsafe class DarkApps
             _hook = SetWinEventHook(EventObjectShow, EventObjectShow, IntPtr.Zero, _callback, 0, 0, WineventOutOfContext | WineventSkipOwnProcess);
         // Apps a switch now covers may be open already (a process that's dark already gets the hook again; the DLL starts once).
         _seen.Clear();
-        _retried.Clear();
+        _asked.Clear(); _busy.Clear();
         EnumWindows((h, _) => { if (IsWindowVisible(h)) Consider(h); return true; }, IntPtr.Zero);
     }
 
@@ -178,6 +181,15 @@ internal sealed unsafe class DarkApps
         if (idObject != 0 || idChild != 0 || hwnd == IntPtr.Zero || GetAncestor(hwnd, 2) != hwnd) return; // OBJID_WINDOW, CHILDID_SELF, GA_ROOT
         try { using (TaskMeter.Measure(EngineTask.Shell)) Consider(hwnd); }
         catch (Exception ex) { Log.Error($"{_label} check failed", ex); }
+    }
+
+    /// <summary>Asks again the programs that were busy (every engine tick, on the tray thread): shorter waits than the first one.</summary>
+    public void TryAgain()
+    {
+        if (_busy.Count == 0) return;
+        var windows = _busy.ToArray();
+        _busy.Clear();
+        foreach (var hwnd in windows) OnEvent(IntPtr.Zero, 0, hwnd, 0, 0, 0, 0);
     }
 
     /// <summary>Once per process (its id and start time): KosShell.dll into it when it's one of the wanted apps.</summary>
@@ -192,7 +204,7 @@ internal sealed unsafe class DarkApps
         if (process is null || !Native.GetProcessTimes(process, out var created, out _, out _, out _)) return;
         var key = ((int)pid, created);
         if (_seen.TryGetValue(key, out var waiting) && (!waiting || windowClass != _trigger)) return;
-        if (_seen.Count > 4096) { _seen.Clear(); _retried.Clear(); } // shortcut: forgets exited processes in bulk; open apps are only checked again
+        if (_seen.Count > 4096) { _seen.Clear(); _asked.Clear(); _busy.Clear(); } // shortcut: forgets exited processes in bulk; open apps are only checked again
         var name = new StringBuilder(1024);
         var size = name.Capacity;
         if (!Native.QueryFullProcessImageName(process, 0, name, ref size)) return;
@@ -206,8 +218,9 @@ internal sealed unsafe class DarkApps
         }
         else
         {
-            var verdict = Dark(_wanted, Target(exe, process), windowClass, () => Ordinary(process), () => OtherProgram?.Invoke(exe) == true, () => IsFileDialog(hwnd));
-            _seen[key] = verdict is Verdict.NotYet or Verdict.FileDialog; // each Open or Save window: the DLL takes only the one it is told
+            var target = Target(exe, process);
+            var verdict = Dark(_wanted, target, windowClass, () => Ordinary(process), () => OtherProgram?.Invoke(exe) == true, () => IsFileDialog(hwnd));
+            _seen[key] = verdict is Verdict.NotYet or Verdict.FileDialog || target == 2; // each Open or Save window, and each of File Explorer's dialogs (on a thread of its own)
             if (verdict is Verdict.Never or Verdict.NotYet) return;
             if (Path.GetFileName(exe).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) && !GuardExplorer((int)pid, created)) { _seen[key] = false; return; }
             if (verdict == Verdict.FileDialog) proc = _dialogProc;
@@ -226,11 +239,16 @@ internal sealed unsafe class DarkApps
         if (hook == IntPtr.Zero) { Log.Warn($"{_label}: {app} (pid {pid}) couldn't be hooked (error {Marshal.GetLastWin32Error()})."); return; }
         bool answered;
         // WM_NULL, SMTO_ABORTIFHUNG: the hook runs in the app. Short: the tray thread waits (the killswitch hotkey arrives there too).
-        try { answered = SendMessageTimeout(hwnd, 0, Mark, IntPtr.Zero, 2, 1000, out _) != IntPtr.Zero; }
+        try { answered = SendMessageTimeout(hwnd, 0, Mark, IntPtr.Zero, 2, _asked.ContainsKey(key) ? 200u : 1000u, out _) != IntPtr.Zero; }
         finally { UnhookWindowsHookEx(hook); }
-        if (answered && LoadedBuild((int)pid) is true) Log.Info($"{_label}: KOS Shell in {app} (pid {pid}).");
-        // Busy: tried again at its next window, once (each try holds the tray thread up to a second).
-        else if (!answered) { if (_retried.Add(key)) _seen.Remove(key); else { _seen[key] = false; Log.Warn($"{_label}: {app} (pid {pid}) didn't answer twice; left as it is."); } }
+        if (answered && LoadedBuild((int)pid) is true) { if (loaded is null || _asked.Remove(key)) Log.Info($"{_label}: KOS Shell in {app} (pid {pid})."); }
+        // Busy (a console still loading): asked again at the next ticks or its next window, a few times; each holds the tray thread for its wait.
+        else if (!answered)
+        {
+            var asked = _asked[key] = _asked.GetValueOrDefault(key) + 1;
+            if (asked < MaxAsked) { _seen.Remove(key); _busy.Add(hwnd); }
+            else { _seen[key] = false; Log.Warn($"{_label}: {app} (pid {pid}) didn't answer {asked} times; left as it is."); }
+        }
         else Log.Warn($"{_label}: KOS Shell didn't load into {app} (pid {pid}).");
     }
 
