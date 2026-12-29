@@ -32,10 +32,13 @@ internal sealed partial class EnginePhoneHost(Engine engine, Action poke, Func<S
             catch (Exception ex) { Log.Warn($"Phone API: no GPU load from Windows' counter ({ex.Message})."); }
             return;
         }
-        _cpu?.Dispose();
-        _cpu = null;
-        _gpuLoad?.Dispose();
-        _gpuLoad = null;
+        try { _cpu?.Dispose(); }
+        finally // one that fails to close doesn't leave the other open
+        {
+            _cpu = null;
+            _gpuLoad?.Dispose();
+            _gpuLoad = null;
+        }
     }
 
     /// <summary>The GPU's load: Windows' GPU engine counter (any vendor, Task Manager's number), else NVAPI's on an NVIDIA card; -1 unknown.</summary>
