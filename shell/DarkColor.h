@@ -45,6 +45,15 @@ namespace dark
         return RGB(part(GetRValue(c)), part(GetGValue(c)), part(GetBValue(c)));
     }
 
+    /// A wide area (a header strip, a gradient): as a background, and a middle tone without a strong color dark too, a little above it.
+    inline COLORREF Surface(COLORREF c)
+    {
+        if (Bright(c) >= 190 || Bright(c) < 100 || Spread(c) > 64) return Background(c);
+        const int low = (std::min)({ GetRValue(c), GetGValue(c), GetBValue(c) });
+        auto part = [&](int v) { return static_cast<int>(54 + (v - low) * 0.25); };
+        return RGB(part(GetRValue(c)), part(GetGValue(c)), part(GetBValue(c)));
+    }
+
     /// Text: dark and nearly neutral, KOS's text; anything else lightened only as far as it needs to be read (4.5:1).
     inline COLORREF Foreground(COLORREF c)
     {

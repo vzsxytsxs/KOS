@@ -19,4 +19,8 @@ namespace dark
     /// High contrast turned on or off while the program runs: with it on, everything is drawn as Windows does.
     void ReadContrast();
     bool On();
+    /// A window's sunken or raised border, which Windows draws in white and gray: redrawn in the line color.
+    void Edge(HWND h);
+    /// A page of the web page engine was made or painted (DarkPage.cpp).
+    void PageShown(HWND h);
 }

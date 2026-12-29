@@ -96,12 +96,14 @@ namespace
     {
         HDC dc = nullptr;
         COLORREF text = 0, back = 0;
-        explicit Colors(HDC target)
+        /// line: the text's box is one or two pixels thin, a line drawn as a filled box without text.
+        explicit Colors(HDC target, bool line = false)
         {
             if (!Dark(target)) return;
             dc = target;
             text = SetTextColor(dc, Foreground(GetTextColor(dc)));
-            back = SetBkColor(dc, Background(GetBkColor(dc)));
+            const auto now = GetBkColor(dc);
+            back = SetBkColor(dc, line && Bright(now) < 190 ? Line(now) : Background(now));
         }
         ~Colors() { if (dc) { SetTextColor(dc, text); SetBkColor(dc, back); } }
         Colors(const Colors&) = delete;
@@ -116,15 +118,26 @@ namespace
     template <typename Function>
     Function* Real(Function*, const char* name) { return reinterpret_cast<Function*>(Original(name)); }
 
-    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { const auto dc = BeginPaint(h, paint); t_painting = h; return dc; }
+    void Page(HWND h)
+    {
+        wchar_t cls[32] = {};
+        if (g_reach == Reach::Program && On() && GetClassNameW(h, cls, 32) && wcscmp(cls, L"Internet Explorer_Server") == 0) PageShown(h);
+    }
+
+    /// At least a header strip's size: a legend's square or a bar keeps its color.
+    bool Wide(int w, int h) { return w >= 64 && h >= 12; }
+
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { const auto dc = BeginPaint(h, paint); t_painting = h; Page(h); return dc; }
     BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
     {
         COLORREF color;
-        if (rect && Dark(dc) && SolidBrush(dc, brush, color) && Background(color) != color)
+        if (rect && Dark(dc) && SolidBrush(dc, brush, color))
         {
-            const auto old = SetDCBrushColor(dc, Background(color));
+            const auto to = Wide(rect->right - rect->left, rect->bottom - rect->top) ? Surface(color) : Background(color);
+            if (to == color) return FillRect(dc, rect, brush);
+            const auto old = SetDCBrushColor(dc, to);
             const auto result = FillRect(dc, rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
             SetDCBrushColor(dc, old);
             return result;
@@ -153,11 +166,21 @@ namespace
         const auto old = SetDCBrushColor(dc, Lines);
         const auto brush = static_cast<HBRUSH>(GetStockObject(DC_BRUSH));
         const int width = ((edge & BDR_OUTER) ? 1 : 0) + ((edge & BDR_INNER) ? 1 : 0);
-        auto side = [&](UINT flag, RECT part) { if ((flags & flag) && !(flags & BF_DIAGONAL)) FillRect(dc, &part, brush); };
-        side(BF_LEFT, { r.left, r.top, r.left + 1, r.bottom });
-        side(BF_TOP, { r.left, r.top, r.right, r.top + 1 });
-        side(BF_RIGHT, { r.right - 1, r.top, r.right, r.bottom });
-        side(BF_BOTTOM, { r.left, r.bottom - 1, r.right, r.bottom });
+        auto side = [&](UINT flag, RECT part, int dx, int dy)
+        {
+            if (!(flags & flag) || (flags & BF_DIAGONAL)) return;
+            FillRect(dc, &part, brush);
+            if (width < 2) return;
+            OffsetRect(&part, dx, dy); // the edge's second line, painted light before dark mode came
+            SetDCBrushColor(dc, Back);
+            FillRect(dc, &part, brush);
+            SetDCBrushColor(dc, Lines);
+        };
+        side(BF_LEFT, { r.left, r.top, r.left + 1, r.bottom }, 1, 0);
+        side(BF_TOP, { r.left, r.top, r.right, r.top + 1 }, 0, 1);
+        side(BF_RIGHT, { r.right - 1, r.top, r.right, r.bottom }, -1, 0);
+        side(BF_BOTTOM, { r.left, r.bottom - 1, r.right, r.bottom }, 0, -1);
+        if (width == 2 && (flags & BF_RECT) == BF_RECT && !(flags & BF_DIAGONAL)) FrameRect(dc, &r, brush); // the corners the second lines crossed
         RECT inner{ r.left + (flags & BF_LEFT ? width : 0), r.top + (flags & BF_TOP ? width : 0), r.right - (flags & BF_RIGHT ? width : 0), r.bottom - (flags & BF_BOTTOM ? width : 0) };
         if (flags & BF_MIDDLE) { SetDCBrushColor(dc, Back); FillRect(dc, &inner, brush); }
         if (flags & BF_ADJUST) *rect = inner;
@@ -191,7 +214,7 @@ namespace
         for (ULONG i = 0; i < count; i++)
         {
             copy[i] = vertices[i];
-            const auto to = Background(RGB(copy[i].Red >> 8, copy[i].Green >> 8, copy[i].Blue >> 8));
+            const auto to = Surface(RGB(copy[i].Red >> 8, copy[i].Green >> 8, copy[i].Blue >> 8));
             copy[i].Red = static_cast<COLOR16>(GetRValue(to) << 8);
             copy[i].Green = static_cast<COLOR16>(GetGValue(to) << 8);
             copy[i].Blue = static_cast<COLOR16>(GetBValue(to) << 8);
@@ -199,7 +222,7 @@ namespace
         return Real(&GradientFill, "GdiGradientFill")(dc, copy, count, mesh, meshes, mode);
     }
 
-    BOOL WINAPI HookExtTextOutW(HDC dc, int x, int y, UINT o, const RECT* r, LPCWSTR s, UINT n, const INT* d) { Colors colors(dc); return ExtTextOutW(dc, x, y, o, r, s, n, d); }
+    BOOL WINAPI HookExtTextOutW(HDC dc, int x, int y, UINT o, const RECT* r, LPCWSTR s, UINT n, const INT* d) { Colors colors(dc, r && n == 0 && (o & ETO_OPAQUE) && (r->right - r->left <= 2 || r->bottom - r->top <= 2)); return ExtTextOutW(dc, x, y, o, r, s, n, d); }
     BOOL WINAPI HookExtTextOutA(HDC dc, int x, int y, UINT o, const RECT* r, LPCSTR s, UINT n, const INT* d) { Colors colors(dc); return ExtTextOutA(dc, x, y, o, r, s, n, d); }
     BOOL WINAPI HookTextOutW(HDC dc, int x, int y, LPCWSTR s, int n) { Colors colors(dc); return TextOutW(dc, x, y, s, n); }
     BOOL WINAPI HookTextOutA(HDC dc, int x, int y, LPCSTR s, int n) { Colors colors(dc); return TextOutA(dc, x, y, s, n); }
@@ -241,8 +264,19 @@ namespace
         SetDCBrushColor(dc, old);
         return true;
     }
-    LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Erased(h, m, w) ? 1 : DefWindowProcW(h, m, w, l); }
-    LRESULT WINAPI HookDefWindowProcA(HWND h, UINT m, WPARAM w, LPARAM l) { return Erased(h, m, w) ? 1 : DefWindowProcA(h, m, w, l); }
+    /// Whatever Windows does with the message, then its border over.
+    template <typename Call>
+    LRESULT Default(HWND h, UINT m, WPARAM w, Call call)
+    {
+        if (Erased(h, m, w)) return 1;
+        const auto result = call();
+        if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) Edge(h);
+        return result;
+    }
+    LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcW(h, m, w, l); }); }
+    LRESULT WINAPI HookDefWindowProcA(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcA(h, m, w, l); }); }
+    LRESULT WINAPI HookDefFrameProcW(HWND h, HWND c, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefFrameProcW(h, c, m, w, l); }); }
+    LRESULT WINAPI HookDefMDIChildProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefMDIChildProcW(h, m, w, l); }); }
 
     BOOL WINAPI HookDrawStateW(HDC dc, HBRUSH b, DRAWSTATEPROC p, LPARAM l, WPARAM w, int x, int y, int cx, int cy, UINT f)
     {
@@ -304,7 +338,12 @@ namespace
         if (changed)
         {
             const bool light = bright / changed >= 110, whole = changed * 2 > count;
-            if (light == whole)
+            if (light && changed * 8 < count && w > 40 && h > 24) // only a frame (a group box), light
+            {
+                for (SIZE_T i = 0; i < count; i++)
+                    if (before[i]) pixels[i] = Lines; // a gray: the same in either order
+            }
+            else if (light == whole)
                 for (SIZE_T i = 0; i < count; i++)
                     if (before[i])
                     {
@@ -344,6 +383,15 @@ namespace
         wchar_t cls[24] = {};
         const auto h = t_painting ? t_painting : WindowFromDC(dc);
         return part != PP_BAR && part != PP_TRANSPARENTBAR && h && GetClassNameW(h, cls, 24) && CompareStringOrdinal(cls, -1, L"msctls_progress32", -1, TRUE) == CSTR_EQUAL;
+    }
+
+    /// A long thin strip kept as a picture (Disk Management's divider). Other pictures are copied as they are.
+    BOOL WINAPI HookBitBlt(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, DWORD rop)
+    {
+        const RECT rect{ x, y, x + w, y + h };
+        auto draw = [&](HDC to) { return BitBlt(to, x, y, w, h, from, fromX, fromY, rop) ? S_OK : E_FAIL; };
+        if (rop != SRCCOPY || w < 200 || h < 3 || h > 12 || GetObjectType(dc) != OBJ_DC) return draw(dc) == S_OK;
+        return Themed(dc, &rect, nullptr, draw) == S_OK;
     }
 
     HRESULT WINAPI HookDrawThemeBackground(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const RECT* clip)
@@ -408,12 +456,29 @@ namespace
     int WINAPI HookGdipCreatePen1(DWORD c, float w, int u, void** p) { return Plus("GdipCreatePen1", Argb(c, Line), w, u, p); }
     int WINAPI HookGdipSetPenColor(void* p, DWORD c) { return Plus("GdipSetPenColor", p, Argb(c, Line)); }
     int WINAPI HookGdipGraphicsClear(void* g, DWORD c) { return Plus("GdipGraphicsClear", g, Argb(c, Background)); }
-    int WINAPI HookGdipCreateLineBrush(const void* a, const void* z, DWORD c, DWORD d, int w, void** b) { return Plus("GdipCreateLineBrush", a, z, Argb(c, Background), Argb(d, Background), w, b); }
-    int WINAPI HookGdipCreateLineBrushI(const void* a, const void* z, DWORD c, DWORD d, int w, void** b) { return Plus("GdipCreateLineBrushI", a, z, Argb(c, Background), Argb(d, Background), w, b); }
-    int WINAPI HookGdipCreateLineBrushFromRect(const void* r, DWORD c, DWORD d, int m, int w, void** b) { return Plus("GdipCreateLineBrushFromRect", r, Argb(c, Background), Argb(d, Background), m, w, b); }
-    int WINAPI HookGdipCreateLineBrushFromRectI(const void* r, DWORD c, DWORD d, int m, int w, void** b) { return Plus("GdipCreateLineBrushFromRectI", r, Argb(c, Background), Argb(d, Background), m, w, b); }
-    int WINAPI HookGdipCreateLineBrushFromRectWithAngle(const void* r, DWORD c, DWORD d, float a, BOOL s, int w, void** b) { return Plus("GdipCreateLineBrushFromRectWithAngle", r, Argb(c, Background), Argb(d, Background), a, s, w, b); }
-    int WINAPI HookGdipCreateLineBrushFromRectWithAngleI(const void* r, DWORD c, DWORD d, float a, BOOL s, int w, void** b) { return Plus("GdipCreateLineBrushFromRectWithAngleI", r, Argb(c, Background), Argb(d, Background), a, s, w, b); }
+    int WINAPI HookGdipCreateLineBrush(const void* a, const void* z, DWORD c, DWORD d, int w, void** b) { return Plus("GdipCreateLineBrush", a, z, Argb(c, Surface), Argb(d, Surface), w, b); }
+    int WINAPI HookGdipCreateLineBrushI(const void* a, const void* z, DWORD c, DWORD d, int w, void** b) { return Plus("GdipCreateLineBrushI", a, z, Argb(c, Surface), Argb(d, Surface), w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRect(const void* r, DWORD c, DWORD d, int m, int w, void** b) { return Plus("GdipCreateLineBrushFromRect", r, Argb(c, Surface), Argb(d, Surface), m, w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRectI(const void* r, DWORD c, DWORD d, int m, int w, void** b) { return Plus("GdipCreateLineBrushFromRectI", r, Argb(c, Surface), Argb(d, Surface), m, w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRectWithAngle(const void* r, DWORD c, DWORD d, float a, BOOL s, int w, void** b) { return Plus("GdipCreateLineBrushFromRectWithAngle", r, Argb(c, Surface), Argb(d, Surface), a, s, w, b); }
+    int WINAPI HookGdipCreateLineBrushFromRectWithAngleI(const void* r, DWORD c, DWORD d, float a, BOOL s, int w, void** b) { return Plus("GdipCreateLineBrushFromRectWithAngleI", r, Argb(c, Surface), Argb(d, Surface), a, s, w, b); }
+    /// A solid brush doesn't say what it is for (text, a strip) until it fills.
+    template <typename Draw>
+    int Filled(void* brush, float w, float h, Draw draw)
+    {
+        DWORD color = 0, to = 0;
+        int type = -1;
+        const auto kind = reinterpret_cast<int(WINAPI*)(void*, int*)>(Original("GdipGetBrushType"));
+        const auto read = reinterpret_cast<int(WINAPI*)(void*, DWORD*)>(Original("GdipGetSolidFillColor"));
+        if (!On() || !kind || !read || !Wide(static_cast<int>(w), static_cast<int>(h)) || kind(brush, &type) != 0 || type != 0 // BrushTypeSolidColor
+            || read(brush, &color) != 0 || (to = Argb(color, Surface)) == color) return draw();
+        Plus("GdipSetSolidFillColor", brush, to);
+        const auto result = draw();
+        Plus("GdipSetSolidFillColor", brush, color);
+        return result;
+    }
+    int WINAPI HookGdipFillRectangle(void* g, void* b, float x, float y, float w, float h) { return Filled(b, w, h, [&] { return Plus("GdipFillRectangle", g, b, x, y, w, h); }); }
+    int WINAPI HookGdipFillRectangleI(void* g, void* b, int x, int y, int w, int h) { return Filled(b, static_cast<float>(w), static_cast<float>(h), [&] { return Plus("GdipFillRectangleI", g, b, x, y, w, h); }); }
 
     // ---- the table and the patching ----
 
@@ -424,10 +489,10 @@ namespace
         HOOK("user32.dll", BeginPaint), HOOK("user32.dll", EndPaint), HOOK("user32.dll", FillRect), HOOK("user32.dll", FrameRect),
         HOOK("user32.dll", DrawEdge), HOOK("user32.dll", DrawTextW), HOOK("user32.dll", DrawTextA), HOOK("user32.dll", DrawTextExW),
         HOOK("user32.dll", DrawTextExA), HOOK("user32.dll", DrawStateW), HOOK("user32.dll", DrawFrameControl),
-        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
+        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", BitBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
         HOOK("gdi32.dll", PolylineTo), HOOK("gdi32.dll", ExtTextOutW), HOOK("gdi32.dll", ExtTextOutA), HOOK("gdi32.dll", TextOutW), HOOK("gdi32.dll", TextOutA),
         HOOK("gdi32.dll", ScriptTextOut), HOOK("gdi32.dll", ScriptStringAnalyse), HOOK("gdi32.dll", ScriptStringOut),
-        HOOK("user32.dll", DefWindowProcW), HOOK("user32.dll", DefWindowProcA),
+        HOOK("user32.dll", DefWindowProcW), HOOK("user32.dll", DefWindowProcA), HOOK("user32.dll", DefFrameProcW), HOOK("user32.dll", DefMDIChildProcW),
         { L"msimg32.dll", "GradientFill", reinterpret_cast<void*>(&HookGradientFill), {} }, { L"gdi32.dll", "GdiGradientFill", reinterpret_cast<void*>(&HookGradientFill), {} },
         HOOK("uxtheme.dll", DrawThemeBackground), HOOK("uxtheme.dll", DrawThemeBackgroundEx), HOOK("uxtheme.dll", DrawThemeEdge),
         HOOK("uxtheme.dll", DrawThemeText), HOOK("uxtheme.dll", DrawThemeTextEx),
@@ -435,13 +500,15 @@ namespace
         HOOK("gdiplus.dll", GdipGraphicsClear), HOOK("gdiplus.dll", GdipCreateLineBrush), HOOK("gdiplus.dll", GdipCreateLineBrushI),
         HOOK("gdiplus.dll", GdipCreateLineBrushFromRect), HOOK("gdiplus.dll", GdipCreateLineBrushFromRectI),
         HOOK("gdiplus.dll", GdipCreateLineBrushFromRectWithAngle), HOOK("gdiplus.dll", GdipCreateLineBrushFromRectWithAngleI),
+        HOOK("gdiplus.dll", GdipFillRectangle), HOOK("gdiplus.dll", GdipFillRectangleI),
+        { L"gdiplus.dll", "GdipGetBrushType", nullptr, {} }, { L"gdiplus.dll", "GdipGetSolidFillColor", nullptr, {} }, // only asked
     };
 #undef HOOK
 
     void* Replacement(void* function)
     {
         for (const auto& hook : g_hooks)
-            if (hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
+            if (hook.to && hook.from[0] && (function == hook.from[0] || function == hook.from[1])) return hook.to;
         return nullptr;
     }
     /// By name, for a function of this DLL only (another DLL may export a "Rectangle" of its own). An API set names Windows' DLLs.
@@ -564,8 +631,10 @@ namespace
         {
             const auto to = Replacement(reinterpret_cast<const char*>(base + names[i]), dll);
             const auto slot = functions + ordinals[i];
-            // A forwarded export is text, not code: the DLL it names is patched itself.
-            if (!to || (*slot >= entry.VirtualAddress && *slot < entry.VirtualAddress + entry.Size)) continue;
+            // A forwarded export is text, not code: the DLL it names is patched itself. But for DefWindowProc, which leads into ntdll (never
+            // patched) and which Windows Forms asks for by name.
+            const bool forwarded = *slot >= entry.VirtualAddress && *slot < entry.VirtualAddress + entry.Size;
+            if (!to || (forwarded && strncmp(reinterpret_cast<const char*>(base + names[i]), "DefWindowProc", 13) != 0)) continue;
             const auto stub = stubs + Stub * count;
             const BYTE jump[] = { 0xFF, 0x25, 0, 0, 0, 0 }; // jmp [rip]
             CopyMemory(stub, jump, sizeof jump);
@@ -639,6 +708,27 @@ namespace
 
 namespace dark
 {
+    void Edge(HWND h)
+    {
+        const auto style = GetWindowLongW(h, GWL_EXSTYLE);
+        if (!(style & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) || GetAncestor(h, GA_ROOT) == h) return;
+        const auto dc = GetWindowDC(h);
+        if (!dc) return;
+        RECT rc;
+        GetWindowRect(h, &rc);
+        OffsetRect(&rc, -rc.left, -rc.top);
+        const auto old = SetDCBrushColor(dc, Lines);
+        FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        if (style & WS_EX_CLIENTEDGE)
+        {
+            SetDCBrushColor(dc, Back);
+            InflateRect(&rc, -1, -1);
+            FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        }
+        SetDCBrushColor(dc, old);
+        ReleaseDC(h, dc);
+    }
+
     bool On() { return g_on.load(std::memory_order_relaxed); }
 
     void ReadContrast()
@@ -677,7 +767,7 @@ namespace dark
     }
 }
 
-/// For the tests: the color rule. kind 0 background, 1 text, 2 line, 3 a pixel of a theme part.
+/// For the tests: the color rule. kind 0 background, 1 text, 2 line, 3 a pixel of a theme part, 4 a wide area.
 extern "C" DWORD WINAPI DarkColorOf(int kind, DWORD color)
 {
     if (kind == 3)
@@ -686,5 +776,6 @@ extern "C" DWORD WINAPI DarkColorOf(int kind, DWORD color)
         dark::Invert(r, g, b);
         return RGB(r, g, b);
     }
+    if (kind == 4) return dark::Surface(color);
     return kind == 0 ? dark::Background(color) : kind == 1 ? dark::Foreground(color) : dark::Line(color);
 }

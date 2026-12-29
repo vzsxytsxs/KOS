@@ -8,7 +8,8 @@
 //   (Windows' own dark themes), tabs, status bars, group boxes, disabled text and what user32 paints by itself;
 // - in File Explorer only its dialogs (#32770), each when it's shown, and the windows inside them; in another program only the window
 //   the engine named. Their other windows, their app mode and the taskbar are left alone.
-// With high contrast on nothing is touched. Parts drawn by a web page engine (Services' description) or as pictures stay as they are.
+// With high contrast on nothing is touched. The pages some of them draw with the web page engine get a style
+// sheet (DarkPage.cpp); pictures stay as they are.
 // The DLL stays loaded until the program exits (its windows use it).
 #include "DarkPaint.h"
 #include "DarkColor.h"
@@ -418,20 +419,7 @@ namespace
     LRESULT CALLBACK EdgeProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
         const auto result = DefSubclassProc(h, msg, w, l);
-        if (msg == WM_NCPAINT && dark::On())
-            if (const auto dc = GetWindowDC(h))
-            {
-                RECT rc;
-                GetWindowRect(h, &rc);
-                OffsetRect(&rc, -rc.left, -rc.top);
-                FrameRect(dc, &rc, g_lines);
-                if (GetWindowLongW(h, GWL_EXSTYLE) & WS_EX_CLIENTEDGE)
-                {
-                    InflateRect(&rc, -1, -1);
-                    FrameRect(dc, &rc, g_back);
-                }
-                ReleaseDC(h, dc);
-            }
+        if (msg == WM_NCPAINT && dark::On()) dark::Edge(h);
         if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, EdgeProc, EdgeId);
         return result;
     }
@@ -532,6 +520,12 @@ namespace
         {
             // Its text boxes and lists are Windows' own, which draw their text from inside Windows: the colors their parent answers.
             if (wcsstr(cls, L".EDIT.") || wcsstr(cls, L".LISTBOX.") || wcsstr(cls, L".COMBOBOX.")) ParentColors(h);
+            // Forms asks Windows for its window procedure once, maybe before this DLL came: its borders are taken window by window.
+            if (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE))
+            {
+                Subclass(h, EdgeProc, EdgeId);
+                SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            }
             if (top)
             {
                 BOOL dark = TRUE;
@@ -540,6 +534,7 @@ namespace
             }
             return;
         }
+        if (g_scope == Scope::App && Is(cls, L"Internet Explorer_Server")) { dark::PageShown(h); return; }
         if (g_allowDark) g_allowDark(h, TRUE);
         if (GetWindowLongW(h, GWL_EXSTYLE) & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)) Subclass(h, EdgeProc, EdgeId);
         if (top || Is(cls, L"#32770"))
@@ -650,7 +645,7 @@ namespace
         }
         else
         {
-            if (event == EVENT_OBJECT_CREATE && GetAncestor(h, GA_ROOT) == h) dark::PatchNew(); // modules loaded since
+            if (event == EVENT_OBJECT_CREATE) dark::PatchNew(); // modules loaded since
             Darken(h);
         }
     }

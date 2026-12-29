@@ -236,6 +236,12 @@ public class DarkModeTests
     [InlineData(2, "FFFFFF", "5A5A5A")]
     [InlineData(2, "000000", "5A5A5A")]
     [InlineData(2, "FF0000", "FF0000")]
+    // a wide area: a header strip's middle tones too, not a strong color
+    [InlineData(4, "FFFFFF", "202020")]
+    [InlineData(4, "A0A0A0", "363636")]
+    [InlineData(4, "99B4D1", "363C44")]
+    [InlineData(4, "0078D7", "0078D7")]
+    [InlineData(4, "808000", "808000")]
     // a pixel of a theme part: lightness turned around
     [InlineData(3, "FFFFFF", "202020")]
     [InlineData(3, "000000", "F0F0F0")]
@@ -256,6 +262,7 @@ public class DarkModeTests
                 {
                     var color = $"{r:X2}{g:X2}{b:X2}";
                     Assert.True(Contrast(Color(1, color), "2D2D2D") >= 4.5, $"text {color} became {Color(1, color)}");
+                    if ((r * 299 + g * 587 + b * 114) / 1000 >= 100 && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 64) Assert.True(Contrast(Color(4, color), "F0F0F0") >= 4.5, $"wide area {color} became {Color(4, color)}");
                     if ((r * 299 + g * 587 + b * 114) / 1000 >= 190) Assert.True(Contrast(Color(0, color), "F0F0F0") >= 4.5, $"background {color} became {Color(0, color)}");
                     Assert.Equal(Color(0, color), Color(0, Color(0, color))); // drawn twice (a function inside another): the same
                 }
