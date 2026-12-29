@@ -63,6 +63,60 @@ public sealed class PhoneEngineTests : IDisposable
     }
 
     [Fact]
+    public void A_call_on_the_phone_brings_the_engine_s_notice_and_its_end_takes_it_away()
+    {
+        var free = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        free.Start();
+        var port = ((System.Net.IPEndPoint)free.LocalEndpoint).Port;
+        free.Stop();
+        var shown = new System.Collections.Concurrent.ConcurrentQueue<Notice>();
+        var ended = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        using var runner = new PhoneApiRunner(null!, shown.Enqueue, ended.Enqueue);
+        var pin = PhoneApi.EnsureCertificate();
+        var code = PhoneApi.Change(s => { s.Enabled = s.PanelEnabled = true; s.Port = port; return PhoneApi.StartPairing(s, DateTime.UtcNow); });
+        runner.Sync();
+        string id, token;
+        using (var c = new PhoneServerTests.Client(port, pin))
+        {
+            c.Send($$"""{"t":"pair","n":1,"code":"{{code}}","name":"Pixel"}""");
+            var paired = c.Expect("paired");
+            (id, token) = (paired.GetProperty("id").GetString()!, paired.GetProperty("token").GetString()!);
+        }
+        runner.Sync();
+        using var link = new PhoneServerTests.Client(port, pin);
+        link.Send($$"""{"t":"auth","n":1,"id":"{{id}}","token":"{{token}}","link":true}""");
+        link.Expect("hello");
+        link.Send("""{"t":"l-status","battery":64,"charging":false,"fullMin":-1,"dnd":0,"ring":false,"notes":true,"can":["calls"]}""");
+        link.Send("""{"t":"l-call","id":"00112233445566aa","title":"Marina","decline":true,"silence":true,"silenced":false}""");
+        for (var i = 0; i < 300 && shown.IsEmpty; i++) Thread.Sleep(10);
+        Assert.Contains("Marina", Assert.Single(shown).Title);
+        Assert.Empty(ended);
+        link.Send("""{"t":"l-call","id":"","title":""}""");
+        for (var i = 0; i < 300 && ended.IsEmpty; i++) Thread.Sleep(10);
+        Assert.Equal(shown.Single().Title, Assert.Single(ended));
+        // a phone that leaves is written to phone.json, on its connection's thread: over before Clean deletes the folder
+        link.Dispose();
+        for (var i = 0; i < 300 && PhoneApi.Load().PanelDevice is not null; i++) Thread.Sleep(10);
+        Assert.Null(PhoneApi.Load().PanelDevice);
+    }
+
+    /// <summary>The toolbox, the quick panel and the server read phone.json while phones and the toolbox change it: a read in the middle of a
+    /// save fails, or makes the save fail.</summary>
+    [Fact]
+    public void The_phone_s_state_isn_t_read_while_it_is_changed()
+    {
+        PhoneApi.Change(s => { s.Port = 1; return 0; });
+        var read = PhoneApi.Change(s =>
+        {
+            s.Port = 2;
+            var load = Task.Run(() => PhoneApi.Load().Port);
+            Assert.NotSame(load, Task.WhenAny(load, Task.Delay(300)).Result); // it waits for this change to be saved
+            return load;
+        });
+        Assert.Equal(2, read.Result);
+    }
+
+    [Fact]
     public void The_profile_from_the_phone_is_checked_against_the_profiles_there_are()
     {
         var config = new GovernorConfig();
