@@ -89,7 +89,8 @@ public sealed partial class ConfigViewModel
         set { if (value != Sys.ThreadDirector) SetSystem(s => s.ThreadDirector = value, Txt.GcSaved); }
     }
 
-    public IReadOnlyList<int> HeavyThreadOptions { get; } = new[] { 1, 2, 3, 4 };
+    public IReadOnlyList<IntOption> HeavyThreadOptions { get; } =
+        Enumerable.Range(0, 5).Select(n => new IntOption(n == 0 ? Txt.GvHeavyAuto : string.Format(Txt.GvBusiestThreads, n), n)).ToArray();
 
     public int SysHeavyThreads
     {

@@ -127,6 +127,7 @@
     <string name="core_compositor">Compositor</string>
     <string name="options_waiting">The PC hasn\'t sent its options yet.</string>
     <string name="options_offline">Connect to the PC to change its options.</string>
+    <string name="heavy_auto">Auto</string>
     <string name="options_held">Held off by anti-cheat compatibility</string>
     <string name="options_footer">Saved on the PC as KOS Governor saves them; what gamemode changes is put back when it turns off.</string>
     <string name="option_about">About %1$s</string>

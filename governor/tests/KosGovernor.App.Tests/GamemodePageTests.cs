@@ -160,7 +160,7 @@ public sealed class GamemodePageTests
             "SysDirector GmDirectorName GmDirectorHelp", "SysMoveBackground GmMoveName GmMoveHelp",
             "SysNormalizePriorities GmNormalizeName GmNormalizeHelp", "SysAvoidInterrupts GmInterruptsName GmInterruptsHelp",
         }, rows.Select(r => $"{r.Bind} {r.Name} {r.Help}"));
-        Assert.Matches(@"ItemsSource=""\{Binding HeavyThreadOptions\}"" SelectedItem=""\{Binding SysHeavyThreads\}""[^>]*IsEnabled=""\{Binding SysDirector\}""", rows[0].Header);
+        Assert.Matches(@"ItemsSource=""\{Binding HeavyThreadOptions\}"" DisplayMemberPath=""Label"" SelectedValuePath=""Value"" SelectedValue=""\{Binding SysHeavyThreads\}""[^>]*IsEnabled=""\{Binding SysDirector\}""", rows[0].Header);
         Assert.DoesNotContain("IsEnabled=\"{Binding SysDirector}\" VerticalAlignment", rows[0].Header);   // the director's own switch is never disabled
         Assert.All(rows.Skip(1), r => Assert.Matches(@"<CheckBox [^>]*IsChecked=""\{Binding " + r.Bind + @"\}"" IsEnabled=""\{Binding SysDirector\}""", r.Header));
     }

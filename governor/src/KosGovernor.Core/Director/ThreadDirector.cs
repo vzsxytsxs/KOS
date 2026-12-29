@@ -46,9 +46,15 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// <summary>Share of one core a thread must use to get a core of its own, and to keep it (released after <see cref="ReleaseSamples"/> low samples in a row).</summary>
     internal const double HeavyShare = 0.4, KeepShare = 0.2;
     internal const int ReleaseSamples = 5;
+    /// <summary>How long a core no thread has any more stays off the rest of the game, so it isn't given and taken back all the time.</summary>
+    internal const long EmptyCoreMs = 15_000;
+    /// <summary>With every core taken, a thread at least this many times as busy as the weakest one with a core takes it, once it has been so for
+    /// <see cref="SwapAfterMs"/>; at most one change every <see cref="SwapEveryMs"/>.</summary>
+    internal const double SwapFactor = 2;
+    internal const long SwapAfterMs = 5_000, SwapEveryMs = 10_000;
     /// <summary>A thread busier than this with fewer context switches per second spins on a wait: a core of its own would be wasted on it.</summary>
     internal const double SpinShare = 0.5, SpinSwitches = 200;
-    /// <summary>Game load (CPU used / its cores) that widens it to the other cores after <see cref="WidenSeconds"/>, and narrows it back after <see cref="NarrowSeconds"/>.</summary>
+    /// <summary>Load of the cores the game's threads share (<see cref="SharedLoad"/>) that widens it to the other cores after <see cref="WidenSeconds"/>, and narrows it back after <see cref="NarrowSeconds"/>.</summary>
     internal const double WidenAt = 0.85, NarrowAt = 0.6, WidenSeconds = 10, NarrowSeconds = 30;
     const uint Realtime = 0x100, High = 0x80;
     const int TimeCritical = 15, Highest = 2;
@@ -62,24 +68,34 @@ public sealed class ThreadDirector(CpuTopology topo)
 
     (int Pid, long Create)? _game;
     string _gameName = "";
-    ulong _gameCores, _gameMask;
+    ulong _gameCores;
     /// <summary>The core kept for the compositor (<see cref="GamemodeSystemSettings.CompositorCore"/>); 0 = none.</summary>
     ulong _compositor;
     (int Pid, long Create)? _dwm;
     /// <summary>Whether an image is Windows' own compositor (the tests let a stand-in process pass, so the host's dwm.exe is never placed).</summary>
     internal Func<string?, bool> CompositorImage { get; init; } = IsWindowsCompositor;
+    /// <summary>The cores the busiest threads may get. The game keeps them until one is really given: only <see cref="_held"/> are taken from it.</summary>
     List<ulong> _cores = new();
+    /// <summary>The cores taken from the rest of the game, and when a thread last had each (ms): an empty one goes back after <see cref="EmptyCoreMs"/>.</summary>
+    readonly Dictionary<ulong, long> _held = new();
+    /// <summary>The CPU sets the game has now (0 = none), and where other programs were last moved (0 = nowhere).</summary>
+    ulong _placed, _others;
     long _windowStart;
     bool _refusedLogged, _dirty, _widened;
     double _hot, _cool;
-    Dictionary<(int, long), (ulong Cycles, long Cpu)> _last = new();
+    Dictionary<(int, long), long> _last = new();
     Dictionary<(int, long), double> _smooth = new();
     Dictionary<(int, long), uint> _switches = new();
     readonly Dictionary<(int, long), int> _low = new();
+    /// <summary>Since when (ms) each waiting thread has been far busier than the weakest one with a core, and when a core last changed hands.</summary>
+    readonly Dictionary<(int Tid, long Create), long> _over = new();
+    long? _swapped;
     readonly HashSet<(int, long)> _moved = new(), _classChecked = new(), _threadsChecked = new(), _refused = new();
     readonly Dictionary<(int, long), bool> _leftAlone = new();
     // ---- what the Director page shows (DirectorSnapshot): reasons, avoided cores, the last decisions, programs changed ----
     const int HistoryLength = 20, ThreadsShown = 12;
+    /// <summary>A thread shown on the page is opened for its name from this share of a core on.</summary>
+    const double NamedShare = 0.01;
     readonly List<DirectorEvent> _history = new();
     readonly Dictionary<(int, long), string> _reasons = new();
     readonly SortedSet<string> _movedNames = new(StringComparer.OrdinalIgnoreCase), _loweredNames = new(StringComparer.OrdinalIgnoreCase);
@@ -88,6 +104,16 @@ public sealed class ThreadDirector(CpuTopology topo)
     DateTime _since;
     double _load;
     int _loweredThreads;
+    /// <summary>The threads' names already read (null = none), and the busy ones left alone: why, and when that was read (ms). Both so that a thread isn't opened every second.</summary>
+    readonly Dictionary<(int, long), string?> _names = new();
+    readonly Dictionary<(int, long), long> _reasonAt = new();
+    /// <summary>How long a thread left alone, and the game's CPU sets, stay unread before they are looked at again.</summary>
+    internal const long RecheckMs = 30_000, PlacementCheckMs = 10_000;
+    long _placementAt;
+    /// <summary>Opens a thread of the game to read or change it (a test counts and refuses them).</summary>
+    internal Func<int, uint, SafeAccessTokenHandle?> OpenThread { get; init; } = ThreadControl.Open;
+    /// <summary>Writes the journal (a test keeps its own, not the one file every test would share).</summary>
+    internal Action<GamemodeSystemState> SaveJournal { get; init; } = GamemodeSystem.Save;
     /// <summary>Clock of the history and the snapshot (a test sets it).</summary>
     internal Func<DateTime> Now { get; set; } = () => DateTime.Now;
 
@@ -104,7 +130,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         {
             if (_dirty)
             {
-                GamemodeSystem.Save(state);
+                SaveJournal(state);
                 _dirty = false;
             }
         }
@@ -122,7 +148,7 @@ public sealed class ThreadDirector(CpuTopology topo)
                 Log.Info($"Thread director: {_gameName} closed or is no longer the game; undoing its changes.");
                 changed |= Undo(state);
             }
-            if (game is not null) changed |= Start(state, game, Math.Clamp(s.HeavyThreads, 1, 4), s.AvoidInterrupts ? interrupts : null, s.CompositorCore, nowMs);
+            if (game is not null) changed |= Start(state, game, s.HeavyThreads, s.AvoidInterrupts ? interrupts : null, s.CompositorCore, nowMs);
         }
         if (game is not null && _game is not null)
         {
@@ -141,7 +167,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     public void Stop(GamemodeSystemState state)
     {
         if (_game is null && !Journaled(state)) return;
-        if (Undo(state)) GamemodeSystem.Save(state);
+        if (Undo(state)) SaveJournal(state);
     }
 
     /// <summary>Gamemode off: the journal is undone by <see cref="Restore"/>; this forgets the rest.</summary>
@@ -151,15 +177,19 @@ public sealed class ThreadDirector(CpuTopology topo)
         _compositor = 0;
         _dwm = null;
         _cores = new();
+        _held.Clear();
+        _placed = _others = 0;
         _last = new();
         _smooth = new();
         _switches = new();
         _low.Clear();
+        _over.Clear();
+        _swapped = null;
         _widened = false;
         _hot = _cool = 0;
         _moved.Clear(); _classChecked.Clear(); _threadsChecked.Clear(); _refused.Clear(); _leftAlone.Clear();
         _refusedLogged = false;
-        _reasons.Clear(); _movedNames.Clear(); _loweredNames.Clear(); _threadView = new(); _avoided = new();
+        _reasons.Clear(); _reasonAt.Clear(); _names.Clear(); _movedNames.Clear(); _loweredNames.Clear(); _threadView = new(); _avoided = new();
         _load = 0; _loweredThreads = 0;
     }
 
@@ -175,7 +205,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     {
         var s = new DirectorSnapshot { At = Now(), History = _history.ToList() };
         if (_game is not { } g) return s;
-        var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
+        var reserved = Reserved;
         var mask = GameMask(topo.AllMask, _widened ? topo.AllMask : _gameCores, reserved, _compositor);
         var own = state?.Isolated.Where(t => t.Pid == g.Pid).ToList() ?? new();
         s.Active = true;
@@ -228,7 +258,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         Reset();
         _game = (game.Pid, game.CreateTime);
         _gameName = game.Name;
-        _windowStart = nowMs;
+        _windowStart = _placementAt = nowMs;
         using var h = ProcessControl.Open(game.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
         if (h is null || !Affinity.Same(h, game.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not { } current)
         {
@@ -238,23 +268,22 @@ public sealed class ThreadDirector(CpuTopology topo)
             return false;
         }
         _gameCores = GameCores(topo, current == topo.AllMask ? 0 : current);
-        _cores = Reserve(topo, _gameCores, heavy, interrupts?.CpuMs, interrupts?.InputCpus);
+        List<ulong> Plan(ulong cores) => Reserve(topo, cores, HeavyCount(heavy, topo, cores), interrupts?.CpuMs, interrupts?.InputCpus);
+        _cores = Plan(_gameCores);
         if (compositor)
         {
             var problem = CompositorCoreProblem(topo, (int)Native.GetActiveProcessorCount(0xFFFF));
             _compositor = problem == CompositorRefusal.None ? CompositorCore(topo, _gameCores, _cores) : 0;
-            if (_compositor != 0) _cores = Reserve(topo, _gameCores & ~_compositor, heavy, interrupts?.CpuMs, interrupts?.InputCpus);
+            if (_compositor != 0) _cores = Plan(_gameCores & ~_compositor);
             Log.Info(_compositor != 0 ? $"Thread director: CPUs {CpuSpec.FormatList(_compositor)} kept for the desktop compositor."
                      : $"Thread director: no core kept for the desktop compositor ({(problem == CompositorRefusal.None ? "the game would keep too few cores" : problem)}).");
         }
         _since = Now();
         _avoided = Avoided(topo, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c), interrupts?.CpuMs, interrupts?.InputCpus);
-        var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
-        _gameMask = GameMask(topo.AllMask, _gameCores, reserved, _compositor);
-        if (_gameMask == topo.AllMask) _gameMask = 0;
-        var changed = _gameMask != current && Place(state, h, game.Pid, game.CreateTime, _gameMask, current);
+        _placed = current == topo.AllMask ? 0 : current;
+        var changed = PlaceGame(state, game);
         Log.Info($"Thread director: {game.Name} on CPUs {CpuSpec.FormatList(_gameCores)}"
-                 + (_cores.Count == 0 ? " (too few cores to give its busiest threads their own)." : $"; CPUs {CpuSpec.FormatList(reserved)} kept for its {_cores.Count} busiest thread(s).")
+                 + (_cores.Count == 0 ? " (too few cores to give its busiest threads their own)." : $"; its {_cores.Count} busiest thread(s) can get CPUs {CpuSpec.FormatList(_cores.Aggregate(0UL, (m, c) => m | c))}.")
                  + (interrupts is null ? "" : $" Most interrupt work: {interrupts.Busiest()}."));
         Note(Txt.EngDirStarted(game.Name, CpuSpec.FormatList(_gameCores)));
         Measure(game, 0); // the starting point of the first window
@@ -265,6 +294,13 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// Windows' best-rated core (several equal CCDs) or all.</summary>
     internal static ulong GameCores(CpuTopology topo, ulong current) =>
         current != 0 ? current : topo.VCacheMask ?? (topo.IsHybrid ? topo.PCoreMask : topo.BestRankedCcdMask ?? topo.AllMask);
+
+    /// <summary>With up to this many whole cores for the game, <see cref="GamemodeSystemSettings.HeavyThreads"/> on Automatic gives one thread a core; with more, two.</summary>
+    internal const int OneThreadCores = 6;
+
+    /// <summary>How many threads may get a core: the number chosen (1–4), or on Automatic (0) by the whole physical cores the game has.</summary>
+    internal static int HeavyCount(int setting, CpuTopology topo, ulong game) =>
+        setting is >= 1 and <= 4 ? setting : topo.Cores.Count(c => c.All(l => (game >> l.Index & 1) == 1)) <= OneThreadCores ? 1 : 2;
 
     /// <summary>
     /// Cores for the busiest threads, one mask per physical core with all its processors among <paramref name="game"/>: at most
@@ -309,6 +345,34 @@ public sealed class ThreadDirector(CpuTopology topo)
         var rest = all & ~gameCores & ~compositor;
         return rest != 0 ? rest : all & ~reserved & ~compositor;
     }
+
+    /// <summary>The cores the rest of the game stays off now.</summary>
+    ulong Reserved => _held.Keys.Aggregate(0UL, (m, c) => m | c);
+
+    /// <summary>Which cores stay off the rest of the game: those a thread has (<paramref name="used"/>), and one left empty until it has been so for <see cref="EmptyCoreMs"/>.</summary>
+    internal static void Hold(Dictionary<ulong, long> held, IEnumerable<ulong> used, long nowMs)
+    {
+        foreach (var core in used) held[core] = nowMs;
+        foreach (var core in held.Where(h => nowMs - h.Value >= EmptyCoreMs).Select(h => h.Key).ToList()) held.Remove(core);
+    }
+
+    /// <summary>Gives the game the CPU sets that go with the cores held and whether it is wide; false when nothing changed (tried again at the next sample).</summary>
+    bool PlaceGame(GamemodeSystemState state, ProcessEntry game)
+    {
+        var mask = PlacedMask(_widened);
+        if (mask == _placed) return false;
+        using var h = ProcessControl.Open(game.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
+        if (h is null || !Affinity.Same(h, game.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not { } current) return false;
+        var previous = state.Placed.Find(p => p.Pid == game.Pid && p.Create == game.CreateTime)?.Previous ?? current;
+        if (!Place(state, h, game.Pid, game.CreateTime, mask, previous)) return false;
+        // Back to what the game had: nothing left to keep or undo. CPU sets something else gives it later stay until a thread gets a core again, and come back when the game closes.
+        if (mask == previous) state.Placed.RemoveAll(p => p.Pid == game.Pid && p.Create == game.CreateTime);
+        _placed = mask;
+        return true;
+    }
+
+    /// <summary>The game's CPU sets, narrow or wide (0 = none: every core).</summary>
+    ulong PlacedMask(bool wide) => GameMask(topo.AllMask, wide ? topo.AllMask : _gameCores, Reserved, _compositor) is var m && m == topo.AllMask ? 0 : m;
 
     /// <summary>The game's CPU sets: its cores (or all of them, wide) without the busiest threads' and the compositor's.</summary>
     internal static ulong GameMask(ulong all, ulong cores, ulong busy, ulong compositor) => all & cores & ~busy & ~compositor;
@@ -374,17 +438,15 @@ public sealed class ThreadDirector(CpuTopology topo)
     }
 
     /// <summary>
-    /// Which threads lose and get a core: an isolated one keeps it while it uses at least <see cref="KeepShare"/> of a core, and the free
-    /// cores go to the others using at least <see cref="HeavyShare"/>, most cycles first. Stable on purpose: a busier newcomer waits for a free core.
+    /// Which threads lose their core, and which may get one, busiest first: an isolated one keeps it while it uses at least <see cref="KeepShare"/>
+    /// of a core, and the free cores go to the others using at least <see cref="HeavyShare"/>. Stable on purpose: a busier newcomer waits for a free core, or takes the weakest one's (<see cref="Outgrown"/>).
     /// </summary>
-    internal static (List<T> Release, List<T> Add) Choose<T>(IReadOnlyList<(T Key, double Busy, ulong Cycles)> measured, IReadOnlySet<T> isolated, int cores)
+    internal static (List<T> Release, List<T> Add) Choose<T>(IReadOnlyList<(T Key, double Busy)> measured, IReadOnlySet<T> isolated)
         where T : notnull
     {
         var busy = measured.ToDictionary(m => m.Key, m => m.Busy);
         var release = isolated.Where(k => busy.GetValueOrDefault(k) < KeepShare).ToList();
-        var free = cores - (isolated.Count - release.Count);
-        var add = measured.Where(m => m.Busy >= HeavyShare && !isolated.Contains(m.Key)).OrderByDescending(m => m.Cycles)
-            .Take(Math.Max(0, free)).Select(m => m.Key).ToList();
+        var add = measured.Where(m => m.Busy >= HeavyShare && !isolated.Contains(m.Key)).OrderByDescending(m => m.Busy).Select(m => m.Key).ToList();
         return (release, add);
     }
 
@@ -409,20 +471,16 @@ public sealed class ThreadDirector(CpuTopology topo)
         return cool < NarrowSeconds;
     }
 
-    /// <summary>Cycles (ranking) and CPU time (share of a core) of the game's threads since the last call.</summary>
-    List<((int Tid, long Create) Key, double Busy, ulong Cycles)> Measure(ProcessEntry game, double seconds)
+    /// <summary>Share of a core each of the game's threads used since the last call, from the process list the engine already read: no thread is opened.</summary>
+    List<((int Tid, long Create) Key, double Busy)> Measure(ProcessEntry game, double seconds)
     {
-        var next = new Dictionary<(int, long), (ulong Cycles, long Cpu)>();
-        var result = new List<((int, long), double, ulong)>();
+        var next = new Dictionary<(int, long), long>();
+        var result = new List<((int, long), double)>();
         foreach (var t in game.Threads)
         {
-            using var h = ThreadControl.Open(t.Tid, Native.ThreadQueryLimited);
-            if (h is null || !Native.QueryThreadCycleTime(h, out var cycles)
-                || !(Native.GetThreadTimes(h, out var created, out _, out var kernel, out var user) && created == t.CreateTime)) continue;
             var key = (t.Tid, t.CreateTime);
-            next[key] = (cycles, kernel + user);
-            if (seconds > 0 && _last.TryGetValue(key, out var before))
-                result.Add((key, (kernel + user - before.Cpu) / (seconds * 10_000_000), cycles - before.Cycles));
+            next[key] = t.CpuTime;
+            if (seconds > 0 && _last.TryGetValue(key, out var before)) result.Add((key, (t.CpuTime - before) / (seconds * 10_000_000)));
         }
         _last = next;
         return result;
@@ -430,7 +488,12 @@ public sealed class ThreadDirector(CpuTopology topo)
 
     bool Rebalance(GamemodeSystemState state, ProcessEntry game, Func<int, long, bool> threadHasRule, long nowMs)
     {
-        var changed = KeepPlacement(state, game);
+        var changed = false;
+        if (nowMs - _placementAt >= PlacementCheckMs)
+        {
+            _placementAt = nowMs;
+            changed = KeepPlacement(state, game);
+        }
         var seconds = (nowMs - _windowStart) / 1000.0;
         var raw = Measure(game, seconds);
         _windowStart = nowMs;
@@ -445,21 +508,22 @@ public sealed class ThreadDirector(CpuTopology topo)
         _switches = switches;
         // Smoothed share of a core: half the new sample, half the old (a new thread starts at its first sample).
         var smooth = new Dictionary<(int, long), double>();
-        var measured = raw.Select(m => (m.Key, Busy: smooth[m.Key] = _smooth.TryGetValue(m.Key, out var old) ? (old + m.Busy) / 2 : m.Busy, m.Cycles)).ToList();
+        var measured = raw.Select(m => (m.Key, Busy: smooth[m.Key] = _smooth.TryGetValue(m.Key, out var old) ? (old + m.Busy) / 2 : m.Busy)).ToList();
         _smooth = smooth;
-        changed |= WidenOrNarrow(state, game, raw.Sum(m => m.Busy), seconds);
-        if (_cores.Count == 0) return changed;
         var isolated = state.Isolated.Where(t => t.Pid == game.Pid).ToList();
         var ids = isolated.Select(t => (t.Tid, t.Create)).ToHashSet();
+        changed |= WidenOrNarrow(state, game, SharedLoad(raw, ids, GameMask(topo.AllMask, _gameCores, Reserved, _compositor)), seconds);
+        if (_cores.Count == 0) return changed;
         // An isolated thread keeps its core until it has been under the keep share ReleaseSamples times in a row.
         foreach (var key in ids) _low[key] = measured.Any(m => m.Key == key && m.Busy >= KeepShare) ? 0 : _low.GetValueOrDefault(key) + 1;
         foreach (var key in _low.Keys.Where(k => !ids.Contains(k)).ToList()) _low.Remove(key);
-        measured = measured.Select(m => ids.Contains(m.Key) && _low.GetValueOrDefault(m.Key) < ReleaseSamples ? (m.Key, Math.Max(m.Busy, KeepShare), m.Cycles) : m).ToList();
-        var processAffinity = Affinity.Read(game.Pid, game.CreateTime);
+        measured = measured.Select(m => ids.Contains(m.Key) && _low.GetValueOrDefault(m.Key) < ReleaseSamples ? (m.Key, Math.Max(m.Busy, KeepShare)) : m).ToList();
         var candidates = measured.Where(m => ids.Contains(m.Key)
-            || m.Busy >= HeavyShare && !_refused.Contains(m.Key) && !IsSpinner(m.Busy, rates.TryGetValue(m.Key, out var r) ? r : null)
-               && processAffinity is { } a && Eligible(m.Key, a, threadHasRule)).ToList();
-        var (release, add) = Choose(candidates, ids, _cores.Count);
+            || m.Busy >= HeavyShare && !_refused.Contains(m.Key) && !IsSpinner(m.Busy, rates.TryGetValue(m.Key, out var r) ? r : null)).ToList();
+        var (release, add) = Choose(candidates, ids);
+        ulong? affinity = null;
+        // Opened only when a core is there for it.
+        bool Allowed((int, long) key) => Eligible(key, () => affinity ??= Affinity.Read(game.Pid, game.CreateTime), threadHasRule, nowMs);
         foreach (var key in release)
         {
             var t = isolated.First(i => (i.Tid, i.Create) == key);
@@ -469,68 +533,128 @@ public sealed class ThreadDirector(CpuTopology topo)
             Log.Info($"Thread director: {game.Name} thread {t.Tid} calmed down; back to the game's cores.");
             Note(Txt.EngDirCalmed(t.Tid));
         }
-        var free = new Queue<ulong>(_cores.Where(c => !state.Isolated.Exists(t => t.Pid == game.Pid && t.Mask == c)));
+        var free = new Queue<ulong>(_cores.Where(c => !state.Isolated.Exists(t => t.Pid == game.Pid && t.Mask == c))
+            .OrderBy(c => _held.ContainsKey(c) ? 0 : 1)); // one already off the rest of the game first
         foreach (var key in add)
         {
             if (!free.TryPeek(out var core)) break;
+            if (!Allowed(key)) continue;
             var (tid, created) = key;
             if (!Pin(state, game, tid, created, core)) { _refused.Add(key); continue; }
             free.Dequeue();
             changed = true;
         }
+        changed |= Swap(state, game, candidates, Allowed, nowMs);
+        // Only now, with the thread really on its core, the rest of the game leaves it; a core left empty goes back to the game after a while.
+        Hold(_held, state.Isolated.Where(t => t.Pid == game.Pid).Select(t => t.Mask), nowMs);
+        changed |= PlaceGame(state, game);
         // the Director page: the busiest threads with what was decided and why
         var view = new List<DirectorThread>();
         foreach (var m in measured.OrderByDescending(m => m.Busy).Take(ThreadsShown))
         {
+            if (!_names.ContainsKey(m.Key) && m.Busy >= NamedShare) _names[m.Key] = Name(m.Key.Tid); // read once: a thread that does next to nothing isn't opened for it
+            var name = _names.GetValueOrDefault(m.Key);
             var mine = state.Isolated.Find(t => t.Pid == game.Pid && (t.Tid, t.Create) == m.Key);
             double? rate = rates.TryGetValue(m.Key, out var rr) ? rr : null;
             view.Add(new DirectorThread
             {
-                Tid = m.Key.Tid, Name = ThreadControl.Description(m.Key.Tid), Busy = Math.Round(m.Busy, 3), Switches = rate is { } x ? Math.Round(x) : null,
-                Decision = Decision(mine is not null, mine?.Mask ?? 0, m.Busy, _refused.Contains(m.Key), IsSpinner(m.Busy, rate), _reasons.GetValueOrDefault(m.Key)),
+                Tid = m.Key.Tid, Name = name, Busy = Math.Round(m.Busy, 3), Switches = rate is { } x ? Math.Round(x) : null,
+                Decision = Decision(mine is not null, mine?.Mask ?? 0, m.Busy, _refused.Contains(m.Key), IsSpinner(m.Busy, rate),
+                    _reasons.GetValueOrDefault(m.Key) ?? (IsWorker(name) ? Txt.EngDirWorker : null)),
             });
         }
         _threadView = view;
         return changed;
     }
 
-    /// <summary>The game keeps its cores busy (<see cref="Widen"/>): its CPU sets go to every core but the busiest threads'; back once it calms down.</summary>
-    bool WidenOrNarrow(GamemodeSystemState state, ProcessEntry game, double used, double seconds)
+    /// <summary>
+    /// No core is free: a waiting thread takes the weakest one's when it has stayed far busier for long enough (<see cref="Outgrown"/>). The
+    /// newcomer goes first: refused, the other keeps its core.
+    /// </summary>
+    bool Swap(GamemodeSystemState state, ProcessEntry game, List<((int Tid, long Create) Key, double Busy)> candidates, Func<(int, long), bool> allowed, long nowMs)
     {
-        var reserved = _cores.Aggregate(0UL, (m, c) => m | c);
-        var wideMask = GameMask(topo.AllMask, topo.AllMask, reserved, _compositor); // the compositor's core stays kept while wide
-        if (wideMask == topo.AllMask) wideMask = 0;
-        if (wideMask == _gameMask || seconds <= 0) return false; // already on every core it could get
-        var load = used / Math.Max(1, BitOperations.PopCount(GameMask(topo.AllMask, _gameCores, reserved, _compositor)));
+        var own = state.Isolated.Where(t => t.Pid == game.Pid).ToList();
+        if (own.Count < _cores.Count) { _over.Clear(); return false; }
+        double Busy(DirectedThread t) => _smooth.GetValueOrDefault((t.Tid, t.Create)); // the measured one is held up at the keep share
+        var weakest = own.MinBy(Busy)!;
+        var waiting = candidates.Where(c => !own.Exists(t => (t.Tid, t.Create) == c.Key)).OrderByDescending(c => c.Busy).ToList();
+        foreach (var key in Outgrown(_over, waiting, Busy(weakest), _swapped, nowMs))
+        {
+            if (!allowed(key)) continue;
+            if (!Pin(state, game, key.Tid, key.Create, weakest.Mask)) { _refused.Add(key); continue; }
+            Unpin(weakest, topo);
+            state.Isolated.Remove(weakest);
+            _swapped = nowMs;
+            _over.Clear();
+            Log.Info($"Thread director: {game.Name} thread {weakest.Tid} gave its core to thread {key.Tid}, far busier for {SwapAfterMs / 1000} s.");
+            Note(Txt.EngDirSwapped(weakest.Tid, key.Tid));
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// The waiting threads that may take the weakest one's core now, busiest first: at least <see cref="SwapFactor"/> times as busy in every
+    /// sample for <see cref="SwapAfterMs"/> (<paramref name="over"/> keeps since when), and none while a core changed hands under <see cref="SwapEveryMs"/> ago.
+    /// </summary>
+    internal static List<T> Outgrown<T>(Dictionary<T, long> over, IEnumerable<(T Key, double Busy)> waiting, double weakest, long? swapped, long nowMs) where T : notnull
+    {
+        var far = waiting.Where(w => w.Busy >= SwapFactor * weakest).Select(w => w.Key).ToList();
+        foreach (var key in over.Keys.Except(far).ToList()) over.Remove(key);
+        foreach (var key in far) over.TryAdd(key, nowMs);
+        return swapped is { } s && nowMs - s < SwapEveryMs ? new() : far.Where(k => nowMs - over[k] >= SwapAfterMs).ToList();
+    }
+
+    /// <summary>
+    /// How busy the cores the game's other threads share are (0..1): what those threads used, over those logical processors. A thread with a
+    /// core of its own counts on neither side: it neither uses the shared cores nor needs more of them.
+    /// </summary>
+    internal static double SharedLoad<T>(IEnumerable<(T Key, double Busy)> used, IReadOnlySet<T> own, ulong shared) =>
+        used.Where(u => !own.Contains(u.Key)).Sum(u => u.Busy) / Math.Max(1, BitOperations.PopCount(shared));
+
+    /// <summary>The game keeps its cores busy (<see cref="Widen"/>): its CPU sets go to every core but the busiest threads'; back once it calms down.</summary>
+    bool WidenOrNarrow(GamemodeSystemState state, ProcessEntry game, double load, double seconds)
+    {
+        var (wideMask, narrowMask) = (PlacedMask(true), PlacedMask(false)); // the compositor's core stays kept while wide
+        if (wideMask == narrowMask || seconds <= 0) return false; // already on every core it could get
         _load = load;
         var wide = Widen(_widened, load, seconds, ref _hot, ref _cool);
         if (wide == _widened) return false;
-        using var h = ProcessControl.Open(game.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
-        if (h is null || !Affinity.Same(h, game.CreateTime) || ProcessControl.ReadCpuSets(h, topo) is not { } current) return false;
-        var previous = state.Placed.Find(p => p.Pid == game.Pid && p.Create == game.CreateTime)?.Previous ?? current;
-        if (!Place(state, h, game.Pid, game.CreateTime, wide ? wideMask : _gameMask, previous)) return false;
         _widened = wide;
+        if (!PlaceGame(state, game)) { _widened = !wide; return false; }
         Log.Info(wide ? $"Thread director: {game.Name} kept its cores {load:P0} busy for {WidenSeconds:0} s; widened to CPUs {CpuSpec.FormatList(wideMask == 0 ? topo.AllMask : wideMask)}."
-                      : $"Thread director: {game.Name} calmed down; back to CPUs {CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)}.");
-        Note(wide ? Txt.EngDirWidened($"{load:P0}", $"{WidenSeconds:0}") : Txt.EngDirNarrowed(CpuSpec.FormatList(_gameMask == 0 ? topo.AllMask : _gameMask)));
+                      : $"Thread director: {game.Name} calmed down; back to CPUs {CpuSpec.FormatList(narrowMask == 0 ? topo.AllMask : narrowMask)}.");
+        Note(wide ? Txt.EngDirWidened($"{load:P0}", $"{WidenSeconds:0}") : Txt.EngDirNarrowed(CpuSpec.FormatList(narrowMask == 0 ? topo.AllMask : narrowMask)));
         return true;
     }
 
-    /// <summary>A candidate for a core of its own: no thread rule, not a worker or pool thread, not pinned by the game (CPU sets or a narrower affinity).</summary>
-    /// <summary>Whether a busy thread may get a core of its own; when not, why (kept for the Director page).</summary>
-    bool Eligible((int Tid, long Create) key, ulong processAffinity, Func<int, long, bool> threadHasRule)
+    /// <summary>Whether a busy thread may get a core of its own; when not, why (kept for the Director page, and not read again for <see cref="RecheckMs"/>).</summary>
+    bool Eligible((int Tid, long Create) key, Func<ulong?> processAffinity, Func<int, long, bool> threadHasRule, long nowMs)
     {
-        var why = Ineligible(key.Tid, key.Create, processAffinity, threadHasRule);
-        if (why is null) _reasons.Remove(key); else _reasons[key] = why;
+        if (_reasonAt.TryGetValue(key, out var at) && nowMs - at < RecheckMs) return false;
+        var why = Ineligible(key, processAffinity, threadHasRule);
+        if (why is null) { _reasons.Remove(key); _reasonAt.Remove(key); }
+        else { _reasons[key] = why; _reasonAt[key] = nowMs; }
         return why is null;
     }
 
-    string? Ineligible(int tid, long created, ulong processAffinity, Func<int, long, bool> threadHasRule)
+    /// <summary>A worker or pool thread, by its name.</summary>
+    static bool IsWorker(string? name) => name is not null && PoolWords.Any(w => name.Contains(w, StringComparison.OrdinalIgnoreCase));
+
+    string? Name(int tid)
     {
-        if (threadHasRule(tid, created)) return Txt.EngDirHasRule;
-        if (ThreadControl.Description(tid) is { } d && PoolWords.Any(w => d.Contains(w, StringComparison.OrdinalIgnoreCase))) return Txt.EngDirWorker;
-        using var h = ThreadControl.Open(tid, Native.ThreadQueryLimited);
+        using var h = OpenThread(tid, Native.ThreadQueryLimited);
+        return h is null ? null : ThreadControl.Description(h);
+    }
+
+    /// <summary>Why a thread is no candidate for a core of its own: a thread rule, a worker or pool thread, or pinned by the game (CPU sets or a narrower affinity).</summary>
+    string? Ineligible((int Tid, long Create) key, Func<ulong?> affinity, Func<int, long, bool> threadHasRule)
+    {
+        if (threadHasRule(key.Tid, key.Create)) return Txt.EngDirHasRule;
+        using var h = OpenThread(key.Tid, Native.ThreadQueryLimited);
         if (h is null) return Txt.EngDirUnreadable;
+        if (IsWorker(_names[key] = ThreadControl.Description(h))) return Txt.EngDirWorker;
+        if (affinity() is not { } processAffinity) return Txt.EngDirUnreadable;
         if (ThreadControl.ReadCpuSets(h, topo) is not 0) return Txt.EngDirPinned;
         var basic = new Native.ThreadBasicInformation();
         return Native.NtQueryInformationThread(h, Native.ThreadBasicInformationClass, ref basic, Marshal.SizeOf<Native.ThreadBasicInformation>(), out _) >= 0
@@ -540,8 +664,8 @@ public sealed class ThreadDirector(CpuTopology topo)
     bool Pin(GamemodeSystemState state, ProcessEntry game, int tid, long created, ulong core)
     {
         // Full access also sets the ideal processor; some games allow only the limited rights, enough for the CPU sets.
-        using var h = ThreadControl.Open(tid, Native.ThreadQueryLimited | Native.ThreadSetLimited | Native.ThreadSetInformation)
-                      ?? ThreadControl.Open(tid, Native.ThreadQueryLimited | Native.ThreadSetLimited);
+        using var h = OpenThread(tid, Native.ThreadQueryLimited | Native.ThreadSetLimited | Native.ThreadSetInformation)
+                      ?? OpenThread(tid, Native.ThreadQueryLimited | Native.ThreadSetLimited);
         if (h is null)
         {
             if (!_refusedLogged) Log.Warn($"Thread director: {game.Name}'s threads can't be changed ({Native.Win32Message(Marshal.GetLastWin32Error())}); an anti-cheat may protect them.");
@@ -555,7 +679,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         var n = new Native.ProcessorNumber { Number = (byte)BitOperations.TrailingZeroCount(core) };
         Native.SetThreadIdealProcessorEx(h, ref n, out _);
         state.Isolated.Add(new DirectedThread { Pid = game.Pid, Tid = tid, Create = created, Mask = core, Ideal = ideal });
-        var name = ThreadControl.Description(tid) is { } d ? $" ({d})" : "";
+        var name = _names.GetValueOrDefault((tid, created)) is { } d ? $" ({d})" : "";
         Log.Info($"Thread director: {game.Name} thread {tid}{name} gets CPUs {CpuSpec.FormatList(core)} to itself.");
         Note(Txt.EngDirGotCore(tid, name, CpuSpec.FormatList(core)));
         return true;
@@ -580,12 +704,26 @@ public sealed class ThreadDirector(CpuTopology topo)
         return true;
     }
 
-    /// <summary>Other programs, once per start, off the game's cores. Left as they are: the game and what it opened, programs with a rule, anti-cheats,
+    /// <summary>Other programs, once per start, off the game's cores; when no core is left over but the busiest threads', off those, moved again whenever
+    /// one is given or goes back. Left as they are: the game and what it opened, programs with a rule, anti-cheats,
     /// voice and capture programs, the processes in <see cref="NeverMoved"/>, and ones with CPU sets or an affinity of their own.</summary>
     bool Move(GamemodeSystemState state, IReadOnlyList<ProcessEntry> snapshot, Func<ProcessEntry, bool> leaveAlone)
     {
-        var target = OthersMask(topo.AllMask, _gameCores, _cores.Aggregate(0UL, (m, c) => m | c), _compositor);
-        if (target is 0 || target == topo.AllMask) return false;
+        var target = OthersMask(topo.AllMask, _gameCores, Reserved, _compositor);
+        if (target == topo.AllMask) target = 0;
+        var undone = false;
+        if (target != _others)
+        {
+            undone = state.Placed.RemoveAll(p =>
+            {
+                if (p.Pid == _game?.Pid || p.Pid == _dwm?.Pid) return false;
+                Unplace(p, topo);
+                return true;
+            }) > 0;
+            _moved.Clear();
+            _others = target;
+        }
+        if (target == 0) return undone;
         var moved = 0;
         foreach (var p in snapshot)
         {
@@ -598,7 +736,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         if (moved > 0) Log.Info($"Thread director: {moved} other program(s) moved to CPUs {CpuSpec.FormatList(target)}.");
         if (moved > 0) Note($"{moved} other program(s) moved off the game's cores");
-        return moved > 0;
+        return undone || moved > 0;
     }
 
     /// <summary>
@@ -668,6 +806,8 @@ public sealed class ThreadDirector(CpuTopology topo)
         foreach (var k in _leftAlone.Keys.Where(k => !alive.Contains(k)).ToList()) _leftAlone.Remove(k);
         _threadsChecked.RemoveWhere(k => !threads.Contains(k));
         _refused.RemoveWhere(k => !threads.Contains(k));
+        foreach (var k in _names.Keys.Where(k => !threads.Contains(k)).ToList()) _names.Remove(k);
+        foreach (var k in _reasonAt.Keys.Where(k => !threads.Contains(k)).ToList()) { _reasonAt.Remove(k); _reasons.Remove(k); }
         return state.Placed.RemoveAll(p => !alive.Contains((p.Pid, p.Create))) + state.LoweredRealtime.RemoveAll(p => !alive.Contains((p.Pid, p.Create)))
                + state.Isolated.RemoveAll(t => !threads.Contains((t.Tid, t.Create))) + state.LoweredThreads.RemoveAll(t => !threads.Contains((t.Tid, t.Create))) > 0;
     }
