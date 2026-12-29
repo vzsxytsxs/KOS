@@ -85,7 +85,7 @@ public sealed class PhoneFileStore : IPhoneStore
 /// </summary>
 public sealed class PhoneServer : IDisposable, IPanelPhones
 {
-    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 4, MaxGames = 300;
+    public const int MaxConnections = 4, MaxUnsignedPerAddress = 2, MaxLine = 1024, MaxFailures = 5, MaxTerminals = 2, Version = 5, MaxGames = 300;
     /// <summary>Background connections (one per phone), apart from <see cref="MaxConnections"/>.</summary>
     public const int MaxLinks = 4;
     /// <summary>The web page's port: a browser fetches the page's files on connections of their own, a few at once.</summary>
@@ -110,13 +110,16 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
     /// The background connection: the PC asks "still there?" this often and closes it after <see cref="LinkIdle"/> of silence. The PC asks, not
     /// the phone: with its screen off the phone's processor sleeps and its timers stop, but a packet from the PC wakes it.
     /// </summary>
-    internal static TimeSpan LinkPing = TimeSpan.FromSeconds(60), LinkIdle = TimeSpan.FromSeconds(150);
+    internal static TimeSpan LinkPing = TimeSpan.FromSeconds(60), LinkIdle = TimeSpan.FromSeconds(150),
+        LinkSendTimeout = TimeSpan.FromSeconds(20); // a file's parts over a slow Wi-Fi
     /// <summary>Lines a second taken from a background connection, after a first burst; the rest wait in the phone.</summary>
     internal static int LinkBurst = 200, LinkPerSecond = 20;
     /// <summary>The phone the panel shows, or gamemode's count of it, may have changed (any thread; must not block).</summary>
     public Action? PanelChanged { get; set; }
     /// <summary>A request of the panel was answered by the phone: what it was, and whether it was done.</summary>
-    public Action<string, bool>? PanelDone { get; set; }
+    public Action<string, bool, int?>? PanelDone { get; set; }
+    /// <summary>A line for KOS Start beside the phone's picture, and what to do once KOS Start has it.</summary>
+    public Action<PanelLine, Action?>? PanelTell { get; set; }
     /// <summary>A terminal with no line typed this long closes (<see cref="PhoneTerminal.IdleTime"/>).</summary>
     internal static TimeSpan TerminalIdle = PhoneTerminal.IdleTime;
     int _terminals; // open (or starting) terminals, at most MaxTerminals
@@ -226,7 +229,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                 Connection? connection = null;
                 var allowed = _allowed(remote);
                 lock (_lock)
-                    if (allowed && !Blocked(remote) && _connections.Count(c => c.Web == web && c.Link is null) < max
+                    if (!_stopped && allowed && !Blocked(remote) && _connections.Count(c => c.Web == web && c.Link is null) < max
                         && _connections.Count(c => c.Web == web && c.Device is null && c.Remote.Equals(remote)) < unsigned)
                         _connections.Add(connection = new Connection(this, client, remote, web));
                 if (connection is null)
@@ -288,6 +291,13 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
 
     bool IPanelPhones.Ask(PanelAsk ask) => CurrentLink() is { } c && c.Ask(ask);
 
+    void IPanelPhones.StopMoves()
+    {
+        List<Connection> all;
+        lock (_lock) all = _connections.Where(c => c.Link is not null).ToList();
+        foreach (var c in all) c.StopMoves();
+    }
+
     long _linkOrder;
     bool _panelOn; // as the phones in front were last told
 
@@ -302,20 +312,32 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         }
     }
 
+    /// <summary>
+    /// The readings' only thread. <see cref="_sampler"/> is cleared after the sensors closed, never before: a phone that signs in during the
+    /// close finds this thread, which opens them again itself (a second thread's sensors would be closed by the first one's close).
+    /// </summary>
     void SampleLoop()
+    {
+        while (!_stopped)
+        {
+            SampleWhileInFront();
+            lock (_lock) if (!_connections.Any(c => c.InFront)) { _sampler = null; return; }
+        }
+    }
+
+    /// <summary>Opens the sensors, sends the readings until no phone has the app open, and closes them.</summary>
+    void SampleWhileInFront()
     {
         try
         {
             try { using (TaskMeter.Measure(EngineTask.Phone)) _host.Sampling(true); }
             catch (Exception ex) { Log.Warn($"Phone API: opening the sensors failed: {ex.Message}"); }
+            _poke.Reset(); // a sign-in during the last close: the reading below answers it, not a second one right after
             while (!_stopped)
             {
                 List<Connection> signedIn;
-                lock (_lock)
-                {
-                    signedIn = _connections.Where(c => c.InFront).ToList(); // a background connection alone reads no sensor
-                    if (signedIn.Count == 0) { _sampler = null; break; }
-                }
+                lock (_lock) signedIn = _connections.Where(c => c.InFront).ToList(); // a background connection alone reads no sensor
+                if (signedIn.Count == 0) break;
                 using (TaskMeter.Measure(EngineTask.Phone))
                 {
                     PhoneSnapshot now;
@@ -330,7 +352,6 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         {
             try { _host.Sampling(false); }
             catch (Exception ex) { Log.Warn($"Phone API: closing the sensors failed: {ex.Message}"); }
-            lock (_lock) if (_sampler == Thread.CurrentThread) _sampler = null;
         }
     }
 
@@ -349,11 +370,12 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         _listener?.Stop(); // closes the port: the accept loop ends
         _webListener?.Stop();
         List<Connection> open;
-        lock (_lock) open = _connections.ToList();
+        Thread? sampler;
+        lock (_lock) (open, sampler) = (_connections.ToList(), _sampler); // under _lock: a readings' thread seen here has started
         foreach (var c in open) c.Close(); // outside _lock, as in Update
         _poke.Set();
         foreach (var t in _accept) t.Join(2000);
-        _sampler?.Join(2000);
+        sampler?.Join(2000);
     }
 
     /// <summary>One phone's connection, on its own thread: TLS, then a pair or auth line first, then requests until it closes.</summary>
@@ -693,7 +715,8 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
             if (!on) return false;
             foreach (var c in old) c.Close(); // outside _lock, as in Update
             if (!server._state.PanelEnabled) { EndLink(); return false; } // turned off meanwhile
-            (_channel as LineChannel)?.Allow(PhoneLinkState.MaxLine); // only now: a phone not signed in keeps the short limit
+            (_channel as LineChannel)?.Allow(PhoneLinkState.MaxDataLine); // only now: a phone not signed in keeps the short limit
+            client.SendTimeout = (int)LinkSendTimeout.TotalMilliseconds;
             _ping = new Timer(_ => Send(new PhoneMessage { T = "ping" }), null, LinkPing, LinkPing);
             if (_closed) { _ping.Dispose(); return false; } // replaced meanwhile: Close found no timer to end
             Log.Info($"Phone panel: \"{device.Name}\" connected in the background.");
@@ -704,10 +727,12 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         /// <summary>One line of the background connection; its content is never logged.</summary>
         bool HandleLink(PhoneLinkState link, string line)
         {
-            for (int wait; (wait = _pace.Take(Environment.TickCount64)) > 0 && !_closed;) Thread.Sleep(wait); // this phone's own thread: the rest waits in the phone
+            var l = PhoneJson.ParseLink(line);
+            if (line.Length > PhoneLinkState.MaxLine && l?.T != "l-data") l = null; // only a transfer's parts are that long
+            var moving = link.Moving(l?.T);
+            if (!moving) for (int wait; (wait = _pace.Take(Environment.TickCount64)) > 0 && !_closed;) Thread.Sleep(wait); // this phone's own thread: the rest waits in the phone
             using (TaskMeter.Measure(EngineTask.Phone))
             {
-                var l = PhoneJson.ParseLink(line);
                 switch (l?.T)
                 {
                     case "pong": return true;
@@ -715,7 +740,8 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                     case "l-done" when l is { N: { } n, Ok: { } ok }:
                         string? what;
                         lock (_asked) _asked.Remove(n, out what);
-                        if (what is not null) server.PanelDone?.Invoke(what, ok);
+                        var moved = link.Ended(n, out var move);
+                        if (what is not null && (moved || what is not ("file" or "photo"))) server.PanelDone?.Invoke(what, ok, move);
                         return true;
                 }
                 if (l is null || !link.Take(l))
@@ -724,23 +750,30 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                     return Refuse(new PhoneRequest { N = l?.N }, "unknown-action");
                 }
             }
-            server.PanelChanged?.Invoke();
+            while (link.Tell() is { } tell)
+                server.PanelTell?.Invoke(tell, tell is { T: "photo-data", Size: { } moved } ? () => { if (link.PictureTaken(tell.Move, moved) is { } taken) Send(taken); } : null);
+            if (!moving) server.PanelChanged?.Invoke();
             return true;
         }
 
         /// <summary>A request of the panel, sent as the phone's line; false when it isn't one this phone may get.</summary>
         public bool Ask(PanelAsk ask)
         {
-            if (_link?.Ask(ask) is not { } message) return false;
-            message.N = Interlocked.Increment(ref _askNumber);
-            lock (_asked)
-            {
-                if (_asked.Count >= 32) _asked.Clear(); // a phone that answers nothing
-                _asked[message.N.Value] = ask.T!;
-            }
+            var part = ask.T is "file-data" or "stop"; // of a transfer that has its number already
+            var n = part ? 0 : Interlocked.Increment(ref _askNumber);
+            if (_link?.Ask(ask, n) is not { } message) return false;
+            if (!part)
+                lock (_asked)
+                {
+                    message.N = n;
+                    if (_asked.Count >= 32) _asked.Clear(); // a phone that answers nothing
+                    _asked[n] = ask.T!;
+                }
             Send(message);
             return true;
         }
+
+        public void StopMoves() { foreach (var stop in _link?.StopAll() ?? []) Send(stop); }
 
         /// <summary>The panel was turned off in the toolbox: the phone stops its service, and the connection closes.</summary>
         public void EndLink()
