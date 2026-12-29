@@ -1,6 +1,6 @@
 // Dark mode's part for the pages Windows' own programs draw with their web page engine (Services' description pane, Performance
 // Monitor's overview): the engine paints by itself, through no function DarkPaint.cpp can take, so the page gets a style sheet, as
-// any page may have. Only pages kept inside a DLL (res://), and only in Windows' own programs. High contrast
+// any page may have. Only pages kept inside a DLL of Windows (res://), and only in Windows' own programs. High contrast
 // turned on while a page is open changes it back when it is next opened.
 #include "DarkPaint.h"
 #include <windows.h>
@@ -32,6 +32,23 @@ namespace
         bool Is(const wchar_t* to) const { return s && CompareStringOrdinal(s, -1, to, -1, TRUE) == CSTR_EQUAL; }
     };
 
+    /// The page is kept in a DLL of Windows: res://<a name in System32, or a path in the Windows folder>/...
+    bool OfWindows(const wchar_t* url)
+    {
+        if (CompareStringOrdinal(url, 6, L"res://", 6, TRUE) != CSTR_EQUAL) return false;
+        wchar_t file[MAX_PATH] = {}, path[MAX_PATH] = {}, windows[MAX_PATH] = {};
+        int n = 0;
+        for (auto at = url + 6; *at && *at != L'/' && n < MAX_PATH - 1; at++) file[n++] = *at;
+        if (n == 0 || n >= MAX_PATH - 1 || wcsstr(file, L"..")) return false;
+        const int m = static_cast<int>(GetSystemWindowsDirectoryW(windows, MAX_PATH));
+        if (wcschr(file, L'\\')) return m > 0 && m < n && CompareStringOrdinal(file, m, windows, m, TRUE) == CSTR_EQUAL && file[m] == L'\\';
+        const int s = static_cast<int>(GetSystemDirectoryW(path, MAX_PATH));
+        if (s <= 0 || s + 1 + n >= MAX_PATH) return false;
+        path[s] = L'\\';
+        wcscpy_s(path + s + 1, MAX_PATH - s - 1, file);
+        return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES;
+    }
+
     /// False while the page is still loading (a style sheet given then is lost).
     bool Style(HWND page)
     {
@@ -44,7 +61,7 @@ namespace
             || FAILED(from(static_cast<LRESULT>(answer), __uuidof(IHTMLDocument2), 0, reinterpret_cast<void**>(&document.p))) || !document) return false;
         Text url, state;
         if (FAILED(document->get_readyState(&state.s)) || !state.Is(L"complete")) return false;
-        if (FAILED(document->get_URL(&url.s)) || !url.s || SysStringLen(url.s) < 6 || CompareStringOrdinal(url.s, 6, L"res://", 6, TRUE) != CSTR_EQUAL) return true; // not Windows' own page
+        if (FAILED(document->get_URL(&url.s)) || !url.s || SysStringLen(url.s) < 6 || !OfWindows(url.s)) return true; // not Windows' own page
         Held<IHTMLStyleSheetsCollection> sheets;
         long count = 0;
         if (FAILED(document->get_styleSheets(&sheets.p)) || !sheets || FAILED(sheets->get_length(&count)) || count > 30) return true;
@@ -70,12 +87,15 @@ namespace
     struct Waiting { HWND page; int asked; };
     thread_local Waiting t_pages[8];
     thread_local UINT_PTR t_timer;
+    thread_local bool t_busy; // a page's call can run this thread's messages, this timer among them
     constexpr int MaxAsked = 100; // 20 s
 
     void CALLBACK OnTimer(HWND, UINT, UINT_PTR timer, DWORD)
     {
         KillTimer(nullptr, timer);
         t_timer = 0;
+        if (t_busy) { t_timer = SetTimer(nullptr, 0, 200, OnTimer); return; }
+        t_busy = true;
         bool again = false;
         for (auto& waiting : t_pages)
             if (const auto h = waiting.page)
@@ -83,6 +103,7 @@ namespace
                 if (!IsWindow(h) || !dark::On() || Style(h) || ++waiting.asked >= MaxAsked) waiting = {};
                 else again = true;
             }
+        t_busy = false;
         if (again && !t_timer) t_timer = SetTimer(nullptr, 0, 200, OnTimer);
     }
 }

@@ -241,7 +241,7 @@ internal sealed unsafe class DarkApps
         // WM_NULL, SMTO_ABORTIFHUNG: the hook runs in the app. Short: the tray thread waits (the killswitch hotkey arrives there too).
         try { answered = SendMessageTimeout(hwnd, 0, Mark, IntPtr.Zero, 2, _asked.ContainsKey(key) ? 200u : 1000u, out _) != IntPtr.Zero; }
         finally { UnhookWindowsHookEx(hook); }
-        if (answered && LoadedBuild((int)pid) is true) { if (loaded is null || _asked.Remove(key)) Log.Info($"{_label}: KOS Shell in {app} (pid {pid})."); }
+        if (answered && LoadedBuild((int)pid) is true) { var waited = _asked.Remove(key); if (loaded is null || waited) Log.Info($"{_label}: KOS Shell in {app} (pid {pid})."); }
         // Busy (a console still loading): asked again at the next ticks or its next window, a few times; each holds the tray thread for its wait.
         else if (!answered)
         {

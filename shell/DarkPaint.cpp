@@ -308,7 +308,7 @@ namespace
     /// Runs a drawing over a copy of what is there and turns around the lightness of what it drew when it came out light (or, for
     /// a small part such as an arrow, dark). A part that Windows already draws dark is left as it is.
     template <typename Draw>
-    HRESULT Recolor(HDC dc, const RECT& area, Draw draw)
+    HRESULT Recolor(HDC dc, const RECT& area, Draw draw, bool opaque = false)
     {
         RECT box = area, clip;
         if (GetClipBox(dc, &clip) != ERROR && !IntersectRect(&box, &area, &clip)) return S_OK;
@@ -331,7 +331,7 @@ namespace
         const bool window = GetObjectType(dc) == OBJ_DC;
         if (!window) BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
         GdiFlush();
-        if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = Back; // a gray: the same in either order
+        if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = opaque ? 0x00010203 : Back; // Back is a gray: the same in either order; opaque: a color no pixel has, so all of them count
         const auto pixels = static_cast<DWORD*>(bits);
         const SIZE_T count = static_cast<SIZE_T>(w) * h;
         for (SIZE_T i = 0; i < count; i++) before[i] = pixels[i] & 0xFFFFFF;
@@ -374,13 +374,13 @@ namespace
     }
 
     template <typename Draw>
-    HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw)
+    HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw, bool opaque = false)
     {
         RECT area;
         if (!rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
         if (!clip || !IntersectRect(&area, rect, clip)) area = *rect;
         t_theme++;
-        const auto result = Recolor(dc, area, draw);
+        const auto result = Recolor(dc, area, draw, opaque);
         t_theme--;
         return result;
     }
@@ -393,13 +393,23 @@ namespace
         return part != PP_BAR && part != PP_TRANSPARENTBAR && h && GetClassNameW(h, cls, 24) && CompareStringOrdinal(cls, -1, L"msctls_progress32", -1, TRUE) == CSTR_EQUAL;
     }
 
-    /// A long thin strip kept as a picture (Disk Management's divider). Other pictures are copied as they are.
+    /// The management console's divider (Disk Management), kept as a long thin picture. Every other picture is copied as it is.
+    bool Divider(HDC dc, int w, int h, DWORD rop)
+    {
+        static const bool console = []
+        {
+            wchar_t path[MAX_PATH] = {};
+            const auto file = GetModuleFileNameW(nullptr, path, MAX_PATH) ? wcsrchr(path, L'\\') : nullptr;
+            return file && _wcsicmp(file + 1, L"mmc.exe") == 0;
+        }();
+        wchar_t cls[16] = {};
+        return console && rop == SRCCOPY && w >= 200 && h >= 3 && h <= 12 && GetObjectType(dc) == OBJ_DC && GetClassNameW(WindowFromDC(dc), cls, 16) && wcscmp(cls, L"AfxWnd42u") == 0;
+    }
     BOOL WINAPI HookBitBlt(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, DWORD rop)
     {
+        if (!Divider(dc, w, h, rop)) return BitBlt(dc, x, y, w, h, from, fromX, fromY, rop);
         const RECT rect{ x, y, x + w, y + h };
-        auto draw = [&](HDC to) { return BitBlt(to, x, y, w, h, from, fromX, fromY, rop) ? S_OK : E_FAIL; };
-        if (rop != SRCCOPY || w < 200 || h < 3 || h > 12 || GetObjectType(dc) != OBJ_DC) return draw(dc) == S_OK;
-        return Themed(dc, &rect, nullptr, draw) == S_OK;
+        return Themed(dc, &rect, nullptr, [&](HDC to) { return BitBlt(to, x, y, w, h, from, fromX, fromY, rop) ? S_OK : E_FAIL; }, true) == S_OK;
     }
 
     HRESULT WINAPI HookDrawThemeBackground(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const RECT* clip)
@@ -478,15 +488,16 @@ namespace
         int type = -1;
         const auto kind = reinterpret_cast<int(WINAPI*)(void*, int*)>(Original("GdipGetBrushType"));
         const auto read = reinterpret_cast<int(WINAPI*)(void*, DWORD*)>(Original("GdipGetSolidFillColor"));
-        if (!On() || !kind || !read || !Wide(static_cast<int>(w), static_cast<int>(h)) || kind(brush, &type) != 0 || type != 0 // BrushTypeSolidColor
-            || read(brush, &color) != 0 || (to = Argb(color, Surface)) == color) return draw();
-        Plus("GdipSetSolidFillColor", brush, to);
-        const auto result = draw();
-        Plus("GdipSetSolidFillColor", brush, color);
+        if (!On() || !kind || !read || !Original("GdipDeleteBrush") || !Wide(static_cast<int>(w), static_cast<int>(h)) || kind(brush, &type) != 0 || type != 0 // BrushTypeSolidColor
+            || read(brush, &color) != 0 || (to = Argb(color, Surface)) == color) return draw(brush);
+        void* other = nullptr; // never the program's own brush changed: another thread may be using it
+        if (Plus("GdipCreateSolidFill", to, &other) != 0 || !other) return draw(brush);
+        const auto result = draw(other);
+        Plus("GdipDeleteBrush", other);
         return result;
     }
-    int WINAPI HookGdipFillRectangle(void* g, void* b, float x, float y, float w, float h) { return Filled(b, w, h, [&] { return Plus("GdipFillRectangle", g, b, x, y, w, h); }); }
-    int WINAPI HookGdipFillRectangleI(void* g, void* b, int x, int y, int w, int h) { return Filled(b, static_cast<float>(w), static_cast<float>(h), [&] { return Plus("GdipFillRectangleI", g, b, x, y, w, h); }); }
+    int WINAPI HookGdipFillRectangle(void* g, void* b, float x, float y, float w, float h) { return Filled(b, w, h, [&](void* with) { return Plus("GdipFillRectangle", g, with, x, y, w, h); }); }
+    int WINAPI HookGdipFillRectangleI(void* g, void* b, int x, int y, int w, int h) { return Filled(b, static_cast<float>(w), static_cast<float>(h), [&](void* with) { return Plus("GdipFillRectangleI", g, with, x, y, w, h); }); }
 
     // ---- the table and the patching ----
 
@@ -509,7 +520,8 @@ namespace
         HOOK("gdiplus.dll", GdipCreateLineBrushFromRect), HOOK("gdiplus.dll", GdipCreateLineBrushFromRectI),
         HOOK("gdiplus.dll", GdipCreateLineBrushFromRectWithAngle), HOOK("gdiplus.dll", GdipCreateLineBrushFromRectWithAngleI),
         HOOK("gdiplus.dll", GdipFillRectangle), HOOK("gdiplus.dll", GdipFillRectangleI),
-        { L"gdiplus.dll", "GdipGetBrushType", nullptr, {} }, { L"gdiplus.dll", "GdipGetSolidFillColor", nullptr, {} }, // only asked
+        { L"gdiplus.dll", "GdipGetBrushType", nullptr, {} }, { L"gdiplus.dll", "GdipGetSolidFillColor", nullptr, {} },
+        { L"gdiplus.dll", "GdipDeleteBrush", nullptr, {} }, // only called
     };
 #undef HOOK
 
@@ -659,7 +671,11 @@ namespace
     void PatchHeld(HMODULE module)
     {
         __try { PatchImports(module); }
-        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH) { g_dirty = true; }
+        __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
+        {
+            static std::atomic<int> faults{ 0 }; // a module that can never be read doesn't bring a pass with every window
+            if (++faults < 20) g_dirty = true;
+        }
     }
 
     bool InWindows(HMODULE module)
