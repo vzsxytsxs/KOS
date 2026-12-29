@@ -572,6 +572,17 @@
                                                         </DockPanel>
                                                     </Expander.Header>
                                                 </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmKeepOffHelp}" AutomationProperties.Name="{x:Static t:Txt.GmKeepOffName}" AutomationProperties.HelpText="{x:Static t:Txt.GmKeepOffHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysKeepOff}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmKeepOffName}" AutomationProperties.HelpText="{x:Static t:Txt.GmKeepOffHelp}" />
+                                                            <StackPanel VerticalAlignment="Center">
+                                                                <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmKeepOffName}" />
+                                                                <TextBlock Text="{Binding KeepOffProblem}" Foreground="{StaticResource WarningBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,2,0,0" Visibility="{Binding KeepOffProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}" />
+                                                            </StackPanel>
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
                                                 <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmLowDiskHelp}" AutomationProperties.Name="{x:Static t:Txt.GmLowDiskName}" AutomationProperties.HelpText="{x:Static t:Txt.GmLowDiskHelp}">
                                                     <Expander.Header>
                                                         <DockPanel>

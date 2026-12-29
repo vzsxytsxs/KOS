@@ -22,7 +22,7 @@ public sealed class DirectedThread
 public enum CompositorRefusal { None, TooFewCores, TooManyProcessors }
 
 /// <summary>Journal of a process given default CPU sets (<see cref="Mask"/>); <see cref="Previous"/> comes back on restore (0 = none).</summary>
-public sealed class PlacedProcess
+public sealed class PlacedProcess : IProcessChange
 {
     public int Pid { get; set; }
     public long Create { get; set; }
@@ -128,11 +128,14 @@ public sealed class ThreadDirector(CpuTopology topo)
         {
             if (_compositor != 0) changed |= KeepCompositor(state, snapshot, game.SessionId);
             if (nowMs - _windowStart >= WindowMs) changed |= Rebalance(state, game, threadHasRule, nowMs);
-            if (s.MoveBackground) changed |= Move(state, snapshot, leaveAlone);
+            if (Moves(s)) changed |= Move(state, snapshot, leaveAlone);
             if (s.NormalizePriorities) changed |= Lower(state, snapshot, leaveAlone);
         }
         return changed;
     }
+
+    /// <summary>Other programs leave the game's cores: the director's own option, or the one that also works without it.</summary>
+    internal static bool Moves(GamemodeSystemSettings s) => s.MoveBackground || s.MoveBackgroundAlone;
 
     /// <summary>Turned off while gamemode is on: undoes what it did.</summary>
     public void Stop(GamemodeSystemState state)
@@ -699,7 +702,7 @@ public sealed class ThreadDirector(CpuTopology topo)
         return true;
     }
 
-    static bool Unplace(PlacedProcess p, CpuTopology topo)
+    internal static bool Unplace(PlacedProcess p, CpuTopology topo)
     {
         using var h = ProcessControl.Open(p.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
         if (h is null || !Affinity.Same(h, p.Create) || ProcessControl.ReadCpuSets(h, topo) != p.Mask) return false;

@@ -167,6 +167,38 @@ public static class BackgroundChanges
         new("disk and memory priority low", s => s.LoweredDiskMemory, Plan, c => Swap(c, IoNormal, IoLow, MemoryNormal, MemoryLow), Raise)
         { Front = front ?? ForegroundWatch.FrontPid, Save = save ?? GamemodeSystem.Save, ImagePath = imagePath ?? ProcessControl.ImagePath };
 
+    /// <summary>
+    /// Where the programs behind the game go: every processor but the game's, which are the ones chosen in Game cores (<paramref name="chosen"/>), else the ones the
+    /// thread director would give it (<see cref="ThreadDirector.GameCores"/>), with both threads of each core: beside the game on the same core is no place for others.
+    /// 0 = none left over: nothing to do on this CPU.
+    /// </summary>
+    public static ulong LeftOver(CpuTopology topo, ulong? chosen)
+    {
+        var game = chosen is { } c and not 0 ? c : ThreadDirector.GameCores(topo, 0);
+        foreach (var core in topo.Cores)
+        {
+            var whole = core.Aggregate(0UL, (m, l) => m | 1UL << l.Index);
+            if ((whole & game) != 0) game |= whole;
+        }
+        return topo.AllMask & ~game;
+    }
+
+    /// <summary>CPU sets on the processors <paramref name="target"/> says, for a program that has no CPU sets or affinity of its own.</summary>
+    internal static BackgroundSweep<PlacedProcess> OffGameCores(CpuTopology topo, Func<ulong> target, Func<int>? front = null, Action<GamemodeSystemState>? save = null, Func<int, string?>? imagePath = null) =>
+        new("kept off the game's cores", s => s.KeptOff, (p, _) => // CPU sets aren't inherited: nothing to tell apart
+        {
+            using var h = ProcessControl.Open(p.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
+            return h is not null && Affinity.Same(h, p.CreateTime) && ProcessControl.ReadCpuSets(h, topo) is 0 && Native.GetProcessAffinityMask(h, out var mask, out var system) && mask == system
+                ? new PlacedProcess { Pid = p.Pid, Create = p.CreateTime, Mask = target() } : null;
+        }, c =>
+        {
+            using var h = ProcessControl.Open(c.Pid, Native.ProcessQueryLimited | Native.ProcessSetLimited);
+            if (h is null || !Affinity.Same(h, c.Create) || ProcessControl.ReadCpuSets(h, topo) is not 0) return false;
+            var ids = topo.CpuSetIds(c.Mask);
+            return Native.SetProcessDefaultCpuSets(h, ids, (uint)ids.Length);
+        }, c => ThreadDirector.Unplace(c, topo))
+        { Front = front ?? ForegroundWatch.FrontPid, Save = save ?? GamemodeSystem.Save, ImagePath = imagePath ?? ProcessControl.ImagePath };
+
     static bool Raise(LoweredProcess c) => Swap(c, IoLow, IoNormal, MemoryLow, MemoryNormal);
 
     static LoweredProcess? Plan(ProcessEntry p, bool inherited)
