@@ -17,11 +17,11 @@ public class VideoPackagingTests
     {
         var iss = Read("installer", "KOS-Setup.iss");
         Assert.Matches(@"(?m)^Name: ""video""; Description: ""[^""]+""; Types: default\r?$", iss); // ticked on a new install
-        Assert.Contains("PartCount = 9;", iss);
+        Assert.Contains("PartCount = 10;", iss);
         Assert.Contains("Parts[8] := 'video';", iss);
         Assert.Contains("'video': Result := 'KosVideo.exe';", iss);
         Assert.Contains("'video': Result := 'KosVideo.zip';", iss);
-        Assert.Contains("(Part <> 'video');", iss); // a native program: it doesn't ask for the .NET runtime
+        Assert.Contains("(Part <> 'video') and", iss); // a native program: it doesn't ask for the .NET runtime
         Assert.Contains("(Run(Video, '--register') <> 0)", iss);
         // an update from a setup that didn't have the part ticks it: every part from the recorded count on (TickNewParts)
         Assert.Contains("for I := First to PartCount - 1 do WizardForm.ComponentsList.Checked[I] := True;", iss);
@@ -107,6 +107,7 @@ public class VideoPackagingTests
         var bin = Path.Combine(Repo(), "shell", "bin");
         Assert.Empty(Exports(Path.Combine(bin, "KosVideo.exe")));
         Assert.Empty(Exports(Path.Combine(bin, "KosPhotos.exe")));
+        Assert.Empty(Exports(Path.Combine(bin, "KosTasks.exe")));
         // the reader of the table works: the DLLs' are there
         Assert.Contains("KosVideoInspect", Exports(Path.Combine(bin, "KosVideoCore.dll")));
         Assert.Contains("KosVideoTestClip", Exports(Path.Combine(bin, "KosVideoCore.dll")));

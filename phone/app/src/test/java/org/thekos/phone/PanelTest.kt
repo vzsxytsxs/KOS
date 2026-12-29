@@ -151,7 +151,7 @@ class PanelTest {
 
     /** What a notification says never reaches a log or a file: nothing in the app writes either from the panel's code. */
     @Test fun the_panel_s_code_writes_no_log_and_no_file() {
-        for (name in listOf("PanelMirror.kt", "KosNotifications.kt", "PhonePanelService.kt", "PanelScreen.kt")) {
+        for (name in listOf("PanelMirror.kt", "KosNotifications.kt", "PhonePanelService.kt", "PanelScreen.kt", "PanelMoves.kt")) {
             val text = File("src/main/java/org/thekos/phone/$name").readText()
             assertFalse(name, Regex("""\bLog\.|println|printStackTrace|FileOutputStream|openFileOutput|\.writeText""").containsMatchIn(text))
         }
