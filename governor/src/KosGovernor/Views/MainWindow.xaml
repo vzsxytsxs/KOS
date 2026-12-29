@@ -1159,6 +1159,14 @@
                                                         </DockPanel>
                                                     </Expander.Header>
                                                 </Expander>
+                                                <Expander Style="{StaticResource GmRow}" Content="{x:Static t:Txt.GmFrameThreadHelp}" AutomationProperties.Name="{x:Static t:Txt.GmFrameThreadName}" AutomationProperties.HelpText="{x:Static t:Txt.GmFrameThreadHelp}">
+                                                    <Expander.Header>
+                                                        <DockPanel>
+                                                            <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" IsChecked="{Binding SysFrameThread}" IsEnabled="{Binding SysDirector}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="{x:Static t:Txt.GmFrameThreadName}" AutomationProperties.HelpText="{x:Static t:Txt.GmFrameThreadHelp}" />
+                                                            <TextBlock Style="{StaticResource GmName}" Text="{x:Static t:Txt.GmFrameThreadName}" />
+                                                        </DockPanel>
+                                                    </Expander.Header>
+                                                </Expander>
                                             </StackPanel>
                                         </Border>
                                         <!-- The rules it follows, for the Now tab to make sense; the numbers are the engine's own. -->

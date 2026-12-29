@@ -51,6 +51,8 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// <summary>With every core taken, a thread at least this many times as busy as the weakest one with a core takes it, once it has been so for
     /// <see cref="SwapAfterMs"/>; at most one change every <see cref="SwapEveryMs"/>.</summary>
     internal const double SwapFactor = 2;
+    /// <summary>With the frame thread option, the thread that delivers the frames goes first among busy ones when it is within this share of the busiest.</summary>
+    internal const double FrameTie = 0.1;
     internal const long SwapAfterMs = 5_000, SwapEveryMs = 10_000;
     /// <summary>A thread busier than this with fewer context switches per second spins on a wait: a core of its own would be wasted on it.</summary>
     internal const double SpinShare = 0.5, SpinSwitches = 200;
@@ -112,6 +114,10 @@ public sealed class ThreadDirector(CpuTopology topo)
     long _placementAt;
     /// <summary>Opens a thread of the game to read or change it (a test counts and refuses them).</summary>
     internal Func<int, uint, SafeAccessTokenHandle?> OpenThread { get; init; } = ThreadControl.Open;
+    /// <summary>Which thread delivers the game's frames, with <see cref="GamemodeSystemSettings.FrameThread"/> on: nothing is traced without it.</summary>
+    internal Func<int, IFrameThread> Frames { get; init; } = FrameTrace.Start;
+    IFrameThread? _frames;
+    bool _framesFailed;
     /// <summary>Writes the journal (a test keeps its own, not the one file every test would share).</summary>
     internal Action<GamemodeSystemState> SaveJournal { get; init; } = GamemodeSystem.Save;
     /// <summary>Clock of the history and the snapshot (a test sets it).</summary>
@@ -152,12 +158,33 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         if (game is not null && _game is not null)
         {
+            FollowFrames(s.FrameThread && _cores.Count > 0, game); // with no core to give, nothing asks who delivers them
             if (_compositor != 0) changed |= KeepCompositor(state, snapshot, game.SessionId);
             if (nowMs - _windowStart >= WindowMs) changed |= Rebalance(state, game, threadHasRule, nowMs);
             if (Moves(s)) changed |= Move(state, snapshot, leaveAlone);
             if (s.NormalizePriorities) changed |= Lower(state, snapshot, leaveAlone);
         }
         return changed;
+    }
+
+    /// <summary>The trace of who delivers the frames: opened once per game while the option is on, closed as soon as it is off.</summary>
+    void FollowFrames(bool wanted, ProcessEntry game)
+    {
+        if (!wanted) { StopFrames(); return; }
+        if (_frames is not null || _framesFailed) return;
+        try { _frames = Frames(game.Pid); }
+        catch (Exception ex)
+        {
+            _framesFailed = true;
+            Log.Warn($"Thread director: the thread that delivers {game.Name}'s frames can't be followed ({ex.Message}); decided by CPU use alone.");
+        }
+    }
+
+    void StopFrames()
+    {
+        _frames?.Dispose();
+        _frames = null;
+        _framesFailed = false;
     }
 
     /// <summary>Other programs leave the game's cores: the director's own option, or the one that also works without it.</summary>
@@ -173,6 +200,7 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// <summary>Gamemode off: the journal is undone by <see cref="Restore"/>; this forgets the rest.</summary>
     public void Reset()
     {
+        StopFrames();
         _game = null;
         _compositor = 0;
         _dwm = null;
@@ -514,13 +542,16 @@ public sealed class ThreadDirector(CpuTopology topo)
         var ids = isolated.Select(t => (t.Tid, t.Create)).ToHashSet();
         changed |= WidenOrNarrow(state, game, SharedLoad(raw, ids, GameMask(topo.AllMask, _gameCores, Reserved, _compositor)), seconds);
         if (_cores.Count == 0) return changed;
+        var frame = _frames?.Take() is { } presenter ? game.Threads.Where(t => t.Tid == presenter).Select(t => ((int, long)?)(t.Tid, t.CreateTime)).FirstOrDefault() : null;
+        // The one that delivers the frames, with that option on, keeps its core however little it uses.
         // An isolated thread keeps its core until it has been under the keep share ReleaseSamples times in a row.
-        foreach (var key in ids) _low[key] = measured.Any(m => m.Key == key && m.Busy >= KeepShare) ? 0 : _low.GetValueOrDefault(key) + 1;
+        foreach (var key in ids) _low[key] = key == frame || measured.Any(m => m.Key == key && m.Busy >= KeepShare) ? 0 : _low.GetValueOrDefault(key) + 1;
         foreach (var key in _low.Keys.Where(k => !ids.Contains(k)).ToList()) _low.Remove(key);
         measured = measured.Select(m => ids.Contains(m.Key) && _low.GetValueOrDefault(m.Key) < ReleaseSamples ? (m.Key, Math.Max(m.Busy, KeepShare)) : m).ToList();
         var candidates = measured.Where(m => ids.Contains(m.Key)
             || m.Busy >= HeavyShare && !_refused.Contains(m.Key) && !IsSpinner(m.Busy, rates.TryGetValue(m.Key, out var r) ? r : null)).ToList();
         var (release, add) = Choose(candidates, ids);
+        if (frame is { } f) add = FrameFirst(add, f, k => smooth[k]);
         ulong? affinity = null;
         // Opened only when a core is there for it.
         bool Allowed((int, long) key) => Eligible(key, () => affinity ??= Affinity.Read(game.Pid, game.CreateTime), threadHasRule, nowMs);
@@ -544,7 +575,7 @@ public sealed class ThreadDirector(CpuTopology topo)
             free.Dequeue();
             changed = true;
         }
-        changed |= Swap(state, game, candidates, Allowed, nowMs);
+        changed |= Swap(state, game, candidates, Allowed, frame, nowMs);
         // Only now, with the thread really on its core, the rest of the game leaves it; a core left empty goes back to the game after a while.
         Hold(_held, state.Isolated.Where(t => t.Pid == game.Pid).Select(t => t.Mask), nowMs);
         changed |= PlaceGame(state, game);
@@ -571,12 +602,12 @@ public sealed class ThreadDirector(CpuTopology topo)
     /// No core is free: a waiting thread takes the weakest one's when it has stayed far busier for long enough (<see cref="Outgrown"/>). The
     /// newcomer goes first: refused, the other keeps its core.
     /// </summary>
-    bool Swap(GamemodeSystemState state, ProcessEntry game, List<((int Tid, long Create) Key, double Busy)> candidates, Func<(int, long), bool> allowed, long nowMs)
+    bool Swap(GamemodeSystemState state, ProcessEntry game, List<((int Tid, long Create) Key, double Busy)> candidates, Func<(int, long), bool> allowed, (int, long)? frame, long nowMs)
     {
         var own = state.Isolated.Where(t => t.Pid == game.Pid).ToList();
         if (own.Count < _cores.Count) { _over.Clear(); return false; }
         double Busy(DirectedThread t) => _smooth.GetValueOrDefault((t.Tid, t.Create)); // the measured one is held up at the keep share
-        var weakest = own.MinBy(Busy)!;
+        if (own.Where(t => (t.Tid, t.Create) != frame).MinBy(Busy) is not { } weakest) { _over.Clear(); return false; } // the frame thread's core is never taken
         var waiting = candidates.Where(c => !own.Exists(t => (t.Tid, t.Create) == c.Key)).OrderByDescending(c => c.Busy).ToList();
         foreach (var key in Outgrown(_over, waiting, Busy(weakest), _swapped, nowMs))
         {
@@ -592,6 +623,10 @@ public sealed class ThreadDirector(CpuTopology topo)
         }
         return false;
     }
+
+    /// <summary>The busy threads in the order they get a core, with the one that delivers the frames first when it is about as busy as the busiest (<see cref="FrameTie"/>).</summary>
+    internal static List<T> FrameFirst<T>(List<T> busiest, T frame, Func<T, double> busy) where T : notnull =>
+        busiest.Contains(frame) && busy(frame) >= busy(busiest[0]) - FrameTie ? busiest.Where(t => t.Equals(frame)).Concat(busiest.Where(t => !t.Equals(frame))).ToList() : busiest;
 
     /// <summary>
     /// The waiting threads that may take the weakest one's core now, busiest first: at least <see cref="SwapFactor"/> times as busy in every

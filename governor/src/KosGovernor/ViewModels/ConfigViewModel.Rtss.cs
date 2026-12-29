@@ -116,6 +116,12 @@ public sealed partial class ConfigViewModel
         set { if (value != Sys.AvoidInterrupts) SetSystem(s => s.AvoidInterrupts = value, Txt.GcSaved); }
     }
 
+    public bool SysFrameThread
+    {
+        get => Sys.FrameThread;
+        set { if (value != Sys.FrameThread) SetSystem(s => s.FrameThread = value, Txt.GcSaved); }
+    }
+
     public bool SysWifi
     {
         get => Sys.WifiLowLatency;
