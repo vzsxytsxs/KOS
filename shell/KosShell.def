@@ -7,3 +7,6 @@ EXPORTS
     DarkHook
     FolderHook
     MenuHook
+    FileDialogHook
+    DarkTarget
+    DarkColorOf
