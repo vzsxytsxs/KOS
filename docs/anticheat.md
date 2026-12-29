@@ -73,6 +73,8 @@ In safe mode, KOS Governor acts on the profile's settings without these (`AntiCh
 
 The log says once, when it takes effect, what is skipped and that rules that only set a program's own priority or CPU sets still apply as configured.
 
+KOS Toolbox's BIOS page also reads it: with the switch on, the recommended value of VT-d and the IOMMU is *Auto* (or *Enabled*) instead of off, and one already on *Enabled* stays there. On or off, writing one of them off asks first.
+
 ### What it does not do
 
 - It does not guarantee that any anti-cheat accepts the PC.
@@ -80,6 +82,7 @@ The log says once, when it takes effect, what is skipped and that rules that onl
 - It does not close an RTSS you started yourself (or one an engine that has restarted since had started), and it does not unload an RW that is already installed: the pinned sign-in script (`bin\3\XHCI-IMOD-Interval.ps1`, hash-pinned) loads the driver at sign-in whatever the switch says. The check reports that (`rw-installed`; fix: turn *USB interrupt moderation off* off).
 - It does not change a Windows protection (VBS, memory integrity, the driver blocklist, KOS Firewall, test signing): those are the user's own switches; the check lists them.
 - It does not touch KOS Shell: its DLL goes into Explorer and some Windows programs, never into games (`DarkApps.cs`); the check reports it as information only.
+- KOS Tasks opens no process to show it: the disk and network of each process, for an administrator, come from the system's list and from Windows' own network events. Its actions always leave an anti-cheat's processes alone (known by name; not one that runs from a user's own folder) and, with the switch on, games too ([tasks.md](tasks.md#what-it-can-do-to-a-process)).
 
 ## The check
 

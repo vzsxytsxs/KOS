@@ -8,8 +8,13 @@ public enum Hive { CurrentUser, LocalMachine }
 /// <summary>A registry value. DWORD/QWORD are compared numerically.</summary>
 public sealed class RegistrySetting : ISetting
 {
+    /// <summary>In a path: the SID of the user signed in to this session (<see cref="SignedInUser"/>; HKLM keys Windows keeps per user, such as PolicyManager\current\SID).</summary>
+    public const string UserSid = "{user-sid}";
+
     public Hive Hive { get; }
     public string Path { get; }
+    /// <summary><see cref="Path"/> with <see cref="UserSid"/> filled in: what is read and written. The setting's key keeps the placeholder.</summary>
+    internal string RealPath => Path.Contains(UserSid, StringComparison.Ordinal) ? Path.Replace(UserSid, SignedInUser.Sid()) : Path;
     public string Name { get; }
     public RegistryValueKind Kind { get; }
 
@@ -50,7 +55,7 @@ public sealed class RegistrySetting : ISetting
     public string? Read()
     {
         using var root = Root;
-        using var key = root.OpenSubKey(Path, writable: false);
+        using var key = root.OpenSubKey(RealPath, writable: false);
         var raw = key?.GetValue(Name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
         return raw switch
         {
@@ -80,11 +85,11 @@ public sealed class RegistrySetting : ISetting
         using var root = Root;
         if (value is null)
         {
-            using var existing = root.OpenSubKey(Path, writable: true);
+            using var existing = root.OpenSubKey(RealPath, writable: true);
             existing?.DeleteValue(Name, throwOnMissingValue: false);
             return;
         }
-        using var key = root.CreateSubKey(Path, writable: true)
+        using var key = root.CreateSubKey(RealPath, writable: true)
             ?? throw new InvalidOperationException($"Couldn't open {Display}");
         object data = Kind switch
         {

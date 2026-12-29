@@ -5,7 +5,7 @@
 
     <!-- ===================== BIOS (AMI SCEWIN) ===================== -->
     <!-- One setting: its name, the ★ recommended value and the value (list, number or read-only); the bar on the left marks a pending
-         change. Its help, the previous value and the BIOS default open under it when the row is selected. -->
+         change. Its help, why KOS recommends that value on this processor, the previous value and the BIOS default open under it when the row is selected. -->
     <DataTemplate DataType="{x:Type vm:BiosSettingRow}">
         <StackPanel>
             <Grid MinHeight="34">
@@ -50,6 +50,8 @@
                 </StackPanel.Style>
                 <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Help}" TextWrapping="Wrap"
                            Visibility="{Binding Help, Converter={StaticResource NotEmptyToVis}}" />
+                <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Why}" Margin="0,2,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Why, Converter={StaticResource NotEmptyToVis}}" />
                 <TextBlock Style="{StaticResource Secondary}" FontSize="12" Text="{Binding Note}" Margin="0,2,0,0" TextWrapping="Wrap"
                            Visibility="{Binding Note, Converter={StaticResource NotEmptyToVis}}" />
             </StackPanel>
