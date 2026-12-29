@@ -132,6 +132,14 @@ namespace
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
     {
+        // Slanted lines (Disk Management's selected partition): the space between them takes the DC's background color.
+        if (LOGBRUSH log{}; rect && Dark(dc) && GetObjectW(brush, sizeof log, &log) && log.lbStyle == BS_HATCHED)
+        {
+            const auto back = SetBkColor(dc, Background(GetBkColor(dc)));
+            const auto result = FillRect(dc, rect, brush);
+            SetBkColor(dc, back);
+            return result;
+        }
         COLORREF color;
         if (rect && Dark(dc) && SolidBrush(dc, brush, color))
         {
