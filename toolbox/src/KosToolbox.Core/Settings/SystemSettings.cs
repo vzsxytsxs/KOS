@@ -258,8 +258,9 @@ public sealed class OptionalFeatureSetting(string name, bool enabledByDefault = 
     public void Write(string? value) => throw new NotSupportedException("A reviewed KOS script turns optional features on or off.");
 }
 
-/// <summary>A Windows exe that KOS turns off by renaming it to .old ("on" = .exe in place, "off" = renamed). Read-only: a reviewed KOS script renames it.</summary>
-public sealed class RenamedExeSetting(string key, string exe) : ISetting
+/// <summary>A Windows exe that KOS turns off by renaming it to .old ("on" = .exe in place, "off" = renamed). Read-only: a reviewed KOS script renames it.
+/// Both files say nothing, unless <paramref name="bothIsOn"/>: a Windows update put the .exe back, and the script replaces the older .old.</summary>
+public sealed class RenamedExeSetting(string key, string exe, bool bothIsOn = false) : ISetting
 {
     string Old => Path.ChangeExtension(exe, ".old");
     public string Key => key;
@@ -268,7 +269,7 @@ public sealed class RenamedExeSetting(string key, string exe) : ISetting
     public string? Unavailable() => File.Exists(exe) || File.Exists(Old) ? null : Txt.FileMissing(exe);
     public string? Read() => (File.Exists(exe), File.Exists(Old)) switch
     {
-        (true, true) => throw new InvalidOperationException(Txt.RenamedBoth(exe)),
+        (true, true) => bothIsOn ? "on" : throw new InvalidOperationException(Txt.RenamedBoth(exe)),
         var (on, off) => StartMenus.HostState(on, off),
     };
     public void Write(string? value) => throw new NotSupportedException("A reviewed KOS script renames this file.");

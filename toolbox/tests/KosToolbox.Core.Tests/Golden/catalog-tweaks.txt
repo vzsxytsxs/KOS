@@ -2653,7 +2653,7 @@ tweak start-menu
   Compatibility = null
   ConfirmationNote = "Windows\u0027 own Start menu is off now: if KOS Start can\u0027t open, the Windows key opens nothing. To get it back, choose Windows here (Win\u002BR, then KOS Toolbox, works without a Start menu)."
   ConfirmationOption = "kosstart"
-  Description = "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell."
+  Description = "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work), and Windows\u0027 quick settings the same way (ShellHost.exe), since KOS Start has its own panel; Win\u002BP (project), Win\u002BK (cast) and Ctrl\u002BWin\u002BV (sound output) then open nothing. Both are off for every account on this PC. It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu and quick settings. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old, brings back Windows\u0027 quick settings and starts Open-Shell."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Start menu"
@@ -2681,11 +2681,11 @@ tweak start-menu
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD | args "3" | stdin null | admin True | timeout 00:05:00 }
-    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD | args "2" | stdin null | admin True | timeout 00:05:00 }
-    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD | args "1" | stdin null | admin True | timeout 00:05:00 }
+    kosstart: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B | args "3" | stdin null | admin True | timeout 00:05:00 }
+    openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B | args "2" | stdin null | admin True | timeout 00:05:00 }
+    windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell. Visuals Start menu"
+  SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work), and Windows\u0027 quick settings the same way (ShellHost.exe), since KOS Start has its own panel; Win\u002BP (project), Win\u002BK (cast) and Ctrl\u002BWin\u002BV (sound output) then open nothing. Both are off for every account on this PC. It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu and quick settings. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old, brings back Windows\u0027 quick settings and starts Open-Shell. Visuals Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; shell\\start (KOS Start)"
@@ -2700,6 +2700,22 @@ tweak start-menu
         Targets = {
           kosstart: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
           openshell: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
+          windows: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = True
+        Setting = { RenamedExeSetting
+            Display = "\u003Cwindir\u003E\\System32\\ShellHost.exe (.old = off)"
+            Key = "file:shell-host"
+            MachineWide = True
+            field <bothIsOn>P = True
+            field <exe>P = "\u003Cwindir\u003E\\System32\\ShellHost.exe"
+            field <key>P = "file:shell-host"
+          }
+        Targets = {
+          kosstart: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
+          openshell: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
           windows: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
         }
       }
@@ -4396,6 +4412,7 @@ tweak windows-search
             Display = "\u003Cwindir\u003E\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe (.old = off)"
             Key = "file:search-host"
             MachineWide = True
+            field <bothIsOn>P = False
             field <exe>P = "\u003Cwindir\u003E\\SystemApps\\MicrosoftWindows.Client.CBS_cw5n1h2txyewy\\SearchHost.exe"
             field <key>P = "file:search-host"
           }
@@ -4422,6 +4439,64 @@ tweak windows-search
           no-index: Target { Ignore = True, Value = , AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           on: Target { Ignore = True, Value = , AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "System"
+  WindowsDefault = "on"
+tweak shell-experience-host
+  Ask = null
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, the notification and calendar panel (the clock, Win\u002BN), Windows\u0027 own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Search and notifications"
+  Id = "shell-experience-host"
+  Kind = Toggle
+  KosDefault = "on"
+  LessSecureOption = null
+  Measurable = False
+  Name = "Windows notifications and calendar (ShellExperienceHost)"
+  NeedsAdmin = True
+  Options = [
+    TweakOption { Key = off, Label = Disabled }
+    TweakOption { Key = on, Label = Enabled }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {
+    off: script { Setup\3-Support\Windows Features\ShellExperienceHost Enable-Disable.bat | sha256 461FFB73BB5BD7310764C4429BFAA89950AE01C5A75C7FDDC6E23D4447D690AB | args "2" | stdin null | admin True | timeout 00:05:00 }
+    on: script { Setup\3-Support\Windows Features\ShellExperienceHost Enable-Disable.bat | sha256 461FFB73BB5BD7310764C4429BFAA89950AE01C5A75C7FDDC6E23D4447D690AB | args "1" | stdin null | admin True | timeout 00:05:00 }
+  }
+  SearchText = "Windows notifications and calendar (ShellExperienceHost) The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, the notification and calendar panel (the clock, Win\u002BN), Windows\u0027 own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then. System Search and notifications"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "Setup\\3-Support\\Windows Features\\ShellExperienceHost Enable-Disable.bat"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RenamedExeSetting
+            Display = "\u003Cwindir\u003E\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe (.old = off)"
+            Key = "file:shell-experience-host"
+            MachineWide = True
+            field <bothIsOn>P = True
+            field <exe>P = "\u003Cwindir\u003E\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe"
+            field <key>P = "file:shell-experience-host"
+          }
+        Targets = {
+          off: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
         }
       }
   ]

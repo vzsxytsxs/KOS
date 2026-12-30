@@ -67,6 +67,7 @@ public static partial class KosCatalog
         "cross-device-resume",
         "diagnostics-services",
         "windows-search",
+        "shell-experience-host",
         "themes-service",
         "quick-access",
         "visual-effects",

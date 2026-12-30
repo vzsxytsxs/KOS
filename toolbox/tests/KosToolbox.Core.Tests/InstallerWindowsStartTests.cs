@@ -47,13 +47,25 @@ public class InstallerWindowsStartTests
     {
         var body = Body(Iss(), "function InitializeUninstall: Boolean;");
         Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, "--setup firewall-off"));
+        // Turned off in the Toolbox, which the uninstall removes: back too, after the part that may stop it.
+        Assert.True(At(body, "if not RestoreWindowsStart then") < At(body, "RestoreNotifications;"));
+        Assert.Contains(@"ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost')", Body(Iss(), "procedure RestoreNotifications;"));
+        Assert.Contains("if Part = 'toolbox' then RestoreNotifications;", Body(Iss(), "procedure InstallParts;")); // the Toolbox alone taken away
     }
 
     [Fact]
     public void TheRenameRunsWindowsPowerShellByItsFullPath()
     {
-        var body = Body(Iss(), "function RestoreWindowsStart: Boolean;");
+        var body = Body(Iss(), "function RenameBack(Base, What: String): Boolean;");
         Assert.Contains(@"ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe')", body);
         Assert.DoesNotContain("/SW:0 powershell.exe", body);
+    }
+
+    [Fact]
+    public void WindowsQuickSettingsComeBackToo_EvenWhenOpenShellIsTheMenu()
+    {
+        var body = Body(Iss(), "function RestoreWindowsStart: Boolean;");
+        Assert.True(At(body, @"Result := RenameBack(ExpandConstant('{sys}\ShellHost')") < At(body, "Open-Shell"), "before the way out for Open-Shell");
+        Assert.Contains("StartMenuExperienceHost'), 'Windows'' Start menu') then Result := False;", body);
     }
 }

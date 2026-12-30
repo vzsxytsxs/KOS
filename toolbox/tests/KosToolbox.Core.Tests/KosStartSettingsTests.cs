@@ -188,6 +188,11 @@ public class KosStartSettingsTests
         var host = entry.Specs.Single(s => s.Setting is StartMenuHostSetting).Targets;
         Assert.Equal(host["openshell"], host["kosstart"]);
         Assert.NotEqual(host["windows"], host["kosstart"]);
+        // Windows' quick settings (ShellHost.exe) go off only with KOS Start, which has its own panel; optional: older Windows versions don't have the file.
+        var quick = entry.Specs.Single(s => s.Setting.Key == "file:shell-host");
+        Assert.Equal((Target.Set("off"), Target.Set("on"), Target.Set("on")), (quick.Targets["kosstart"], quick.Targets["windows"], quick.Targets["openshell"]));
+        Assert.True(quick.Optional);
+        Assert.Contains(@"\System32\ShellHost.exe", quick.Setting.Display);
         Assert.Equal("kosstart", entry.ConfirmationOption); // the user is told after applying that Windows' menu is off and how to get it back
         Assert.Contains("Windows key opens nothing", entry.ConfirmationNote);
         // Open-Shell's switch is optional: an installation without Open-Shell still has the entry.
@@ -197,6 +202,18 @@ public class KosStartSettingsTests
         Assert.Equal(["B5c", "B1", "B3"], layout.Options.Select(o => o.Key));
         Assert.Equal("B5c", layout.KosDefault);
         Assert.Contains("recent", layout.ConfirmationNote); // the user is told what B3 needs when choosing it
+    }
+
+    [Fact]
+    public void ShellExperienceHost_IsItsOwnOption_OnByDefault_AndSaysWhatIsLost()
+    {
+        var entry = KosCatalog.Tweaks.Single(t => t.Id == "shell-experience-host");
+        Assert.Equal(("on", "on"), (entry.KosDefault, entry.WindowsDefault));
+        Assert.Equal(("1", "2"), (entry.Scripts["on"].Args, entry.Scripts["off"].Args));
+        Assert.Contains(@"\ShellExperienceHost.exe", Assert.Single(entry.Specs).Setting.Display);
+        foreach (var lost in new[] { "notification pop-ups", "calendar", "right-click menu", "Share" }) Assert.Contains(lost, entry.Description);
+        // KOS Start never touches it (user decision, 2026-12-26).
+        Assert.DoesNotContain(KosCatalog.Tweaks.Single(t => t.Id == "start-menu").Specs, s => s.Setting.Key == "file:shell-experience-host");
     }
 
     [Fact]

@@ -93,6 +93,13 @@ namespace
         const std::wstring exe = std::wstring(windows) + L"\\SystemApps\\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\\StartMenuExperienceHost.exe";
         return GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES;
     }
+    // The same for Windows' quick settings (ShellHost.exe): renamed away, a press the quick panel is late for waits for it.
+    std::atomic<bool> g_windowsQuick{ true };
+    bool WindowsQuickThere()
+    {
+        wchar_t system[MAX_PATH];
+        return !GetSystemDirectoryW(system, MAX_PATH) || GetFileAttributesW((std::wstring(system) + L"\\ShellHost.exe").c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
     HWND g_menu;
     bool g_perf;
 #ifdef KOS_START_PROBE
@@ -3492,7 +3499,7 @@ namespace
         }
         InstallKeyHook();
         UINT_PTR claimTimer = 0;
-        bool claimPanel = false; // the press that waits is the quick panel's: a late one always goes to Windows' own panel, which is there
+        bool claimPanel = false; // the press that waits is the quick panel's: a late one goes to Windows' own panel when it is there
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
         {
             // The thread's own messages are thread messages (no window): one posted to the KosStart.Claim window is just a window message.
@@ -3514,7 +3521,7 @@ namespace
                 const bool panel = m.wParam == 4 || m.wParam == 5;
                 if (ClaimStep(false, g_claim, g_windowsStart) == ClaimNext::Wait)
                 {
-                    if (panel && !claimPanel) { WindowsPanel(); continue; } // the menu's thread is stuck on a Start press
+                    if (panel && !claimPanel && g_windowsQuick) { WindowsPanel(); continue; } // the menu's thread is stuck on a Start press
                     Log(L"a press while the last one still waits for the menu: dropped (it opens once)");
                     continue;
                 }
@@ -3528,10 +3535,10 @@ namespace
                 KillTimer(nullptr, claimTimer);
                 claimTimer = 0;
                 int pending = Pending;
-                const ClaimNext next = ClaimStep(true, g_claim, claimPanel || g_windowsStart);
+                const ClaimNext next = ClaimStep(true, g_claim, claimPanel ? g_windowsQuick : g_windowsStart);
                 if (next == ClaimNext::Abandon && g_claim.compare_exchange_strong(pending, Abandoned) && claimPanel) { Log(L"the quick panel didn't take the press in time: Windows' own"); WindowsPanel(); }
                 else if (next == ClaimNext::Abandon && g_claim == Abandoned && !claimPanel) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
-                else if (g_claim == Pending) Log(L"the menu is late and Windows' Start menu is off: it opens when the menu takes the press");
+                else if (g_claim == Pending) Log(L"the menu is late and Windows' own is off: it opens when the menu takes the press");
                 else if (g_perf) Log(L"perf: claimed in time");
             }
 #ifdef KOS_START_PROBE
@@ -3599,6 +3606,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     PlaceMenu();
     std::thread(SearchThread).detach();
     g_windowsStart = WindowsStartThere();
+    g_windowsQuick = WindowsQuickThere();
+    if (!g_windowsQuick) Log(L"Windows' quick settings are off (no ShellHost.exe): only the quick panel opens");
     Log(g_windowsStart ? L"Windows' Start menu is in place: it takes a press the menu is late for" : L"Windows' Start menu is off: a late press waits for this menu");
     if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
     if (CreatePanel(instance)

@@ -17,12 +17,13 @@ Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Printe
 Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Safe FiveM-Minecraft Services.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-14.cmd"; Flags: dontcopy
 Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Security Feature Toggle.ps1"; DestDir: "{tmp}"; DestName: "kos-pin-15.ps1"; Flags: dontcopy
 Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Serial Ports Enable-Disable.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-16.cmd"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-17.bat"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Taskmgr Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-18.bat"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\TextInputHost Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-19.bat"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-20.cmd"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\WIFI Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-21.bat"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-22.cmd"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-23.cmd"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\4-Tweaking\Bats\Configure Powersavings.bat"; DestDir: "{tmp}"; DestName: "kos-pin-24.bat"; Flags: dontcopy
-Source: "..\image\src\ProgramData\TheKOS\Setup\5-Cleanup\TheKOS Cleanup Script.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-25.cmd"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\ShellExperienceHost Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-17.bat"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-18.bat"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Taskmgr Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-19.bat"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\TextInputHost Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-20.bat"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Utilman Enable-Disable.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-21.cmd"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\WIFI Enable-Disable.bat"; DestDir: "{tmp}"; DestName: "kos-pin-22.bat"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Windows Search Enable-Disable.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-23.cmd"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-24.cmd"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\4-Tweaking\Bats\Configure Powersavings.bat"; DestDir: "{tmp}"; DestName: "kos-pin-25.bat"; Flags: dontcopy
+Source: "..\image\src\ProgramData\TheKOS\Setup\5-Cleanup\TheKOS Cleanup Script.cmd"; DestDir: "{tmp}"; DestName: "kos-pin-26.cmd"; Flags: dontcopy

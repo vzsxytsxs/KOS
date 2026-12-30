@@ -783,33 +783,47 @@ begin
   LockOne('Setup', Download[1]);
   LockOne('tools', Download[2]); // the tools part is extracted here as administrator: only SYSTEM and Administrators write, Users read and run
 end;
-{ KOS Start turns Windows' own Start menu off (StartMenuExperienceHost.exe renamed to .old). Taking KOS Engine or its sign-in task away (only
-  the engine starts KOS Start) gives it back, unless Open-Shell is the menu (installed and starting): otherwise the PC would have no Start menu
-  at all. False = still off. }
-function RestoreWindowsStart: Boolean;
+{ Renames a Windows exe KOS turned off (Base without the extension) back from .old. True: it is in place, or there is nothing to rename. }
+function RenameBack(Base, What: String): Boolean;
 var
-  Smeh, SuperUser: String;
-  AutoStart: Cardinal;
+  SuperUser: String;
   Code: Integer;
 begin
   Result := True;
-  Smeh := ExpandConstant('{win}\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost');
-  if FileExists(Smeh + '.exe') or not FileExists(Smeh + '.old') then Exit;
-  if FileExists(ExpandConstant('{commonpf64}\Open-Shell\StartMenu.exe')) and
-    not (RegQueryDWordValue(HKCU, 'Software\OpenShell\StartMenu\Settings', 'AutoStart', AutoStart) and (AutoStart = 0)) then Exit;
-  // The app belongs to TrustedInstaller: renamed back through superUser (the Windows folder's, administrators-only), as the Start menu
+  if FileExists(Base + '.exe') or not FileExists(Base + '.old') then Exit;
+  // The file belongs to TrustedInstaller: renamed back through superUser (the Windows folder's, administrators-only), as the Start menu
   // script does. /ws waits for the rename and returns PowerShell's exit code; then the file is read back once. superUser's child runs as SYSTEM:
   // the command pins PSModulePath itself, whatever environment it gets.
   SuperUser := ExpandConstant('{win}\superUser64.exe');
   if not FileExists(SuperUser) then Code := -2
-  else if not Exec(SuperUser, '/ws "' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" -NoProfile $env:PSModulePath=''' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\Modules') + '''; Rename-Item -Path "' + Smeh + '.old" -NewName "StartMenuExperienceHost.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
+  else if not Exec(SuperUser, '/ws "' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe') + '" -NoProfile $env:PSModulePath=''' + ExpandConstant('{sys}\WindowsPowerShell\v1.0\Modules') + '''; Rename-Item -Path "' + Base + '.old" -NewName "' + ExtractFileName(Base) + '.exe"', '', SW_HIDE, ewWaitUntilTerminated, Code) then
     Code := -1;
-  if FileExists(Smeh + '.exe') then begin
-    Log('Windows'' Start menu turned back on (KOS Engine, which starts KOS Start, is removed or no longer starts at sign-in).');
+  if FileExists(Base + '.exe') then begin
+    Log(What + ' turned back on (what KOS put in its place is removed or no longer starts at sign-in).');
     Exit;
   end;
-  Log(Format('Windows'' Start menu couldn''t be renamed back through %s (exit code %d; -2: superUser is missing, -1: it didn''t start).', [SuperUser, Code]));
+  Log(Format('%s couldn''t be renamed back through %s (exit code %d; -2: superUser is missing, -1: it didn''t start).', [What, SuperUser, Code]));
   Result := False;
+end;
+
+{ KOS Start turns Windows' own Start menu and quick settings off (StartMenuExperienceHost.exe and ShellHost.exe renamed to .old). Taking KOS Engine
+  or its sign-in task away (only the engine starts KOS Start) gives them back; the Start menu not when Open-Shell is the menu (installed and
+  starting): otherwise the PC would have no Start menu at all. False = still off. }
+function RestoreWindowsStart: Boolean;
+var
+  AutoStart: Cardinal;
+begin
+  Result := RenameBack(ExpandConstant('{sys}\ShellHost'), 'Windows'' quick settings');
+  if FileExists(ExpandConstant('{commonpf64}\Open-Shell\StartMenu.exe')) and
+    not (RegQueryDWordValue(HKCU, 'Software\OpenShell\StartMenu\Settings', 'AutoStart', AutoStart) and (AutoStart = 0)) then Exit;
+  if not RenameBack(ExpandConstant('{win}\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy\StartMenuExperienceHost'), 'Windows'' Start menu') then Result := False;
+end;
+
+{ Windows' notifications and calendar, turned off in KOS Toolbox: back when it goes. Nothing depends on them, so a failure is told but stops nothing. }
+procedure RestoreNotifications;
+begin
+  if not RenameBack(ExpandConstant('{win}\SystemApps\ShellExperienceHost_cw5n1h2txyewy\ShellExperienceHost'), 'Windows'' notifications and calendar') then
+    SuppressibleMsgBox('Windows'' notifications and calendar couldn''t be turned back on. Install KOS Toolbox again and turn on Windows notifications and calendar there.', mbError, MB_OK, IDOK);
 end;
 
 { superUser in the Windows folder (as in the KOS image, where PowerRun was): KOS Toolbox, the KOS scripts and RestoreWindowsStart run commands as TrustedInstaller
@@ -1057,7 +1071,7 @@ begin
   // with them) or anything is turned off or removed: a failure then stops the setup with nothing changed.
   if ((IsInstalled('engine') and not WizardIsComponentSelected('engine')) or (WizardIsComponentSelected('engine') and not WizardIsTaskSelected('signin')))
     and not RestoreWindowsStart then
-    RaiseException('Windows'' Start menu couldn''t be turned back on (the setup log says why), so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
+    RaiseException('Windows'' Start menu or quick settings couldn''t be turned back on (the setup log says why), so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
   Changing := NeedRuntime;
   for I := 0 to PartCount - 1 do
     if Download[I] or (IsInstalled(Parts[I]) and not WizardIsComponentSelected(Parts[I])) then Changing := True;
@@ -1083,6 +1097,7 @@ begin
       if (Part = 'toolbox') and not EqualizerOffEverywhere then
         Log('The equalizer couldn''t be turned off on every device: KOS Toolbox stays installed.')
       else begin
+        if Part = 'toolbox' then RestoreNotifications;
         if (Part = 'engine') and (EngineCommand('--setup sign-in off') <> 0) then // Windows' Start menu is back already (above)
           Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
         // The boot safety net needs both: the Toolbox runs its SYSTEM task, KOS Engine confirms a good start. Without one, it would undo for nothing.
@@ -1280,11 +1295,12 @@ begin
   Result := True;
   PinPowerShellModules;
   if not RestoreWindowsStart then begin
-    SuppressibleMsgBox('Windows'' Start menu couldn''t be turned back on, so KOS wasn''t uninstalled: without KOS Start the PC would have no Start menu. ' +
-      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and uninstall again.', mbCriticalError, MB_OK, IDOK);
+    SuppressibleMsgBox('Windows'' Start menu or quick settings couldn''t be turned back on, so KOS wasn''t uninstalled: without KOS Start the PC would have neither. ' +
+      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu (or run KOS Setup again, which installs superUser64.exe) and uninstall again.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;
+  RestoreNotifications;
   Engine := ExpandConstant('{commonpf64}\KOS\engine\KosEngine.exe');
   Config := ExpandConstant('{commonappdata}\TheKOS\Firewall\config.json');
   if InstalledReg('engine') and FileExists(Engine) then begin

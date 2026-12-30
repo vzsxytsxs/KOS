@@ -37,10 +37,10 @@
     "id": "start-menu",
     "kind": "choice",
     "name": "Start menu",
-    "description": "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows' own menu never opens in its place (if KOS Start can't open, the Windows key opens nothing; Win+R, Win+X and Win+E still work). It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn't installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old and starts Open-Shell.",
+    "description": "Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows' own menu never opens in its place (if KOS Start can't open, the Windows key opens nothing; Win+R, Win+X and Win+E still work), and Windows' quick settings the same way (ShellHost.exe), since KOS Start has its own panel; Win+P (project), Win+K (cast) and Ctrl+Win+V (sound output) then open nothing. Both are off for every account on this PC. It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu and quick settings. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn't installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old, brings back Windows' quick settings and starts Open-Shell.",
     "pt": {
       "name": "Menu Iniciar",
-      "description": "Qual menu Iniciar o botão Iniciar e a tecla Windows abrem. KOS Start é o menu do KOS (o layout dele é o próximo ajuste); ele renomeia o app do menu Iniciar do Windows para .old, então o menu do próprio Windows nunca abre no lugar dele (se o KOS Start não abrir, a tecla Windows não abre nada; Win+R, Win+X e Win+E continuam funcionando). Ele precisa que o KOS Engine inicie com o Windows, que inicia o KOS Start. Windows traz de volta o menu Iniciar do Windows. Os dois desligam o Open-Shell para esta conta (ele fecha e para de iniciar no login; continua instalado). Open-Shell é baixado da versão dele no GitHub quando não está instalado (um arquivo com hash fixado, verificado antes de rodar), depois renomeia o app do menu Iniciar do Windows para .old e inicia o Open-Shell.",
+      "description": "Qual menu Iniciar o botão Iniciar e a tecla Windows abrem. KOS Start é o menu do KOS (o layout dele é o próximo ajuste); ele renomeia o app do menu Iniciar do Windows para .old, então o menu do próprio Windows nunca abre no lugar dele (se o KOS Start não abrir, a tecla Windows não abre nada; Win+R, Win+X e Win+E continuam funcionando), e o painel rápido do Windows do mesmo jeito (ShellHost.exe), já que o KOS Start tem o dele; Win+P (projetar), Win+K (transmitir) e Ctrl+Win+V (saída de som) passam a não abrir nada. Os dois ficam desligados para todas as contas deste PC. Ele precisa que o KOS Engine inicie com o Windows, que inicia o KOS Start. Windows traz de volta o menu Iniciar e o painel rápido do Windows. Os dois desligam o Open-Shell para esta conta (ele fecha e para de iniciar no login; continua instalado). Open-Shell é baixado da versão dele no GitHub quando não está instalado (um arquivo com hash fixado, verificado antes de rodar), depois renomeia o app do menu Iniciar do Windows para .old, traz de volta o painel rápido do Windows e inicia o Open-Shell.",
       "confirmationNote": "O menu Iniciar do próprio Windows está desligado agora: se o KOS Start não abrir, a tecla Windows não abre nada. Para trazê-lo de volta, escolha Windows aqui (Win+R e depois KOS Toolbox funciona sem menu Iniciar).",
       "options": {"kosstart": "KOS Start", "windows": "Windows", "openshell": "Open-Shell"}
     },
@@ -54,13 +54,14 @@
     ],
     "settings": [
       {"type": "custom", "class": "StartMenuHostSetting", "args": [], "targets": {"kosstart": "off", "windows": "on", "openshell": "off"}},
+      {"type": "custom", "class": "RenamedExeSetting", "args": ["file:shell-host", {"windowsFolder": "System32\\ShellHost.exe"}, true], "optional": true, "targets": {"kosstart": "off", "windows": "on", "openshell": "on"}},
       {"type": "custom", "class": "OpenShellAutoStartSetting", "args": [], "optional": true, "targets": {"kosstart": "off", "windows": "off", "openshell": "on"}},
       {"type": "custom", "class": "KosStartSetting", "args": [], "targets": {"kosstart": "on", "windows": "off", "openshell": "off"}}
     ],
     "scripts": {
-      "kosstart": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD", "args": "3"},
-      "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD", "args": "1"},
-      "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "AC07005AFECCEBD063B2EFD2BCB624CF89D96AC2D9662B884F422F54B79427DD", "args": "2"}
+      "kosstart": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B", "args": "3"},
+      "windows": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B", "args": "1"},
+      "openshell": {"path": "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat", "sha256": "F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B", "args": "2"}
     },
     "restartExplorer": true,
     "confirmationOption": "kosstart",
@@ -227,6 +228,30 @@
     "kosDefault": "off",
     "windowsDefault": "on",
     "source": "Setup\\3-Support\\Windows Features\\Windows Search Enable-Disable.cmd; RunOnce.cmd (WSearch, SearchHost.old); bin\\2\\TheKOS_reg.reg"
+  },
+  {
+    "type": "tweak",
+    "id": "shell-experience-host",
+    "kind": "toggle",
+    "name": "Windows notifications and calendar (ShellExperienceHost)",
+    "description": "The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, the notification and calendar panel (the clock, Win+N), Windows' own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then.",
+    "pt": {
+      "name": "Notificações e calendário do Windows (ShellExperienceHost)",
+      "description": "O app do Windows que mostra vários dos painéis dele. Desligado renomeia o ShellExperienceHost.exe para .old, então ele nunca roda, em nenhuma conta deste PC. Você perde: os avisos de notificação, o painel de notificações e calendário (o relógio, Win+N), o menu do botão direito do próprio Windows nos apps da barra de tarefas (o KOS Start tem o dele) e a janela Compartilhar; numa barra de tarefas estilo Windows 10, também as janelas de volume, rede e relógio. O indicador de volume e o painel rápido continuam. Ligado traz tudo de volta na hora. Uma atualização do Windows pode trazer o arquivo de volta: nesse caso, desligue de novo."
+    },
+    "page": "windows",
+    "tab": "System",
+    "group": "Search and notifications",
+    "settings": [
+      {"type": "custom", "class": "RenamedExeSetting", "args": ["file:shell-experience-host", {"windowsFolder": "SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe"}, true], "targets": {"on": "on", "off": "off"}}
+    ],
+    "scripts": {
+      "on": {"path": "Setup\\3-Support\\Windows Features\\ShellExperienceHost Enable-Disable.bat", "sha256": "461FFB73BB5BD7310764C4429BFAA89950AE01C5A75C7FDDC6E23D4447D690AB", "args": "1"},
+      "off": {"path": "Setup\\3-Support\\Windows Features\\ShellExperienceHost Enable-Disable.bat", "sha256": "461FFB73BB5BD7310764C4429BFAA89950AE01C5A75C7FDDC6E23D4447D690AB", "args": "2"}
+    },
+    "kosDefault": "on",
+    "windowsDefault": "on",
+    "source": "Setup\\3-Support\\Windows Features\\ShellExperienceHost Enable-Disable.bat"
   },
   {
     "type": "tweak",

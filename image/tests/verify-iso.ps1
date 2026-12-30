@@ -142,6 +142,7 @@ Invoke-Check 'Installers' {
     Test-Item 'Installers' (-not (Get-ChildItem "$env:ProgramData\TheKOS\bin\1" -Filter 'OpenShellSetup*' -ErrorAction SilentlyContinue)) 'no Open-Shell setup in bin\1'
     $smeh = "$env:SystemRoot\SystemApps\Microsoft.Windows.StartMenuExperienceHost_cw5n1h2txyewy"
     Test-Item 'Installers' ((Test-Path "$smeh\StartMenuExperienceHost.old") -and -not (Test-Path "$smeh\StartMenuExperienceHost.exe")) "Windows' Start menu off (StartMenuExperienceHost.exe renamed to .old)"
+    Test-Item 'Installers' ((Test-Path "$env:SystemRoot\System32\ShellHost.old") -and -not (Test-Path "$env:SystemRoot\System32\ShellHost.exe")) "Windows' quick settings off (ShellHost.exe renamed to .old)"
     $kosStart = Get-Reg 'HKCU:\Software\TheKOS\Start' 'Enabled'
     Test-Item 'Installers' ($kosStart -eq 1) "KOS Start is the Start menu (HKCU\Software\TheKOS\Start Enabled = $kosStart)"
     $menu = Get-Process KosStart -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq "$env:ProgramFiles\KOS\engine\KosStart.exe" }
