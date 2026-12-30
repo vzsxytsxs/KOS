@@ -32,6 +32,11 @@ namespace KosTasks
     bool OpenFolderOf(const std::wstring& path);
     bool OpenAddress(const std::wstring& address);
     void ShowProperties(HWND window, const std::wstring& path);
+    /// Windows' own Task Manager, even when it leads here; and Windows' "Run" box, whose program starts with this one's rights.
+    bool OpenWindowsTaskManager();
+    void RunNewTask(HWND window);
+    /// Windows' list of services, where how one starts is changed too.
+    void OpenServices(HWND window);
     bool IsElevated();
     /// The same program again, as an administrator. False when the user said no.
     bool StartElevated(HWND window, const wchar_t* arguments);

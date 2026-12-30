@@ -6,9 +6,11 @@ using System.Windows.Input;
 using KosToolbox.Core.Bios;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 using KosToolbox.Core.Tools;
 using KosToolbox.Core.Tweaks;
+using KosToolbox.Views;
 
 namespace KosToolbox.ViewModels;
 
@@ -65,15 +67,24 @@ public sealed class BiosSettingRow : ObservableObject
     public bool IsNotDefault => Question.Editable && Question.Default is not null && !NvramScript.SameValue(Question, Value, Question.Default);
 
     /// <summary>The KOS recommended value for this setting on this BIOS and processor, if the list has one.</summary>
-    public BiosRecommendation? Recommendation { get; }
+    public BiosRecommendation? Recommendation { get; private set; }
+    /// <summary>Why this processor gets that value; null where the type of processor doesn't matter.</summary>
+    public string? Why => Recommendation?.Why is { } why ? $"{RecommendedLabel}: {why}" : null;
+    /// <summary>Anti-cheat mode changed: the recommendation can be another one now. What is pending stays.</summary>
+    internal void Recommend(BiosRecommendation? r)
+    {
+        if (r == Recommendation) return;
+        Recommendation = r;
+        Raise(string.Empty);
+    }
     public bool HasRecommended => Recommendation is not null;
     public string RecommendedLabel => Recommendation is null ? "" : "★ " + Recommendation.Label;
     public bool IsRecommended => Recommendation is { } r && NvramScript.SameValue(Question, Value, r.Value);
-    /// <summary>Tooltip of the ★: what clicking does, plus the drawback of an optional setting or why Zen 4 and later get another value.</summary>
+    /// <summary>Tooltip of the ★: what clicking does, plus the drawback of an optional setting or why this processor gets that value.</summary>
     public string RecommendedTip => string.Join(" ", new[]
     {
         Txt.BiosRecommendedUse, Recommendation?.Note, Recommendation is { Optional: true } ? Txt.BiosRecommendedOptional : null,
-        Recommendation is { NewerRyzen: true } ? Txt.BiosRecommendedNewerRyzen : null,
+        Recommendation?.Why,
     }.Where(s => !string.IsNullOrEmpty(s)));
     public ICommand UseRecommendedCommand { get; }
     /// <summary>What the Recommended button marks: a recommendation that is not optional and not in effect yet.</summary>
@@ -170,7 +181,7 @@ public sealed class BiosPageViewModel : PageViewModel
     ListCollectionView _view = new(new List<BiosSettingRow>());
     string _search = "", _diffFilter = "", _tab = "settings";
     bool _onlyNotDefault, _onlyPending, _onlyNotRecommended, _busy, _comparing, _loaded;
-    BiosCpu? _cpu;
+    CpuType? _cpu;
     int _pendingCount, _errorCount, _checkedCount;
     BiosBackupInfo? _selectedBackup;
     NvramScript? _backupScript;
@@ -286,7 +297,7 @@ public sealed class BiosPageViewModel : PageViewModel
     public bool OnlyPending { get => _onlyPending; set { if (Set(ref _onlyPending, value)) { Raise(nameof(SelectedChip)); RefreshView(); } } }
     public bool OnlyNotRecommended { get => _onlyNotRecommended; set { if (Set(ref _onlyNotRecommended, value)) { Raise(nameof(SelectedChip)); RefreshView(); } } }
 
-    /// <summary>"Recommended for Intel: 87 settings found in this BIOS, 12 differ (3 optional)."; null before the first read.</summary>
+    /// <summary>"Recommended for: Intel, no E-cores. Windows reports… 87 settings found in this BIOS, 12 differ (3 optional)."; null before the first read.</summary>
     public string? RecommendedText
     {
         get
@@ -295,8 +306,7 @@ public sealed class BiosPageViewModel : PageViewModel
             if (!_cpu.IsAmd && !_cpu.IsIntel) return Txt.BiosRecommendedNone;
             var found = _rows.Where(r => r.HasRecommended).ToList();
             var differ = found.Where(r => !r.IsRecommended).ToList();
-            var processor = _cpu.IsIntel ? "Intel" : _cpu.IsNewerRyzen ? Txt.BiosRyzen7000AndNewer : "AMD";
-            return Txt.BiosRecommendedStatus(processor, found.Count, differ.Count, differ.Count(r => r.Recommendation!.Optional));
+            return Txt.BiosRecommendedStatus(_cpu.Name, _cpu.Why, found.Count, differ.Count, differ.Count(r => r.Recommendation!.Optional));
         }
     }
 
@@ -347,9 +357,9 @@ public sealed class BiosPageViewModel : PageViewModel
             List<BiosBackupInfo> list;
             try { list = Scewin.Backups(); }
             catch (Exception ex) { Log.Error("BIOS: listing the backups failed", ex); list = new(); }
-            var processor = BiosCpu.Current();
+            var processor = ReadCpu();
             return (exe, exe is null ? null : Scewin.SourceProblem(exe), s, at, err, list, processor,
-                s is null ? new Dictionary<string, BiosRecommendation>() : BiosRecommended.For(s, processor));
+                s is null ? new Dictionary<string, BiosRecommendation>() : BiosRecommended.For(s, processor, AntiCheatCompat.IsOn()));
         });
 
         _loaded = true;
@@ -363,6 +373,12 @@ public sealed class BiosPageViewModel : PageViewModel
             Show(script, readAt, cpu, recommended);
             if (announceDiscard && discarded > 0) Toasts.Show(Txt.PendingDiscarded(discarded), ToastKind.Info);
         }
+        else
+        {
+            foreach (var r in _rows) r.Recommend(recommended.GetValueOrDefault(r.Question.Key));
+            UpdatePending();
+            RefreshView();
+        }
         foreach (var p in new[] { nameof(HasScewin), nameof(ShowChooseScewin), nameof(StatusText), nameof(Problem), nameof(EmptyText), nameof(RecommendedText), nameof(Headline), nameof(HeadlineState) }) Raise(p);
 
         var keep = _selectedBackup?.Name;
@@ -375,7 +391,7 @@ public sealed class BiosPageViewModel : PageViewModel
     }
 
     /// <summary>Shows this read (a load ends here; a test starts here with a made-up one).</summary>
-    internal void Show(NvramScript? script, DateTime? readAt, BiosCpu? cpu, IReadOnlyDictionary<string, BiosRecommendation> recommended)
+    internal void Show(NvramScript? script, DateTime? readAt, CpuType? cpu, IReadOnlyDictionary<string, BiosRecommendation> recommended)
     {
         _loaded = true;
         _cpu = cpu;
@@ -481,6 +497,12 @@ public sealed class BiosPageViewModel : PageViewModel
         await WriteAsync(_diffRows.Where(r => r.IsChecked && r.Restorable).ToDictionary(r => r.Diff.Key, r => r.Diff.Old!.Current!));
     }
 
+    /// <summary>Tests replace these: the processor, the question before the IOMMU goes off, and what runs SCEWIN.</summary>
+    internal Func<CpuType> ReadCpu { get; set; } = CpuType.Current;
+    internal Func<IReadOnlyList<string>, DialogChoice> AskIommuOff { get; set; } =
+        names => Dialog.Choose(Txt.BiosIommuTitle, Txt.BiosIommuMessage(names, AntiCheats.Installed()), Txt.BiosIommuKeep, Txt.BiosIommuTurnOff);
+    internal Func<BiosJob, Task<BiosResult?>>? JobRunner { get; set; }
+
     /// <summary>
     /// Writes through the elevated process: it re-reads the BIOS, saves the backup, imports only these questions and re-reads. Here each
     /// question is checked against the nvram.txt of that last read; only what is confirmed counts as written.
@@ -488,10 +510,24 @@ public sealed class BiosPageViewModel : PageViewModel
     async Task WriteAsync(Dictionary<string, string> changes)
     {
         if (_script is not { } script || changes.Count == 0) return;
+        var iommuOff = changes.Where(c => script.Find(c.Key) is { } q && BiosRecommended.TurnsIommuOff(q, c.Value)).Select(c => c.Key).ToList();
+        if (iommuOff.Count > 0)
+        {
+            var answer = AskIommuOff(iommuOff.Select(k => script.Find(k)!.Name).ToList());
+            if (answer == DialogChoice.Cancel) return;
+            if (answer == DialogChoice.Primary)
+            {
+                foreach (var k in iommuOff) changes.Remove(k);
+                foreach (var r in _rows.Where(r => iommuOff.Contains(r.Question.Key))) r.Discard();
+                iommuOff.Clear();
+                if (changes.Count == 0) { Toasts.Show(Txt.BiosIommuKept, ToastKind.Info); return; }
+            }
+        }
         var names = changes.Keys.ToDictionary(k => k, k => script.Find(k)?.Name ?? k);
         var result = await RunJobAsync(new BiosJob
         {
             Mode = BiosJob.Apply, Crc = script.Crc, Changes = changes.Select(c => new BiosChange { Key = c.Key, Value = c.Value }).ToList(),
+            IommuOffConfirmed = iommuOff.Count > 0,
         }, Txt.BiosWriting);
         if (result is null) return;
         await LoadAsync(announceDiscard: false);
@@ -517,6 +553,7 @@ public sealed class BiosPageViewModel : PageViewModel
     async Task<BiosResult?> RunJobAsync(BiosJob job, string busyText)
     {
         job.RunId = Guid.NewGuid().ToString();
+        if (JobRunner is { } run) return await run(job);
         SetBusy(true, busyText);
         try
         {

@@ -30,7 +30,7 @@ public sealed class PhoneOptionsTests
     [InlineData(null, 1)]
     [InlineData("threadDirector", 2)]   // a switch is 0 or 1
     [InlineData("threadDirector", -1)]
-    [InlineData("heavyThreads", 0)]     // 1 to 4
+    [InlineData("heavyThreads", -1)]    // 0 (Automatic) to 4
     [InlineData("heavyThreads", 5)]
     [InlineData("threadDirector", null)]
     public void Anything_else_is_refused_and_nothing_changes(string? key, int? value)
@@ -39,6 +39,20 @@ public sealed class PhoneOptionsTests
         var before = PhoneOptions.Read(config);
         Assert.NotNull(PhoneOptions.Apply(config, key, value));
         Assert.Equal(before, PhoneOptions.Read(config));
+    }
+
+    [Theory]
+    [InlineData(0)] // Automatic
+    [InlineData(1)] // what an app from before Automatic sends
+    [InlineData(4)]
+    public void The_phone_sets_every_number_of_threads_and_the_config_accepts_it(int value)
+    {
+        var config = Config();
+        config.Active.System.HeavyThreads = 2;
+        Assert.Null(PhoneOptions.Apply(config, "heavyThreads", value));
+        Assert.Equal(value, config.Active.System.HeavyThreads);
+        Assert.Equal(value, PhoneOptions.Read(config)["heavyThreads"]);
+        Assert.Empty(Validation.Problems(config, CpuTopology.Current));
     }
 
     [Fact]

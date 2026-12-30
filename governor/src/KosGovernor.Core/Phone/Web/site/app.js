@@ -44,7 +44,7 @@
       director_moved: "Moved off the game's cores: %1", director_lowered: "Realtime lowered: %1", director_history: "Last decisions",
       core_thread: "Thread", core_game: "Game", core_avoided: "Avoided", core_free: "Kept free", core_other: "Other", core_compositor: "Compositor",
       options_waiting: "The PC hasn't sent its options yet.", options_offline: "Connect to the PC to change its options.",
-      options_held: "Held off by anti-cheat compatibility",
+      heavy_auto: "Auto", options_held: "Held off by anti-cheat compatibility",
       options_footer: "Saved on the PC as KOS Governor saves them; what gamemode changes is put back when it turns off.",
       option_about: "About %1",
       deck_empty: "No buttons yet. Add them in KOS Toolbox, Settings › Phone › Stream Deck.", deck_running: "Running",
@@ -134,7 +134,7 @@
       director_moved: "Tirados dos núcleos do jogo: %1", director_lowered: "Tempo real reduzido: %1", director_history: "Últimas decisões",
       core_thread: "Thread", core_game: "Jogo", core_avoided: "Evitado", core_free: "Mantido livre", core_other: "Outro", core_compositor: "Compositor",
       options_waiting: "O PC ainda não enviou as opções.", options_offline: "Conecte-se ao PC para mudar as opções.",
-      options_held: "Suspensa pela compatibilidade com anticheat",
+      heavy_auto: "Auto", options_held: "Suspensa pela compatibilidade com anticheat",
       options_footer: "Salvas no PC como o KOS Governor as salva; o que o Gamemode muda volta ao que era quando ele desliga.",
       option_about: "Sobre %1",
       deck_empty: "Nenhum botão ainda. Adicione no KOS Toolbox, Configurações › Celular › Stream Deck.", deck_running: "Em execução",
@@ -830,7 +830,7 @@
       const info = button("i", "info", () => { S.infoSheet = o; render(); });
       info.setAttribute("aria-label", t("option_about", o.name));
       const control = o.key === "heavyThreads"
-        ? seg(["1", "2", "3", "4"], value - 1, enabled, 4, (i) => set(o.key, i + 1))
+        ? seg([t("heavy_auto"), "1", "2", "3", "4"], value, enabled, 3, (i) => set(o.key, i)) // 0 = Automatic
         : toggle(value === 1, enabled, (v) => set(o.key, v ? 1 : 0), o.name);
       return h("div", "option" + (o.key === "heavyThreads" ? " wide" : ""),
         h("div", "grow", h("div", "row", h(bold ? "b" : "span", enabled ? "" : "muted", o.name), info),

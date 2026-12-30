@@ -2,6 +2,7 @@
 #include <winsock2.h> // before windows.h, for iphlpapi's types only: no socket is opened and ws2_32 isn't linked
 #include <algorithm>
 #include "Sampler.h"
+#include "Traffic.h"
 #include <ws2ipdef.h>
 #include <iphlpapi.h>
 #include <winternl.h>
@@ -31,7 +32,7 @@ namespace KosTasks
     {
         using QuerySystem = NTSTATUS(NTAPI*)(ULONG, void*, ULONG, ULONG*);
         constexpr NTSTATUS LengthMismatch = static_cast<NTSTATUS>(0xC0000004);
-        constexpr ULONG ProcessTable = 5, ImagePathByPid = 88;
+        constexpr ULONG ProcessTable = 5, FullProcessTable = 148, ImagePathByPid = 88; // the full one, with the disks: only for an administrator
         const QuerySystem g_query = reinterpret_cast<QuerySystem>(reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQuerySystemInformation")));
 
         int64_t Now() // 100 ns
@@ -248,6 +249,9 @@ namespace KosTasks
     {
         std::vector<uint8_t> Buffer = std::vector<uint8_t>(1 << 20);
         CpuMeter Meter;
+        Traffic Net;
+        LastSeen Before;
+        bool Full = true; // until Windows refuses it
         int64_t LastTime = 0, LastDay = 0;
         uint64_t LastIdle = 0, LastBusy = 0;
         struct Known { std::wstring Path, User; };
@@ -306,15 +310,30 @@ namespace KosTasks
         {
             NTSTATUS status;
             ULONG needed = 0;
-            while ((status = g_query(ProcessTable, Buffer.data(), static_cast<ULONG>(Buffer.size()), &needed)) == LengthMismatch && Buffer.size() < (256u << 20))
-                Buffer.resize((std::max)(static_cast<size_t>(needed) + 65536, Buffer.size() * 2));
+            const auto read = [&](ULONG table)
+            {
+                while ((status = g_query(table, Buffer.data(), static_cast<ULONG>(Buffer.size()), &needed)) == LengthMismatch && Buffer.size() < (256u << 20))
+                    Buffer.resize((std::max)(static_cast<size_t>(needed) + 65536, Buffer.size() * 2));
+                return status >= 0;
+            };
+            Full = Full && read(FullProcessTable);
+            if (!Full) read(ProcessTable);
             const int64_t now = Now();
             FILETIME day;
             GetSystemTimePreciseAsFileTime(&day);
             if (status < 0) { sample.Error = status; return; }
-            ParseProcesses(Buffer.data(), Buffer.size(), sample.Processes);
+            ParseProcesses(Buffer.data(), Buffer.size(), sample.Processes, Full);
+            sample.HasDisk = Full;
+            sample.When = static_cast<int64_t>(day.dwHighDateTime) << 32 | day.dwLowDateTime;
+            Listening = users && Net.Listen(true); // not for the first frame
+            if (const auto rates = Net.Take())
+            {
+                sample.HasNetwork = true;
+                for (Process& p : sample.Processes) if (const auto own = rates->find(p.Id.Pid); own != rates->end()) p.Network = own->second;
+                sample.Left = Before.Left(sample.Processes, *rates);
+            }
             Meter.Apply(sample.Processes, LastTime ? now - LastTime : 0, GetActiveProcessorCount(ALL_PROCESSOR_GROUPS), LastDay);
-            LastDay = static_cast<int64_t>(day.dwHighDateTime) << 32 | day.dwLowDateTime;
+            LastDay = sample.When;
             LastTime = now;
 
             std::set<uint32_t> windows, fresh;
@@ -346,8 +365,9 @@ namespace KosTasks
                 if (const auto service = ServiceNames.find(p.Id.Pid); service != ServiceNames.end()) p.Services = service->second;
             }
             Seen = std::move(seen);
+            Before.Remember(sample.Processes);
         }
-        bool UsersRead = false;
+        bool UsersRead = false, Listening = false;
 
         /// Every instance of a counter and its value. Windows leaves out the ones that closed meanwhile.
         template <typename F> void Each(PDH_HCOUNTER counter, F use)
@@ -579,6 +599,7 @@ namespace KosTasks
                 const bool early = sample->Early;
                 sample->Light = Minimized;
                 if (!sample->Light) ReadProcesses(*sample, opened);
+                else if (Listening) { Net.Listen(false); Listening = false; } // nobody sees them
                 ReadTotals(*sample);
                 if (opened)
                 {

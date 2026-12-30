@@ -26,9 +26,26 @@ public sealed partial class PhoneServerTests : IDisposable
         public readonly List<int> Profiles = new();
         public readonly List<(string Path, string Arguments, bool Hold)> Pressed = new();
         public volatile string[] RunningIds = [];
-        public volatile int Reads, SamplingOn;
-        public PhoneSnapshot Read() { Interlocked.Increment(ref Reads); return Now; }
-        public void Sampling(bool on) { if (on) Interlocked.Increment(ref SamplingOn); }
+        public volatile int Reads, SamplingOn, Overlaps;
+        /// <summary>The sensors as the real host has them: closed, there is no CPU temperature.</summary>
+        public volatile bool SensorsOpen;
+        /// <summary>Runs inside Sampling, before the sensors change: a test holds it or makes it fail.</summary>
+        public volatile Action<bool>? OnSampling;
+        int _inside;
+        /// <summary>Counts a call that starts while another thread is still opening, reading or closing.</summary>
+        void Enter() { if (Interlocked.Increment(ref _inside) > 1) Interlocked.Increment(ref Overlaps); }
+        public PhoneSnapshot Read()
+        {
+            Enter();
+            try { Interlocked.Increment(ref Reads); return SensorsOpen ? Now : Now with { CpuTemp = -1 }; }
+            finally { Interlocked.Decrement(ref _inside); }
+        }
+        public void Sampling(bool on)
+        {
+            Enter();
+            try { if (on) Interlocked.Increment(ref SamplingOn); OnSampling?.Invoke(on); SensorsOpen = on; }
+            finally { Interlocked.Decrement(ref _inside); }
+        }
         public void SetGamemode(bool on) { lock (Gamemode) Gamemode.Add(on); }
         public string? SetProfile(int index) { lock (Profiles) Profiles.Add(index); return index is 0 or 1 ? null : "no such profile"; }
         public string[] Running(IReadOnlyList<DeckButton> deck) => RunningIds.Where(id => deck.Any(b => b.Id == id)).ToArray();
@@ -102,7 +119,9 @@ public sealed partial class PhoneServerTests : IDisposable
         public string? SaveClip() { Ask("clip"); return ClipError; }
         public volatile byte[]? ShotBytes = new byte[800_000];
         public PhoneShot? Shot(out string error) { Ask("shot"); error = "shot-failed"; return ShotBytes is { } b ? new PhoneShot(b, 1600, 900, "Screenshot 2026-12-08 120000.png") : null; }
-        public string Mac(IPAddress local) => IPAddress.IsLoopback(local) ? "AA:BB:CC:DD:EE:FF" : "";
+        /// <summary>Runs in the middle of a sign-in: the phone already counts as in front, the readings don't know it yet.</summary>
+        public volatile Action? OnMac;
+        public string Mac(IPAddress local) { OnMac?.Invoke(); return IPAddress.IsLoopback(local) ? "AA:BB:CC:DD:EE:FF" : ""; }
     }
 
     sealed class FakeTerminal(FakeHost host, Action<string> output, Action<string> ended) : IPhoneTerminal
@@ -145,7 +164,7 @@ public sealed partial class PhoneServerTests : IDisposable
     }
 
     /// <summary>A phone: TLS that accepts only the pinned certificate, one JSON object per line.</summary>
-    sealed class Client : IDisposable
+    internal sealed class Client : IDisposable
     {
         readonly TcpClient _tcp;
         readonly SslStream _ssl;
@@ -967,14 +986,14 @@ public sealed partial class PhoneServerTests : IDisposable
     }
 
     [Fact]
-    public void Hello_says_version_4_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
+    public void Hello_says_version_5_with_the_adapters_MAC_and_whether_power_is_allowed_and_state_has_the_games_id()
     {
         _host.Now = _host.Now with { GameId = "steam:730" };
         using var c = new Client(_server.Port);
         c.Send($$"""{"t":"pair","n":1,"code":"{{OpenPairing()}}","name":"Pixel"}""");
         c.Expect("paired");
         var hello = c.Expect("hello");
-        Assert.Equal(4, hello.GetProperty("v").GetInt32());
+        Assert.Equal(5, hello.GetProperty("v").GetInt32());
         Assert.Equal("AA:BB:CC:DD:EE:FF", hello.GetProperty("mac").GetString());
         Assert.False(hello.GetProperty("power").GetBoolean());
         Assert.Equal("steam:730", c.Expect("state").GetProperty("gameId").GetString());

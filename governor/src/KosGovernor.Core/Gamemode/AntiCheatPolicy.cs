@@ -31,7 +31,7 @@ public static class AntiCheatPolicy
     }
 
     /// <summary>The line the engine logs when the switch is on (once per change of what it skips).</summary>
-    public static string LogLine(IReadOnlyList<string> skipped) =>
-        "Anti-cheat compatibility is on: " + (skipped.Count == 0 ? "nothing in this profile needs skipping" : "skipping " + string.Join(", ", skipped))
+    public static string LogLine(IReadOnlyList<string> skipped, string? why = null) =>
+        "Anti-cheat compatibility is on" + (why is null ? ": " : $" (automatic: {why}): ") + (skipped.Count == 0 ? "nothing in this profile needs skipping" : "skipping " + string.Join(", ", skipped))
         + ". Rules that only set a program's own priority or CPU sets (a game's included) still apply as configured.";
 }

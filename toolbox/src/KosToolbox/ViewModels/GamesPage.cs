@@ -67,7 +67,12 @@ internal interface IGamesHost
     /// <summary>The folder is on a hard disk (Windows' seek penalty).</summary>
     bool OnHardDisk(string folder);
     void OpenGovernor();
+    /// <summary>What the engine decides anti-cheat compatibility on, read now: the switch, what is in the game's folder, which anti-cheats are loaded.</summary>
+    GameAntiCheatState AntiCheat(LibraryGame game);
 }
+
+/// <summary>See <see cref="IGamesHost.AntiCheat"/>.</summary>
+internal sealed record GameAntiCheatState(KosToolbox.Core.SystemInfo.AntiCheatMode Mode, AntiCheatScan Scan, IReadOnlyList<string> Loaded);
 
 /// <summary>One game in the grid.</summary>
 public sealed class GameTile : ObservableObject
@@ -627,6 +632,7 @@ internal sealed class GamesHost : IGamesHost
 
     public (bool Installed, bool Running) Rtss() => KosGovernor.Core.Rtss.State();
     public string? StartRtss() => KosGovernor.Core.Rtss.EnsureRunning();
+    public GameAntiCheatState AntiCheat(LibraryGame game) => new(KosToolbox.Core.SystemInfo.AntiCheatCompat.Mode(), GameAntiCheats.ScanGame(game), GameAntiCheats.Loaded());
     public bool IsAdmin => Core.Execution.Elevation.IsAdmin;
     public void OpenGovernor() => Core.Execution.KosApps.Start("governor", "KosGovernor.exe");
 

@@ -412,14 +412,73 @@ public static class Rtss
     /// With "Keep RTSS running" on: starts RTSS (as the normal user, like the Start menu would; it sits in the tray) when it isn't
     /// running, because it has to be up before a game opens to hook it. Null when it runs or was started, else the reason.
     /// </summary>
-    public static string? EnsureRunning()
+    public static string? EnsureRunning() => EnsureRunning(out _);
+
+    /// <param name="started">The process, when this call started it; null when it ran already or wasn't started.</param>
+    internal static string? EnsureRunning(out (int Pid, long Create)? started)
     {
+        started = null;
         if (System.Diagnostics.Process.GetProcessesByName("RTSS").Length > 0) return null;
         var exe = InstallFile("RTSS.exe", out var problem);
         if (exe is null) return problem;
-        try { UserLaunch.StartProgram(exe); return null; }
+        try { started = UserLaunch.StartProgram(exe); return null; }
         catch (Exception ex) { return ex.Message; }
     }
+
+    /// <summary>
+    /// Closes the RTSS this engine started (that very process, by its start time; the user's own is another one). Asked to quit, it takes its hook out of the
+    /// running games and ends its loaders; killed, it leaves RTSSHooksLoader64 behind, still hooking (both seen with a running 64-bit program), so that is only
+    /// for one that doesn't answer, and the loaders are ended too. True when it is gone; false = to be tried again.
+    /// </summary>
+    /// <param name="loadersGone">Tests hand this in, so they never end a real RTSS's loaders; its argument says whether to end the ones still there.</param>
+    internal static bool Close(int pid, long created, Func<bool, bool>? loadersGone = null)
+    {
+        loadersGone ??= LoadersGone;
+        // Held to the end: while it is, the pid can't become another program's.
+        using var h = ProcessControl.Open(pid, Native.ProcessQueryLimited);
+        if (h is null || !(created != 0 ? Affinity.Same(h, created) : ProcessControl.ImagePath(h) is { } path && path.Equals(InstallFile("RTSS.exe", out _), StringComparison.OrdinalIgnoreCase)))
+            return loadersGone(true); // closed already; one that was killed may have left them
+        try
+        {
+            using var p = System.Diagnostics.Process.GetProcessById(pid);
+            foreach (System.Diagnostics.ProcessThread t in p.Threads) PostThreadMessage((uint)t.Id, WmQuit, IntPtr.Zero, IntPtr.Zero);
+            if (!p.WaitForExit(2000))
+            {
+                p.Kill();
+                if (!p.WaitForExit(1000) || !loadersGone(true)) return false;
+            }
+        }
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException) { return false; } // it closed meanwhile: looked at again
+        // Its loaders end by themselves right after it; one still there then is ended the next time.
+        for (var i = 0; !loadersGone(false); i++)
+        {
+            if (i == 5) return false;
+            Thread.Sleep(100);
+        }
+        Log.Info("RTSS, started by KOS, was closed: anti-cheat compatibility.");
+        return true;
+    }
+
+    /// <summary>No loader from RTSS's folder runs without an RTSS (another one that runs uses them: they are its own).</summary>
+    static bool LoadersGone(bool end)
+    {
+        if (State().Running || InstallFile("RTSS.exe", out _) is not { } exe) return true;
+        var folder = Path.GetDirectoryName(exe)! + Path.DirectorySeparatorChar;
+        var gone = true;
+        foreach (var name in new[] { "RTSSHooksLoader64", "EncoderServer", "EncoderServer64" })
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+                using (p)
+                {
+                    if (ProcessControl.ImagePath(p.Id)?.StartsWith(folder, StringComparison.OrdinalIgnoreCase) != true) continue;
+                    if (!end) { gone = false; continue; }
+                    try { p.Kill(); gone &= p.WaitForExit(500); }
+                    catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { gone = false; Log.Warn($"{name} wasn't ended: {ex.Message}"); }
+                }
+        return gone;
+    }
+
+    const uint WmQuit = 0x12;
+    [DllImport("user32.dll", EntryPoint = "PostThreadMessageW")] static extern bool PostThreadMessage(uint thread, uint message, IntPtr w, IntPtr l);
 
     /// <summary>Whether RTSS is installed (where the engine would load it from) and running; reads only.</summary>
     public static (bool Installed, bool Running) State()
