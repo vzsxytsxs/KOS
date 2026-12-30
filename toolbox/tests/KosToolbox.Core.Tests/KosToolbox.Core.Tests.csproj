@@ -12,7 +12,7 @@
     <ProjectReference Include="..\..\src\KosToolbox.Core\KosToolbox.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- names a test still running after a minute in the CI log (--blame-hang never ends the host with coverage on) -->
+    <!-- names a test still running after a minute in the CI log (dotnet test's blame-hang option never ends the host with coverage on) -->
     <None Update="xunit.runner.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
