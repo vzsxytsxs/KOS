@@ -104,7 +104,11 @@ public static class IrqLayout
 
     // ---------- topology ----------
     static readonly Lazy<IReadOnlyList<CpuCore>> Lazy = new(ReadCores);
-    public static IReadOnlyList<CpuCore> Cores => Lazy.Value;
+    /// <summary>The cores as Windows reports them; empty when it doesn't.</summary>
+    public static IReadOnlyList<CpuCore> ReportedCores => Lazy.Value;
+    /// <summary>The same; when Windows doesn't report them, each logical processor counts as a core.</summary>
+    public static IReadOnlyList<CpuCore> Cores => ReportedCores.Count > 0 ? ReportedCores
+        : Enumerable.Range(0, Math.Min(Environment.ProcessorCount, 64)).Select(i => new CpuCore(i, 1UL << i, 0, 0, 0, 0)).ToList();
 
     /// <summary>
     /// Physical cores of group 0 from GetSystemCpuSetInformation (Id @8, Group @12, LogicalProcessorIndex @14, CoreIndex @15,
@@ -132,7 +136,6 @@ public static class IrqLayout
             }
             finally { Marshal.FreeHGlobal(buffer); }
         }
-        if (cpus.Count == 0) cpus.AddRange(Enumerable.Range(0, Math.Min(Environment.ProcessorCount, 64)).Select(i => (i, i, 0, 0, 0)));
         var l3 = L3Sizes();
         return cpus.GroupBy(c => c.Core)
             .Select(g => new CpuCore(g.Min(c => c.Index), g.Aggregate(0UL, (m, c) => m | 1UL << c.Index), g.Max(c => c.Eff), g.Max(c => c.Sched),

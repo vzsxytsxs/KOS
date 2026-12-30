@@ -3,6 +3,7 @@ using Xunit;
 
 namespace KosToolbox.Core.Tests;
 
+[Collection("AppPaths.DataRoot")] // the Governor folder is under AppPaths.TheKosRoot, which that collection's tests replace
 public class FanCurveTests
 {
     static readonly FanPoint[] Curve = { new(40, 40), new(60, 60), new(80, 100) };

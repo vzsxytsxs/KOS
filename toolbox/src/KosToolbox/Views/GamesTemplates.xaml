@@ -336,6 +336,15 @@
                         <TextBlock Style="{StaticResource Secondary}" Text="{Binding Progress}" Visibility="{Binding Progress, Converter={StaticResource NotEmptyToVis}}" />
                     </StackPanel>
                 </Border>
+                <Border Style="{StaticResource Card}" Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource CardTitle}" Text="{x:Static t:Txt.GameAntiCheatTitle}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding AntiCheatText}" TextWrapping="Wrap" Margin="0,4,0,10" AutomationProperties.LiveSetting="Polite" />
+                        <CheckBox Content="{x:Static t:Txt.GameNoAntiCheat}" IsChecked="{Binding NoAntiCheat}" IsEnabled="{Binding CanSayNoAntiCheat}" HorizontalAlignment="Left"
+                                  AutomationProperties.HelpText="{x:Static t:Txt.GameNoAntiCheatHelp}" />
+                        <TextBlock Style="{StaticResource Secondary}" Text="{x:Static t:Txt.GameNoAntiCheatHelp}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                    </StackPanel>
+                </Border>
             </StackPanel>
 
             <!-- a tab of fields -->

@@ -1,5 +1,6 @@
 tweak windows-update
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -246,6 +247,7 @@ tweak windows-update
   WindowsDefault = null
 tweak wu-drivers
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -340,6 +342,7 @@ tweak wu-drivers
   WindowsDefault = null
 tweak release-pin
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -392,6 +395,7 @@ tweak release-pin
   WindowsDefault = "off"
 tweak ipv6
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -468,6 +472,7 @@ tweak ipv6
   WindowsDefault = "on"
 tweak teredo
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -544,6 +549,7 @@ tweak teredo
   WindowsDefault = "on"
 tweak store-services
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -620,6 +626,7 @@ tweak store-services
   WindowsDefault = "on"
 tweak appx-services
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -714,6 +721,7 @@ tweak appx-services
   WindowsDefault = "on"
 tweak windows-hello
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = "After the restart, an account that signs in only with a PIN, fingerprint or face (a Microsoft account without a password, or with \u0022Only allow Windows Hello sign-in\u0022 on) has no way left to sign in. Make sure it has a password before restarting."
   ConfirmationOption = "off"
@@ -790,6 +798,7 @@ tweak windows-hello
   WindowsDefault = "on"
 tweak notifications
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -884,6 +893,7 @@ tweak notifications
   WindowsDefault = null
 tweak clipboard
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1039,6 +1049,7 @@ tweak clipboard
   WindowsDefault = "on"
 tweak printing
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1208,6 +1219,7 @@ tweak printing
   WindowsDefault = null
 tweak ctfmon
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1306,6 +1318,7 @@ tweak ctfmon
   WindowsDefault = "enabled"
 tweak screen-capture
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1382,6 +1395,7 @@ tweak screen-capture
   WindowsDefault = null
 tweak alt-tab
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1458,6 +1472,7 @@ tweak alt-tab
   WindowsDefault = null
 tweak reliability
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1516,6 +1531,7 @@ tweak reliability
   WindowsDefault = null
 tweak transparency
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1574,6 +1590,7 @@ tweak transparency
   WindowsDefault = "on"
 tweak transparent-taskbar
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1656,6 +1673,7 @@ tweak transparent-taskbar
   WindowsDefault = "off"
 tweak taskbar-tint
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1720,6 +1738,7 @@ tweak taskbar-tint
   WindowsDefault = "none"
 tweak taskbar-buttons
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1780,6 +1799,7 @@ tweak taskbar-buttons
   WindowsDefault = "windows"
 tweak kos-bar
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1838,6 +1858,7 @@ tweak kos-bar
   WindowsDefault = null
 tweak kos-bar-now-playing
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1891,6 +1912,7 @@ tweak kos-bar-now-playing
   WindowsDefault = null
 tweak kos-bar-cpu
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1944,6 +1966,7 @@ tweak kos-bar-cpu
   WindowsDefault = null
 tweak kos-bar-memory
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -1997,6 +2020,7 @@ tweak kos-bar-memory
   WindowsDefault = null
 tweak kos-bar-gpu
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2050,6 +2074,7 @@ tweak kos-bar-gpu
   WindowsDefault = null
 tweak kos-bar-temperatures
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2103,6 +2128,7 @@ tweak kos-bar-temperatures
   WindowsDefault = null
 tweak kos-bar-batteries
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2156,6 +2182,7 @@ tweak kos-bar-batteries
   WindowsDefault = null
 tweak kos-bar-all-monitors
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2214,6 +2241,7 @@ tweak kos-bar-all-monitors
   WindowsDefault = null
 tweak kos-bar-backdrop
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2270,21 +2298,22 @@ tweak kos-bar-backdrop
   ]
   Tab = "Visuals"
   WindowsDefault = null
-tweak dark-regedit
-  Ask = null
+tweak dark-windows
+  Ask = <delegate>
+  AskTexts = (Turn it on with anti-cheat compatibility on?, Turn on)
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Registry Editor in dark mode: title bar, menus, tree, list, status bar and its dialogs. When its window opens, KOS Engine loads KOS Shell (KosShell.dll, beside the engine) into regedit only, never into other programs. Turning it off applies the next time it\u0027s opened; an open window stays dark until it\u0027s closed."
+  Description = "Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folder windows and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Turning it off applies the next time each program is opened (File Explorer: after it restarts)."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Dark mode"
-  Id = "dark-regedit"
+  Id = "dark-windows"
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
   Measurable = False
-  Name = "Dark Registry Editor (KOS Shell)"
+  Name = "Dark mode in Windows\u0027 own programs (KOS Shell)"
   NeedsAdmin = False
   Options = [
     TweakOption { Key = off, Label = Disabled }
@@ -2302,7 +2331,7 @@ tweak dark-regedit
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Dark Registry Editor (KOS Shell) Registry Editor in dark mode: title bar, menus, tree, list, status bar and its dialogs. When its window opens, KOS Engine loads KOS Shell (KosShell.dll, beside the engine) into regedit only, never into other programs. Turning it off applies the next time it\u0027s opened; an open window stays dark until it\u0027s closed. Visuals Dark mode"
+  SearchText = "Dark mode in Windows\u0027 own programs (KOS Shell) Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folder windows and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Turning it off applies the next time each program is opened (File Explorer: after it restarts). Visuals Dark mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -2310,12 +2339,12 @@ tweak dark-regedit
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkRegedit"
+            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkWindows"
             Hive = CurrentUser
-            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkRegedit"
+            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkWindows"
             Kind = DWord
             MachineWide = False
-            Name = "DarkRegedit"
+            Name = "DarkWindows"
             Path = "Software\\TheKOS\\Shell"
             RequiredKey = null
             RequiredKeyMessage = null
@@ -2328,21 +2357,22 @@ tweak dark-regedit
   ]
   Tab = "Visuals"
   WindowsDefault = "off"
-tweak dark-consoles
-  Ask = null
+tweak dark-file-dialogs
+  Ask = <delegate>
+  AskTexts = (Turn it on with anti-cheat compatibility on?, Turn on)
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Services, Device Manager, Computer Management and the other consoles (mmc) in dark mode: title bar, menus, trees, lists and dialogs. Parts a snap-in draws itself (Event Viewer\u0027s panes) can stay light. KOS Engine loads KOS Shell (KosShell.dll) into mmc only, when its window opens. Turning it off applies the next time a console is opened."
+  Description = "Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into the games KOS knows, anti-cheats or protected programs, and into nothing new while gamemode is on (a program that already has it keeps it until it closes). 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Dark mode"
-  Id = "dark-consoles"
+  Id = "dark-file-dialogs"
   Kind = Toggle
   KosDefault = "off"
   LessSecureOption = null
   Measurable = False
-  Name = "Dark management consoles (KOS Shell)"
+  Name = "Dark Open and Save in other programs too (KOS Shell)"
   NeedsAdmin = False
   Options = [
     TweakOption { Key = off, Label = Disabled }
@@ -2351,7 +2381,7 @@ tweak dark-consoles
   Page = "windows"
   Prepare = null
   ProfileDefaults = null
-  Refuse = null
+  Refuse = <delegate>
   RequiresReboot = False
   RestartExplorer = False
   Restorable = True
@@ -2360,7 +2390,7 @@ tweak dark-consoles
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Dark management consoles (KOS Shell) Services, Device Manager, Computer Management and the other consoles (mmc) in dark mode: title bar, menus, trees, lists and dialogs. Parts a snap-in draws itself (Event Viewer\u0027s panes) can stay light. KOS Engine loads KOS Shell (KosShell.dll) into mmc only, when its window opens. Turning it off applies the next time a console is opened. Visuals Dark mode"
+  SearchText = "Dark Open and Save in other programs too (KOS Shell) Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into the games KOS knows, anti-cheats or protected programs, and into nothing new while gamemode is on (a program that already has it keeps it until it closes). 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened. Visuals Dark mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -2368,186 +2398,12 @@ tweak dark-consoles
     { SettingSpec
         Optional = False
         Setting = { RegistrySetting
-            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkConsoles"
+            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkFileDialogs"
             Hive = CurrentUser
-            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkConsoles"
+            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkFileDialogs"
             Kind = DWord
             MachineWide = False
-            Name = "DarkConsoles"
-            Path = "Software\\TheKOS\\Shell"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          off: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-        }
-      }
-  ]
-  Tab = "Visuals"
-  WindowsDefault = "off"
-tweak dark-notepad
-  Ask = null
-  Compatibility = null
-  ConfirmationNote = null
-  ConfirmationOption = null
-  Description = "The classic Notepad (System32\\notepad.exe, the one left when the Store Notepad is removed) in dark mode: title bar, menus, text area, scroll bars and status bar. KOS Engine loads KOS Shell (KosShell.dll) into Notepad only, when its window opens. Turning it off applies the next time Notepad is opened."
-  Evidence = NotMeasured
-  EvidenceNote = ""
-  Group = "Dark mode"
-  Id = "dark-notepad"
-  Kind = Toggle
-  KosDefault = "off"
-  LessSecureOption = null
-  Measurable = False
-  Name = "Dark classic Notepad (KOS Shell)"
-  NeedsAdmin = False
-  Options = [
-    TweakOption { Key = off, Label = Disabled }
-    TweakOption { Key = on, Label = Enabled }
-  ]
-  Page = "windows"
-  Prepare = null
-  ProfileDefaults = null
-  Refuse = null
-  RequiresReboot = False
-  RestartExplorer = False
-  Restorable = True
-  Risk = Normal
-  RiskAlsoOptions = []
-  RiskNote = null
-  RiskyOptions = []
-  Scripts = {}
-  SearchText = "Dark classic Notepad (KOS Shell) The classic Notepad (System32\\notepad.exe, the one left when the Store Notepad is removed) in dark mode: title bar, menus, text area, scroll bars and status bar. KOS Engine loads KOS Shell (KosShell.dll) into Notepad only, when its window opens. Turning it off applies the next time Notepad is opened. Visuals Dark mode"
-  SecurityDetail = null
-  SecurityNote = null
-  Source = "KOS Engine (KOS Shell)"
-  Specs = [
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkNotepad"
-            Hive = CurrentUser
-            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkNotepad"
-            Kind = DWord
-            MachineWide = False
-            Name = "DarkNotepad"
-            Path = "Software\\TheKOS\\Shell"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          off: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-        }
-      }
-  ]
-  Tab = "Visuals"
-  WindowsDefault = "off"
-tweak dark-dialogs
-  Ask = null
-  Compatibility = null
-  ConfirmationNote = null
-  ConfirmationOption = null
-  Description = "Control Panel applets (Sound, Mouse, Network and the others that open as a dialog), System Properties, System Configuration (msconfig), Color Management, ODBC Data Sources and File Explorer\u0027s dialogs (Properties, Folder Options) in dark mode. Confirmation boxes keep their light body and the Run box stays as it is (it paints its own light body). In File Explorer KOS Shell (KosShell.dll) is loaded once a dialog opens and touches only dialogs; its folder windows and the taskbar are left as they are. Turning it off applies to dialogs opened after Explorer restarts."
-  Evidence = NotMeasured
-  EvidenceNote = ""
-  Group = "Dark mode"
-  Id = "dark-dialogs"
-  Kind = Toggle
-  KosDefault = "off"
-  LessSecureOption = null
-  Measurable = False
-  Name = "Dark Control Panel and Properties dialogs (KOS Shell)"
-  NeedsAdmin = False
-  Options = [
-    TweakOption { Key = off, Label = Disabled }
-    TweakOption { Key = on, Label = Enabled }
-  ]
-  Page = "windows"
-  Prepare = null
-  ProfileDefaults = null
-  Refuse = null
-  RequiresReboot = False
-  RestartExplorer = False
-  Restorable = True
-  Risk = Normal
-  RiskAlsoOptions = []
-  RiskNote = null
-  RiskyOptions = []
-  Scripts = {}
-  SearchText = "Dark Control Panel and Properties dialogs (KOS Shell) Control Panel applets (Sound, Mouse, Network and the others that open as a dialog), System Properties, System Configuration (msconfig), Color Management, ODBC Data Sources and File Explorer\u0027s dialogs (Properties, Folder Options) in dark mode. Confirmation boxes keep their light body and the Run box stays as it is (it paints its own light body). In File Explorer KOS Shell (KosShell.dll) is loaded once a dialog opens and touches only dialogs; its folder windows and the taskbar are left as they are. Turning it off applies to dialogs opened after Explorer restarts. Visuals Dark mode"
-  SecurityDetail = null
-  SecurityNote = null
-  Source = "KOS Engine (KOS Shell)"
-  Specs = [
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkDialogs"
-            Hive = CurrentUser
-            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkDialogs"
-            Kind = DWord
-            MachineWide = False
-            Name = "DarkDialogs"
-            Path = "Software\\TheKOS\\Shell"
-            RequiredKey = null
-            RequiredKeyMessage = null
-          }
-        Targets = {
-          off: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
-          on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-        }
-      }
-  ]
-  Tab = "Visuals"
-  WindowsDefault = "off"
-tweak dark-tools
-  Ask = null
-  Compatibility = null
-  ConfirmationNote = null
-  ConfirmationOption = null
-  Description = "Character Map, System Information, Add Hardware, User Accounts (netplwiz) and Disk Cleanup in dark mode. These paint parts of themselves with the system colors (Character Map\u0027s grid, a wizard\u0027s header band, a drive list), so in these apps only KOS Shell (KosShell.dll) also replaces GetSysColor and GetSysColorBrush in their import tables. Turning it off applies the next time the app is opened."
-  Evidence = NotMeasured
-  EvidenceNote = ""
-  Group = "Dark mode"
-  Id = "dark-tools"
-  Kind = Toggle
-  KosDefault = "off"
-  LessSecureOption = null
-  Measurable = False
-  Name = "Dark classic tools (KOS Shell, system colors)"
-  NeedsAdmin = False
-  Options = [
-    TweakOption { Key = off, Label = Disabled }
-    TweakOption { Key = on, Label = Enabled }
-  ]
-  Page = "windows"
-  Prepare = null
-  ProfileDefaults = null
-  Refuse = null
-  RequiresReboot = False
-  RestartExplorer = False
-  Restorable = True
-  Risk = Normal
-  RiskAlsoOptions = []
-  RiskNote = null
-  RiskyOptions = []
-  Scripts = {}
-  SearchText = "Dark classic tools (KOS Shell, system colors) Character Map, System Information, Add Hardware, User Accounts (netplwiz) and Disk Cleanup in dark mode. These paint parts of themselves with the system colors (Character Map\u0027s grid, a wizard\u0027s header band, a drive list), so in these apps only KOS Shell (KosShell.dll) also replaces GetSysColor and GetSysColorBrush in their import tables. Turning it off applies the next time the app is opened. Visuals Dark mode"
-  SecurityDetail = null
-  SecurityNote = null
-  Source = "KOS Engine (KOS Shell)"
-  Specs = [
-    { SettingSpec
-        Optional = False
-        Setting = { RegistrySetting
-            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkTools"
-            Hive = CurrentUser
-            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkTools"
-            Kind = DWord
-            MachineWide = False
-            Name = "DarkTools"
+            Name = "DarkFileDialogs"
             Path = "Software\\TheKOS\\Shell"
             RequiredKey = null
             RequiredKeyMessage = null
@@ -2562,6 +2418,7 @@ tweak dark-tools
   WindowsDefault = "off"
 tweak no-blank-folders
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2620,6 +2477,7 @@ tweak no-blank-folders
   WindowsDefault = "off"
 tweak menu-icons
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2678,6 +2536,7 @@ tweak menu-icons
   WindowsDefault = "off"
 tweak context-menu
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2731,6 +2590,7 @@ tweak context-menu
   WindowsDefault = "modern"
 tweak start-menu
   Ask = <delegate>
+  AskTexts = (Download and install Open-Shell?, Install)
   Compatibility = null
   ConfirmationNote = "Windows\u0027 own Start menu is off now: if KOS Start can\u0027t open, the Windows key opens nothing. To get it back, choose Windows here (Win\u002BR, then KOS Toolbox, works without a Start menu)."
   ConfirmationOption = "kosstart"
@@ -2815,6 +2675,7 @@ tweak start-menu
   WindowsDefault = null
 tweak kos-start-layout
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = "B3 shows the files Windows lists as recent. While Windows keeps no recent files (Settings, Personalization, Start: Show recently opened items), that section is hidden and the menu shows a button to turn them back on."
   ConfirmationOption = "B3"
@@ -2869,6 +2730,7 @@ tweak kos-start-layout
   WindowsDefault = null
 tweak kos-start-animations
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2923,6 +2785,7 @@ tweak kos-start-animations
   WindowsDefault = null
 tweak kos-start-frames
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -2975,6 +2838,7 @@ tweak kos-start-frames
   WindowsDefault = null
 tweak kos-start-panel
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3029,6 +2893,7 @@ tweak kos-start-panel
   WindowsDefault = null
 tweak recent-files
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3087,6 +2952,7 @@ tweak recent-files
   WindowsDefault = "on"
 tweak start-menu-search
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3163,6 +3029,7 @@ tweak start-menu-search
   WindowsDefault = "on"
 tweak startup-sound
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3221,6 +3088,7 @@ tweak startup-sound
   WindowsDefault = null
 tweak autoplay
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3297,6 +3165,7 @@ tweak autoplay
   WindowsDefault = "on"
 tweak comms-ducking
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3359,6 +3228,7 @@ tweak comms-ducking
   WindowsDefault = "1"
 tweak mono-audio
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3417,6 +3287,7 @@ tweak mono-audio
   WindowsDefault = "off"
 tweak short-date
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3479,6 +3350,7 @@ tweak short-date
   WindowsDefault = null
 tweak time-format
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3555,6 +3427,7 @@ tweak time-format
   WindowsDefault = null
 tweak first-day-of-week
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3615,6 +3488,7 @@ tweak first-day-of-week
   WindowsDefault = null
 tweak ntp-server
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3677,6 +3551,7 @@ tweak ntp-server
   WindowsDefault = "time.windows.com,0x9"
 tweak background-apps
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3825,6 +3700,7 @@ tweak background-apps
   WindowsDefault = "on"
 tweak cross-device-resume
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -3968,6 +3844,7 @@ tweak cross-device-resume
   WindowsDefault = "on"
 tweak diagnostics-services
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4278,6 +4155,7 @@ tweak diagnostics-services
   WindowsDefault = "on"
 tweak windows-search
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4433,6 +4311,7 @@ tweak windows-search
   WindowsDefault = "on"
 tweak themes-service
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4491,6 +4370,7 @@ tweak themes-service
   WindowsDefault = "on"
 tweak quick-access
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4549,6 +4429,7 @@ tweak quick-access
   WindowsDefault = "on"
 tweak visual-effects
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4733,6 +4614,7 @@ tweak visual-effects
   WindowsDefault = "full"
 tweak taskbar-end-task
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4791,6 +4673,7 @@ tweak taskbar-end-task
   WindowsDefault = "off"
 tweak task-manager
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4843,6 +4726,7 @@ tweak task-manager
   WindowsDefault = "off"
 tweak explorer-home
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4901,6 +4785,7 @@ tweak explorer-home
   WindowsDefault = "on"
 tweak background-mouse-rate
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4977,6 +4862,7 @@ tweak background-mouse-rate
   WindowsDefault = "125"
 tweak mouse-acceleration
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5071,6 +4957,7 @@ tweak mouse-acceleration
   WindowsDefault = "on"
 tweak device-coinstallers
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5129,6 +5016,7 @@ tweak device-coinstallers
   WindowsDefault = "on"
 tweak miracast
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5187,6 +5075,7 @@ tweak miracast
   WindowsDefault = "on"
 tweak serial-ports
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5320,6 +5209,7 @@ tweak serial-ports
   WindowsDefault = "on"
 tweak usb-power-saving
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5447,6 +5337,7 @@ tweak usb-power-saving
   WindowsDefault = "on"
 tweak write-cache-flush
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5499,6 +5390,7 @@ tweak write-cache-flush
   WindowsDefault = "on"
 tweak game-bar
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5809,6 +5701,7 @@ tweak game-bar
   WindowsDefault = "on"
 tweak fullscreen-mode
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -5957,6 +5850,7 @@ tweak fullscreen-mode
   WindowsDefault = "fso"
 tweak windowed-optimizations
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6010,6 +5904,7 @@ tweak windowed-optimizations
   WindowsDefault = null
 tweak variable-refresh-rate
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6063,6 +5958,7 @@ tweak variable-refresh-rate
   WindowsDefault = null
 tweak auto-hdr
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6116,6 +6012,7 @@ tweak auto-hdr
   WindowsDefault = null
 tweak fivem-services
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6336,6 +6233,7 @@ tweak fivem-services
   WindowsDefault = null
 tweak xbox-services
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6466,6 +6364,7 @@ tweak xbox-services
   WindowsDefault = null
 tweak kos-couch
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6526,6 +6425,7 @@ tweak kos-couch
   WindowsDefault = null
 tweak kos-couch-hold
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6588,6 +6488,7 @@ tweak kos-couch-hold
   WindowsDefault = null
 tweak kos-couch-combo
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6648,6 +6549,7 @@ tweak kos-couch-combo
   WindowsDefault = null
 tweak kos-couch-open-sound
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6706,6 +6608,7 @@ tweak kos-couch-open-sound
   WindowsDefault = null
 tweak kos-couch-capture
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6764,6 +6667,7 @@ tweak kos-couch-capture
   WindowsDefault = null
 tweak kos-couch-dim
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6828,6 +6732,7 @@ tweak kos-couch-dim
   WindowsDefault = null
 tweak kos-couch-tv-start
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6886,6 +6791,7 @@ tweak kos-couch-tv-start
   WindowsDefault = null
 tweak kos-couch-tv-hdr
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -6946,6 +6852,7 @@ tweak kos-couch-tv-hdr
   WindowsDefault = null
 tweak gpu-tdr
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7022,6 +6929,7 @@ tweak gpu-tdr
   WindowsDefault = "on"
 tweak hags
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7080,6 +6988,7 @@ tweak hags
   WindowsDefault = null
 tweak hags-experimental
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7138,6 +7047,7 @@ tweak hags-experimental
   WindowsDefault = "off"
 tweak mpo
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7196,6 +7106,7 @@ tweak mpo
   WindowsDefault = "on"
 tweak system-responsiveness
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7256,6 +7167,7 @@ tweak system-responsiveness
   WindowsDefault = "20"
 tweak no-lazy-mode
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7314,6 +7226,7 @@ tweak no-lazy-mode
   WindowsDefault = "off"
 tweak lazy-mode-timeout
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7376,6 +7289,7 @@ tweak lazy-mode-timeout
   WindowsDefault = "default"
 tweak mmcss
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7434,6 +7348,7 @@ tweak mmcss
   WindowsDefault = null
 tweak mmcss-preset
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7627,6 +7542,7 @@ tweak mmcss-preset
   WindowsDefault = "default"
 tweak power-throttling
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7685,6 +7601,7 @@ tweak power-throttling
   WindowsDefault = "on"
 tweak thread-dpc
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7743,6 +7660,7 @@ tweak thread-dpc
   WindowsDefault = null
 tweak interrupt-steering
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7801,6 +7719,7 @@ tweak interrupt-steering
   WindowsDefault = null
 tweak xhci-imod
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7868,6 +7787,7 @@ tweak xhci-imod
   WindowsDefault = null
 tweak global-timer-resolution
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7926,6 +7846,7 @@ tweak global-timer-resolution
   WindowsDefault = "off"
 tweak serialize-timer-expiration
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -7984,6 +7905,7 @@ tweak serialize-timer-expiration
   WindowsDefault = "off"
 tweak per-cpu-clock-tick
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8042,6 +7964,7 @@ tweak per-cpu-clock-tick
   WindowsDefault = "off"
 tweak cache-aware-scheduling
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8100,6 +8023,7 @@ tweak cache-aware-scheduling
   WindowsDefault = "default"
 tweak skip-tick-override
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8158,6 +8082,7 @@ tweak skip-tick-override
   WindowsDefault = "on"
 tweak tick-accumulation
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8216,6 +8141,7 @@ tweak tick-accumulation
   WindowsDefault = "off"
 tweak small-processor-mask
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8274,6 +8200,7 @@ tweak small-processor-mask
   WindowsDefault = "on"
 tweak worker-threads
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8353,6 +8280,7 @@ tweak worker-threads
   WindowsDefault = "0"
 tweak large-system-cache
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8411,6 +8339,7 @@ tweak large-system-cache
   WindowsDefault = null
 tweak io-latency-cap
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8477,6 +8406,7 @@ tweak io-latency-cap
   WindowsDefault = "0"
 tweak io-page-lock-limit
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8543,6 +8473,7 @@ tweak io-page-lock-limit
   WindowsDefault = "default"
 tweak intel-ppm
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8601,6 +8532,7 @@ tweak intel-ppm
   WindowsDefault = "on"
 tweak amd-ppm
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8659,6 +8591,7 @@ tweak amd-ppm
   WindowsDefault = "on"
 tweak native-nvme
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8753,6 +8686,7 @@ tweak native-nvme
   WindowsDefault = "off"
 tweak win32-priority-separation
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8817,6 +8751,7 @@ tweak win32-priority-separation
   WindowsDefault = "2"
 tweak disable-dynamic-tick
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8872,6 +8807,7 @@ tweak disable-dynamic-tick
   WindowsDefault = "unset"
 tweak use-platform-clock
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8927,6 +8863,7 @@ tweak use-platform-clock
   WindowsDefault = "unset"
 tweak use-platform-tick
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -8982,6 +8919,7 @@ tweak use-platform-tick
   WindowsDefault = null
 tweak tsc-sync-policy
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9037,6 +8975,7 @@ tweak tsc-sync-policy
   WindowsDefault = null
 tweak increase-user-va
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9090,6 +9029,7 @@ tweak increase-user-va
   WindowsDefault = "off"
 tweak uac
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9222,6 +9162,7 @@ tweak uac
   WindowsDefault = null
 tweak dep
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9277,6 +9218,7 @@ tweak dep
   WindowsDefault = null
 tweak cfg
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9334,6 +9276,7 @@ tweak cfg
   WindowsDefault = null
 tweak process-mitigations
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9391,6 +9334,7 @@ tweak process-mitigations
   WindowsDefault = null
 tweak spectre-meltdown
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9487,6 +9431,7 @@ tweak spectre-meltdown
   WindowsDefault = "on"
 tweak lsa-protection
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9545,6 +9490,7 @@ tweak lsa-protection
   WindowsDefault = null
 tweak sehop
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9603,6 +9549,7 @@ tweak sehop
   WindowsDefault = null
 tweak xfg
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9661,6 +9608,7 @@ tweak xfg
   WindowsDefault = null
 tweak cfg-export-suppression
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9719,6 +9667,7 @@ tweak cfg-export-suppression
   WindowsDefault = null
 tweak drive-remapping-mitigation
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9777,6 +9726,7 @@ tweak drive-remapping-mitigation
   WindowsDefault = "on"
 tweak defender
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9894,6 +9844,7 @@ tweak defender
   WindowsDefault = "on"
 tweak driver-blocklist
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -9954,27 +9905,29 @@ tweak driver-blocklist
   WindowsDefault = "on"
 tweak anticheat-compat
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "While on, KOS skips what could conflict with an anti-cheat: KOS Governor\u0027s RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director (cores of their own for the game\u0027s threads, moving other programs off the game\u0027s cores, lowering other programs\u0027 priorities), gamemode\u0027s memory clean, and the RW driver option (USB interrupt moderation off). Rules you set for a game\u0027s own priority and CPU sets stay as you configured them. Nothing is removed: turn it off and they work again. This shows the state KOS acts on: with the value absent it follows the security profile (on in Basic, off in Advanced), a DWORD 0 is off and any other value that is present is on. It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on."
+  Description = "In safe mode, KOS skips what could conflict with an anti-cheat: KOS Governor\u0027s RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director (cores of their own for the game\u0027s threads, moving other programs off the game\u0027s cores, lowering other programs\u0027 priorities) and gamemode\u0027s memory clean. Automatic: every game runs in safe mode except the ones you marked as having no anti-cheat on their page in Games, and only while KOS finds none in their folder and neither Riot Vanguard nor FACEIT is loaded. Always on: safe mode for every game. Off: nothing is skipped. The RW driver option (USB interrupt moderation off) is refused in Automatic and Always on. Rules you set for a game\u0027s own priority and CPU sets stay as you configured them. Nothing is removed: what is skipped works again when safe mode ends. With the value absent it follows the security profile (Automatic in Basic, Off in Advanced). It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Anti-cheat compatibility"
   Id = "anticheat-compat"
-  Kind = Toggle
+  Kind = Choice
   KosDefault = null
   LessSecureOption = null
   Measurable = False
   Name = "Anti-cheat compatibility"
   NeedsAdmin = True
   Options = [
-    TweakOption { Key = off, Label = Disabled }
-    TweakOption { Key = on, Label = Enabled }
+    TweakOption { Key = auto, Label = Automatic }
+    TweakOption { Key = on, Label = Always on }
+    TweakOption { Key = off, Label = Off }
   ]
   Page = "windows"
   Prepare = null
-  ProfileDefaults = (on, off)
+  ProfileDefaults = (auto, off)
   Refuse = null
   RequiresReboot = False
   RestartExplorer = False
@@ -9984,10 +9937,10 @@ tweak anticheat-compat
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Anti-cheat compatibility While on, KOS skips what could conflict with an anti-cheat: KOS Governor\u0027s RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director (cores of their own for the game\u0027s threads, moving other programs off the game\u0027s cores, lowering other programs\u0027 priorities), gamemode\u0027s memory clean, and the RW driver option (USB interrupt moderation off). Rules you set for a game\u0027s own priority and CPU sets stay as you configured them. Nothing is removed: turn it off and they work again. This shows the state KOS acts on: with the value absent it follows the security profile (on in Basic, off in Advanced), a DWORD 0 is off and any other value that is present is on. It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on. Security Anti-cheat compatibility"
+  SearchText = "Anti-cheat compatibility In safe mode, KOS skips what could conflict with an anti-cheat: KOS Governor\u0027s RTSS control (starting RTSS, the on-screen display and its frame limits), the thread director (cores of their own for the game\u0027s threads, moving other programs off the game\u0027s cores, lowering other programs\u0027 priorities) and gamemode\u0027s memory clean. Automatic: every game runs in safe mode except the ones you marked as having no anti-cheat on their page in Games, and only while KOS finds none in their folder and neither Riot Vanguard nor FACEIT is loaded. Always on: safe mode for every game. Off: nothing is skipped. The RW driver option (USB interrupt moderation off) is refused in Automatic and Always on. Rules you set for a game\u0027s own priority and CPU sets stay as you configured them. Nothing is removed: what is skipped works again when safe mode ends. With the value absent it follows the security profile (Automatic in Basic, Off in Advanced). It does not guarantee that any anti-cheat accepts this PC. KOS Governor reads it when gamemode turns on. Security Anti-cheat compatibility"
   SecurityDetail = null
   SecurityNote = null
-  Source = "HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; absent = the security profile\u0027s default, Basic on, Advanced off)"
+  Source = "HKLM\\SOFTWARE\\TheKOS\\AntiCheatCompat (KOS; 2 automatic, 1 always on, 0 off; absent = the security profile\u0027s default, Basic automatic, Advanced off)"
   Specs = [
     { SettingSpec
         Optional = False
@@ -10011,6 +9964,7 @@ tweak anticheat-compat
             field _write = <delegate>
           }
         Targets = {
+          auto: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
         }
@@ -10020,6 +9974,7 @@ tweak anticheat-compat
   WindowsDefault = null
 tweak firewall
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10117,6 +10072,7 @@ tweak firewall
   WindowsDefault = null
 tweak firewall-rules
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = "Restoring the default Windows Firewall rules resets the firewall and permanently removes rules created by you or your apps."
   ConfirmationOption = "on"
@@ -10172,6 +10128,7 @@ tweak firewall-rules
   WindowsDefault = null
 tweak vbs
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10420,6 +10377,7 @@ tweak vbs
   WindowsDefault = null
 tweak hvci
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10516,6 +10474,7 @@ tweak hvci
   WindowsDefault = null
 tweak hyper-v
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10798,6 +10757,7 @@ tweak hyper-v
   WindowsDefault = "off"
 tweak ps-execution-policy
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10877,6 +10837,7 @@ tweak ps-execution-policy
   WindowsDefault = "Restricted"
 tweak hypervisor
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10930,6 +10891,7 @@ tweak hypervisor
   WindowsDefault = null
 tweak dma-remapping
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -10985,6 +10947,7 @@ tweak dma-remapping
   WindowsDefault = null
 tweak kernel-shadow-stacks
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11043,6 +11006,7 @@ tweak kernel-shadow-stacks
   WindowsDefault = null
 tweak login-screen-command-prompt
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11100,6 +11064,7 @@ tweak login-screen-command-prompt
   WindowsDefault = "off"
 tweak wifi
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11215,6 +11180,7 @@ tweak wifi
   WindowsDefault = null
 tweak bluetooth
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11581,6 +11547,7 @@ tweak bluetooth
   WindowsDefault = null
 tweak gdid
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11708,6 +11675,7 @@ tweak gdid
   WindowsDefault = "on"
 tweak remote-desktop
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11837,6 +11805,7 @@ tweak remote-desktop
   WindowsDefault = "off"
 tweak network-throttling
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11895,6 +11864,7 @@ tweak network-throttling
   WindowsDefault = "on"
 tweak nagle
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -11947,6 +11917,7 @@ tweak nagle
   WindowsDefault = "on"
 tweak network-power-management
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12041,6 +12012,7 @@ tweak network-power-management
   WindowsDefault = "on"
 tweak wpad
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12099,6 +12071,7 @@ tweak wpad
   WindowsDefault = "on"
 tweak dns-negative-cache
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12157,6 +12130,7 @@ tweak dns-negative-cache
   WindowsDefault = "off"
 tweak vpn-services
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12413,6 +12387,7 @@ tweak vpn-services
   WindowsDefault = "on"
 tweak power-savings
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12540,6 +12515,7 @@ tweak power-savings
   WindowsDefault = null
 tweak processor-idle
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12595,6 +12571,7 @@ tweak processor-idle
   WindowsDefault = null
 tweak core-parking
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12650,6 +12627,7 @@ tweak core-parking
   WindowsDefault = null
 tweak hibernation
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12738,6 +12716,7 @@ tweak hibernation
   WindowsDefault = "on"
 tweak nv-pstate
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12796,6 +12775,7 @@ tweak nv-pstate
   WindowsDefault = null
 tweak nv-hdcp
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12854,6 +12834,7 @@ tweak nv-hdcp
   WindowsDefault = null
 tweak nv-msi
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -12966,6 +12947,7 @@ tweak nv-msi
   WindowsDefault = null
 tweak nv-write-combining
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -13024,6 +13006,7 @@ tweak nv-write-combining
   WindowsDefault = null
 tweak nv-telemetry
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -13082,6 +13065,7 @@ tweak nv-telemetry
   WindowsDefault = null
 tweak nv-logging
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -13194,6 +13178,7 @@ tweak nv-logging
   WindowsDefault = null
 tweak nv-display-power-saving
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -13270,6 +13255,7 @@ tweak nv-display-power-saving
   WindowsDefault = null
 tweak nv-ecc
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -13336,6 +13322,7 @@ tweak nv-ecc
   WindowsDefault = null
 tweak nv-registry-tweaks
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = "Optimized turns off DSC (high-refresh modes may go black), HDCP 2.2 (streaming DRM stops working) and ECC. The GPU stays at full power all the time. Driver default undoes it after a restart."
   ConfirmationOption = "optimized"
@@ -14528,6 +14515,7 @@ tweak nv-registry-tweaks
   WindowsDefault = "default"
 tweak nv-container
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -14586,6 +14574,7 @@ tweak nv-container
   WindowsDefault = null
 tweak nv-tray
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -14680,6 +14669,7 @@ tweak nv-tray
   WindowsDefault = null
 tweak nv-dlss-indicator
   Ask = null
+  AskTexts = (, )
   Compatibility = <delegate>
   ConfirmationNote = null
   ConfirmationOption = null
@@ -14738,6 +14728,7 @@ tweak nv-dlss-indicator
   WindowsDefault = null
 tweak nv-tasks
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -14856,6 +14847,7 @@ tweak nv-tasks
   WindowsDefault = null
 tweak amd-radeon-tweaks
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = "Experimental keeps the GPU at full clocks and turns off thermal auto-throttling: watch temperatures, and go back to Safe if you see crashes or artifacts."
   ConfirmationOption = "experimental"
@@ -27838,6 +27830,7 @@ tweak amd-radeon-tweaks
   WindowsDefault = null
 tweak amd-software-extras
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -27968,6 +27961,7 @@ tweak amd-software-extras
   WindowsDefault = "on"
 tweak svc-vaultsvc
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28026,6 +28020,7 @@ tweak svc-vaultsvc
   WindowsDefault = "manual"
 tweak svc-peauth
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28086,6 +28081,7 @@ tweak svc-peauth
   WindowsDefault = "auto"
 tweak svc-dsmsvc
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28146,6 +28142,7 @@ tweak svc-dsmsvc
   WindowsDefault = "manual"
 tweak svc-dispbrokerdesktopsvc
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28204,6 +28201,7 @@ tweak svc-dispbrokerdesktopsvc
   WindowsDefault = "auto"
 tweak svc-acpitime
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28262,6 +28260,7 @@ tweak svc-acpitime
   WindowsDefault = "manual"
 tweak svc-acpipagr
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28320,6 +28319,7 @@ tweak svc-acpipagr
   WindowsDefault = "manual"
 tweak svc-acpipmi
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28378,6 +28378,7 @@ tweak svc-acpipmi
   WindowsDefault = "manual"
 tweak svc-dam
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -28436,6 +28437,7 @@ tweak svc-dam
   WindowsDefault = "system"
 tweak svc-spaceport
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null

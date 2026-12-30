@@ -51,7 +51,7 @@ public sealed class GamemodePageTests
     }
 
     [Theory]
-    [InlineData("GmCpuOn", "SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain")]
+    [InlineData("GmCpuOn", "SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain, SysKeepOff, SysLowDisk")]
     [InlineData("GmMemoryOn", "SysCleanMemory, SysPurgeStandby")]
     [InlineData("GmWindowsOn", "SysStopUpdate, SysStopSearch, SysPowerPlan")]
     [InlineData("GmDisplayOn", "SysDwmMmcss, SysTransparency, SysKeepAwake, SysBarOff, SysAudio, SysWifi")]
@@ -90,12 +90,12 @@ public sealed class GamemodePageTests
     }
 
     [Fact]
-    public void What_it_changes_is_fifteen_one_line_rows_whose_click_opens_the_long_text()
+    public void What_it_changes_is_seventeen_one_line_rows_whose_click_opens_the_long_text()
     {
         var rows = Rows(Changes);
         Assert.Equal(new[]
         {
-            "SysCStates GmCStatesName GmCStatesHelp", "SysGameCores GvGameCores GvGameCoresHelp", "SysBackgroundEfficiency GmEfficiencyName GmEfficiencyHelp", "SysRestrain GmRestrainName GmRestrainHelp",
+            "SysCStates GmCStatesName GmCStatesHelp", "SysGameCores GvGameCores GvGameCoresHelp", "SysBackgroundEfficiency GmEfficiencyName GmEfficiencyHelp", "SysRestrain GmRestrainName GmRestrainHelp", "SysKeepOff GmKeepOffName GmKeepOffHelp", "SysLowDisk GmLowDiskName GmLowDiskHelp",
             "SysCleanMemory GmCleanName GmCleanHelp", "SysPurgeStandby GvPurgeName GvPurgeHelp",
             "SysStopUpdate GmUpdateName GmUpdateHelp", "SysStopSearch GmSearchName GmSearchHelp", "SysPowerPlan PowerPlan GvPlanHelp",
             "SysDwmMmcss GmDwmName GmDwmHelp", "SysTransparency GmTransparencyName GmTransparencyHelp", "SysKeepAwake GmAwakeName GmAwakeHelp", "SysBarOff GmBarOffName GmBarOffHelp", "SysAudio GmAudioName GmAudioHelp", "SysWifi GmWifiName GmWifiHelp",
@@ -113,6 +113,20 @@ public sealed class GamemodePageTests
         Assert.Matches(@"ItemsSource=""\{Binding PowerPlanOptions\}""[^>]*SelectedValue=""\{Binding SysPowerPlanId\}"" IsEnabled=""\{Binding SysPowerPlan\}""", Line("SysPowerPlan"));
         Assert.Matches(@"ItemsSource=""\{Binding CleanDelayOptions\}""[^>]*SelectedValue=""\{Binding SysCleanDelay\}"" IsEnabled=""\{Binding SysCleanMemory\}""", Line("SysCleanMemory"));
         Assert.Matches(@"IsEnabled=""\{Binding SysPurgeStandby\}"">\s*<ComboBox [^>]*SelectedItem=""\{Binding SysPurgeStandbyMb\}""[^>]*/>\s*<ComboBox [^>]*SelectedItem=""\{Binding SysPurgeFreeMb\}""", Line("SysPurgeStandby"));
+    }
+
+    [Fact]
+    public void Keeping_programs_off_the_game_s_cores_says_when_this_cpu_has_none_to_spare()
+    {
+        var topo = CpuTopology.Current; // which CPUs have none to spare: BackgroundSweepTests, over made-up ones
+        var none = BackgroundChanges.LeftOver(topo, null) == 0 ? Txt.GmKeepOffNone : null;
+        Assert.Equal(none, ConfigViewModel.KeepOffNote(new(), [], topo));
+        Assert.Equal(none, ConfigViewModel.KeepOffNote(new() { GameCores = false, GameCoresSpec = "0" }, [], topo)); // chosen, but off
+        Assert.Null(ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = "0" }, [], topo));          // some cores chosen for the game: the rest are left over
+        Assert.Equal(Txt.GmKeepOffTaken, ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = CpuSpec.All }, [], topo));
+        Assert.Null(ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = CpuSpec.All, ThreadDirector = true }, [], topo)); // the director does it
+        Assert.Equal(Txt.GmKeepOffTaken, ConfigViewModel.KeepOffNote(new() { GameCores = true, GameCoresSpec = CpuSpec.All, ThreadDirector = true }, [], topo, safeMode: true)); // which safe mode holds off
+        Assert.Contains("Visibility=\"{Binding KeepOffProblem, Converter={StaticResource VisibleIf}, ConverterParameter=text}\"", Rows(Changes).Single(r => r.Bind == "SysKeepOff").Header);
     }
 
     [Fact]
@@ -138,17 +152,25 @@ public sealed class GamemodePageTests
     }
 
     [Fact]
-    public void The_director_s_settings_are_its_switch_and_three_options_that_need_it_on()
+    public void The_director_s_settings_are_its_switch_and_four_options_that_need_it_on()
     {
         var rows = Rows(DirectorSettings);
         Assert.Equal(new[]
         {
             "SysDirector GmDirectorName GmDirectorHelp", "SysMoveBackground GmMoveName GmMoveHelp",
             "SysNormalizePriorities GmNormalizeName GmNormalizeHelp", "SysAvoidInterrupts GmInterruptsName GmInterruptsHelp",
+            "SysFrameThread GmFrameThreadName GmFrameThreadHelp",
         }, rows.Select(r => $"{r.Bind} {r.Name} {r.Help}"));
-        Assert.Matches(@"ItemsSource=""\{Binding HeavyThreadOptions\}"" SelectedItem=""\{Binding SysHeavyThreads\}""[^>]*IsEnabled=""\{Binding SysDirector\}""", rows[0].Header);
+        Assert.Matches(@"ItemsSource=""\{Binding HeavyThreadOptions\}"" DisplayMemberPath=""Label"" SelectedValuePath=""Value"" SelectedValue=""\{Binding SysHeavyThreads\}""[^>]*IsEnabled=""\{Binding SysDirector\}""", rows[0].Header);
         Assert.DoesNotContain("IsEnabled=\"{Binding SysDirector}\" VerticalAlignment", rows[0].Header);   // the director's own switch is never disabled
         Assert.All(rows.Skip(1), r => Assert.Matches(@"<CheckBox [^>]*IsChecked=""\{Binding " + r.Bind + @"\}"" IsEnabled=""\{Binding SysDirector\}""", r.Header));
+    }
+
+    [Fact]
+    public void The_frame_thread_option_says_it_is_not_recommended_on_its_line_and_when_opened()
+    {
+        using (UiLanguage.Use(false)) { Assert.EndsWith("(not recommended)", Txt.GmFrameThreadName); Assert.StartsWith("Not recommended", Txt.GmFrameThreadHelp); }
+        using (UiLanguage.Use(true)) { Assert.EndsWith("(não recomendado)", Txt.GmFrameThreadName); Assert.StartsWith("Não recomendado", Txt.GmFrameThreadHelp); }
     }
 
     [Fact]
