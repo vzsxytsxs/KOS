@@ -83,6 +83,24 @@ public sealed class KosVideoSubtitleTests : IDisposable
     public void A_number_that_is_the_text_stays() =>
         Assert.Equal(["0-1000|1984||"], Parse(Cue("00:00:00,000 --> 00:00:01,000", "1984")));
 
+    [Theory]
+    [InlineData(3999)]
+    [InlineData(5000)]     // longer than what is kept of a cue: taking it back off once threw, and closed the player
+    public void A_number_longer_than_the_cue_holds_is_taken_back(int digits)
+    {
+        var srt = "00:00:01,000 --> 00:00:02,000\n" + new string('1', digits) + "\n00:00:03,000 --> 00:00:04,000\nhi\n";
+        Assert.Equal(["3000-4000|hi||"], Parse(srt));
+        File.WriteAllText(_file, srt);
+        Assert.Equal("3000-4000|hi||\n", Out(KosVideoSubtitleLoad(_file, 1252, _buffer, _buffer.Length)));
+    }
+
+    [Fact]
+    public void At_most_64_styled_stretches_in_a_cue()
+    {
+        var line = Assert.Single(Parse(Cue("00:00:01,000 --> 00:00:02,000", string.Concat(Enumerable.Repeat("<i>x</i> ", 200)))));
+        Assert.Equal(64, line.Split('|')[2].Split(',', StringSplitOptions.RemoveEmptyEntries).Length);
+    }
+
     // ---- encodings ----
 
     public static TheoryData<byte[]> Encodings()

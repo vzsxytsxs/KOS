@@ -89,6 +89,7 @@ namespace KosVideo::Subtitles
             int italic = 0, bold = 0;
             uint32_t italicAt = 0, boldAt = 0;
             const auto length = [&] { return static_cast<uint32_t>(out.size()); };
+            const auto add = [&](const Run& run) { if (cue.Runs.size() < MaxRuns) cue.Runs.push_back(run); };
             // Searched once per opening: a line of thousands of '<' with no '>' must not cost a search each.
             size_t angle = raw.find(L'>'), brace = raw.find(L'}'), eol = raw.find(L'\n');
             for (size_t i = 0; i < raw.size() && out.size() < MaxCueText; i++)
@@ -107,12 +108,12 @@ namespace KosVideo::Subtitles
                         if (name == L"i")
                         {
                             if (!closing) { if (!italic++) italicAt = length(); }
-                            else if (italic && !--italic && length() > italicAt) cue.Runs.push_back({ italicAt, length() - italicAt, true, false });
+                            else if (italic && !--italic && length() > italicAt) add({ italicAt, length() - italicAt, true, false });
                         }
                         else if (name == L"b")
                         {
                             if (!closing) { if (!bold++) boldAt = length(); }
-                            else if (bold && !--bold && length() > boldAt) cue.Runs.push_back({ boldAt, length() - boldAt, false, true });
+                            else if (bold && !--bold && length() > boldAt) add({ boldAt, length() - boldAt, false, true });
                         }
                         i = angle;
                         continue;
@@ -139,8 +140,8 @@ namespace KosVideo::Subtitles
                 else if (c >= 0x20 || c == L'\n') out += c;
             }
             while (!out.empty() && (out.back() == L'\n' || out.back() == L' ')) out.pop_back();
-            if (italic && length() > italicAt) cue.Runs.push_back({ italicAt, length() - italicAt, true, false });
-            if (bold && length() > boldAt) cue.Runs.push_back({ boldAt, length() - boldAt, false, true });
+            if (italic && length() > italicAt) add({ italicAt, length() - italicAt, true, false });
+            if (bold && length() > boldAt) add({ boldAt, length() - boldAt, false, true });
             for (auto& run : cue.Runs) run.Length = run.Start < length() ? (std::min)(run.Length, length() - run.Start) : 0;
         }
 
@@ -182,6 +183,7 @@ namespace KosVideo::Subtitles
             return true;
         };
         std::wstring current, raw, last;
+        size_t lastAt = 0; // where `last` starts in `raw`: it may have been cut short there
         int64_t from = 0, to = 0;
         bool inCue = false;
         const auto end = [&]
@@ -202,7 +204,7 @@ namespace KosVideo::Subtitles
             if (current.find(L"-->") != std::wstring::npos)
             {
                 // no empty line before it: the line just taken as text was this cue's number
-                if (inCue && Digits(last)) raw.resize(raw.size() - last.size() - 1);
+                if (inCue && Digits(last)) raw.resize(lastAt);
                 end();
                 inCue = Timing(current, a, b);
                 from = a;
@@ -212,7 +214,7 @@ namespace KosVideo::Subtitles
             else if (inCue)
             {
                 last = current;
-                if (raw.size() < 4 * MaxCueText) { raw += current.substr(0, 4 * MaxCueText); raw += L'\n'; }
+                if (raw.size() < 4 * MaxCueText) { lastAt = raw.size(); raw += current.substr(0, 4 * MaxCueText); raw += L'\n'; }
                 else last.clear();
             }
         }
@@ -238,7 +240,7 @@ namespace KosVideo::Subtitles
                     cues = Parse(bytes, codePage);
                 }
             }
-            catch (const std::bad_alloc&) {}
+            catch (const std::exception&) { cues.clear(); } // whatever a file does, the handle is closed and the player goes on
         CloseHandle(file);
         return cues;
     }
