@@ -137,7 +137,7 @@ namespace KosVideo::Subtitles
             bool Default = true, Encoded = false;
         };
 
-        std::vector<Embedded> ReadMatroska(File& file, const std::function<bool(const std::vector<Embedded>&)>& progress)
+        std::vector<Embedded> ReadMatroska(File& file, const std::function<bool(const std::vector<Embedded>&)>& progress, unsigned every)
         {
             std::vector<Embedded> found;
             std::vector<MkvTrack> tracks;
@@ -155,7 +155,7 @@ namespace KosVideo::Subtitles
             {
                 if (block.Set && found[block.Track].Cues.size() < MaxCues && cues < MaxEmbeddedCues && total < MaxEmbeddedText && block.Time >= 0 && block.Time < (int64_t{ 1 } << 40))
                 {
-                    // without a duration: until the next line, or five seconds (set once all are read)
+                    // without a duration: five seconds
                     const int64_t from = ms(block.Time), to = block.Length > 0 && block.Length < (int64_t{ 1 } << 40) ? ms(block.Time + block.Length) : from + 5000;
                     Cue cue;
                     if (TextCue(from, to, block.Bytes, ass[block.Track], cue)) { total += cue.Text.size(); cues++; found[block.Track].Cues.push_back(std::move(cue)); }
@@ -194,7 +194,7 @@ namespace KosVideo::Subtitles
             for (uint32_t count = 1; ElementAt(file, at, e); count++)
             {
                 // first: the containers below go on to the next element from the middle of the loop
-                if (progress && !(count & 255) && GetTickCount64() - told > 1000)
+                if (progress && !(count & (every ? 255 : 0)) && GetTickCount64() - told >= every)
                 {
                     told = GetTickCount64();
                     if (!progress(found)) return {};
@@ -258,7 +258,7 @@ namespace KosVideo::Subtitles
 
         // ---------- MP4 ----------
 
-        std::vector<Embedded> ReadMp4(File& file, const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress)
+        std::vector<Embedded> ReadMp4(File& file, const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress, unsigned every)
         {
             const Movie movie = InspectPath(path);
             std::vector<Embedded> found;
@@ -277,7 +277,7 @@ namespace KosVideo::Subtitles
                 std::string bytes;
                 for (size_t i = 0; e.Why == Unusable::No && i < samples && e.Cues.size() < MaxCues && cues < MaxEmbeddedCues && total < MaxEmbeddedText && readBytes < MaxSampleBytes; i++)
                 {
-                    if (progress && !(i & 255) && GetTickCount64() - told > 1000)
+                    if (progress && !(i & (every ? 255 : 0)) && GetTickCount64() - told >= every)
                     {
                         told = GetTickCount64();
                         if (!progress(found)) return {};
@@ -334,36 +334,56 @@ namespace KosVideo::Subtitles
         }
     }
 
-    std::vector<Embedded> ReadEmbedded(const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress)
+    std::vector<Embedded> ReadEmbedded(const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress, unsigned every)
     {
         std::vector<Embedded> found;
-        try
+        File file(path);
+        std::string head;
+        if (!file.Read(0, 8, head)) return found;
+        std::vector<size_t> sent;   // cues of each track already given
+        bool stopped = false;
+        const auto sorted = !progress ? std::function<bool(const std::vector<Embedded>&)>() : [&](const std::vector<Embedded>& so)
         {
-            File file(path);
-            std::string head;
-            if (!file.Read(0, 8, head)) return found;
-            std::vector<size_t> sent;   // cues of each track already given
-            const auto sorted = !progress ? std::function<bool(const std::vector<Embedded>&)>() : [&](const std::vector<Embedded>& so)
+            std::vector<Embedded> fresh;
+            for (size_t i = 0; i < so.size(); i++)
             {
-                std::vector<Embedded> fresh;
-                for (size_t i = 0; i < so.size(); i++)
-                {
-                    const Embedded& t = so[i];
-                    const bool more = i < sent.size();
-                    if (!more) sent.push_back(0);
-                    fresh.push_back({ t.Number, t.Language, t.Title, t.Default, t.Why, { t.Cues.begin() + static_cast<ptrdiff_t>(sent[i]), t.Cues.end() }, more });
-                    sent[i] = t.Cues.size();
-                }
-                SortByStart(fresh);
-                return progress(fresh);
-            };
-            // by what the file is, not by its name
-            found = head.compare(0, 4, "\x1A\x45\xDF\xA3") == 0 ? ReadMatroska(file, sorted) : ReadMp4(file, path, sorted);
-            if (sorted) sorted(found);   // the rest, before the sort moves what `sent` counts
-            SortByStart(found);
-        }
-        catch (const std::exception&) { found.clear(); }
+                const Embedded& t = so[i];
+                const bool more = i < sent.size();
+                if (!more) sent.push_back(0);
+                fresh.push_back({ t.Number, t.Language, t.Title, t.Default, t.Why, { t.Cues.begin() + static_cast<ptrdiff_t>(sent[i]), t.Cues.end() }, more });
+                sent[i] = t.Cues.size();
+            }
+            SortByStart(fresh);
+            if (!progress(fresh)) stopped = true;
+            return !stopped;
+        };
+        // by what the file is, not by its name
+        found = head.compare(0, 4, "\x1A\x45\xDF\xA3") == 0 ? ReadMatroska(file, sorted, every) : ReadMp4(file, path, sorted, every);
+        if (sorted && !stopped) sorted(found);   // the rest, before the sort moves what `sent` counts
+        SortByStart(found);
         return found;
+    }
+
+    void Merge(std::vector<Cue>& into, std::vector<Cue>&& fresh, bool more)
+    {
+        if (!more) { into = std::move(fresh); return; }
+        const auto earlier = [](const Cue& a, const Cue& b) { return a.From < b.From; };
+        const size_t had = into.size();
+        into.insert(into.end(), std::make_move_iterator(fresh.begin()), std::make_move_iterator(fresh.end()));
+        // each batch comes sorted: only one that starts before the old end needs the two joined by time
+        if (had && into.size() > had && earlier(into[had], into[had - 1]))
+            std::inplace_merge(into.begin(), into.begin() + static_cast<ptrdiff_t>(had), into.end(), earlier);
+    }
+
+    std::vector<const Embedded*> Order(const std::vector<Embedded>& tracks, const std::wstring& tag)
+    {
+        wchar_t language[128] = L"-";
+        GetLocaleInfoEx(tag.c_str(), LOCALE_SNATIVELANGUAGENAME, language, ARRAYSIZE(language));
+        std::vector<const Embedded*> order;
+        for (const auto& t : tracks) order.push_back(&t);
+        const auto rank = [&](const Embedded* t) { return LanguageName(t->Language).starts_with(language) ? 0 : t->Default ? 1 : 2; };
+        std::stable_sort(order.begin(), order.end(), [&](const Embedded* a, const Embedded* b) { return rank(a) < rank(b); });
+        return order;
     }
 
     std::wstring LanguageName(const std::wstring& code)
@@ -379,33 +399,68 @@ namespace KosVideo::Subtitles
 }
 
 #ifdef KOS_VIDEO_EXPORTS
+namespace
+{
+    std::wstring Dump(const std::vector<KosVideo::Subtitles::Embedded>& tracks)
+    {
+        std::wstring all;
+        for (const auto& t : tracks)
+        {
+            all += L"#" + std::to_wstring(t.Number) + L"|" + t.Language + L"|" + t.Title + L"|" + (t.Default ? L"1" : L"0") + L"|" + std::to_wstring(static_cast<int>(t.Why)) + L"\n";
+            for (const auto& cue : t.Cues)
+            {
+                std::wstring text = cue.Text, italic, bold;
+                std::replace(text.begin(), text.end(), L'\n', L'\x00B6');
+                for (const auto& run : cue.Runs) (run.Italic ? italic : bold) += std::to_wstring(run.Start) + L"+" + std::to_wstring(run.Length) + L",";
+                all += std::to_wstring(cue.From) + L"-" + std::to_wstring(cue.To) + L"|" + text + L"|" + italic + L"|" + bold + L"\n";
+            }
+        }
+        return all;
+    }
+}
+
 int KosVideoSubtitleEmbedded(const wchar_t* path, wchar_t* out, int outLength)
 {
     using namespace KosVideo::Subtitles;
+    // the batches joined as the window joins them must be the result
     std::vector<Embedded> given;
     const auto read = ReadEmbedded(path, [&](const std::vector<Embedded>& fresh)
     {
         for (size_t i = 0; i < fresh.size(); i++)
         {
             if (i >= given.size()) given.push_back(fresh[i]);
-            else given[i].Cues.insert(given[i].Cues.end(), fresh[i].Cues.begin(), fresh[i].Cues.end());
+            else Merge(given[i].Cues, std::vector<Cue>(fresh[i].Cues), fresh[i].More);
         }
         return true;
-    });
-    if (given.size() != read.size()) return -2;
-    for (size_t i = 0; i < read.size(); i++) if (given[i].Cues.size() != read[i].Cues.size()) return -2;
-    std::wstring all;
-    for (const auto& t : read)
+    }, 0);
+    const std::wstring all = Dump(read);
+    if (Dump(given) != all) return -2;
+    if (!out || all.size() > static_cast<size_t>(outLength)) return -1;
+    std::copy(all.begin(), all.end(), out);
+    return static_cast<int>(all.size());
+}
+
+int KosVideoSubtitleBatches(const wchar_t* path, int stopAfter)
+{
+    int calls = 0;
+    try
     {
-        all += L"#" + std::to_wstring(t.Number) + L"|" + t.Language + L"|" + t.Title + L"|" + (t.Default ? L"1" : L"0") + L"|" + std::to_wstring(static_cast<int>(t.Why)) + L"\n";
-        for (const auto& cue : t.Cues)
+        KosVideo::Subtitles::ReadEmbedded(path, [&](const std::vector<KosVideo::Subtitles::Embedded>&)
         {
-            std::wstring text = cue.Text, italic, bold;
-            std::replace(text.begin(), text.end(), L'\n', L'\x00B6');
-            for (const auto& run : cue.Runs) (run.Italic ? italic : bold) += std::to_wstring(run.Start) + L"+" + std::to_wstring(run.Length) + L",";
-            all += std::to_wstring(cue.From) + L"-" + std::to_wstring(cue.To) + L"|" + text + L"|" + italic + L"|" + bold + L"\n";
-        }
+            calls++;
+            if (stopAfter < 0) throw std::bad_alloc();
+            return calls != stopAfter;
+        }, 0);
     }
+    catch (const std::bad_alloc&) { return -3; }
+    return calls;
+}
+
+int KosVideoSubtitleOrder(const wchar_t* path, const wchar_t* tag, wchar_t* out, int outLength)
+{
+    const auto read = KosVideo::Subtitles::ReadEmbedded(path);
+    std::wstring all;
+    for (const auto* t : KosVideo::Subtitles::Order(read, tag)) all += (all.empty() ? L"" : L",") + std::to_wstring(t->Number);
     if (!out || all.size() > static_cast<size_t>(outLength)) return -1;
     std::copy(all.begin(), all.end(), out);
     return static_cast<int>(all.size());

@@ -26,9 +26,17 @@ namespace KosVideo::Subtitles
         bool More = false;             // to `progress` only: these follow the ones already given for this track
     };
 
+    /// One batch of `progress` into what was already listed: `more` appends (kept by start time), else the batch is the whole.
+    void Merge(std::vector<Cue>& into, std::vector<Cue>&& fresh, bool more);
+
+    /// The tracks in the order they are listed: the language of Windows' (`tag`, as "pt-BR") first, then the file's default ones,
+    /// then the others; the file's order within each.
+    std::vector<const Embedded*> Order(const std::vector<Embedded>& tracks, const std::wstring& tag);
+
     /// `progress` gets the tracks with the cues read since it was last called, now and then while a long file is read and once
     /// at the end; false from it stops the reading. The result holds everything.
-    std::vector<Embedded> ReadEmbedded(const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress = {});
+    /// `every`: milliseconds between calls (the tests give 0: at every element read). Out of memory is thrown, for the caller to say.
+    std::vector<Embedded> ReadEmbedded(const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress = {}, unsigned every = 1000);
 
     /// "por" or "pt-BR" as the language's own name ("português"); "" when it says nothing.
     std::wstring LanguageName(const std::wstring& code);
@@ -39,5 +47,10 @@ extern "C"
 {
     /// Test only: ReadEmbedded as a dump: "#number|language|title|default|why" then one "from-to|text|italic|bold" line per cue.
     __declspec(dllexport) int KosVideoSubtitleEmbedded(const wchar_t* path, wchar_t* out, int outLength);
+    /// Test only: reading with progress at every element. The number of calls; `stopAfter` above 0 stops at that call;
+    /// below 0 the first call throws as out of memory does, and the answer is -3 when that reaches the caller.
+    __declspec(dllexport) int KosVideoSubtitleBatches(const wchar_t* path, int stopAfter);
+    /// Test only: Order for Windows' language `tag`, as the tracks' numbers "3,2,1".
+    __declspec(dllexport) int KosVideoSubtitleOrder(const wchar_t* path, const wchar_t* tag, wchar_t* out, int outLength);
 }
 #endif

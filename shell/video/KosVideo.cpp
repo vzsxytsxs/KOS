@@ -454,13 +454,12 @@ namespace
         {
             const int at = SubtitleAt(t.Path);
             if (at < 0) g_subs.push_back(std::move(t));
-            else if (!t.More) g_subs[static_cast<size_t>(at)] = std::move(t);
             else
             {
-                auto& cues = g_subs[static_cast<size_t>(at)].Cues;
-                cues.insert(cues.end(), std::make_move_iterator(t.Cues.begin()), std::make_move_iterator(t.Cues.end()));
-                const auto earlier = [](const Subs::Cue& a, const Subs::Cue& b) { return a.From < b.From; };
-                if (!std::is_sorted(cues.begin(), cues.end(), earlier)) std::stable_sort(cues.begin(), cues.end(), earlier);
+                SubtitleTrack& had = g_subs[static_cast<size_t>(at)];
+                had.Name = std::move(t.Name);
+                had.Why = std::move(t.Why);
+                Subs::Merge(had.Cues, std::move(t.Cues), t.More);
             }
         }
         g_subKey.clear();
@@ -473,14 +472,9 @@ namespace
     /// On the worker thread: the list for the window, from the tracks inside the video.
     std::vector<SubtitleTrack> Listed(const std::vector<Subs::Embedded>& inside)
     {
-        wchar_t tag[LOCALE_NAME_MAX_LENGTH] = L"", language[128] = L"-";
-        if (LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), tag, ARRAYSIZE(tag), 0))
-            GetLocaleInfoEx(tag, LOCALE_SNATIVELANGUAGENAME, language, ARRAYSIZE(language));
-        std::vector<const Subs::Embedded*> order;
-        for (const auto& t : inside) order.push_back(&t);
-        // Windows' language first, then the file's default
-        const auto rank = [&](const Subs::Embedded* t) { return Subs::LanguageName(t->Language).starts_with(language) ? 0 : t->Default ? 1 : 2; };
-        std::stable_sort(order.begin(), order.end(), [&](const Subs::Embedded* a, const Subs::Embedded* b) { return rank(a) < rank(b); });
+        wchar_t tag[LOCALE_NAME_MAX_LENGTH] = L"";
+        LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), tag, ARRAYSIZE(tag), 0);
+        const auto order = Subs::Order(inside, tag);
         std::vector<SubtitleTrack> list;
         for (const Subs::Embedded* t : order)
         {

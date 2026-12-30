@@ -19,6 +19,8 @@ public sealed class KosVideoEmbeddedSubtitleTests : IDisposable
     }
 
     [DllImport("KosVideoCore.dll", CharSet = CharSet.Unicode)] static extern int KosVideoSubtitleEmbedded(string path, char[] output, int outLength);
+    [DllImport("KosVideoCore.dll", CharSet = CharSet.Unicode)] static extern int KosVideoSubtitleBatches(string path, int stopAfter);
+    [DllImport("KosVideoCore.dll", CharSet = CharSet.Unicode)] static extern int KosVideoSubtitleOrder(string path, string tag, char[] output, int outLength);
 
     readonly string _file = Path.Combine(Path.GetTempPath(), "KosVideoEmbedded-" + Guid.NewGuid().ToString("N"));
     readonly char[] _buffer = new char[1 << 21];
@@ -184,6 +186,54 @@ public sealed class KosVideoEmbeddedSubtitleTests : IDisposable
         // 2 000 samples that are one and the same 65 000 bytes: 64 MB of them are read
         var sample = Join(Tx("x"), new byte[65_000 - 3]);
         Assert.Equal(1 + 1033, Read(Mp4("tx3g", "por", [sample], repeat: 2000)).Length);
+    }
+
+    // ---- in batches (every read of this class also checks that the batches joined are the result: -2 otherwise) ----
+
+    [Fact]
+    public void Lines_come_in_many_batches_and_join_by_time()
+    {
+        // two tracks, the later times first in the file: each batch must be merged, not only appended
+        var file = Mkv(Join(Entry(2, "S_TEXT/UTF8"), Entry(3, "S_TEXT/UTF8")),
+            Cluster(10_000, Group(2, 0, "c", 100), Group(3, 0, "z", 100)), Cluster(5_000, Group(2, 0, "b", 100)), Cluster(0, Group(2, 0, "a", 100), Group(3, 0, "x", 100)));
+        Assert.Equal(["#2|eng||1|0", "0-100|a||", "5000-5100|b||", "10000-10100|c||", "#3|eng||1|0", "0-100|x||", "10000-10100|z||"], Read(file));
+        Assert.True(KosVideoSubtitleBatches(_file, 0) > 10);
+        Read(Mp4("tx3g", "por", Tx("um"), Tx("dois"), Tx("três")));
+        Assert.True(KosVideoSubtitleBatches(_file, 0) >= 3);
+    }
+
+    [Fact]
+    public void A_stop_is_heard_in_a_file_that_is_only_containers()
+    {
+        // every element here sends the walk on from the middle of its loop
+        var containers = Join(Enumerable.Repeat(E(0xA0), 1000).ToArray());
+        File.WriteAllBytes(_file, Mkv(Entry(2, "S_TEXT/UTF8"), Cluster(0, containers)));
+        Assert.Equal(1, KosVideoSubtitleBatches(_file, 1));
+        Assert.True(KosVideoSubtitleBatches(_file, 0) > 1000);
+    }
+
+    [Fact]
+    public void Out_of_memory_reaches_the_caller()
+    {
+        File.WriteAllBytes(_file, Mkv(Entry(2, "S_TEXT/UTF8"), Cluster(0, Simple(2, 0, "x"))));
+        Assert.Equal(-3, KosVideoSubtitleBatches(_file, -1));
+    }
+
+    // ---- the order in the list ----
+
+    [Theory]
+    [InlineData("pt-BR", "4,3,2,5")] // Portuguese though neither first nor default, then the defaults
+    [InlineData("en-US", "2,3,4,5")]
+    [InlineData("ja-JP", "3,2,4,5")]
+    public void Windows_language_first_then_the_default(string windows, string order)
+    {
+        File.WriteAllBytes(_file, Mkv(Join(
+            Entry(2, "S_TEXT/UTF8", N(0x88, 0)),                                  // English (none written)
+            Entry(3, "S_TEXT/UTF8", E(0x22B59C, U("fre"))),                       // French, default
+            Entry(4, "S_TEXT/UTF8", E(0x22B59C, U("por")), N(0x88, 0)),
+            Entry(5, "S_TEXT/UTF8", E(0x22B59C, U("ger")), N(0x88, 0)))));
+        var n = KosVideoSubtitleOrder(_file, windows, _buffer, _buffer.Length);
+        Assert.Equal(order, new string(_buffer, 0, n));
     }
 
     // ---- damage ----
