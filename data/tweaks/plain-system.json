@@ -90,6 +90,25 @@
   },
   {
     "type": "tweak",
+    "id": "task-manager",
+    "kind": "toggle",
+    "name": "KOS Tasks as the Task Manager",
+    "description": "Ctrl+Shift+Esc and the taskbar's menu open KOS Tasks instead of the program that opens there now (Windows' Task Manager, or another one set before). Off: that program is back. Nothing is removed, and if KOS Tasks is uninstalled or its file is gone, the other one opens again.",
+    "pt": {
+      "name": "KOS Tasks como Gerenciador de Tarefas",
+      "description": "Ctrl+Shift+Esc e o menu da barra de tarefas abrem o KOS Tasks no lugar do programa que abre ali hoje (o Gerenciador de Tarefas do Windows ou outro definido antes). Desligado: aquele programa volta. Nada é removido e, se o KOS Tasks for desinstalado ou o arquivo dele sumir, o outro volta a abrir."
+    },
+    "page": "windows",
+    "tab": "System",
+    "group": "Apps",
+    "settings": [
+      {"type": "custom", "class": "TaskManagerSetting", "args": [], "targets": {"on": "on", "off": "off"}}
+    ],
+    "windowsDefault": "off",
+    "source": "Image File Execution Options (Microsoft Learn), docs\\tasks.md"
+  },
+  {
+    "type": "tweak",
     "id": "windows-hello",
     "kind": "toggle",
     "name": "Windows Hello and PIN",
@@ -323,16 +342,18 @@
     "id": "cross-device-resume",
     "kind": "toggle",
     "name": "Cross Device Resume",
-    "description": "Lets you continue on this PC what you were doing on your phone (Settings > Apps > Resume). Off sets the DisableCrossDeviceResume policy, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \"Windows cannot find ...CrossDeviceResume.exe\" at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart.",
+    "description": "Lets you continue on this PC what you were doing on your phone (Settings > Apps > Resume). Off sets the DisableCrossDeviceResume policy for your user, the switch Windows checks before it starts CrossDeviceResume.exe at sign-in. Turn it off this way rather than renaming the exe: with the exe missing, Windows shows \"Windows cannot find ...CrossDeviceResume.exe\" at every sign-in, so both options put the exe back from WinSxS when it is missing (older KOS images deleted it). Takes effect after a restart.",
     "pt": {
       "name": "Retomar entre dispositivos",
-      "description": "Permite continuar neste PC o que você estava fazendo no celular (Configurações > Aplicativos > Retomar). Desligado define a política DisableCrossDeviceResume, a chave que o Windows verifica antes de iniciar o CrossDeviceResume.exe no login. Desligue por aqui em vez de renomear o exe: sem o exe, o Windows mostra \"O Windows não pode encontrar ...CrossDeviceResume.exe\" a cada login, por isso as duas opções recolocam o exe a partir do WinSxS quando ele falta (imagens antigas do KOS o apagavam). Vale depois de reiniciar."
+      "description": "Permite continuar neste PC o que você estava fazendo no celular (Configurações > Aplicativos > Retomar). Desligado define a política DisableCrossDeviceResume para o seu usuário, a chave que o Windows verifica antes de iniciar o CrossDeviceResume.exe no login. Desligue por aqui em vez de renomear o exe: sem o exe, o Windows mostra \"O Windows não pode encontrar ...CrossDeviceResume.exe\" a cada login, por isso as duas opções recolocam o exe a partir do WinSxS quando ele falta (imagens antigas do KOS o apagavam). Vale depois de reiniciar."
     },
     "page": "windows",
     "tab": "System",
     "group": "Apps",
     "settings": [
-      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity", "name": "DisableCrossDeviceResume", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity", "name": "DisableCrossDeviceResume", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\{user-sid}\\Connectivity", "name": "DisableCrossDeviceResume_ProviderSet", "kind": "DWord", "targets": {"on": null, "off": "1"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\current\\device\\Connectivity", "name": "DisableCrossDeviceResume", "kind": "DWord", "targets": {"on": null, "off": {"any": true}}},
       {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Microsoft\\PolicyManager\\default\\Connectivity\\DisableCrossDeviceResume", "name": "value", "kind": "DWord", "targets": {"on": "0", "off": "1"}},
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Configuration", "name": "IsResumeAllowed", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}},
       {"type": "custom", "class": "CrossDeviceResumeExeSetting", "args": [], "targets": {"on": "present", "off": "present"}}
@@ -340,7 +361,7 @@
     "requiresReboot": true,
     "kosDefault": "off",
     "windowsDefault": "on",
-    "source": "bin\\2\\TheKOS_reg.reg (DisableCrossDeviceResume); bin\\2\\RunOnce\\64-searchhost.cmd (IsResumeAllowed)"
+    "source": "bin\\2\\TheKOS_reg.reg (DisableCrossDeviceResume default); bin\\2\\RunOnce\\64-searchhost.cmd (DisableCrossDeviceResume for the user, IsResumeAllowed)"
   },
   {
     "type": "tweak",

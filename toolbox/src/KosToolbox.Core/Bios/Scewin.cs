@@ -29,6 +29,8 @@ public sealed class BiosJob
     /// <summary>HIICrc32 of the script the changes were made on; a BIOS with another layout (updated) refuses.</summary>
     public string? Crc { get; set; }
     public List<BiosChange> Changes { get; set; } = new();
+    /// <summary>The user answered "Turn off anyway": without it, a change that turns VT-d or the IOMMU off is refused.</summary>
+    public bool IommuOffConfirmed { get; set; }
 }
 
 /// <summary>Result of a run, written to the protected folder (the unelevated side only reads).</summary>
@@ -178,10 +180,12 @@ public static class Scewin
         return null;
     }
 
-    /// <summary>Tests replace these three: the admin-only folders and the owner need administrator rights, and test files carry no AMI signature.</summary>
+    /// <summary>Tests replace these four: the admin-only folders and the owner need administrator rights, test files carry no AMI signature, and SCEWIN is never run.</summary>
     internal static Action<string> PrepareFolder { get; set; } = GpuTuner.PrepareDirectory;
     internal static Func<string, string?> SignerOf { get; set; } = Installer.Signer;
     internal static Func<string, string?> OwnerProblemOf { get; set; } = ToolDiscovery.OwnerProblem;
+    internal static Func<string, CancellationToken, Task<ProcessResult>> RunTool { get; set; } = (arguments, ct) =>
+        ProcessRunner.RunAsync(Path.Combine(WorkFolder, Exe), arguments, WorkFolder, timeout: TimeSpan.FromMinutes(3), ct: ct);
 
     static bool SignedByAmi(string path) => SignerOf(path) is { } signer
         && (signer.Contains("American Megatrends", StringComparison.OrdinalIgnoreCase) || signer.StartsWith("AMI ", StringComparison.OrdinalIgnoreCase));
@@ -257,18 +261,26 @@ public static class Scewin
         }
     }
 
-    static async Task ApplyAsync(BiosJob job, BiosResult result, CancellationToken ct)
+    /// <summary>The changes by question, each checked against the BIOS as it is now (<paramref name="before"/>). Throws before anything is written.</summary>
+    internal static Dictionary<string, string> CheckChanges(BiosJob job, NvramScript before)
     {
-        var (beforePath, before, flags) = await ExportAsync("", ct).ConfigureAwait(false);
-        File.Copy(beforePath, CurrentFile, overwrite: true); // the page now shows the BIOS as it is right now
-        if (!string.Equals(before.Crc, job.Crc, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(Txt.BiosLayoutChanged);
         var changes = new Dictionary<string, string>();
         foreach (var c in job.Changes)
         {
             var q = before.Find(c.Key) ?? throw new InvalidOperationException(Txt.BiosQuestionMissing);
             if (NvramScript.Check(q, c.Value) is { } problem) throw new InvalidOperationException(problem);
+            if (!job.IommuOffConfirmed && BiosRecommended.TurnsIommuOff(q, c.Value)) throw new InvalidOperationException(Txt.BiosIommuNotConfirmed(q.Name));
             changes[q.Key] = c.Value;
         }
+        return changes;
+    }
+
+    static async Task ApplyAsync(BiosJob job, BiosResult result, CancellationToken ct)
+    {
+        var (beforePath, before, flags) = await ExportAsync("", ct).ConfigureAwait(false);
+        File.Copy(beforePath, CurrentFile, overwrite: true); // the page now shows the BIOS as it is right now
+        if (!string.Equals(before.Crc, job.Crc, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException(Txt.BiosLayoutChanged);
+        var changes = CheckChanges(job, before);
         // The state in use goes to the backups before any write.
         var backup = result.Backup = SaveBackup(beforePath, changes.Keys.Select(k => before.Find(k)!.Name));
         File.WriteAllText(Path.Combine(WorkFolder, "import.txt"), before.ImportScript(changes), NvramScript.Encoding);
@@ -309,8 +321,7 @@ public static class Scewin
 
     static async Task<ProcessResult> RunScewinAsync(string arguments, CancellationToken ct)
     {
-        var r = await ProcessRunner.RunAsync(Path.Combine(WorkFolder, Exe), arguments, WorkFolder, timeout: TimeSpan.FromMinutes(3), ct: ct)
-            .ConfigureAwait(false);
+        var r = await RunTool(arguments, ct).ConfigureAwait(false);
         Log.Info($"SCEWIN {arguments}: exit code {r.ExitCode}{(r.TimedOut ? " (timed out)" : "")}. {string.Join(" | ", Messages(r.Output))}");
         return r;
     }

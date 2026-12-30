@@ -117,7 +117,7 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
         f.Machine[Imod] = 1;
         f.Processes.Add("RTSS");
         f.Use = new GovernorUse(true, true, true);
-        f.User[Shell + "DarkRegedit"] = 1;
+        f.User[Shell + "DarkWindows"] = 1;
         f.Firewall = true;
         return f;
     }
@@ -371,8 +371,8 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
     [InlineData("TransparentTaskbar", 3, true)]
     [InlineData("TransparentTaskbar", 0, false)]
     [InlineData("TransparentTaskbar", 4, false)]
-    [InlineData("DarkRegedit", 1, true)]
-    [InlineData("DarkTools", 1, true)]
+    [InlineData("DarkWindows", 1, true)]
+    [InlineData("DarkFileDialogs", 1, true)]
     [InlineData("NoBlankFolders", 1, true)]
     [InlineData("MenuIcons", 1, true)]
     [InlineData("MenuIcons", 0, false)]

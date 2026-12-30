@@ -136,6 +136,27 @@ namespace KosStart::Text
     inline const Pair PhoneSent{ L"Sent.", L"Enviado." };
     inline const Pair PhoneFailed{ L"The phone couldn't do that.", L"O celular n\u00E3o conseguiu fazer isso." };
     inline const Pair PhoneDndKept{ L"Do Not Disturb was turned on in the phone itself: turn it off there.", L"O N\u00E3o perturbe foi ligado no pr\u00F3prio celular: desligue-o l\u00E1." };
+    inline const Pair PhoneFile{ L"File", L"Arquivo" };
+    inline const Pair PhonePaste{ L"Paste there", L"Colar l\u00E1" };
+    inline const Pair PhonePhotos{ L"Recent photos", L"Fotos recentes" };
+    inline const Pair PhonePick{ L"Send to the phone", L"Enviar para o celular" };
+    inline const Pair PhoneDrop{ L"Drop to send to the phone", L"Solte para enviar ao celular" };
+    inline const Pair PhoneFileSent{ L"Sent: it is in Downloads\u203AKOS on the phone.", L"Enviado: est\u00E1 em Downloads\u203AKOS no celular." };
+    inline const Pair PhoneFileFailed{ L"The file wasn't sent.", L"O arquivo n\u00E3o foi enviado." };
+    inline const Pair PhoneFileBig{ L"Too big: files of up to 2 GB can be sent.", L"Grande demais: d\u00E1 para enviar arquivos de at\u00E9 2 GB." };
+    inline const Pair PhonePhotoSaved{ L"Saved in Pictures\u203AKOS.", L"Salva em Imagens\u203AKOS." };
+    inline const Pair PhonePhotoFailed{ L"The photo wasn't saved.", L"A foto n\u00E3o foi salva." };
+    inline const Pair PhoneClipSent{ L"The text copied here is on the phone's clipboard.", L"O texto copiado aqui est\u00E1 na \u00E1rea de transfer\u00EAncia do celular." };
+    inline const Pair PhoneClipNone{ L"No text is copied on this PC.", L"Nenhum texto copiado neste PC." };
+    inline const Pair PhoneClipLong{ L"That text is too long: up to 20,000 characters.", L"Esse texto \u00E9 longo demais: at\u00E9 20.000 caracteres." };
+    inline const Pair PhoneTextHere{ L"Text from the phone copied here.", L"Texto do celular copiado aqui." };
+    inline const Pair PhoneTextFailed{ L"The phone's text couldn't be copied.", L"N\u00E3o deu para copiar o texto do celular." };
+    inline const Pair PhoneCallFormat{ L"%ls is calling", L"%ls est\u00E1 ligando" };
+    inline const Pair PhoneCallNobody{ L"The phone is ringing", L"O celular est\u00E1 tocando" };
+    inline const Pair PhoneCallHow{ L"Answer and talk on the phone.", L"Atenda e fale no celular." };
+    inline const Pair PhoneCallHush{ L"Silence", L"Silenciar" };
+    inline const Pair PhoneCallHushed{ L"Silenced", L"Silenciado" };
+    inline const Pair PhoneCallDecline{ L"Decline", L"Recusar" };
     inline const Pair PhonePlaying{ L"Playing on the phone", L"Tocando no celular" };
 
     /// Name as Windows calls the page in each language; the search finds a page by either language's name or keywords, whatever

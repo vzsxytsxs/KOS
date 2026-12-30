@@ -1,3 +1,5 @@
+using KosToolbox.Core.SystemInfo;
+
 namespace KosToolbox.Core.Text;
 
 public static partial class Txt
@@ -50,11 +52,63 @@ public static partial class Txt
     public static string BiosRecommendedUse => L("KOS recommended value: click to use it.", "Valor recomendado pelo KOS: clique para usar.");
     public static string BiosRecommendedAlready => L("Everything is already at the recommended values.", "Tudo já está nos valores recomendados.");
     public static string BiosRecommendedOptional => L("Optional, so Recommended leaves it out.", "Opcional, então Recomendado a deixa de fora.");
-    public static string BiosRecommendedNewerRyzen => L("Ryzen 7000 and newer lose boost and performance with C-states off, so Auto is recommended here.", "Ryzen 7000 e mais novos perdem boost e desempenho com os C-states desligados, então Auto é o recomendado aqui.");
     public static string BiosRecommendedMarked(int n) => L($"{n} recommended setting{(n == 1 ? "" : "s")} marked. Review {(n == 1 ? "it" : "them")} and press Apply.", $"{n} {(n == 1 ? "configuração recomendada marcada" : "configurações recomendadas marcadas")}. Revise-{(n == 1 ? "a" : "as")} e pressione Aplicar.");
-    /// <summary>"Recommended for Intel: 87 settings found in this BIOS, 12 differ (3 optional)."</summary>
-    public static string BiosRecommendedStatus(string processor, int found, int differ, int optional) => L($"Recommended for {processor}: {found} setting{(found == 1 ? "" : "s")} found in this BIOS, {differ} differ{(optional == 0 ? "" : $" ({optional} optional, not marked by the button)")}.", $"Recomendado para {processor}: {found} {(found == 1 ? "configuração encontrada" : "configurações encontradas")} nesta BIOS, {differ} {(differ == 1 ? "difere" : "diferem")}{(optional == 0 ? "" : $" ({optional} {(optional == 1 ? "opcional, que o botão não marca" : "opcionais, que o botão não marca")})")}.");
+    /// <summary>"Recommended for: Intel, no E-cores. Windows reports 6 cores… 87 settings found in this BIOS, 12 differ (3 optional)."</summary>
+    public static string BiosRecommendedStatus(string processor, string why, int found, int differ, int optional) => L($"Recommended for: {processor}. {why} {found} setting{(found == 1 ? "" : "s")} found in this BIOS, {differ} differ{(optional == 0 ? "" : $" ({optional} optional, not marked by the button)")}.", $"Recomendado para: {processor}. {why} {found} {(found == 1 ? "configuração encontrada" : "configurações encontradas")} nesta BIOS, {differ} {(differ == 1 ? "difere" : "diferem")}{(optional == 0 ? "" : $" ({optional} {(optional == 1 ? "opcional, que o botão não marca" : "opcionais, que o botão não marca")})")}.");
     public static string BiosRecommendedNone => L("No recommended list for this processor.", "Nenhuma lista recomendada para este processador.");
+
+    /// <summary>What KOS recognized the processor as (<see cref="CpuType.Kind"/>).</summary>
+    public static string CpuTypeName(CpuType cpu) => cpu.Kind switch
+    {
+        CpuKind.IntelNoECores => L("Intel, no E-cores", "Intel, sem E-cores"),
+        CpuKind.IntelHybrid => L("Intel with E-cores", "Intel com E-cores"),
+        CpuKind.Ryzen => "AMD Ryzen" + (cpu.Ccds > 1 ? $", {cpu.Ccds} CCDs" : "") + (cpu.VCache ? ", 3D V-Cache" : ""),
+        _ => (cpu.IsIntel ? "Intel" : cpu.IsAmd ? "AMD" : L("Processor", "Processador")) + L(", type not recognized", ", tipo não reconhecido"),
+    };
+    /// <summary>What was read that makes it that type.</summary>
+    public static string CpuTypeWhy(CpuType cpu) => cpu.Kind switch
+    {
+        CpuKind.IntelNoECores => L($"Windows reports {cpu.PCores} cores, all of the same type, with {(cpu.Smt ? "two threads" : "one thread")} each.", $"O Windows informa {cpu.PCores} núcleos, todos do mesmo tipo, com {(cpu.Smt ? "duas threads" : "uma thread")} cada."),
+        CpuKind.IntelHybrid => L($"Windows reports {cpu.PCores} P-cores and {cpu.ECores} E-cores.", $"O Windows informa {cpu.PCores} P-cores e {cpu.ECores} E-cores."),
+        CpuKind.Ryzen => L($"The processor identifies itself as Zen {cpu.Zen}{(cpu.PCores > 0 ? $", and Windows reports {cpu.PCores} cores" : "")}.", $"O processador se identifica como Zen {cpu.Zen}{(cpu.PCores > 0 ? $", e o Windows informa {cpu.PCores} núcleos" : "")}."),
+        _ => L("KOS couldn't tell its type, so the power settings are left on.", "O KOS não conseguiu identificar o tipo, então os ajustes de energia ficam ligados."),
+    };
+
+    /// <summary>Why this type of processor gets the recommended value; <paramref name="key"/> is the "@key" of the table (BiosRecommended.Data.cs).</summary>
+    public static string BiosWhy(string key, CpuKind kind, bool antiCheatOn)
+    {
+        var off = kind == CpuKind.IntelNoECores;
+        var lead = off ? L("Off for an Intel without E-cores.", "Desligado para um Intel sem E-cores.") : kind == CpuKind.Unknown ? L("Left on, because KOS couldn't tell this processor's type.", "Fica ligado, porque o KOS não conseguiu identificar o tipo deste processador.")
+            : L("Left on for this processor.", "Fica ligado neste processador.");
+        var idle = key == "eist" ? L("Turning it off keeps the cores from slowing down when they have little to do", "Desligar impede que os núcleos baixem o clock quando têm pouco a fazer")
+            : L("Turning it off keeps the cores awake", "Desligar deixa os núcleos acordados");
+        idle += L(" and can lower latency, but it uses more power, runs hotter and can lower the boost when only a few cores work, so it is recommended only on Intel without E-cores.",
+            " e pode baixar a latência, mas gasta e esquenta mais e pode baixar o boost quando só poucos núcleos trabalham; por isso só é recomendado nos Intel sem E-cores.");
+        return key switch
+        {
+            "cstates" => $"{lead} {idle} " + L($"KOS Governor's gamemode has an option, {GmCStatesName}, that does this only while you play and puts it back afterwards.", $"O gamemode do KOS Governor tem uma opção, {GmCStatesName}, que faz isso só durante o jogo e desfaz depois."),
+            "eist" => $"{lead} {idle} " + L("What it changes depends on the board. The KOS power plan already keeps the processor's minimum at 100 % when plugged in.", "O que muda depende da placa. O plano de energia do KOS já deixa o mínimo do processador em 100% na tomada."),
+            "tvb" => off ? L("Off, as KOS has always recommended for an Intel without E-cores.", "Desligado, como o KOS sempre recomendou para um Intel sem E-cores.") : lead + " " + L("Thermal Velocity Boost raises the clock while the processor is cool; off, that extra clock is lost.", "O Thermal Velocity Boost sobe o clock enquanto o processador está frio; desligado, esse clock a mais se perde."),
+            "cppc" => lead + " " + L("CPPC and Preferred Cores tell Windows which cores are the best ones and, with two CCDs, which CCD to use.", "O CPPC e o Preferred Cores dizem ao Windows quais são os melhores núcleos e, com dois CCDs, qual CCD usar."),
+            "boost" => lead + " " + L("Off, the processor never goes above its base clock.", "Desligado, o processador nunca passa do clock base."),
+            "opcache" => lead + " " + L("The op cache holds instructions already decoded; off, every core works slower.", "O op cache guarda instruções já decodificadas; desligado, todos os núcleos ficam mais lentos."),
+            "pstates" => lead + " " + L("This is how Windows asks the processor for more or less clock.", "É por aqui que o Windows pede mais ou menos clock ao processador."),
+            "iommu" => antiCheatOn ? L("Kept on because anti-cheat compatibility mode is on: some games with an anti-cheat don't open without it.", "Fica ligado porque o modo de compatibilidade com anticheat está ligado: alguns jogos com anticheat não abrem sem ele.")
+                : L("Off because anti-cheat compatibility mode is off. Without it, some games with an anti-cheat may not open, and Windows loses its protection against connected devices that read the memory directly (DMA).", "Desligado porque o modo de compatibilidade com anticheat está desligado. Sem ele, alguns jogos com anticheat podem não abrir, e o Windows perde a proteção contra dispositivos conectados que leem a memória diretamente (DMA)."),
+            _ => throw new ArgumentOutOfRangeException(nameof(key), key, null),
+        };
+    }
+
+    // the question before turning VT-d or the IOMMU off
+    public static string BiosIommuTitle => L("Turn off VT-d / IOMMU?", "Desligar o VT-d / IOMMU?");
+    public static string BiosIommuMessage(IReadOnlyList<string> settings, IReadOnlyList<string> antiCheats) =>
+        L($"These settings will be turned off:\n{Bullets(settings)}\n\nWithout them, Windows loses its protection against connected devices that read the memory directly (DMA), and some games with an anti-cheat may not open.", $"Estas configurações serão desligadas:\n{Bullets(settings)}\n\nSem elas, o Windows perde a proteção contra dispositivos conectados que leem a memória diretamente (DMA), e alguns jogos com anticheat podem não abrir.")
+        + (antiCheats.Count == 0 ? "" : " " + L($"Installed on this PC: {string.Join(", ", antiCheats)}.", $"Instalado neste PC: {string.Join(", ", antiCheats)}."));
+    static string Bullets(IEnumerable<string> items) => string.Join("\n", items.Select(i => "• " + i));
+    public static string BiosIommuKeep => L("Keep them on", "Manter ligadas");
+    public static string BiosIommuTurnOff => L("Turn off anyway", "Desligar mesmo assim");
+    public static string BiosIommuKept => L("They stay as they are. There was nothing else to write.", "Elas ficam como estão. Não havia mais nada para gravar.");
+    public static string BiosIommuNotConfirmed(string name) => L($"\"{name}\" would be turned off without your confirmation, so nothing was written.", $"\"{name}\" seria desligada sem a sua confirmação, então nada foi gravado.");
     public static string BiosPendingFirst => L("Apply or discard the pending changes first.", "Aplique ou descarte primeiro as mudanças pendentes.");
 
     // validation

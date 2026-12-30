@@ -123,7 +123,7 @@ public static class AntiCheatCompat
         SrcRtss = "governor/README.md (RTSS: \"RTSS hooks into the game to draw and limit, which some anti-cheats refuse\"); Rtss.cs; the Governor window's RTSS text",
         SrcDirector = "GENERIC for the director as a whole; governor/README.md known limits (\"A game whose anti-cheat refuses thread access gets no isolated threads\") and ThreadDirector.cs (\"an anti-cheat may protect them\")",
         SrcMemory = "GENERIC: trimming other programs' memory around a kernel anti-cheat; GamemodeSystem.IsAntiCheat says emptying an anti-cheat's own memory while the game loads can make it end the game (those processes are always skipped)",
-        SrcShell = "governor DarkApps.cs (\"No other process gets the DLL, games included\"); a state report only, nothing in the project's text says an anti-cheat objects",
+        SrcShell = "governor DarkApps.cs (\"No game gets the DLL\"); a state report only, nothing in the project's text says an anti-cheat objects",
         SrcReplay = "governor Replay/ReplayHost.cs and shell/replay/KosReplay.cpp (Windows.Graphics.Capture and the GPU's hardware encoder through Media Foundation, in KosReplay.exe; nothing is injected); the phase 14 brief: the anticheat check lists the replay as information",
         SrcKosStart = "governor StartHost.cs and shell/KosStartHook.cpp (KosShell.dll in Explorer, KosStart.exe's keyboard hook); the user's decision (Phase 10): KOS Start stays on in anticheat mode and is listed as information only",
         SrcKosBar = "governor BarHost.cs and shell/bar (KosBar.exe: windows of its own on the taskbar, started by the engine with Explorer's token; from its own process it reads where the taskbar's buttons are (its windows' rectangles; MSAA on a Win32 taskbar with centred icons) and on a Win32 taskbar resizes the buttons' window and, to make it lay out again, the rebar that holds it; no KOS code is loaded into Explorer or a game for it); phase 19 item 12: the widget can stay on in anticheat mode and is listed as information only",
@@ -136,7 +136,7 @@ public static class AntiCheatCompat
         CouchKey = @"Software\TheKOS\Couch"; // the engine's CouchSettings.Path (the toolbox can't reference the governor)
 
     /// <summary>KOS Shell's switches (HKCU\Software\TheKOS\Shell): the taskbar style is 1 to 3, the others 1.</summary>
-    static readonly string[] ShellSwitches = { "DarkRegedit", "DarkConsoles", "DarkNotepad", "DarkDialogs", "DarkTools", "NoBlankFolders", "MenuIcons" };
+    static readonly string[] ShellSwitches = { "DarkWindows", "DarkFileDialogs", "NoBlankFolders", "MenuIcons" };
 
     static readonly string[] VbsAnticheats = { AntiCheats.Vanguard, AntiCheats.Faceit };
 

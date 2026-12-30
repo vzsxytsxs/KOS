@@ -27,7 +27,8 @@ public static class EngineHost
         TaskMeter.MarkBase();
         Native.EnablePrivileges("SeDebugPrivilege", "SeIncreaseBasePriorityPrivilege", "SeProfileSingleProcessPrivilege", "SeIncreaseQuotaPrivilege");
         GamemodeSystem.RecoverAtStart();
-        EtwDriverTrace.StopSession(); // a thread director trace left by a crash
+        EtwDriverTrace.StopSession(); // the thread director's traces left by a crash
+        FrameTrace.StopSession();
         RuleExtras.RecoverAtStart();
         try { Log.Prune(); }
         catch (Exception ex) { Log.Warn($"The log folder could not be pruned: {ex.Message}"); } // housekeeping never stops the engine at start
@@ -108,7 +109,7 @@ public static class EngineHost
         engine.GamemodeSwitched += _ => couch.Poke();
         engine.ConfigChanged += couch.Poke;
         engine.GamemodeSwitched += on => { batteries.Gamemode = PhonePeripheralHost.Gamemode = on; batteries.Poke(); }; // after mice.Switch: the dock's gamemode battery choice
-        using var phone = new PhoneApiRunner(engine);
+        using var phone = new PhoneApiRunner(engine, tray.Notice, tray.EndNotice);
         phoneApi = phone;
         phone.Sync(); // off (no state file, or turned off): nothing more is made
         engine.GamemodeStarted += _ => phone.Poke(); // the phone sees gamemode on at once, then the rest when it is done
@@ -118,6 +119,9 @@ public static class EngineHost
         engine.SessionEnded += report => phone.Session(report, engine.LastGameSession);
 
         using (TaskMeter.Measure(EngineTask.Library)) library.Start(); // reads the launchers on a pool thread
+
+        try { if (KosToolbox.Core.Settings.DarkMode.CarryOver()) Log.Info("Dark mode: the older switches are one now, on."); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { Log.Warn($"Dark mode: the older switches couldn't be read: {ex.Message}"); }
 
         var worker = new Thread(() =>
         {
@@ -145,6 +149,8 @@ public static class EngineHost
                 SyncReplay(replay);
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }
+                try { if (KosToolbox.Core.Settings.TaskManagerApp.Heal(Environment.TickCount64)) Log.Info("KOS Tasks' file is gone: the task manager from before it is back"); }
+                catch (Exception ex) { Log.Error("Checking the task manager failed", ex); }
                 tray.Refresh();
                 // Once, after the first cycle: the pages used only at startup (config, game list, the ~12 MB that
                 // NVML zeroes on init) leave the working set; the ones used again come back on their own.
@@ -386,6 +392,9 @@ internal sealed class Tray : IDisposable
         _icon = LoadImage(hInstance, (IntPtr)32512, 1, size, size, 0); // the .exe's icon (IDI_APPLICATION), at tray size
         if (_icon == IntPtr.Zero)
             ExtractIconEx(Environment.ProcessPath!, 0, IntPtr.Zero, out _icon, 1);
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        _dark.OtherProgram = exe => _engine.GamesRead && _engine.Library is { } library && library.File.Updated != default // the games not read yet: into nothing
+            && DarkApps.FileDialogs(exe, windows, _engine.Gamemode, _engine.IsGame, library.Games);
         _status = new StatusWindow(status, _icon);
         AddIcon();
         RegisterHotkey();
@@ -534,6 +543,9 @@ internal sealed class Tray : IDisposable
                 RegisterHotkey();
                 Notify(NimModify);
                 SyncDevices();
+                _dark.TryAgain();
+                _folders.TryAgain();
+                _menus.TryAgain();
                 return IntPtr.Zero;
             case WmClose:
                 DestroyWindow(hwnd);

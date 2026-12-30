@@ -21,7 +21,7 @@ public class ShellOffByDefaultTests
     public void EveryKosShellSettingDefaultsToOffOrAbsent()
     {
         var specs = ShellSpecs().ToList();
-        Assert.True(specs.Select(s => s.Tweak.Id).Distinct().Count() >= 10, "Expected the taskbar, dark mode, folder and menu icon settings of KOS Shell.");
+        Assert.True(specs.Select(s => s.Tweak.Id).Distinct().Count() >= 7, "Expected the taskbar (3), dark mode (2), folder and menu icon settings of KOS Shell.");
         foreach (var (tweak, spec) in specs)
         {
             var option = tweak.DefaultFor(null);
