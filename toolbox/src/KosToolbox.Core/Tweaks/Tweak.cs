@@ -109,8 +109,11 @@ public sealed class Tweak
     /// returns why the option can't be applied (null = ready). For work the option needs first, such as putting a pinned file in place.
     /// </summary>
     public Func<string, string?>? Prepare { get; set; }
-    /// <summary>A question to confirm before an option, whatever the risk level: only for an option that downloads and installs a program (user decision, Open-Shell); null = no question.</summary>
+    /// <summary>A question to confirm before an option, whatever the risk level: only by a user decision (Open-Shell's download; dark Open and Save windows
+    /// in other programs while anti-cheat compatibility is on); null = no question.</summary>
     public Func<string, string?>? Ask { get; set; }
+    /// <summary>The title and the button of <see cref="Ask"/>'s dialog.</summary>
+    public (string Title, string Apply) AskTexts { get; set; }
 
     public bool NeedsAdmin => Specs.Any(s => s.Setting.MachineWide) || Scripts.Values.Any(s => s.RequiresAdmin);
     public string SearchText => $"{Name} {Description} {Tab} {Group}";

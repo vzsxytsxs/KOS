@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <IsPackable>false</IsPackable>
     <!-- StutterTests: an event record laid out by hand, as Windows hands it over. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

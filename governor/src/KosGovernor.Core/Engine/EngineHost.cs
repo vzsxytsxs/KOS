@@ -27,7 +27,8 @@ public static class EngineHost
         TaskMeter.MarkBase();
         Native.EnablePrivileges("SeDebugPrivilege", "SeIncreaseBasePriorityPrivilege", "SeProfileSingleProcessPrivilege", "SeIncreaseQuotaPrivilege");
         GamemodeSystem.RecoverAtStart();
-        EtwDriverTrace.StopSession(); // a thread director trace left by a crash
+        EtwDriverTrace.StopSession(); // the thread director's traces left by a crash
+        FrameTrace.StopSession();
         StutterTrace.CleanUp(); // and the session report's
         RuleExtras.RecoverAtStart();
         try { Log.Prune(); }
@@ -45,6 +46,7 @@ public static class EngineHost
         var engine = new Engine();
         using var library = new GameLibraryHost(() => engine.Config, covers: new CoverDownload());
         engine.Library = library;
+        engine.Guard.Answered += () => engine.Wake.Set(); // a game cleared (or not) while it loads
         var fans = new FanCurveHost();
         var gpu = new GamemodeGpuHost(fans);
         // NVML opened for the GPU profile is closed in the same task scope, so the status window doesn't book its ~20 MB to another task.
@@ -118,6 +120,9 @@ public static class EngineHost
         engine.SessionEnded += report => phone.Session(report, engine.LastGameSession);
 
         using (TaskMeter.Measure(EngineTask.Library)) library.Start(); // reads the launchers on a pool thread
+
+        try { if (KosToolbox.Core.Settings.DarkMode.CarryOver()) Log.Info("Dark mode: the older switches are one now, on."); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { Log.Warn($"Dark mode: the older switches couldn't be read: {ex.Message}"); }
 
         var worker = new Thread(() =>
         {
@@ -389,6 +394,9 @@ internal sealed class Tray : IDisposable
         _icon = LoadImage(hInstance, (IntPtr)32512, 1, size, size, 0); // the .exe's icon (IDI_APPLICATION), at tray size
         if (_icon == IntPtr.Zero)
             ExtractIconEx(Environment.ProcessPath!, 0, IntPtr.Zero, out _icon, 1);
+        var windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        _dark.OtherProgram = exe => _engine.GamesRead && _engine.Library is { } library && library.File.Updated != default // the games not read yet: into nothing
+            && DarkApps.FileDialogs(exe, windows, _engine.Gamemode, _engine.IsGame, library.Games);
         _status = new StatusWindow(status, _icon);
         AddIcon();
         RegisterHotkey();
@@ -537,6 +545,9 @@ internal sealed class Tray : IDisposable
                 RegisterHotkey();
                 Notify(NimModify);
                 SyncDevices();
+                _dark.TryAgain();
+                _folders.TryAgain();
+                _menus.TryAgain();
                 return IntPtr.Zero;
             case WmClose:
                 DestroyWindow(hwnd);

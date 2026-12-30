@@ -231,7 +231,7 @@ public static class ThreadControl
         return h is null ? null : Description(h);
     }
 
-    static string? Description(SafeAccessTokenHandle h)
+    internal static string? Description(SafeAccessTokenHandle h)
     {
         if (Native.GetThreadDescription(h, out var p) < 0 || p == IntPtr.Zero) return null;
         try { return Marshal.PtrToStringUni(p) is { Length: > 0 } s ? s : null; }

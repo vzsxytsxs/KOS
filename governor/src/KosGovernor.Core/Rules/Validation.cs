@@ -54,7 +54,7 @@ public static class Validation
             }
             if (p.System.PowerPlan && p.System.PowerPlanId is null) yield return Txt.EngVPowerPlan(p.Name);
             if (p.System.GameCores && GameCoresProblem(p.System.GameCoresSpec, c.Masks, topo) is { } cores) yield return $"{p.Name}: {cores}";
-            if (p.System.HeavyThreads is < 1 or > 4) yield return Txt.EngVHeavyThreads(p.Name);
+            if (p.System.HeavyThreads is < 0 or > 4) yield return Txt.EngVHeavyThreads(p.Name);
             if (p.System.CleanMemoryDelaySeconds is < 0 or > MaxRuleDelay) yield return Txt.EngVCleanDelay(p.Name, MaxRuleDelay);
             if (p.System.PurgeStandbyMb is < 64 or > 1 << 20 || p.System.PurgeFreeMb is < 64 or > 1 << 20) yield return Txt.EngVStandby(p.Name);
             if (p.System.RtssFrameLimit is < 0 or > 0 and < 10 or > 1000) yield return Txt.EngVRtssLimit(p.Name);

@@ -53,14 +53,14 @@ public class ThreadDirectorTests
     [Fact]
     public void BusiestThreadsGetTheFreeCoresAndKeepThem()
     {
-        var measured = new List<(int, double, ulong)> { (1, 0.9, 900), (2, 0.6, 1200), (3, 0.3, 300), (4, 0.5, 500) };
-        var (release, add) = ThreadDirector.Choose<int>(measured, new HashSet<int>(), 2);
+        var measured = new List<(int, double)> { (2, 0.6), (1, 0.9), (3, 0.3), (4, 0.5) };
+        var (release, add) = ThreadDirector.Choose<int>(measured, new HashSet<int>());
         Assert.Empty(release);
-        Assert.Equal(new[] { 2, 1 }, add); // most cycles first, at least 40 % of a core
+        Assert.Equal(new[] { 1, 2, 4 }, add); // busiest first, at least 40 % of a core
         // Thread 3 keeps its core at 30 % (over 20 %); thread 9 is gone: its core goes to the busiest newcomer.
-        (release, add) = ThreadDirector.Choose<int>(measured, new HashSet<int> { 3, 9 }, 2);
+        (release, add) = ThreadDirector.Choose<int>(measured, new HashSet<int> { 3, 9 });
         Assert.Equal(new[] { 9 }, release);
-        Assert.Equal(new[] { 2 }, add);
+        Assert.Equal(1, add[0]);
     }
 
     [Fact]

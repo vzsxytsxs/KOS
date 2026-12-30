@@ -15,7 +15,7 @@ public static partial class Txt
     public static string FirstBootWelcomeText => L("A few choices, one per page. Nothing changes until you press Apply on the summary, and you can open this assistant again from KOS Toolbox › Settings.", "Algumas escolhas, uma por página. Nada muda até você clicar em Aplicar no resumo, e dá para abrir este assistente de novo em KOS Toolbox › Configurações.");
     public static string FirstBootProfile(string? profile) => profile is null ? L("Security profile: couldn't be read.", "Perfil de segurança: não foi possível ler.") : L($"Security profile: {profile}.", $"Perfil de segurança: {profile}.");
     public static string FirstBootAntiCheat(bool on) => on
-        ? L("Anticheat compatibility mode is on: KOS leaves out what could conflict with game anti-cheats.", "O modo de compatibilidade com anticheat está ligado: o KOS deixa de fora o que poderia conflitar com os anticheats dos jogos.")
+        ? L("Anticheat compatibility mode is working: KOS leaves out what could conflict with game anti-cheats. When it is Automatic, you can mark the games that have none.", "O modo de compatibilidade com anticheat está funcionando: o KOS deixa de fora o que poderia conflitar com os anticheats dos jogos. No Automático, você pode marcar os jogos que não têm nenhum.")
         : L("Anticheat compatibility mode is off. Turn it on in KOS Toolbox › Tweaks if you play games with a kernel anti-cheat.", "O modo de compatibilidade com anticheat está desligado. Ligue-o em KOS Toolbox › Ajustes se você joga jogos com anticheat de kernel.");
     public static string FirstBootProfileBasic => L("Basic", "Básico");
     public static string FirstBootProfileAdvanced => L("Advanced", "Avançado");

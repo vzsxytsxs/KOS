@@ -98,8 +98,24 @@ public static class PhoneApi
         ?? (File.Exists(StatePath) ? ToolDiscovery.OwnerProblem(StatePath) : null)
         ?? (File.Exists(CertPath) ? ToolDiscovery.OwnerProblem(CertPath) : null);
 
-    /// <summary>The saved state; off with no file. Throws when the folder or file is refused or unreadable.</summary>
+    /// <summary>
+    /// The saved state; off with no file. Throws when the folder or file is refused or unreadable. Under the same lock as <see cref="Change"/>
+    /// (never call it from there): a read during a save would fail, and could make the save fail too.
+    /// </summary>
     public static PhoneApiState Load()
+    {
+        if (!File.Exists(StatePath)) return new PhoneApiState();
+        if ((AdminFolder.Problem(AppPaths.TheKosRoot, Directory) ?? AdminFolder.OwnerProblem(AppPaths.TheKosRoot)) is { } problem) throw new InvalidOperationException(problem); // before the lock's file is opened there
+        FileStream gate;
+        try { gate = Lock(); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or TimeoutException)
+        {
+            throw new InvalidOperationException($"The phone API's state ({StatePath}) can't be read: {ex.Message}", ex);
+        }
+        using (gate) return Read();
+    }
+
+    static PhoneApiState Read()
     {
         if (!File.Exists(StatePath)) return new PhoneApiState();
         if (Problem() is { } problem) throw new InvalidOperationException(problem);
@@ -118,7 +134,7 @@ public static class PhoneApi
     {
         AdminFolder.Prepare(AppPaths.TheKosRoot, Directory);
         using var gate = Lock();
-        var state = Load();
+        var state = Read();
         var before = JsonSerializer.Serialize(state, KosJson.Default.PhoneApiState);
         var result = change(state);
         if (JsonSerializer.Serialize(state, KosJson.Default.PhoneApiState) == before) return result;
