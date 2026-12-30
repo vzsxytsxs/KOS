@@ -281,7 +281,7 @@ public class ClipTests : IDisposable
     public void ItsStateIsALineOfTheEnginesStatus()
     {
         var sample = new TaskMeter.Sample(0, 0, new TaskMeter.Usage[Enum.GetValues<EngineTask>().Length]);
-        StatusLine Line(EngineFacts f) => EngineStatus.Build(f, sample).Lines.Single(l => l.Name == "Clipboard history");
+        StatusLine Line(EngineFacts f) => EngineStatus.Build(f, sample).Lines.Single(l => l.Name == "KOS clipboard history");
         Assert.Equal(("Off", false), (Line(new()).State, Line(new()).Active));
         Assert.True(Line(new EngineFacts { Clip = "On" }).Active);
         Assert.False(Line(new EngineFacts { Clip = "KosClip.exe isn't beside the engine." }).Active);

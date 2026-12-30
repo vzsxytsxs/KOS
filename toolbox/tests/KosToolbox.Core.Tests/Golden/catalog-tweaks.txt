@@ -244,6 +244,7 @@ tweak windows-update
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = null
 tweak wu-drivers
   Ask = null
@@ -339,6 +340,7 @@ tweak wu-drivers
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = null
 tweak release-pin
   Ask = null
@@ -392,6 +394,7 @@ tweak release-pin
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "off"
 tweak ipv6
   Ask = null
@@ -469,6 +472,7 @@ tweak ipv6
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak teredo
   Ask = null
@@ -546,6 +550,7 @@ tweak teredo
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak store-services
   Ask = null
@@ -623,6 +628,7 @@ tweak store-services
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak appx-services
   Ask = null
@@ -718,6 +724,7 @@ tweak appx-services
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak windows-hello
   Ask = null
@@ -795,6 +802,7 @@ tweak windows-hello
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak notifications
   Ask = null
@@ -890,6 +898,7 @@ tweak notifications
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = null
 tweak clipboard
   Ask = null
@@ -897,7 +906,7 @@ tweak clipboard
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Clipboard history (Win\u002BV), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it\u0027s off. \u0022Off, with notifications\u0022 also turns off the notification services and toasts, which the Notifications setting controls too."
+  Description = "Clipboard history (Win\u002BV), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it\u0027s off. \u0022Off, with notifications\u0022 also turns off the notification services and toasts, which the Notifications setting controls too. \u0022KOS\u0022 keeps Windows\u0027 own off and Win\u002BV opens KOS\u0027s history instead: search, pinned items, images, files and links. Only the pinned items stay after the PC is turned off, encrypted for your user; what a password manager marks as private is never kept. It needs KOS Engine running."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Clipboard and capture"
@@ -912,6 +921,7 @@ tweak clipboard
     TweakOption { Key = on, Label = Enabled }
     TweakOption { Key = history-off, Label = Off, keep notifications }
     TweakOption { Key = off, Label = Off, with notifications }
+    TweakOption { Key = kos, Label = KOS }
   ]
   Page = "windows"
   Prepare = null
@@ -925,7 +935,7 @@ tweak clipboard
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Clipboard history Clipboard history (Win\u002BV), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it\u0027s off. \u0022Off, with notifications\u0022 also turns off the notification services and toasts, which the Notifications setting controls too. Peripherals Clipboard and capture"
+  SearchText = "Clipboard history Clipboard history (Win\u002BV), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it\u0027s off. \u0022Off, with notifications\u0022 also turns off the notification services and toasts, which the Notifications setting controls too. \u0022KOS\u0022 keeps Windows\u0027 own off and Win\u002BV opens KOS\u0027s history instead: search, pinned items, images, files and links. Only the pinned items stay after the PC is turned off, encrypted for your user; what a password manager marks as private is never kept. It needs KOS Engine running. Peripherals Clipboard and capture"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\3-Support\\Windows Features\\Clipboard Enable-Disable.cmd; RunOnce.cmd (cbdhsvc); building\\ntlite.xml; bin\\2\\TheKOS_reg.reg (EnableCdp)"
@@ -945,6 +955,7 @@ tweak clipboard
           }
         Targets = {
           history-off: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
+          kos: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 3, AbsentAlsoMatches = False }
         }
@@ -964,6 +975,7 @@ tweak clipboard
           }
         Targets = {
           history-off: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
+          kos: Target { Ignore = True, Value = , AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
         }
@@ -983,6 +995,7 @@ tweak clipboard
           }
         Targets = {
           history-off: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
+          kos: Target { Ignore = True, Value = , AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 4, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
         }
@@ -1002,6 +1015,7 @@ tweak clipboard
           }
         Targets = {
           history-off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          kos: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
         }
@@ -1021,6 +1035,7 @@ tweak clipboard
           }
         Targets = {
           history-off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          kos: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
         }
@@ -1040,13 +1055,99 @@ tweak clipboard
           }
         Targets = {
           history-off: Target { Ignore = True, Value = , AbsentAlsoMatches = False }
+          kos: Target { Ignore = True, Value = , AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = True }
         }
       }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Clip \u2192 Enabled"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Clip\\Enabled"
+            Kind = DWord
+            MachineWide = False
+            Name = "Enabled"
+            Path = "Software\\TheKOS\\Clip"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          history-off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+          kos: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          off: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+          on: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+        }
+      }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "on"
+tweak clipboard-hotkey
+  Ask = null
+  AskTexts = (, )
+  Compatibility = null
+  ConfirmationNote = null
+  ConfirmationOption = null
+  Description = "The keys that open KOS\u0027s clipboard history, when Clipboard history is KOS. Another choice is for when a program already uses Win\u002BV; this line then says so. Applies at once."
+  Evidence = NotMeasured
+  EvidenceNote = ""
+  Group = "Clipboard and capture"
+  Id = "clipboard-hotkey"
+  Kind = Choice
+  KosDefault = null
+  LessSecureOption = null
+  Measurable = False
+  Name = "Clipboard history: shortcut"
+  NeedsAdmin = False
+  Options = [
+    TweakOption { Key = win-v, Label = Win+V }
+    TweakOption { Key = win-alt-v, Label = Win+Alt+V }
+    TweakOption { Key = ctrl-alt-v, Label = Ctrl+Alt+V }
+    TweakOption { Key = win-y, Label = Win+Y }
+  ]
+  Page = "windows"
+  Prepare = null
+  ProfileDefaults = null
+  Refuse = null
+  RequiresReboot = False
+  RestartExplorer = False
+  Restorable = True
+  Risk = Normal
+  RiskAlsoOptions = []
+  RiskNote = null
+  RiskyOptions = []
+  Scripts = {}
+  SearchText = "Clipboard history: shortcut The keys that open KOS\u0027s clipboard history, when Clipboard history is KOS. Another choice is for when a program already uses Win\u002BV; this line then says so. Applies at once. Peripherals Clipboard and capture"
+  SecurityDetail = null
+  SecurityNote = null
+  Source = "shell\\clip (ClipCore.cpp, HotkeyOf)"
+  Specs = [
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Clip \u2192 HotkeyChoice"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Clip\\HotkeyChoice"
+            Kind = DWord
+            MachineWide = False
+            Name = "HotkeyChoice"
+            Path = "Software\\TheKOS\\Clip"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          ctrl-alt-v: Target { Ignore = False, Value = 2, AbsentAlsoMatches = False }
+          win-alt-v: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          win-v: Target { Ignore = False, Value = 0, AbsentAlsoMatches = True }
+          win-y: Target { Ignore = False, Value = 3, AbsentAlsoMatches = False }
+        }
+      }
+  ]
+  Tab = "Peripherals"
+  Warning = <delegate>
+  WindowsDefault = null
 tweak printing
   Ask = null
   AskTexts = (, )
@@ -1216,6 +1317,7 @@ tweak printing
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = null
 tweak ctfmon
   Ask = null
@@ -1315,6 +1417,7 @@ tweak ctfmon
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "enabled"
 tweak screen-capture
   Ask = null
@@ -1392,6 +1495,7 @@ tweak screen-capture
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = null
 tweak alt-tab
   Ask = null
@@ -1469,6 +1573,7 @@ tweak alt-tab
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak reliability
   Ask = null
@@ -1528,6 +1633,7 @@ tweak reliability
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = null
 tweak transparency
   Ask = null
@@ -1587,6 +1693,7 @@ tweak transparency
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "on"
 tweak transparent-taskbar
   Ask = null
@@ -1670,6 +1777,7 @@ tweak transparent-taskbar
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "off"
 tweak taskbar-tint
   Ask = null
@@ -1735,6 +1843,7 @@ tweak taskbar-tint
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "none"
 tweak taskbar-buttons
   Ask = null
@@ -1796,6 +1905,7 @@ tweak taskbar-buttons
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "windows"
 tweak kos-bar
   Ask = null
@@ -1855,6 +1965,7 @@ tweak kos-bar
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-now-playing
   Ask = null
@@ -1909,6 +2020,7 @@ tweak kos-bar-now-playing
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-cpu
   Ask = null
@@ -1963,6 +2075,7 @@ tweak kos-bar-cpu
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-memory
   Ask = null
@@ -2017,6 +2130,7 @@ tweak kos-bar-memory
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-gpu
   Ask = null
@@ -2071,6 +2185,7 @@ tweak kos-bar-gpu
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-temperatures
   Ask = null
@@ -2125,6 +2240,7 @@ tweak kos-bar-temperatures
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-batteries
   Ask = null
@@ -2179,6 +2295,7 @@ tweak kos-bar-batteries
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-all-monitors
   Ask = null
@@ -2238,6 +2355,7 @@ tweak kos-bar-all-monitors
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-backdrop
   Ask = null
@@ -2297,6 +2415,7 @@ tweak kos-bar-backdrop
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-bar-cpu-drawing
   Ask = null
@@ -2356,6 +2475,7 @@ tweak kos-bar-cpu-drawing
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak dark-windows
   Ask = <delegate>
@@ -2415,6 +2535,7 @@ tweak dark-windows
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "off"
 tweak dark-file-dialogs
   Ask = <delegate>
@@ -2474,6 +2595,7 @@ tweak dark-file-dialogs
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "off"
 tweak no-blank-folders
   Ask = null
@@ -2533,6 +2655,7 @@ tweak no-blank-folders
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "off"
 tweak menu-icons
   Ask = null
@@ -2592,6 +2715,7 @@ tweak menu-icons
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "off"
 tweak context-menu
   Ask = null
@@ -2646,6 +2770,7 @@ tweak context-menu
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "modern"
 tweak start-menu
   Ask = <delegate>
@@ -2747,6 +2872,7 @@ tweak start-menu
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-start-layout
   Ask = null
@@ -2802,6 +2928,7 @@ tweak kos-start-layout
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-start-animations
   Ask = null
@@ -2857,6 +2984,7 @@ tweak kos-start-animations
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-start-frames
   Ask = null
@@ -2910,6 +3038,7 @@ tweak kos-start-frames
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-start-panel
   Ask = null
@@ -2965,6 +3094,7 @@ tweak kos-start-panel
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak kos-start-cpu-drawing
   Ask = null
@@ -3024,6 +3154,7 @@ tweak kos-start-cpu-drawing
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = null
 tweak recent-files
   Ask = null
@@ -3083,6 +3214,7 @@ tweak recent-files
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "on"
 tweak start-menu-search
   Ask = null
@@ -3160,6 +3292,7 @@ tweak start-menu-search
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "on"
 tweak startup-sound
   Ask = null
@@ -3219,6 +3352,7 @@ tweak startup-sound
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = null
 tweak autoplay
   Ask = null
@@ -3296,6 +3430,7 @@ tweak autoplay
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "on"
 tweak comms-ducking
   Ask = null
@@ -3359,6 +3494,7 @@ tweak comms-ducking
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "1"
 tweak mono-audio
   Ask = null
@@ -3418,6 +3554,7 @@ tweak mono-audio
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "off"
 tweak short-date
   Ask = null
@@ -3481,6 +3618,7 @@ tweak short-date
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = null
 tweak time-format
   Ask = null
@@ -3558,6 +3696,7 @@ tweak time-format
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = null
 tweak first-day-of-week
   Ask = null
@@ -3619,6 +3758,7 @@ tweak first-day-of-week
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = null
 tweak ntp-server
   Ask = null
@@ -3682,6 +3822,7 @@ tweak ntp-server
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "time.windows.com,0x9"
 tweak background-apps
   Ask = null
@@ -3831,6 +3972,7 @@ tweak background-apps
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak cross-device-resume
   Ask = null
@@ -3975,6 +4117,7 @@ tweak cross-device-resume
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak diagnostics-services
   Ask = null
@@ -4286,6 +4429,7 @@ tweak diagnostics-services
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak windows-search
   Ask = null
@@ -4443,9 +4587,11 @@ tweak windows-search
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak shell-experience-host
   Ask = null
+  AskTexts = (, )
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
@@ -4501,6 +4647,7 @@ tweak shell-experience-host
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "on"
 tweak themes-service
   Ask = null
@@ -4560,6 +4707,7 @@ tweak themes-service
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "on"
 tweak quick-access
   Ask = null
@@ -4619,6 +4767,7 @@ tweak quick-access
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "on"
 tweak visual-effects
   Ask = null
@@ -4804,6 +4953,7 @@ tweak visual-effects
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "full"
 tweak taskbar-end-task
   Ask = null
@@ -4863,6 +5013,7 @@ tweak taskbar-end-task
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "off"
 tweak task-manager
   Ask = null
@@ -4916,6 +5067,7 @@ tweak task-manager
       }
   ]
   Tab = "System"
+  Warning = null
   WindowsDefault = "off"
 tweak explorer-home
   Ask = null
@@ -4975,6 +5127,7 @@ tweak explorer-home
       }
   ]
   Tab = "Visuals"
+  Warning = null
   WindowsDefault = "on"
 tweak background-mouse-rate
   Ask = null
@@ -5052,6 +5205,7 @@ tweak background-mouse-rate
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "125"
 tweak mouse-acceleration
   Ask = null
@@ -5147,6 +5301,7 @@ tweak mouse-acceleration
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "on"
 tweak device-coinstallers
   Ask = null
@@ -5206,6 +5361,7 @@ tweak device-coinstallers
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "on"
 tweak miracast
   Ask = null
@@ -5265,6 +5421,7 @@ tweak miracast
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "on"
 tweak serial-ports
   Ask = null
@@ -5399,6 +5556,7 @@ tweak serial-ports
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "on"
 tweak usb-power-saving
   Ask = null
@@ -5527,6 +5685,7 @@ tweak usb-power-saving
       }
   ]
   Tab = "Peripherals"
+  Warning = null
   WindowsDefault = "on"
 tweak write-cache-flush
   Ask = null
@@ -5580,6 +5739,7 @@ tweak write-cache-flush
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "on"
 tweak game-bar
   Ask = null
@@ -5891,6 +6051,7 @@ tweak game-bar
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = "on"
 tweak fullscreen-mode
   Ask = null
@@ -6040,6 +6201,7 @@ tweak fullscreen-mode
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = "fso"
 tweak windowed-optimizations
   Ask = null
@@ -6094,6 +6256,7 @@ tweak windowed-optimizations
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak variable-refresh-rate
   Ask = null
@@ -6148,6 +6311,7 @@ tweak variable-refresh-rate
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak auto-hdr
   Ask = null
@@ -6202,6 +6366,7 @@ tweak auto-hdr
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak fivem-services
   Ask = null
@@ -6423,6 +6588,7 @@ tweak fivem-services
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak xbox-services
   Ask = null
@@ -6554,6 +6720,7 @@ tweak xbox-services
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch
   Ask = null
@@ -6615,6 +6782,7 @@ tweak kos-couch
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch-hold
   Ask = null
@@ -6678,6 +6846,7 @@ tweak kos-couch-hold
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch-combo
   Ask = null
@@ -6739,6 +6908,7 @@ tweak kos-couch-combo
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch-open-sound
   Ask = null
@@ -6798,6 +6968,7 @@ tweak kos-couch-open-sound
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch-capture
   Ask = null
@@ -6857,6 +7028,7 @@ tweak kos-couch-capture
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch-dim
   Ask = null
@@ -6922,6 +7094,7 @@ tweak kos-couch-dim
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch-tv-start
   Ask = null
@@ -6981,6 +7154,7 @@ tweak kos-couch-tv-start
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak kos-couch-tv-hdr
   Ask = null
@@ -7042,6 +7216,7 @@ tweak kos-couch-tv-hdr
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak gpu-tdr
   Ask = null
@@ -7119,6 +7294,7 @@ tweak gpu-tdr
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = "on"
 tweak hags
   Ask = null
@@ -7178,6 +7354,7 @@ tweak hags
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = null
 tweak hags-experimental
   Ask = null
@@ -7237,6 +7414,7 @@ tweak hags-experimental
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = "off"
 tweak mpo
   Ask = null
@@ -7296,6 +7474,7 @@ tweak mpo
       }
   ]
   Tab = "Gaming"
+  Warning = null
   WindowsDefault = "on"
 tweak system-responsiveness
   Ask = null
@@ -7357,6 +7536,7 @@ tweak system-responsiveness
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "20"
 tweak no-lazy-mode
   Ask = null
@@ -7416,6 +7596,7 @@ tweak no-lazy-mode
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "off"
 tweak lazy-mode-timeout
   Ask = null
@@ -7479,6 +7660,7 @@ tweak lazy-mode-timeout
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "default"
 tweak mmcss
   Ask = null
@@ -7538,6 +7720,7 @@ tweak mmcss
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = null
 tweak mmcss-preset
   Ask = null
@@ -7732,6 +7915,7 @@ tweak mmcss-preset
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "default"
 tweak power-throttling
   Ask = null
@@ -7791,6 +7975,7 @@ tweak power-throttling
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "on"
 tweak thread-dpc
   Ask = null
@@ -7850,6 +8035,7 @@ tweak thread-dpc
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = null
 tweak interrupt-steering
   Ask = null
@@ -7909,6 +8095,7 @@ tweak interrupt-steering
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = null
 tweak xhci-imod
   Ask = null
@@ -7977,6 +8164,7 @@ tweak xhci-imod
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = null
 tweak global-timer-resolution
   Ask = null
@@ -8036,6 +8224,7 @@ tweak global-timer-resolution
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "off"
 tweak serialize-timer-expiration
   Ask = null
@@ -8095,6 +8284,7 @@ tweak serialize-timer-expiration
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "off"
 tweak per-cpu-clock-tick
   Ask = null
@@ -8154,6 +8344,7 @@ tweak per-cpu-clock-tick
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "off"
 tweak cache-aware-scheduling
   Ask = null
@@ -8213,6 +8404,7 @@ tweak cache-aware-scheduling
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "default"
 tweak skip-tick-override
   Ask = null
@@ -8272,6 +8464,7 @@ tweak skip-tick-override
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "on"
 tweak tick-accumulation
   Ask = null
@@ -8331,6 +8524,7 @@ tweak tick-accumulation
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "off"
 tweak small-processor-mask
   Ask = null
@@ -8390,6 +8584,7 @@ tweak small-processor-mask
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "on"
 tweak worker-threads
   Ask = null
@@ -8470,6 +8665,7 @@ tweak worker-threads
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "0"
 tweak large-system-cache
   Ask = null
@@ -8529,6 +8725,7 @@ tweak large-system-cache
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = null
 tweak io-latency-cap
   Ask = null
@@ -8596,6 +8793,7 @@ tweak io-latency-cap
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "0"
 tweak io-page-lock-limit
   Ask = null
@@ -8663,6 +8861,7 @@ tweak io-page-lock-limit
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "default"
 tweak intel-ppm
   Ask = null
@@ -8722,6 +8921,7 @@ tweak intel-ppm
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "on"
 tweak amd-ppm
   Ask = null
@@ -8781,6 +8981,7 @@ tweak amd-ppm
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "on"
 tweak native-nvme
   Ask = null
@@ -8876,6 +9077,7 @@ tweak native-nvme
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "off"
 tweak win32-priority-separation
   Ask = null
@@ -8941,6 +9143,7 @@ tweak win32-priority-separation
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "2"
 tweak disable-dynamic-tick
   Ask = null
@@ -8997,6 +9200,7 @@ tweak disable-dynamic-tick
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "unset"
 tweak use-platform-clock
   Ask = null
@@ -9053,6 +9257,7 @@ tweak use-platform-clock
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "unset"
 tweak use-platform-tick
   Ask = null
@@ -9109,6 +9314,7 @@ tweak use-platform-tick
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = null
 tweak tsc-sync-policy
   Ask = null
@@ -9165,6 +9371,7 @@ tweak tsc-sync-policy
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = null
 tweak increase-user-va
   Ask = null
@@ -9219,6 +9426,7 @@ tweak increase-user-va
       }
   ]
   Tab = "Performance"
+  Warning = null
   WindowsDefault = "off"
 tweak uac
   Ask = null
@@ -9352,6 +9560,7 @@ tweak uac
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak dep
   Ask = null
@@ -9408,6 +9617,7 @@ tweak dep
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak cfg
   Ask = null
@@ -9466,6 +9676,7 @@ tweak cfg
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak process-mitigations
   Ask = null
@@ -9524,6 +9735,7 @@ tweak process-mitigations
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak spectre-meltdown
   Ask = null
@@ -9621,6 +9833,7 @@ tweak spectre-meltdown
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = "on"
 tweak lsa-protection
   Ask = null
@@ -9680,6 +9893,7 @@ tweak lsa-protection
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak sehop
   Ask = null
@@ -9739,6 +9953,7 @@ tweak sehop
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak xfg
   Ask = null
@@ -9798,6 +10013,7 @@ tweak xfg
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak cfg-export-suppression
   Ask = null
@@ -9857,6 +10073,7 @@ tweak cfg-export-suppression
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak drive-remapping-mitigation
   Ask = null
@@ -9916,6 +10133,7 @@ tweak drive-remapping-mitigation
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = "on"
 tweak defender
   Ask = null
@@ -10034,6 +10252,7 @@ tweak defender
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = "on"
 tweak driver-blocklist
   Ask = null
@@ -10095,6 +10314,7 @@ tweak driver-blocklist
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = "on"
 tweak anticheat-compat
   Ask = null
@@ -10164,6 +10384,7 @@ tweak anticheat-compat
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak firewall
   Ask = null
@@ -10262,6 +10483,7 @@ tweak firewall
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak firewall-rules
   Ask = null
@@ -10318,6 +10540,7 @@ tweak firewall-rules
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak vbs
   Ask = null
@@ -10567,6 +10790,7 @@ tweak vbs
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak hvci
   Ask = null
@@ -10664,6 +10888,7 @@ tweak hvci
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak hyper-v
   Ask = null
@@ -10947,6 +11172,7 @@ tweak hyper-v
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = "off"
 tweak ps-execution-policy
   Ask = null
@@ -11027,6 +11253,7 @@ tweak ps-execution-policy
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = "Restricted"
 tweak hypervisor
   Ask = null
@@ -11081,6 +11308,7 @@ tweak hypervisor
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak dma-remapping
   Ask = null
@@ -11137,6 +11365,7 @@ tweak dma-remapping
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak kernel-shadow-stacks
   Ask = null
@@ -11196,6 +11425,7 @@ tweak kernel-shadow-stacks
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = null
 tweak login-screen-command-prompt
   Ask = null
@@ -11254,6 +11484,7 @@ tweak login-screen-command-prompt
       }
   ]
   Tab = "Security"
+  Warning = null
   WindowsDefault = "off"
 tweak wifi
   Ask = null
@@ -11370,6 +11601,7 @@ tweak wifi
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = null
 tweak bluetooth
   Ask = null
@@ -11737,6 +11969,7 @@ tweak bluetooth
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = null
 tweak gdid
   Ask = null
@@ -11865,6 +12098,7 @@ tweak gdid
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak remote-desktop
   Ask = null
@@ -11995,6 +12229,7 @@ tweak remote-desktop
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "off"
 tweak network-throttling
   Ask = null
@@ -12054,6 +12289,7 @@ tweak network-throttling
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak nagle
   Ask = null
@@ -12107,6 +12343,7 @@ tweak nagle
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak network-power-management
   Ask = null
@@ -12202,6 +12439,7 @@ tweak network-power-management
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak wpad
   Ask = null
@@ -12261,6 +12499,7 @@ tweak wpad
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak dns-negative-cache
   Ask = null
@@ -12320,6 +12559,7 @@ tweak dns-negative-cache
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "off"
 tweak vpn-services
   Ask = null
@@ -12577,6 +12817,7 @@ tweak vpn-services
       }
   ]
   Tab = "Connectivity"
+  Warning = null
   WindowsDefault = "on"
 tweak power-savings
   Ask = null
@@ -12705,6 +12946,7 @@ tweak power-savings
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak processor-idle
   Ask = null
@@ -12761,6 +13003,7 @@ tweak processor-idle
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak core-parking
   Ask = null
@@ -12817,6 +13060,7 @@ tweak core-parking
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak hibernation
   Ask = null
@@ -12906,6 +13150,7 @@ tweak hibernation
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "on"
 tweak nv-pstate
   Ask = null
@@ -12965,6 +13210,7 @@ tweak nv-pstate
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-hdcp
   Ask = null
@@ -13024,6 +13270,7 @@ tweak nv-hdcp
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-msi
   Ask = null
@@ -13137,6 +13384,7 @@ tweak nv-msi
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-write-combining
   Ask = null
@@ -13196,6 +13444,7 @@ tweak nv-write-combining
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-telemetry
   Ask = null
@@ -13255,6 +13504,7 @@ tweak nv-telemetry
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-logging
   Ask = null
@@ -13368,6 +13618,7 @@ tweak nv-logging
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-display-power-saving
   Ask = null
@@ -13445,6 +13696,7 @@ tweak nv-display-power-saving
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-ecc
   Ask = null
@@ -13512,6 +13764,7 @@ tweak nv-ecc
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-registry-tweaks
   Ask = null
@@ -14705,6 +14958,7 @@ tweak nv-registry-tweaks
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "default"
 tweak nv-container
   Ask = null
@@ -14764,6 +15018,7 @@ tweak nv-container
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-tray
   Ask = null
@@ -14859,6 +15114,7 @@ tweak nv-tray
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-dlss-indicator
   Ask = null
@@ -14918,6 +15174,7 @@ tweak nv-dlss-indicator
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak nv-tasks
   Ask = null
@@ -15037,6 +15294,7 @@ tweak nv-tasks
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak amd-radeon-tweaks
   Ask = null
@@ -28020,6 +28278,7 @@ tweak amd-radeon-tweaks
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = null
 tweak amd-software-extras
   Ask = null
@@ -28151,6 +28410,7 @@ tweak amd-software-extras
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "on"
 tweak svc-vaultsvc
   Ask = null
@@ -28210,6 +28470,7 @@ tweak svc-vaultsvc
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "manual"
 tweak svc-peauth
   Ask = null
@@ -28271,6 +28532,7 @@ tweak svc-peauth
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "auto"
 tweak svc-dsmsvc
   Ask = null
@@ -28332,6 +28594,7 @@ tweak svc-dsmsvc
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "manual"
 tweak svc-dispbrokerdesktopsvc
   Ask = null
@@ -28391,6 +28654,7 @@ tweak svc-dispbrokerdesktopsvc
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "auto"
 tweak svc-acpitime
   Ask = null
@@ -28450,6 +28714,7 @@ tweak svc-acpitime
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "manual"
 tweak svc-acpipagr
   Ask = null
@@ -28509,6 +28774,7 @@ tweak svc-acpipagr
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "manual"
 tweak svc-acpipmi
   Ask = null
@@ -28568,6 +28834,7 @@ tweak svc-acpipmi
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "manual"
 tweak svc-dam
   Ask = null
@@ -28627,6 +28894,7 @@ tweak svc-dam
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "system"
 tweak svc-spaceport
   Ask = null
@@ -28686,6 +28954,7 @@ tweak svc-spaceport
       }
   ]
   Tab = null
+  Warning = null
   WindowsDefault = "boot"
 action bluetooth-driver
   ButtonText = "Find and install"

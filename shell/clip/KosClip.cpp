@@ -1066,7 +1066,7 @@ namespace
         const auto key = [&](WORD vk, bool up) { INPUT i{}; i.type = INPUT_KEYBOARD; i.ki.wVk = vk; i.ki.wScan = static_cast<WORD>(MapVirtualKeyW(vk, MAPVK_VK_TO_VSC)); i.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0) | (vk == VK_LWIN || vk == VK_RWIN || vk == VK_RMENU || vk == VK_RCONTROL ? KEYEVENTF_EXTENDEDKEY : 0); in.push_back(i); };
         const auto held = [](int vk) { return GetAsyncKeyState(vk) < 0; };
         if (held(VK_LWIN) || held(VK_RWIN)) { key(0xE8, false); key(0xE8, true); } // an unassigned key: letting Win go then opens no Start menu
-        for (const WORD vk : { VK_LWIN, VK_RWIN, VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_LCONTROL, VK_RCONTROL }) if (held(vk)) key(vk, true);
+        for (const int vk : { VK_LWIN, VK_RWIN, VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_LCONTROL, VK_RCONTROL }) if (held(vk)) key(static_cast<WORD>(vk), true);
         key(VK_LCONTROL, false); key('V', false); key('V', true); key(VK_LCONTROL, true);
         SendInput(static_cast<UINT>(in.size()), in.data(), sizeof(INPUT));
     }

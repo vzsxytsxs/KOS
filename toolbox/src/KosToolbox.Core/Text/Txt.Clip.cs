@@ -3,7 +3,7 @@ namespace KosToolbox.Core.Text;
 /// <summary>Texts of KOS's clipboard history outside the catalog: KOS Engine's status and notices, the toolbox's warning and the anticheat check.</summary>
 public static partial class Txt
 {
-    public static string ClipTitle => L("Clipboard history", "Histórico de copiar");
+    public static string ClipTitle => L("KOS clipboard history", "Histórico de copiar do KOS");
     public static string ClipExeMissing => L("KosClip.exe isn't beside the engine.", "O KosClip.exe não está ao lado do engine.");
     public static string ClipKeptClosing => L("KosClip.exe kept closing; choose another option in Clipboard history and then KOS again to retry.", "O KosClip.exe ficou fechando; escolha outra opção em Histórico da área de transferência e depois KOS de novo para tentar outra vez.");
     public static string ClipHotkeyTaken(string keys) => L($"{keys} is in use by Windows or another program. If you just turned Windows' history off, restart the PC; otherwise choose another shortcut in Clipboard history: shortcut.", $"{keys} está em uso pelo Windows ou por outro programa. Se você acabou de desligar o histórico do Windows, reinicie o PC; senão, escolha outro atalho em Histórico de copiar: atalho.");
