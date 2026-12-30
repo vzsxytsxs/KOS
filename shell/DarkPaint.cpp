@@ -112,7 +112,7 @@ namespace
 
     // ---- the replacements: each calls Windows' function as it was found at the start (real::), never by its name. Another program's
     // DLL that patches import tables patches this module's too, and its replacement comes back here: the two would call each other
-    // until the stack ends (File Explorer, 2026-12-30). ----
+    // until the stack ends (File Explorer, 2026-12-30). Not covered: a DLL that changed Windows' export tables before the start. ----
 
     void* Original(const char* name);
     /// Windows' function as it was found at the start. usp10 and msimg32 only pass these on to gdi32, which they ask for late: by then
@@ -745,6 +745,7 @@ namespace
 
 namespace dark
 {
+    // By name, not real::, which isn't there yet if this runs while another thread is still in StartPaint; a replacement it reaches ends in real::.
     void Edge(HWND h)
     {
         const auto style = GetWindowLongW(h, GWL_EXSTYLE);
@@ -755,12 +756,12 @@ namespace dark
         GetWindowRect(h, &rc);
         OffsetRect(&rc, -rc.left, -rc.top);
         const auto old = SetDCBrushColor(dc, Lines);
-        real::FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         if (style & WS_EX_CLIENTEDGE)
         {
             SetDCBrushColor(dc, Back);
             InflateRect(&rc, -1, -1);
-            real::FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         }
         SetDCBrushColor(dc, old);
         ReleaseDC(h, dc);
