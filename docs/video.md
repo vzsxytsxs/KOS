@@ -45,7 +45,7 @@ A `.srt` or `.vtt` file beside the video with the same name is shown by itself, 
 `film.pt-BR.srt`, `film.en.forced.srt`). With several, Windows' language comes first, then the one without a language. Dropping a
 subtitle file on the window, or choosing it with Ctrl+O, adds it to the video on screen. Nothing is downloaded.
 
-White with a dark outline, at the bottom of the picture and centred, above the controls while they lie over the video. The button
+White with a dark outline, at the bottom of the picture and centred, above the controls while they lie over the video and above the notice while one shows. The button
 (it shows only when there is a subtitle) has Off, each file by its language or name, **Open file...** and the text size (small,
 medium, large). The player remembers the size and whether subtitles are used (`HKCU\Software\TheKOS\Media`,
 `VideoSubtitleSize` 0-2 and `VideoSubtitles` 0/1). The delay counts for the video on screen only and isn't saved.

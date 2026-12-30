@@ -1293,6 +1293,8 @@ namespace
         if (FAILED(g_subLayout->GetMetrics(&m))) return;
         float bottom = (std::min)(static_cast<float>(picture.bottom), v.bottom);
         if (g_fullScreen && BarsShown()) bottom = (std::min)(bottom, Client().height - BottomHeight());
+        // the notice (the delay's, above all) is at the bottom too: the lines move above it while it is there
+        if (g_toast.Visible()) bottom = (std::min)(bottom, Client().height - (g_fullScreen ? 0 : BottomHeight() + EditHeight()) - Px(68));
         const float x = std::floor((v.left + v.right - room) / 2), y = std::floor((std::max)(v.top, bottom - (v.bottom - v.top) * 0.03f - m.height));
         const float outline = (std::max)(1.5f, size / 14);
         g_target->PushAxisAlignedClip(v, D2D1_ANTIALIAS_MODE_ALIASED);
