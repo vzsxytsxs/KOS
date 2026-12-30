@@ -17,7 +17,7 @@ At the start of `RunOnce.cmd`, KOS asks for the security profile. With no answer
 | Hypervisor (`hypervisorlaunchtype`) | `Auto` | `Off` |
 | Driver DMA remapping (`DmaRemappingCompatible`) | driver values | 0; the originals are kept in `HKLM\SOFTWARE\TheKOS\ProfileBackup\DmaRemapping` for Basic to restore |
 | Firewall rules | Windows' own, plus KOS's telemetry blocks | deleted (the firewall stays on) |
-| Anti-cheat compatibility switch (`HKLM\SOFTWARE\TheKOS\AntiCheatCompat`, absent in both) | **on**: KOS Governor skips its RTSS control, the thread director and the memory clean, and the RW option is refused | **off**: they work as configured |
+| Anti-cheat compatibility switch (`HKLM\SOFTWARE\TheKOS\AntiCheatCompat`, absent in both) | **automatic**: KOS Governor skips its RTSS control, the thread director and the memory clean, except in games marked as having no anti-cheat where none is found, and the RW option is refused | **off**: they work as configured |
 
 Both profiles get the same debloat, the same privacy, service and performance tweaks, and the laptop/desktop profile. An unknown chassis gets the desktop options. Microsoft Defender and SmartScreen are off in both (see [Microsoft Defender and SmartScreen](#microsoft-defender-and-smartscreen)). Some anticheats, such as FACEIT and Vanguard, may refuse to run on Advanced. When going back from Advanced to Basic, the script restores the default firewall rules with `netsh advfirewall reset`, which also deletes rules created by programs.
 

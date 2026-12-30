@@ -1629,10 +1629,18 @@ namespace
 
     float MenuWidth() { return g_config.Layout == LayoutKind::B5c ? 460.0f : 600.0f; }
 
+    /// The user's choice to draw with the processor ("CpuDrawing" = 1; anything else is the GPU): Direct2D's software target, which loads no
+    /// video driver. Changed while it runs: the engine starts KosStart again (StartHost).
+    bool CpuDrawing()
+    {
+        DWORD value = 0, size = sizeof value;
+        return RegGetValueW(HKEY_CURRENT_USER, L"Software\\TheKOS\\Start", L"CpuDrawing", RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS && value == 1;
+    }
+
     bool EnsureTarget()
     {
         if (g_rt) return true;
-        const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+        const auto props = D2D1::RenderTargetProperties(CpuDrawing() ? D2D1_RENDER_TARGET_TYPE_SOFTWARE : D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
         if (FAILED(g_d2d->CreateDCRenderTarget(&props, g_rt.put()))) return false;
         g_rt->SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE);
         g_rt->CreateSolidColorBrush(Color(Light), g_brush.put());

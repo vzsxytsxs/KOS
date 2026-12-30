@@ -137,7 +137,8 @@ public static class SignIn
         {
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
         })!;
-        var output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+        var error = p.StandardError.ReadToEndAsync(); // both at once: one after the other can deadlock
+        var output = p.StandardOutput.ReadToEnd() + error.GetAwaiter().GetResult();
         p.WaitForExit(30_000);
         return (p.HasExited ? p.ExitCode : -1, output);
     }

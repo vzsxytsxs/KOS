@@ -100,6 +100,22 @@ public sealed class PhoneEngineTests : IDisposable
         Assert.Null(PhoneApi.Load().PanelDevice);
     }
 
+    /// <summary>The toolbox, the quick panel and the server read phone.json while phones and the toolbox change it: a read in the middle of a
+    /// save fails, or makes the save fail.</summary>
+    [Fact]
+    public void The_phone_s_state_isn_t_read_while_it_is_changed()
+    {
+        PhoneApi.Change(s => { s.Port = 1; return 0; });
+        var read = PhoneApi.Change(s =>
+        {
+            s.Port = 2;
+            var load = Task.Run(() => PhoneApi.Load().Port);
+            Assert.NotSame(load, Task.WhenAny(load, Task.Delay(300)).Result); // it waits for this change to be saved
+            return load;
+        });
+        Assert.Equal(2, read.Result);
+    }
+
     [Fact]
     public void The_profile_from_the_phone_is_checked_against_the_profiles_there_are()
     {

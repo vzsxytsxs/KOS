@@ -154,7 +154,7 @@ public class InstallerPinnedScriptsTests
 
     /// <summary>The scripts part (Stage-ScriptsPart.ps1, used by build-release.ps1) is the image's Setup folder without the pinned scripts, so extracting it never overwrites an edited one.</summary>
     [Fact]
-    public void TheScriptsPartLeavesThePinnedScriptsOut()
+    public async Task TheScriptsPartLeavesThePinnedScriptsOut()
     {
         var setup = Path.Combine(ImageImportTests.ImageRoot(), "src", "ProgramData", "TheKOS", "Setup");
         var outDir = Path.Combine(Path.GetTempPath(), "kos-stage-" + Guid.NewGuid().ToString("N"));
@@ -165,7 +165,8 @@ public class InstallerPinnedScriptsTests
             { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
             psi.Environment.Remove("PSModulePath"); // started from pwsh (CI), Windows PowerShell would load pwsh's modules and miss Get-FileHash
             using var p = Process.Start(psi)!;
-            var err = p.StandardError.ReadToEnd() + p.StandardOutput.ReadToEnd();
+            var output = p.StandardOutput.ReadToEndAsync();
+            var err = await p.StandardError.ReadToEndAsync() + await output;
             p.WaitForExit();
             Assert.True(p.ExitCode == 0, err);
             static List<string> Files(string dir) => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Select(f => Path.GetRelativePath(dir, f)).ToList();

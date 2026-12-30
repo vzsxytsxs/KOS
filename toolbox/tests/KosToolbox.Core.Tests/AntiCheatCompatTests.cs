@@ -117,7 +117,7 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
         f.Machine[Imod] = 1;
         f.Processes.Add("RTSS");
         f.Use = new GovernorUse(true, true, true);
-        f.User[Shell + "DarkRegedit"] = 1;
+        f.User[Shell + "DarkWindows"] = 1;
         f.Firewall = true;
         return f;
     }
@@ -325,6 +325,12 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
         Assert.Contains("skipped", on.Text);
         Assert.Null(on.Fix);
         Assert.NotEqual(off.Text, on.Text);
+        f.Machine[Switch] = 2; // Automatic counts as on, and says that it goes game by game
+        var auto = Get(AntiCheatCompat.Check(f), id);
+        Assert.Equal((AntiCheatSeverity.Info, null), (auto.Severity, auto.Fix));
+        Assert.Contains("Automatic", auto.Text);
+        Assert.Contains("Vanguard", auto.Text);
+        Assert.Equal((true, AntiCheatMode.Auto), (AntiCheatCompat.Check(f).SwitchOn, AntiCheatCompat.Check(f).Mode));
     }
 
     [Fact]
@@ -365,8 +371,8 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
     [InlineData("TransparentTaskbar", 3, true)]
     [InlineData("TransparentTaskbar", 0, false)]
     [InlineData("TransparentTaskbar", 4, false)]
-    [InlineData("DarkRegedit", 1, true)]
-    [InlineData("DarkTools", 1, true)]
+    [InlineData("DarkWindows", 1, true)]
+    [InlineData("DarkFileDialogs", 1, true)]
     [InlineData("NoBlankFolders", 1, true)]
     [InlineData("MenuIcons", 1, true)]
     [InlineData("MenuIcons", 0, false)]

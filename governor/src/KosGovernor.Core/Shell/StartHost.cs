@@ -15,6 +15,8 @@ namespace KosGovernor.Core;
 /// renames Windows' menu away (user decision, 2026-12-06: it never opens in KOS Start's place); then nothing else opens, so KosStart.exe
 /// is tried again whenever the window allows (at most <see cref="MaxStarts"/> starts in <see cref="StartWindow"/>), never given up.</item>
 /// <item>When another menu is chosen, KosStart.exe is asked to close (WM_CLOSE to its window), and ended if it doesn't.</item>
+/// <item>When the user changes what it draws with (the GPU or the processor), it is closed the same way and started again: that end isn't
+/// counted as one of <see cref="MaxStarts"/>.</item>
 /// </list>
 /// </summary>
 internal sealed class StartHost
@@ -26,17 +28,22 @@ internal sealed class StartHost
     /// <summary>The status window's line: null when KOS Start isn't the chosen menu.</summary>
     public static volatile string? State;
 
+    static readonly int Session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
     readonly Action<string> _warn;
     readonly List<DateTime> _starts = new();
     bool _gaveUp, _refusalLogged, _closeAsked, _waitWarned;
+    bool _redrawing; // KosStart.exe is being closed to start again with the drawing choice
+    bool? _drawn;    // the choice at the last tick. shortcut: one changed while no engine runs waits for KosStart's next start
 
     public StartHost(Action<string> warn) => _warn = warn;
 
     /// <summary>KOS Start is the chosen menu: only the DWORD 1 (anything else, or nothing, is Windows' or Open-Shell's menu).</summary>
-    internal static bool Wanted(Func<string, string, object?>? read = null)
+    internal static bool Wanted(Func<string, string, object?>? read = null) => IsOne(ValueName, read);
+
+    static bool IsOne(string value, Func<string, string, object?>? read)
     {
         read ??= (path, name) => { using var key = Registry.CurrentUser.OpenSubKey(path); return key?.GetValue(name); };
-        try { return read(KeyPath, ValueName) is int v && v == 1; }
+        try { return read(KeyPath, value) is int v && v == 1; }
         catch { return false; }
     }
 
@@ -46,6 +53,18 @@ internal sealed class StartHost
         starts.RemoveAll(t => now - t > StartWindow);
         return starts.Count < MaxStarts;
     }
+
+    /// <summary>The user changed what KOS Start draws with (<paramref name="last"/>: at the last tick, null at the first): it is started
+    /// again. Closed on purpose, so its starts are forgotten: changing it back and forth never reaches <see cref="MaxStarts"/>.</summary>
+    internal static bool Redraws(bool? last, bool now, List<DateTime> starts)
+    {
+        if (last is null || last == now) return false;
+        starts.Clear();
+        return true;
+    }
+
+    /// <summary>KOS Start draws with the processor: only the DWORD 1, as KosStart.exe reads it.</summary>
+    internal static bool CpuDrawing(Func<string, string, object?>? read = null) => IsOne("CpuDrawing", read);
 
     /// <summary>What opens while KOS Start can't: Windows' menu when it is in place, else nothing (it is renamed away).</summary>
     internal static string Fallback(bool windowsStart) => windowsStart ? "Windows' Start menu"
@@ -64,11 +83,21 @@ internal sealed class StartHost
             State = null;
             (_gaveUp, _refusalLogged, _waitWarned) = (false, false, false);
             _starts.Clear();
-            Close();
+            (_drawn, _redrawing) = (null, false);
+            Close("Another Start menu is chosen: KOS Start closed.");
             return false;
         }
-        _closeAsked = false;
         var running = Running();
+        var cpu = CpuDrawing();
+        _redrawing = (_redrawing || Redraws(_drawn, cpu, _starts)) && running.Count > 0;
+        _drawn = cpu;
+        if (_redrawing)
+        {
+            Close($"KOS Start: closed to start again drawing with the {(cpu ? "processor" : "GPU")}.");
+            State = "KOS Start";
+            return true;
+        }
+        _closeAsked = false;
         if (running.Count > 0) { State = "KOS Start"; return true; }
         if (_gaveUp) { State = "KOS Start stopped (ended too often): " + Fallback(true); return true; }
         if (!File.Exists(ExePath)) { Refuse($"KOS Start: {ExePath} is missing; meanwhile: {Fallback(WindowsStartThere())}."); return true; }
@@ -113,18 +142,18 @@ internal sealed class StartHost
         if (!_refusalLogged) { Log.Warn(text); _refusalLogged = true; }
     }
 
-    /// <summary>KosStart.exe processes started from the engine's folder (another program of that name isn't touched).</summary>
+    /// <summary>KosStart.exe processes of this session started from the engine's folder (another program of that name, or another signed-in user's, isn't touched).</summary>
     static List<int> Running()
     {
         var list = new List<int>();
         foreach (var p in System.Diagnostics.Process.GetProcessesByName("KosStart"))
             using (p)
-                if (ProcessControl.ImagePath(p.Id) is { } image && string.Equals(image, ExePath, StringComparison.OrdinalIgnoreCase)) list.Add(p.Id);
+                if (p.SessionId == Session && ProcessControl.ImagePath(p.Id) is { } image && string.Equals(image, ExePath, StringComparison.OrdinalIgnoreCase)) list.Add(p.Id);
         return list;
     }
 
-    /// <summary>Another menu is chosen: KosStart.exe closes (its window gets WM_CLOSE); one that ignored that on the last tick is ended.</summary>
-    void Close()
+    /// <summary>Another menu is chosen, or it starts again to draw another way: KosStart.exe closes (its window gets WM_CLOSE); one that ignored that on the last tick is ended.</summary>
+    void Close(string why)
     {
         var running = Running();
         if (running.Count == 0) { _closeAsked = false; return; }
@@ -139,7 +168,7 @@ internal sealed class StartHost
         for (var w = IntPtr.Zero; (w = FindWindowEx(IntPtr.Zero, w, WindowClass, null)) != IntPtr.Zero;)
             if (GetWindowThreadProcessId(w, out var pid) != 0 && running.Contains((int)pid)) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
         _closeAsked = true;
-        Log.Info("Another Start menu is chosen: KOS Start closed.");
+        Log.Info(why);
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? name);

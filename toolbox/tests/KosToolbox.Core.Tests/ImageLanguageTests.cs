@@ -196,7 +196,7 @@ public class ImageLanguageTests
             var psi = new System.Diagnostics.ProcessStartInfo("cmd.exe", "/c \"" + bat + "\"") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             using var p = System.Diagnostics.Process.Start(psi)!;
             p.StandardInput.Close(); // the guard's pause must not wait for a key
-            var o = p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+            _ = p.StandardError.ReadToEndAsync(); var o = p.StandardOutput.ReadToEnd();
             Assert.True(p.WaitForExit(30_000));
             return (p.ExitCode, o);
         }
@@ -258,7 +258,7 @@ public class ImageLanguageTests
             var psi = new System.Diagnostics.ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" -Mount \"{mount}\" -Iso \"{iso}\"")
             { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
             using var p = System.Diagnostics.Process.Start(psi)!;
-            var o = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
+            var error = p.StandardError.ReadToEndAsync(); var o = p.StandardOutput.ReadToEnd() + error.Result;
             Assert.True(p.WaitForExit(60_000), "the step did not finish");
             var copied = Path.Combine(iso, "efi", "microsoft", "boot", "efisys_ex.bin");
             return (p.ExitCode, File.Exists(copied) ? File.ReadAllText(copied) : null, o);
@@ -348,7 +348,7 @@ public class ImageLanguageTests
     {
         var psi = new System.Diagnostics.ProcessStartInfo(file, args) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         using var p = System.Diagnostics.Process.Start(psi)!;
-        var o = p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+        _ = p.StandardError.ReadToEndAsync(); var o = p.StandardOutput.ReadToEnd();
         Assert.True(p.WaitForExit(60_000), file + " did not finish");
         return o.TrimEnd('\r', '\n');
     }

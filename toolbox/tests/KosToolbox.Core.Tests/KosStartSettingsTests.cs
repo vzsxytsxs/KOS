@@ -163,6 +163,14 @@ public class KosStartSettingsTests
     }
 
     [Fact]
+    public void DrawingWithTheProcessor_IsOffUnlessTurnedOn()
+    {
+        var spec = Assert.Single(KosToolbox.Core.Catalog.KosCatalog.Tweaks.Single(t => t.Id == "kos-start-cpu-drawing").Specs);
+        Assert.Equal(@"reg:HKCU\Software\TheKOS\Start\CpuDrawing", spec.Setting.Key);
+        Assert.Equal((Target.Set("1"), Target.SetOrAbsent("0")), (spec.Targets["on"], spec.Targets["off"])); // never written = the GPU, as KosStart.exe reads it
+    }
+
+    [Fact]
     public void AnUnknownLayout_IsNeverWritten() => Assert.Throws<ArgumentException>(() => StartMenus.WithLayout(null, "B9"));
 
     [Fact]

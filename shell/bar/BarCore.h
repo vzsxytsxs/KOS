@@ -109,9 +109,10 @@ namespace KosBar
         bool AllMonitors = true;
         Place Where = Place::NearTray;
         bool Backdrop = false;
+        bool CpuDrawing = false; // drawn by the processor instead of the GPU: only 1 turns it on
     };
     /// From the registry values as read (-1 = missing); anything out of range falls back to the default.
-    Settings ReadSettings(int64_t parts, int64_t allMonitors, int64_t where, int64_t backdrop);
+    Settings ReadSettings(int64_t parts, int64_t allMonitors, int64_t where, int64_t backdrop, int64_t cpuDrawing);
 
     // ---- the order of the parts and their side of the taskbar (the user drags a part on the taskbar; KosBar writes "Layout") ----
     /// Right = beside the notification area; Left = the left edge (centred icons) or right after the apps' buttons (left-aligned icons).

@@ -159,7 +159,7 @@ public class RunOnceModulesTests
             File.WriteAllText(Path.Combine(dir, "run.cmd"), run);
             var psi = new ProcessStartInfo("cmd.exe", $"/c \"\"{Path.Combine(dir, "run.cmd")}\"\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             using var p = Process.Start(psi)!;
-            p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+            _ = p.StandardError.ReadToEndAsync(); p.StandardOutput.ReadToEnd();
             Assert.True(p.WaitForExit(60_000), "the harness hung");
             string Read(string f) => File.Exists(Path.Combine(dir, f)) ? File.ReadAllText(Path.Combine(dir, f)) : "";
             return (p.ExitCode, Read("probe.txt"), Read("log.txt"));

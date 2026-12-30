@@ -21,7 +21,7 @@
 | `toolbox/src/KosFirewall` | **KOS Firewall**: allow-list firewall on the Windows Filtering Platform, hosts editor | [docs/firewall.md](docs/firewall.md) |
 | `toolbox/apo` | **KOS Equalizer**: per-device equalizer as an audio effect (KOS Toolbox's Audio › Equalizer tab) | [docs/equalizer.md](docs/equalizer.md) |
 | [`governor/`](governor/README.md) | **KOS Governor** and **KOS Engine** (tray): process rules, gamemode, network killswitch, GPU fan curve | [docs/governor.md](docs/governor.md) |
-| `shell/` | **KOS Shell** (C++): transparent taskbar, dark mode for classic apps. Off by default | [docs/shell.md](docs/shell.md) |
+| `shell/` | **KOS Shell** (C++): transparent taskbar, dark mode for Windows' own programs. Off by default | [docs/shell.md](docs/shell.md) |
 | `shell/photos` | **KOS Photos** (C++): a photo viewer that draws on a photo and removes its metadata. Listed in "Open with"; it never makes itself the default app | [docs/photos.md](docs/photos.md) |
 | `shell/video` | **KOS Video** (C++): a video player that cuts a video, removes its sound and removes its metadata. Listed in "Open with"; it never makes itself the default app | [docs/video.md](docs/video.md) |
 | `shell/tasks` | **KOS Tasks** (C++): a task manager. What uses the processor, the memory and the graphics card, by app or as a tree, with charts. Ends, suspends and tunes processes, shows their details, the services and what starts with Windows, and needs no administrator rights. It can open in place of Windows' Task Manager | [docs/tasks.md](docs/tasks.md) |

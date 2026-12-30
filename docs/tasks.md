@@ -136,6 +136,7 @@ everything in it. The search opens the browser at Bing with the program's name, 
 | --- | --- |
 | Processes, times, memory, paths | `NtQuerySystemInformation` |
 | GPU, video memory, disks, processor speed | Windows' performance counters (PDH) |
+| Video memory of each process | the same counters' `Local Usage`, never above `Dedicated Usage`: what Windows' Task Manager showed for every program compared but csrss.exe (0 there). `Dedicated Usage` alone can be wrong (dwm.exe with 4.2 GB on a card with 0.3 GB in use) |
 | Processor's cores and caches, memory slots | `GetLogicalProcessorInformationEx`; the firmware's table (`GetSystemFirmwareTable`), read once |
 | GPU temperature | the graphics driver, through Windows (`D3DKMTQueryAdapterInfo`); not shown when the driver gives none |
 | Services | the service manager |

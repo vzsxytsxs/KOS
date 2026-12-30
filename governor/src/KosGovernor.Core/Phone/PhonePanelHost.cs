@@ -79,7 +79,7 @@ internal sealed class PhonePanelHost : StartChannel
         while (true)
         {
             var phone = _phones.Current(out var name);
-            if (phone != shown) { if (shown is not null) _phones.StopMoves(); due = 0; icons.Clear(); shown = phone; last = null; Write(new PanelLine { T = "none" }); }
+            if (phone != shown) { if (shown is not null) { _phones.StopMoves(); _open = false; } due = 0; icons.Clear(); shown = phone; last = null; Write(new PanelLine { T = "none" }); }
             while (_done.TryDequeue(out var done)) { Write(done.Line); done.Then?.Invoke(); }
             var look = due <= Environment.TickCount64;
             if (look) due = null;

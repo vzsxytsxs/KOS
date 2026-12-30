@@ -324,7 +324,6 @@ public static partial class Txt
     public static string AppsStillListed(string name) => L($"{name} is still listed.", $"{name} ainda aparece na lista.");
     public static string AppsUninstallDone(int removed, int total, int found) => L($"{removed} of {total} removed" + (found > 0 ? $", {found} leftover(s) found: check what to delete." : "."),
         $"{removed} de {total} removidos" + (found > 0 ? $", {found} resto(s) encontrado(s): confira o que excluir." : "."));
-    public static string BiosRyzen7000AndNewer => L("AMD Ryzen 7000 and newer", "AMD Ryzen 7000 e mais novos");
     public static string CleanupSubtitle => L("Remove apps, junk files, old driver packages and devices that aren't connected anymore.", "Remova aplicativos, arquivos inúteis, pacotes de driver antigos e dispositivos que não estão mais conectados.");
     public static string IrqPrioUndefined => L("Undefined", "Indefinida");
     public static string IrqPrioLow => L("Low", "Baixa");

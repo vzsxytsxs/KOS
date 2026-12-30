@@ -319,19 +319,37 @@
   },
   {
     "type": "tweak",
-    "id": "dark-regedit",
+    "id": "kos-bar-cpu-drawing",
     "kind": "toggle",
-    "name": "Dark Registry Editor (KOS Shell)",
-    "description": "Registry Editor in dark mode: title bar, menus, tree, list, status bar and its dialogs. When its window opens, KOS Engine loads KOS Shell (KosShell.dll, beside the engine) into regedit only, never into other programs. Turning it off applies the next time it's opened; an open window stays dark until it's closed.",
+    "name": "KOS Bar: draw with the processor",
+    "description": "KOS Bar is drawn by the processor instead of the graphics card, so it doesn't keep the video driver loaded and uses less memory. KOS Engine starts KOS Bar again when you change this: it leaves the taskbar for a moment.",
     "pt": {
-      "name": "Editor do Registro escuro (KOS Shell)",
-      "description": "O Editor do Registro no modo escuro: barra de título, menus, árvore, lista, barra de status e as caixas de diálogo dele. Quando a janela dele abre, o KOS Engine carrega o KOS Shell (KosShell.dll, ao lado do engine) só no regedit, nunca em outros programas. Desligar vale na próxima vez que ele for aberto; uma janela aberta continua escura até ser fechada."
+      "name": "KOS Bar: desenhar pelo processador",
+      "description": "O KOS Bar é desenhado pelo processador em vez da placa de vídeo, então não mantém o driver de vídeo carregado e usa menos memória. O KOS Engine reinicia o KOS Bar quando você muda isto: ele some da barra de tarefas por um instante."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "CpuDrawing", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "source": "shell\\bar (BarCore.cpp, ReadSettings)"
+  },
+  {
+    "type": "tweak",
+    "id": "dark-windows",
+    "kind": "toggle",
+    "name": "Dark mode in Windows' own programs (KOS Shell)",
+    "description": "Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel, System Properties, the other programs that come with Windows, and File Explorer's dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer's folder windows and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Turning it off applies the next time each program is opened (File Explorer: after it restarts).",
+    "pt": {
+      "name": "Modo escuro nos programas do Windows (KOS Shell)",
+      "description": "O Editor do Registro, os consoles de gerenciamento (Serviços, Gerenciador de Dispositivos, Gerenciamento de Disco...), o Bloco de Notas clássico, o Painel de Controle, Propriedades do Sistema, os outros programas que vêm com o Windows e as caixas de diálogo do Explorador de Arquivos (Propriedades, Opções de Pasta, Executar) no modo escuro. Quando um deles abre uma janela, o KOS Engine carrega o KOS Shell (KosShell.dll) nele, e as cores são trocadas na hora de pintar. Só programas da pasta do Windows que o próprio Windows instalou: nunca as telas de login ou do UAC, nunca jogos ou outros programas. Programas de 32 bits continuam claros. As janelas de pasta do Explorador e a barra de tarefas ficam como o Windows desenha, e com o alto contraste ligado nada muda. Desligar vale na próxima vez que cada programa for aberto (no Explorador de Arquivos, depois que ele reiniciar)."
     },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
     "settings": [
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkRegedit", "kind": "DWord", "targets": {"on": "1", "off": null}}
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkWindows", "kind": "DWord", "targets": {"on": "1", "off": null}}
     ],
     "kosDefault": "off",
     "windowsDefault": "off",
@@ -339,79 +357,19 @@
   },
   {
     "type": "tweak",
-    "id": "dark-consoles",
+    "id": "dark-file-dialogs",
     "kind": "toggle",
-    "name": "Dark management consoles (KOS Shell)",
-    "description": "Services, Device Manager, Computer Management and the other consoles (mmc) in dark mode: title bar, menus, trees, lists and dialogs. Parts a snap-in draws itself (Event Viewer's panes) can stay light. KOS Engine loads KOS Shell (KosShell.dll) into mmc only, when its window opens. Turning it off applies the next time a console is opened.",
+    "name": "Dark Open and Save in other programs too (KOS Shell)",
+    "description": "Windows' own Open and Save windows in dark mode also when another program opens them. Needs \"Dark mode in Windows' own programs\" on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into the games KOS knows, anti-cheats or protected programs, and into nothing new while gamemode is on (a program that already has it keeps it until it closes). 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened.",
     "pt": {
-      "name": "Consoles de gerenciamento escuros (KOS Shell)",
-      "description": "Serviços, Gerenciador de Dispositivos, Gerenciamento do Computador e os outros consoles (mmc) no modo escuro: barra de título, menus, árvores, listas e caixas de diálogo. Partes que um snap-in desenha sozinho (os painéis do Visualizador de Eventos) podem ficar claras. O KOS Engine carrega o KOS Shell (KosShell.dll) só no mmc, quando a janela dele abre. Desligar vale na próxima vez que um console for aberto."
+      "name": "Abrir e Salvar escuros também em outros programas (KOS Shell)",
+      "description": "As janelas de Abrir e Salvar do próprio Windows no modo escuro também quando outro programa as abre. Precisa de \"Modo escuro nos programas do Windows\" ligado. O KOS Shell (KosShell.dll) entra no programa só quando ele mostra uma dessas janelas, e escurece só essa janela. Nunca nos jogos que o KOS conhece, em anticheats ou em programas protegidos, e em nenhum programa novo enquanto o gamemode está ligado (um que já a tem fica com ela até fechar). Programas de 32 bits continuam claros, assim como os apps da Store e os programas que desenham as próprias janelas de Abrir e Salvar. Desligar vale na próxima vez que cada programa for aberto."
     },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
     "settings": [
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkConsoles", "kind": "DWord", "targets": {"on": "1", "off": null}}
-    ],
-    "kosDefault": "off",
-    "windowsDefault": "off",
-    "source": "KOS Engine (KOS Shell)"
-  },
-  {
-    "type": "tweak",
-    "id": "dark-notepad",
-    "kind": "toggle",
-    "name": "Dark classic Notepad (KOS Shell)",
-    "description": "The classic Notepad (System32\\notepad.exe, the one left when the Store Notepad is removed) in dark mode: title bar, menus, text area, scroll bars and status bar. KOS Engine loads KOS Shell (KosShell.dll) into Notepad only, when its window opens. Turning it off applies the next time Notepad is opened.",
-    "pt": {
-      "name": "Bloco de Notas clássico escuro (KOS Shell)",
-      "description": "O Bloco de Notas clássico (System32\\notepad.exe, o que fica quando o Bloco de Notas da Store é removido) no modo escuro: barra de título, menus, área de texto, barras de rolagem e barra de status. O KOS Engine carrega o KOS Shell (KosShell.dll) só no Bloco de Notas, quando a janela dele abre. Desligar vale na próxima vez que o Bloco de Notas for aberto."
-    },
-    "page": "windows",
-    "tab": "Visuals",
-    "group": "Dark mode",
-    "settings": [
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkNotepad", "kind": "DWord", "targets": {"on": "1", "off": null}}
-    ],
-    "kosDefault": "off",
-    "windowsDefault": "off",
-    "source": "KOS Engine (KOS Shell)"
-  },
-  {
-    "type": "tweak",
-    "id": "dark-dialogs",
-    "kind": "toggle",
-    "name": "Dark Control Panel and Properties dialogs (KOS Shell)",
-    "description": "Control Panel applets (Sound, Mouse, Network and the others that open as a dialog), System Properties, System Configuration (msconfig), Color Management, ODBC Data Sources and File Explorer's dialogs (Properties, Folder Options) in dark mode. Confirmation boxes keep their light body and the Run box stays as it is (it paints its own light body). In File Explorer KOS Shell (KosShell.dll) is loaded once a dialog opens and touches only dialogs; its folder windows and the taskbar are left as they are. Turning it off applies to dialogs opened after Explorer restarts.",
-    "pt": {
-      "name": "Painel de Controle e caixas de Propriedades escuros (KOS Shell)",
-      "description": "Os applets do Painel de Controle (Som, Mouse, Rede e os outros que abrem como caixa de diálogo), Propriedades do Sistema, Configuração do Sistema (msconfig), Gerenciamento de Cores, Fontes de Dados ODBC e as caixas de diálogo do Explorador de Arquivos (Propriedades, Opções de Pasta) no modo escuro. As caixas de confirmação mantêm o corpo claro e a caixa Executar fica como está (ela pinta o próprio corpo claro). No Explorador de Arquivos, o KOS Shell (KosShell.dll) é carregado quando uma caixa de diálogo abre e só mexe em caixas de diálogo; as janelas de pasta e a barra de tarefas ficam como estão. Desligar vale para as caixas de diálogo abertas depois que o Explorer reiniciar."
-    },
-    "page": "windows",
-    "tab": "Visuals",
-    "group": "Dark mode",
-    "settings": [
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkDialogs", "kind": "DWord", "targets": {"on": "1", "off": null}}
-    ],
-    "kosDefault": "off",
-    "windowsDefault": "off",
-    "source": "KOS Engine (KOS Shell)"
-  },
-  {
-    "type": "tweak",
-    "id": "dark-tools",
-    "kind": "toggle",
-    "name": "Dark classic tools (KOS Shell, system colors)",
-    "description": "Character Map, System Information, Add Hardware, User Accounts (netplwiz) and Disk Cleanup in dark mode. These paint parts of themselves with the system colors (Character Map's grid, a wizard's header band, a drive list), so in these apps only KOS Shell (KosShell.dll) also replaces GetSysColor and GetSysColorBrush in their import tables. Turning it off applies the next time the app is opened.",
-    "pt": {
-      "name": "Ferramentas clássicas escuras (KOS Shell, cores do sistema)",
-      "description": "Mapa de Caracteres, Informações do Sistema, Adicionar Hardware, Contas de Usuário (netplwiz) e Limpeza de Disco no modo escuro. Eles pintam partes de si com as cores do sistema (a grade do Mapa de Caracteres, a faixa do cabeçalho de um assistente, uma lista de unidades), então só nesses apps o KOS Shell (KosShell.dll) também substitui GetSysColor e GetSysColorBrush nas tabelas de importação. Desligar vale na próxima vez que o app for aberto."
-    },
-    "page": "windows",
-    "tab": "Visuals",
-    "group": "Dark mode",
-    "settings": [
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkTools", "kind": "DWord", "targets": {"on": "1", "off": null}}
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkFileDialogs", "kind": "DWord", "targets": {"on": "1", "off": null}}
     ],
     "kosDefault": "off",
     "windowsDefault": "off",

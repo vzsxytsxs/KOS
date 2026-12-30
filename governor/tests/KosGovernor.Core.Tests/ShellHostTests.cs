@@ -130,69 +130,16 @@ public class ShellHostTests
     }
 
     [Fact]
-    public void DarkModeWantsOnlyTheAppsWhoseSwitchIsADwordOne()
-    {
-        var values = new Dictionary<string, object?> { ["DarkRegedit"] = 1, ["DarkConsoles"] = 0 };
-        Assert.Equal([@"C:\Windows\regedit.exe"], DarkApps.Paths(n => values.GetValueOrDefault(n), @"C:\Windows"));
-        values["DarkConsoles"] = 1;
-        Assert.Equal([@"C:\Windows\regedit.exe", @"C:\Windows\System32\mmc.exe"], DarkApps.Paths(n => values.GetValueOrDefault(n), @"C:\Windows"));
-        values["DarkRegedit"] = "1"; // a string isn't the switch
-        Assert.Equal([@"C:\Windows\System32\mmc.exe"], DarkApps.Paths(n => values.GetValueOrDefault(n), @"C:\Windows"));
-        Assert.Empty(DarkApps.Paths(_ => null, @"C:\Windows"));
-        values["DarkDialogs"] = 1;
-        Assert.Contains(@"C:\Windows\System32\SystemProperties*.exe", DarkApps.Paths(n => values.GetValueOrDefault(n), @"C:\Windows"));
-    }
-
-    [Fact]
-    public void DarkModeMatchesSystemPropertiesOnlyInSystem32()
-    {
-        const string wanted = @"C:\Windows\System32\SystemProperties*.exe";
-        Assert.True(DarkApps.Matches(wanted, @"C:\WINDOWS\system32\SystemPropertiesAdvanced.exe"));
-        Assert.False(DarkApps.Matches(wanted, @"C:\Windows\System32\SystemProperties.exe")); // no name after the prefix
-        Assert.False(DarkApps.Matches(wanted, @"C:\Windows\System32\SystemPropertiesX\a.exe"));
-        Assert.False(DarkApps.Matches(wanted, @"C:\Windows\System32\SystemPropertiesAdvanced.dll"));
-        Assert.True(DarkApps.Matches(@"C:\Windows\regedit.exe", @"c:\windows\REGEDIT.EXE"));
-        Assert.False(DarkApps.Matches(@"C:\Windows\regedit.exe", @"C:\Windows\regedit.exe.exe"));
-    }
-
-    [Fact]
-    public void DarkDialogsWaitForAnExplorerDialogAndAnAppletInRundll32()
-    {
-        var wanted = DarkApps.Paths(n => n == "DarkDialogs" ? 1 : null, @"C:\Windows");
-        string? Never() => throw new InvalidOperationException("command line read");
-        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "CabinetWClass", Never, @"C:\Windows"));
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "#32770", Never, @"C:\Windows"));
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\System32\rundll32.exe", "#32770",
-            () => @"""C:\Windows\system32\rundll32.exe"" Shell32.dll,Control_RunDLL mmsys.cpl", @"C:\Windows"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\System32\rundll32.exe", "#32770", () => "rundll32 other.dll,Entry", @"C:\Windows"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\System32\rundll32.exe", "#32770", () => null, @"C:\Windows"));
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\System32\SystemPropertiesRemote.exe", "#32770", Never, @"C:\Windows"));
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\System32\msconfig.exe", "#32770", Never, @"C:\Windows"));
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\System32\colorcpl.exe", "#32770", Never, @"C:\Windows"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\System32\cleanmgr.exe", "#32770", Never, @"C:\Windows")); // its drive list stays white
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\System32\odbcad32.exe", "#32770", Never, @"C:\Windows"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\System32\charmap.exe", "#32770", Never, @"C:\Windows")); // DarkTools' (color hooks)
-        var tools = DarkApps.Paths(n => n == "DarkTools" ? 1 : null, @"C:\Windows");
-        Assert.True(DarkApps.Wants(tools, @"C:\Windows\System32\charmap.exe", "#32770", Never, @"C:\Windows"));
-        Assert.False(DarkApps.Wants(tools, @"C:\Windows\System32\msconfig.exe", "#32770", Never, @"C:\Windows")); // dark without them
-        Assert.False(DarkApps.Wants(tools, @"C:\Windows\explorer.exe", "#32770", Never, @"C:\Windows"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\SysWOW64\msconfig.exe", "#32770", Never, @"C:\Windows"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\System32\notepad.exe", "Notepad", Never, @"C:\Windows")); // its own switch
-        Assert.False(DarkApps.Wants(wanted, @"C:\Games\game.exe", "#32770", Never, @"C:\Windows"));
-    }
-
-    [Fact]
     public void TheFolderFixWaitsForAFolderWindowInExplorerOnly()
     {
         var wanted = DarkApps.Paths(DarkApps.FolderApps, n => n == "NoBlankFolders" ? 1 : null, @"C:\Windows");
         Assert.Equal([@"C:\Windows\explorer.exe"], wanted);
-        Assert.Empty(DarkApps.Paths(DarkApps.FolderApps, n => n == "DarkDialogs" ? 1 : null, @"C:\Windows"));
-        string? Never() => throw new InvalidOperationException("command line read");
-        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "#32770", Never, @"C:\Windows", "CabinetWClass"));
-        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "Shell_TrayWnd", Never, @"C:\Windows", "CabinetWClass"));
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "CabinetWClass", Never, @"C:\Windows", "CabinetWClass"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\System32\rundll32.exe", "CabinetWClass", Never, @"C:\Windows", "CabinetWClass"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Tools\explorer.exe", "CabinetWClass", Never, @"C:\Windows", "CabinetWClass"));
+        Assert.Empty(DarkApps.Paths(DarkApps.FolderApps, n => n == "DarkWindows" ? 1 : null, @"C:\Windows"));
+        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "#32770", "CabinetWClass"));
+        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "Shell_TrayWnd", "CabinetWClass"));
+        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "CabinetWClass", "CabinetWClass"));
+        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\System32\rundll32.exe", "CabinetWClass", "CabinetWClass"));
+        Assert.False(DarkApps.Wants(wanted, @"C:\Tools\explorer.exe", "CabinetWClass", "CabinetWClass"));
     }
 
     [Fact]
@@ -201,12 +148,11 @@ public class ShellHostTests
         var wanted = DarkApps.Paths(DarkApps.MenuApps, n => n == "MenuIcons" ? 1 : null, @"C:\Windows");
         Assert.Equal([@"C:\Windows\explorer.exe"], wanted);
         Assert.Empty(DarkApps.Paths(DarkApps.MenuApps, n => n == "NoBlankFolders" ? 1 : null, @"C:\Windows"));
-        string? Never() => throw new InvalidOperationException("command line read");
         // Started when Explorer shows its taskbar, before any menu; other Explorer windows wait for that one.
-        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "Shell_TrayWnd", Never, @"C:\Windows", "Shell_TrayWnd"));
-        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "#32768", Never, @"C:\Windows", "Shell_TrayWnd"));
-        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "CabinetWClass", Never, @"C:\Windows", "Shell_TrayWnd"));
-        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\notepad.exe", "Shell_TrayWnd", Never, @"C:\Windows", "Shell_TrayWnd")); // another app
+        Assert.True(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "Shell_TrayWnd", "Shell_TrayWnd"));
+        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "#32768", "Shell_TrayWnd"));
+        Assert.Null(DarkApps.Wants(wanted, @"C:\Windows\explorer.exe", "CabinetWClass", "Shell_TrayWnd"));
+        Assert.False(DarkApps.Wants(wanted, @"C:\Windows\notepad.exe", "Shell_TrayWnd", "Shell_TrayWnd")); // another app
     }
 
     [Fact]

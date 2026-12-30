@@ -27,6 +27,8 @@ public partial class App : Application
         DispatcherUnhandledException += OnUnhandled;
         Log.Info($"KOS Toolbox {typeof(App).Assembly.GetName().Version} started (administrator: {Elevation.IsAdmin}).");
         Motion.Install();
+        try { if (Core.Settings.DarkMode.CarryOver()) Log.Info("Dark mode: the older switches are one now, on."); }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or System.IO.IOException) { Log.Warn($"Dark mode: the older switches couldn't be read: {ex.Message}"); }
         // The one-time sign-in entry after KOS's setup: the assistant alone (the main window isn't built unless asked for), and only until it was
         // finished or closed once. The same window opens again from Settings.
         if (e.Args is ["--first-boot"])

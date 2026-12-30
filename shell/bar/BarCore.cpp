@@ -69,13 +69,14 @@ namespace KosBar
         return over(x) == nullptr && x >= tasks.Right + gap && x >= bar.Left ? x : NoRoom;
     }
 
-    Settings ReadSettings(int64_t parts, int64_t allMonitors, int64_t where, int64_t backdrop)
+    Settings ReadSettings(int64_t parts, int64_t allMonitors, int64_t where, int64_t backdrop, int64_t cpuDrawing)
     {
         Settings s;
         if (parts >= 0 && parts <= AllParts) s.Show = static_cast<uint32_t>(parts);
         if (allMonitors == 0 || allMonitors == 1) s.AllMonitors = allMonitors == 1;
         if (where == 0 || where == 1) s.Where = where == 1 ? Place::LeftEdge : Place::NearTray;
         if (backdrop == 0 || backdrop == 1) s.Backdrop = backdrop == 1;
+        s.CpuDrawing = cpuDrawing == 1;
         return s;
     }
 
@@ -423,14 +424,15 @@ extern "C" __declspec(dllexport) int KosBarPlaceX(const int* bar, const int* tra
     return KosBar::PlaceX(box(bar), box(tray), box(tasks), others, width, where == 1 ? KosBar::Place::LeftEdge : KosBar::Place::NearTray, centred != 0, gap);
 }
 
-/// out: show, allMonitors, where, backdrop.
-extern "C" __declspec(dllexport) void KosBarSettings(long long parts, long long allMonitors, long long where, long long backdrop, int* out)
+/// out: show, allMonitors, where, backdrop, cpuDrawing.
+extern "C" __declspec(dllexport) void KosBarSettings(long long parts, long long allMonitors, long long where, long long backdrop, long long cpuDrawing, int* out)
 {
-    const auto s = KosBar::ReadSettings(parts, allMonitors, where, backdrop);
+    const auto s = KosBar::ReadSettings(parts, allMonitors, where, backdrop, cpuDrawing);
     out[0] = static_cast<int>(s.Show);
     out[1] = s.AllMonitors ? 1 : 0;
     out[2] = s.Where == KosBar::Place::LeftEdge ? 1 : 0;
     out[3] = s.Backdrop ? 1 : 0;
+    out[4] = s.CpuDrawing ? 1 : 0;
 }
 
 /// The layout a registry value means, packed again (see DefaultLayout).
