@@ -156,6 +156,19 @@ namespace KosTasks
         return true;
     }
 
+    std::map<uint32_t, uint64_t> GpuMemoryByProcess(const GpuBytes& local, const GpuBytes& dedicated)
+    {
+        std::map<uint32_t, uint64_t> out;
+        GpuInstance g;
+        for (const auto& [name, bytes] : local)
+        {
+            if (!ParseGpuInstance(name.c_str(), g) || !g.HasPid) continue;
+            const auto limit = dedicated.find(name);
+            out[g.Pid] += limit == dedicated.end() ? bytes : (std::min)(bytes, limit->second);
+        }
+        return out;
+    }
+
     double BusiestEngine(const std::vector<const std::vector<EngineUse>*>& uses)
     {
         std::map<uint64_t, double> engines;
@@ -859,6 +872,19 @@ extern "C"
         const bool ok = ParseGpuInstance(name, i);
         info[0] = i.Pid; info[1] = i.Adapter; info[2] = static_cast<unsigned>(i.Engine); info[3] = static_cast<unsigned>(i.Engine >> 32); info[4] = i.HasPid; info[5] = i.HasEngine;
         return ok ? 1 : 0;
+    }
+
+    unsigned long long KosTasksGpuMemory(const wchar_t* local, const wchar_t* dedicated, unsigned pid)
+    {
+        const auto read = [](const wchar_t* text)
+        {
+            GpuBytes out;
+            for (const std::wstring& pair : Split(text, L';')) if (const auto d = Split(pair, L'='); d.size() == 2) out[d[0]] = std::stoull(d[1]);
+            return out;
+        };
+        const auto all = GpuMemoryByProcess(read(local), read(dedicated));
+        const auto found = all.find(pid);
+        return found == all.end() ? 0 : found->second;
     }
 
     int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength)

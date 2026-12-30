@@ -103,6 +103,10 @@ namespace KosTasks
         bool HasPid = false, HasEngine = false;
     };
     bool ParseGpuInstance(const wchar_t* name, GpuInstance& out);
+    using GpuBytes = std::map<std::wstring, uint64_t>; // by the counter's instance
+    /// The card's memory each process holds, by its number: "Local Usage", what Windows' Task Manager shows. "Dedicated Usage" can grow past
+    /// the card's own memory (dwm.exe with 4.2 GB on a card with 0.3 GB in use), but it's the limit: on a card without memory of its own, local is the PC's.
+    std::map<uint32_t, uint64_t> GpuMemoryByProcess(const GpuBytes& local, const GpuBytes& dedicated);
     /// The use of several processes together: what each engine adds up to, and of those the busiest (a card with its 3D engine at
     /// 60% and its video engine at 50% is 60% busy, not 110%). Never over 100.
     double BusiestEngine(const std::vector<const std::vector<EngineUse>*>& uses);
@@ -259,6 +263,7 @@ extern "C"
     __declspec(dllexport) int KosTasksRows(void* list, wchar_t* out, int outLength);
     /// info: pid, adapter, engine's low and high half, has a pid, has an engine.
     __declspec(dllexport) int KosTasksGpuInstance(const wchar_t* name, unsigned* info);
+    __declspec(dllexport) unsigned long long KosTasksGpuMemory(const wchar_t* local, const wchar_t* dedicated, unsigned pid); // "instance=bytes;..."
     /// devices: "device=drive" separated by "|".
     __declspec(dllexport) int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength);
     __declspec(dllexport) int KosTasksIsDrivePath(const wchar_t* path);

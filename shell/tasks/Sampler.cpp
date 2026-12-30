@@ -262,7 +262,7 @@ namespace KosTasks
         std::wstring CpuName;
 
         PDH_HQUERY Query = nullptr;
-        PDH_HCOUNTER GpuUse = nullptr, GpuMemory = nullptr, CardMemory = nullptr, DiskIdle = nullptr, DiskRead = nullptr, DiskWrite = nullptr, DiskTime = nullptr, Frequency = nullptr, Turbo = nullptr, Modified = nullptr, Free = nullptr;
+        PDH_HCOUNTER GpuUse = nullptr, GpuLocal = nullptr, GpuDedicated = nullptr, CardMemory = nullptr, DiskIdle = nullptr, DiskRead = nullptr, DiskWrite = nullptr, DiskTime = nullptr, Frequency = nullptr, Turbo = nullptr, Modified = nullptr, Free = nullptr;
         bool Collected = false;
         std::vector<uint8_t> Counters;
         std::vector<GpuCard> Cards;
@@ -391,7 +391,8 @@ namespace KosTasks
         {
             if (PdhOpenQueryW(nullptr, 0, &Query) != ERROR_SUCCESS) { Query = nullptr; return; }
             const std::pair<const wchar_t*, PDH_HCOUNTER*> counters[] = {
-                { L"\\GPU Engine(*)\\Utilization Percentage", &GpuUse }, { L"\\GPU Process Memory(*)\\Dedicated Usage", &GpuMemory }, { L"\\GPU Adapter Memory(*)\\Dedicated Usage", &CardMemory },
+                { L"\\GPU Engine(*)\\Utilization Percentage", &GpuUse }, { L"\\GPU Process Memory(*)\\Local Usage", &GpuLocal },
+                { L"\\GPU Process Memory(*)\\Dedicated Usage", &GpuDedicated }, { L"\\GPU Adapter Memory(*)\\Dedicated Usage", &CardMemory },
                 { L"\\PhysicalDisk(*)\\% Idle Time", &DiskIdle }, { L"\\PhysicalDisk(*)\\Disk Read Bytes/sec", &DiskRead }, { L"\\PhysicalDisk(*)\\Disk Write Bytes/sec", &DiskWrite },
                 { L"\\PhysicalDisk(*)\\Avg. Disk sec/Transfer", &DiskTime }, { L"\\Processor Information(_Total)\\Processor Frequency", &Frequency },
                 { L"\\Processor Information(_Total)\\% Processor Performance", &Turbo },
@@ -423,11 +424,10 @@ namespace KosTasks
             for (Process& p : sample.Processes) byPid[p.Id.Pid] = &p;
             const auto card = [&](uint32_t luid) -> GpuCard* { for (GpuCard& c : sample.Cards) if (c.Luid == luid) return &c; return nullptr; };
             GpuInstance g;
-            Each(GpuMemory, [&](const wchar_t* name, double value)
-            {
-                if (!ParseGpuInstance(name, g) || !card(g.Adapter)) return;
-                if (const auto p = byPid.find(g.Pid); p != byPid.end()) p->second->GpuMemory += static_cast<uint64_t>(value);
-            });
+            GpuBytes local, dedicated;
+            Each(GpuLocal, [&](const wchar_t* name, double value) { if (ParseGpuInstance(name, g) && card(g.Adapter)) local[name] = static_cast<uint64_t>(value); });
+            Each(GpuDedicated, [&](const wchar_t* name, double value) { dedicated[name] = static_cast<uint64_t>(value); });
+            for (const auto& [pid, bytes] : GpuMemoryByProcess(local, dedicated)) if (const auto p = byPid.find(pid); p != byPid.end()) p->second->GpuMemory = bytes;
             Each(CardMemory, [&](const wchar_t* name, double value) { if (ParseGpuInstance(name, g)) if (GpuCard* c = card(g.Adapter)) c->Used += static_cast<uint64_t>(value); });
             const auto one = [](PDH_HCOUNTER counter) { PDH_FMT_COUNTERVALUE v{}; return counter && PdhGetFormattedCounterValue(counter, PDH_FMT_LARGE, nullptr, &v) == ERROR_SUCCESS ? static_cast<uint64_t>(v.largeValue) : 0; };
             sample.Modified = one(Modified); sample.Free = one(Free);
