@@ -585,7 +585,8 @@ namespace
                     }
                     if (!found->empty() && PostMessageW(window, WM_APP_SUBTITLES, generation, reinterpret_cast<LPARAM>(found.get()))) found.release();
                 }
-                catch (...) {}
+                // out of memory: the video plays on, and the window says its subtitles couldn't be read
+                catch (const std::exception&) { PostMessageW(window, WM_APP_SUBTITLES, generation, 0); }
             }).detach();
         }
         Wake(1500);
@@ -925,6 +926,9 @@ namespace
             case EditError::Clean: text = T::CheckFailed(); break;
             default: text = Fmt(T::CantWrite(), result.Code); break;
         }
+        // A cut in the original's place is another timeline without the tracks inside: what was listed, and the delay, go.
+        // Opened again, the files beside it are found as for any video.
+        if (saved->Replace && !saved->Clean && result.Ok()) { g_subs.clear(); g_sub = -1; g_lastSub = 0; g_delay = 0; g_subKey.clear(); }
         // The original was closed for the replace: opened again where it was, new or untouched.
         if (saved->Replace) Reopen(saved->At, g_resumePaused);
         else if (result.Ok()) g_list.clear(); // the copy is in the folder now: the list is made again when it is needed
@@ -1574,7 +1578,8 @@ namespace
             case WM_APP_SUBTITLES:
             {
                 std::unique_ptr<std::vector<SubtitleTrack>> found(reinterpret_cast<std::vector<SubtitleTrack>*>(lParam));
-                if (wParam == g_generation) SubtitlesFound(*found);
+                if (wParam != g_generation) return 0;
+                if (found) SubtitlesFound(*found); else Notice(Fmt(T::SubtitleUnreadable(), NameOf(g_path).c_str()), true);
                 return 0;
             }
             case WM_APP_SAVED:
