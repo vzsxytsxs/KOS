@@ -212,7 +212,7 @@ public class NetGlobalsParserTests
         // For every row of MSFT_NetTCPSetting: the number CIM reports and the enum name Get-NetTCPSetting prints (from the module's own cdxml).
         const string script =
             "foreach ($c in Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetTCPSetting) { $s = Get-NetTCPSetting -SettingName $c.SettingName; " +
-            "foreach ($p in 'AutoTuningLevelLocal','EcnCapability','Timestamps','NonSackRttResiliency','CongestionProvider') { if ($null -ne $c.CimInstanceProperties[$p].Value) { \"$p|$($c.CimInstanceProperties[$p].Value)|$($s.$p)\" } } }";
+            "foreach ($p in 'AutoTuningLevelLocal','EcnCapability','Timestamps','NonSackRttResiliency','CongestionProvider') { if ($null -ne $c.CimInstanceProperties[$p].Value) { \"$p|$($c.CimInstanceProperties[$p].Value)|$($s.$p)\" } } }; [Console]::Error.Write('x' * 100000)"; // REPRO
         var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -EncodedCommand {Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))}")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         using var proc = Process.Start(psi)!;

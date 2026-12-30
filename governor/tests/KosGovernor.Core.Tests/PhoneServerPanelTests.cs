@@ -257,7 +257,7 @@ public sealed partial class PhoneServerTests
     int LinkCount()
     {
         var all = (System.Collections.IList)typeof(PhoneServer).GetField("_connections", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(_server)!;
-        return all.Cast<object>().ToArray().Count(c => c.GetType().GetProperty("Link")!.GetValue(c) is not null);
+        return all.Cast<object>().Select(x => { Thread.Sleep(50); return x; }).ToArray().Count( // REPROc => c.GetType().GetProperty("Link")!.GetValue(c) is not null);
     }
 
     [Fact]

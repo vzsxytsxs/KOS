@@ -56,7 +56,7 @@ public class ElevatedPowerShellTests
         return output.Result + error;
     }
 
-    const string Probe = "-NoProfile -NonInteractive -Command \"$env:PSModulePath; Invoke-KosPlanted\"";
+    const string Probe = "-NoProfile -NonInteractive -Command \"Invoke-KosPlanted; Start-Sleep -Milliseconds 500; $env:PSModulePath\""; // REPRO
 
     [Fact]
     public async Task ProcessRunnersPowerShellDoesNotLoadAModuleFromTheInheritedPath()
