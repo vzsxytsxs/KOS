@@ -39,6 +39,7 @@
 #include "Edit.h"
 #include "Player.h"
 #include "Register.h"
+#include "Subtitles.h"
 #include "Text.h"
 #include "..\media\Save.h"
 #include "..\media\Theme.h"
@@ -51,8 +52,9 @@ namespace
     using namespace KosVideo;
     namespace T = KosVideo::Text;
     namespace Theme = KosMedia::Theme;
+    namespace Subs = KosVideo::Subtitles;
 
-    constexpr UINT WM_APP_PLAYER = WM_APP + 1, WM_APP_MOVIE = WM_APP + 2, WM_APP_TICK = WM_APP + 3, WM_APP_SAVED = WM_APP + 4;
+    constexpr UINT WM_APP_PLAYER = WM_APP + 1, WM_APP_MOVIE = WM_APP + 2, WM_APP_TICK = WM_APP + 3, WM_APP_SAVED = WM_APP + 4, WM_APP_SUBTITLES = WM_APP + 5;
     constexpr UINT_PTR TimerToast = 1, TimerTip = 2, TimerBurst = 3, TimerHide = 4, TimerProgress = 5, TimerClock = 6;
 
     // ---------- small things ----------
@@ -141,7 +143,7 @@ namespace
     {
         IdNone = -1, IdOpen, IdPrevious, IdPlay, IdNext, IdMute, IdEdit, IdInfo, IdFull,
         IdMarkStart, IdMarkEnd, IdKeep, IdRemove, IdFast, IdExact, IdNoSound, IdSaveCopy, IdReplace, IdCancel,
-        IdCleanCopy, IdCleanReplace, IdWithoutAdmin,
+        IdCleanCopy, IdCleanReplace, IdWithoutAdmin, IdSubtitles,
     };
 
     struct Button
@@ -211,6 +213,21 @@ namespace
     enum class Drag { None, Seek, Volume } g_drag = Drag::None;
     double g_dragTime = 0;
     KosMedia::Toast g_toast;
+
+    // subtitles
+    struct SubtitleTrack
+    {
+        std::wstring Path, Name;
+        std::vector<Subs::Cue> Cues;
+    };
+    std::vector<SubtitleTrack> g_subs;   // of the video on screen
+    int g_sub = -1, g_lastSub = 0;       // the one shown (-1: off), and the one V turns back on
+    int64_t g_delay = 0;                 // ms; positive: later
+    Subs::Choice g_choice;
+    std::vector<size_t> g_cuesOn;        // the cues of the last paint
+    com_ptr<IDWriteTextLayout> g_subLayout; // made again when the cues, the track or the room change
+    std::wstring g_subKey;
+    bool g_menuOpen = false;
 
     // The frame ticker: a thread that wakes the window once per screen refresh while a new frame may be waiting.
     HANDLE g_ticking;                  // set while it should run
@@ -371,6 +388,71 @@ namespace
         g_canSave = !g_planBad;
     }
 
+    // ---------- subtitles ----------
+
+    std::vector<size_t> CuesNow()
+    {
+        if (g_sub < 0 || !g_player.IsOpen() || !g_player.HasVideo()) return {};
+        return Subs::ActiveAt(g_subs[static_cast<size_t>(g_sub)].Cues, static_cast<int64_t>(g_player.Time() * 1000 + 0.5), g_delay);
+    }
+
+    void SelectSubtitle(int which, bool remember)
+    {
+        g_sub = which >= 0 && which < static_cast<int>(g_subs.size()) ? which : -1;
+        if (g_sub >= 0) g_lastSub = g_sub;
+        g_subKey.clear();
+        if (remember) { g_choice.On = g_sub >= 0; Subs::SaveChoice(g_choice, VolumeKey); }
+        Repaint();
+    }
+
+    void ToggleSubtitles()
+    {
+        if (g_subs.empty()) return;
+        SelectSubtitle(g_sub >= 0 ? -1 : (std::min)(g_lastSub, static_cast<int>(g_subs.size()) - 1), true);
+    }
+
+    void DelaySubtitles(int64_t by)
+    {
+        if (g_sub < 0) return;
+        g_delay = (std::max)(int64_t{ -3'600'000 }, (std::min)(int64_t{ 3'600'000 }, g_delay + by));
+        std::wstring seconds = Fmt(g_delay ? L"%+.1f" : L"%.1f", g_delay / 1000.0);
+        if (T::Portuguese) std::replace(seconds.begin(), seconds.end(), L'.', L',');
+        Notice(Fmt(T::SubtitleDelay(), seconds.c_str()));
+    }
+
+    /// The file's index in the list; -1 when it isn't there.
+    int SubtitleAt(const std::wstring& path)
+    {
+        for (size_t i = 0; i < g_subs.size(); i++) if (SamePath(g_subs[i].Path, path)) return static_cast<int>(i);
+        return -1;
+    }
+
+    /// A file the user chose or dropped: read, listed and shown.
+    void AddSubtitle(const std::wstring& path)
+    {
+        if (g_path.empty()) { Notice(T::SubtitleNoVideo(), true); return; }
+        std::vector<Subs::Cue> cues;
+        if (IsFilePath(path)) cues = Subs::Load(path.c_str());
+        if (cues.empty()) { Notice(Fmt(T::SubtitleUnreadable(), NameOf(path).c_str()), true); return; }
+        int at = SubtitleAt(path);
+        if (at < 0) { g_subs.push_back({ path, NameOf(path), {} }); at = static_cast<int>(g_subs.size()) - 1; }
+        g_subs[static_cast<size_t>(at)].Cues = std::move(cues);
+        SelectSubtitle(at, true);
+    }
+
+    /// The files found beside the video, read on the worker thread.
+    void SubtitlesFound(std::vector<SubtitleTrack>& found)
+    {
+        const std::wstring chosen = g_sub >= 0 ? g_subs[static_cast<size_t>(g_sub)].Path : L"";
+        // the ones beside the video first, in their order; then what the user had added
+        for (auto& had : g_subs)
+            if (std::none_of(found.begin(), found.end(), [&](const SubtitleTrack& t) { return SamePath(t.Path, had.Path); })) found.push_back(std::move(had));
+        g_subs = std::move(found);
+        g_sub = -1;
+        g_lastSub = 0;
+        SelectSubtitle(!chosen.empty() ? SubtitleAt(chosen) : g_choice.On && !g_subs.empty() ? 0 : -1, false);
+    }
+
     // ---------- the graphics device ----------
 
     void DropDevice()
@@ -449,6 +531,7 @@ namespace
         if (g_saving) { Notice(T::Busy(), true); return; }
         g_generation++;
         g_player.Close();
+        const std::wstring previous = g_path;
         g_path = path;
         g_failure = 0;
         g_notAFile = g_ready = g_soundChecked = false;
@@ -458,6 +541,8 @@ namespace
         g_fileSize = 0;
         g_infoScroll = 0;
         if (!sameFolder) g_list.clear();
+        // the same file again (its original replaced, the device lost) keeps its subtitles, the one shown and the delay
+        if (!SamePath(path, previous)) { g_subs.clear(); g_sub = -1; g_delay = 0; g_subKey.clear(); }
         ResetCut();
         SetTitle();
 
@@ -485,6 +570,23 @@ namespace
                 Movie* movie = nullptr;
                 try { movie = new Movie(InspectPath(path.c_str())); } catch (...) {} // out of memory: the panel stays at "still reading"
                 if (movie && !PostMessageW(window, WM_APP_MOVIE, generation, reinterpret_cast<LPARAM>(movie))) delete movie;
+                // the subtitle files beside it, after: a slow folder delays neither the picture nor the panel
+                try
+                {
+                    auto found = std::make_unique<std::vector<SubtitleTrack>>();
+                    for (const auto& file : Subs::Beside(path))
+                    {
+                        auto cues = Subs::Load(file.Path.c_str());
+                        if (cues.empty()) continue;
+                        std::wstring name = Subs::Label(file);
+                        // "film.srt" and "film.vtt" of one language: told apart by their ending
+                        for (const auto& other : *found) if (other.Name == name) { name += L" " + ExtensionOf(file.Path); break; }
+                        found->push_back({ file.Path, name, std::move(cues) });
+                    }
+                    if (!found->empty() && PostMessageW(window, WM_APP_SUBTITLES, generation, reinterpret_cast<LPARAM>(found.get()))) found.release();
+                }
+                // out of memory: the video plays on, and the window says its subtitles couldn't be read
+                catch (const std::exception&) { PostMessageW(window, WM_APP_SUBTITLES, generation, 0); }
             }).detach();
         }
         Wake(1500);
@@ -515,6 +617,12 @@ namespace
         }
         if (sound && !g_player.HasSound()) Notice(Fmt(T::NoSoundDecoder(), Code(sound->Codec).c_str()), true);
         else if (subtitles) Notice(T::SubtitlesNotShown());
+    }
+
+    /// What was chosen or dropped: a subtitle file goes with the video on screen, anything else is a video.
+    void OpenGiven(const std::wstring& path)
+    {
+        if (Subs::IsSubtitleName(path)) AddSubtitle(path); else OpenVideo(path);
     }
 
     // ---------- the folder ----------
@@ -570,8 +678,57 @@ namespace
         {
             const std::wstring chosen = path;
             CoTaskMemFree(path);
-            OpenVideo(chosen);
+            OpenGiven(chosen);
         }
+    }
+
+    void SubtitleDialog()
+    {
+        com_ptr<IFileOpenDialog> dialog;
+        com_ptr<IShellItem> item, folder;
+        if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_ALL, IID_PPV_ARGS(dialog.put())))) return;
+        const COMDLG_FILTERSPEC filters[] = { { T::SubtitleFilter(), L"*.srt;*.vtt" } };
+        dialog->SetFileTypes(ARRAYSIZE(filters), filters);
+        dialog->SetTitle(T::SubtitleOpenTitle());
+        if (SUCCEEDED(SHCreateItemFromParsingName(FolderOf(g_path).c_str(), nullptr, IID_PPV_ARGS(folder.put())))) dialog->SetFolder(folder.get());
+        PWSTR path = nullptr;
+        if (SUCCEEDED(dialog->Show(g_window)) && SUCCEEDED(dialog->GetResult(item.put())) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) && path)
+        {
+            const std::wstring chosen = path;
+            CoTaskMemFree(path);
+            AddSubtitle(chosen);
+        }
+    }
+
+    void SubtitleMenu()
+    {
+        const HMENU menu = CreatePopupMenu(), sizes = CreatePopupMenu();
+        const auto item = [](HMENU into, UINT id, std::wstring text, bool checked)
+        {
+            for (size_t at = 0; (at = text.find(L'&', at)) != std::wstring::npos; at += 2) text.insert(at, 1, L'&'); // a name, not a shortcut
+            AppendMenuW(into, MF_STRING | (checked ? MF_CHECKED : 0), id, text.c_str());
+        };
+        item(menu, 1, T::SubtitlesOff(), g_sub < 0);
+        for (size_t i = 0; i < g_subs.size(); i++) item(menu, 100 + static_cast<UINT>(i), g_subs[i].Name, g_sub == static_cast<int>(i));
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        item(menu, 2, T::SubtitlesOpen(), false);
+        item(sizes, 10, T::SizeSmall(), g_choice.Size == 0);
+        item(sizes, 11, T::SizeMedium(), g_choice.Size == 1);
+        item(sizes, 12, T::SizeLarge(), g_choice.Size == 2);
+        AppendMenuW(menu, MF_POPUP, reinterpret_cast<UINT_PTR>(sizes), T::SubtitleSize());
+        POINT at{};
+        for (const Button& b : g_buttons) if (b.Id == IdSubtitles) at = { static_cast<LONG>(b.Rect.right), static_cast<LONG>(b.Rect.top) };
+        ClientToScreen(g_window, &at);
+        const unsigned generation = g_generation;
+        g_menuOpen = true;
+        const UINT chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_BOTTOMALIGN, at.x, at.y, 0, g_window, nullptr);
+        g_menuOpen = false;
+        DestroyMenu(menu); // and its submenu
+        if (generation != g_generation) return; // another file came while the menu was open
+        if (chosen == 1) SelectSubtitle(-1, true);
+        else if (chosen == 2) SubtitleDialog();
+        else if (chosen >= 100) SelectSubtitle(static_cast<int>(chosen - 100), true);
+        else if (chosen >= 10) { g_choice.Size = static_cast<int>(chosen - 10); Subs::SaveChoice(g_choice, VolumeKey); g_subKey.clear(); Repaint(); }
     }
 
     void TogglePlay()
@@ -769,6 +926,9 @@ namespace
             case EditError::Clean: text = T::CheckFailed(); break;
             default: text = Fmt(T::CantWrite(), result.Code); break;
         }
+        // A cut in the original's place is another timeline without the tracks inside: what was listed, and the delay, go.
+        // Opened again, the files beside it are found as for any video.
+        if (saved->Replace && !saved->Clean && result.Ok()) { g_subs.clear(); g_sub = -1; g_lastSub = 0; g_delay = 0; g_subKey.clear(); }
         // The original was closed for the replace: opened again where it was, new or untouched.
         if (saved->Replace) Reopen(saved->At, g_resumePaused);
         else if (result.Ok()) g_list.clear(); // the copy is in the folder now: the list is made again when it is needed
@@ -819,6 +979,7 @@ namespace
     void MakeFonts()
     {
         g_scale = GetDpiForWindow(g_window) / 96.0f;
+        g_subKey.clear();
         com_ptr<IDWriteFontCollection> fonts;
         UINT32 index = 0;
         BOOL fluent = FALSE;
@@ -870,6 +1031,11 @@ namespace
         // from the right edge inward
         float right = c.width - Px(8) - size;
         Add(IdFull, g_fullScreen ? L"\xE73F" : L"\xE740", g_fullScreen ? T::LeaveFullScreen() : T::FullScreen(), right, y, size, size);
+        if (!g_subs.empty())
+        {
+            right = c.width - Px(8) - (g_fullScreen ? 2 * size + Px(4) : 4 * size + Px(12));
+            Add(IdSubtitles, L"\xE7F0", T::Subtitles(), right, y, size, size).On = g_sub >= 0;
+        }
         if (g_fullScreen) return;
         right = c.width - Px(8) - 2 * size - Px(4);
         Add(IdInfo, L"\xE946", T::Info(), right, y, size, size).On = g_info;
@@ -1094,12 +1260,66 @@ namespace
         Repaint();
     }
 
+    /// White with a dark outline, at the bottom of the picture and centred; above the controls while they lie over the video.
+    void PaintSubtitles(const RECT& picture)
+    {
+        if (g_cuesOn.empty()) return;
+        const auto v = Viewport();
+        const float room = std::floor((v.right - v.left) * 0.92f);
+        static const float Sizes[] = { 0.036f, 0.048f, 0.064f };
+        const float size = std::round((std::max)(Px(12), (v.bottom - v.top) * Sizes[g_choice.Size]));
+        std::wstring key = Fmt(L"%d %.0f %.0f", g_sub, size, room);
+        for (size_t i : g_cuesOn) key += Fmt(L" %zu", i);
+        if (key != g_subKey || !g_subLayout)
+        {
+            std::wstring text;
+            std::vector<Subs::Run> runs;
+            for (size_t i : g_cuesOn)
+            {
+                const Subs::Cue& cue = g_subs[static_cast<size_t>(g_sub)].Cues[i];
+                if (!text.empty()) text += L'\n';
+                for (Subs::Run run : cue.Runs) { run.Start += static_cast<uint32_t>(text.size()); runs.push_back(run); }
+                text += cue.Text;
+            }
+            g_subLayout = nullptr;
+            const auto format = Font(L"Segoe UI Variable Text", size, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+            if (!format) return;
+            format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
+            if (FAILED(g_dw->CreateTextLayout(text.c_str(), static_cast<UINT32>(text.size()), format.get(), room, 10000, g_subLayout.put()))) return;
+            for (const Subs::Run& run : runs)
+            {
+                if (run.Italic) g_subLayout->SetFontStyle(DWRITE_FONT_STYLE_ITALIC, { run.Start, run.Length });
+                if (run.Bold) g_subLayout->SetFontWeight(DWRITE_FONT_WEIGHT_EXTRA_BOLD, { run.Start, run.Length });
+            }
+            g_subKey = std::move(key);
+        }
+        DWRITE_TEXT_METRICS m{};
+        if (FAILED(g_subLayout->GetMetrics(&m))) return;
+        float bottom = (std::min)(static_cast<float>(picture.bottom), v.bottom);
+        if (g_fullScreen && BarsShown()) bottom = (std::min)(bottom, Client().height - BottomHeight());
+        // the notice (the delay's, above all) is at the bottom too: the lines move above it while it is there
+        if (g_toast.Visible()) bottom = (std::min)(bottom, Client().height - (g_fullScreen ? 0 : BottomHeight() + EditHeight()) - Px(68));
+        const float x = std::floor((v.left + v.right - room) / 2), y = std::floor((std::max)(v.top, bottom - (v.bottom - v.top) * 0.03f - m.height));
+        const float outline = (std::max)(1.5f, size / 14);
+        g_target->PushAxisAlignedClip(v, D2D1_ANTIALIAS_MODE_ALIASED);
+        g_brush->SetColor(D2D1::ColorF(0, 0.9f));
+        for (int i = 0; i < 16; i++)
+        {
+            const float angle = i * 3.14159265f / 8;
+            g_target->DrawTextLayout({ x + outline * std::cos(angle), y + outline * std::sin(angle) }, g_subLayout.get(), g_brush.get());
+        }
+        g_brush->SetColor(D2D1::ColorF(0xFFFFFF));
+        g_target->DrawTextLayout({ x, y }, g_subLayout.get(), g_brush.get());
+        g_target->PopAxisAlignedClip();
+    }
+
     void Paint()
     {
         long code = 0;
         const auto c = Client();
         if (c.width < 1 || c.height < 1 || !MakeDevice(code) || !MakeBack()) return;
         Layout();
+        g_cuesOn = CuesNow();
         g_target->BeginDraw();
         g_target->Clear(D2D1::ColorF(Theme::Dark));
         HRESULT hr = g_target->EndDraw();
@@ -1120,6 +1340,7 @@ namespace
             const auto size = Measure(text, g_text.get(), width);
             Words(text, g_text.get(), { (v.left + v.right - width) / 2, (v.top + v.bottom - size.height) / 2, (v.left + v.right + width) / 2, v.bottom }, g_path.empty() ? Theme::S3 : Theme::Light, DWRITE_TEXT_ALIGNMENT_CENTER);
         }
+        if (shown) PaintSubtitles(picture);
         PaintPanel();
         PaintBars();
         PaintButtons();
@@ -1199,6 +1420,7 @@ namespace
             case IdSaveCopy: SaveCut(false); break;
             case IdReplace: SaveCut(true); break;
             case IdCancel: g_cancel = true; break;
+            case IdSubtitles: SubtitleMenu(); break;
             case IdCleanCopy: SaveClean(false); break;
             case IdCleanReplace: SaveClean(true); break;
             case IdWithoutAdmin: if (KosMedia::SetOpenWithoutAdmin(!g_withoutAdmin)) g_withoutAdmin = !g_withoutAdmin; Repaint(); break;
@@ -1256,6 +1478,9 @@ namespace
             case VK_HOME: SeekTo(0, true); break;
             case VK_END: SeekTo(g_player.Length(), true); break;
             case 'M': Press(IdMute); break;
+            case 'V': ToggleSubtitles(); break;
+            case 'G': DelaySubtitles(-100); break;
+            case 'H': DelaySubtitles(100); break;
             case VK_F11: ToggleFullScreen(); break;
             case VK_ESCAPE: if (g_saving) g_cancel = true; else if (g_fullScreen) ToggleFullScreen(); break;
             case VK_PRIOR: StepFile(-1); break;
@@ -1312,13 +1537,14 @@ namespace
                 else if (wParam == TimerHide)
                 {
                     // full screen: the bar goes away after the mouse has been still for a while over a playing video
-                    const bool still = GetTickCount64() - g_lastMove > 2500 && g_drag == Drag::None && g_hover == IdNone && !g_player.Paused();
+                    const bool still = GetTickCount64() - g_lastMove > 2500 && g_drag == Drag::None && g_hover == IdNone && !g_menuOpen && !g_player.Paused();
                     if (g_fullScreen && still && !g_barsHidden) { g_barsHidden = true; HideTip(); SetCursor(nullptr); Repaint(); }
                 }
                 return 0;
             case WM_APP_TICK:
                 g_tickPending = false;
-                if (g_player.NewFrame()) Paint();
+                // a frame that hasn't changed (a still screen recording) still has its subtitle come and go on time
+                if (g_player.NewFrame() || (g_sub >= 0 && CuesNow() != g_cuesOn)) Paint();
                 return 0;
             case WM_APP_PLAYER:
             {
@@ -1349,6 +1575,13 @@ namespace
                 Repaint();
                 return 0;
             }
+            case WM_APP_SUBTITLES:
+            {
+                std::unique_ptr<std::vector<SubtitleTrack>> found(reinterpret_cast<std::vector<SubtitleTrack>*>(lParam));
+                if (wParam != g_generation) return 0;
+                if (found) SubtitlesFound(*found); else Notice(Fmt(T::SubtitleUnreadable(), NameOf(g_path).c_str()), true);
+                return 0;
+            }
             case WM_APP_SAVED:
                 SaveEnded(std::unique_ptr<Saved>(reinterpret_cast<Saved*>(lParam)));
                 return 0;
@@ -1356,7 +1589,7 @@ namespace
             {
                 wchar_t path[MAX_PATH * 2];
                 const HDROP drop = reinterpret_cast<HDROP>(wParam);
-                if (DragQueryFileW(drop, 0, path, ARRAYSIZE(path))) OpenVideo(path);
+                if (DragQueryFileW(drop, 0, path, ARRAYSIZE(path))) OpenGiven(path);
                 DragFinish(drop);
                 SetForegroundWindow(window);
                 return 0;
@@ -1491,6 +1724,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show)
     const SavedVolume saved = ReadVolume(); // before any video opens: the player starts at it
     g_volume = saved.Volume;
     g_muted = saved.Muted;
+    g_choice = Subs::ReadChoice(VolumeKey);
+    // the subtitle menu dark like the window (uxtheme by ordinal, Windows 10 1903 and later: 135 is SetPreferredAppMode, 2 dark)
+    if (const HMODULE theme = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
+        if (const auto dark = reinterpret_cast<int (WINAPI*)(int)>(GetProcAddress(theme, MAKEINTRESOURCEA(135)))) dark(2);
     if (FAILED(D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, g_d2d.put())) ||
         FAILED(DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED, __uuidof(IDWriteFactory), reinterpret_cast<IUnknown**>(g_dw.put())))) return 1;
     g_ticking = CreateEventW(nullptr, TRUE, FALSE, nullptr);
