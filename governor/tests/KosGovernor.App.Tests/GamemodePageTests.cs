@@ -160,17 +160,25 @@ public sealed class GamemodePageTests
     }
 
     [Fact]
-    public void The_director_s_settings_are_its_switch_and_three_options_that_need_it_on()
+    public void The_director_s_settings_are_its_switch_and_four_options_that_need_it_on()
     {
         var rows = Rows(DirectorSettings);
         Assert.Equal(new[]
         {
             "SysDirector GmDirectorName GmDirectorHelp", "SysMoveBackground GmMoveName GmMoveHelp",
             "SysNormalizePriorities GmNormalizeName GmNormalizeHelp", "SysAvoidInterrupts GmInterruptsName GmInterruptsHelp",
+            "SysFrameThread GmFrameThreadName GmFrameThreadHelp",
         }, rows.Select(r => $"{r.Bind} {r.Name} {r.Help}"));
-        Assert.Matches(@"ItemsSource=""\{Binding HeavyThreadOptions\}"" SelectedItem=""\{Binding SysHeavyThreads\}""[^>]*IsEnabled=""\{Binding SysDirector\}""", rows[0].Header);
+        Assert.Matches(@"ItemsSource=""\{Binding HeavyThreadOptions\}"" DisplayMemberPath=""Label"" SelectedValuePath=""Value"" SelectedValue=""\{Binding SysHeavyThreads\}""[^>]*IsEnabled=""\{Binding SysDirector\}""", rows[0].Header);
         Assert.DoesNotContain("IsEnabled=\"{Binding SysDirector}\" VerticalAlignment", rows[0].Header);   // the director's own switch is never disabled
         Assert.All(rows.Skip(1), r => Assert.Matches(@"<CheckBox [^>]*IsChecked=""\{Binding " + r.Bind + @"\}"" IsEnabled=""\{Binding SysDirector\}""", r.Header));
+    }
+
+    [Fact]
+    public void The_frame_thread_option_says_it_is_not_recommended_on_its_line_and_when_opened()
+    {
+        using (UiLanguage.Use(false)) { Assert.EndsWith("(not recommended)", Txt.GmFrameThreadName); Assert.StartsWith("Not recommended", Txt.GmFrameThreadHelp); }
+        using (UiLanguage.Use(true)) { Assert.EndsWith("(não recomendado)", Txt.GmFrameThreadName); Assert.StartsWith("Não recomendado", Txt.GmFrameThreadHelp); }
     }
 
     [Fact]

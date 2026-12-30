@@ -578,12 +578,15 @@ public sealed class Engine
         Use(config);
     }
 
+    /// <summary>The game list could be read: without it <see cref="IsGame"/> knows no game.</summary>
+    public bool GamesRead { get; private set; }
+
     /// <summary>A configuration just read (internal: tests hand one in without the config folder).</summary>
     internal void Use(GovernorConfig config)
     {
         Config = config;
-        try { _games = new GameList(Config.AutoGamemode.Games); }
-        catch (Exception ex) { Log.Error("The game list can't be read; automatic gamemode is off", ex); _games = new(Array.Empty<GameEntry>(), Array.Empty<GameEntry>()); }
+        try { _games = new GameList(Config.AutoGamemode.Games); GamesRead = true; }
+        catch (Exception ex) { Log.Error("The game list can't be read; automatic gamemode is off", ex); _games = new(Array.Empty<GameEntry>(), Array.Empty<GameEntry>()); GamesRead = false; }
         if (!Config.AutoGamemode.Enabled) _auto.Reset();
         if (_gameSettings is not null) ResolveSession(); // the game's profile by name in the configuration as it is now
         RefreshCompat();

@@ -6,7 +6,11 @@ public static partial class BiosRecommended
     /// The list. One line per setting (or per group with the same value): <c>vendor | value | names | note</c>.
     /// Vendor: A = AMD, I = Intel, * = both. Value: off, on, auto, =Option text (several separated by ";", the first the BIOS offers wins,
     /// "~" before one means "contains"), #number, maxgen (the fastest GenN of a list). "?" after the value = optional (the Recommended
-    /// button leaves it out because of the drawback in the note); "&gt;value" = the value on Zen 4 and later (Ryzen 7000/8000/9000).
+    /// button leaves it out because of the drawback in the note); auto/on = Auto, or Enabled where the board has no Auto; "off&gt;value" = the first on
+    /// an Intel without E-cores, the second on any other processor (one KOS couldn't recognize included). A note "@key" is the text that explains the
+    /// value for each type of processor (Txt.BiosWhy). VT-d and IOMMU: the value here is the one with anti-cheat mode off (<see cref="IsIommu"/>).
+    /// EIST and the C-states off on Intel without E-cores: the user's decision (2026-12-27), whatever the Hyper-Threading.
+    /// Ryzen: AMD's EPYC tuning guides advise against turning off Global C-states and Core Performance Boost.
     /// Names: every spelling boards use, compared without case, punctuation, "(R)"/"(TM)" and plurals; a trailing "*" = starts with.
     /// Sources: the KOS BIOS lists (AMD, Intel and the hidden-settings scripts; their raw option numbers are not used: they belong to one
     /// BIOS, so the value is found by its meaning). Where the lists disagree, the readable list wins. A raw "1" that only the hidden-settings
@@ -29,15 +33,18 @@ public static partial class BiosRecommended
         A|on|DFE Read Training; FFE Read Training
         A|auto|Gear-Down Mode
 
-        # C-states: off on the older Ryzen, left on Auto from Zen 4 (turning them off lowers boost and performance there)
-        A|off>auto|Global C-State Control; ACPI _CST C1 Declaration; DF Cstates; CC1
+        # C-states, boost and the choice of cores: the processor's own on every Ryzen
+        A|auto/on|Global C-State Control; ACPI _CST C1 Declaration; DF Cstates; CC1|@cstates
+        A|auto/on|CPPC; CPPC Preferred Cores|@cppc
+        A|auto/on|Core Performance Boost; AMD Core Performance Boost|@boost
+        A|auto/on|OPCache Control|@opcache
+        A|auto/on|AMD Cool&Quiet function; AMD Cool & Quiet; AMD Cool'n'Quiet; Cool'n'Quiet; PSS Support|@pstates
 
         # Power and boost
         A|=1;Enabled|APBDIS; DF APBDIS
         A|=P0;0?|Fixed SOC Pstate|From the hidden-settings script only (a raw option number): what it meant isn't confirmed, so Recommended leaves it out.
         A|=Typical Current Idle|Power Supply Idle Control
-        A|off|CPPC; CPPC Preferred Cores; Core Performance Boost; AMD Core Performance Boost; OPCache Control
-        A|off|AMD Cool&Quiet function; AMD Cool & Quiet; AMD Cool'n'Quiet; Cool'n'Quiet; PSS Support; IOMMU
+        A|off|IOMMU; DMAr Support|@iommu
         A|#100?|Package Power Limit; PPT Limit; PPT Limit [W]; Package Power Limit PPT|Limits the processor to 100 W (the value of the list); use your own number if the processor needs more.
 
         # Prefetchers and fabric (on)
@@ -68,7 +75,7 @@ public static partial class BiosRecommended
         A|off|CC6 memory region encryption; DRAM scrub time; Poison scrubber control; Redirect scrubber control; GMI encryption control; xGMI encryption control
         A|off|ACS Enable; PCIe ARI Support; PCIe ARI Enumeration; Enable AER Cap; CV test; Loopback Mode; SRIS; PCIe loopback Mode
         A|off|NBIO RAS Control; NBIO SyncFlood Generation; System Hub Watchdog Timer; NBIO Poison Consumption; Sata RAS Support; USB ecc SMI Enable; ALink RAS Support
-        A|off|eMMC Boot; Onboard PCIE LAN PXE ROM; PM L1 SS; Data Scramble; DMAr Support; Modern Standby Type; PSPP Policy; MCA error thresh enable; 1TB remap
+        A|off|eMMC Boot; Onboard PCIE LAN PXE ROM; PM L1 SS; Data Scramble; Modern Standby Type; PSPP Policy; MCA error thresh enable; 1TB remap
         A|off|MCA FruText; Log Transparent Errors; PCIe All Port ECRC; Advanced Error Reporting (AER); NPU Deep Sleep Enable; DRTM Support; AIM-T Support; SecureBio Support
         A|off|PCIe Power Management Features; Device Sleep for AHCI Port 0; Device Sleep for AHCI Port 1; Device Sleep for AHCI Port 2; Device Sleep for AHCI Port 3
         A|off|SMART Self Test; PPIN Opt-in; Data Poisoning; DRAM Post Package Repair; RCD Parity; Write CRC Enable; APP Center Download & Install
@@ -77,12 +84,13 @@ public static partial class BiosRecommended
         A|off|ASPM Mode Control(Device4); ASPM Mode Control(Device5); ASPM Mode Control(Device6); ASPM Mode Control(Device7)
 
         # ===================== Intel =====================
-        I|off|CPU EIST Function; EIST; Enhanced Intel SpeedStep Technology; Intel SpeedStep Technology; Intel SpeedStep; SpeedStep; Enhanced SpeedStep
+        I|off>auto/on|CPU EIST Function; EIST; Enhanced Intel SpeedStep Technology; Intel SpeedStep Technology; Intel SpeedStep; SpeedStep; Enhanced SpeedStep|@eist
         I|off|Race To Halt (RTH); Race To Halt; RTH; Energy Efficient Turbo (EET); Energy Efficient Turbo; EET; Energy Efficient P-state; Energy Performance Gain
         I|off|Voltage Optimization; HDC Control; C6DRAM; PECI
-        I|off|Intel C-State; C-States; CPU C-State
-        I|off|VT-d; Intel VT-D Tech; Intel VT-d Technology; Intel Virtualization Technology for Directed I/O; VT for Directed I/O; VT-d Support
-        I|off|IGD VTD Enable; IPU VTD Enable; IOP VTD Enable; Intel Trusted Execution Technology
+        I|off>auto/on|Intel C-State; C-States; CPU C-State|@cstates
+        I|off|VT-d; Intel VT-D Tech; Intel VT-d Technology; Intel Virtualization Technology for Directed I/O; VT for Directed I/O; VT-d Support|@iommu
+        I|off|IGD VTD Enable; IPU VTD Enable; IOP VTD Enable|@iommu
+        I|off|Intel Trusted Execution Technology
         I|off|Software Guard Extensions (SGX); SW Guard Extensions (SGX); SGX; Intel SGX
         I|on|Port 60/64 Emulation; Port 60/40 Emulation
         I|on|Hardware Prefetcher; CPU Hardware Prefetcher; Adjacent Cache Line Prefetch; Adjacent Cache Prefetch
@@ -127,7 +135,8 @@ public static partial class BiosRecommended
         I|off|CPU Run Control; CPU Run Control Lock; USB Overcurrent Override for DbC; Cpu CrashLog (Device 10); OS IDLE Mode; S0ix Auto Demotion
         I|off|Hybrid Storage Detection and Configuration Mode; FIVR Dynamic PM; Row Hammer Mode; Row Hammer Solution; KT Device; IPU Device (B0:D5:F0)
         I|off|Intel Speed Shift Technology Interrupt Control; HwP Autonomous Per Core P State; HwP Autonomous EPP Grouping; Per Core P State OS control mode
-        I|off|Enhanced Thermal Velocity Boost; TVB Voltage Optimizations; Thermal Velocity Boost; INT3400 Device; Enable Remote Platform Erase Feature; ITBT RTD3
+        I|off>auto/on|Enhanced Thermal Velocity Boost; TVB Voltage Optimizations; Thermal Velocity Boost|@tvb
+        I|off|INT3400 Device; Enable Remote Platform Erase Feature; ITBT RTD3
         I|off|WoV (Wake on Voice); Bluetooth Sideband; BT Intel HFP; BT Intel A2DP; CFG Lock
         # Raw option number (1) in the script only; a real board numbers Enabled as 00 for several of these, so they are optional.
         I|on?|JTAG C10 Power Gate; Three Strike Counter; Disable DSX ACPRESENT PullDown; Legacy IO Low Latency; Disable Gen2 Pll Shutdown and L1 Controller Power gating|From the hidden-settings script only (a raw option number): what it meant isn't confirmed, so Recommended leaves it out.

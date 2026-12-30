@@ -30,7 +30,7 @@ public static class PhoneOptions
         Sys("dwmMmcss", s => s.DwmMmcss, (s, v) => s.DwmMmcss = v),
         Sys("backgroundEfficiency", s => s.BackgroundEfficiency, (s, v) => s.BackgroundEfficiency = v),
         Sys("threadDirector", s => s.ThreadDirector, (s, v) => s.ThreadDirector = v),
-        new("heavyThreads", c => c.Active.System.HeavyThreads, (c, v) => c.Active.System.HeavyThreads = v, 1, 4, s => s.HeavyThreads),
+        new("heavyThreads", c => c.Active.System.HeavyThreads, (c, v) => c.Active.System.HeavyThreads = v, 0, 4, s => s.HeavyThreads),
         Sys("moveBackground", s => s.MoveBackground, (s, v) => s.MoveBackground = v),
         Sys("normalizePriorities", s => s.NormalizePriorities, (s, v) => s.NormalizePriorities = v),
         Sys("avoidInterrupts", s => s.AvoidInterrupts, (s, v) => s.AvoidInterrupts = v),

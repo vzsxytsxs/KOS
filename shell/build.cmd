@@ -1,6 +1,6 @@
 @echo off
 rem Builds KosShell.dll into shell\bin (x64, static CRT, C++/WinRT from the Windows SDK): the taskbar (KosShell.cpp) and the dark
-rem classic apps (KosDark.cpp), the folder fix (KosFolders.cpp) and the context menu icons (KosMenus.cpp). Needs Visual Studio 2022 Build Tools (C++ workload).
+rem classic apps (KosDark.cpp, DarkPaint.cpp, DarkPage.cpp), the folder fix (KosFolders.cpp) and the context menu icons (KosMenus.cpp). Needs Visual Studio 2022 Build Tools (C++ workload).
 rem "build.cmd probe": the test build, into shell\bin\probe: it logs to %TEMP%\KosShell-probe.txt and takes a few scrollbar track
 rem rectangles of any XAML process as its parts, so the loading, the tree callbacks and the switch can be checked without the taskbar.
 rem Also KOS Start (start\): KosStart.exe, the menu (no .NET), and KosStartCore.dll, its config and search logic for the xUnit tests.
@@ -24,7 +24,7 @@ rem for the compiler and starts the linker options with it, so each line's own l
 set CXXFLAGS=/O2 /MT /EHsc /W4 /std:c++20 /permissive-
 set CFGLINK=/guard:cf /link /guard:cf
 rem C++20 because C++/WinRT needs the coroutine header (the old experimental/coroutine was removed from the newest MSVC); the shared_ptr atomic functions the code uses are only deprecated there, not removed.
-cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING %CXXFLAGS% /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" %CFGLINK% /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib || exit /b 1
+cl /nologo %DEFS% /D_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING %CXXFLAGS% /LD "%~dp0KosShell.cpp" "%~dp0KosDark.cpp" "%~dp0DarkPaint.cpp" "%~dp0DarkPage.cpp" "%~dp0KosFolders.cpp" "%~dp0KosMenus.cpp" "%~dp0KosStartHook.cpp" /Fe"%OUT%\KosShell.dll" /Fo"%OUT%\\" %CFGLINK% /DEF:"%~dp0KosShell.def" windowsapp.lib user32.lib gdi32.lib ole32.lib oleaut32.lib uxtheme.lib dwmapi.lib comctl32.lib advapi32.lib usp10.lib msimg32.lib || exit /b 1
 if not exist "%OUT%\start" mkdir "%OUT%\start"
 if not exist "%OUT%\core" mkdir "%OUT%\core"
 cl /nologo %DEFS% %CXXFLAGS% "%~dp0start\KosStart.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosStart.exe" /Fo"%OUT%\start\\" %CFGLINK% /SUBSYSTEM:WINDOWS windowsapp.lib user32.lib gdi32.lib dwmapi.lib d2d1.lib dwrite.lib windowscodecs.lib ole32.lib oleaut32.lib shell32.lib wlanapi.lib powrprof.lib comctl32.lib secur32.lib advapi32.lib wtsapi32.lib || exit /b 1
@@ -88,4 +88,17 @@ rem where the release script, the /publish skill and the image build take each p
 if "%~1"=="" (
   if not exist "%~dp0..\video\publish\win-x64" mkdir "%~dp0..\video\publish\win-x64"
   copy /y "%OUT%\KosVideo.exe" "%~dp0..\video\publish\win-x64\" >nul || exit /b 1
+)
+rem KOS Tasks (tasks\): the task manager. It opens a process only for an action the user asks for, and asks for no elevation (its manifest). KosTasksCore.dll: Windows'
+rem process list read out of its buffer, the CPU and GPU arithmetic, the groups, the tree and the order, for the xUnit tests (exported by
+rem the DLL alone: KOS_TASKS_EXPORTS). No network library is linked: iphlpapi only counts what the network adapters carried.
+if not exist "%OUT%\taskscore" mkdir "%OUT%\taskscore"
+cl /nologo %CXXFLAGS% /DKOS_TASKS_EXPORTS /LD "%~dp0tasks\TasksCore.cpp" "%~dp0tasks\Details.cpp" "%~dp0tasks\Services.cpp" "%~dp0tasks\Register.cpp" /Fe"%OUT%\KosTasksCore.dll" /Fo"%OUT%\taskscore\\" %CFGLINK% ole32.lib shell32.lib advapi32.lib || exit /b 1
+if not exist "%OUT%\tasks" mkdir "%OUT%\tasks"
+rc /nologo /fo "%OUT%\tasks\KosTasks.res" "%~dp0tasks\KosTasks.rc" || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0tasks\KosTasks.cpp" "%~dp0tasks\Sampler.cpp" "%~dp0tasks\TasksCore.cpp" "%~dp0tasks\Details.cpp" "%~dp0tasks\Actions.cpp" "%~dp0tasks\Startup.cpp" "%~dp0tasks\Services.cpp" "%~dp0tasks\Traffic.cpp" "%~dp0tasks\Register.cpp" "%OUT%\tasks\KosTasks.res" /Fe"%OUT%\KosTasks.exe" /Fo"%OUT%\tasks\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0tasks\KosTasks.manifest" /DELAYLOAD:pdh.dll /DELAYLOAD:dxgi.dll /DELAYLOAD:gdiplus.dll /DELAYLOAD:iphlpapi.dll /DELAYLOAD:wtsapi32.dll /DELAYLOAD:version.dll user32.lib gdi32.lib comctl32.lib uxtheme.lib dwmapi.lib gdiplus.lib dxgi.lib pdh.lib iphlpapi.lib wtsapi32.lib version.lib mincore.lib ole32.lib oleaut32.lib uuid.lib shell32.lib shlwapi.lib advapi32.lib ntdll.lib delayimp.lib || exit /b 1
+rem KOS Tasks is a part of KOS Setup of its own, and that part is this exe alone (as KOS Photos and KOS Video).
+if "%~1"=="" (
+  if not exist "%~dp0..\tasks\publish\win-x64" mkdir "%~dp0..\tasks\publish\win-x64"
+  copy /y "%OUT%\KosTasks.exe" "%~dp0..\tasks\publish\win-x64\" >nul || exit /b 1
 )

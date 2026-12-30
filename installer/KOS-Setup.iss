@@ -54,6 +54,7 @@ Name: "firewall"; Description: "KOS Firewall (needs KOS Engine)"; Types: default
 Name: "builder"; Description: "KOS Builder (builds the KOS ISO; needs a KOS checkout)"
 Name: "photos"; Description: "KOS Photos (photo viewer: draw on a photo, remove its metadata)"; Types: default
 Name: "video"; Description: "KOS Video (video player: cut a video, remove its sound, remove its metadata)"; Types: default
+Name: "tasks"; Description: "KOS Tasks (task manager: what is using the PC)"; Types: default
 
 [Tasks]
 Name: "signin"; Description: "Start KOS Engine when signing in to Windows"; Components: engine
@@ -76,7 +77,7 @@ Filename: "{commonpf64}\KOS\toolbox\KosToolbox.exe"; Description: "Open KOS Tool
 
 [Code]
 const
-  PartCount = 9;
+  PartCount = 10;
   InstallerKey = 'SOFTWARE\KOS\Installer';
   SuperUserSha256 = 'D077F8B5448EF64CB1DE5777B38996B09B99A4F0FDE002503E8839B72BDC394F'; // superUser 6.2's superUser64.exe (manifests\dependencies.json)
   PowerRun16Sha256 = '4C82FBAFEF9BAB484A2FBE23E4EC8AAC06E8E296D6C9E496F4A589F97FD4AB71'; // the PowerRun.exe 1.6.0.0 older KOS images put in the Windows folder
@@ -123,6 +124,7 @@ begin
     'builder': Result := 'KosBuilder.exe';
     'photos': Result := 'KosPhotos.exe';
     'video': Result := 'KosVideo.exe';
+    'tasks': Result := 'KosTasks.exe';
   else Result := '';
   end;
 end;
@@ -140,6 +142,7 @@ begin
     'builder': Result := 'KosBuilder.zip';
     'photos': Result := 'KosPhotos.zip';
     'video': Result := 'KosVideo.zip';
+    'tasks': Result := 'KosTasks.zip';
   end;
 end;
 
@@ -153,10 +156,10 @@ begin
   Result := (PartExe(Part) <> '') and (Part <> 'engine');
 end;
 
-{ The apps that need Microsoft's .NET Desktop Runtime: KOS Engine, KOS Photos and KOS Video are native programs and don't. }
+{ The apps that need Microsoft's .NET Desktop Runtime: KOS Engine, KOS Photos, KOS Video and KOS Tasks are native programs and don't. }
 function NeedsRuntime(Part: String): Boolean;
 begin
-  Result := IsApp(Part) and (Part <> 'photos') and (Part <> 'video');
+  Result := IsApp(Part) and (Part <> 'photos') and (Part <> 'video') and (Part <> 'tasks');
 end;
 
 function Info(Part, Key: String): String;
@@ -266,7 +269,7 @@ var
 begin
   PinPowerShellModules;
   Parts[0] := 'toolbox'; Parts[1] := 'scripts'; Parts[2] := 'tools'; Parts[3] := 'governor';
-  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'builder'; Parts[7] := 'photos'; Parts[8] := 'video';
+  Parts[4] := 'engine'; Parts[5] := 'firewall'; Parts[6] := 'builder'; Parts[7] := 'photos'; Parts[8] := 'video'; Parts[9] := 'tasks';
   Source := ExpandConstant('{param:SOURCE|' + DefaultSource + '}');
   if IsUrl(Source) and (Copy(Source, Length(Source), 1) <> '/') then Source := Source + '/';
   Manifest := ExpandConstant('{tmp}\kos-release.ini');
@@ -559,6 +562,8 @@ begin
     Log('KOS Photos'' entries in "Open with" and the Start menu couldn''t all be removed.');
   if (Part = 'video') and FileExists(PartDir(Part) + '\KosVideo.exe') and (Run(PartDir(Part) + '\KosVideo.exe', '--unregister') <> 0) then
     Log('KOS Video''s entries in "Open with" and the Start menu couldn''t all be removed.');
+  if (Part = 'tasks') and FileExists(PartDir(Part) + '\KosTasks.exe') and (Run(PartDir(Part) + '\KosTasks.exe', '--unregister') <> 0) then
+    Log('KOS Tasks'' shortcut in the Start menu couldn''t be removed.');
   if PartExe(Part) <> '' then DelTree(PartDir(Part), True, True, True)
   else if not IsKosWindows then DelTree(PartDir(Part) + '\' + PartFolder(Part), True, True, True);
   RegDeleteValue(HKLM64, InstallerKey, Part);
@@ -1042,7 +1047,7 @@ end;
 procedure InstallParts;
 var
   I: Integer;
-  Part, Engine, Photos, Video: String;
+  Part, Engine, Photos, Video, Tasks: String;
   Changing: Boolean;
 begin
   // superUser first: giving Windows' Start menu back (below), KOS Toolbox and the KOS scripts need it.
@@ -1128,6 +1133,10 @@ begin
   Video := ExpandConstant('{commonpf64}\KOS\video\KosVideo.exe');
   if WizardIsComponentSelected('video') and FileExists(Video) and (Run(Video, '--register') <> 0) then
     Log('KOS Video is installed, but couldn''t be added to "Open with" and the Start menu.');
+  // KOS Tasks' shortcut in the Start menu, the same way (KosTasks.exe --register).
+  Tasks := ExpandConstant('{commonpf64}\KOS\tasks\KosTasks.exe');
+  if WizardIsComponentSelected('tasks') and FileExists(Tasks) and (Run(Tasks, '--register') <> 0) then
+    Log('KOS Tasks is installed, but its shortcut couldn''t be added to the Start menu.');
   RegWriteStringValue(HKLM64, InstallerKey, 'Release', Info('release', 'version'));
   RegWriteDWordValue(HKLM64, InstallerKey, 'Parts', PartCount); // TickNewParts
 end;
@@ -1305,11 +1314,12 @@ begin
     Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
   KeepEqualizer := not EqualizerOffEverywhere;
   if KeepEqualizer then Log('The equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosVideo.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosVideo.exe /IM KosTasks.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
   // KOS Photos' entries in "Open with" and the Start menu (it removes only what it wrote: the default apps stay as they are).
   if FileExists(Kos + '\photos\KosPhotos.exe') then Exec(Kos + '\photos\KosPhotos.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
   if FileExists(Kos + '\video\KosVideo.exe') then Exec(Kos + '\video\KosVideo.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  if FileExists(Kos + '\tasks\KosTasks.exe') then Exec(Kos + '\tasks\KosTasks.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
   // Couch mode: its Start menu shortcut (KosCouch.exe makes it for the user; it would point at a removed program) and its switches.
   if FileExists(Kos + '\engine\KosCouch.exe') then Exec(Kos + '\engine\KosCouch.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);
   RegDeleteKeyIncludingSubkeys(HKCU, 'Software\TheKOS\Couch');
@@ -1320,7 +1330,7 @@ begin
   // The boot safety net: its SYSTEM task runs the Toolbox, and nothing would confirm a good start without KOS Engine.
   Exec(ExpandConstant('{sys}\schtasks.exe'), '/Delete /TN "TheKOS\Boot safety net" /F', '', SW_HIDE, ewWaitUntilTerminated, Code);
   DelIf(Data + '\BootGuard');
-  DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder'); DelIf(Kos + '\photos'); DelIf(Kos + '\video');
+  DelIf(Kos + '\governor'); DelIf(Kos + '\engine'); DelIf(Kos + '\firewall'); DelIf(Kos + '\builder'); DelIf(Kos + '\photos'); DelIf(Kos + '\video'); DelIf(Kos + '\tasks');
   // The equalizer's effect is in KOS Toolbox's folder (or KOS Equalizer's, before Phase 17): both stay while a device still plays through it.
   if not KeepEqualizer then begin DelIf(Kos + '\toolbox'); DelIf(Kos + '\equalizer'); end;
   RemoveDir(Kos);

@@ -8,6 +8,7 @@ using Xunit;
 namespace KosToolbox.Core.Tests;
 
 /// <summary>The phone API's rules: pairing codes, tokens, "local network only", its firewall rule, its certificate file and the QR code.</summary>
+[Collection("AppPaths.DataRoot")] // phone.json lives under AppPaths.TheKosRoot, which other classes point at a folder of their own meanwhile
 public sealed class PhoneApiTests
 {
     static readonly DateTime Now = new(2026, 12, 6, 12, 0, 0, DateTimeKind.Utc);

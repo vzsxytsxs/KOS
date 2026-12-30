@@ -215,7 +215,7 @@ public static partial class Txt
     public static string EngVGameList(string problem) => L($"Game list: {problem}", $"Lista de jogos: {problem}");
     public static string EngVGameListTwice(string game) => L($"Game list: {game} appears twice.", $"Lista de jogos: {game} aparece duas vezes.");
     public static string EngVPowerPlan(string profile) => L($"{profile}: pick the power plan for gamemode.", $"{profile}: escolha o plano de energia do Gamemode.");
-    public static string EngVHeavyThreads(string profile) => L($"{profile}: the thread director gives 1–4 threads a core of their own.", $"{profile}: o diretor de threads dá um núcleo próprio a 1–4 threads.");
+    public static string EngVHeavyThreads(string profile) => L($"{profile}: the thread director gives 1–4 threads a core of their own, or 0 for Automatic.", $"{profile}: o diretor de threads dá um núcleo próprio a 1–4 threads, ou 0 para Automático.");
     public static string EngVCleanDelay(string profile, int max) => L($"{profile}: the memory clean delay must be 0–{max} s.", $"{profile}: o atraso da limpeza de memória precisa ser de 0–{max} s.");
     public static string EngVStandby(string profile) => L($"{profile}: the standby list limits must be 64 MB or more.", $"{profile}: os limites da lista de espera precisam ser de 64 MB ou mais.");
     public static string EngVRtssLimit(string profile) => L($"{profile}: the RTSS frame limit must be 10–1000 FPS, or 0 to keep RTSS's own.", $"{profile}: o limite de quadros do RTSS precisa ser de 10–1000 FPS, ou 0 para manter o do próprio RTSS.");
@@ -452,6 +452,7 @@ public static partial class Txt
     public static string EngDirInterruptWork(string ms) => L($"interrupt work ({ms} ms in the last trace)", $"trabalho de interrupção ({ms} ms no último trace)");
     public static string EngDirStarted(string game, string cpus) => L($"Started on {game} (CPUs {cpus})", $"Iniciado em {game} (CPUs {cpus})");
     public static string EngDirCalmed(int thread) => L($"Thread {thread} calmed down; back to the game's cores", $"A thread {thread} acalmou; de volta aos núcleos do jogo");
+    public static string EngDirSwapped(int from, int to) => L($"Thread {from} gave its core to thread {to}, far busier", $"A thread {from} deu o núcleo dela à thread {to}, bem mais ocupada");
     public static string EngDirWidened(string load, string seconds) => L($"Widened: game at {load} for {seconds} s", $"Ampliado: jogo a {load} por {seconds} s");
     public static string EngDirNarrowed(string cpus) => L($"Narrowed back to CPUs {cpus}", $"Reduzido de volta às CPUs {cpus}");
     public static string EngDirGotCore(int thread, string name, string cpus) => L($"Thread {thread}{name} got CPU {cpus}", $"A thread {thread}{name} ganhou a CPU {cpus}");

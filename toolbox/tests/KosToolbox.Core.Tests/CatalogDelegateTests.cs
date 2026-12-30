@@ -29,6 +29,7 @@ public class CatalogDelegateTests
         ("start-menu", "Prepare", typeof(KosCatalog), nameof(KosCatalog.StartMenuPrepare)),
         ("defender", "Compatibility", typeof(DefenderMode), nameof(DefenderMode.Unavailable)),
         ("defender", "Refuse", typeof(KosCatalog), nameof(KosCatalog.DefenderRefuse)),
+        ("dark-file-dialogs", "Refuse", typeof(DarkMode), nameof(DarkMode.RefuseFileDialogs)),
         ("firewall", "Refuse", typeof(KosCatalog), nameof(KosCatalog.KosFirewallRefuse)),
         ("vbs", "SecurityDetail", typeof(KosCatalog), nameof(KosCatalog.VbsSecurityDetail)),
         ("hvci", "SecurityDetail", typeof(KosCatalog), nameof(KosCatalog.HvciSecurityDetail)),
