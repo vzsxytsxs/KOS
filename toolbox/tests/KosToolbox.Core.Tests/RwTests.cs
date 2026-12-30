@@ -74,7 +74,7 @@ public class RwScriptParityTests
     };
 
     [Fact]
-    public void TheScriptAndTheToolboxAgreeOnEveryCombination()
+    public async Task TheScriptAndTheToolboxAgreeOnEveryCombination()
     {
         var combos = RwDriverMatrixTests.Combinations().ToList();
         static string V(object? o) => o is null ? "-" : Convert.ToInt32(o).ToString();
@@ -83,8 +83,9 @@ public class RwScriptParityTests
             $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{Script()}\" -Mode Reason -Cases \"{cases}\"")
         { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
         using var p = Process.Start(psi)!;
-        var output = p.StandardOutput.ReadToEnd();
-        var error = p.StandardError.ReadToEnd();
+        var errorRead = p.StandardError.ReadToEndAsync();
+        var output = await p.StandardOutput.ReadToEndAsync();
+        var error = await errorRead;
         Assert.True(p.WaitForExit(60_000), "the script did not finish");
         Assert.True(p.ExitCode == 0, $"exit {p.ExitCode}: {error}");
 

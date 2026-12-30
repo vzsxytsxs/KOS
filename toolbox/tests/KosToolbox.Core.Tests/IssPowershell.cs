@@ -141,9 +141,9 @@ internal static class IssPowershell
         // A runner started from PowerShell 7 hands its PSModulePath down: Windows PowerShell 5.1 would then load PowerShell 7's security module and fail on Get-Acl. KOS Setup runs it with the system's own path.
         psi.Environment.Remove("PSModulePath");
         using var p = Process.Start(psi)!;
+        var stderr = p.StandardError.ReadToEndAsync(); // both at once: one after the other deadlocks when the second fills its pipe
         var stdout = p.StandardOutput.ReadToEnd();
-        var stderr = p.StandardError.ReadToEnd();
         p.WaitForExit();
-        return (p.ExitCode, stdout, stderr);
+        return (p.ExitCode, stdout, stderr.Result);
     }
 }

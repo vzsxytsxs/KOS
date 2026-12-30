@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Network;
 using Xunit;
@@ -252,16 +253,20 @@ public class NetGlobalsParserTests
     {
         if (!OperatingSystem.IsWindows()) return;
         // read-only: netsh show + one PowerShell CIM read; the values themselves depend on the machine
+        var clock = Stopwatch.StartNew();
         var (globals, _) = await NetGlobals.ReadAllAsync(null);
-        string[] Unread() => new[] { "rss", "rsc", "initialrto", "taskoffload", "loopbacklargemtu" }.Where(k => globals.Single(g => g.Key == k).Value is null).ToArray();
-        // A CI runner's CIM has failed a read right after start (26 s, a normal one takes 1 s): one second read, same assertions.
-        if (Unread().Length > 0) (globals, _) = await NetGlobals.ReadAllAsync(null);
+        var took = clock.Elapsed.TotalSeconds;
         Assert.Equal(NetGlobals.Known.Length, globals.Count);
-        if (Unread() is { Length: > 0 } unread)
+        var unread = new[] { "rss", "rsc", "initialrto", "taskoffload", "loopbacklargemtu" }.Where(k => globals.Single(g => g.Key == k).Value is null).ToArray();
+        if (unread.Length > 0)
         {
-            var cim = await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
-                "-NoProfile -NonInteractive -Command \"Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetOffloadGlobalSetting\"", timeout: TimeSpan.FromMinutes(1));
-            Assert.Fail($"not read twice: {string.Join(", ", unread)}. CIM probe (exit {cim.ExitCode}, timed out {cim.TimedOut}): {cim.Output}");
+            // What a CI log needs to tell why: the same sources the read uses (CIM for the offloads and InitialRto, netsh for the loopback MTU), asked again.
+            var probe = await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -Command \"$ns = 'root/StandardCimv2'; " +
+                "Get-CimInstance -Namespace $ns -ClassName MSFT_NetOffloadGlobalSetting | Format-List ReceiveSideScaling,ReceiveSegmentCoalescing,TaskOffload; " +
+                "Get-CimInstance -Namespace $ns -ClassName MSFT_NetTCPSetting | Where-Object SettingName -eq 'Internet' | Format-List SettingName,InitialRto; " +
+                "netsh int ipv4 show global\"", timeout: TimeSpan.FromMinutes(1));
+            Assert.Fail($"not read: {string.Join(", ", unread)} (the read took {took:0.0} s). Asked again (exit {probe.ExitCode}, timed out {probe.TimedOut}): {probe.Output}");
         }
     }
 
