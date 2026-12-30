@@ -33,6 +33,7 @@ public sealed class KosTasksCoreTests : IDisposable
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksMegabytes(long bytes, int comma, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRows(IntPtr list, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGpuInstance(string name, uint[] info);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern ulong KosTasksGpuMemory(string local, string dedicated, uint pid);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksDosPath(string path, string devices, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksIsDrivePath(string path);
     [DllImport(D)] static extern int KosTasksHeat(int column, double value);
@@ -220,6 +221,27 @@ public sealed class KosTasksCoreTests : IDisposable
         var info = new uint[6];
         Assert.Equal(ok, KosTasksGpuInstance(name, info));
         if (expected is not null) Assert.Equal(expected, info);
+    }
+
+    /// <summary>Read together on a 4 GB card with 280 MB in use: Windows' Task Manager showed the local number (84,600 K for dwm.exe).</summary>
+    [Fact]
+    public void AProgramNeverShowsMoreVideoMemoryThanItHolds()
+    {
+        const string dwm = "pid_1188_luid_0x00000000_0x00007781_phys_0", start = "pid_1072_luid_0x00000000_0x00007781_phys_0", other = "pid_1188_luid_0x00000000_0x00009995_phys_0";
+        const string local = $"{dwm}=86630400;{start}=8077312;{other}=0", dedicated = $"{dwm}=4535140352;{start}=13987840;{other}=0";
+        Assert.Equal(86630400ul, KosTasksGpuMemory(local, dedicated, 1188));
+        Assert.Equal(8077312ul, KosTasksGpuMemory(local, dedicated, 1072));
+        Assert.Equal(0ul, KosTasksGpuMemory(local, dedicated, 4));
+        Assert.Equal(86630500ul, KosTasksGpuMemory($"{dwm}=86630400;{other}=100", $"{dwm}=4535140352;{other}=100", 1188)); // both cards
+        Assert.Equal(1024ul, KosTasksGpuMemory($"{dwm}=50000000", $"{dwm}=1024", 1188)); // graphics inside the processor: local is the PC's memory
+        Assert.Equal(86630400ul, KosTasksGpuMemory($"{dwm}=86630400", "", 1188));
+    }
+
+    [Fact]
+    public void TheVideoMemoryReadIsTheLocalOne()
+    {
+        var sampler = File.ReadAllText(Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "shell", "tasks", "Sampler.cpp"));
+        Assert.Contains(@"\\GPU Process Memory(*)\\Local Usage"", &GpuLocal", sampler);
     }
 
     [Theory]
