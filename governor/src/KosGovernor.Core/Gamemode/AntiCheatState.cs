@@ -8,32 +8,38 @@ namespace KosGovernor.Core;
 /// </summary>
 public sealed class AntiCheatState
 {
-    bool _on = true; // never read yet: the cautious side
+    /// <summary>The switch with the settings built for it, replaced whole: the on-screen display's and the phone's threads read them while the engine refreshes.</summary>
+    sealed record Built(bool On, GamemodeSystemSettings? Profile, GamemodeSystemSettings? Settings);
+    volatile Built _now = new(true, null, null); // never read yet: the cautious side
     string? _logged;
-    GamemodeSystemSettings? _effective;
 
-    /// <summary>The switch as last read.</summary>
-    public bool On => _on;
+    /// <summary>The switch as last read; on Automatic, whether the games open now run in safe mode.</summary>
+    public bool On => _now.On;
 
     /// <summary>
     /// Reads the switch with <paramref name="read"/> (a read that throws counts as on, and says so through <paramref name="warn"/>), drops the settings built for the
-    /// previous state, and logs through <paramref name="info"/> what is skipped, once per change.
+    /// previous state, and logs through <paramref name="info"/> what is skipped, and on Automatic why (<paramref name="reason"/>), once per change.
     /// </summary>
-    public void Refresh(Func<bool> read, GamemodeSystemSettings profile, Action<string> info, Action<string>? warn = null)
+    public void Refresh(Func<bool> read, GamemodeSystemSettings profile, Action<string> info, Action<string>? warn = null, Func<string?>? reason = null)
     {
-        try { _on = read(); }
+        bool on;
+        try { on = read(); }
         catch (Exception ex)
         {
-            _on = true;
+            on = true;
             warn?.Invoke($"Anti-cheat compatibility: the switch couldn't be read ({ex.Message}); it counts as on.");
         }
-        _effective = null;
-        var line = _on ? AntiCheatPolicy.LogLine(AntiCheatPolicy.Skipped(profile)) : null;
+        _now = new(on, profile, AntiCheatPolicy.Effective(profile, on));
+        var line = on ? AntiCheatPolicy.LogLine(AntiCheatPolicy.Skipped(profile), reason?.Invoke()) : null;
         if (line == _logged) return;
         info(line ?? "Anti-cheat compatibility is off: RTSS control, the thread director and the memory clean work as configured.");
         _logged = line;
     }
 
     /// <summary>The settings to act on: <paramref name="profile"/> itself with the switch off, else without what the switch skips.</summary>
-    public GamemodeSystemSettings Effective(GamemodeSystemSettings profile) => _effective ??= AntiCheatPolicy.Effective(profile, _on);
+    public GamemodeSystemSettings Effective(GamemodeSystemSettings profile)
+    {
+        var now = _now;
+        return ReferenceEquals(now.Profile, profile) ? now.Settings! : AntiCheatPolicy.Effective(profile, now.On);
+    }
 }

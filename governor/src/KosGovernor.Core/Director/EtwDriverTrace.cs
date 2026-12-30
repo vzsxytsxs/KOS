@@ -120,15 +120,17 @@ public static class EtwDriverTrace
     }
 
     /// <summary>Stops the session if it runs (engine exit, or one left by a crash).</summary>
-    public static void StopSession()
+    public static void StopSession() => StopSession(SessionName);
+
+    internal static void StopSession(string name)
     {
         var props = Properties();
-        try { ControlTraceW(0, SessionName, props, 1); } // EVENT_TRACE_CONTROL_STOP
+        try { ControlTraceW(0, name, props, 1); } // EVENT_TRACE_CONTROL_STOP
         finally { Marshal.FreeHGlobal(props); }
     }
 
     /// <summary>Zeroed EVENT_TRACE_PROPERTIES with room for the session name after it (StartTrace and ControlTrace copy it there).</summary>
-    static IntPtr Properties()
+    internal static IntPtr Properties()
     {
         var header = Marshal.SizeOf<TraceProperties>();
         var size = header + 1024 * sizeof(char);
@@ -138,14 +140,14 @@ public static class EtwDriverTrace
         return buffer;
     }
 
-    const ulong InvalidTrace = ulong.MaxValue;
-    const uint RealTimeMode = 0x100, SystemLoggerMode = 0x02000000, TracedGuid = 0x00020000;
+    internal const ulong InvalidTrace = ulong.MaxValue;
+    internal const uint RealTimeMode = 0x100, SystemLoggerMode = 0x02000000, TracedGuid = 0x00020000;
     const uint FlagDpc = 0x20, FlagInterrupt = 0x40, FlagNoSysConfig = 0x10000000;
-    const uint ProcessRealTime = 0x100, ProcessRawTimestamp = 0x1000, ProcessEventRecord = 0x10000000;
+    internal const uint ProcessRealTime = 0x100, ProcessRawTimestamp = 0x1000, ProcessEventRecord = 0x10000000;
 
     /// <summary>EVENT_TRACE_PROPERTIES (120 bytes on x64), starting with its WNODE_HEADER.</summary>
     [StructLayout(LayoutKind.Sequential)]
-    struct TraceProperties
+    internal struct TraceProperties
     {
         public uint BufferSize, ProviderId;
         public ulong HistoricalContext;
@@ -161,18 +163,18 @@ public static class EtwDriverTrace
 
     /// <summary>EVENT_TRACE_LOGFILEW (448 bytes on x64); only the fields used here.</summary>
     [StructLayout(LayoutKind.Explicit, Size = 448)]
-    struct EventTraceLogfile
+    internal struct EventTraceLogfile
     {
         [FieldOffset(8)] public IntPtr LoggerName;
         [FieldOffset(28)] public uint ProcessTraceMode;
         [FieldOffset(424)] public IntPtr EventRecordCallback;
     }
 
-    [UnmanagedFunctionPointer(CallingConvention.Winapi)] delegate void EventRecordCallback(IntPtr record);
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)] internal delegate void EventRecordCallback(IntPtr record);
 
-    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int StartTraceW(out ulong handle, string name, IntPtr properties);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] internal static extern int StartTraceW(out ulong handle, string name, IntPtr properties);
     [DllImport("advapi32.dll", CharSet = CharSet.Unicode)] static extern int ControlTraceW(ulong handle, string name, IntPtr properties, uint code);
-    [DllImport("advapi32.dll", SetLastError = true)] static extern ulong OpenTraceW(ref EventTraceLogfile logfile);
-    [DllImport("advapi32.dll")] static extern uint ProcessTrace(ulong[] handles, uint count, IntPtr start, IntPtr end);
-    [DllImport("advapi32.dll")] static extern uint CloseTrace(ulong handle);
+    [DllImport("advapi32.dll", SetLastError = true)] internal static extern ulong OpenTraceW(ref EventTraceLogfile logfile);
+    [DllImport("advapi32.dll")] internal static extern uint ProcessTrace(ulong[] handles, uint count, IntPtr start, IntPtr end);
+    [DllImport("advapi32.dll")] internal static extern uint CloseTrace(ulong handle);
 }

@@ -1,0 +1,270 @@
+using System.Runtime.InteropServices;
+using Xunit;
+using static KosGovernor.Core.DarkApps;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>
+/// Which programs KOS Shell's dark mode goes into: the DLL's own rule (shell\DarkTarget.h, asked through shell\bin\KosShell.dll, built by
+/// shell\build.cmd) against the files of this Windows, and what the engine adds to it (DarkApps). Then its color rule (shell\DarkColor.h).
+/// </summary>
+public class DarkModeTests
+{
+    const string D = "KosShell.dll";
+
+    static DarkModeTests()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+            if (File.Exists(Path.Combine(dir.FullName, "shell", "DarkTarget.h"))) { Dll = NativeLibrary.Load(Path.Combine(dir.FullName, "shell", "bin", D)); return; }
+        throw new DirectoryNotFoundException("the repository's shell folder");
+    }
+
+    static readonly IntPtr Dll;
+
+    static unsafe int Target(string exe, string? commandLine = null)
+    {
+        var f = (delegate* unmanaged<char*, char*, int>)NativeLibrary.GetExport(Dll, "DarkTarget");
+        fixed (char* path = exe, command = commandLine) return f(path, command);
+    }
+
+    static unsafe string Color(int kind, string rgb)
+    {
+        var f = (delegate* unmanaged<int, uint, uint>)NativeLibrary.GetExport(Dll, "DarkColorOf");
+        var v = Convert.ToUInt32(rgb, 16);
+        var to = f(kind, (v >> 16) | (v & 0xFF00) | ((v & 0xFF) << 16));
+        return $"{to & 0xFF:X2}{(to >> 8) & 0xFF:X2}{(to >> 16) & 0xFF:X2}";
+    }
+
+    static readonly string Win = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+
+    [Fact]
+    public void WindowsOwnProgramsAreTaken_ByFolderAndOwner()
+    {
+        Assert.Equal(1, Target(Path.Combine(Win, "regedit.exe")));
+        Assert.Equal(1, Target(Path.Combine(Win, @"System32\mmc.exe")));
+        Assert.Equal(1, Target(Path.Combine(Win, @"system32\CHARMAP.exe"))); // whatever the case
+        Assert.Equal(2, Target(Path.Combine(Win, "explorer.exe")));
+    }
+
+    [Fact]
+    public void AFileWindowsDidNotInstallIsNot_EvenInTheWindowsFolder()
+    {
+        var copy = Path.Combine(Win, "Temp", $"kos-dark-{Guid.NewGuid():N}.exe");
+        File.Copy(Path.Combine(Win, @"System32\charmap.exe"), copy);
+        try { Assert.Equal(0, Target(copy)); } finally { File.Delete(copy); }
+        Assert.Equal(0, Target(Path.Combine(Win, @"System32\kos-no-such-file.exe")));
+        Assert.Equal(0, Target(@"C:\Games\game.exe"));
+        Assert.Equal(0, Target(Win + @"2\regedit.exe")); // a folder whose name only starts the same
+        Assert.Equal(0, Target("regedit.exe"));
+        Assert.Equal(0, Target(""));
+    }
+
+    [Theory]
+    [InlineData(@"System32\winlogon.exe")]
+    [InlineData(@"System32\LogonUI.exe")]
+    [InlineData(@"System32\consent.exe")]
+    [InlineData(@"System32\csrss.exe")]
+    [InlineData(@"System32\lsass.exe")]
+    [InlineData(@"System32\services.exe")]
+    [InlineData(@"System32\smss.exe")]
+    [InlineData(@"System32\wininit.exe")]
+    [InlineData(@"System32\dwm.exe")]
+    [InlineData(@"System32\fontdrvhost.exe")]
+    [InlineData(@"System32\conhost.exe")]
+    [InlineData(@"System32\dllhost.exe")]
+    [InlineData(@"System32\mshta.exe")]
+    [InlineData(@"System32\cscript.exe")]
+    [InlineData(@"System32\WindowsPowerShell\v1.0\powershell.exe")]
+    [InlineData(@"Microsoft.NET\Framework64\v4.0.30319\InstallUtil.exe")]
+    [InlineData(@"System32\wscript.exe")]
+    [InlineData(@"System32\taskhostw.exe")]
+    [InlineData(@"System32\svchost.exe")]
+    [InlineData(@"System32\userinit.exe")]
+    [InlineData(@"System32\sihost.exe")]
+    [InlineData(@"System32\ApplicationFrameHost.exe")]
+    [InlineData(@"System32\RuntimeBroker.exe")]
+    [InlineData(@"System32\ctfmon.exe")]
+    [InlineData(@"System32\Taskmgr.exe")]
+    [InlineData(@"System32\OpenWith.exe")]
+    [InlineData(@"System32\msiexec.exe")]
+    [InlineData(@"System32\regsvr32.exe")]
+    [InlineData(@"System32\WerFault.exe")]
+    [InlineData(@"SysWOW64\regedit.exe")]
+    [InlineData(@"ImmersiveControlPanel\SystemSettings.exe")]
+    public void TheExceptionsAreNeverTaken(string exe) => Assert.Equal(0, Target(Path.Combine(Win, exe)));
+
+    [Fact]
+    public void TheShellsXamlHostsAreNeverTaken()
+    {
+        var hosts = Directory.EnumerateFiles(Path.Combine(Win, "SystemApps"), "*.exe", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true }).ToList();
+        Assert.NotEmpty(hosts);
+        Assert.All(hosts, exe => Assert.Equal(0, Target(exe)));
+    }
+
+    /// <summary>This process is the user's own, 64-bit and unprotected; the system's aren't.</summary>
+    [Fact]
+    public void OnlyAnOrdinaryProcessOfThisUser()
+    {
+        using var own = ProcessControl.Open(Environment.ProcessId, Native.ProcessQueryLimited)!;
+        Assert.True(Ordinary(own));
+        foreach (var name in new[] { "csrss", "services", "lsass", "winlogon" })
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName(name))
+                using (p)
+                    if (ProcessControl.Open(p.Id, Native.ProcessQueryLimited) is { } h) using (h) Assert.False(Ordinary(h), name);
+        var light = Path.Combine(Win, @"SysWOW64\ping.exe"); // a 32-bit program
+        using var small = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(light, "-n 20 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        try { using var h = ProcessControl.Open(small.Id, Native.ProcessQueryLimited)!; Assert.False(Ordinary(h)); } finally { small.Kill(); }
+    }
+
+    [Fact]
+    public void Rundll32OnlyForAControlPanelApplet()
+    {
+        var exe = Path.Combine(Win, @"System32\rundll32.exe");
+        Assert.Equal(1, Target(exe, @"""C:\Windows\system32\rundll32.exe"" Shell32.dll,Control_RunDLL mmsys.cpl"));
+        Assert.Equal(1, Target(exe, @"rundll32 C:\Windows\System32\shell32.dll,Control_RunDLLAsUser timedate.cpl"));
+        Assert.Equal(0, Target(exe, "rundll32 other.dll,Entry"));
+        Assert.Equal(0, Target(exe, "rundll32 other.dll,Entry shell32.dll,Control_RunDLL")); // only as what it runs
+        Assert.Equal(0, Target(exe, @"rundll32 C:\other\shell32.dll,Control_RunDLL"));
+        Assert.Equal(0, Target(exe, @"rundll32 other.dll Entry \x\shell32.dll,Control_RunDLL"));
+        Assert.Equal(0, Target(exe, "shell32.dll,Control_RunDLL"));
+        Assert.Equal(0, Target(exe)); // a command line that can't be read
+    }
+
+    [Fact]
+    public void FileExplorerEndingWithin30SecondsOfGettingItIsACrash()
+    {
+        var loaded = new DateTime(2026, 12, 28).ToFileTimeUtc();
+        Assert.False(EndedSoon(loaded, 0)); // still running
+        Assert.True(EndedSoon(loaded, loaded + TimeSpan.FromSeconds(29).Ticks));
+        Assert.False(EndedSoon(loaded, loaded + TimeSpan.FromSeconds(31).Ticks));
+    }
+
+    /// <summary>A process standing in for File Explorer ends right after it got the DLL: the next one doesn't get it, until the switch goes off and on.</summary>
+    [Fact]
+    public void AfterSuchACrashTheNextFileExplorerIsLeftAlone()
+    {
+        System.Diagnostics.Process Start() => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Win, @"System32\ping.exe"), "-n 60 127.0.0.1") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true })!;
+        var dark = new DarkApps();
+        using var first = Start();
+        using var second = Start();
+        try
+        {
+            Assert.True(dark.GuardExplorer(first.Id, first.StartTime.ToFileTimeUtc()));
+            Assert.True(dark.GuardExplorer(first.Id, first.StartTime.ToFileTimeUtc())); // the same one, its next dialog
+            first.Kill();
+            first.WaitForExit();
+            Assert.False(dark.GuardExplorer(second.Id, second.StartTime.ToFileTimeUtc()));
+            Assert.False(dark.GuardExplorer(second.Id, second.StartTime.ToFileTimeUtc()));
+            dark.Sync([]); // the switch off
+            Assert.True(dark.GuardExplorer(second.Id, second.StartTime.ToFileTimeUtc()));
+        }
+        finally
+        {
+            if (!first.HasExited) first.Kill();
+            second.Kill();
+            dark.Sync([]);
+        }
+    }
+
+    static readonly string[] On = [DarkApps.Windows], Both = [DarkApps.Windows, OtherDialogs];
+    static bool Yes() => true;
+    static bool No() => false;
+    static bool Unasked() => throw new InvalidOperationException("asked");
+
+    [Fact]
+    public void TheSwitches_TheFileDialogsOnlyWithDarkModeItself()
+    {
+        Assert.Equal(On, Switches(n => n == DarkApps.Windows ? 1 : null));
+        Assert.Equal(Both, Switches(_ => 1));
+        Assert.Empty(Switches(n => n == OtherDialogs ? 1 : null));
+        Assert.Empty(Switches(n => n == "DarkRegedit" ? 1 : null)); // an older switch: carried over at start, never read here
+    }
+
+    [Fact]
+    public void AWindowsProgramGetsIt_UnlessTheProcessIsNotAnOrdinaryOne()
+    {
+        Assert.Equal(Verdict.Program, Dark(On, 1, "Notepad", Yes, Unasked, Unasked));
+        Assert.Equal(Verdict.Never, Dark(On, 1, "Notepad", No, Unasked, Unasked)); // SYSTEM, another user, protected or 32-bit
+        Assert.Equal(Verdict.Never, Dark([], 1, "Notepad", Unasked, Unasked, Unasked)); // off
+        Assert.Equal(Verdict.NotYet, Dark(On, 1, "ConsoleWindowClass", Unasked, Unasked, Unasked));
+        Assert.Equal(Verdict.NotYet, Dark(On, 2, "CabinetWClass", Unasked, Unasked, Unasked)); // File Explorer waits for a dialog
+        Assert.Equal(Verdict.NotYet, Dark(On, 2, "Shell_TrayWnd", Unasked, Unasked, Unasked));
+        Assert.Equal(Verdict.Program, Dark(On, 2, "#32770", Yes, Unasked, Unasked));
+    }
+
+    [Fact]
+    public void AnotherProgramGetsItOnlyForItsOpenOrSaveWindow_AndOnlyWithTheSecondSwitch()
+    {
+        Assert.Equal(Verdict.Never, Dark(On, 0, "#32770", Unasked, Unasked, Unasked));
+        Assert.Equal(Verdict.NotYet, Dark(Both, 0, "AppWindow", Unasked, Unasked, Unasked));
+        Assert.Equal(Verdict.NotYet, Dark(Both, 0, "#32770", Yes, Yes, No)); // some other dialog
+        Assert.Equal(Verdict.NotYet, Dark(Both, 0, "#32770", Yes, No, Unasked)); // a game, an anti-cheat, or gamemode on
+        Assert.Equal(Verdict.Never, Dark(Both, 0, "#32770", No, Unasked, Unasked));
+        Assert.Equal(Verdict.FileDialog, Dark(Both, 0, "#32770", Yes, Yes, Yes));
+    }
+
+    [Fact]
+    public void NeverAGame_AnAntiCheat_NorAnythingInGamemode()
+    {
+        LibraryGame[] library = [new() { Id = "added:x", Folder = @"D:\Stuff\My Game" }];
+        bool Asked(string exe, bool gamemode = false) => FileDialogs(exe, @"C:\Windows", gamemode, name => name == "cs2.exe", library);
+        Assert.True(Asked(@"C:\Program Files\Editor\editor.exe"));
+        Assert.False(Asked(@"C:\Program Files\Editor\editor.exe", gamemode: true));
+        Assert.False(Asked(@"C:\Anywhere\cs2.exe"));
+        Assert.False(Asked(@"D:\Stuff\My Game\bin\tool.exe"));
+        Assert.False(Asked(@"E:\SteamLibrary\steamapps\common\New\new.exe"));
+        Assert.False(Asked(@"C:\Program Files\Epic Games\New\new.exe"));
+        Assert.False(Asked(@"C:\Program Files\Riot Vanguard\vgtray.exe"));
+        Assert.False(Asked(@"C:\Program Files (x86)\EasyAntiCheat\setup.exe"));
+        Assert.False(Asked(@"C:\Windows\System32\winlogon.exe")); // an exception of the first rule isn't let in by the second
+    }
+
+    [Theory]
+    // backgrounds: light and neutral becomes KOS's; light with a hue, that hue dark; the rest stays
+    [InlineData(0, "FFFFFF", "202020")]
+    [InlineData(0, "F0F0F0", "202020")]
+    [InlineData(0, "BEBEBE", "202020")]
+    [InlineData(0, "BDBDBD", "BDBDBD")]
+    [InlineData(0, "0078D7", "0078D7")]
+    [InlineData(0, "202020", "202020")]
+    // text: dark and neutral becomes KOS's; what can be read already stays
+    [InlineData(1, "000000", "F0F0F0")]
+    [InlineData(1, "5A5A5A", "F0F0F0")]
+    [InlineData(1, "FFFFFF", "FFFFFF")]
+    [InlineData(1, "F0F0F0", "F0F0F0")]
+    // lines
+    [InlineData(2, "FFFFFF", "5A5A5A")]
+    [InlineData(2, "000000", "5A5A5A")]
+    [InlineData(2, "FF0000", "FF0000")]
+    // a wide area: a header strip's middle tones too, not a strong color
+    [InlineData(4, "FFFFFF", "202020")]
+    [InlineData(4, "A0A0A0", "363636")]
+    [InlineData(4, "99B4D1", "363C44")]
+    [InlineData(4, "0078D7", "0078D7")]
+    [InlineData(4, "808000", "808000")]
+    // a pixel of a theme part: lightness turned around
+    [InlineData(3, "FFFFFF", "202020")]
+    [InlineData(3, "000000", "F0F0F0")]
+    public void TheColorRule(int kind, string from, string to) => Assert.Equal(to, Color(kind, from));
+
+    [Fact]
+    public void EveryTextColorCanBeReadOnADarkField_AndEveryBackgroundTakesTheText()
+    {
+        double Light(string rgb)
+        {
+            double Part(int at) { var s = Convert.ToInt32(rgb.Substring(at, 2), 16) / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+            return 0.2126 * Part(0) + 0.7152 * Part(2) + 0.0722 * Part(4);
+        }
+        double Contrast(string a, string b) { var (x, y) = (Light(a), Light(b)); return (Math.Max(x, y) + 0.05) / (Math.Min(x, y) + 0.05); }
+        for (var r = 0; r < 256; r += 51)
+            for (var g = 0; g < 256; g += 51)
+                for (var b = 0; b < 256; b += 51)
+                {
+                    var color = $"{r:X2}{g:X2}{b:X2}";
+                    Assert.True(Contrast(Color(1, color), "2D2D2D") >= 4.5, $"text {color} became {Color(1, color)}");
+                    if ((r * 299 + g * 587 + b * 114) / 1000 >= 100 && Math.Max(r, Math.Max(g, b)) - Math.Min(r, Math.Min(g, b)) <= 64) Assert.True(Contrast(Color(4, color), "F0F0F0") >= 4.5, $"wide area {color} became {Color(4, color)}");
+                    if ((r * 299 + g * 587 + b * 114) / 1000 >= 190) Assert.True(Contrast(Color(0, color), "F0F0F0") >= 4.5, $"background {color} became {Color(0, color)}");
+                    Assert.Equal(Color(0, color), Color(0, Color(0, color))); // drawn twice (a function inside another): the same
+                }
+    }
+}

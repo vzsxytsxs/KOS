@@ -30,6 +30,16 @@ public sealed class PhoneWebPageTests
         Assert.Equal(Files.Order(), embedded.Order());
     }
 
+    /// <summary>Automatic (0) can be seen and chosen on the page too, and what it sends for each choice is the number the PC takes.</summary>
+    [Fact]
+    public void The_number_of_threads_has_automatic_first_and_sends_its_place()
+    {
+        var js = File.ReadAllText(Path.Combine(Site(), "app.js"));
+        Assert.Contains("seg([t(\"heavy_auto\"), \"1\", \"2\", \"3\", \"4\"], value, enabled, 3, (i) => set(o.key, i))", js);
+        Assert.Equal(2, Regex.Matches(js, "heavy_auto: ").Count); // both languages
+        foreach (var value in Enumerable.Range(0, 5)) Assert.Null(PhoneOptions.Apply(new GovernorConfig(), "heavyThreads", value));
+    }
+
     [Fact]
     public void The_page_asks_nothing_of_another_origin()
     {

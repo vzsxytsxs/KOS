@@ -46,14 +46,18 @@ public static class UserLaunch
         Log.Info($"Gamemode: started {commandLine} (pid {pi.dwProcessId})");
     }
 
-    /// <summary>Starts a program (already checked by the caller) as the normal user, without waiting.</summary>
-    internal static void StartProgram(string path)
+    /// <summary>Starts a program (already checked by the caller) as the normal user, without waiting. Its pid and start time (0 when it couldn't be read).</summary>
+    internal static (int Pid, long Create) StartProgram(string path)
     {
         var pi = Create(path, $"\"{path}\"");
+        GetProcessTimes(pi.hProcess, out var created, out _, out _, out _);
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
         Log.Info($"Started {path} (pid {pi.dwProcessId}) as the normal user.");
+        return ((int)pi.dwProcessId, created);
     }
+
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
 
     /// <summary>Runs a program as the normal user and waits for it: its exit code, or null when it didn't end in time (it's ended then).</summary>
     internal static uint? Run(string path, string commandLine, int timeoutMs)

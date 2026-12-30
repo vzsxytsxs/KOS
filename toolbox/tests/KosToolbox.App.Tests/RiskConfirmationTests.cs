@@ -94,6 +94,7 @@ public sealed class RiskConfirmationTests : IDisposable
     {
         var tweak = Entry(TweakRisk.Normal);
         tweak.Ask = o => o == Tweak.Off ? "Download it?" : null;
+        tweak.AskTexts = (Txt.OpenShellAskTitle, Txt.OpenShellAskApply);
         var (confirmer, engine) = (new FakeConfirmer(false), new FakeEngine());
         var vm = await Loaded(tweak, confirmer, engine);
 
@@ -102,6 +103,30 @@ public sealed class RiskConfirmationTests : IDisposable
         Assert.Empty(engine.Applied);
         var asked = Assert.Single(confirmer.Asked);
         Assert.Equal((Txt.OpenShellAskTitle, "Download it?", Txt.OpenShellAskApply), asked);
+    }
+
+    /// <summary>The real entry with anti-cheat compatibility on: Cancel turns nothing on, "Turn on" applies it once.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DarkFileDialogsWithAntiCheatCompatibilityOnAreNotTurnedOnWithoutTheConfirmation(bool answer)
+    {
+        var was = Core.SystemInfo.AntiCheatCompat.OnOverride;
+        try
+        {
+            Core.SystemInfo.AntiCheatCompat.OnOverride = () => true;
+            var real = Core.Catalog.KosCatalog.Find("dark-file-dialogs")!;
+            var tweak = Entry(TweakRisk.Normal);
+            (tweak.Ask, tweak.AskTexts) = (real.Ask, real.AskTexts);
+            var (confirmer, engine) = (new FakeConfirmer(answer), new FakeEngine());
+            var vm = await Loaded(tweak, confirmer, engine);
+
+            Assert.Equal(answer, await vm.ApplyAsync(Tweak.On));
+
+            Assert.Equal(answer ? [Tweak.On] : [], engine.Applied);
+            Assert.Equal((Txt.DarkFileDialogsAskTitle, Txt.DarkFileDialogsAsk, Txt.DarkFileDialogsAskApply), Assert.Single(confirmer.Asked));
+        }
+        finally { Core.SystemInfo.AntiCheatCompat.OnOverride = was; }
     }
 
     [Fact]

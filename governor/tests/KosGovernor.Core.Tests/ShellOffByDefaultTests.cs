@@ -13,7 +13,7 @@ public class ShellOffByDefaultTests
     [Fact]
     public void WithoutAnySwitchNoProgramGetsTheDll()
     {
-        Assert.Empty(DarkApps.Paths(DarkApps.Apps, _ => null, Windows));
+        Assert.Empty(DarkApps.Switches(_ => null));
         Assert.Empty(DarkApps.Paths(DarkApps.FolderApps, _ => null, Windows));
         Assert.Empty(DarkApps.Paths(DarkApps.MenuApps, _ => null, Windows));
     }
@@ -21,11 +21,13 @@ public class ShellOffByDefaultTests
     [Fact]
     public void ASwitchThatIsZeroOrNotANumberDoesNotCount()
     {
-        foreach (var table in new[] { DarkApps.Apps, DarkApps.FolderApps, DarkApps.MenuApps })
+        foreach (var table in new[] { DarkApps.FolderApps, DarkApps.MenuApps })
         {
             Assert.Empty(DarkApps.Paths(table, _ => 0, Windows));
             Assert.Empty(DarkApps.Paths(table, _ => "1", Windows)); // registry data of the wrong type: off, not on
         }
+        Assert.Empty(DarkApps.Switches(_ => 0));
+        Assert.Empty(DarkApps.Switches(_ => "1"));
     }
 
     [Fact]
@@ -44,7 +46,7 @@ public class ShellOffByDefaultTests
     public void TheSwitchesDoTurnItOn()
     {
         // The positive control: the checks above are not vacuous.
-        Assert.NotEmpty(DarkApps.Paths(DarkApps.Apps, n => n == "DarkRegedit" ? 1 : null, Windows));
+        Assert.NotEmpty(DarkApps.Switches(n => n == "DarkWindows" ? 1 : null));
         Assert.NotEmpty(DarkApps.Paths(DarkApps.FolderApps, n => n == "NoBlankFolders" ? 1 : null, Windows));
         Assert.NotEmpty(DarkApps.Paths(DarkApps.MenuApps, n => n == "MenuIcons" ? 1 : null, Windows));
         var (look, _, _) = ShellHost.Wanted((key, name) => key.EndsWith(@"TheKOS\Shell") && name == "TransparentTaskbar" ? 1 : null);

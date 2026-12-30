@@ -258,9 +258,9 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
         return consequence is null || Ask(_confirmer, Tweak, Name, consequence);
     }
 
-    /// <summary>A download question (Open-Shell) is its own dialog: it installs something, it doesn't lower a protection.</summary>
+    /// <summary>An entry's own question (Open-Shell's download, dark file dialogs with anti-cheat compatibility on) is its own dialog: it doesn't lower a protection.</summary>
     internal static bool Ask(IRiskConfirmer confirmer, Tweak tweak, string name, string consequence) => tweak.Risk == TweakRisk.Normal && tweak.Ask is not null
-        ? confirmer.Confirm(Txt.OpenShellAskTitle, consequence, Txt.OpenShellAskApply)
+        ? confirmer.Confirm(tweak.AskTexts.Title, consequence, tweak.AskTexts.Apply)
         : confirmer.Confirm(Txt.RiskTitle(name), Txt.RiskMessage(consequence), Txt.RiskApply);
 
     internal async Task RestoreAsync(RestoreTarget target)

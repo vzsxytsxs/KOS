@@ -229,7 +229,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                 Connection? connection = null;
                 var allowed = _allowed(remote);
                 lock (_lock)
-                    if (allowed && !Blocked(remote) && _connections.Count(c => c.Web == web && c.Link is null) < max
+                    if (!_stopped && allowed && !Blocked(remote) && _connections.Count(c => c.Web == web && c.Link is null) < max
                         && _connections.Count(c => c.Web == web && c.Device is null && c.Remote.Equals(remote)) < unsigned)
                         _connections.Add(connection = new Connection(this, client, remote, web));
                 if (connection is null)
@@ -312,20 +312,32 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         }
     }
 
+    /// <summary>
+    /// The readings' only thread. <see cref="_sampler"/> is cleared after the sensors closed, never before: a phone that signs in during the
+    /// close finds this thread, which opens them again itself (a second thread's sensors would be closed by the first one's close).
+    /// </summary>
     void SampleLoop()
+    {
+        while (!_stopped)
+        {
+            SampleWhileInFront();
+            lock (_lock) if (!_connections.Any(c => c.InFront)) { _sampler = null; return; }
+        }
+    }
+
+    /// <summary>Opens the sensors, sends the readings until no phone has the app open, and closes them.</summary>
+    void SampleWhileInFront()
     {
         try
         {
             try { using (TaskMeter.Measure(EngineTask.Phone)) _host.Sampling(true); }
             catch (Exception ex) { Log.Warn($"Phone API: opening the sensors failed: {ex.Message}"); }
+            _poke.Reset(); // a sign-in during the last close: the reading below answers it, not a second one right after
             while (!_stopped)
             {
                 List<Connection> signedIn;
-                lock (_lock)
-                {
-                    signedIn = _connections.Where(c => c.InFront).ToList(); // a background connection alone reads no sensor
-                    if (signedIn.Count == 0) { _sampler = null; break; }
-                }
+                lock (_lock) signedIn = _connections.Where(c => c.InFront).ToList(); // a background connection alone reads no sensor
+                if (signedIn.Count == 0) break;
                 using (TaskMeter.Measure(EngineTask.Phone))
                 {
                     PhoneSnapshot now;
@@ -340,7 +352,6 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         {
             try { _host.Sampling(false); }
             catch (Exception ex) { Log.Warn($"Phone API: closing the sensors failed: {ex.Message}"); }
-            lock (_lock) if (_sampler == Thread.CurrentThread) _sampler = null;
         }
     }
 
@@ -359,11 +370,12 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         _listener?.Stop(); // closes the port: the accept loop ends
         _webListener?.Stop();
         List<Connection> open;
-        lock (_lock) open = _connections.ToList();
+        Thread? sampler;
+        lock (_lock) (open, sampler) = (_connections.ToList(), _sampler); // under _lock: a readings' thread seen here has started
         foreach (var c in open) c.Close(); // outside _lock, as in Update
         _poke.Set();
         foreach (var t in _accept) t.Join(2000);
-        _sampler?.Join(2000);
+        sampler?.Join(2000);
     }
 
     /// <summary>One phone's connection, on its own thread: TLS, then a pair or auth line first, then requests until it closes.</summary>
