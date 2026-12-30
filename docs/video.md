@@ -29,6 +29,8 @@ format Windows has no reader for, a video Windows has no decoder for, a Windows 
 | F11, a double click on the video, Esc | Full screen, and out of it |
 | Page Up, Page Down | The previous and the next video of the folder, by name |
 | Ctrl+E | The cut's bar; I and O mark where the part starts and ends, Ctrl+S saves a copy |
+| V | Subtitles off, on |
+| G, H | Subtitles 0.1 s earlier, later |
 | Ctrl+I | The info panel: the file, its tracks, the metadata found, "Remove all metadata" |
 | Ctrl+O | Open |
 
@@ -36,6 +38,22 @@ One frame back is exact in the MP4 family, where the app reads each frame's time
 step back, 1/24 of a second. Over 60 frames a second a step back is 16 ms (two frames at 120).
 
 The language is KOS's (`HKCU\Software\TheKOS`, `Language`), English or Portuguese (Brazil); every text is in `shell/video/Text.h`.
+
+## Subtitles
+
+A `.srt` or `.vtt` file beside the video with the same name is shown by itself, with or without a language in the name (`film.srt`,
+`film.pt-BR.srt`, `film.en.forced.srt`). With several, Windows' language comes first, then the one without a language. Dropping a
+subtitle file on the window, or choosing it with Ctrl+O, adds it to the video on screen. Nothing is downloaded.
+
+White with a dark outline, at the bottom of the picture and centred, above the controls while they lie over the video. The button
+(it shows only when there is a subtitle) has Off, each file by its language or name, **Open file...** and the text size (small,
+medium, large). The player remembers the size and whether subtitles are used (`HKCU\Software\TheKOS\Media`,
+`VideoSubtitleSize` 0-2 and `VideoSubtitles` 0/1). The delay counts for the video on screen only and isn't saved.
+
+- UTF-8 (with or without BOM), UTF-16, and otherwise Windows' code page, so accents in old files come out right.
+- Italic, bold and line breaks work; other marks (`<font>`, `<u>`, VTT classes and voices, `{\an8}`) are removed, so every line
+  shows at the bottom. Lines that overlap show together (up to 6).
+- A subtitle file is untrusted: 8 MB, 30 000 cues and 1 000 characters a cue at most; a broken cue is skipped, the rest is shown.
 
 ## Formats
 
@@ -167,7 +185,7 @@ It plays what Windows plays, and no more:
 - **FLV** doesn't open: Windows has no reader for it.
 - **AC-3 and DTS sound** is silent where Windows has no decoder for it; the window says which sound it couldn't play.
 - **HEVC and AV1 video** play only where Windows has the decoder (its video extensions); where it doesn't, the window says so.
-- **Subtitles** aren't shown, neither a file's own subtitle tracks nor a subtitle file beside it.
+- **Subtitles inside a video** (a file's own subtitle tracks) aren't shown, only `.srt` and `.vtt` files.
 - **Cutting, removing the sound and removing metadata** work on the MP4 family only. Any other format plays with those buttons off,
   and each button's tip says why.
 - No playlists, no playback speed, no conversion between formats, no joining of different files.

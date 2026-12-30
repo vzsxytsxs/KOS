@@ -106,7 +106,22 @@ namespace KosVideo::Text
     inline const Pair UnknownFormat{ L"KOS Video doesn't play this format. It plays what Windows plays: MP4, MOV, MKV, WebM, AVI, WMV, TS, MPG; not FLV", L"O KOS Video n\u00E3o reproduz este formato. Ele reproduz o que o Windows reproduz: MP4, MOV, MKV, WebM, AVI, WMV, TS, MPG; n\u00E3o FLV" };
     inline const Pair NoVideoDecoder{ L"This Windows has no decoder for this video (%s)", L"Este Windows n\u00E3o tem decodificador para este v\u00EDdeo (%s)" };
     inline const Pair NoSoundDecoder{ L"Playing without sound: Windows has no decoder for it (%s). AC-3 and DTS are not supported", L"Reproduzindo sem som: o Windows n\u00E3o tem decodificador para ele (%s). AC-3 e DTS n\u00E3o s\u00E3o suportados" };
-    inline const Pair SubtitlesNotShown{ L"This video has subtitles inside. KOS Video doesn't show subtitles", L"Este v\u00EDdeo tem legendas embutidas. O KOS Video n\u00E3o mostra legendas" };
+    inline const Pair SubtitlesNotShown{ L"This video has subtitles inside. KOS Video doesn't show subtitles from inside a video, only from a .srt or .vtt file", L"Este v\u00EDdeo tem legendas embutidas. O KOS Video n\u00E3o mostra legendas de dentro do v\u00EDdeo, s\u00F3 de um arquivo .srt ou .vtt" };
+
+    // ---- Subtitles ----
+    inline const Pair Subtitles{ L"Subtitles (V turns them on or off)", L"Legendas (V liga ou desliga)" };
+    inline const Pair SubtitlesOff{ L"Off", L"Desligado" };
+    inline const Pair SubtitlesOpen{ L"Open file...", L"Abrir arquivo..." };
+    inline const Pair SubtitleSize{ L"Text size", L"Tamanho do texto" };
+    inline const Pair SizeSmall{ L"Small", L"Pequeno" };
+    inline const Pair SizeMedium{ L"Medium", L"M\u00E9dio" };
+    inline const Pair SizeLarge{ L"Large", L"Grande" };
+    inline const Pair SubtitleFilter{ L"Subtitles (.srt, .vtt)", L"Legendas (.srt, .vtt)" };
+    inline const Pair SubtitleOpenTitle{ L"Open a subtitle file", L"Abrir um arquivo de legenda" };
+    inline const Pair SubtitleUnreadable{ L"No subtitles could be read from %s", L"N\u00E3o foi poss\u00EDvel ler legendas de %s" };
+    inline const Pair SubtitleNoVideo{ L"Open the video first, then its subtitle file", L"Abra o v\u00EDdeo primeiro, depois o arquivo de legenda" };
+    /// The delay, with its sign: "+0.2".
+    inline const Pair SubtitleDelay{ L"Subtitle delay: %s s", L"Atraso da legenda: %s s" };
 
     // ---- The information panel ----
     inline const Pair InfoTitle{ L"Information", L"Informa\u00E7\u00F5es" };
