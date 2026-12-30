@@ -56,7 +56,10 @@ public class ElevatedPowerShellTests
         return output.Result + error;
     }
 
-    const string Probe = "-NoProfile -NonInteractive -Command \"Invoke-KosPlanted; Start-Sleep -Milliseconds 500; $env:PSModulePath\""; // REPRO
+    // ProcessRunner reads standard output and error on separate threads, so either can come first: the path is found by its
+    // marker, never by its line number. The probe writes to standard error before anything else, so counting lines fails every time.
+    const string Probe = "-NoProfile -NonInteractive -Command \"[Console]::Error.WriteLine('first'); Start-Sleep -Milliseconds 300; 'PATH=' + $env:PSModulePath; Invoke-KosPlanted\"";
+    static string PathLine(string output) => output.Split('\n').Single(l => l.StartsWith("PATH=", StringComparison.Ordinal))["PATH=".Length..].Trim();
 
     [Fact]
     public async Task ProcessRunnersPowerShellDoesNotLoadAModuleFromTheInheritedPath()
@@ -68,7 +71,7 @@ public class ElevatedPowerShellTests
         var r = await ProcessRunner.RunAsync(PowerShell, Probe);
         Assert.DoesNotContain("PLANTED-RAN", r.Output);
         Assert.Contains("Invoke-KosPlanted", r.Output); // "is not recognized"
-        var path = r.Output.Split('\n')[0].Trim();
+        var path = PathLine(r.Output);
         Assert.DoesNotContain(planted.Folder, path, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), path, StringComparison.OrdinalIgnoreCase);
         // PowerShell adds Program Files' folder (administrators only) to the pinned one, nothing else.
@@ -82,7 +85,7 @@ public class ElevatedPowerShellTests
         using var planted = new PlantedModule();
         var r = await ProcessRunner.RunAsync(PowerShell, Probe, environment: new Dictionary<string, string> { ["PSModulePath"] = planted.Folder });
         Assert.DoesNotContain("PLANTED-RAN", r.Output);
-        Assert.DoesNotContain(planted.Folder, r.Output.Split('\n')[0], StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(planted.Folder, PathLine(r.Output), StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]

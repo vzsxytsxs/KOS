@@ -256,8 +256,9 @@ public sealed partial class PhoneServerTests
 
     int LinkCount()
     {
-        var all = (System.Collections.IList)typeof(PhoneServer).GetField("_connections", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(_server)!;
-        return all.Cast<object>().Select(x => { Thread.Sleep(50); return x; }).ToArray().Count(c => c.GetType().GetProperty("Link")!.GetValue(c) is not null); // REPRO
+        object Private(string field) => typeof(PhoneServer).GetField(field, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!.GetValue(_server)!;
+        lock (Private("_lock")) // the server removes connections while this counts
+            return ((System.Collections.IEnumerable)Private("_connections")).Cast<object>().Count(c => c.GetType().GetProperty("Link")!.GetValue(c) is not null);
     }
 
     [Fact]
