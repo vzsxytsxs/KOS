@@ -33,6 +33,17 @@ namespace KosStart
     /// The battery's glyph: ten steps.
     inline wchar_t BatteryGlyph(int percent) { return static_cast<wchar_t>(0xE850 + std::clamp(percent / 10, 0, 9)); }
 
+    // ---------- open and close ----------
+    /// What a press on the taskbar (key: a shortcut instead) does to the panel's window, which shows one view at a time. shown: the view on
+    /// screen (-1: none); hidden: the one shown last, and since: how long ago it closed (ms); want: the press's own. The same view closes;
+    /// another one takes its place; and the click whose focus change just closed that same view isn't a reopen.
+    enum class PanelStep { Open = 0, Close = 1, Switch = 2, Nothing = 3 };
+    inline PanelStep PanelPress(int shown, int hidden, unsigned long long since, int want, bool key)
+    {
+        if (shown >= 0) return shown == want ? PanelStep::Close : PanelStep::Switch;
+        return !key && hidden == want && since <= 300 ? PanelStep::Nothing : PanelStep::Open;
+    }
+
     // ---------- motion ----------
     /// A value on its way to another in Ms milliseconds. Asked for another one midway (GlideTo), it leaves from what is on screen.
     struct Glide { float From = 0, To = 0; double Start = 0; float Ms = 0; };

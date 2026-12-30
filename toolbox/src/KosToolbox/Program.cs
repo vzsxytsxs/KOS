@@ -100,7 +100,7 @@ public static class Program
             catch (Exception ex) { Log.Error("Equalizer: moving the effect's registration to KOS Toolbox's folder failed", ex); return 1; }
         }
 
-        if (!Views.SingleInstance.Claim("KosToolbox", equalizer: args is ["--equalizer"])) return 0; // already open: its window comes to the front
+        if (!Views.SingleInstance.Claim("KosToolbox", equalizer: args is ["--equalizer"], open: args)) return 0; // already open: its window comes to the front, on the page asked for
         WarmUp();
         App.Phase("runtime");
         var app = new App();

@@ -174,6 +174,68 @@
   },
   {
     "type": "tweak",
+    "id": "kos-start-clock",
+    "kind": "choice",
+    "name": "Calendar and notifications style",
+    "description": "What KOS Start opens from the Windows 11 taskbar's clock and with Win+N. Separate: the clock opens the calendar, Win+N the notifications. Together: either opens both, the notifications above the calendar. Applies the next time one opens.",
+    "pt": {
+      "name": "Estilo do calendário e das notificações",
+      "description": "O que o KOS Start abre pelo relógio da barra de tarefas do Windows 11 e com Win+N. Separados: o relógio abre o calendário, Win+N abre as notificações. Juntos: qualquer um dos dois abre os dois, as notificações em cima do calendário. Vale na próxima vez que um deles abrir.",
+      "options": {"separate": "Separados", "together": "Juntos"}
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "options": [
+      {"key": "separate", "label": "Separate"},
+      {"key": "together", "label": "Together"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "PanelsTogether", "kind": "DWord", "targets": {"separate": null, "together": "1"}}
+    ],
+    "kosDefault": "separate",
+    "source": "shell\\start\\Panel.h (CalendarToggle)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-quiet-gamemode",
+    "kind": "toggle",
+    "name": "Do Not Disturb in gamemode (KOS notifications)",
+    "description": "While gamemode is on, KOS's own notices go to KOS Start's notifications list (Win+N) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch's, KOS Firewall's and KOS Start's own problems, gamemode turning on, a call on the phone or the text it copied here, and what KOS's screenshots, instant replay, quick panel and couch mode say (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu.",
+    "pt": {
+      "name": "Não perturbe no modo jogo (avisos do KOS)",
+      "description": "Com o modo jogo ligado, os avisos do próprio KOS vão para a lista de notificações do KOS Start (Win+N) sem aparecer na tela; o Não perturbe ligado à mão continua ligado depois do jogo. Estes continuam aparecendo: os do killswitch da rede, os problemas do KOS Firewall e do KOS Start, o modo jogo ligando, uma ligação no celular ou o texto que ele copiou aqui e o que as capturas de tela, o replay, o painel rápido e o modo sofá do KOS dizem (um clipe salvo). Desligado, os avisos aparecem durante o jogo como sempre. Só com o KOS Start como menu Iniciar."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "QuietInGamemode", "kind": "DWord", "targets": {"on": null, "off": "0"}}
+    ],
+    "kosDefault": "on",
+    "source": "governor\\src\\KosGovernor.Core\\Ui\\NoticeList.cs (Quiet)"
+  },
+  {
+    "type": "tweak",
+    "id": "kos-app-notices",
+    "kind": "toggle",
+    "name": "Other apps' notifications in KOS Start",
+    "description": "KOS Start's notifications list (Win+N) also shows the other apps' notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS's Do Not Disturb doesn't hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn't document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows' own list; Clear empties that one too, for the apps listed at that moment. Applies the next time the list opens.",
+    "pt": {
+      "name": "Notificações dos outros apps no KOS Start",
+      "description": "A lista de notificações do KOS Start (Win+N) também mostra as dos outros apps: ler inteiras, abrir o app, dispensar. O Windows continua mostrando os avisos na tela, e o Não perturbe do KOS não segura esses. Precisa das Notificações ligadas (Ajustes, Sistema), o que pede reiniciar. O KOS só lê o arquivo onde o Windows guarda os avisos, cujo formato a Microsoft não documenta: uma atualização do Windows pode fazer a lista parar de mostrá-los. Um aviso dispensado aqui pode continuar na lista do próprio Windows; Limpar esvazia essa também, só dos apps que estão na lista naquele momento. Vale na próxima vez que a lista abrir."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "AppNotices", "kind": "DWord", "targets": {"on": "1", "off": null}}
+    ],
+    "kosDefault": "off",
+    "source": "shell\\start\\AppNotices.h"
+  },
+  {
+    "type": "tweak",
     "id": "kos-start-cpu-drawing",
     "kind": "toggle",
     "name": "KOS Start: draw with the processor",
@@ -234,10 +296,10 @@
     "id": "shell-experience-host",
     "kind": "toggle",
     "name": "Windows notifications and calendar (ShellExperienceHost)",
-    "description": "The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, the notification and calendar panel (the clock, Win+N), Windows' own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then.",
+    "description": "The Windows app that shows several of its panels. Off renames ShellExperienceHost.exe to .old, so it never runs, for every account on this PC. You lose: notification pop-ups, Windows' notification and calendar panel (Win+N, the bell and the clock; with KOS Start on the Windows 11 taskbar and the bell hidden, the clock opens KOS's own calendar instead), Windows' own right-click menu on taskbar apps (KOS Start has its own) and the Share window; on a Windows 10-style taskbar also the volume, network and clock windows. The volume indicator and the quick panel stay. On brings everything back at once. A Windows update can put the file back: turn it off again then.",
     "pt": {
       "name": "Notificações e calendário do Windows (ShellExperienceHost)",
-      "description": "O app do Windows que mostra vários dos painéis dele. Desligado renomeia o ShellExperienceHost.exe para .old, então ele nunca roda, em nenhuma conta deste PC. Você perde: os avisos de notificação, o painel de notificações e calendário (o relógio, Win+N), o menu do botão direito do próprio Windows nos apps da barra de tarefas (o KOS Start tem o dele) e a janela Compartilhar; numa barra de tarefas estilo Windows 10, também as janelas de volume, rede e relógio. O indicador de volume e o painel rápido continuam. Ligado traz tudo de volta na hora. Uma atualização do Windows pode trazer o arquivo de volta: nesse caso, desligue de novo."
+      "description": "O app do Windows que mostra vários dos painéis dele. Desligado renomeia o ShellExperienceHost.exe para .old, então ele nunca roda, em nenhuma conta deste PC. Você perde: os avisos de notificação, o painel de notificações e calendário do Windows (Win+N, o sino e o relógio; com o KOS Start na barra do Windows 11 e o sino escondido, o relógio abre o calendário do KOS), o menu do botão direito do próprio Windows nos apps da barra de tarefas (o KOS Start tem o dele) e a janela Compartilhar; numa barra de tarefas estilo Windows 10, também as janelas de volume, rede e relógio. O indicador de volume e o painel rápido continuam. Ligado traz tudo de volta na hora. Uma atualização do Windows pode trazer o arquivo de volta: nesse caso, desligue de novo."
     },
     "page": "windows",
     "tab": "System",
