@@ -66,6 +66,8 @@ public sealed class Tweak
     public string? LessSecureOption { get; set; }
     /// <summary>Read when the <see cref="SecurityNote"/> warning shows: what applies to this PC (anti-cheats installed), or null.</summary>
     public Func<string?>? SecurityDetail { get; set; }
+    /// <summary>Read with the state: something that keeps the chosen option from working now (a shortcut another program has), or null.</summary>
+    public Func<string?>? Warning { get; set; }
     /// <summary>
     /// High: applying the risky option (<see cref="LessSecureOption"/> and <see cref="RiskAlsoOptions"/>) asks for confirmation first,
     /// stating <see cref="RiskNote"/>. Every other change is applied directly, with a warning toast afterwards where one exists.

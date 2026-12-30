@@ -68,8 +68,9 @@ public static class EngineHost
         QuickPanelHost? panelState = null;
         BarHost? barState = null;
         CouchHost? couchState = null;
+        ClipHost? clipState = null;
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Notice(title, text, warning: true));
-        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState, couchState), sample), firewall.Answer);
+        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState, couchState, clipState), sample), firewall.Answer);
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
@@ -84,6 +85,7 @@ public static class EngineHost
             report.Sections.Any(s => s.Lines.Any(l => l.Warning)), Click: () => Tray.Open(ToolboxPath, "--page", "stability"), StillValid: () => true));
         var shell = new ShellHost(text => tray.Notice(Txt.EngTaskbarStyle, text, warning: true));
         var start = new StartHost(text => tray.Notice("KOS Start", text, warning: true)); // its own notice: the way back when no Start menu opens
+        var clip = clipState = new ClipHost((title, text) => tray.Notice(title, text, warning: true)); // KOS's clipboard history (KosClip.exe), off until the toolbox turns it on
         // The instant replay: KosReplay.exe runs only while it is wanted (on, and gamemode on unless it records always).
         using var replay = new ReplayHost(() => engine.Config, () => engine.Gamemode, () => engine.GameSettings, () => GameWindow(engine), tray.Notice);
         replayState = ReplayHost.Current = replay;
@@ -149,6 +151,8 @@ public static class EngineHost
                 SyncReplay(replay);
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }
+                try { clip.Sync(); }
+                catch (Exception ex) { Log.Error("Clipboard history check failed", ex); }
                 try { if (KosToolbox.Core.Settings.TaskManagerApp.Heal(Environment.TickCount64)) Log.Info("KOS Tasks' file is gone: the task manager from before it is back"); }
                 catch (Exception ex) { Log.Error("Checking the task manager failed", ex); }
                 tray.Refresh();
@@ -263,7 +267,7 @@ public static class EngineHost
     }
 
     /// <summary>What the status window's lines are built from; the files are read only while it is open.</summary>
-    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel, BarHost? bar, CouchHost? couch)
+    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel, BarHost? bar, CouchHost? couch, ClipHost? clip)
     {
         static T? Try<T>(Func<T?> read) where T : class
         {
@@ -287,7 +291,7 @@ public static class EngineHost
             EqualizerBypassed = KosToolbox.Core.Audio.EqConfig.Bypassed,
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
-            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? Txt.Off, Panel = panel?.State ?? Txt.Off, Bar = bar?.State ?? Txt.Off, Couch = couch?.State ?? Txt.Off,
+            PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? Txt.Off, Panel = panel?.State ?? Txt.Off, Bar = bar?.State ?? Txt.Off, Couch = couch?.State ?? Txt.Off, Clip = clip?.State ?? Txt.Off,
             ReplayRecording = replay?.Recording == true, PanelOn = panel?.On == true,
         };
     }
