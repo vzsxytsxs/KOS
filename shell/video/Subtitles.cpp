@@ -27,20 +27,6 @@ namespace KosVideo::Subtitles
             return text;
         }
 
-        std::wstring Decode(const std::string& bytes, unsigned codePage)
-        {
-            if (bytes.empty()) return L"";
-            if (bytes.compare(0, 3, "\xEF\xBB\xBF") == 0) return From(CP_UTF8, 0, bytes.data() + 3, bytes.size() - 3);
-            if (bytes.compare(0, 2, "\xFF\xFE") == 0) return Utf16(bytes, 2, false);
-            if (bytes.compare(0, 2, "\xFE\xFF") == 0) return Utf16(bytes, 2, true);
-            if (bytes.size() >= 4 && bytes[0] && !bytes[1] && bytes[2] && !bytes[3]) return Utf16(bytes, 0, false);
-            std::wstring text = From(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), bytes.size());
-            if (!text.empty()) return text;
-            if (!codePage) codePage = GetACP();
-            // "UTF-8 everywhere" Windows: the old files that aren't UTF-8 are Western ones far more often than anything else
-            return From(codePage == CP_UTF8 ? 1252 : codePage, 0, bytes.data(), bytes.size());
-        }
-
         /// "[hh:]mm:ss,mmm" (or '.') at `at`; -1 when it isn't one. Hours to 4 digits, the fraction any number of digits.
         int64_t ReadTime(const std::wstring& s, size_t& at)
         {
@@ -166,6 +152,28 @@ namespace KosVideo::Subtitles
         std::wstring Primary(const std::wstring& tag) { return tag.substr(0, tag.find_first_of(L"-_")); }
     }
 
+    std::wstring Decode(const std::string& bytes, unsigned codePage)
+    {
+        if (bytes.empty()) return L"";
+        if (bytes.compare(0, 3, "\xEF\xBB\xBF") == 0) return From(CP_UTF8, 0, bytes.data() + 3, bytes.size() - 3);
+        if (bytes.compare(0, 2, "\xFF\xFE") == 0) return Utf16(bytes, 2, false);
+        if (bytes.compare(0, 2, "\xFE\xFF") == 0) return Utf16(bytes, 2, true);
+        if (bytes.size() >= 4 && bytes[0] && !bytes[1] && bytes[2] && !bytes[3]) return Utf16(bytes, 0, false);
+        std::wstring text = From(CP_UTF8, MB_ERR_INVALID_CHARS, bytes.data(), bytes.size());
+        if (!text.empty()) return text;
+        if (!codePage) codePage = GetACP();
+        // "UTF-8 everywhere" Windows: the old files that aren't UTF-8 are Western ones far more often than anything else
+        return From(codePage == CP_UTF8 ? 1252 : codePage, 0, bytes.data(), bytes.size());
+    }
+
+    bool MakeCue(int64_t from, int64_t to, const std::wstring& raw, Cue& cue)
+    {
+        cue = { from, to, {}, {} };
+        if (from < 0 || to <= from) return false;
+        Plain(raw, cue);
+        return !cue.Text.empty();
+    }
+
     std::vector<Cue> Parse(const std::string& bytes, unsigned codePage)
     {
         std::vector<Cue> cues;
@@ -186,12 +194,8 @@ namespace KosVideo::Subtitles
         bool inCue = false;
         const auto end = [&]
         {
-            if (inCue && to > from && cues.size() < MaxCues)
-            {
-                Cue cue{ from, to, {}, {} };
-                Plain(raw, cue);
-                if (!cue.Text.empty()) cues.push_back(std::move(cue));
-            }
+            Cue cue;
+            if (inCue && cues.size() < MaxCues && MakeCue(from, to, raw, cue)) cues.push_back(std::move(cue));
             inCue = false;
             raw.clear();
             last.clear();

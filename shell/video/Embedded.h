@@ -1,0 +1,39 @@
+#pragma once
+// The subtitle tracks inside a video, read by KOS Video itself (Windows' Media Foundation hands none of them to a player):
+// MP4 'tx3g' / QuickTime 'text' through VideoCore's sample tables, and Matroska's (MKV, WebM) SRT, ASS/SSA and WebVTT through
+// a small EBML reader. ASS shows as text, without its effects. Picture subtitles (PGS, VobSub) are listed and not shown.
+// The file is untrusted: every size is checked against the file, and tracks, cues, block and text sizes are bounded.
+#include <functional>
+#include "Subtitles.h"
+
+namespace KosVideo::Subtitles
+{
+    constexpr size_t MaxEmbeddedTracks = 64;
+    constexpr size_t MaxBlock = 64 * 1024;             // one line's bytes
+    constexpr size_t MaxEmbeddedText = 4'000'000;      // characters, all tracks together
+
+    enum class Unusable { No, Picture, Format, Compressed };
+
+    struct Embedded
+    {
+        uint32_t Number = 0;           // the track's number in the file
+        std::wstring Language, Title;  // "por", "pt-BR", "" ; the track's own name
+        bool Default = false;
+        Unusable Why = Unusable::No;
+        std::vector<Cue> Cues;         // by start time
+    };
+
+    /// `progress` gets what was found so far, now and then while a long file is read; false from it stops the reading.
+    std::vector<Embedded> ReadEmbedded(const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress = {});
+
+    /// "por" or "pt-BR" as the language's own name ("português"); "" when it says nothing.
+    std::wstring LanguageName(const std::wstring& code);
+}
+
+#ifdef KOS_VIDEO_EXPORTS
+extern "C"
+{
+    /// Test only: ReadEmbedded as a dump: "#number|language|title|default|why" then one "from-to|text|italic|bold" line per cue.
+    __declspec(dllexport) int KosVideoSubtitleEmbedded(const wchar_t* path, wchar_t* out, int outLength);
+}
+#endif

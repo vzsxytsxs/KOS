@@ -108,6 +108,10 @@ namespace KosVideo
         bool Reordered = false;
         /// Where the track's data is in the file, one range per chunk.
         std::vector<Range> Chunks;
+        /// Subtitle tracks only: where each sample is (with Pts and Durations, the player reads the lines from them), and the
+        /// media's language as 'mdhd' packs it (three letters of five bits).
+        std::vector<Range> SampleRanges;
+        uint16_t Language = 0;
         // Video tracks only, one entry per sample in the stored (decode) order: when it is shown and for how long, in ticks, and
         // whether decoding can start at it. The times are the media's own: edit lists are not applied, as Windows' MP4 reader doesn't.
         std::vector<int64_t> Pts;

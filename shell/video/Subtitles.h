@@ -33,6 +33,12 @@ namespace KosVideo::Subtitles
     /// otherwise the code page given (0: this Windows'). SRT and WebVTT: the same reader takes both.
     std::vector<Cue> Parse(const std::string& bytes, unsigned codePage = 0);
 
+    /// Text from a file's bytes, the encoding told as Parse does.
+    std::wstring Decode(const std::string& bytes, unsigned codePage = 0);
+
+    /// A cue from text with SRT/VTT markup; false when nothing is left to show.
+    bool MakeCue(int64_t from, int64_t to, const std::wstring& raw, Cue& cue);
+
     /// The file's cues; empty when it can't be read, is too big or holds no cue.
     std::vector<Cue> Load(const wchar_t* path, unsigned codePage = 0);
 
