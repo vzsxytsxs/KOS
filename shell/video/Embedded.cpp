@@ -74,16 +74,18 @@ namespace KosVideo::Subtitles
                     at++;
                 }
                 std::wstring plain;
+                size_t end = text.find(L'}', at);
                 for (size_t i = at; i < text.size() && plain.size() < 2 * MaxCueText; i++)
                 {
                     if (text[i] == L'{')
                     {
-                        const size_t end = text.find(L'}', i);
+                        while (end != std::wstring::npos && end < i) end = text.find(L'}', i);
                         if (end != std::wstring::npos)
                         {
                             // drawing: what follows is a shape's coordinates, not words
-                            for (size_t p = text.find(L"\\p", i); p < end; p = text.find(L"\\p", p + 2))
-                                if (p + 2 < end && text[p + 2] >= L'1' && text[p + 2] <= L'9') return false;
+                            const std::wstring_view inside(text.data() + i, end - i);
+                            for (size_t p = inside.find(L"\\p"); p != std::wstring_view::npos; p = inside.find(L"\\p", p + 2))
+                                if (p + 2 < inside.size() && inside[p + 2] >= L'1' && inside[p + 2] <= L'9') return false;
                             i = end;
                             continue;
                         }
@@ -142,7 +144,7 @@ namespace KosVideo::Subtitles
             std::vector<uint64_t> numbers;   // of the text tracks, as `found` has them
             std::vector<size_t> where;
             std::vector<bool> ass;
-            uint64_t scale = 1'000'000, cluster = 0, groupEnd = 0, total = 0;
+            uint64_t scale = 1'000'000, cluster = 0, groupEnd = 0, total = 0, cues = 0;
             struct { bool Set = false; size_t Track = 0; int64_t Time = 0, Length = -1; std::string Bytes; } block;
             int64_t groupLength = -1;
             ULONGLONG told = GetTickCount64();
@@ -151,12 +153,12 @@ namespace KosVideo::Subtitles
             const auto ms = [&](int64_t ticks) { return static_cast<int64_t>(static_cast<double>(ticks) * scale / 1'000'000.0 + 0.5); };
             const auto finish = [&]
             {
-                if (block.Set && found[block.Track].Cues.size() < MaxCues && total < MaxEmbeddedText && block.Time >= 0 && block.Time < (int64_t{ 1 } << 40))
+                if (block.Set && found[block.Track].Cues.size() < MaxCues && cues < MaxEmbeddedCues && total < MaxEmbeddedText && block.Time >= 0 && block.Time < (int64_t{ 1 } << 40))
                 {
                     // without a duration: until the next line, or five seconds (set once all are read)
                     const int64_t from = ms(block.Time), to = block.Length > 0 && block.Length < (int64_t{ 1 } << 40) ? ms(block.Time + block.Length) : from + 5000;
                     Cue cue;
-                    if (TextCue(from, to, block.Bytes, ass[block.Track], cue)) { total += cue.Text.size(); found[block.Track].Cues.push_back(std::move(cue)); }
+                    if (TextCue(from, to, block.Bytes, ass[block.Track], cue)) { total += cue.Text.size(); cues++; found[block.Track].Cues.push_back(std::move(cue)); }
                 }
                 block.Set = false;
                 groupLength = -1;
@@ -191,6 +193,12 @@ namespace KosVideo::Subtitles
             // One flat walk: the containers that matter are entered (also those of unknown size, a recording's), the rest skipped.
             for (uint32_t count = 1; ElementAt(file, at, e); count++)
             {
+                // first: the containers below go on to the next element from the middle of the loop
+                if (progress && !(count & 255) && GetTickCount64() - told > 1000)
+                {
+                    told = GetTickCount64();
+                    if (!progress(found)) return {};
+                }
                 if (groupEnd && at >= groupEnd) { finish(); groupEnd = 0; }
                 switch (e.Id)
                 {
@@ -242,11 +250,6 @@ namespace KosVideo::Subtitles
                 }
                 if (e.Unknown || e.Size > file.Size - e.Data) break;   // cut short, or lying: what was read stays
                 at = e.Data + e.Size;
-                if (progress && !(count & 255) && GetTickCount64() - told > 1000)
-                {
-                    told = GetTickCount64();
-                    if (!progress(found)) return {};
-                }
             }
             finish();
             if (!listed) list();
@@ -259,7 +262,8 @@ namespace KosVideo::Subtitles
         {
             const Movie movie = InspectPath(path);
             std::vector<Embedded> found;
-            size_t total = 0;
+            size_t total = 0, cues = 0;
+            uint64_t readBytes = 0;
             ULONGLONG told = GetTickCount64();
             for (const Track& t : movie.Tracks)
             {
@@ -271,10 +275,16 @@ namespace KosVideo::Subtitles
                 else if (t.Codec != 'tx3g' && t.Codec != 'text') e.Why = Unusable::Format;
                 const size_t samples = (std::min)({ t.SampleRanges.size(), t.Pts.size(), t.Durations.size() });
                 std::string bytes;
-                for (size_t i = 0; e.Why == Unusable::No && i < samples && e.Cues.size() < MaxCues && total < MaxEmbeddedText; i++)
+                for (size_t i = 0; e.Why == Unusable::No && i < samples && e.Cues.size() < MaxCues && cues < MaxEmbeddedCues && total < MaxEmbeddedText && readBytes < MaxSampleBytes; i++)
                 {
+                    if (progress && !(i & 255) && GetTickCount64() - told > 1000)
+                    {
+                        told = GetTickCount64();
+                        if (!progress(found)) return {};
+                    }
                     const Range r = t.SampleRanges[i];
                     if (r.Size <= 2 || r.Size > MaxBlock || !file.Read(r.Offset, static_cast<size_t>(r.Size), bytes)) continue;
+                    readBytes += r.Size;
                     const size_t length = (std::min)(static_cast<size_t>(Number(bytes.substr(0, 2))), bytes.size() - 2);
                     if (!length || t.Pts[i] < 0 || !t.Timescale) continue;
                     std::string raw = bytes.substr(2, length);
@@ -310,12 +320,8 @@ namespace KosVideo::Subtitles
                         at += size;
                     }
                     total += cue.Text.size();
+                    cues++;
                     e.Cues.push_back(std::move(cue));
-                    if (progress && !(i & 255) && GetTickCount64() - told > 1000)
-                    {
-                        told = GetTickCount64();
-                        if (!progress(found)) return {};
-                    }
                 }
                 found.push_back(std::move(e));
             }
@@ -336,17 +342,27 @@ namespace KosVideo::Subtitles
             File file(path);
             std::string head;
             if (!file.Read(0, 8, head)) return found;
+            std::vector<size_t> sent;   // cues of each track already given
             const auto sorted = !progress ? std::function<bool(const std::vector<Embedded>&)>() : [&](const std::vector<Embedded>& so)
             {
-                auto copy = so;
-                SortByStart(copy);
-                return progress(copy);
+                std::vector<Embedded> fresh;
+                for (size_t i = 0; i < so.size(); i++)
+                {
+                    const Embedded& t = so[i];
+                    const bool more = i < sent.size();
+                    if (!more) sent.push_back(0);
+                    fresh.push_back({ t.Number, t.Language, t.Title, t.Default, t.Why, { t.Cues.begin() + static_cast<ptrdiff_t>(sent[i]), t.Cues.end() }, more });
+                    sent[i] = t.Cues.size();
+                }
+                SortByStart(fresh);
+                return progress(fresh);
             };
             // by what the file is, not by its name
             found = head.compare(0, 4, "\x1A\x45\xDF\xA3") == 0 ? ReadMatroska(file, sorted) : ReadMp4(file, path, sorted);
+            if (sorted) sorted(found);   // the rest, before the sort moves what `sent` counts
             SortByStart(found);
         }
-        catch (const std::bad_alloc&) { found.clear(); }
+        catch (const std::exception&) { found.clear(); }
         return found;
     }
 
@@ -366,8 +382,20 @@ namespace KosVideo::Subtitles
 int KosVideoSubtitleEmbedded(const wchar_t* path, wchar_t* out, int outLength)
 {
     using namespace KosVideo::Subtitles;
+    std::vector<Embedded> given;
+    const auto read = ReadEmbedded(path, [&](const std::vector<Embedded>& fresh)
+    {
+        for (size_t i = 0; i < fresh.size(); i++)
+        {
+            if (i >= given.size()) given.push_back(fresh[i]);
+            else given[i].Cues.insert(given[i].Cues.end(), fresh[i].Cues.begin(), fresh[i].Cues.end());
+        }
+        return true;
+    });
+    if (given.size() != read.size()) return -2;
+    for (size_t i = 0; i < read.size(); i++) if (given[i].Cues.size() != read[i].Cues.size()) return -2;
     std::wstring all;
-    for (const auto& t : ReadEmbedded(path))
+    for (const auto& t : read)
     {
         all += L"#" + std::to_wstring(t.Number) + L"|" + t.Language + L"|" + t.Title + L"|" + (t.Default ? L"1" : L"0") + L"|" + std::to_wstring(static_cast<int>(t.Why)) + L"\n";
         for (const auto& cue : t.Cues)

@@ -221,6 +221,7 @@ namespace
         std::wstring Path, Name;       // Path: the file, or "#n" for track n inside the video
         std::vector<Subs::Cue> Cues;
         std::wstring Why;              // not empty: listed and not shown, for this reason
+        bool More = false;             // from the worker: these cues follow the ones already listed
     };
     std::vector<SubtitleTrack> g_subs;   // of the video on screen
     int g_sub = -1, g_lastSub = 0;       // the one shown (-1: off), and the one V turns back on
@@ -453,7 +454,14 @@ namespace
         {
             const int at = SubtitleAt(t.Path);
             if (at < 0) g_subs.push_back(std::move(t));
-            else g_subs[static_cast<size_t>(at)] = std::move(t);
+            else if (!t.More) g_subs[static_cast<size_t>(at)] = std::move(t);
+            else
+            {
+                auto& cues = g_subs[static_cast<size_t>(at)].Cues;
+                cues.insert(cues.end(), std::make_move_iterator(t.Cues.begin()), std::make_move_iterator(t.Cues.end()));
+                const auto earlier = [](const Subs::Cue& a, const Subs::Cue& b) { return a.From < b.From; };
+                if (!std::is_sorted(cues.begin(), cues.end(), earlier)) std::stable_sort(cues.begin(), cues.end(), earlier);
+            }
         }
         g_subKey.clear();
         if (g_sub < 0 && !g_subPicked && g_choice.On)
@@ -482,7 +490,7 @@ namespace
                 name += (name.empty() ? L"" : L", ") + Fmt(T::SubtitleTrack(), t->Number);
             const std::wstring why = t->Why == Subs::Unusable::Picture ? T::SubtitlePicture() : t->Why == Subs::Unusable::Format ? T::SubtitleFormat()
                 : t->Why == Subs::Unusable::Compressed ? T::SubtitleCompressed() : L"";
-            list.push_back({ L"#" + std::to_wstring(t->Number), std::move(name), t->Cues, why });
+            list.push_back({ L"#" + std::to_wstring(t->Number), std::move(name), t->Cues, why, t->More });
         }
         return list;
     }
@@ -627,9 +635,10 @@ namespace
                         post(std::make_unique<std::vector<SubtitleTrack>>(Listed(inside)));
                         return g_reading == generation;
                     };
-                    if (g_reading == generation) send(Subs::ReadEmbedded(path.c_str(), send));
+                    if (g_reading == generation) Subs::ReadEmbedded(path.c_str(), send);
                 }
-                catch (...) {}
+                // out of memory: the video plays on, and the window says its subtitles couldn't be read
+                catch (const std::exception&) { PostMessageW(window, WM_APP_SUBTITLES, generation, 0); }
             }).detach();
         }
         Wake(1500);
@@ -969,6 +978,9 @@ namespace
             case EditError::Clean: text = T::CheckFailed(); break;
             default: text = Fmt(T::CantWrite(), result.Code); break;
         }
+        // A cut in the original's place is another timeline without the tracks inside: what was listed, and the delay, go.
+        // Opened again, the files beside it are found as for any video.
+        if (saved->Replace && !saved->Clean && result.Ok()) { g_subs.clear(); g_sub = -1; g_lastSub = 0; g_subPicked = false; g_delay = 0; g_subKey.clear(); }
         // The original was closed for the replace: opened again where it was, new or untouched.
         if (saved->Replace) Reopen(saved->At, g_resumePaused);
         else if (result.Ok()) g_list.clear(); // the copy is in the folder now: the list is made again when it is needed
@@ -1616,7 +1628,8 @@ namespace
             case WM_APP_SUBTITLES:
             {
                 std::unique_ptr<std::vector<SubtitleTrack>> found(reinterpret_cast<std::vector<SubtitleTrack>*>(lParam));
-                if (wParam == g_generation) SubtitlesFound(*found);
+                if (wParam != g_generation) return 0;
+                if (found) SubtitlesFound(*found); else Notice(Fmt(T::SubtitleUnreadable(), NameOf(g_path).c_str()), true);
                 return 0;
             }
             case WM_APP_SAVED:

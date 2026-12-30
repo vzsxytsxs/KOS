@@ -120,21 +120,26 @@ public sealed class KosVideoEmbeddedSubtitleTests : IDisposable
     static byte[] W(uint value) => Be(value, 4);
 
     /// <summary>An MP4 with one subtitle track of the given codec: the samples in one chunk at the start of 'mdat', a second each.</summary>
-    static byte[] Mp4(string codec, string language, params byte[][] samples)
+    static byte[] Mp4(string codec, string language, params byte[][] samples) => Mp4(codec, language, samples, 0);
+
+    /// <summary>`repeat` above zero: that many samples, each the first one's bytes again (a chunk each, at one offset).</summary>
+    static byte[] Mp4(string codec, string language, byte[][] samples, int repeat)
     {
+        var count = (uint)(repeat > 0 ? repeat : samples.Length);
+        var sizes = repeat > 0 ? Enumerable.Repeat(samples[0], repeat) : samples;
         var ftyp = Box("ftyp", Encoding.ASCII.GetBytes("isom"), W(0));
         var mdat = Box("mdat", Join(samples));
         var lang = (ushort)(((language[0] - 0x60) << 10) | ((language[1] - 0x60) << 5) | (language[2] - 0x60));
         var stbl = Box("stbl",
             Box("stsd", Full(W(1), Box(codec, new byte[8], new byte[38]))),
-            Box("stts", Full(W(1), W((uint)samples.Length), W(1000))),
-            Box("stsz", Full(W(0), W((uint)samples.Length), Join(samples.Select(s => W((uint)s.Length)).ToArray()))),
-            Box("stsc", Full(W(1), W(1), W((uint)samples.Length), W(1))),
-            Box("stco", Full(W(1), W((uint)ftyp.Length + 8))));
+            Box("stts", Full(W(1), W(count), W(1000))),
+            Box("stsz", Full(W(0), W(count), Join(sizes.Select(s => W((uint)s.Length)).ToArray()))),
+            Box("stsc", Full(W(1), W(1), W(repeat > 0 ? 1 : count), W(1))),
+            Box("stco", Full(W(repeat > 0 ? count : 1), Join(Enumerable.Repeat(W((uint)ftyp.Length + 8), repeat > 0 ? repeat : 1).ToArray()))));
         var trak = Box("trak",
             Box("tkhd", Full(W(0), W(0), W(1), new byte[68])),
             Box("mdia",
-                Box("mdhd", Full(W(0), W(0), W(1000), W((uint)samples.Length * 1000), Be(lang, 2), Be(0, 2))),
+                Box("mdhd", Full(W(0), W(0), W(1000), W(count * 1000), Be(lang, 2), Be(0, 2))),
                 Box("hdlr", Full(W(0), Encoding.ASCII.GetBytes("sbtl"), new byte[13])),
                 Box("minf", stbl)));
         return Join(ftyp, mdat, Box("moov", Box("mvhd", Full(W(0), W(0), W(1000), W(3000), new byte[80])), trak));
@@ -152,6 +157,34 @@ public sealed class KosVideoEmbeddedSubtitleTests : IDisposable
 
     [Fact]
     public void Mp4_another_format_is_listed_and_not_read() => Assert.Equal(["#1|eng||0|2"], Read(Mp4("wvtt", "eng", Tx("x"))));
+
+    // ---- hostile ----
+
+    [Fact]
+    public void Many_braces_in_an_ass_line_do_not_take_forever()
+    {
+        var line = Simple(2, 0, "0,0,,,,,,," + string.Concat(Enumerable.Repeat("{}", 32_000)) + "fim");
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        Assert.Equal(101, Read(Mkv(Entry(2, "S_TEXT/ASS"), Cluster(0, Enumerable.Repeat(line, 100).ToArray()))).Length);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(8), watch.Elapsed.ToString());
+    }
+
+    [Fact]
+    public void The_cues_of_all_tracks_have_one_limit()
+    {
+        var tracks = Join(Enumerable.Range(2, 4).Select(n => Entry((uint)n, "S_TEXT/UTF8")).ToArray());
+        var blocks = Join(Enumerable.Range(2, 4).Select(n => Simple((byte)n, 0, "x")).ToArray());
+        var lines = Read(Mkv(tracks, Cluster(0, Enumerable.Repeat(blocks, 30_000).ToArray())));
+        Assert.Equal(100_000, lines.Count(l => !l.StartsWith('#')));
+    }
+
+    [Fact]
+    public void A_table_naming_the_same_bytes_over_and_over_is_cut_off()
+    {
+        // 2 000 samples that are one and the same 65 000 bytes: 64 MB of them are read
+        var sample = Join(Tx("x"), new byte[65_000 - 3]);
+        Assert.Equal(1 + 1033, Read(Mp4("tx3g", "por", [sample], repeat: 2000)).Length);
+    }
 
     // ---- damage ----
 

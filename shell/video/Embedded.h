@@ -11,6 +11,8 @@ namespace KosVideo::Subtitles
     constexpr size_t MaxEmbeddedTracks = 64;
     constexpr size_t MaxBlock = 64 * 1024;             // one line's bytes
     constexpr size_t MaxEmbeddedText = 4'000'000;      // characters, all tracks together
+    constexpr size_t MaxEmbeddedCues = 100'000;        // all tracks together (each also under MaxCues)
+    constexpr uint64_t MaxSampleBytes = 64 << 20;      // of an MP4's samples read: its table may name the same bytes over and over
 
     enum class Unusable { No, Picture, Format, Compressed };
 
@@ -21,9 +23,11 @@ namespace KosVideo::Subtitles
         bool Default = false;
         Unusable Why = Unusable::No;
         std::vector<Cue> Cues;         // by start time
+        bool More = false;             // to `progress` only: these follow the ones already given for this track
     };
 
-    /// `progress` gets what was found so far, now and then while a long file is read; false from it stops the reading.
+    /// `progress` gets the tracks with the cues read since it was last called, now and then while a long file is read and once
+    /// at the end; false from it stops the reading. The result holds everything.
     std::vector<Embedded> ReadEmbedded(const wchar_t* path, const std::function<bool(const std::vector<Embedded>&)>& progress = {});
 
     /// "por" or "pt-BR" as the language's own name ("português"); "" when it says nothing.
