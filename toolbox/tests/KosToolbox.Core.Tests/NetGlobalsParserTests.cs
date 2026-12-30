@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using KosToolbox.Core.Execution;
 using KosToolbox.Core.Network;
 using Xunit;
 
@@ -206,18 +207,19 @@ public class NetGlobalsParserTests
     }
 
     [Fact]
-    public void TheNumberTablesAreTheOnesGetNetTCPSettingPrintsForEveryRow()
+    public async Task TheNumberTablesAreTheOnesGetNetTCPSettingPrintsForEveryRow()
     {
         if (!OperatingSystem.IsWindows()) return;
         // For every row of MSFT_NetTCPSetting: the number CIM reports and the enum name Get-NetTCPSetting prints (from the module's own cdxml).
         const string script =
             "foreach ($c in Get-CimInstance -Namespace root/StandardCimv2 -ClassName MSFT_NetTCPSetting) { $s = Get-NetTCPSetting -SettingName $c.SettingName; " +
             "foreach ($p in 'AutoTuningLevelLocal','EcnCapability','Timestamps','NonSackRttResiliency','CongestionProvider') { if ($null -ne $c.CimInstanceProperties[$p].Value) { \"$p|$($c.CimInstanceProperties[$p].Value)|$($s.$p)\" } } }";
-        var psi = new ProcessStartInfo("powershell.exe", $"-NoProfile -NonInteractive -EncodedCommand {Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))}")
-        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        using var proc = Process.Start(psi)!;
-        var output = proc.StandardOutput.ReadToEnd(); proc.StandardError.ReadToEnd();
-        Assert.True(proc.WaitForExit(120_000));
+        // ProcessRunner drains both streams and has a time limit: reading one stream to its end and then the other deadlocks once
+        // the second fills its pipe (errors from a CIM that isn't answering), and that hung the whole run.
+        var r = await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+            $"-NoProfile -NonInteractive -EncodedCommand {Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script))}", timeout: TimeSpan.FromMinutes(2));
+        var output = r.Output;
+        Assert.False(r.TimedOut, output);
         var tables = new Dictionary<string, string[]>
         {
             ["AutoTuningLevelLocal"] = NetGlobalsParser.AutoTuningLevels, ["EcnCapability"] = NetGlobalsParser.OnOffNames, ["Timestamps"] = NetGlobalsParser.TimestampNames,
@@ -251,9 +253,21 @@ public class NetGlobalsParserTests
     {
         if (!OperatingSystem.IsWindows()) return;
         // read-only: netsh show + one PowerShell CIM read; the values themselves depend on the machine
+        var clock = Stopwatch.StartNew();
         var (globals, _) = await NetGlobals.ReadAllAsync(null);
+        var took = clock.Elapsed.TotalSeconds;
         Assert.Equal(NetGlobals.Known.Length, globals.Count);
-        foreach (var key in new[] { "rss", "rsc", "initialrto", "taskoffload", "loopbacklargemtu" }) Assert.NotNull(globals.Single(g => g.Key == key).Value);
+        var unread = new[] { "rss", "rsc", "initialrto", "taskoffload", "loopbacklargemtu" }.Where(k => globals.Single(g => g.Key == k).Value is null).ToArray();
+        if (unread.Length > 0)
+        {
+            // What a CI log needs to tell why: the same sources the read uses (CIM for the offloads and InitialRto, netsh for the loopback MTU), asked again.
+            var probe = await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"),
+                "-NoProfile -NonInteractive -Command \"$ns = 'root/StandardCimv2'; " +
+                "Get-CimInstance -Namespace $ns -ClassName MSFT_NetOffloadGlobalSetting | Format-List ReceiveSideScaling,ReceiveSegmentCoalescing,TaskOffload; " +
+                "Get-CimInstance -Namespace $ns -ClassName MSFT_NetTCPSetting | Where-Object SettingName -eq 'Internet' | Format-List SettingName,InitialRto; " +
+                "netsh int ipv4 show global\"", timeout: TimeSpan.FromMinutes(1));
+            Assert.Fail($"not read: {string.Join(", ", unread)} (the read took {took:0.0} s). Asked again (exit {probe.ExitCode}, timed out {probe.TimedOut}): {probe.Output}");
+        }
     }
 
     [Theory]

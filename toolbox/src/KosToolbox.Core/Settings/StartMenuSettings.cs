@@ -85,7 +85,7 @@ public static class StartMenus
             using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), "/Query /TN \"KOS Engine\"")
                 { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true });
             if (p is null) return false;
-            p.StandardOutput.ReadToEnd(); p.StandardError.ReadToEnd();
+            _ = p.StandardError.ReadToEndAsync(); p.StandardOutput.ReadToEnd(); // both at once: one after the other can deadlock
             return p.WaitForExit(10000) && p.ExitCode == 0;
         }
         catch (Exception) { return false; } // can't tell: refused, as without the task
