@@ -44,6 +44,8 @@ namespace KosStart
         return g.From + (g.To - g.From) * (1 - (1 - t) * (1 - t) * (1 - t)); // the menu's EaseOut
     }
     inline bool GlideBusy(const Glide& g, double now) { return g.Ms > 0 && now < g.Start + g.Ms; }
+    /// What one drawing shows of the glides: Any is true when a value it took was still on its way, so another drawing must follow.
+    struct Midway { bool Any = false; float At(const Glide& g, double now) { Any |= GlideBusy(g, now); return GlideAt(g, now); } };
     /// ms 0 (animations off, a dragged bar): there at once.
     inline void GlideTo(Glide& g, float to, double now, float ms)
     {

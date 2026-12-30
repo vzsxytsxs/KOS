@@ -34,6 +34,7 @@ public class KosStartPanelTests
     [DllImport(Core)] static extern uint KosPanelToMonitor(int percent, uint max);
     [DllImport(Core)] static extern int KosPanelFromMonitor(uint value, uint max);
     [DllImport(Core)] static extern int KosPanelWrites(int[] events, int count, int[] output);
+    [DllImport(Core)] static extern float KosPanelSlowGlide(float ms, double cost, out int drawings);
     [DllImport(Core)] static extern void KosPanelGlide(float from, float to, float ms, double midAt, float then, double[] times, int count, float[] values, out int busy);
     [DllImport(Core)] static extern int KosPanelReadNight(byte[] data, int size, out ulong stamp);
     [DllImport(Core)] static extern int KosPanelWriteNight(int on, ulong now, ulong there, ulong fileTime, byte[] output);
@@ -301,6 +302,17 @@ public class KosStartPanelTests
         var (v, busy) = Glide(0, 100, 0, [0]);
         Assert.Equal(100, v[0]);
         Assert.False(busy);
+    }
+
+    [Theory] // drawn by the processor on a busy PC, one drawing can outlast the whole movement: its end is still drawn
+    [InlineData(80, 2, 41)]
+    [InlineData(80, 30, 4)]
+    [InlineData(80, 200, 2)]
+    [InlineData(0, 5, 1)] // a dragged bar: a drawing doesn't ask for the next, whose frame messages would keep the mouse's waiting
+    public void Motion_EndsDrawnHoweverSlowTheDrawing(float ms, double cost, int expected)
+    {
+        Assert.Equal(1, KosPanelSlowGlide(ms, cost, out var drawings));
+        Assert.Equal(expected, drawings);
     }
 
     // ---------- night light ----------

@@ -1646,6 +1646,23 @@ extern "C"
             *busy = KosStart::GlideBusy(g, times[i]) ? 1 : 0;
         }
     }
+    /// A glide from 0 to 1 whose every drawing takes `cost` ms, drawn again as long as the last drawing says so (Panel.h's rule): the last value on screen, and in *drawings how many.
+    __declspec(dllexport) float KosPanelSlowGlide(float ms, double cost, int* drawings)
+    {
+        KosStart::Glide g{};
+        KosStart::GlideTo(g, 1, 0, ms);
+        KosStart::Midway midway;
+        float shown = 0;
+        *drawings = 0;
+        for (double now = 0; *drawings < 1000; now += cost)
+        {
+            midway.Any = false;
+            shown = midway.At(g, now);
+            ++*drawings;
+            if (!midway.Any) break;
+        }
+        return shown;
+    }
     __declspec(dllexport) int KosPanelReadNight(const unsigned char* data, int size, unsigned long long* stamp) { return static_cast<int>(KosStart::ReadNight({ data, data + size }, *stamp)); }
     __declspec(dllexport) int KosPanelWriteNight(int on, unsigned long long now, unsigned long long there, unsigned long long fileTime, unsigned char* out)
     {
