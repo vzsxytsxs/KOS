@@ -319,6 +319,24 @@
   },
   {
     "type": "tweak",
+    "id": "kos-bar-cpu-drawing",
+    "kind": "toggle",
+    "name": "KOS Bar: draw with the processor",
+    "description": "KOS Bar is drawn by the processor instead of the graphics card, so it doesn't keep the video driver loaded and uses less memory. KOS Engine starts KOS Bar again when you change this: it leaves the taskbar for a moment.",
+    "pt": {
+      "name": "KOS Bar: desenhar pelo processador",
+      "description": "O KOS Bar é desenhado pelo processador em vez da placa de vídeo, então não mantém o driver de vídeo carregado e usa menos memória. O KOS Engine reinicia o KOS Bar quando você muda isto: ele some da barra de tarefas por um instante."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Taskbar widget",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "CpuDrawing", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "source": "shell\\bar (BarCore.cpp, ReadSettings)"
+  },
+  {
+    "type": "tweak",
     "id": "dark-windows",
     "kind": "toggle",
     "name": "Dark mode in Windows' own programs (KOS Shell)",

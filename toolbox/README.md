@@ -333,6 +333,7 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | KOS Bar: now playing, CPU load, memory, GPU load, temperatures, device batteries (six switches) | Disabled / Enabled | KOS Engine | no | none (never written: now playing, CPU, memory and batteries) | `HKCU\Software\TheKOS\Bar` (`Parts`, one bit each: 1, 2, 4, 8, 16, 32; `BarPartSetting` changes its own bit only) |
 | KOS Bar: on every monitor's taskbar | Disabled / Enabled | KOS Engine | no | none (never written: enabled) | `HKCU\Software\TheKOS\Bar` (`AllMonitors`) |
 | KOS Bar: background behind each part | Disabled / Enabled | KOS Engine | no | none (never written: disabled) | `HKCU\Software\TheKOS\Bar` (`Backdrop`) |
+| KOS Bar: draw with the processor | Disabled / Enabled | KOS Engine | no | none (never written: disabled) | `HKCU\Software\TheKOS\Bar` (`CpuDrawing`); the engine starts `KosBar.exe` again |
 | Dark mode in Windows' own programs (KOS Shell) | Disabled / Enabled | KOS Engine | next start of each program (File Explorer: its restart) | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkWindows`) |
 | Dark Open and Save in other programs too (KOS Shell) | Disabled / Enabled | KOS Engine | next start of each program | Disabled | `HKCU\Software\TheKOS\Shell` (`DarkFileDialogs`) |
 | No blank between folders in File Explorer (KOS Shell) | Disabled / Enabled | KOS Engine | no | Disabled | `HKCU\Software\TheKOS\Shell` (`NoBlankFolders`) |
@@ -341,6 +342,7 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 | Start menu | KOS Start / Windows / Open-Shell | script | no (Explorer) | KOS Start | Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat; RunOnce 20-installers (KOS Start) |
 | KOS Start animation rate | Monitor refresh rate / 60 Hz | C# | no (next open) | Monitor refresh rate | `%LocalAppData%\KOS\Start\start.json` (`frames`) |
 | Quick panel style | Two columns / No boxes / List with switches | C# | no (next open) | Two columns | `%LocalAppData%\KOS\Start\start.json` (`panel`) |
+| KOS Start: draw with the processor | Disabled / Enabled | KOS Engine | no | Disabled | `HKCU\Software\TheKOS\Start` (`CpuDrawing`); the engine starts `KosStart.exe` again |
 | Start menu search | Disabled / Enabled | C# | yes | — | Registry (`DisableSearch` in `Policies\Microsoft\Windows\Windows Search` and in `PolicyManager\default\Search`) |
 | Visual styles (Themes service) | Disabled / Enabled | C# | yes | Disabled | RunOnce.cmd (service list) |
 | Quick Access in File Explorer | Disabled / Enabled | C# | no (Explorer) | Disabled | RunOnce.cmd (`HubMode`) |

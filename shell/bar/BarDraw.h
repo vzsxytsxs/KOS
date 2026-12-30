@@ -107,9 +107,15 @@ namespace KosBar
 
     constexpr BYTE Faint = 12; // of 255: a pixel with no more ink than this isn't seen and doesn't count
 
+    /// The kind of render target KOS Bar draws with: the GPU's, or Direct2D's software one (the "CpuDrawing" setting), which loads no video driver.
+    inline D2D1_RENDER_TARGET_PROPERTIES TargetKind(bool cpu)
+    {
+        return D2D1::RenderTargetProperties(cpu ? D2D1_RENDER_TARGET_TYPE_SOFTWARE : D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+    }
+
     /// What draw paints on a surface like the widget's (grayscale text, white on clear), as each pixel's ink: width x height pixels,
     /// top row first. Empty when it couldn't be painted.
-    template <class Draw> std::vector<BYTE> Painted(ID2D1Factory* d2d, int width, int height, float scale, Draw draw)
+    template <class Draw> std::vector<BYTE> Painted(ID2D1Factory* d2d, bool cpu, int width, int height, float scale, Draw draw)
     {
         std::vector<BYTE> ink;
         const auto dc = CreateCompatibleDC(nullptr);
@@ -120,7 +126,7 @@ namespace KosBar
         {
             const auto old = SelectObject(dc, dib);
             { // the render target goes before its picture does
-                const auto props = D2D1::RenderTargetProperties(D2D1_RENDER_TARGET_TYPE_DEFAULT, D2D1::PixelFormat(DXGI_FORMAT_B8G8R8A8_UNORM, D2D1_ALPHA_MODE_PREMULTIPLIED));
+                const auto props = TargetKind(cpu);
                 winrt::com_ptr<ID2D1DCRenderTarget> rt;
                 winrt::com_ptr<ID2D1SolidColorBrush> white;
                 const RECT all{ 0, 0, width, height };
@@ -169,15 +175,15 @@ namespace KosBar
 
     /// The middle of a digit's ink in a line DrawLine draws in that height. The device icons go by it: the middle of the height is
     /// about a pixel higher, and an icon there looks high. Measured once for each font, height and scale.
-    inline float DigitsMiddle(ID2D1Factory* d2d, IDWriteFactory* dw, IDWriteTextFormat* font, float height, float scale)
+    inline float DigitsMiddle(ID2D1Factory* d2d, bool cpu, IDWriteFactory* dw, IDWriteTextFormat* font, float height, float scale)
     {
         wchar_t family[64]{};
         if (!font || FAILED(font->GetFontFamilyName(family, 64))) return height / 2;
         static thread_local std::map<std::wstring, float> known;
-        const auto key = family + std::to_wstring(font->GetFontSize()) + L'|' + std::to_wstring(height) + L'|' + std::to_wstring(scale);
+        const auto key = family + std::to_wstring(font->GetFontSize()) + L'|' + std::to_wstring(height) + L'|' + std::to_wstring(scale) + (cpu ? L"|cpu" : L"");
         if (const auto found = known.find(key); found != known.end()) return found->second;
         const int width = static_cast<int>(std::ceil(40 * scale)), rows = static_cast<int>(std::ceil(height * scale));
-        const auto ink = InkIn(Painted(d2d, width, rows, scale, [&](ID2D1RenderTarget* rt, ID2D1Brush* brush) { DrawLine(dw, rt, L"0", font, 4, 32, height, brush); }), width, rows);
+        const auto ink = InkIn(Painted(d2d, cpu, width, rows, scale, [&](ID2D1RenderTarget* rt, ID2D1Brush* brush) { DrawLine(dw, rt, L"0", font, 4, 32, height, brush); }), width, rows);
         return ink.Width > 0 ? known[key] = ink.Middle / scale : height / 2;
     }
 
@@ -190,7 +196,7 @@ namespace KosBar
         Ink Seen;
     };
 
-    inline DeviceIcon Device(ID2D1Factory* d2d, IDWriteFactory* dw, const std::wstring& glyph, IDWriteTextFormat* font, float scale)
+    inline DeviceIcon Device(ID2D1Factory* d2d, bool cpu, IDWriteFactory* dw, const std::wstring& glyph, IDWriteTextFormat* font, float scale)
     {
         constexpr int Room = 4; // pixels around the glyph in the picture it is measured in
         const auto sized = SizeIcon(dw, glyph, font, DeviceInk);
@@ -198,10 +204,10 @@ namespace KosBar
         wchar_t family[64]{};
         if (!icon.Layout || FAILED(font->GetFontFamilyName(family, 64))) return {};
         static thread_local std::map<std::wstring, Ink> known;
-        const auto key = family + glyph + std::to_wstring(scale);
+        const auto key = family + glyph + std::to_wstring(scale) + (cpu ? L"|cpu" : L"");
         if (const auto found = known.find(key); found != known.end()) { icon.Seen = found->second; return icon; }
         const int width = static_cast<int>(std::ceil(sized.Width * scale)) + 2 * Room, height = static_cast<int>(std::ceil(sized.Height * scale)) + 2 * Room;
-        icon.Seen = InkIn(Painted(d2d, width, height, scale, [&](ID2D1RenderTarget* rt, ID2D1Brush* brush)
+        icon.Seen = InkIn(Painted(d2d, cpu, width, height, scale, [&](ID2D1RenderTarget* rt, ID2D1Brush* brush)
             { rt->DrawTextLayout(icon.At, icon.Layout.get(), brush, D2D1_DRAW_TEXT_OPTIONS_NO_SNAP); }), width, height);
         if (icon.Seen.Width > 0) known[key] = icon.Seen;
         else icon.Seen = { Room, Room, width - 2 * Room, height - 2 * Room, height / 2.0f }; // couldn't be painted: the font's numbers, the box's middle

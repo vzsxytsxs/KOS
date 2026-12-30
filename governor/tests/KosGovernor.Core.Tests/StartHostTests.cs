@@ -15,6 +15,8 @@ public class StartHostTests
     public void KosStartIsWanted_OnlyForTheDword1(object? value, bool wanted)
     {
         Assert.Equal(wanted, StartHost.Wanted((path, name) => path == @"Software\TheKOS\Start" && name == "Enabled" ? value : null));
+        // What it draws with is read the same way: never written, or anything but 1, is the GPU.
+        Assert.Equal(wanted, StartHost.CpuDrawing((path, name) => path == @"Software\TheKOS\Start" && name == "CpuDrawing" ? value : null));
     }
 
     [Fact]
@@ -34,6 +36,25 @@ public class StartHostTests
         // The oldest start leaves the window: one more is allowed (the host itself gives up for good once refused; see Sync).
         Assert.True(StartHost.MayStart(starts, t0 + StartHost.StartWindow + TimeSpan.FromSeconds(1)));
         Assert.Equal(StartHost.MaxStarts - 1, starts.Count);
+    }
+
+    [Fact]
+    public void ChangingWhatItDrawsWith_FourTimesInARow_StartsItEachTime()
+    {
+        var starts = new List<DateTime>();
+        var t = new DateTime(2026, 12, 28, 18, 0, 0, DateTimeKind.Utc);
+        Assert.False(StartHost.Redraws(null, true, starts)); // the engine's first look: whatever runs is left alone
+        starts.Add(t);
+        for (var i = 0; i < 4; i++)
+        {
+            Assert.True(StartHost.Redraws(i % 2 == 1, i % 2 == 0, starts));
+            Assert.True(StartHost.MayStart(starts, t.AddSeconds(i)));
+            starts.Add(t.AddSeconds(i));
+        }
+        // The same choice forgets nothing: a KosStart that keeps ending by itself still reaches the limit.
+        starts.AddRange([t, t]);
+        Assert.False(StartHost.Redraws(true, true, starts));
+        Assert.False(StartHost.MayStart(starts, t.AddSeconds(5)));
     }
 
     [Fact]

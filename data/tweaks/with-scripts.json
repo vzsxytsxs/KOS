@@ -173,6 +173,25 @@
   },
   {
     "type": "tweak",
+    "id": "kos-start-cpu-drawing",
+    "kind": "toggle",
+    "name": "KOS Start: draw with the processor",
+    "description": "KOS Start, its taskbar menu and its quick panel (Win+A) are drawn by the processor instead of the graphics card, so KOS Start doesn't keep the video driver loaded and uses less memory; the animations can be less smooth. KOS Engine starts KOS Start again when you change this: for a few seconds the Windows key and Win+A don't open it.",
+    "pt": {
+      "name": "KOS Start: desenhar pelo processador",
+      "description": "O KOS Start, o menu dele na barra de tarefas e o painel rápido (Win+A) são desenhados pelo processador em vez da placa de vídeo, então o KOS Start não mantém o driver de vídeo carregado e usa menos memória; as animações podem ficar menos fluidas. O KOS Engine reinicia o KOS Start quando você muda isto: por alguns segundos a tecla Windows e Win+A não o abrem."
+    },
+    "page": "windows",
+    "tab": "Visuals",
+    "group": "Start menu",
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "CpuDrawing", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
+    ],
+    "kosDefault": "off",
+    "source": "shell\\start\\KosStart.cpp (CpuDrawing)"
+  },
+  {
+    "type": "tweak",
     "id": "windows-search",
     "measurable": true,
     "kind": "choice",

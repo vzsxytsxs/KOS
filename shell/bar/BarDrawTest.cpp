@@ -7,9 +7,10 @@ using namespace KosBar;
 
 /// Draws [icon of kindA][level][icon of kindB][level] and copies each pixel's ink out (one byte a pixel, top row first).
 /// size: width, height in pixels. marks: where each of the four pieces begins and where the last ends, in pixels.
+/// cpu: 1 = the software render target ("CpuDrawing"), 0 = the GPU's.
 /// The fonts fall back as KosBar's do when a family isn't installed. Returns 1, or 0 when anything failed.
 extern "C" __declspec(dllexport) int KosBarRenderDevices(const wchar_t* textFont, const wchar_t* iconFont, int dpi, int barHeight, int kindA, int kindB,
-                                                          const wchar_t* level, unsigned char* pixels, int capacity, int* size, int* marks)
+                                                          const wchar_t* level, int cpu, unsigned char* pixels, int capacity, int* size, int* marks)
 {
     com_ptr<ID2D1Factory> d2d;
     com_ptr<IDWriteFactory> dw;
@@ -22,16 +23,16 @@ extern "C" __declspec(dllexport) int KosBarRenderDevices(const wchar_t* textFont
     if (!label || !icons) return 0;
     const int width = static_cast<int>(std::ceil(260 * scale)), rows = static_cast<int>(std::ceil(height * scale));
     if (capacity < width * rows) return 0;
-    const float middle = DigitsMiddle(d2d.get(), dw.get(), label.get(), height, scale);
+    const float middle = DigitsMiddle(d2d.get(), cpu != 0, dw.get(), label.get(), height, scale);
     const std::wstring text = level ? level : L"";
     const float textWidth = TextWidth(dw.get(), label.get(), text);
     float x = 8;
-    const auto painted = Painted(d2d.get(), width, rows, scale, [&](ID2D1RenderTarget* rt, ID2D1Brush* brush)
+    const auto painted = Painted(d2d.get(), cpu != 0, width, rows, scale, [&](ID2D1RenderTarget* rt, ID2D1Brush* brush)
     {
         int mark = 0;
         for (const int kind : { kindA, kindB })
         {
-            const auto icon = Device(d2d.get(), dw.get(), GlyphFor(static_cast<Glyph>(kind)), icons.get(), scale);
+            const auto icon = Device(d2d.get(), cpu != 0, dw.get(), GlyphFor(static_cast<Glyph>(kind)), icons.get(), scale);
             if (mark > 0) x += 4; // the room before a second device
             x = OnPixel(x, scale);
             marks[mark++] = static_cast<int>(std::lround(x * scale));

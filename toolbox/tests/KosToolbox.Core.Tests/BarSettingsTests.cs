@@ -119,13 +119,17 @@ public class BarSettingsTests
         var back = Assert.Single(Entry("kos-bar-backdrop").Specs);
         Assert.Equal(@"reg:HKCU\Software\TheKOS\Bar\Backdrop", back.Setting.Key);
         Assert.Equal((Target.Set("1"), Target.SetOrAbsent("0")), (back.Targets["on"], back.Targets["off"])); // never written = no background
+        var cpu = Assert.Single(Entry("kos-bar-cpu-drawing").Specs);
+        Assert.Equal(@"reg:HKCU\Software\TheKOS\Bar\CpuDrawing", cpu.Setting.Key);
+        Assert.Equal((Target.Set("1"), Target.SetOrAbsent("0")), (cpu.Targets["on"], cpu.Targets["off"])); // never written = the GPU
+        Assert.Null(Entry("kos-bar-cpu-drawing").KosDefault);
     }
 
     [Fact]
     public void TheWidgetsSwitchesAreOneGroupOfTheVisualsTab_TheWidgetsOwnFirst()
     {
         var group = KosCatalog.Tweaks.Where(t => t.Id.StartsWith("kos-bar", StringComparison.Ordinal)).ToList();
-        Assert.Equal(9, group.Count);
+        Assert.Equal(10, group.Count);
         Assert.Equal("kos-bar", group[0].Id);
         Assert.All(group, t => Assert.Equal(("windows", "Visuals", "Taskbar widget"), (t.Page, t.Tab, t.Group)));
     }

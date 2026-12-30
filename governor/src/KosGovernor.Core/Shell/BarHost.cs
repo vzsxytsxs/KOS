@@ -27,7 +27,7 @@ internal sealed class BarHost : IDisposable
     Thread? _thread;
     IntPtr _process; // KosBar.exe, from its start until Forget
     int _pid;
-    bool _handed, _sampled;
+    bool _handed, _sampled, _cpuDrawing; // _cpuDrawing: the choice KosBar.exe was started with
     string? _gaveUp;
     volatile string _state = Txt.Off;
 
@@ -61,7 +61,7 @@ internal sealed class BarHost : IDisposable
 
     void Tick(Lazy<BarChannel> channel)
     {
-        var (enabled, parts) = Settings();
+        var (enabled, parts, cpuDrawing) = Settings();
         var wanted = Wanted(enabled, _gameOff());
         if (wanted != Want.Run)
         {
@@ -71,6 +71,11 @@ internal sealed class BarHost : IDisposable
             return;
         }
         if (_gaveUp is not null) { _state = _gaveUp; return; }
+        if (_process != IntPtr.Zero && Redraws(_cpuDrawing, cpuDrawing, _restarts))
+        {
+            Close(); // KosBar picks its render target once, and the GPU's keeps the driver loaded: only a new process changes it
+            Log.Info($"KOS Bar: started again to draw with the {(cpuDrawing ? "processor" : "GPU")}.");
+        }
         if (_process != IntPtr.Zero && UserLaunch.WaitForSingleObject(_process, 0) == 0)
         {
             UserLaunch.GetExitCodeProcess(_process, out var code);
@@ -86,7 +91,11 @@ internal sealed class BarHost : IDisposable
             Forget();
             _restarts.Ended(DateTime.UtcNow);
         }
-        if (_process == IntPtr.Zero && !Launch()) return;
+        if (_process == IntPtr.Zero)
+        {
+            if (!Launch()) return;
+            _cpuDrawing = cpuDrawing;
+        }
         if (!_handed && (_handed = channel.Value.HandTo(_process, _pid))) Log.Info("KOS Bar: its readings channel handed to KosBar.exe.");
         _state = _handed ? Txt.On : Txt.BarStarting;
         var wantsReadings = (parts & (PartGpu | PartTemperatures)) != 0;
@@ -153,11 +162,11 @@ internal sealed class BarHost : IDisposable
         (_process, _pid, _handed) = (IntPtr.Zero, 0, false);
     }
 
-    /// <summary>The switch and the parts shown, as the toolbox wrote them.</summary>
-    static (bool Enabled, uint Parts) Settings()
+    /// <summary>The switch, the parts shown and the drawing choice, as the toolbox wrote them.</summary>
+    static (bool Enabled, uint Parts, bool CpuDrawing) Settings()
     {
         using var key = Registry.CurrentUser.OpenSubKey(Key);
-        return (Enabled(key?.GetValue("Enabled")), Parts(key?.GetValue("Parts")));
+        return (Enabled(key?.GetValue("Enabled")), Parts(key?.GetValue("Parts")), Enabled(key?.GetValue("CpuDrawing")));
     }
 
 
@@ -169,7 +178,7 @@ internal sealed class BarHost : IDisposable
 
     internal static bool ShowsBatteries()
     {
-        var (enabled, parts) = Settings();
+        var (enabled, parts, _) = Settings();
         return ShowsBatteries(enabled, parts);
     }
 
@@ -189,6 +198,15 @@ internal sealed class BarHost : IDisposable
     {
         restarts.Off();
         return wanted == Want.Off ? (null, Txt.Off) : (gaveUp, gaveUp ?? Txt.BarOffInGame);
+    }
+
+    /// <summary>The user changed how KosBar draws: it is started again. Closed on purpose, so the starts are forgotten: changing it back
+    /// and forth never makes it give up.</summary>
+    internal static bool Redraws(bool drawn, bool wanted, BarRestarts restarts)
+    {
+        if (drawn == wanted) return false;
+        restarts.Off();
+        return true;
     }
 
     /// <summary>The toolbox's own reading (it writes the value), so the two can't drift apart.</summary>
