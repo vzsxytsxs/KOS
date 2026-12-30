@@ -12,6 +12,7 @@ namespace KosVideo::Subtitles
     constexpr size_t MaxBytes = 8 * 1024 * 1024;
     constexpr size_t MaxCues = 30'000;
     constexpr size_t MaxCueText = 1'000;  // characters of one cue
+    constexpr size_t MaxRuns = 64;        // italic and bold stretches of one cue
     constexpr size_t MaxOnScreen = 6;     // cues shown at once (a file whose cues all overlap doesn't fill the screen)
     constexpr size_t MaxFiles = 32;       // files beside one video
 
