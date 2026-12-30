@@ -81,7 +81,6 @@ internal static class Native
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetThreadPriorityBoost(SafeAccessTokenHandle h, out bool disabled);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetThreadPriorityBoost(SafeAccessTokenHandle h, bool disable);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern UIntPtr SetThreadAffinityMask(SafeAccessTokenHandle h, UIntPtr mask);
-    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool QueryThreadCycleTime(SafeAccessTokenHandle h, out ulong cycles);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetThreadIdealProcessorEx(SafeAccessTokenHandle h, out ProcessorNumber number);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetThreadIdealProcessorEx(SafeAccessTokenHandle h, ref ProcessorNumber number, out ProcessorNumber previous);
     [DllImport("kernel32.dll", SetLastError = true)] public static extern bool GetThreadSelectedCpuSets(SafeAccessTokenHandle h, [Out] uint[]? ids, uint count, out uint required);

@@ -50,7 +50,7 @@ public static partial class Txt
     public static string GvOnOf(int on, int total) => L($"{on} of {total} on", $"{on} de {total} ligados");
     public static string GvDirHow => L("How it decides", "Como ele decide");
     public static string GvDirHowOwn => L("A thread gets a core of its own", "Uma thread ganha um núcleo só dela");
-    public static string GvDirHowOwnText => L("The busiest first, by CPU cycles. A thread that uses little of a core waits.", "As mais ocupadas primeiro, por ciclos de CPU. Uma thread que usa pouco de um núcleo espera.");
+    public static string GvDirHowOwnText => L("The busiest first, by CPU use. A thread that uses little of a core waits; a far busier one takes the weakest one's core.", "As mais ocupadas primeiro, por uso de CPU. Uma thread que usa pouco de um núcleo espera; uma bem mais ocupada fica com o núcleo da mais fraca.");
     public static string GvDirHowWide => L("The game gets the other cores too", "O jogo recebe também os outros núcleos");
     public static string GvDirHowWideText(string at, string seconds, string narrowAt, string narrowSeconds) => L(
         $"When its load stays at {at} or more for {seconds} s. Back to its own cores after {narrowSeconds} s under {narrowAt}.",
@@ -99,6 +99,10 @@ public static partial class Txt
     public static string GvWhenOff => L("When it turns off", "Quando desliga");
     public static string GvUndoneHint => L("Undone when it turns off, or at the next start after a crash.", "Desfeito quando desliga, ou na próxima inicialização depois de uma falha.");
     public static string GvSystemHelp => L("Applied when gamemode turns on, by hand or automatically, and undone when it turns off, when the engine exits, or the next time it starts after a crash. Only what is still as gamemode left it is undone. Changes here count from the next time gamemode turns on.", "Aplicado quando o Gamemode liga, manualmente ou automaticamente, e desfeito quando ele desliga, quando o engine fecha ou na próxima vez que ele abre depois de uma falha. Só o que ainda está como o Gamemode deixou é desfeito. Mudanças aqui valem a partir da próxima vez que o Gamemode ligar.");
+    public static string GmFrameThreadName => L("Prefer the thread that delivers the frames (not recommended)", "Preferir a thread que entrega os quadros (não recomendado)");
+    public static string GmFrameThreadHelp => L("Not recommended: no gain was measured, and its effect in games wasn't tested. Between threads about equally busy, the one that delivers the game's frames gets a core first, and it keeps that core while it delivers them. It still has to be busy enough to get one: in three of the four programs measured it was a light thread. A small trace runs during the game, only with this on.",
+        "Não recomendado: nenhum ganho foi medido, e o efeito em jogos não foi testado. Entre threads mais ou menos igualmente ocupadas, a que entrega os quadros do jogo ganha um núcleo primeiro, e fica com ele enquanto os entrega. Ela ainda precisa estar ocupada o bastante para ganhar um: em três dos quatro programas medidos ela era uma thread leve. Um trace pequeno roda durante o jogo, só com isto ligado.");
+    public static string GvHeavyAuto => L("Automatic", "Automático");
     public static string GvBusiestThreads => L("{0} busiest thread(s)", "{0} mais ocupada(s)"); // the Portuguese fits the 150 px list: the row says threads
     public static string GvGameCoresHelp => L("Listed games without a rule of their own get these cores as CPU sets; back to all cores when gamemode turns off.", "Jogos da lista sem regra própria recebem estes núcleos como CPU sets; voltam a todos os núcleos quando o Gamemode desliga.");
     public static string GvGameCores => L("Cores for games", "Núcleos para jogos");

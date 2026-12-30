@@ -229,12 +229,29 @@ public sealed partial class PhoneServerTests
         // two at a time: an address may have only two connections not signed in
         for (var round = 0; round < 6; round++)
         {
-            var clients = new System.Collections.Concurrent.ConcurrentBag<Client>();
-            Parallel.For(0, 2, _ => clients.Add(LinkUp(phone, out var _)));
+            var clients = new System.Collections.Concurrent.ConcurrentBag<(Client Client, bool Hello)>();
+            Parallel.For(0, 2, _ =>
+            {
+                var c = new Client(_server.Port);
+                c.Send($$"""{"t":"auth","n":1,"id":"{{phone.Id}}","token":"{{phone.Token}}","link":true}""");
+                var first = c.Next(); // null: the newer one replaced it before its answer was written, so it only sees the connection close
+                if (first is { } hello) Assert.Equal(("hello", true), (hello.GetProperty("t").GetString(), hello.GetProperty("panel").GetBoolean()));
+                clients.Add((c, first is not null));
+            });
             Until(() => LinkCount() == 1, "one connection");
-            foreach (var c in clients) c.Dispose();
+            Assert.Single(clients, c => c.Hello && Answers(c.Client)); // the one that stays was welcomed and works; the other is closed, not left silent
+            foreach (var c in clients) c.Client.Dispose();
             Until(() => LinkCount() == 0, "none left");
         }
+    }
+
+    /// <summary>Whether the server still answers there; false once it closed the connection (one that is open and silent throws).</summary>
+    static bool Answers(Client c)
+    {
+        try { c.Send("""{"t":"ping","n":9}"""); }
+        catch (IOException) { return false; }
+        while (c.Next() is { } m) if (m.GetProperty("t").GetString() == "pong") return true;
+        return false;
     }
 
     int LinkCount()
@@ -648,6 +665,30 @@ public class PhoneLinkTests
         }
         for (var i = 0; i < 300 && phones.Stopped < 2; i++) Thread.Sleep(10);
         Assert.Equal(2, phones.Stopped);
+    }
+
+    [Fact]
+    public void A_phone_that_leaves_with_its_panel_on_screen_leaves_it_closed()
+    {
+        var phones = new Phones { Now = State() };
+        var offered = new System.Collections.Concurrent.BlockingCollection<string>();
+        using var host = new PhonePanelHost(phones, () => false, id => { offered.Add(id); return true; }, _ => true);
+        var (pipe, reader) = Open(offered);
+        using var _ = pipe;
+        Assert.Equal("none", Next(reader).T);
+        Assert.Equal("phone", Next(reader).T);
+        pipe.Write("{\"t\":\"open\",\"on\":true}\n"u8);
+        Until(() => host.Open);
+        phones.Now = null;
+        host.Poke();
+        Assert.Equal("none", Next(reader).T);
+        phones.Now = State(); // back, and KOS Start shows it only at the next opening: until then a call or a copied text needs its notice
+        host.Poke();
+        Assert.Equal("none", Next(reader).T);
+        Assert.Equal("phone", Next(reader).T);
+        Assert.False(host.Open);
+        pipe.Write("{\"t\":\"open\",\"on\":true}\n"u8);
+        Until(() => host.Open);
     }
 
     [Fact]

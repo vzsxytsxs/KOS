@@ -4,6 +4,7 @@ using System.Windows.Media;
 using KosGovernor.Core;
 using KosToolbox.Core.Peripherals;
 using KosToolbox.Core.Storage;
+using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 using Log = KosToolbox.Core.Persistence.Log;
 
@@ -159,6 +160,55 @@ public sealed class GameSettingsPage : ObservableObject
         }
     }
 
+    // ---------- anti-cheat (Overview) ----------
+    bool _noAntiCheat;
+    GameAntiCheatState? _antiCheat;
+    string _antiCheatText = Txt.GameAntiCheatChecking;
+    /// <summary>The user says this library game has none (AutoGamemode.NoAntiCheat); saved at once, like the switch above.</summary>
+    public bool NoAntiCheat
+    {
+        get => _noAntiCheat;
+        set
+        {
+            if (_noAntiCheat == value || Game is null) return;
+            var id = Game.Id;
+            if (_page.Mutate(c => c.AutoGamemode.SetNoAntiCheat(id, value)) is { } problem) { Toasts.Show(problem, ToastKind.Error); Raise(); return; }
+            _noAntiCheat = value;
+            Raise();
+            ShowAntiCheat();
+            Toasts.Show(Txt.GameAntiCheatSaved(Title, value), ToastKind.Success);
+        }
+    }
+    /// <summary>It can always be taken back; it is asked for only where it can matter (nothing found in the folder).</summary>
+    public bool CanSayNoAntiCheat => Game is not null && (_noAntiCheat || _antiCheat?.Scan.Clean == true);
+    public string AntiCheatText { get => _antiCheatText; private set => Set(ref _antiCheatText, value); }
+
+    void ShowAntiCheat()
+    {
+        AntiCheatText = _antiCheat is not { } a ? Txt.GameAntiCheatChecking : AntiCheatLine(a, _noAntiCheat);
+        Raise(nameof(CanSayNoAntiCheat));
+    }
+
+    /// <summary>What holds in this game and why, the strongest reason first.</summary>
+    internal static string AntiCheatLine(GameAntiCheatState a, bool marked) => a.Mode switch
+    {
+        AntiCheatMode.Off => Txt.GameAntiCheatOff,
+        AntiCheatMode.On => Txt.GameAntiCheatAlwaysOn,
+        _ => a.Scan.Found.Count > 0 ? Txt.GameAntiCheatFound(a.Scan.Found) : a.Scan.Problem is { } why ? Txt.GameAntiCheatUnread(why)
+            : a.Loaded.Count > 0 ? Txt.GameAntiCheatLoaded(a.Loaded) : marked ? Txt.GameAntiCheatNoneFree : Txt.GameAntiCheatNoneSafe,
+    };
+
+    internal Task AntiCheatRead { get; private set; } = Task.CompletedTask;
+
+    /// <summary>Looks through the game's folder (seconds for a big one): the page is already open meanwhile.</summary>
+    async Task LoadAntiCheatAsync()
+    {
+        if (Game is not { } game) return;
+        try { _antiCheat = await Task.Run(() => _host.AntiCheat(game)); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { Log.Warn($"Games: anti-cheats of {game.Name} not read: {ex.Message}"); _antiCheat = new(AntiCheatMode.Auto, new([], ex.Message), []); }
+        ShowAntiCheat();
+    }
+
     // ---------- history (Overview) ----------
     public IReadOnlyList<string> HistoryLines { get; private set; } = [];
     public IReadOnlyList<string> HistoryMarks { get; private set; } = [];
@@ -203,6 +253,7 @@ public sealed class GameSettingsPage : ObservableObject
     {
         var s = await Task.Run(Read);
         Build(s);
+        AntiCheatRead = LoadAntiCheatAsync(); // not waited for: a big folder takes seconds
     }
 
     void Build(Snapshot s)
@@ -216,6 +267,7 @@ public sealed class GameSettingsPage : ObservableObject
         // an old one-for-every-device value is shown and saved per device (the devices it reached); where they can't be read it stays as it is
         _ownConverted = _own?.Migrate(_peripherals?.Devices) == true;
         _auto = Game is null || _config.AutoGamemode.LibraryOff?.Contains(Game.Id) != true;
+        _noAntiCheat = Game is not null && _config.AutoGamemode.NoAntiCheat?.Contains(Game.Id) == true;
         var every = _config.EveryGame ?? new();
         var own = _own ?? new PerGameSettings();
 
