@@ -1646,8 +1646,8 @@ extern "C"
             *busy = KosStart::GlideBusy(g, times[i]) ? 1 : 0;
         }
     }
-    /// A glide from 0 to 1 whose every drawing takes `cost` ms, drawn again as long as the last drawing says so (Panel.h's rule): the last value on screen, and in *drawings how many.
-    __declspec(dllexport) float KosPanelSlowGlide(float ms, double cost, int* drawings)
+    /// A glide from 0 to 1 whose every drawing takes `cost` ms (held: of a bar the mouse holds still), drawn while the frames ask for it: the last value on screen, and in *drawings how many.
+    __declspec(dllexport) float KosPanelSlowGlide(float ms, double cost, int held, int* drawings)
     {
         KosStart::Glide g{};
         KosStart::GlideTo(g, 1, 0, ms);
@@ -1659,10 +1659,11 @@ extern "C"
             midway.Any = false;
             shown = midway.At(g, now);
             ++*drawings;
-            if (!midway.Any) break;
+            if (KosStart::FrameNow(false, midway.Any, false, held != 0) != KosStart::Frame::Draw) break;
         }
         return shown;
     }
+    __declspec(dllexport) int KosPanelFrameNow(int changed, int midway, int opening, int held) { return static_cast<int>(KosStart::FrameNow(changed != 0, midway != 0, opening != 0, held != 0)); }
     __declspec(dllexport) int KosPanelReadNight(const unsigned char* data, int size, unsigned long long* stamp) { return static_cast<int>(KosStart::ReadNight({ data, data + size }, *stamp)); }
     __declspec(dllexport) int KosPanelWriteNight(int on, unsigned long long now, unsigned long long there, unsigned long long fileTime, unsigned char* out)
     {

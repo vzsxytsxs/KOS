@@ -950,13 +950,11 @@ namespace
         {
             g_panelPacer.Taken();
             if (!g_panelPacer.On || !IsWindowVisible(hwnd)) return 0;
-            // By what the last picture showed, not by the clock: drawing may outlast the movement (its end was never drawn). And a held bar asks
-            // for nothing: drawn at every frame, on a 240 Hz screen by the processor, its frames kept the mouse's messages (the button going up) waiting for ever.
-            const bool drawing = g_panelDirty || g_midway.Any;
+            const Frame now = FrameNow(g_panelDirty, g_midway.Any, GlideBusy(g_openGlide, Now()), g_drag >= 0);
             if (g_panelPlace && g_panelDirty) { PlacePanel(); g_panelPlace = false; }
             g_panelDirty = false;
             // Opening alone only moves the picture: it isn't drawn again. A held, still bar draws nothing.
-            if (drawing) PaintPanel(); else if (GlideBusy(g_openGlide, Now()) || g_drag < 0) PresentPanel();
+            if (now == Frame::Draw) PaintPanel(); else if (now == Frame::Move) PresentPanel();
             return 0;
         }
         case WM_ACTIVATE:
