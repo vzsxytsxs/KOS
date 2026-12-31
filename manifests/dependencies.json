@@ -1,6 +1,6 @@
 {
   "schema": 2,
-  "description": "Third-party programs the KOS image ships. None of them is in Git. Every path is relative to image/. Each entry has the official page (url), the license with the sentence that allows redistribution (redistributionTerms, checked on the date given) and download: the official file (https), its size and SHA-256, and which of its files go where. scripts/restore-dependencies.ps1 -Download fetches and checks them (fails closed); \"manual\" entries are never downloaded automatically (their terms forbid it, or the vendor no longer offers the pinned version: download.manual then says how to place the file); their files are checked against the same size and SHA-256. What left the image in Phase 9 (decisions in THIRD-PARTY.md): the first-boot assistant and the Toolbox download it from the vendor through manifests/downloads.json, or the user gets it from the official page.",
+  "description": "Third-party programs the KOS image ships. None of them is in Git. Every path is relative to image/. Each entry has the official page (url), the license with the sentence that allows redistribution (redistributionTerms, checked on the date given) and download: the official file (https), its size and SHA-256, and which of its files go where. scripts/restore-dependencies.ps1 -Download fetches and checks them (fails closed); \"manual\" entries are never downloaded automatically (their terms forbid it, or the vendor no longer offers the pinned version: download.manual then says how to place the file); their files are checked against the same size and SHA-256. engineOcr lists what KOS Engine's text reader ships with instead (KOS\\engine\\ocr, not the image): same fields, paths relative to shell/bin/ocr, fetched by shell/build.cmd through the same script (-Section engineOcr). What left the image in Phase 9 (decisions in THIRD-PARTY.md): the first-boot assistant and the Toolbox download it from the vendor through manifests/downloads.json, or the user gets it from the official page.",
   "firstParty": [
     {
       "path": "src/Windows/co.pow",
@@ -68,6 +68,167 @@
       "checked": "2026-12-07",
       "inImage": false,
       "why": "Not in the image. The KOS Toolbox VRAM test (GPU › Overclock) downloads this exe on the first test and runs it only when this size and SHA-256 match (MemtestVulkan in the toolbox; a test compares them), from an administrators-only folder. The exe isn't Authenticode-signed upstream, so the pin is the check."
+    }
+  ],
+  "engineOcr": [
+    {
+      "id": "onnxruntime",
+      "name": "ONNX Runtime (Windows x64, CPU)",
+      "version": "1.32.0",
+      "vendor": "Microsoft",
+      "license": "MIT",
+      "licenseUrl": "https://github.com/microsoft/onnxruntime/blob/v1.32.0/LICENSE",
+      "redistribution": "allowed",
+      "redistributionTerms": "\"to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software ... subject to the following conditions: The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\" (LICENSE and ThirdPartyNotices.txt ship beside the DLL)",
+      "checked": "2026-12-30",
+      "url": "https://github.com/microsoft/onnxruntime/releases",
+      "inGit": false,
+      "why": "Runs the two models of KosOcr.exe. The headers are only for building it.",
+      "download": {
+        "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-win-x64-1.32.0.zip",
+        "size": 96945131,
+        "sha256": "aaa1d04fcf86bd31e84b90bc0cbde80e632bd0720dcc5d8ba05c4fe45c09d127",
+        "archive": "zip",
+        "entries": {
+          "onnxruntime-win-x64-1.32.0/lib/onnxruntime.dll": "onnxruntime.dll",
+          "onnxruntime-win-x64-1.32.0/LICENSE": "onnxruntime-LICENSE.txt",
+          "onnxruntime-win-x64-1.32.0/ThirdPartyNotices.txt": "onnxruntime-ThirdPartyNotices.txt",
+          "onnxruntime-win-x64-1.32.0/include/onnxruntime_c_api.h": "include/onnxruntime_c_api.h",
+          "onnxruntime-win-x64-1.32.0/include/onnxruntime_cxx_api.h": "include/onnxruntime_cxx_api.h",
+          "onnxruntime-win-x64-1.32.0/include/onnxruntime_cxx_inline.h": "include/onnxruntime_cxx_inline.h",
+          "onnxruntime-win-x64-1.32.0/include/onnxruntime_ep_c_api.h": "include/onnxruntime_ep_c_api.h",
+          "onnxruntime-win-x64-1.32.0/include/onnxruntime_error_code.h": "include/onnxruntime_error_code.h",
+          "onnxruntime-win-x64-1.32.0/include/onnxruntime_float16.h": "include/onnxruntime_float16.h"
+        }
+      },
+      "files": [
+        {
+          "path": "onnxruntime.dll",
+          "size": 20602168,
+          "sha256": "348c3d29d6995eee37e3451825eaddb7ea7400be3afda6ca2286b12bc775f042"
+        },
+        {
+          "path": "onnxruntime-LICENSE.txt",
+          "size": 1094,
+          "sha256": "c250d6278f0b47a6439fb7592b08b58a55eb9f535aa49a1db63211c3f982b674"
+        },
+        {
+          "path": "onnxruntime-ThirdPartyNotices.txt",
+          "size": 341120,
+          "sha256": "bf8073fd6a112ac2a656bb60799652127e881689e51d37ad20df446cd5188b2d"
+        },
+        {
+          "path": "include/onnxruntime_c_api.h",
+          "size": 442638,
+          "sha256": "46b146f79b611682cff95e000a3f9b58983e7a915687159e12d0e9a29f0d948c"
+        },
+        {
+          "path": "include/onnxruntime_cxx_api.h",
+          "size": 180285,
+          "sha256": "e38b0e509623a5992399f723a32157b942c063a6b89494dfe4e523522fbdc275"
+        },
+        {
+          "path": "include/onnxruntime_cxx_inline.h",
+          "size": 170286,
+          "sha256": "82c8318cb219d2c534b26c23a48eef8686366b744fdd769b3c9220e19173f42e"
+        },
+        {
+          "path": "include/onnxruntime_ep_c_api.h",
+          "size": 173074,
+          "sha256": "2e6c2de471dedfda120e8579c4a5e23052a4883d45ce8848c40dd0f5b7f896a1"
+        },
+        {
+          "path": "include/onnxruntime_error_code.h",
+          "size": 2873,
+          "sha256": "6690bf0df3f7a7a9c4f38597dc3232042e432b48ea166cb5672f72a49d32b742"
+        },
+        {
+          "path": "include/onnxruntime_float16.h",
+          "size": 18528,
+          "sha256": "9b45e1bc0fe19d9d53f272b168f5cab616e26eb00136c3a1b78f394c9b1b6757"
+        }
+      ]
+    },
+    {
+      "id": "ppocrv5-mobile-det",
+      "name": "PP-OCRv5 mobile text detection (ONNX)",
+      "version": "PP-OCRv5, revision e6f4fa85f00e168c862bc462aebca69eef9b3d3d",
+      "vendor": "PaddlePaddle (Baidu)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE",
+      "redistribution": "allowed",
+      "redistributionTerms": "Apache-2.0 section 4: \"You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions: (a) You must give any other recipients of the Work or Derivative Works a copy of this License\" (shell/ocr/PaddleOCR-LICENSE.txt, shipped beside the models)",
+      "checked": "2026-12-30",
+      "url": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx",
+      "inGit": false,
+      "why": "Finds the lines of text in a screenshot (KosOcr.exe).",
+      "download": {
+        "url": "https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx",
+        "size": 4826518,
+        "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d",
+        "archive": "file"
+      },
+      "files": [
+        {
+          "path": "det.onnx",
+          "size": 4826518,
+          "sha256": "a431985659dc921974177a95adcfbb90fd9e51989a5e04d70d0b75f597b6e61d"
+        }
+      ]
+    },
+    {
+      "id": "ppocrv5-latin-mobile-rec",
+      "name": "PP-OCRv5 mobile Latin text recognition (ONNX)",
+      "version": "PP-OCRv5, revision 89d3a50e2c27e2e7cceeab0e944c25c807d5db4f",
+      "vendor": "PaddlePaddle (Baidu)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE",
+      "redistribution": "allowed",
+      "redistributionTerms": "Apache-2.0 section 4: \"You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions: (a) You must give any other recipients of the Work or Derivative Works a copy of this License\" (shell/ocr/PaddleOCR-LICENSE.txt, shipped beside the models)",
+      "checked": "2026-12-30",
+      "url": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx",
+      "inGit": false,
+      "why": "Reads a line of text (KosOcr.exe).",
+      "download": {
+        "url": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/resolve/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f/inference.onnx",
+        "size": 8042023,
+        "sha256": "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498",
+        "archive": "file"
+      },
+      "files": [
+        {
+          "path": "rec.onnx",
+          "size": 8042023,
+          "sha256": "7888113072263cb471b93f66dd5e2ad70548dc526fa1ace760d0d973dd121498"
+        }
+      ]
+    },
+    {
+      "id": "ppocrv5-latin-mobile-rec-letters",
+      "name": "PP-OCRv5 mobile Latin text recognition, its settings with the list of letters",
+      "version": "PP-OCRv5, revision 89d3a50e2c27e2e7cceeab0e944c25c807d5db4f",
+      "vendor": "PaddlePaddle (Baidu)",
+      "license": "Apache-2.0",
+      "licenseUrl": "https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE",
+      "redistribution": "allowed",
+      "redistributionTerms": "Apache-2.0 section 4: \"You may reproduce and distribute copies of the Work or Derivative Works thereof in any medium, with or without modifications, and in Source or Object form, provided that You meet the following conditions: (a) You must give any other recipients of the Work or Derivative Works a copy of this License\" (shell/ocr/PaddleOCR-LICENSE.txt, shipped beside the models)",
+      "checked": "2026-12-30",
+      "url": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx",
+      "inGit": false,
+      "why": "The letters behind the answers of rec.onnx (KosOcr.exe).",
+      "download": {
+        "url": "https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/resolve/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f/inference.yml",
+        "size": 6817,
+        "sha256": "0bbe984570f597af3638e50bdf2e8276f3ab26a61966096538b3b0d1849f5c84",
+        "archive": "file"
+      },
+      "files": [
+        {
+          "path": "rec.yml",
+          "size": 6817,
+          "sha256": "0bbe984570f597af3638e50bdf2e8276f3ab26a61966096538b3b0d1849f5c84"
+        }
+      ]
     }
   ],
   "dependencies": [
