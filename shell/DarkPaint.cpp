@@ -6,6 +6,7 @@
 #include "DarkPaint.h"
 #include "DarkColor.h"
 #include <uxtheme.h>
+#include <commctrl.h>
 #include <vssym32.h>
 #include <usp10.h>
 #include <winternl.h>
@@ -103,7 +104,7 @@ namespace
             dc = target;
             text = SetTextColor(dc, Foreground(GetTextColor(dc)));
             const auto now = GetBkColor(dc);
-            back = SetBkColor(dc, line && Bright(now) < 190 ? Line(now) : Background(now));
+            back = SetBkColor(dc, line && Bright(now) < 190 ? Line(now) : Surface(now)); // the strip under a header's text is one (Event Viewer)
         }
         ~Colors() { if (dc) { SetTextColor(dc, text); SetBkColor(dc, back); } }
         Colors(const Colors&) = delete;
@@ -127,7 +128,8 @@ namespace
     /// At least a header strip's size: a legend's square or a bar keeps its color.
     bool Wide(int w, int h) { return w >= 64 && h >= 12; }
 
-    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { const auto dc = BeginPaint(h, paint); t_painting = h; Page(h); return dc; }
+    void Boxes(HWND h, bool own = false);
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = BeginPaint(h, paint); t_painting = h; Page(h); return dc; }
     BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
@@ -284,7 +286,12 @@ namespace
     LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcW(h, m, w, l); }); }
     LRESULT WINAPI HookDefWindowProcA(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcA(h, m, w, l); }); }
     LRESULT WINAPI HookDefFrameProcW(HWND h, HWND c, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefFrameProcW(h, c, m, w, l); }); }
-    LRESULT WINAPI HookDefMDIChildProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefMDIChildProcW(h, m, w, l); }); }
+    LRESULT WINAPI HookDefMDIChildProcW(HWND h, UINT m, WPARAM w, LPARAM l)
+    {
+        // A maximized child's title bar is outside the frame, but for a thin light line Windows leaves when it's activated: -1, not painted.
+        if (m == WM_NCACTIVATE && On() && IsZoomed(h)) l = -1;
+        return Default(h, m, w, [&] { return DefMDIChildProcW(h, m, w, l); });
+    }
 
     BOOL WINAPI HookDrawStateW(HDC dc, HBRUSH b, DRAWSTATEPROC p, LPARAM l, WPARAM w, int x, int y, int cx, int cy, UINT f)
     {
@@ -299,6 +306,19 @@ namespace
             SetTextColor(dc, text);
             return TRUE;
         }
+        // A disabled check box's text on two lines: drawn by the control's own function, twice, the first in white.
+        if ((f & DSS_DISABLED) && (f & 0xF) == DST_COMPLEX && p && Dark(dc))
+        {
+            const auto text = SetTextColor(dc, Dim);
+            const auto mode = SetBkMode(dc, TRANSPARENT);
+            POINT origin;
+            OffsetViewportOrgEx(dc, x, y, &origin);
+            const auto result = p(dc, l, w, cx, cy);
+            SetViewportOrgEx(dc, origin.x, origin.y, nullptr);
+            SetBkMode(dc, mode);
+            SetTextColor(dc, text);
+            return result;
+        }
         Colors colors(dc);
         return DrawStateW(dc, b, p, l, w, x, y, cx, cy, f);
     }
@@ -306,9 +326,10 @@ namespace
     // ---- theme parts ----
 
     /// Runs a drawing over a copy of what is there and turns around the lightness of what it drew when it came out light (or, for
-    /// a small part such as an arrow, dark). A part that Windows already draws dark is left as it is.
+    /// a small part such as an arrow, dark). A part that Windows already draws dark is left as it is, but for its outline (a button, a
+    /// field): the grays brighter than outline on its two outer pixels come down to it. 0: no outline; negative: anywhere in it.
     template <typename Draw>
-    HRESULT Recolor(HDC dc, const RECT& area, Draw draw, bool opaque = false)
+    HRESULT Recolor(HDC dc, const RECT& full, const RECT& area, Draw draw, bool opaque = false, int outline = 0)
     {
         RECT box = area, clip;
         if (GetClipBox(dc, &clip) != ERROR && !IntersectRect(&box, &area, &clip)) return S_OK;
@@ -359,6 +380,17 @@ namespace
                         const auto color = RGB(p[2], p[1], p[0]);
                         if (Spread(color) <= 80) Invert(p[2], p[1], p[0]); // a strong color (a progress bar) stays
                     }
+            const int most = outline < 0 ? -outline : outline;
+            if (outline)
+                for (int y = 0; y < h; y++)
+                    for (int x = 0; x < w; x++)
+                    {
+                        const int fromLeft = x + box.left - full.left, fromTop = y + box.top - full.top;
+                        if (outline > 0 && fromLeft > 1 && fromTop > 1 && full.right - box.left - x > 2 && full.bottom - box.top - y > 2) continue;
+                        const SIZE_T i = static_cast<SIZE_T>(y) * w + x;
+                        const auto p = pixels[i];
+                        if (const auto color = RGB(p >> 16 & 255, p >> 8 & 255, p & 255); before[i] && Spread(color) <= 24 && Bright(color) > most) pixels[i] = RGB(most, most, most);
+                    }
             if (window)
             {
                 for (SIZE_T i = 0; i < count; i++) pixels[i] = before[i] ? pixels[i] | 0xFF000000 : 0;
@@ -374,23 +406,90 @@ namespace
     }
 
     template <typename Draw>
-    HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw, bool opaque = false)
+    HRESULT Themed(HDC dc, const RECT* rect, const RECT* clip, Draw draw, bool opaque = false, int outline = 0)
     {
         RECT area;
         if (!rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
         if (!clip || !IntersectRect(&area, rect, clip)) area = *rect;
         t_theme++;
-        const auto result = Recolor(dc, area, draw, opaque);
+        const auto result = Recolor(dc, *rect, area, draw, opaque, outline);
         t_theme--;
         return result;
     }
 
-    /// A progress bar's moving parts are drawn see-through over one another in strong colors: Windows' own. Its trough isn't.
-    bool Moving(HDC dc, int part)
+    /// Whether the control being drawn is of this class.
+    bool In(HDC dc, const wchar_t* name)
     {
         wchar_t cls[24] = {};
         const auto h = t_painting ? t_painting : WindowFromDC(dc);
-        return part != PP_BAR && part != PP_TRANSPARENTBAR && h && GetClassNameW(h, cls, 24) && CompareStringOrdinal(cls, -1, L"msctls_progress32", -1, TRUE) == CSTR_EQUAL;
+        return h && GetClassNameW(h, cls, 24) && CompareStringOrdinal(cls, -1, name, -1, TRUE) == CSTR_EQUAL;
+    }
+
+    /// A progress bar's moving parts are drawn see-through over one another in strong colors: Windows' own. Its trough isn't.
+    bool Moving(HDC dc, int part) { return part != PP_BAR && part != PP_TRANSPARENTBAR && In(dc, L"msctls_progress32"); }
+
+    /// A list's or a tree's check boxes are pictures Windows made once, light: turned around in place, each set once.
+    /// shortcut: high contrast turned on with the window open leaves them dark until it's opened again.
+    void Boxes(HWND h, bool own)
+    {
+        const wchar_t* const Done = own ? L"KosShell.OwnBoxes" : L"KosShell.Boxes";
+        wchar_t cls[32] = {};
+        if (!On() || g_reach != Reach::Program || !GetClassNameW(h, cls, 32)) return;
+        const bool list = wcscmp(cls, WC_LISTVIEWW) == 0;
+        if (!list && wcscmp(cls, WC_TREEVIEWW) != 0) return;
+        if (!list && !own) Boxes(h, true); // Performance Options keeps its boxes with the tree's icons
+        auto images = SendMessageW(h, list ? LVM_GETIMAGELIST : TVM_GETIMAGELIST, list ? LVSIL_STATE : own ? TVSIL_NORMAL : TVSIL_STATE, 0);
+        if (!images || GetPropW(h, Done) == reinterpret_cast<HANDLE>(images)) return;
+        SetPropW(h, Done, reinterpret_cast<HANDLE>(images));
+        // The functions of the comctl32 that made the control: a process can have two, and their picture lists differ.
+        const auto module = reinterpret_cast<HMODULE>(GetClassLongPtrW(h, GCLP_HMODULE));
+        const auto counted = reinterpret_cast<int(WINAPI*)(LRESULT)>(GetProcAddress(module, "ImageList_GetImageCount"));
+        const auto sized = reinterpret_cast<BOOL(WINAPI*)(LRESULT, int*, int*)>(GetProcAddress(module, "ImageList_GetIconSize"));
+        const auto drawn = reinterpret_cast<BOOL(WINAPI*)(LRESULT, int, HDC, int, int, UINT)>(GetProcAddress(module, "ImageList_Draw"));
+        const auto put = reinterpret_cast<BOOL(WINAPI*)(LRESULT, int, HBITMAP, HBITMAP)>(GetProcAddress(module, "ImageList_Replace"));
+        int w = 0, height = 0;
+        if (!counted || !sized || !drawn || !put || !sized(images, &w, &height) || w < 8 || height < 8 || w > 64 || height > 64) return;
+        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w, -height, 1, 32, BI_RGB } };
+        DWORD* pixels = nullptr;
+        const auto memory = CreateCompatibleDC(nullptr);
+        const auto bitmap = memory ? CreateDIBSection(memory, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&pixels), nullptr, 0) : nullptr;
+        const int size = w * height;
+        if (own && counted(images) > 16) images = 0; // icons, the shell's own set among them
+        t_theme++;
+        for (int i = 0; bitmap && images && i < counted(images) && i < 16; i++)
+        {
+            const auto old = SelectObject(memory, bitmap);
+            for (int k = 0; k < size; k++) pixels[k] = Back;
+            drawn(images, i, memory, 0, 0, 1); // ILD_TRANSPARENT
+            GdiFlush();
+            SelectObject(memory, old);
+            int changed = 0, bright = 0, white = 0;
+            for (int k = 0; k < size; k++)
+                if (const auto p = pixels[k] & 0xFFFFFF; p != Back) { changed++; white += (p & 0xF0F0F0) == 0xF0F0F0; bright += Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)); }
+            if (!changed || bright / changed < 110) continue; // none, or a filled one (a check on a strong color)
+            if (own && white * 10 < changed * 6) continue; // not an empty box
+            for (int k = 0; k < size; k++)
+            {
+                const auto p = reinterpret_cast<BYTE*>(pixels + k); // B, G, R, A
+                if ((pixels[k] & 0xFFFFFF) == Back) { pixels[k] = 0; continue; }
+                if (Spread(RGB(p[2], p[1], p[0])) <= 80) Invert(p[2], p[1], p[0]);
+                p[3] = 255;
+            }
+            put(images, i, bitmap, nullptr);
+        }
+        t_theme--;
+        if (bitmap) DeleteObject(bitmap);
+        if (memory) DeleteDC(memory);
+    }
+
+    /// How bright the outline of a push button or a combo box may be: Windows' dark theme draws it nearly white. The default button and
+    /// the field with the focus stay the brightest. 0: another part, as it is.
+    int Outline(HDC dc, int part, int state)
+    {
+        if (part == BP_PUSHBUTTON && In(dc, WC_BUTTONW)) return state == PBS_DEFAULTED || state == PBS_DEFAULTED_ANIMATING ? 150 : state == PBS_HOT ? 120 : GetRValue(Lines);
+        if (part == TP_SEPARATOR && In(dc, TOOLBARCLASSNAMEW)) return -GetRValue(Lines); // all of it is a line
+        if ((part == CP_BORDER || part == CP_READONLY) && In(dc, WC_COMBOBOXW)) return part == CP_BORDER && state == CBB_FOCUSED ? 150 : state == CBXS_HOT ? 120 : GetRValue(Lines);
+        return 0;
     }
 
     /// The management console's divider (Disk Management), kept as a long thin picture. Every other picture is copied as it is.
@@ -405,8 +504,45 @@ namespace
         wchar_t cls[16] = {};
         return console && rop == SRCCOPY && w >= 200 && h >= 3 && h <= 12 && GetObjectType(dc) == OBJ_DC && GetClassNameW(WindowFromDC(dc), cls, 16) && wcscmp(cls, L"AfxWnd42u") == 0;
     }
+    /// A small picture kept on a white ground (a task's clock, the font's mark in Character Map): the white that reaches its edge gives
+    /// way to what is already painted there. White inside the picture stays, and so does a picture without that ground.
+    /// Only while a control paints: a picture being prepared for later is copied as it is. A window's pixels aren't read back (it waits for
+    /// the desktop's composition): there the ground becomes KOS's background.
+    bool Grounded(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, DWORD rop)
+    {
+        if (rop != SRCCOPY || w < 8 || h < 8 || w > 24 || h > 24 || !t_painting || !Dark(dc) || GetObjectType(from) != OBJ_MEMDC) return false;
+        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w, -h * 2, 1, 32, BI_RGB } };
+        DWORD* pixels = nullptr; // the picture, then what is there
+        const auto memory = CreateCompatibleDC(dc);
+        const auto bitmap = memory ? CreateDIBSection(memory, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&pixels), nullptr, 0) : nullptr;
+        bool done = false;
+        if (bitmap)
+        {
+            const auto old = SelectObject(memory, bitmap);
+            BitBlt(memory, 0, 0, w, h, from, fromX, fromY, SRCCOPY);
+            if (GetObjectType(dc) == OBJ_MEMDC) BitBlt(memory, 0, h, w, h, dc, x, y, SRCCOPY);
+            else for (int i = w * h; i < w * h * 2; i++) pixels[i] = Back;
+            GdiFlush();
+            if (bool ground[24 * 24]; Ground(pixels, w, h, ground))
+            {
+                for (int i = 0; i < w * h; i++)
+                    if (ground[i])
+                    {
+                        const auto p = pixels[w * h + i];
+                        pixels[i] = Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)) < 190 ? p : Back;
+                    }
+                done = BitBlt(dc, x, y, w, h, memory, 0, 0, SRCCOPY) != FALSE;
+            }
+            SelectObject(memory, old);
+            DeleteObject(bitmap);
+        }
+        if (memory) DeleteDC(memory);
+        return done;
+    }
+
     BOOL WINAPI HookBitBlt(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, DWORD rop)
     {
+        if (Grounded(dc, x, y, w, h, from, fromX, fromY, rop)) return TRUE;
         if (!Divider(dc, w, h, rop)) return BitBlt(dc, x, y, w, h, from, fromX, fromY, rop);
         const RECT rect{ x, y, x + w, y + h };
         return Themed(dc, &rect, nullptr, [&](HDC to) { return BitBlt(to, x, y, w, h, from, fromX, fromY, rop) ? S_OK : E_FAIL; }, true) == S_OK;
@@ -415,12 +551,12 @@ namespace
     HRESULT WINAPI HookDrawThemeBackground(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const RECT* clip)
     {
         if (Moving(dc, part)) return DrawThemeBackground(theme, dc, part, state, rect, clip);
-        return Themed(dc, rect, clip, [&](HDC to) { return DrawThemeBackground(theme, to, part, state, rect, clip); });
+        return Themed(dc, rect, clip, [&](HDC to) { return DrawThemeBackground(theme, to, part, state, rect, clip); }, false, Outline(dc, part, state));
     }
     HRESULT WINAPI HookDrawThemeBackgroundEx(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const DTBGOPTS* options)
     {
         if (Moving(dc, part)) return DrawThemeBackgroundEx(theme, dc, part, state, rect, options);
-        return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return DrawThemeBackgroundEx(theme, to, part, state, rect, options); });
+        return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return DrawThemeBackgroundEx(theme, to, part, state, rect, options); }, false, Outline(dc, part, state));
     }
     HRESULT WINAPI HookDrawThemeEdge(HTHEME theme, HDC dc, int part, int state, const RECT* rect, UINT edge, UINT flags, RECT* content)
     {
@@ -790,6 +926,9 @@ namespace dark
         return true;
     }
 }
+
+/// For the tests: a small picture's white ground.
+extern "C" BOOL WINAPI DarkGroundOf(const DWORD* pixels, int w, int h, bool* ground) { return dark::Ground(pixels, w, h, ground); }
 
 /// For the tests: the color rule. kind 0 background, 1 text, 2 line, 3 a pixel of a theme part, 4 a wide area.
 extern "C" DWORD WINAPI DarkColorOf(int kind, DWORD color)

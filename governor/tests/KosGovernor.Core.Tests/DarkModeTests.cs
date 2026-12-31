@@ -247,6 +247,55 @@ public class DarkModeTests
     [InlineData(3, "000000", "F0F0F0")]
     public void TheColorRule(int kind, string from, string to) => Assert.Equal(to, Color(kind, from));
 
+    /// <summary>A small icon kept on a white square: only the white that reaches its edge goes; the drawing and the white inside it stay.</summary>
+    [Theory]
+    [InlineData("""
+        .....
+        .###.
+        .#.#.
+        .###.
+        .....
+        """, """
+        -----
+        -###-
+        -#.#-
+        -###-
+        -----
+        """)]
+    [InlineData("""
+        .....
+        .###.
+        .#...
+        .###.
+        .....
+        """, """
+        -----
+        -###-
+        -#---
+        -###-
+        -----
+        """)] // open at one side: the ground runs in
+    [InlineData("""
+        #....
+        .....
+        .....
+        """, null)] // a corner that isn't white: a picture without that ground
+    public void AnIconsWhiteGroundGoes_NotTheWhiteInsideIt(string picture, string? without)
+    {
+        var rows = picture.ReplaceLineEndings("\n").Split('\n');
+        var (w, h) = (rows[0].Length, rows.Length);
+        var pixels = string.Concat(rows).Select(c => c == '#' ? 0x404040u : 0xFFFFFFu).ToArray();
+        var ground = new bool[w * h];
+        bool found;
+        unsafe
+        {
+            var f = (delegate* unmanaged<uint*, int, int, bool*, int>)NativeLibrary.GetExport(Dll, "DarkGroundOf");
+            fixed (uint* p = pixels) fixed (bool* g = ground) found = f(p, w, h, g) != 0;
+        }
+        Assert.Equal(without is not null, found);
+        if (without is not null) Assert.Equal(string.Concat(without.ReplaceLineEndings("\n").Split('\n')), string.Concat(string.Concat(rows).Select((c, i) => ground[i] ? '-' : c)));
+    }
+
     [Fact]
     public void EveryTextColorCanBeReadOnADarkField_AndEveryBackgroundTakesTheText()
     {
