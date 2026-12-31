@@ -95,8 +95,8 @@ public class NameIndexTests
     public void TypingOnFindsTheSameAsANewSearchAndSeesWhatWasAddedMeanwhile()
     {
         using var typed = new NameIndex();
-        for (var i = 0; i < 5000; i++) typed.Add(100 + i, NameIndex.Root, $"{i} {(i % 7 == 0 ? "report" : "reply")} {i % 13}.txt", false);
-        var word = "report 1";
+        for (var i = 0; i < 5000; i++) typed.Add(100 + i, NameIndex.Root, $"{i} {(i % 70 == 0 ? "report" : "reply")} {i % 13}.txt", false);
+        var word = "report 1"; // few enough from "repo" on that only those are looked at again
         for (var n = 1; n <= word.Length; n++)
         {
             if (n == 4) typed.Set(100, []);                                                    // "0 report 0.txt" deleted between two keys

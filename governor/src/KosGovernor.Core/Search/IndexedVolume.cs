@@ -71,7 +71,7 @@ internal sealed class IndexedVolume : IDisposable
             if (_disposed) return;
             var clock = Stopwatch.StartNew();
             using var volume = new NtfsVolume(Letter);
-            if (volume.QueryJournal() is not { } j || j.Id != _journal || _next < j.First || _next > j.Next || volume.Serial() != _serial) { Stale = true; return; }
+            if (volume.QueryJournal() is not { } j || j.Id != _journal || volume.Serial() != _serial) { Stale = true; return; }
             while (_next < j.Next)
             {
                 ct.ThrowIfCancellationRequested();

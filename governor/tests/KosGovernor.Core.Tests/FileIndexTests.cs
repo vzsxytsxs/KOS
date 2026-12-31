@@ -183,9 +183,13 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
         var root = Folder("journal");
         using (var v = IndexedVolume.Read(disk.Letter))
         {
-            // More changes than the 1 MB journal holds: the oldest ones are lost before the index sees them.
-            for (var i = 0; i < 30_000; i++)
+            // More changes than the 1 MB journal holds, until Windows has dropped the oldest (when it does is up to Windows).
+            using var volume = new NtfsVolume(disk.Letter);
+            var seen = volume.QueryJournal()!.Value.Next;
+            var clock = Stopwatch.StartNew();
+            for (var i = 0; i % 500 != 0 || volume.QueryJournal()!.Value.First <= seen; i++)
             {
+                Assert.True(clock.ElapsedMilliseconds < 120_000, "the journal never went round");
                 var f = Path.Combine(root, $"a rather long temporary name to fill the journal with {i}.tmp");
                 File.WriteAllText(f, "");
                 File.Delete(f);
@@ -238,10 +242,14 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
         index.Poke();
         Until(() => index.Search(Path.GetFileName(root), 10).Paths.SequenceEqual([root]), "read after gamemode");
 
-        // A search sees what was just made, in gamemode too, without waiting for the thread.
+        // In gamemode the thread leaves the changes where they are; a search sees what was just made all the same.
         gamemode = true;
+        var names = index.State;
         var file = Path.Combine(root, "vjust made.txt");
         File.WriteAllText(file, "");
+        index.Poke();
+        Thread.Sleep(500);
+        Assert.Equal(names, index.State);
         Assert.Equal([file], index.Search("vjust", 10).Paths);
 
         // The disk goes away: no error, and it can go (nothing holds it).
