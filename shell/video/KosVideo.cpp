@@ -37,6 +37,7 @@
 #include <vector>
 #include "VideoCore.h"
 #include "Edit.h"
+#include "Embedded.h"
 #include "Player.h"
 #include "Register.h"
 #include "Subtitles.h"
@@ -217,11 +218,15 @@ namespace
     // subtitles
     struct SubtitleTrack
     {
-        std::wstring Path, Name;
+        std::wstring Path, Name;       // Path: the file, or "#n" for track n inside the video
         std::vector<Subs::Cue> Cues;
+        std::wstring Why;              // not empty: listed and not shown, for this reason
+        bool More = false;             // from the worker: these cues follow the ones already listed
     };
     std::vector<SubtitleTrack> g_subs;   // of the video on screen
     int g_sub = -1, g_lastSub = 0;       // the one shown (-1: off), and the one V turns back on
+    bool g_subPicked = false;            // the person chose (or turned off) for this video: what arrives later doesn't change it
+    std::atomic<unsigned> g_reading{ 0 };// g_generation, for the thread that reads the tracks inside: it stops when it moves on
     int64_t g_delay = 0;                 // ms; positive: later
     Subs::Choice g_choice;
     std::vector<size_t> g_cuesOn;        // the cues of the last paint
@@ -398,17 +403,19 @@ namespace
 
     void SelectSubtitle(int which, bool remember)
     {
-        g_sub = which >= 0 && which < static_cast<int>(g_subs.size()) ? which : -1;
+        g_sub = which >= 0 && which < static_cast<int>(g_subs.size()) && g_subs[static_cast<size_t>(which)].Why.empty() ? which : -1;
         if (g_sub >= 0) g_lastSub = g_sub;
         g_subKey.clear();
-        if (remember) { g_choice.On = g_sub >= 0; Subs::SaveChoice(g_choice, VolumeKey); }
+        if (remember) { g_subPicked = true; g_choice.On = g_sub >= 0; Subs::SaveChoice(g_choice, VolumeKey); }
         Repaint();
     }
 
     void ToggleSubtitles()
     {
-        if (g_subs.empty()) return;
-        SelectSubtitle(g_sub >= 0 ? -1 : (std::min)(g_lastSub, static_cast<int>(g_subs.size()) - 1), true);
+        int back = g_lastSub;
+        if (back >= static_cast<int>(g_subs.size()) || !g_subs[static_cast<size_t>(back)].Why.empty())
+            for (back = 0; back < static_cast<int>(g_subs.size()) && !g_subs[static_cast<size_t>(back)].Why.empty(); back++) {}
+        if (g_sub >= 0 || back < static_cast<int>(g_subs.size())) SelectSubtitle(g_sub >= 0 ? -1 : back, true);
     }
 
     void DelaySubtitles(int64_t by)
@@ -440,17 +447,46 @@ namespace
         SelectSubtitle(at, true);
     }
 
-    /// The files found beside the video, read on the worker thread.
+    /// What the worker thread found (the files beside the video, then the tracks inside it, again as more is read).
     void SubtitlesFound(std::vector<SubtitleTrack>& found)
     {
-        const std::wstring chosen = g_sub >= 0 ? g_subs[static_cast<size_t>(g_sub)].Path : L"";
-        // the ones beside the video first, in their order; then what the user had added
-        for (auto& had : g_subs)
-            if (std::none_of(found.begin(), found.end(), [&](const SubtitleTrack& t) { return SamePath(t.Path, had.Path); })) found.push_back(std::move(had));
-        g_subs = std::move(found);
-        g_sub = -1;
-        g_lastSub = 0;
-        SelectSubtitle(!chosen.empty() ? SubtitleAt(chosen) : g_choice.On && !g_subs.empty() ? 0 : -1, false);
+        for (auto& t : found)
+        {
+            const int at = SubtitleAt(t.Path);
+            if (at < 0) g_subs.push_back(std::move(t));
+            else
+            {
+                SubtitleTrack& had = g_subs[static_cast<size_t>(at)];
+                had.Name = std::move(t.Name);
+                had.Why = std::move(t.Why);
+                Subs::Merge(had.Cues, std::move(t.Cues), t.More);
+            }
+        }
+        g_subKey.clear();
+        if (g_sub < 0 && !g_subPicked && g_choice.On)
+            for (size_t i = 0; i < g_subs.size(); i++)
+                if (g_subs[i].Why.empty()) { SelectSubtitle(static_cast<int>(i), false); break; }
+        Repaint();
+    }
+
+    /// On the worker thread: the list for the window, from the tracks inside the video.
+    std::vector<SubtitleTrack> Listed(const std::vector<Subs::Embedded>& inside)
+    {
+        wchar_t tag[LOCALE_NAME_MAX_LENGTH] = L"";
+        LCIDToLocaleName(MAKELCID(GetUserDefaultUILanguage(), SORT_DEFAULT), tag, ARRAYSIZE(tag), 0);
+        const auto order = Subs::Order(inside, tag);
+        std::vector<SubtitleTrack> list;
+        for (const Subs::Embedded* t : order)
+        {
+            std::wstring name = Subs::LanguageName(t->Language);
+            if (!t->Title.empty()) name += (name.empty() ? L"" : L" - ") + t->Title;
+            if (name.empty() || std::any_of(list.begin(), list.end(), [&](const SubtitleTrack& o) { return o.Name == name; }))
+                name += (name.empty() ? L"" : L", ") + Fmt(T::SubtitleTrack(), t->Number);
+            const std::wstring why = t->Why == Subs::Unusable::Picture ? T::SubtitlePicture() : t->Why == Subs::Unusable::Format ? T::SubtitleFormat()
+                : t->Why == Subs::Unusable::Compressed ? T::SubtitleCompressed() : L"";
+            list.push_back({ L"#" + std::to_wstring(t->Number), std::move(name), t->Cues, why, t->More });
+        }
+        return list;
     }
 
     // ---------- the graphics device ----------
@@ -529,7 +565,7 @@ namespace
     void OpenVideo(const std::wstring& path, bool sameFolder = false, bool play = true)
     {
         if (g_saving) { Notice(T::Busy(), true); return; }
-        g_generation++;
+        g_reading = ++g_generation;
         g_player.Close();
         const std::wstring previous = g_path;
         g_path = path;
@@ -542,7 +578,7 @@ namespace
         g_infoScroll = 0;
         if (!sameFolder) g_list.clear();
         // the same file again (its original replaced, the device lost) keeps its subtitles, the one shown and the delay
-        if (!SamePath(path, previous)) { g_subs.clear(); g_sub = -1; g_delay = 0; g_subKey.clear(); }
+        if (!SamePath(path, previous)) { g_subs.clear(); g_sub = -1; g_lastSub = 0; g_subPicked = false; g_delay = 0; g_subKey.clear(); }
         ResetCut();
         SetTitle();
 
@@ -583,7 +619,17 @@ namespace
                         for (const auto& other : *found) if (other.Name == name) { name += L" " + ExtensionOf(file.Path); break; }
                         found->push_back({ file.Path, name, std::move(cues) });
                     }
-                    if (!found->empty() && PostMessageW(window, WM_APP_SUBTITLES, generation, reinterpret_cast<LPARAM>(found.get()))) found.release();
+                    const auto post = [&](std::unique_ptr<std::vector<SubtitleTrack>> list)
+                    {
+                        if (!list->empty() && PostMessageW(window, WM_APP_SUBTITLES, generation, reinterpret_cast<LPARAM>(list.get()))) list.release();
+                    };
+                    post(std::move(found));
+                    const auto send = [&](const std::vector<Subs::Embedded>& inside)
+                    {
+                        post(std::make_unique<std::vector<SubtitleTrack>>(Listed(inside)));
+                        return g_reading == generation;
+                    };
+                    if (g_reading == generation) Subs::ReadEmbedded(path.c_str(), send);
                 }
                 // out of memory: the video plays on, and the window says its subtitles couldn't be read
                 catch (const std::exception&) { PostMessageW(window, WM_APP_SUBTITLES, generation, 0); }
@@ -603,20 +649,15 @@ namespace
         g_resumePaused = paused;
     }
 
-    /// Once the engine and VideoCore have both read the file: sound the file has and Windows can't decode, subtitles that aren't shown.
+    /// Once the engine and VideoCore have both read the file: sound the file has and Windows can't decode.
     void SayWhatIsMissing()
     {
         if (g_soundChecked || !g_ready || !g_movie || g_movie->Error != Problem::None) return;
         g_soundChecked = true;
         const Track* sound = nullptr;
-        bool subtitles = false;
         for (const Track& t : g_movie->Tracks)
-        {
             if (t.Kind == TrackKind::Audio && !sound) sound = &t;
-            if (t.Kind == TrackKind::Subtitle) subtitles = true;
-        }
         if (sound && !g_player.HasSound()) Notice(Fmt(T::NoSoundDecoder(), Code(sound->Codec).c_str()), true);
-        else if (subtitles) Notice(T::SubtitlesNotShown());
     }
 
     /// What was chosen or dropped: a subtitle file goes with the video on screen, anything else is a video.
@@ -709,7 +750,12 @@ namespace
             AppendMenuW(into, MF_STRING | (checked ? MF_CHECKED : 0), id, text.c_str());
         };
         item(menu, 1, T::SubtitlesOff(), g_sub < 0);
-        for (size_t i = 0; i < g_subs.size(); i++) item(menu, 100 + static_cast<UINT>(i), g_subs[i].Name, g_sub == static_cast<int>(i));
+        for (size_t i = 0; i < g_subs.size(); i++)
+        {
+            const SubtitleTrack& t = g_subs[i];
+            item(menu, 100 + static_cast<UINT>(i), t.Why.empty() ? t.Name : t.Name + L" (" + t.Why + L")", g_sub == static_cast<int>(i));
+            if (!t.Why.empty()) EnableMenuItem(menu, 100 + static_cast<UINT>(i), MF_BYCOMMAND | MF_GRAYED);
+        }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         item(menu, 2, T::SubtitlesOpen(), false);
         item(sizes, 10, T::SizeSmall(), g_choice.Size == 0);
@@ -829,7 +875,7 @@ namespace
         at = g_player.Time();
         paused = g_player.Paused();
         // The original can't be replaced while this window holds it open: it is opened again when the save ends, whatever its end.
-        if (replace) { g_generation++; g_player.Close(); }
+        if (replace) { g_reading = ++g_generation; g_player.Close(); }
         else g_player.Pause();
         SetTimer(g_window, TimerProgress, 100, nullptr);
         Wake();
@@ -928,7 +974,7 @@ namespace
         }
         // A cut in the original's place is another timeline without the tracks inside: what was listed, and the delay, go.
         // Opened again, the files beside it are found as for any video.
-        if (saved->Replace && !saved->Clean && result.Ok()) { g_subs.clear(); g_sub = -1; g_lastSub = 0; g_delay = 0; g_subKey.clear(); }
+        if (saved->Replace && !saved->Clean && result.Ok()) { g_subs.clear(); g_sub = -1; g_lastSub = 0; g_subPicked = false; g_delay = 0; g_subKey.clear(); }
         // The original was closed for the replace: opened again where it was, new or untouched.
         if (saved->Replace) Reopen(saved->At, g_resumePaused);
         else if (result.Ok()) g_list.clear(); // the copy is in the folder now: the list is made again when it is needed
@@ -1175,18 +1221,16 @@ namespace
             if (g_fileSize) row(T::InfoSize(), Bytes(g_fileSize));
             if (g_player.Length() > 0) row(T::InfoLength(), Clock(g_player.Length()));
             unsigned pictureWidth = 0, pictureHeight = 0;
-            bool sound = false, subtitles = false;
+            bool sound = false;
             if (read)
                 for (const Track& t : g_movie->Tracks)
                 {
                     const double seconds = t.Timescale ? static_cast<double>(t.Duration) / t.Timescale : 0;
                     if (t.Kind == TrackKind::Video) row(T::InfoVideo(), Fmt(T::VideoFormat(), Code(t.Codec).c_str(), t.Width, t.Height, seconds > 0 ? t.Samples / seconds : 0.0));
                     if (t.Kind == TrackKind::Audio) { row(T::InfoSound(), Fmt(T::SoundFormatLine(), Code(t.Codec).c_str(), t.SampleRate, t.Channels)); sound = true; }
-                    if (t.Kind == TrackKind::Subtitle) subtitles = true;
                 }
             else if (g_player.Size(pictureWidth, pictureHeight)) row(T::InfoVideo(), Fmt(L"%u x %u", pictureWidth, pictureHeight));
             if (read && !sound) row(T::InfoSound(), T::InfoNoSound());
-            if (subtitles) note(T::SubtitlesNotShown());
 
             y += Px(8);
             title(T::MetadataTitle());

@@ -236,10 +236,13 @@ public class KosStartPhoneTests
     public void KOS_Start_s_phone_code_logs_fixed_texts_only_and_opens_only_the_pipe()
     {
         var folder = Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "shell", "start");
-        var code = string.Concat(new[] { "PhoneCore.h", "PhoneData.h", "PhonePanel.h", "PhoneFiles.h" }.Select(f => File.ReadAllText(Path.Combine(folder, f))));
+        var code = string.Concat(new[] { "PhoneCore.h", "PhoneData.h", "PhonePanel.h", "PhoneFiles.h", "NoticeCore.h", "NoticeData.h", "Notices.h" }.Select(f => File.ReadAllText(Path.Combine(folder, f))));
         foreach (System.Text.RegularExpressions.Match log in System.Text.RegularExpressions.Regex.Matches(code, @"\bLog\((.*?)\);")) Assert.Matches("^L\"[^\"]*\"$", log.Groups[1].Value);
         Assert.DoesNotMatch(@"\bWriteText\(|WriteLogLine|RegSet|OutputDebugString|ofstream|_wfopen", code);
-        Assert.Contains(@"CreateFileW((L""\\\\.\\pipe\\KOS-phone-"" + name).c_str()", code);
+        Assert.Contains(@"CreateFileW((L""\\\\.\\pipe\\"" + name).c_str()", code); // the one way to a pipe, which refuses any that isn't the engine's
+        Assert.Contains("if (pipe == INVALID_HANDLE_VALUE || EngineAt(pipe)) return pipe;", code);
+        Assert.Contains(@"OpenEnginePipe(L""KOS-phone-"" + name)", code);
+        Assert.Contains(@"OpenEnginePipe(L""KOS-notices-"" + name)", code);
         // the pipe, the file the person sends (read), a picture's own new file (nothing there is ever written over) and that file's mark
         Assert.Equal(4, System.Text.RegularExpressions.Regex.Matches(code, "CreateFileW").Count);
         Assert.Contains("CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING", code);

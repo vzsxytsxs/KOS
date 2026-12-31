@@ -12,10 +12,10 @@ namespace KosGovernor.Core;
 /// closes, their time renewed meanwhile: each is read once it closes).
 /// While any is shown or held a slow timer follows the panel and the firewall question opening and closing.
 /// </summary>
-internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
+internal sealed class NoticePopup(Func<IntPtr> firewallWindow, IntPtr icon = default, Action<Notice>? onClick = null)
 {
     // Logical pixels at 96 DPI
-    const int Width = 360, Pad = 16, TitleHeight = 24, MinTextHeight = 20, Spacing = 8;
+    const int Width = 360, Pad = 16, IconSize = 20, IconGap = 8, TitleHeight = 24, MinTextHeight = 20, Spacing = 8;
     const uint Background = 0x00141414, Text = 0x00F5F5F5, Secondary = 0x00A0A0A0, Border = 0x00333333, Warning = 0x0033B3FF; // BGR amber
     const string ClassName = "KosNoticePopup", PanelClass = "KosQuickPanel";
     static readonly IntPtr TimerExpire = 1, TimerWatch = 2;
@@ -239,7 +239,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
                     var mem = CreateCompatibleDC(hdc);
                     var bitmap = CreateCompatibleBitmap(hdc, r.Right, r.Bottom);
                     var old = SelectObject(mem, bitmap);
-                    if (EntryOf(hwnd) is { } e) Paint(mem, r.Right, r.Bottom, (int)GetDpiForWindow(hwnd), e.Notice.Title, e.Notice.Text, e.Notice.Warning);
+                    if (EntryOf(hwnd) is { } e) Paint(mem, r.Right, r.Bottom, (int)GetDpiForWindow(hwnd), e.Notice.Title, e.Notice.Text, e.Notice.Warning, icon);
                     BitBlt(hdc, 0, 0, r.Right, r.Bottom, mem, 0, 0, 0x00CC0020); // SRCCOPY
                     SelectObject(mem, old);
                     DeleteObject(bitmap);
@@ -256,6 +256,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
                 {
                     Sync();
                     Arm();
+                    onClick?.Invoke(entry.Notice);
                     try { entry.Notice.Click?.Invoke(); }
                     catch (Exception ex) { Log.Warn($"Notice \"{entry.Notice.Title}\": its click failed ({ex.Message})."); }
                 }
@@ -268,7 +269,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
     }
 
     /// <summary>Draws the whole notice (also used to render it to an image without showing it).</summary>
-    internal static void Paint(IntPtr hdc, int width, int height, int dpi, string title, string text, bool warning)
+    internal static void Paint(IntPtr hdc, int width, int height, int dpi, string title, string text, bool warning, IntPtr icon = default)
     {
         int S(int v) => v * dpi / 96;
         IntPtr Font(int size, int weight) => CreateFont(-S(size), 0, 0, 0, weight, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI");
@@ -288,7 +289,9 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
 
         var old = SelectObject(hdc, label);
         SetTextColor(hdc, warning ? Warning : Secondary);
-        var t = new Rect { Left = S(Pad), Top = S(Pad), Right = width - S(Pad), Bottom = S(Pad + TitleHeight) };
+        var beside = icon == IntPtr.Zero ? 0 : S(IconSize + IconGap);
+        if (icon != IntPtr.Zero) DrawIconEx(hdc, S(Pad), S(Pad + (TitleHeight - IconSize) / 2), icon, S(IconSize), S(IconSize), 0, IntPtr.Zero, 3); // DI_NORMAL
+        var t = new Rect { Left = S(Pad) + beside, Top = S(Pad), Right = width - S(Pad), Bottom = S(Pad + TitleHeight) };
         var upper = title.ToUpperInvariant();
         DrawText(hdc, upper, upper.Length, ref t, 0x0020 | 0x0004 | 0x8000 | 0x0800); // SINGLELINE | VCENTER | END_ELLIPSIS | NOPREFIX
         SelectObject(hdc, body);
@@ -300,6 +303,7 @@ internal sealed class NoticePopup(Func<IntPtr> firewallWindow)
         DeleteObject(body);
     }
 
+    [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr hdc, int x, int y, IntPtr icon, int width, int height, uint step, IntPtr brush, uint flags);
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);

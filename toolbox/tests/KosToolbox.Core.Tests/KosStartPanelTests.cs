@@ -16,6 +16,7 @@ public class KosStartPanelTests
 
     const string Core = "KosStartCore.dll";
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelTrayButton(string? type, string? name);
+    [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelClockButton(string? type, string? name, int parts, int clocks);
     [DllImport(Core)] static extern int KosPanelTiles(int has, int[] output);
     [DllImport(Core)] static extern int KosPanelLook(int available, int locked, int on);
     [DllImport(Core, CharSet = CharSet.Unicode)] static extern int KosPanelBluetooth(string[] keys, string[] names, int[] flags, int[] batteries, int count, char[] output, int length);
@@ -53,6 +54,35 @@ public class KosStartPanelTests
     [InlineData(null, "ControlCenterButton", false)]
     [InlineData("SystemTray.OmniButton", null, false)]
     public void Tray_OnlyTheNetworkVolumeBatteryButton(string? type, string? name, bool taken) => Assert.Equal(taken, KosPanelTrayButton(type, name) == 1);
+
+    [Theory]
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 1, 1, true)]
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 2, 1, false)] // the bell beside the time: the same button
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 1, 0, false)] // a part without the time: the bell alone, or another Windows
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 0, 0, false)]
+    [InlineData("SystemTray.OmniButton", "NotificationCenterButton", 2, 2, false)]
+    [InlineData("SystemTray.OmniButton", "ControlCenterButton", 1, 1, false)]
+    [InlineData("SystemTray.OmniButton2", "NotificationCenterButton", 1, 1, false)]
+    [InlineData(null, null, 1, 1, false)]
+    public void Clock_OnlyWhenNothingElseIsInItsButton(string? type, string? name, int parts, int clocks, bool taken) => Assert.Equal(taken, KosPanelClockButton(type, name, parts, clocks) == 1);
+
+    // ---------- open and close ----------
+
+    [DllImport(Core)] static extern int KosPanelPress(int shown, int hidden, ulong since, int want, int key);
+    const int None = -1, Quick = 0, Calendar = 1, Opens = 0, Closes = 1, Switches = 2, Nothing = 3;
+
+    [Theory]
+    [InlineData(None, None, 99999, Calendar, 0, Opens)]
+    [InlineData(Calendar, None, 99999, Calendar, 0, Closes)]
+    [InlineData(Quick, None, 99999, Calendar, 0, Switches)] // one KOS panel open gives its place to the other
+    [InlineData(Calendar, None, 99999, Quick, 0, Switches)]
+    [InlineData(Calendar, None, 99999, Quick, 1, Switches)]
+    [InlineData(None, Calendar, 100, Calendar, 0, Nothing)] // the click took the focus away, which closed it: not a reopen
+    [InlineData(None, Quick, 100, Calendar, 0, Opens)] // it closed the other one: this one still opens
+    [InlineData(None, Calendar, 100, Quick, 0, Opens)]
+    [InlineData(None, Calendar, 301, Calendar, 0, Opens)]
+    [InlineData(None, Quick, 100, Quick, 1, Opens)] // a shortcut takes no focus away
+    public void Press_OpensClosesOrSwitches(int shown, int hidden, int since, int want, int key, int step) => Assert.Equal(step, KosPanelPress(shown, hidden, (ulong)since, want, key));
 
     // ---------- the blocks ----------
 

@@ -10,8 +10,10 @@
 namespace
 {
     enum class PAct { None, Previous, PlayPause, Next, Bar, Mute, Sound, Tile, Devices, Gear, Back, Output, MoreSound, Device, AddDevice, BtSwitch, Toolbox, AppOutput, AppOutTo,
-        PhRing, PhDnd, PhNote, PhX, PhClear, PhReply, PhSend, PhPlay, PhNext, PhOpen, PhFile, PhClip, PhStop, PhPhoto, PhHush, PhDecline }; // the phone's (PhonePanel.h)
-    enum class PPage { Main, Sound, Bluetooth, AppOut, Phone };
+        PhRing, PhDnd, PhNote, PhX, PhClear, PhReply, PhSend, PhPlay, PhNext, PhOpen, PhFile, PhClip, PhStop, PhPhoto, PhHush, PhDecline, // the phone's (PhonePanel.h)
+        CalTitle, CalToday, CalPrevious, CalNext, CalDay, CalMonth, // the calendar's (Calendar.h)
+        NtQuiet, NtClear, NtCard, NtX, NtOpen }; // the notifications' (Notices.h)
+    enum class PPage { Main, Sound, Bluetooth, AppOut, Phone, Calendar };
     struct PHit { D2D1_RECT_F R; PAct What; int Arg = 0; bool List = false, Phone = false; }; // List: inside the page's (or the phone's) scrolled part
     struct PTarget { PAct What = PAct::None; int Arg = 0; bool operator==(const PTarget&) const = default; };
     const int VolumeBar = 0, LightBar = 1, AppBar = 100; // a bar's Arg; a screen's is LightBar + its place in Screens, an app's AppBar + its place in Apps
@@ -28,7 +30,11 @@ namespace
     std::vector<PHit> g_panelHits;
     PTarget g_panelHover, g_panelFocus, g_panelPress;
     int g_drag = -1; float g_dragX, g_dragW; bool g_dragMoved; int g_wheelRest;
+    std::atomic<ULONGLONG> g_winDownAt; // when the Windows key last went down (the hook thread writes it)
+    ULONGLONG g_panelShownAt;
     std::atomic<ULONGLONG> g_panelHiddenAt; // also read by the hook thread
+    const int NoView = -1, QuickView = 0; // what the window shows (PanelPress); the clock's are ClockView's
+    int g_hiddenView = NoView; // when it closed last
     ULONGLONG g_touched[2]; // when the user last moved the volume or the brightness: what was read before that doesn't move it back
     com_ptr<ID2D1Bitmap> g_cover; ID2D1RenderTarget* g_coverFor; bool g_coverNew = true;
     com_ptr<ID2D1Layer> g_pageLayer; ID2D1RenderTarget* g_pageLayerFor;
@@ -77,7 +83,15 @@ namespace
     extern bool g_phonePage;
     void DrawPhoneWay(const D2D1_RECT_F& r);
     void DrawPhone(float height);
-    void PHitAdd(const D2D1_RECT_F& r, PAct what, int arg = 0) { g_panelHits.push_back({ { r.left + g_hitX, r.top, r.right + g_hitX, r.bottom }, what, arg, false }); }
+    float DrawCalendar();
+    void DrawClock();
+    void PanelHide();
+    void PanelFocus(int i);
+    int ViewNow();
+    float g_hitY; // where the calendar's part of the window begins, for its hits
+    void PanelRedraw(bool place = true);
+    bool OnCalendar() { return g_page == PPage::Calendar; }
+    void PHitAdd(const D2D1_RECT_F& r, PAct what, int arg = 0) { g_panelHits.push_back({ { r.left + g_hitX, r.top + g_hitY, r.right + g_hitX, r.bottom + g_hitY }, what, arg, false }); }
 
     /// A square button (36) with one glyph.
     void Square(float x, float y, wchar_t glyph, PAct what, bool enabled = true)
@@ -461,6 +475,7 @@ namespace
     float DrawPage(PPage page, float height)
     {
         if (page == PPage::Main) return DrawMain(height);
+        if (page == PPage::Calendar) { DrawClock(); return height; }
         if (page == PPage::Phone) { DrawHead(Text::PhoneTitle(), false); DrawPhone(height); return height; }
         wchar_t title[160];
         _snwprintf_s(title, _TRUNCATE, Text::PanelAppOutFormat(), g_outApp.Name.c_str());
@@ -485,6 +500,8 @@ namespace
 
 }
 #include "PhonePanel.h"
+#include "Calendar.h"
+#include "Notices.h"
 namespace
 {
     // ---------- the window ----------
@@ -525,12 +542,13 @@ namespace
         if (g_page == PPage::Phone && !g_phonePage) g_page = PPage::Main; // the phone left, or there is room now
         g_dry = true;
         const auto hits = g_panelHits;
-        g_mainH = DrawMain(0);
-        const float asked = g_page == PPage::Main ? g_mainH : g_page == PPage::Phone ? (std::max)(g_mainH, 420.0f) : (std::max)(g_mainH, DrawPage(g_page, 0));
+        float clockMax = 0;
+        g_mainH = OnCalendar() ? PlaceClock(room, clockMax) : DrawMain(0);
+        const float asked = OnCalendar() || g_page == PPage::Main ? g_mainH : g_page == PPage::Phone ? (std::max)(g_mainH, 420.0f) : (std::max)(g_mainH, DrawPage(g_page, 0));
         g_panelHits = hits;
         g_dry = false;
         g_panelH = (std::min)(asked, room);
-        g_listMax = g_page == PPage::Main || g_page == PPage::Phone ? 0 : (std::max)(0.0f, asked - g_panelH);
+        g_listMax = OnCalendar() ? clockMax : g_page == PPage::Main || g_page == PPage::Phone ? 0 : (std::max)(0.0f, asked - g_panelH);
         g_listScroll = std::clamp(g_listScroll, 0.0f, g_listMax);
         g_panelDown = edge != ABE_TOP;
         const int h = static_cast<int>(g_panelH * g_panelScale + 0.5f), margin = static_cast<int>(Margin * g_panelScale);
@@ -578,7 +596,6 @@ namespace
         return shown;
     }
 
-    void PanelRedraw(bool place = true);
     bool PaintPanel()
     {
 #ifdef KOS_START_PROBE
@@ -593,10 +610,15 @@ namespace
         g_rt->BeginDraw();
         g_rt->Clear(D2D1::ColorF(0, 0, 0, 0));
         const D2D1_RECT_F body{ g_quickX, Margin, g_quickX + PanelW, Margin + g_panelH };
-        Shadow(body);
         com_ptr<ID2D1RoundedRectangleGeometry> shape;
-        g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
-        Fill(body, Dark, Radius);
+        if (BothOn()) // two boxes, one above the other; nothing in them reaches a corner
+            for (const auto& box : { D2D1_RECT_F{ body.left, body.top, body.right, body.top + g_noticesH }, D2D1_RECT_F{ body.left, body.top + ClockTop(), body.right, body.bottom } }) { Shadow(box); Fill(box, Dark, Radius); }
+        else
+        {
+            Shadow(body);
+            g_d2d->CreateRoundedRectangleGeometry(D2D1::RoundedRect(body, Radius, Radius), shape.put());
+            Fill(body, Dark, Radius);
+        }
         if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
         const float page = g_midway.At(g_pageGlide, Now());
         const bool sliding = page < 1 && g_pageLayer;
@@ -651,6 +673,8 @@ namespace
         KillTimer(g_panel, DropTick); g_dropOver = false;
         GhostStart(g_panelDc, g_panelPos, g_panelSize, g_panelScale, g_panelDown, g_panelAnimate);
         g_panelHiddenAt = GetTickCount64();
+        g_hiddenView = ViewNow();
+        if (OnCalendar() && g_noticesOn) AppsEnd();
         ShowWindow(g_panel, SW_HIDE);
         g_panelPacer.Stop(); KillTimer(g_panel, PanelTick);
         if (g_drag >= 0) { g_drag = -1; ReleaseCapture(); }
@@ -750,7 +774,7 @@ namespace
 
     void PanelDo(PTarget t)
     {
-        if (PhoneDo(t)) { PanelRedraw(); return; }
+        if (PhoneDo(t) || CalendarDo(t) || NoticeDo(t)) { PanelRedraw(); return; }
         const size_t i = static_cast<size_t>(t.Arg);
         switch (t.What)
         {
@@ -787,12 +811,14 @@ namespace
 
     // ---------- open ----------
     /// Shows the panel on the monitor under the mouse. False when it can't be drawn (Windows' own opens then).
-    bool PanelOpen(LONGLONG clicked)
+    bool PanelOpen(LONGLONG clicked, int view)
     {
+        const bool calendar = view != QuickView; // one of the clock's
         LARGE_INTEGER from; QueryPerformanceCounter(&from);
         if (ReadLanguage()) g_glides.clear();
         LoadConfig();
         g_windowsQuick = WindowsQuickThere();
+        g_windowsCalendar = WindowsCalendarThere();
         g_panelAnimate = AnimationsOn(g_config, ReadText(ToolboxSettingsPath()));
         g_sixty = g_config.Sixty;
         GhostEnd();
@@ -800,27 +826,35 @@ namespace
         g_panelMonitor.cbSize = sizeof g_panelMonitor;
         GetMonitorInfoW(MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY), &g_panelMonitor);
         SetWindowPos(g_panel, HWND_TOPMOST, g_panelMonitor.rcWork.left, g_panelMonitor.rcWork.top, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE); // that monitor's scale
-        g_page = PPage::Main; g_listScroll = 0; g_panelHover = g_panelFocus = g_panelPress = {}; g_panelKeys = false; g_wheelRest = 0; g_drag = -1;
+        g_page = calendar ? PPage::Calendar : PPage::Main; g_listScroll = 0; g_panelHover = g_panelFocus = g_panelPress = {}; g_panelKeys = false; g_wheelRest = 0; g_drag = -1;
         g_glides.clear();
         TakePanelData();
         TakePhone();
-        g_phoneWanted = g_phone.There; g_phoneScroll = 0; g_noteOpen.clear(); g_reply.clear(); g_said.clear();
+        g_calendarOn = calendar && view != static_cast<int>(ClockView::Notices);
+        g_noticesOn = calendar && view != static_cast<int>(ClockView::Calendar);
+        if (g_calendarOn) CalendarOpen();
+        if (g_noticesOn) { g_noticeOpen = 0; AppsNow(); TakeNotices(); NoticeAsk(L"look"); }
+        g_phoneWanted = g_phone.There && !calendar; g_phoneScroll = 0; g_noteOpen.clear(); g_reply.clear(); g_said.clear();
         g_openGlide = g_panelAnimate ? Glide{ 0, 1, Now(), 120 } : Glide{ 1, 1 };
         g_pageGlide = { 1, 1 };
         PlacePanel();
         if (!PaintPanel()) { g_openGlide = { 1, 1 }; g_panelPacer.Stop(); return false; }
         ShowWindow(g_panel, SW_SHOW);
+        g_panelShownAt = GetTickCount64();
         const int shown = static_cast<int>(Since(from) * 10);
         if (!TakeForeground(3, g_panel)) Log(L"the quick panel didn't get the foreground: the keyboard stays with the window in front");
         if (g_perf)
         {
             LARGE_INTEGER now; QueryPerformanceCounter(&now);
-            Log(L"perf: quick panel shown " + (clicked > 0 && clicked < from.QuadPart ? std::to_wstring((from.QuadPart - clicked) * 1000 / g_freq.QuadPart + shown / 10) + L" ms after the press" : std::wstring(L"without a press time"))
+            Log(std::wstring(calendar ? L"perf: calendar or notifications shown " : L"perf: quick panel shown ") + (clicked > 0 && clicked < from.QuadPart ? std::to_wstring((from.QuadPart - clicked) * 1000 / g_freq.QuadPart + shown / 10) + L" ms after the press" : std::wstring(L"without a press time"))
                 + L" (" + std::to_wstring(shown / 10) + L"." + std::to_wstring(shown % 10) + L" ms from the message), animations " + (g_panelAnimate ? L"on" : L"off"));
         }
         // What may have changed since: read now, on the workers.
-        SoundSoon(); PcSoon(); DevicesSoon();
-        for (const auto& [device, s] : g_pd.Screens) ReadLightSoon(device);
+        if (!calendar)
+        {
+            SoundSoon(); PcSoon(); DevicesSoon();
+            for (const auto& [device, s] : g_pd.Screens) ReadLightSoon(device);
+        }
         SetTimer(g_panel, PanelTick, 1000, nullptr);
         if (g_phoneWanted) PhoneAsk(L"open", true);
         return true;
@@ -828,13 +862,15 @@ namespace
 
     /// A pixel of the window from the quick panel's left, in DIPs.
     float PanelX(int x) { return x / g_panelScale - g_quickX; }
+    float ListTop() { return OnCalendar() ? g_noticesTop : HeadH; }
+    float ListBottom() { return OnCalendar() ? g_noticesH : g_panelH; }
     int PanelHitAt(POINT p)
     {
         const float x = PanelX(p.x), y = p.y / g_panelScale - Margin;
         for (int i = static_cast<int>(g_panelHits.size()) - 1; i >= 0; i--)
         {
             const auto& h = g_panelHits[i];
-            if (x >= h.R.left && x < h.R.right && y >= h.R.top && y < h.R.bottom && (!h.List || (y >= (h.Phone ? PhoneList() : HeadH) && y < g_panelH))) return i;
+            if (x >= h.R.left && x < h.R.right && y >= h.R.top && y < h.R.bottom && (!h.List || (y >= (h.Phone ? PhoneList() : ListTop()) && y < (h.Phone ? g_panelH : ListBottom())))) return i;
         }
         return -1;
     }
@@ -853,20 +889,20 @@ namespace
         g_panelFocus = { h.What, h.Arg };
         if (!h.List) return;
         if (h.Phone) { PhoneIntoSight(h.R); return; }
-        if (h.R.top < HeadH + 4) g_listScroll += h.R.top - HeadH - 4;
-        if (h.R.bottom > g_panelH - 8) g_listScroll += h.R.bottom - g_panelH + 8;
+        if (h.R.top < ListTop() + 4) g_listScroll += h.R.top - ListTop() - 4;
+        if (h.R.bottom > ListBottom() - 8) g_listScroll += h.R.bottom - ListBottom() + 8;
         g_listScroll = std::clamp(g_listScroll, 0.0f, g_listMax);
     }
 
     bool PanelKey(WPARAM key)
     {
         const bool hadKeys = g_panelKeys || g_panelFocus.What == PAct::PhReply;
-        if (PhoneFieldKey(key)) { PanelRedraw(); return true; }
+        if (PhoneFieldKey(key) || (OnCalendar() && g_calendarOn && CalendarKey(key))) { PanelRedraw(); return true; }
         int at = -1;
         for (size_t i = 0; i < g_panelHits.size(); i++) if (hadKeys && PTarget{ g_panelHits[i].What, g_panelHits[i].Arg } == g_panelFocus) at = static_cast<int>(i);
         const bool onBar = at >= 0 && (g_panelFocus.What == PAct::Bar);
-        if (key == VK_ESCAPE) { if (g_page == PPage::Main) { PanelHide(); return true; } g_panelKeys = true; PanelBack(); PanelRedraw(); return true; }
-        if (key == VK_BACK && g_page != PPage::Main) { g_panelKeys = true; PanelBack(); PanelRedraw(); return true; }
+        if (key == VK_ESCAPE) { if (g_page == PPage::Main || OnCalendar()) { PanelHide(); return true; } g_panelKeys = true; PanelBack(); PanelRedraw(); return true; }
+        if (key == VK_BACK && g_page != PPage::Main && !OnCalendar()) { g_panelKeys = true; PanelBack(); PanelRedraw(); return true; }
         const int step = key == VK_LEFT ? -2 : key == VK_RIGHT ? 2 : key == VK_PRIOR ? 10 : key == VK_NEXT ? -10 : key == VK_HOME ? -100 : key == VK_END ? 100 : 0;
         if (onBar && step) { SetBar(g_panelFocus.Arg, BarNow(g_panelFocus.Arg) + step); return true; }
         if (key == 'M' && at >= 0 && (onBar || g_panelFocus.What == PAct::Mute)) { ToggleMute(g_panelFocus.Arg); PanelRedraw(); return true; }
@@ -899,7 +935,6 @@ namespace
         return false;
     }
 
-    bool PanelOpen(LONGLONG clicked);
     void WindowsPanel();
     HWND WindowsPanelShown();
     LRESULT CALLBACK PanelProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
@@ -910,7 +945,8 @@ namespace
         {
             MSG more;
             while (PeekMessageW(&more, hwnd, WmPanelData, WmPanelData, PM_REMOVE)) {}
-            if (const bool phone = TakePhone(); IsWindowVisible(hwnd)) { if (TakePanelData() || phone) PanelRedraw(); }
+            const bool notices = TakeNotices();
+            if (const bool phone = TakePhone() || notices; IsWindowVisible(hwnd)) { if (TakePanelData() || phone) PanelRedraw(); }
             return 0;
         }
         case WmPanelPaint:
@@ -940,12 +976,13 @@ namespace
             {
                 // Windows' own opened by another program over this one without the front: ForegroundChanged never hears of it.
                 if (const HWND windows = WindowsPanelShown()) PostMessageW(windows, WM_CLOSE, 0, 0);
+                if (OnCalendar()) { if (g_noticesOn) AppsSoon(); if (g_calendarOn && CalendarTick()) PanelRedraw(); return 0; }
                 if (g_drag < 0) SoundSoon();
                 if (!g_said.empty() && GetTickCount64() >= g_saidUntil) { g_said.clear(); PanelRedraw(false); }
                 if (g_page == PPage::Bluetooth) { DevicesSoon(); PcSoon(); }
             }
             return 0;
-        case WmPanelInstead: if (!IsWindowVisible(hwnd) && !PanelOpen(0)) WindowsPanel(); return 0; // Windows' own were closed for it
+        case WmPanelInstead: if (!IsWindowVisible(hwnd) && !PanelOpen(0, QuickView)) WindowsPanel(); return 0; // Windows' own were closed for it
         case WmPanelFrame:
         {
             g_panelPacer.Taken();
@@ -1014,7 +1051,12 @@ namespace
             ScreenToClient(hwnd, &p);
             const int i = PanelHitAt(p), delta = GET_WHEEL_DELTA_WPARAM(w);
             const bool bar = i >= 0 && (g_panelHits[i].What == PAct::Bar || g_panelHits[i].What == PAct::Mute);
-            if (g_page == PPage::Phone || (g_phoneShown && (g_phoneLeft ? PanelX(p.x) < -PhoneGap : PanelX(p.x) >= PanelW + PhoneGap))) { if (g_phoneMax > 0) { g_phoneScroll = std::clamp(g_phoneScroll - delta / 120.0f * 60, 0.0f, g_phoneMax); PanelRedraw(false); } }
+            if (OnCalendar())
+            {
+                if (g_calendarOn && p.y / g_panelScale - Margin >= ClockTop()) CalendarWheel(delta);
+                else if (g_listMax > 0) { g_listScroll = std::clamp(g_listScroll - delta / 120.0f * 60, 0.0f, g_listMax); PanelRedraw(false); }
+            }
+            else if (g_page == PPage::Phone || (g_phoneShown && (g_phoneLeft ? PanelX(p.x) < -PhoneGap : PanelX(p.x) >= PanelW + PhoneGap))) { if (g_phoneMax > 0) { g_phoneScroll = std::clamp(g_phoneScroll - delta / 120.0f * 60, 0.0f, g_phoneMax); PanelRedraw(false); } }
             else if (g_listMax > 0) { g_listScroll = std::clamp(g_listScroll - delta / 120.0f * 60, 0.0f, g_listMax); PanelRedraw(); } // a list longer than the page scrolls
             else if (bar) { const int now = BarNow(g_panelHits[i].Arg), next = WheelValue(now, delta, g_wheelRest); if (next != now) SetBar(g_panelHits[i].Arg, next); }
             return 0;
@@ -1047,6 +1089,16 @@ namespace
         g_openGlide = g_pageGlide = { 1, 1 };
         if (SUCCEEDED(OleInitialize(nullptr))) RegisterDragDrop(g_panel, winrt::make<PhoneDrop>().get()); // no drag without it: the button still sends
         PanelWarm();
+#ifdef KOS_START_PROBE // --test-notices: a list to look at without the engine; --test-together: as the toolbox's choice
+        if (wcsstr(GetCommandLineW(), L"--test-notices"))
+        {
+            FILETIME now; GetSystemTimeAsFileTime(&now);
+            const long long ms = static_cast<long long>(((static_cast<ULONGLONG>(now.dwHighDateTime) << 32 | now.dwLowDateTime) - 116444736000000000ull) / 10000);
+            g_noticesShared = { true, wcsstr(GetCommandLineW(), L"--test-quiet") != nullptr, wcsstr(GetCommandLineW(), L"--test-quiet") != nullptr, {} };
+            for (int i = 0; i < 9; i++)
+                g_noticesShared.Items.push_back({ i + 1, i == 1 ? L"Resumo da sess\u00E3o" : L"Bateria do mouse em 12%", i == 1 ? L"Counter-Strike 2, 1 h 42 min. Dois drivers interromperam o jogo por mais de 1 ms: abra a p\u00E1gina Estabilidade para ver quais foram e quando." : L"Carregue antes da pr\u00F3xima partida.", ms - i * 3600000ll * 5, i % 3 == 0, i == 1 });
+        }
+#endif
         return true;
     }
 
@@ -1097,10 +1149,37 @@ namespace
         });
     }
 
+    /// Windows' own calendar (with its notifications), when it is there.
+    void WindowsCalendar()
+    {
+        if (!(g_windowsCalendar = WindowsCalendarThere())) { Log(L"Windows' calendar is off (no ShellExperienceHost.exe): nothing to open"); return; }
+        AllowSetForegroundWindow(ASFW_ANY); // as WindowsPanel
+        OpenUri(L"ms-actioncenter:");
+    }
+
     bool XamlTaskbar()
     {
         const auto tray = FindWindowW(L"Shell_TrayWnd", nullptr);
         return tray && FindWindowExW(tray, nullptr, L"Windows.UI.Composition.DesktopWindowContentBridge", nullptr);
+    }
+
+    /// Windows' own notifications and calendar in front: a window of ShellExperienceHost.exe's.
+    bool WindowsCalendarFront(HWND window)
+    {
+        wchar_t name[64], windows[MAX_PATH];
+        DWORD pid = 0;
+        return window && GetClassNameW(window, name, 64) && wcscmp(name, L"Windows.UI.Core.CoreWindow") == 0 && GetWindowThreadProcessId(window, &pid) && GetWindowsDirectoryW(windows, MAX_PATH)
+            && _wcsicmp(ImageOf(pid).c_str(), (std::wstring(windows) + L"\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe").c_str()) == 0;
+    }
+    /// Closes them as the user would, with an Esc of KOS's own (it goes to the window in front, which is theirs).
+    void CloseWindowsCalendar()
+    {
+        INPUT in[2]{};
+        in[0].type = in[1].type = INPUT_KEYBOARD;
+        in[0].ki.wVk = in[1].ki.wVk = VK_ESCAPE;
+        in[0].ki.dwExtraInfo = in[1].ki.dwExtraInfo = OwnInput;
+        in[1].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(2, in, sizeof(INPUT));
     }
 
     /// Windows' own quick settings came to the front without us asking for them: Win+A when the hotkey couldn't be had, or a way in
@@ -1109,7 +1188,17 @@ namespace
     void CALLBACK ForegroundChanged(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD, DWORD time)
     {
         wchar_t name[64];
-        if (object != OBJID_WINDOW || !GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0 || !XamlTaskbar()) return;
+        if (object != OBJID_WINDOW || !XamlTaskbar()) return;
+        // Win+N with the list in front: Windows doesn't call this program's keyboard hook then, so its own opens. That press meant to close
+        // the list (which lost the focus to it just now): both close.
+        if (WindowsCalendarFront(window) && g_winDownAt > g_panelShownAt && GetTickCount64() - g_winDownAt < 1500 /* a press since the list opened: not the bell's click */ && (IsWindowVisible(g_panel) || GetTickCount64() - g_panelHiddenAt < 1500) && g_noticesOn && (OnCalendar() || g_hiddenView > QuickView))
+        {
+            PanelHide();
+            // It may not take keys from its first moment.
+            Launch([] { for (int i = 0; i < 12 && WindowsCalendarFront(GetForegroundWindow()); i++) { CloseWindowsCalendar(); Sleep(120); } });
+            return;
+        }
+        if (!GetClassNameW(window, name, 64) || wcscmp(name, L"ControlCenterWindow") != 0) return;
         if (!ShellHostWindow(window)) return;
         const auto now = GetTickCount64();
         const auto asked = g_windowsPanelAt.load();
@@ -1119,7 +1208,7 @@ namespace
         if (logged++ < 5) Log(L"Windows' quick settings opened by themselves: the quick panel takes their place");
         PostThreadMessageW(g_hookThread, HookNoTap, 0, 0);
         if (IsWindowVisible(g_menu)) Hide();
-        const bool open = !IsWindowVisible(g_panel) && now - g_panelHiddenAt >= 500;
+        const bool open = (!IsWindowVisible(g_panel) || OnCalendar()) && now - g_panelHiddenAt >= 500;
         PanelHide();
         // They are drawn above every other window, and may never have had the front: closed first, then the panel opens.
         static std::atomic<bool> closing;
@@ -1135,12 +1224,39 @@ namespace
         });
     }
 
+    /// Closes what a press closes (PanelPress); true when it then opens its own view.
+    int ViewNow() { return !OnCalendar() ? QuickView : static_cast<int>(BothOn() ? ClockView::Both : g_calendarOn ? ClockView::Calendar : ClockView::Notices); }
+    bool PanelTurn(int want, bool key)
+    {
+        const int shown = g_panel && IsWindowVisible(g_panel) ? ViewNow() : NoView;
+        const auto step = PanelPress(shown, g_hiddenView, GetTickCount64() - g_panelHiddenAt, want, key);
+        if (step == PanelStep::Close || step == PanelStep::Switch) PanelHide();
+        return step == PanelStep::Open || step == PanelStep::Switch;
+    }
+
     /// The tray's click (key false) or Win+A, already claimed: opens or closes the panel. On a Windows 10-style taskbar Win+A stays Windows', while Windows' are there.
     void PanelToggle(bool key, LONGLONG pressed)
     {
-        if (g_panel && IsWindowVisible(g_panel)) { PanelHide(); return; }
-        if (!key && GetTickCount64() - g_panelHiddenAt <= 300) return; // the click that closed it by taking the focus away isn't a reopen
+        if (!PanelTurn(QuickView, key)) return;
         if (key && !XamlTaskbar() && WindowsQuickThere()) { WindowsPanel(); return; }
-        if (!g_panel || !PanelOpen(pressed)) { Log(L"the quick panel can't be drawn: Windows' own"); WindowsPanel(); }
+        if (!g_panel || !PanelOpen(pressed, QuickView)) { Log(L"the quick panel can't be drawn: Windows' own"); WindowsPanel(); }
+    }
+    /// The clock's click, or Win+N (key), already claimed: opens or closes the calendar, the notifications or both (the toolbox's choice);
+    /// the quick panel, open, gives them its place. On a Windows 10-style taskbar Win+N stays Windows'.
+    void CalendarToggle(bool key, LONGLONG pressed)
+    {
+        if (key && !XamlTaskbar()) { WindowsCalendar(); return; }
+        bool together = RegDword(HKEY_CURRENT_USER, L"Software\\TheKOS\\Start", L"PanelsTogether", 0) == 1;
+#ifdef KOS_START_PROBE
+        together |= wcsstr(GetCommandLineW(), L"--test-together") != nullptr;
+#endif
+        const int want = static_cast<int>(ViewFor(!key, together));
+        if (!PanelTurn(want, key)) return;
+        if (WindowsCalendarFront(GetForegroundWindow())) // KOS's takes their place, once they are gone: the Esc must not reach it
+        {
+            CloseWindowsCalendar();
+            for (int i = 0; i < 12 && WindowsCalendarFront(GetForegroundWindow()); i++) Sleep(15);
+        }
+        if (!g_panel || !PanelOpen(pressed, want)) { Log(L"the calendar can't be drawn: Windows' own"); WindowsCalendar(); }
     }
 }
