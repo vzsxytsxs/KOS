@@ -1,0 +1,270 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using KosToolbox.Core.Execution;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace KosGovernor.Core.Tests;
+
+/// <summary>
+/// The file index on a real NTFS volume: a small virtual disk these tests make, use and delete, never one of the PC's own.
+/// Needs administrator (CI runs elevated).
+/// </summary>
+public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelper output) : IClassFixture<FileIndexTests.TestDisk>
+{
+    public sealed class TestDisk : IDisposable
+    {
+        readonly string _file = Path.Combine(Path.GetTempPath(), $"kos-index-test-{Guid.NewGuid():N}.vhd");
+        public char Letter { get; }
+        public string Root => $@"{Letter}:\";
+
+        public TestDisk()
+        {
+            if (!Elevation.IsAdmin) return;
+            Letter = "ZYXWVUTSRQPONMLKJIHG".First(l => !Directory.Exists($@"{l}:\") && DriveInfo.GetDrives().All(d => d.Name[0] != l));
+            Run("diskpart", $"create vdisk file=\"{_file}\" maximum=64 type=expandable", $"select vdisk file=\"{_file}\"", "attach vdisk", "create partition primary",
+                "format fs=ntfs quick label=KOSTEST", $"assign letter={Letter}");
+            // Windows starts no change journal on a new data volume; the PC's own drives have one.
+            Journal("createjournal", "m=1048576", "a=262144");
+        }
+
+        public void Journal(string verb, params string[] options) => Fsutil(["usn", verb, .. options, $"{Letter}:"]);
+
+        /// <summary>Writes what Windows still holds in memory: without a journal nothing makes up for a table that lags behind.</summary>
+        public void Flush() => Fsutil(["volume", "flush", $"{Letter}:"]);
+
+        public void Detach() => Run("diskpart", $"select vdisk file=\"{_file}\"", "detach vdisk");
+        public void Attach() => Run("diskpart", $"select vdisk file=\"{_file}\"", "attach vdisk");
+
+        static void Fsutil(string[] arguments)
+        {
+            var info = new ProcessStartInfo("fsutil") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+            foreach (var a in arguments) info.ArgumentList.Add(a);
+            using var p = Process.Start(info)!;
+            var said = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            if (p.ExitCode != 0) throw new InvalidOperationException($"fsutil {string.Join(' ', arguments)}: {said}");
+        }
+
+        static void Run(string program, params string[] lines)
+        {
+            var script = Path.GetTempFileName();
+            try
+            {
+                File.WriteAllLines(script, lines);
+                using var p = Process.Start(new ProcessStartInfo(program, $"/s \"{script}\"") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true })!;
+                var said = p.StandardOutput.ReadToEnd();
+                p.WaitForExit();
+                if (p.ExitCode != 0) throw new InvalidOperationException($"{program}: {said}");
+            }
+            finally { File.Delete(script); }
+        }
+
+        public void Dispose()
+        {
+            if (Letter == 0) return;
+            try { Detach(); }
+            catch (InvalidOperationException) { } // the test that removes the disk may have left it detached
+            File.Delete(_file);
+        }
+    }
+
+    bool NotHere()
+    {
+        if (Elevation.IsAdmin) return false;
+        output.WriteLine("NOT RUN: needs an elevated shell; not exercised in this run.");
+        return true;
+    }
+
+    string Folder(string name) => Directory.CreateDirectory(Path.Combine(disk.Root, name + "-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+
+    static string[] Find(IndexedVolume v, string text)
+    {
+        v.CatchUp(Timeout.Infinite);
+        Assert.False(v.Stale);
+        return v.Search(text, 1000).Paths.Order(StringComparer.Ordinal).ToArray();
+    }
+
+    [Fact]
+    public void ChangesAreFollowed()
+    {
+        if (NotHere()) return;
+        var root = Folder("follow");
+        File.WriteAllText(Path.Combine(root, "before-the-read.txt"), "");
+        using var v = IndexedVolume.Read(disk.Letter);
+        Assert.True(v.Followed);
+        Assert.Equal([$@"{root}\before-the-read.txt"], Find(v, "BEFORE-THE"));
+
+        // made
+        var folder = Directory.CreateDirectory(Path.Combine(root, "Pasta Antiga", "Dentro")).FullName;
+        var file = Path.Combine(folder, "Relatório 日本 😀.txt");
+        File.WriteAllText(file, "x");
+        Assert.Equal([file], Find(v, "relatorio"));
+
+        // the folder above it renamed, then moved
+        Directory.Move(Path.Combine(root, "Pasta Antiga"), Path.Combine(root, "Pasta Nova"));
+        Assert.Equal([$@"{root}\Pasta Nova\Dentro\Relatório 日本 😀.txt"], Find(v, "relatorio"));
+        Assert.Empty(Find(v, "pasta antiga"));
+        Directory.CreateDirectory(Path.Combine(root, "Destino"));
+        Directory.Move(Path.Combine(root, "Pasta Nova", "Dentro"), Path.Combine(root, "Destino", "Dentro"));
+        file = $@"{root}\Destino\Dentro\Relatório 日本 😀.txt";
+        Assert.Equal([file], Find(v, "relatorio"));
+
+        // renamed itself, a change of case only
+        File.Move(file, file = $@"{root}\Destino\Dentro\RELATORIO.txt");
+        Assert.Equal([file], Find(v, "relatorio"));
+
+        File.Delete(file);
+        Assert.Empty(Find(v, "relatorio"));
+    }
+
+    [Fact]
+    public void LinksAreFoundUnderEachOfTheirNames()
+    {
+        if (NotHere()) return;
+        var root = Folder("links");
+        var original = Path.Combine(root, "zlink original.txt");
+        File.WriteAllText(original, "");
+        // So many names that they don't fit in the file's own record: NTFS lists them in others.
+        var before = Enumerable.Range(0, 40).Select(i => Path.Combine(root, $"zlink with quite a long name number {i:00}.txt")).ToList();
+        foreach (var link in before) Assert.True(CreateHardLink(link, original, IntPtr.Zero));
+        using var v = IndexedVolume.Read(disk.Letter);
+        Assert.Equal(before.Append(original).Order(StringComparer.Ordinal), Find(v, "zlink"));
+
+        var after = Path.Combine(root, "zlink made later.txt");
+        Assert.True(CreateHardLink(after, original, IntPtr.Zero));
+        File.Delete(before[7]);
+        File.Delete(original);
+        before.RemoveAt(7);
+        Assert.Equal(before.Append(after).Order(StringComparer.Ordinal), Find(v, "zlink"));
+
+        // A junction is found by its own name; what it leads to only where it really is.
+        var target = Directory.CreateDirectory(Path.Combine(root, "zjunction target")).FullName;
+        File.WriteAllText(Path.Combine(target, "zjunction file.txt"), "");
+        Directory.CreateSymbolicLink(Path.Combine(root, "zjunction"), target);
+        Assert.Equal([Path.Combine(root, "zjunction"), target, Path.Combine(target, "zjunction file.txt")], Find(v, "zjunction"));
+    }
+
+    [Fact]
+    public void LongNamesAndDeepPathsAreWhole()
+    {
+        if (NotHere()) return;
+        var root = Folder("long");
+        var deep = root;
+        for (var i = 0; i < 6; i++) deep = Path.Combine(deep, new string((char)('a' + i), 200));
+        Directory.CreateDirectory(@"\\?\" + deep);
+        var name = "ylongest" + new string('字', 247);
+        File.WriteAllText(@"\\?\" + Path.Combine(deep, name), "");
+        using var v = IndexedVolume.Read(disk.Letter);
+        Assert.Equal([Path.Combine(deep, name)], Find(v, "ylongest"));
+    }
+
+    [Fact]
+    public void EveryFileAWalkFindsIsFoundAndNothingElse()
+    {
+        if (NotHere()) return;
+        var root = Folder("walk");
+        var random = new Random(5);
+        var folders = new List<string> { root };
+        for (var i = 0; i < 60; i++) folders.Add(Directory.CreateDirectory(Path.Combine(folders[random.Next(folders.Count)], $"wdir{i}")).FullName);
+        for (var i = 0; i < 1500; i++) File.WriteAllText(Path.Combine(folders[random.Next(folders.Count)], $"wfile{i}.dat"), "");
+        using var v = IndexedVolume.Read(disk.Letter);
+        for (var i = 0; i < 1500; i += 3)
+            if (Directory.EnumerateFiles(root, $"wfile{i}.dat", SearchOption.AllDirectories).FirstOrDefault() is { } f)
+                if (i % 2 == 0) File.Delete(f); else File.Move(f, Path.Combine(folders[random.Next(folders.Count)], $"wfile{i} moved.dat"));
+        v.CatchUp(Timeout.Infinite);
+        Assert.Equal(Directory.EnumerateFiles(root, "*wfile*", SearchOption.AllDirectories).Order(StringComparer.Ordinal), v.Search("wfile", 5000).Paths.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void AJournalMadeAgainOrGoneRoundAsksForANewRead()
+    {
+        if (NotHere()) return;
+        var root = Folder("journal");
+        using (var v = IndexedVolume.Read(disk.Letter))
+        {
+            // More changes than the 1 MB journal holds: the oldest ones are lost before the index sees them.
+            for (var i = 0; i < 30_000; i++)
+            {
+                var f = Path.Combine(root, $"a rather long temporary name to fill the journal with {i}.tmp");
+                File.WriteAllText(f, "");
+                File.Delete(f);
+            }
+            v.CatchUp(Timeout.Infinite);
+            Assert.True(v.Stale);
+        }
+        using (var v = IndexedVolume.Read(disk.Letter))
+        {
+            disk.Journal("deletejournal", "/d");
+            disk.Journal("createjournal", "m=1048576", "a=262144");
+            v.CatchUp(Timeout.Infinite);
+            Assert.True(v.Stale);
+            Assert.True(FileIndex.Due(v, v.ReadAt));
+        }
+        try
+        {
+            disk.Journal("deletejournal", "/d");
+            disk.Flush();
+            using var v = IndexedVolume.Read(disk.Letter); // no journal: read, but only a new read sees changes, and none is made on the user's disk
+            Assert.False(v.Followed);
+            Assert.False(v.Stale);
+            Assert.NotEmpty(v.Search(Path.GetFileName(root), 10).Paths);
+            Assert.False(FileIndex.Due(v, v.ReadAt + 60_000));
+            Assert.True(FileIndex.Due(v, v.ReadAt + (long)FileIndex.Reread.TotalMilliseconds));
+            using var volume = new NtfsVolume(disk.Letter);
+            Assert.Null(volume.QueryJournal());
+        }
+        finally { disk.Journal("createjournal", "m=1048576", "a=262144"); }
+    }
+
+    static void Until(Func<bool> done, string what)
+    {
+        for (var clock = Stopwatch.StartNew(); !done(); Thread.Sleep(20)) Assert.True(clock.ElapsedMilliseconds < 30_000, what);
+    }
+
+    [Fact]
+    public void TheWholeIndexWaitsForGamemodeFollowsTheDiskAndGivesEverythingBack()
+    {
+        if (NotHere()) return;
+        var root = Folder("host");
+        var gamemode = true;
+        var here = true;
+        using var index = new FileIndex(() => gamemode, () => here ? [disk.Letter] : []);
+        Assert.Null(index.State);
+        index.Sync(wanted: true, firstWait: TimeSpan.Zero);
+        Thread.Sleep(500);
+        Assert.Equal(0, index.Search("host-", 10).Total); // no drive is read in gamemode
+        gamemode = false;
+        index.Poke();
+        Until(() => index.Search(Path.GetFileName(root), 10).Paths.SequenceEqual([root]), "read after gamemode");
+
+        // A search sees what was just made, in gamemode too, without waiting for the thread.
+        gamemode = true;
+        var file = Path.Combine(root, "vjust made.txt");
+        File.WriteAllText(file, "");
+        Assert.Equal([file], index.Search("vjust", 10).Paths);
+
+        // The disk goes away: no error, and it can go (nothing holds it).
+        disk.Detach();
+        try
+        {
+            index.Search("vjust", 10);
+            gamemode = here = false;
+            index.Poke();
+            Until(() => index.Search("vjust", 10).Total == 0, "the drive's names are let go");
+        }
+        finally { disk.Attach(); }
+        Until(() => Directory.Exists(root), "the disk is back");
+        here = true;
+        index.Poke();
+        Until(() => index.Search("vjust", 10).Paths.SequenceEqual([file]), "read again");
+
+        index.Sync(wanted: false);
+        Assert.Null(index.State);
+        Assert.Equal(0, index.Search("vjust", 10).Total);
+        index.Sync(wanted: true, firstWait: TimeSpan.Zero);
+        Until(() => index.Search("vjust", 10).Total == 1, "on again");
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateHardLink(string link, string file, IntPtr security);
+}

@@ -139,6 +139,25 @@ public static class MftScanner
     /// <summary>All records of the MFT by record number, and a reader for single records. Null when the MFT's own extents can't be read.</summary>
     static (Entry[] Entries, MftReader Reader)? ReadMft(RawDisk volume, VolumeInfo info, IProgress<(long Files, string Folder)>? progress, CancellationToken ct)
     {
+        if (MftRuns(volume, info) is not { } runs) return null;
+        var total = info.MftValidLength / info.BytesPerRecord;
+        var entries = new Entry[total];
+        for (var i = 0; i < entries.Length; i++) { entries[i].Parent = -1; entries[i].Size = -1; }
+
+        var lastReport = Environment.TickCount64;
+        ReadRecords(volume, info, runs, total, ChunkBytes, (n, data) =>
+        {
+            ParseRecord(data, ref entries[n], wantName: false);
+            if (Environment.TickCount64 - lastReport <= 200) return;
+            lastReport = Environment.TickCount64;
+            progress?.Report((n, $"MFT {n:N0} / {total:N0}"));
+        }, ct);
+        return (entries, new MftReader(volume, info, runs));
+    }
+
+    /// <summary>The MFT's own extents. Null when they can't be read or used.</summary>
+    static List<(long Lcn, long Clusters)>? MftRuns(RawDisk volume, VolumeInfo info)
+    {
         // Record 0 describes the MFT itself: its $DATA run list says where the table lies on the disk.
         var first = new byte[Math.Max(info.BytesPerSector, info.BytesPerRecord) / info.BytesPerSector * info.BytesPerSector];
         ReadAt(volume, info.MftStartLcn * info.BytesPerCluster, first, first.Length);
@@ -147,14 +166,31 @@ public static class MftScanner
 
         // A record split across two extents (clusters smaller than a record) isn't handled: the folders are walked instead.
         if (runs.Any(r => r.Clusters * info.BytesPerCluster % info.BytesPerRecord != 0)) return null;
-        var total = info.MftValidLength / info.BytesPerRecord;
-        if (total <= RootRecord || total > int.MaxValue / 2) return null;
-        var entries = new Entry[total];
-        for (var i = 0; i < entries.Length; i++) { entries[i].Parent = -1; entries[i].Size = -1; }
+        return info.MftValidLength / info.BytesPerRecord is > RootRecord and <= int.MaxValue / 2 ? runs : null;
+    }
 
-        var chunk = new byte[ChunkBytes]; // a multiple of every sector and record size NTFS uses
+    /// <summary>One MFT record as it lies on the disk (its fixups not applied yet), by record number.</summary>
+    public delegate void RecordVisitor(int record, Span<byte> data);
+
+    /// <summary>
+    /// Hands the records of a volume's MFT to <paramref name="visit"/>, in order (KOS Engine's file index). Returns how many it read and how many
+    /// there are: fewer when the table is in so many pieces that record 0 doesn't list the last ones; the caller asks Windows for the rest.
+    /// Throws when the table can't be read.
+    /// </summary>
+    public static (long Read, long Total) VisitRecords(char letter, int chunkBytes, RecordVisitor visit, CancellationToken ct = default)
+    {
+        using var volume = OpenDisk(letter);
+        if (ReadVolumeInfo(volume.Control) is not { } info) throw new IOException("the volume data wasn't readable");
+        if (MftRuns(volume, info) is not { } runs) throw new IOException("the MFT's own extents weren't readable");
+        var total = info.MftValidLength / info.BytesPerRecord;
+        return (ReadRecords(volume, info, runs, total, chunkBytes, visit, ct), total);
+    }
+
+    /// <summary>One sequential pass over the MFT's extents. Returns how many records were read (fewer than the total: record 0 doesn't list every extent).</summary>
+    static long ReadRecords(RawDisk volume, VolumeInfo info, List<(long Lcn, long Clusters)> runs, long total, int chunkBytes, RecordVisitor visit, CancellationToken ct)
+    {
+        var chunk = new byte[chunkBytes]; // a multiple of every sector and record size NTFS uses
         long record = 0;
-        var lastReport = Environment.TickCount64;
         foreach (var (lcn, clusters) in runs)
         {
             var runBytes = clusters * info.BytesPerCluster;
@@ -168,16 +204,11 @@ public static class MftScanner
                 var read = (int)Math.Min(runBytes - done, (long)(records * info.BytesPerRecord + info.BytesPerSector - 1) / info.BytesPerSector * info.BytesPerSector);
                 ReadAt(volume, lcn * info.BytesPerCluster + done, chunk, read);
                 for (var off = 0; off < records * info.BytesPerRecord; off += info.BytesPerRecord, record++)
-                    ParseRecord(chunk.AsSpan(off, info.BytesPerRecord), ref entries[record], wantName: false);
+                    visit((int)record, chunk.AsSpan(off, info.BytesPerRecord));
                 done += records * info.BytesPerRecord;
-                if (Environment.TickCount64 - lastReport > 200)
-                {
-                    lastReport = Environment.TickCount64;
-                    progress?.Report((record, $"MFT {record:N0} / {total:N0}"));
-                }
             }
         }
-        return (entries, new MftReader(volume, info, runs));
+        return record;
     }
 
     /// <summary>A read at an offset of the volume handle (.NET's RandomAccess refuses a volume): seek, then read. Offsets and lengths are cluster multiples (sector-aligned).</summary>
@@ -194,7 +225,7 @@ public static class MftScanner
     /// Puts the real bytes back at the end of each sector (NTFS stores the update sequence number there). False when this isn't a valid
     /// FILE record: a bad signature, or a sector whose end doesn't carry the sequence number (a torn or garbage record).
     /// </summary>
-    internal static bool ApplyFixups(Span<byte> record, int sectorSize)
+    public static bool ApplyFixups(Span<byte> record, int sectorSize)
     {
         if (record.Length < 48 || record[0] != (byte)'F' || record[1] != (byte)'I' || record[2] != (byte)'L' || record[3] != (byte)'E') return false;
         var usaOffset = BitConverter.ToUInt16(record[4..]);

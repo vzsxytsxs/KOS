@@ -76,6 +76,9 @@ public static partial class Txt
     public static string EngStGames(int games) => games == 1
         ? L($"{games} game · read again when a launcher's files change", $"{games} jogo · relida quando um launcher muda") // the status window's column
         : L($"{games} games · read again when a launcher's files change", $"{games} jogos · relida quando um launcher muda");
+    public static string EngStSearch => L("Instant file search", "Pesquisa instantânea de arquivos");
+    public static string EngStSearchReading => L("On · reading the drives, or waiting to", "Ligada · lendo os discos, ou esperando para ler");
+    public static string EngStSearchNames(int names) => L($"On · {names:N0} names", $"Ligada · {names:N0} nomes");
     public static string EngStReplayOwnProcess => L(" · its own process, KosReplay.exe", " · processo próprio, KosReplay.exe");
     public static string EngStPanelOn => L("On · its window waits hidden until its key", "Ligado · a janela espera oculta até o atalho");
     public static string EngStTray => L("Tray and this window", "Bandeja e esta janela");

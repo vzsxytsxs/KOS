@@ -51,6 +51,8 @@ public sealed record EngineFacts
     public int PhoneClients { get; init; }
     /// <summary>Games in the library cache (games.json).</summary>
     public int LibraryGames { get; init; }
+    /// <summary>The instant file search's index: null = off, else what it holds or that it still reads the drives.</summary>
+    public string? FileIndex { get; init; }
     /// <summary>The instant replay's state ("Off", "Recording (...)", "Unavailable: ..."); its process is KosReplay.exe, not this one.</summary>
     public string Replay { get; init; } = Txt.Off;
     /// <summary>The instant replay records now (its state then says with what).</summary>
@@ -93,6 +95,7 @@ public static class EngineStatus
                 f.PhoneApi, EngineTask.Phone),
             Line(Txt.EngStLibrary, f.LibraryGames == 0 ? Txt.EngStNoGames : Txt.EngStGames(f.LibraryGames),
                 f.LibraryGames > 0, EngineTask.Library),
+            Line(Txt.EngStSearch, f.FileIndex ?? Txt.Off, f.FileIndex is not null, EngineTask.Search),
             new(Txt.GameReplayLabel, f.ReplayRecording ? f.Replay + Txt.EngStReplayOwnProcess : f.Replay, f.ReplayRecording),
             new(Txt.PanelNoticeTitle, f.PanelOn ? Txt.EngStPanelOn : f.Panel, f.PanelOn),
             new(Txt.BarTitle, f.Bar, f.Bar == Txt.On), // its process is KosBar.exe
