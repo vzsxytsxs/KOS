@@ -100,6 +100,14 @@ namespace
         wchar_t system[MAX_PATH];
         return !GetSystemDirectoryW(system, MAX_PATH) || GetFileAttributesW((std::wstring(system) + L"\\ShellHost.exe").c_str()) != INVALID_FILE_ATTRIBUTES;
     }
+    // And for Windows' calendar (ShellExperienceHost.exe).
+    std::atomic<bool> g_windowsCalendar{ true };
+    bool WindowsCalendarThere()
+    {
+        wchar_t windows[MAX_PATH];
+        return !GetWindowsDirectoryW(windows, MAX_PATH)
+            || GetFileAttributesW((std::wstring(windows) + L"\\SystemApps\\ShellExperienceHost_cw5n1h2txyewy\\ShellExperienceHost.exe").c_str()) != INVALID_FILE_ATTRIBUTES;
+    }
     HWND g_menu;
     bool g_perf;
 #ifdef KOS_START_PROBE
@@ -3065,11 +3073,12 @@ namespace
 #ifdef KOS_START_PROBE
             if (g_testStall && w != 3) { Log(L"test: stalling 1500 ms"); Sleep(1500); }
 #endif
-            if (w != 1 && w != 2 && w != 4 && w != 5) return 0; // 1: the Windows key, 2: the Start button, 4: the tray's button, 5: Win+A (all through the hook thread's claim)
+            if (w != 1 && w != 2 && w != 4 && w != 5 && w != 6 && w != 7) return 0; // 1: the Windows key, 2: the Start button, 4: the tray's button, 5: Win+A, 6: the clock, 7: Win+N (all through the hook thread's claim)
             {
                 int pending = Pending;
                 if (!g_claim.compare_exchange_strong(pending, Taken)) return 0; // too late: the hook thread opened Windows' menu
             }
+            if (w > 5) { CalendarToggle(w == 7, static_cast<LONGLONG>(l)); return 0; }
             if (w > 2) { PanelToggle(w == 5, static_cast<LONGLONG>(l)); return 0; } // l: when it was pressed (the log's time only)
             if (IsWindowVisible(hwnd)) { Hide(); return 0; }
             if (w == 2 && GetTickCount64() - g_hiddenAt <= 300) return 0; // the click that closed it by taking the focus away isn't a reopen
@@ -3095,6 +3104,8 @@ namespace
             {
                 // Once, before the first press: everything an open needs (the pins' icons, the fonts, the states) is loaded, drawn hidden.
                 g_warm = true;
+                g_panelScale = GetDpiForWindow(g_panel) / 96.0f;
+                if (EnsureTarget()) KosIcon(); // read now, not at a click
                 LARGE_INTEGER from; QueryPerformanceCounter(&from);
                 Refresh();
                 PlaceMenu();
@@ -3335,6 +3346,7 @@ namespace
         Log(L"Win+A stays Windows' (" + std::to_wstring(GetLastError()) + (ended ? L")" : L"; no ShellHost.exe to end)"));
     }
 
+    bool g_notesHeld; // Win+N's N is down (the hook thread's); its release isn't seen once the list is in front
     bool MenuThere() { return g_menu && !IsHungAppWindow(g_menu); }
 
     /// Acts on WinKeyStep's answer (from the hook or raw input); true: the key is swallowed (only a taken Ctrl+Esc's Esc).
@@ -3348,11 +3360,27 @@ namespace
         case KeyAction::Open: QueryPerformanceCounter(&g_keyAt); PostThreadMessageW(g_hookThread, HookOpen, 0, 0); break;
         default: break;
         }
+        if (g_keys.Down && !wasDown) g_winDownAt = GetTickCount64();
+        if (g_keys.Down != wasDown) g_notesHeld = false; // Win again: another press, whatever became of the last N's release
         if (g_keys.Down != wasDown) PostThreadMessageW(g_hookThread, g_keys.Down ? HookMouseOn : HookMouseOff, 0, 0);
         return action == KeyAction::OpenSwallow || action == KeyAction::Swallow;
     }
 
-    /// Esc for Ctrl+Esc; any other key only marks a held Windows key as a shortcut (Windows takes the keys of its Win+ shortcuts, such as
+    /// Win+N opens KOS's notifications: Explorer holds it as a hotkey of its own, so it is taken here, before Windows sees it. A hook Windows
+    /// dropped, or a menu's thread that is hung: Windows' own open. True: swallowed.
+    bool NotesKey(bool down, bool own)
+    {
+        if (!down) { g_notesHeld = false; return false; }
+        if (own || !g_keys.Down || GetAsyncKeyState(VK_CONTROL) < 0 || GetAsyncKeyState(VK_SHIFT) < 0 || GetAsyncKeyState(VK_MENU) < 0 || !MenuThere()) return false;
+        if (!g_notesHeld) // not again while it repeats
+        {
+            LARGE_INTEGER now; QueryPerformanceCounter(&now);
+            PostThreadMessageW(g_hookThread, HookOpen, 7, static_cast<LPARAM>(now.QuadPart));
+        }
+        return g_notesHeld = true;
+    }
+
+    /// Esc for Ctrl+Esc; Win+N (above); any other key only marks a held Windows key as a shortcut (Windows takes the keys of its Win+ shortcuts, such as
     /// Win+E, before raw input sees them) and goes straight on.
     LRESULT CALLBACK KeyHook(int code, WPARAM w, LPARAM l)
     {
@@ -3362,6 +3390,7 @@ namespace
             const auto k = reinterpret_cast<KBDLLHOOKSTRUCT*>(l);
             if (g_keys.Down && (w == WM_KEYDOWN || w == WM_SYSKEYDOWN) && !OwnKey((k->flags & LLKHF_INJECTED) != 0, k->dwExtraInfo) && k->vkCode != VK_LWIN && k->vkCode != VK_RWIN)
                 g_keys.Other = true;
+            if (k->vkCode == 'N' && NotesKey(w == WM_KEYDOWN || w == WM_SYSKEYDOWN, OwnKey((k->flags & LLKHF_INJECTED) != 0, k->dwExtraInfo))) return 1;
         }
         else if (code == HC_ACTION)
         {
@@ -3408,7 +3437,10 @@ namespace
     /// thread, so a click gets the same claim as the Windows key (a menu that doesn't take it in time hands over to Windows' Start).
     LRESULT CALLBACK ClaimProc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
-        if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, w == 3 ? 4 : 2, w == 3 ? l : 0); return 1; } // 3: the tray's network/volume/battery button
+#ifdef KOS_START_PROBE
+        if (msg == g_toggle && w == 5) { PostThreadMessageW(g_hookThread, HookOpen, 7, 0); return 1; } // the test copy has no keyboard: Win+N
+#endif
+        if (msg == g_toggle) { PostThreadMessageW(g_hookThread, HookOpen, w == 3 ? 4 : w == 4 ? 6 : 2, w == 3 || w == 4 ? l : 0); return 1; } // 3: the tray's network/volume/battery button, 4: the clock
         if (msg == WM_HOTKEY && w == PanelHotkey)
         {
             if (g_keys.Down) g_keys.Other = true; // its Win isn't a tap (Windows shows a hotkey's key to nobody else)
@@ -3418,7 +3450,7 @@ namespace
         }
         if (msg == WM_COPYDATA)
         {
-            if (const auto offer = reinterpret_cast<const COPYDATASTRUCT*>(l); offer && offer->dwData == PhonePipeTag) return PhoneOffered(*offer) ? 1 : 0;
+            if (const auto offer = reinterpret_cast<const COPYDATASTRUCT*>(l); offer && (offer->dwData == PhonePipeTag || offer->dwData == NoticePipeTag)) return (offer->dwData == PhonePipeTag ? PhoneOffered(*offer) : NoticesOffered(*offer)) ? 1 : 0;
             // A right click on a taskbar app's button, from KosShell.dll: Explorer waits for this answer, so the click is only copied
             // for the menu's thread. 0 (Windows' own menu opens) when it isn't one, or the menu can't show it.
             const auto data = reinterpret_cast<const COPYDATASTRUCT*>(l);
@@ -3499,7 +3531,9 @@ namespace
         }
         InstallKeyHook();
         UINT_PTR claimTimer = 0;
-        bool claimPanel = false; // the press that waits is the quick panel's: a late one goes to Windows' own panel when it is there
+        int claimFor = 0; // what the press that waits opens: 0 the menu, 1 the quick panel, 2 the calendar; a late one goes to Windows' own when it is there
+        const auto windowsHas = [](int what) { return what == 2 ? g_windowsCalendar.load() : what == 1 ? g_windowsQuick.load() : g_windowsStart.load(); };
+        const auto windowsOwn = [](int what) { if (what == 2) WindowsCalendar(); else if (what == 1) WindowsPanel(); else WindowsStart(); };
         while (GetMessageW(&m, nullptr, 0, 0) > 0)
         {
             // The thread's own messages are thread messages (no window): one posted to the KosStart.Claim window is just a window message.
@@ -3518,16 +3552,16 @@ namespace
             }
             else if (m.message == HookOpen)
             {
-                const bool panel = m.wParam == 4 || m.wParam == 5;
+                const int what = m.wParam == 6 || m.wParam == 7 ? 2 : m.wParam == 4 || m.wParam == 5 ? 1 : 0;
                 if (ClaimStep(false, g_claim, g_windowsStart) == ClaimNext::Wait)
                 {
-                    if (panel && !claimPanel && g_windowsQuick) { WindowsPanel(); continue; } // the menu's thread is stuck on a Start press
+                    if (what && !claimFor && windowsHas(what)) { windowsOwn(what); continue; } // the menu's thread is stuck on a Start press
                     Log(L"a press while the last one still waits for the menu: dropped (it opens once)");
                     continue;
                 }
-                claimPanel = panel;
+                claimFor = what;
                 g_claim = Pending;
-                if (!PostMessageW(g_menu, WmShow, panel || m.wParam == 2 ? m.wParam : 1, panel ? m.lParam : 0)) { g_claim = Idle; if (panel) WindowsPanel(); else WindowsStart(); }
+                if (!PostMessageW(g_menu, WmShow, what || m.wParam == 2 ? m.wParam : 1, what ? m.lParam : 0)) { g_claim = Idle; windowsOwn(what); }
                 else claimTimer = SetTimer(nullptr, claimTimer, ClaimMs, nullptr);
             }
             else if (m.message == WM_TIMER && claimTimer && m.wParam == claimTimer)
@@ -3535,9 +3569,9 @@ namespace
                 KillTimer(nullptr, claimTimer);
                 claimTimer = 0;
                 int pending = Pending;
-                const ClaimNext next = ClaimStep(true, g_claim, claimPanel ? g_windowsQuick : g_windowsStart);
-                if (next == ClaimNext::Abandon && g_claim.compare_exchange_strong(pending, Abandoned) && claimPanel) { Log(L"the quick panel didn't take the press in time: Windows' own"); WindowsPanel(); }
-                else if (next == ClaimNext::Abandon && g_claim == Abandoned && !claimPanel) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
+                const ClaimNext next = ClaimStep(true, g_claim, windowsHas(claimFor));
+                if (next == ClaimNext::Abandon && g_claim.compare_exchange_strong(pending, Abandoned) && claimFor) { Log(std::wstring(claimFor == 2 ? L"the calendar" : L"the quick panel") + L" didn't take the press in time: Windows' own"); windowsOwn(claimFor); }
+                else if (next == ClaimNext::Abandon && g_claim == Abandoned && !claimFor) { Log(L"the menu didn't take the press in time: Windows' Start menu"); WindowsStart(); }
                 else if (g_claim == Pending) Log(L"the menu is late and Windows' own is off: it opens when the menu takes the press");
                 else if (g_perf) Log(L"perf: claimed in time");
             }
@@ -3607,6 +3641,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     std::thread(SearchThread).detach();
     g_windowsStart = WindowsStartThere();
     g_windowsQuick = WindowsQuickThere();
+    g_windowsCalendar = WindowsCalendarThere();
     if (!g_windowsQuick) Log(L"Windows' quick settings are off (no ShellHost.exe): only the quick panel opens");
     Log(g_windowsStart ? L"Windows' Start menu is in place: it takes a press the menu is late for" : L"Windows' Start menu is off: a late press waits for this menu");
     if (auto t = CreateThread(nullptr, 0, HookThread, nullptr, 0, &g_hookThread)) CloseHandle(t);
