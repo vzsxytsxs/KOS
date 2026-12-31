@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using KosToolbox.Core.Peripherals.Ajazz;
 using KosToolbox.Core.Peripherals.AttackShark;
 using KosToolbox.Core.Peripherals.Batteries;
 using KosToolbox.Core.Peripherals.Corsair;
@@ -28,6 +29,7 @@ public static class PeripheralRegistry
         WootingDriver.Claim,
         RoyuanDriver.Claim,
         AttackSharkDriver.Claim,
+        Ak820Driver.Claim,
         VendorBatteryDriver.ClaimFamily, // exact VID and PID: before VIA, which would claim a keyboard's raw-HID collection and read no battery
         ViaDriver.Claim,
     };

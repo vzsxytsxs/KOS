@@ -76,6 +76,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             v => (ActuationText, RapidTrigger, RtPressText, RtReleaseText, DeadZoneText) = ((string?, bool, string?, string?, string?))v!);
         _fields["deepSleep"] = (() => _deepSleepText, v => DeepSleepText = (string?)v);
         _fields["debounce"] = (() => _debounceText, v => DebounceText = (string?)v);
+        _fields["akMode"] = (() => _akMode, v => AkMode = (int)v!);
         ApplyDpiCommand = new AsyncCommand(() => Release("dpi", Txt.PeripheralDpi, () => Int(_dpiText) is { } v ? d => d.SetDpi(v, v) : null));
         // One travel for the chosen keys (or every key): any of its controls let go writes it whole.
         ApplySwitchesCommand = new AsyncCommand(() => Release("switches", Txt.PeripheralSwitches, () => Mm(_actText) is { } a && Mm(_deadZoneText) is { } dz
@@ -243,6 +244,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         : IsBatteryOnly ? Txt.PeripheralBatteryOnlyNote
         : Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver ? Txt.PeripheralLightBarNote
         : Driver is KosToolbox.Core.Peripherals.Asus.AuraDriver a ? Txt.PeripheralAuraNote(a.IsMainboard)
+        : Ak820 is not null ? Txt.Ak820Note
         : IsUntested ? Txt.PeripheralUntestedNote : null;
     /// <summary>A vendor app for this brand is running (it may overwrite what the toolbox writes).</summary>
     public string? VendorNote { get; private set; }
@@ -383,6 +385,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         LoadRemap();
         LoadShark();
         LoadCorsair();
+        LoadAk820();
         Info.Rows = InfoRows();
         LoadGamemodeEditor();
         KeepLightBarAfter();

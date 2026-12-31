@@ -1,0 +1,1 @@
+# Txt.Ajazz.cs: the same in English and Portuguese on purpose
