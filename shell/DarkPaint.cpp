@@ -784,7 +784,9 @@ namespace
         if (dark.dwFlags & DTT_TEXTCOLOR) color = dark.crText;
         else if (FAILED(GetThemeColor(theme, part, state, (dark.dwFlags & DTT_COLORPROP) ? dark.iColorPropId : TMT_TEXTCOLOR, &color))) color = GetTextColor(dc);
         dark.dwFlags = (dark.dwFlags & ~DTT_COLORPROP) | DTT_TEXTCOLOR;
-        dark.crText = Modern() && part == BP_PUSHBUTTON && In(dc, WC_BUTTONW) ? modern::PushText(state != PBS_DISABLED, DefaultButton(dc, state), g_accent) : Foreground(color);
+        // Windows' dark theme writes a disabled button nearly as bright as an enabled one (25H2).
+        const bool button = part == BP_PUSHBUTTON && In(dc, WC_BUTTONW);
+        dark.crText = button && Modern() ? modern::PushText(state != PBS_DISABLED, DefaultButton(dc, state), g_accent) : button && state == PBS_DISABLED ? Dim : Foreground(color);
         dark.dwFlags &= ~DTT_GLOWSIZE; // a white glow, made for dark text on glass
         t_theme++; // Windows draws it black on white first, as a mask
         const auto result = DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
