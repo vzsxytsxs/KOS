@@ -6,8 +6,8 @@
 // - what isn't painted through those functions is done here, window by window as they are created (a WinEvent hook inside this process
 //   only): title bars (DWM attribute 20), menu bars (the undocumented UAH messages), borders, scroll bars and tree and list views
 //   (Windows' own dark themes), tabs, status bars, group boxes, disabled text and what user32 paints by itself;
-// - in File Explorer only its dialogs (#32770), each when it's shown, and the windows inside them; in another program only the window
-//   the engine named. Their other windows, their app mode and the taskbar are left alone.
+// - in File Explorer only its dialogs (#32770), each when it's shown, and the windows inside them, and the pages of Control Panel its
+//   folder windows show; in another program only the window the engine named. Their other windows, their app mode and the taskbar are left alone.
 // With high contrast on nothing is touched. The pages some of them draw with the web page engine get a style
 // sheet (DarkPage.cpp); pictures stay as they are.
 // The DLL stays loaded until the program exits (its windows use it).
@@ -145,7 +145,7 @@ namespace
         return nullptr;
     }
 
-    /// In File Explorer only dialogs and what's inside them: a dialog once it's shown (before its first paint), then whatever is inside a dialog that's dark.
+    /// In File Explorer only Control Panel's pages, dialogs and what's inside them: a dialog once it's shown (before its first paint), then whatever is inside a dialog that's dark.
     bool InScope(HWND h)
     {
         if (g_scope == Scope::App) return true;
@@ -1116,5 +1116,5 @@ extern "C" LRESULT CALLBACK FileDialogHook(int code, WPARAM w, LPARAM l)
     return CallNextHookEx(nullptr, code, w, l);
 }
 
-/// KOS Engine asks this before it loads the DLL anywhere: 0 no, 1 one of Windows' own programs, 2 File Explorer (its dialogs only).
+/// KOS Engine asks this before it loads the DLL anywhere: 0 no, 1 one of Windows' own programs, 2 File Explorer (its dialogs and Control Panel's pages).
 extern "C" int WINAPI DarkTarget(const wchar_t* exe, const wchar_t* commandLine) { return dark::Decide(exe, commandLine); }
