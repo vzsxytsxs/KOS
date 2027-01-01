@@ -29,6 +29,7 @@ namespace dark
     /// The Modern style: its own buttons, boxes, fields and tabs in place of Windows' parts. Off: Classic.
     bool Modern();
     void SetModern(bool modern);
+    void ReadAccent();
     /// Windows' accent color in the shade its own dark windows use.
     COLORREF Accent();
     inline double Scale(HDC dc) { return GetDeviceCaps(dc, LOGPIXELSX) / 96.0; }

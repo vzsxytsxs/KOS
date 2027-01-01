@@ -119,11 +119,15 @@ internal sealed unsafe class DarkApps
         return true;
     }
 
-    /// <summary>Whether that File Explorer's end counts against the DLL. An exit code of 0xC0000000 and up is an error of Windows' own.</summary>
+    static bool IsExplorer(string exe) => Path.GetFileName(exe).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether that File Explorer's end counts against the DLL: not when it closed normally (code 0: a folder window's own process, when
+    /// Windows is set to use one). shortcut: one File Explorer is remembered, so with such processes the desktop's own may not be; a record
+    /// for each if that is ever seen. An exit code of 0xC0000000 and up is an error of Windows' own.</summary>
     internal static bool Failed(long loaded, long ended, uint code, ref int crashes)
     {
         if (code >= 0xC0000000) crashes++;
-        return EndedSoon(loaded, ended) || crashes >= 2;
+        return (code != 0 && EndedSoon(loaded, ended)) || crashes >= 2;
     }
 
     /// <summary>File times; <paramref name="ended"/> 0: still running.</summary>
@@ -192,7 +196,12 @@ internal sealed unsafe class DarkApps
         // Apps a switch now covers may be open already (a process that's dark already gets the hook again; the DLL starts once).
         _seen.Clear();
         _asked.Clear(); _busy.Clear(); _inFolders.Clear();
-        EnumWindows((h, _) => { if (IsWindowVisible(h)) Consider(h); return true; }, IntPtr.Zero);
+        EnumWindows((h, _) =>
+        {
+            try { if (IsWindowVisible(h)) Consider(h); }
+            catch (Exception ex) { Log.Error($"{_label} check failed", ex); } // never through Windows' own code
+            return true;
+        }, IntPtr.Zero);
     }
 
     /// <summary>What the programs that already have the DLL must be told when the switches change: off or the other style; null: nothing.</summary>
@@ -214,7 +223,7 @@ internal sealed unsafe class DarkApps
                     if (clock.ElapsedMilliseconds > 3000) { Log.Warn($"{_label}: not every open program could be told in time; the rest change when they're opened again."); return false; }
                     var thread = GetWindowThreadProcessId(hwnd, out var pid);
                     if (thread == 0 || !threads.Add(thread)) return true;
-                    if (!programs.TryGetValue(pid, out var program)) programs[pid] = program = Having((int)pid);
+                    if (!programs.TryGetValue(pid, out var program)) programs[pid] = program = Having((int)pid, style);
                     if (program is null || Tell(hwnd, thread, pid, _proc, style, 200) == true) return true;
                     Log.Warn($"{_label}: pid {pid} didn't answer; its windows keep their look until they're closed.");
                     program.Dispose();
@@ -227,8 +236,9 @@ internal sealed unsafe class DarkApps
         finally { foreach (var program in programs.Values) program?.Dispose(); }
     }
 
-    /// <summary>The process, held open, when it's a program dark mode goes into that has this build of the DLL.</summary>
-    SafeProcessHandle? Having(int pid)
+    /// <summary>The process, held open, when it's a program dark mode goes into that has this build of the DLL. File Explorer may have it for
+    /// KOS Start or the taskbar alone: it's told a style only when the crash guard let dark mode into it.</summary>
+    SafeProcessHandle? Having(int pid, Style style)
     {
         var process = ProcessControl.Open(pid, Native.ProcessQueryLimited);
         if (process is null) return null;
@@ -237,7 +247,8 @@ internal sealed unsafe class DarkApps
         {
             var name = new StringBuilder(1024);
             var size = name.Capacity;
-            keep = Native.QueryFullProcessImageName(process, 0, name, ref size) && Target(name.ToString(), process) is 1 or 2 && Ordinary(process) && LoadedBuild(pid) is true;
+            keep = Native.QueryFullProcessImageName(process, 0, name, ref size) && Target(name.ToString(), process) is 1 or 2 && Ordinary(process) && LoadedBuild(pid) is true
+                && (style == Style.Off || !IsExplorer(name.ToString()) || (!_explorerRefused && Native.GetProcessTimes(process, out var created, out _, out _, out _) && created == _explorerCreated));
             return keep ? process : null;
         }
         finally { if (!keep) process.Dispose(); }
@@ -302,7 +313,7 @@ internal sealed unsafe class DarkApps
             var verdict = Dark(_wanted, target, windowClass, () => Ordinary(process), () => OtherProgram?.Invoke(exe) == true, () => IsFileDialog(hwnd));
             _seen[key] = verdict is Verdict.NotYet or Verdict.FileDialog || target == 2; // each Open or Save window, and each of File Explorer's dialogs (on a thread of its own)
             if (verdict is Verdict.Never or Verdict.NotYet) return;
-            if (Path.GetFileName(exe).Equals("explorer.exe", StringComparison.OrdinalIgnoreCase) && !GuardExplorer((int)pid, created)) { _seen[key] = false; return; }
+            if (IsExplorer(exe) && !GuardExplorer((int)pid, created)) { _seen[key] = false; return; }
             if (verdict == Verdict.FileDialog) proc = _dialogProc;
         }
         var app = Path.GetFileName(exe);

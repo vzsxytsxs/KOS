@@ -275,6 +275,7 @@ public class DarkModeTests
         Assert.True(Failed(0, hour, 0xC0000409, ref crashes));
         crashes = 0;
         Assert.True(Failed(0, 10 * TimeSpan.TicksPerSecond, 1, ref crashes)); // soon after it got the DLL
+        Assert.False(Failed(0, 10 * TimeSpan.TicksPerSecond, 0, ref crashes)); // closed normally: a folder window in a process of its own
     }
 
     static unsafe (uint[] Pixels, uint Ink) Shape(int kind, uint accent, int w, int h)

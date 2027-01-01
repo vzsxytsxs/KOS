@@ -1218,21 +1218,23 @@ namespace dark
 
     bool Modern() { return g_modern.load(std::memory_order_relaxed); }
     COLORREF Accent() { return g_accent; }
-    void SetModern(bool modern)
+    void ReadAccent()
     {
         // Windows keeps eight shades of the accent color, lightest first: the second is the one its dark windows use.
         BYTE shades[32];
         DWORD size = sizeof shades;
         auto accent = g_accent.load();
-        if (modern && RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentPalette", RRF_RT_REG_BINARY, nullptr, shades, &size) == ERROR_SUCCESS && size == sizeof shades)
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentPalette", RRF_RT_REG_BINARY, nullptr, shades, &size) == ERROR_SUCCESS && size == sizeof shades)
             accent = RGB(shades[4], shades[5], shades[6]);
         for (int times = 0; times < 20 && Contrast(accent, Back) < 4.5; times++) accent = Mix(accent, RGB(255, 255, 255), 10);
         g_accent = accent;
+    }
+    void SetModern(bool modern)
+    {
+        if (modern) ReadAccent();
         Chosen = modern ? GetSysColor(COLOR_HIGHLIGHT) : CLR_INVALID;
         g_modern = modern;
     }
-
-    HWND Inside(HWND h) { const auto before = t_inside; t_inside = h; return before; }
 
     bool On() { return g_on.load(std::memory_order_relaxed); }
 

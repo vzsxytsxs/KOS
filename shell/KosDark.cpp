@@ -268,7 +268,7 @@ namespace
         if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED)
         {
             dark::ReadContrast();
-            if (dark::Modern()) dark::SetModern(true); // the accent color again
+            if (dark::Modern()) dark::ReadAccent();
         }
         if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         switch (msg)
