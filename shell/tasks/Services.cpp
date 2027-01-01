@@ -18,25 +18,27 @@ namespace KosTasks
             ~Handle() { if (It) CloseServiceHandle(It); }
         };
 
-        void ReadFacts(SC_HANDLE manager, ServiceItem& item)
+        /// 0, or why how it starts couldn't be read.
+        DWORD ReadFacts(SC_HANDLE manager, ServiceItem& item)
         {
             const Handle service(OpenServiceW(manager, item.Name.c_str(), SERVICE_QUERY_CONFIG));
-            if (!service.It) return;
+            if (!service.It) return GetLastError();
             alignas(8) uint8_t buffer[8192]; // the most Windows gives
-            DWORD needed = 0;
+            DWORD needed = 0, error = ERROR_SUCCESS;
             if (const auto* config = reinterpret_cast<const QUERY_SERVICE_CONFIGW*>(buffer); QueryServiceConfigW(service.It, reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer), sizeof buffer, &needed))
             {
                 item.Start = config->dwStartType;
                 if (config->lpBinaryPathName)
                 {
                     item.Group = Shown(GroupOf(config->lpBinaryPathName));
-                    wchar_t windows[MAX_PATH];
-                    if (GetSystemWindowsDirectoryW(windows, MAX_PATH)) item.File = ProgramOf(config->lpBinaryPathName, windows, [](const std::wstring& path) { return PathFileExistsW(path.c_str()) != FALSE; });
+                    item.File = RegisteredProgram(config->lpBinaryPathName);
                 }
             }
+            else error = GetLastError();
             if (const auto* about = reinterpret_cast<const SERVICE_DESCRIPTIONW*>(buffer); QueryServiceConfig2W(service.It, SERVICE_CONFIG_DESCRIPTION, buffer, sizeof buffer, &needed) && about->lpDescription) item.About = Shown(about->lpDescription);
             SERVICE_DELAYED_AUTO_START_INFO delayed{};
             if (QueryServiceConfig2W(service.It, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, reinterpret_cast<BYTE*>(&delayed), sizeof delayed, &needed)) item.Delayed = delayed.fDelayedAutostart != FALSE;
+            return error;
         }
 
         DWORD WaitFor(SC_HANDLE service, DWORD state, ULONGLONG until)
@@ -126,6 +128,17 @@ namespace KosTasks
         return WaitFor(service.It, SERVICE_RUNNING, until);
     }
 
+    std::wstring RegisteredProgram(const std::wstring& command)
+    {
+        wchar_t windows[MAX_PATH], full[32768]; // the longest Windows expands to
+        const DWORD size = ExpandEnvironmentStringsW(command.c_str(), full, ARRAYSIZE(full));
+        if (!GetSystemWindowsDirectoryW(windows, MAX_PATH)) return {};
+        return ProgramOf(size && size <= ARRAYSIZE(full) ? full : command, windows, [](const std::wstring& path) { return PathFileExistsW(path.c_str()) != FALSE; });
+    }
+
+    bool MustSetDelay(const ServiceItem& before, DWORD start, bool delayed) { return start == SERVICE_AUTO_START && before.Delayed != delayed; }
+    bool StartsAs(const ServiceItem& now, DWORD start, bool delayed) { return now.Start == start && (start != SERVICE_AUTO_START || now.Delayed == delayed); }
+
     DWORD SetServiceStart(const std::wstring& name, DWORD start, bool delayed)
     {
         const Handle manager(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
@@ -137,8 +150,8 @@ namespace KosTasks
         ReadFacts(manager.It, before);
         if (!ChangeServiceConfigW(service.It, SERVICE_NO_CHANGE, start, SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) return GetLastError();
         SERVICE_DELAYED_AUTO_START_INFO late{ delayed };
-        if (start == SERVICE_AUTO_START && before.Delayed != delayed && !ChangeServiceConfig2W(service.It, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, &late)) return GetLastError();
-        ReadFacts(manager.It, now);
-        return now.Start == start && (start != SERVICE_AUTO_START || now.Delayed == delayed) ? ERROR_SUCCESS : ErrorNotKept;
+        if (MustSetDelay(before, start, delayed) && !ChangeServiceConfig2W(service.It, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, &late)) return GetLastError();
+        if (const DWORD error = ReadFacts(manager.It, now)) return error;
+        return StartsAs(now, start, delayed) ? ERROR_SUCCESS : ErrorNotKept;
     }
 }

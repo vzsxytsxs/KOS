@@ -27,6 +27,8 @@ public sealed class KosTasksThirdTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCan(int state, int start, int acceptsStop, string path, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCanSetStart(string path, string file);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern uint KosTasksSetServiceStart(string name, uint start, int delayed);
+    [DllImport(D)] static extern int KosTasksServiceStartAs(uint start, int delayed, uint asked, int askedDelayed);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRegisteredProgram(string command, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGroupOf(string command, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRestoreTaskManager(string root, string exe);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksInPlace(string commandLine);
@@ -172,6 +174,25 @@ public sealed class KosTasksThirdTests
 
     [Fact]
     public void AServiceThatIsntThereSaysSo() => Assert.Equal(1060u, KosTasksSetServiceStart("KosTest-no-such-service", 3, 0));
+
+    /// <summary>2 automatic, 3 manual, 4 disabled. 1: the delay has to be written; 2: what was read is what was asked.</summary>
+    [Theory]
+    [InlineData(2, 0, 2, 1, 1)] // the same type, without the delay that was asked
+    [InlineData(2, 1, 2, 0, 1)]
+    [InlineData(2, 1, 2, 1, 2)]
+    [InlineData(2, 0, 2, 0, 2)]
+    [InlineData(3, 1, 2, 0, 1)] // manual, with a delay left from before
+    [InlineData(3, 0, 2, 0, 0)] // Windows kept the old type
+    [InlineData(4, 1, 3, 0, 0)]
+    [InlineData(4, 1, 4, 0, 2)] // the delay says nothing here
+    public void HowAServiceStartsIsComparedWithWhatWasAsked(uint start, int delayed, uint asked, int askedDelayed, int says) =>
+        Assert.Equal(says, KosTasksServiceStartAs(start, delayed, asked, askedDelayed));
+
+    [Theory]
+    [InlineData(@"""%SystemRoot%\System32\cmd.exe"" -x")]
+    [InlineData(@"%SystemRoot%\System32\cmd.exe -x")]
+    public void AServicesProgramIsFoundThroughItsVariables(string command) =>
+        Assert.Equal(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\cmd.exe"), Of(o => KosTasksRegisteredProgram(command, o, o.Length)), ignoreCase: true);
 
     /// <summary>The network's numbers are of the time between the last two readings: a program that closed before the second of them, or after it, is still named.</summary>
     [Fact]

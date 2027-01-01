@@ -862,6 +862,13 @@ extern "C"
         return CanSetStart(s, path) ? 1 : 0;
     }
     unsigned KosTasksSetServiceStart(const wchar_t* name, unsigned start, int delayed) { return SetServiceStart(name, start, delayed != 0); }
+    int KosTasksServiceStartAs(unsigned start, int delayed, unsigned asked, int askedDelayed)
+    {
+        ServiceItem s;
+        s.Start = start; s.Delayed = delayed != 0;
+        return (MustSetDelay(s, asked, askedDelayed != 0) ? 1 : 0) | (StartsAs(s, asked, askedDelayed != 0) ? 2 : 0);
+    }
+    int KosTasksRegisteredProgram(const wchar_t* command, wchar_t* out, int outLength) { return Give(RegisteredProgram(command), out, outLength); }
     int KosTasksGroupOf(const wchar_t* command, wchar_t* out, int outLength) { return Give(GroupOf(command), out, outLength); }
     int KosTasksDiskRate(void* list) { const auto& nodes = static_cast<TestList*>(list)->List.Nodes(); return nodes.empty() ? -1 : static_cast<int>(nodes[0].Disk); }
 
