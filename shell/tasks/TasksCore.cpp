@@ -855,6 +855,13 @@ extern "C"
         for (const bool can : { CanStart(s), CanStop(s, path), CanRestart(s, path), OfAntiCheat(s, path) }) text += (text.empty() ? L"" : L"|") + std::wstring(can ? L"1" : L"0");
         return Give(text, out, outLength);
     }
+    int KosTasksServiceCanSetStart(const wchar_t* path, const wchar_t* file)
+    {
+        ServiceItem s;
+        s.Pid = *path ? 77 : 0; s.File = file;
+        return CanSetStart(s, path) ? 1 : 0;
+    }
+    unsigned KosTasksSetServiceStart(const wchar_t* name, unsigned start, int delayed) { return SetServiceStart(name, start, delayed != 0); }
     int KosTasksGroupOf(const wchar_t* command, wchar_t* out, int outLength) { return Give(GroupOf(command), out, outLength); }
     int KosTasksDiskRate(void* list) { const auto& nodes = static_cast<TestList*>(list)->List.Nodes(); return nodes.empty() ? -1 : static_cast<int>(nodes[0].Disk); }
 

@@ -1,6 +1,8 @@
 // Windows' services (Services.h).
 #include "Services.h"
+#include <shlwapi.h>
 #include <map>
+#include "Actions.h"
 #include "Details.h"
 
 namespace KosTasks
@@ -25,7 +27,12 @@ namespace KosTasks
             if (const auto* config = reinterpret_cast<const QUERY_SERVICE_CONFIGW*>(buffer); QueryServiceConfigW(service.It, reinterpret_cast<QUERY_SERVICE_CONFIGW*>(buffer), sizeof buffer, &needed))
             {
                 item.Start = config->dwStartType;
-                if (config->lpBinaryPathName) item.Group = Shown(GroupOf(config->lpBinaryPathName));
+                if (config->lpBinaryPathName)
+                {
+                    item.Group = Shown(GroupOf(config->lpBinaryPathName));
+                    wchar_t windows[MAX_PATH];
+                    if (GetSystemWindowsDirectoryW(windows, MAX_PATH)) item.File = ProgramOf(config->lpBinaryPathName, windows, [](const std::wstring& path) { return PathFileExistsW(path.c_str()) != FALSE; });
+                }
             }
             if (const auto* about = reinterpret_cast<const SERVICE_DESCRIPTIONW*>(buffer); QueryServiceConfig2W(service.It, SERVICE_CONFIG_DESCRIPTION, buffer, sizeof buffer, &needed) && about->lpDescription) item.About = Shown(about->lpDescription);
             SERVICE_DELAYED_AUTO_START_INFO delayed{};
@@ -54,6 +61,12 @@ namespace KosTasks
         p.Path = path;
         p.Name = path.substr(path.rfind(L'\\') + 1);
         return WhyLeave(p, false) == Leave::AntiCheat;
+    }
+    bool CanSetStart(const ServiceItem& s, const std::wstring& path)
+    {
+        ServiceItem registered = s;
+        registered.Pid = 1; // stopped, it has no process: its file alone tells
+        return !OfAntiCheat(s, path) && (s.File.empty() || !OfAntiCheat(registered, s.File));
     }
     bool CanStart(const ServiceItem& s) { return s.State == SERVICE_STOPPED && s.Start != SERVICE_DISABLED; }
     bool CanStop(const ServiceItem& s, const std::wstring& path) { return s.State == SERVICE_RUNNING && s.CanStop && !OfAntiCheat(s, path); }
@@ -111,5 +124,21 @@ namespace KosTasks
         if (what == ServiceDo::Stop) return ERROR_SUCCESS;
         if (!StartServiceW(service.It, 0, nullptr) && GetLastError() != ERROR_SERVICE_ALREADY_RUNNING) return GetLastError();
         return WaitFor(service.It, SERVICE_RUNNING, until);
+    }
+
+    DWORD SetServiceStart(const std::wstring& name, DWORD start, bool delayed)
+    {
+        const Handle manager(OpenSCManagerW(nullptr, nullptr, SC_MANAGER_CONNECT));
+        if (!manager.It) return GetLastError();
+        const Handle service(OpenServiceW(manager.It, name.c_str(), SERVICE_CHANGE_CONFIG));
+        if (!service.It) return GetLastError();
+        ServiceItem before, now;
+        before.Name = now.Name = name;
+        ReadFacts(manager.It, before);
+        if (!ChangeServiceConfigW(service.It, SERVICE_NO_CHANGE, start, SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) return GetLastError();
+        SERVICE_DELAYED_AUTO_START_INFO late{ delayed };
+        if (start == SERVICE_AUTO_START && before.Delayed != delayed && !ChangeServiceConfig2W(service.It, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, &late)) return GetLastError();
+        ReadFacts(manager.It, now);
+        return now.Start == start && (start != SERVICE_AUTO_START || now.Delayed == delayed) ? ERROR_SUCCESS : ErrorNotKept;
     }
 }

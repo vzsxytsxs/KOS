@@ -87,8 +87,12 @@ KOS Toolbox has them, and services have [a page](#services).
 
 Every Windows service, with its process, name, state, startup type and the `svchost` group it is in; read again each second while the page is shown.
 **Start**, **Stop** and **Restart** are in the menu and at the foot (an administrator's right). A service that doesn't take a stop is gray, and so is
-one whose process is an anti-cheat's; when other services need it, Windows refuses and says so. How a service starts isn't changed here: KOS
-Toolbox has that (Services, with its snapshots, and Startup), and the menu opens Windows' own list.
+one whose process is an anti-cheat's; when other services need it, Windows refuses and says so.
+
+**Startup type** in the menu sets *Automatic*, *Automatic (delayed)*, *Manual* or *Disabled* through the service manager (an administrator's right
+too), and the list then shows what is read back from Windows. *Disabled* asks first; a running service goes on until it is stopped. An anti-cheat's
+is gray, stopped too (known by the program it is registered with). A service Windows protects even from an administrator is refused, and stays as it
+was: nothing is written to the registry instead. Nothing is saved to undo it: KOS Toolbox has snapshots (Services), and the menu opens Windows' own list.
 
 ## In place of Windows' Task Manager
 

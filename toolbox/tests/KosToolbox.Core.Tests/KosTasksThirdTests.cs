@@ -25,6 +25,8 @@ public sealed class KosTasksThirdTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksLeft(string before, string last, string now, string rates, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksKeep(int[] seconds, int count, int most, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCan(int state, int start, int acceptsStop, string path, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCanSetStart(string path, string file);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern uint KosTasksSetServiceStart(string name, uint start, int delayed);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGroupOf(string command, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRestoreTaskManager(string root, string exe);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksInPlace(string commandLine);
@@ -159,6 +161,17 @@ public sealed class KosTasksThirdTests
     [InlineData(4, 3, true, @"C:\Program Files\Riot Vanguard\vgc.exe", "0|0|0|1")]                           // an anti-cheat's
     [InlineData(4, 3, true, @"C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe", "0|0|0|1")]
     public void WhatMayBeDoneToAService(int state, int start, bool acceptsStop, string path, string can) => Assert.Equal(can, Of(o => KosTasksServiceCan(state, start, acceptsStop ? 1 : 0, path, o, o.Length)));
+
+    [Theory]
+    [InlineData("", @"C:\Windows\System32\spoolsv.exe", 1)]
+    [InlineData(@"C:\Windows\System32\svchost.exe", @"C:\Windows\System32\svchost.exe", 1)]
+    [InlineData("", "", 1)]                                                                                    // Windows doesn't tell its program: it decides
+    [InlineData(@"C:\Program Files\Riot Vanguard\vgc.exe", "", 0)]                                            // an anti-cheat's, running
+    [InlineData("", @"C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe", 0)]                    // and stopped
+    public void HowAnAntiCheatsServiceStartsIsLeftAlone(string path, string file, int can) => Assert.Equal(can, KosTasksServiceCanSetStart(path, file));
+
+    [Fact]
+    public void AServiceThatIsntThereSaysSo() => Assert.Equal(1060u, KosTasksSetServiceStart("KosTest-no-such-service", 3, 0));
 
     /// <summary>The network's numbers are of the time between the last two readings: a program that closed before the second of them, or after it, is still named.</summary>
     [Fact]
