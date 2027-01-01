@@ -92,7 +92,8 @@ public class KosPowerPlansTests
         {
             Assert.False(string.IsNullOrWhiteSpace(s.WhyEnglish), s.Name);
             Assert.NotEqual(s.WhyEnglish, s.WhyPortuguese);
-            Assert.StartsWith("https://learn.microsoft.com/en-us/", s.Source);
+            if (s.Setting == IdleDisable) Assert.StartsWith("KOS's own decision", s.Source);
+            else Assert.StartsWith("https://learn.microsoft.com/en-us/", s.Source);
         }
     }
 
@@ -230,7 +231,23 @@ public class KosPowerPlansTests
         }
     }
 
-    /// <summary>A wrong id or a value outside the list would only show when the plan is made: checked against this Windows, where it has the setting.</summary>
+    /// <summary>Every value of every plan, by hand: a changed or mistyped id or value fails here. "setting plugged in/on battery", ! = with one thread per core, - = not written.</summary>
+    [Theory]
+    [InlineData("intel", "c839b18e-817e-4824-836c-9a542f5363ed", "5d76a2ca-e8c0-402f-a133-2158492d58ad 0/-!1", "893dee8e-2bef-41e0-89c6-b55d0929964c 100/-", "0cc5b647-c1df-4637-891a-dec35c318583 100/-")]
+    [InlineData("intel-hybrid", "383932db-8c26-4e36-a019-fcade574d574", "5d76a2ca-e8c0-402f-a133-2158492d58ad 0/-", "893dee8e-2bef-41e0-89c6-b55d0929964c 100/-", "893dee8e-2bef-41e0-89c6-b55d0929964d 100/-",
+        "893dee8e-2bef-41e0-89c6-b55d0929964e 100/-", "0cc5b647-c1df-4637-891a-dec35c318583 100/-", "0cc5b647-c1df-4637-891a-dec35c318584 100/-")]
+    [InlineData("ryzen", "45dde93a-79d5-40f5-8949-22e02a817dc3", "5d76a2ca-e8c0-402f-a133-2158492d58ad 0/-", "893dee8e-2bef-41e0-89c6-b55d0929964c 100/-", "0cc5b647-c1df-4637-891a-dec35c318583 100/-")]
+    [InlineData("ryzen-x3d", "dfbe58a9-60e0-4238-a2b8-4c4d133eaffe", "5d76a2ca-e8c0-402f-a133-2158492d58ad 0/-", "0cc5b647-c1df-4637-891a-dec35c318583 0/-", "29f6c1db-86da-48c5-9fdb-f2b67b1f44da 0/-")]
+    public void EveryValueIsTheOneDecided(string id, string scheme, params string[] own)
+    {
+        string[] common = ["48e6b7a6-50f5-4782-a5d4-53bb8f07e226 0/0", "d4e98f31-5ffe-4ce1-be31-1b38b384c009 0/0", "ee12f906-d277-404b-b6da-e5fa1a576df5 0/0", "d639518a-e56d-4345-8af2-b9f32fb26109 0/0",
+            "d3d55efd-c1ff-424e-9dc3-441be7833010 0/0", "0b2d69d7-a2a1-449c-9680-f91c70521c60 0/0", "6738e2c4-e8a5-4a42-b16a-e040e769756e 0/0", "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e 900/-"];
+        var plan = Plan(id);
+        Assert.Equal(new Guid(scheme), plan.Scheme);
+        Assert.Equal([.. common, .. own], plan.Settings.Select(s => $"{s.Setting} {s.Ac}/{s.Dc?.ToString() ?? "-"}{(s.AcOneThread is { } one ? $"!{one}" : "")}"));
+    }
+
+    /// <summary>A value outside the list would only show when the plan is made: checked against this Windows, where it has the setting.</summary>
     [Fact]
     public void WindowsAcceptsEveryValue()
     {

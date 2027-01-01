@@ -53,7 +53,7 @@
             "en": "Idle states (C-states) off when each core has a single thread: a core doesn't have to wake up. More heat and power use with the PC idle, CPU use that can show near 100%, and less boost when only a few cores work. With Hyper-Threading they stay on, because a thread that waits without resting takes its core's resources from the other one.",
             "pt": "Estados ociosos (C-states) desligados quando cada núcleo tem uma thread só: o núcleo não precisa acordar. Mais calor e consumo com o PC parado, uso de CPU que pode aparecer perto de 100% e boost menor quando só poucos núcleos trabalham. Com Hyper-Threading eles ficam ligados, porque uma thread que espera sem repousar tira recursos do núcleo que divide com a outra."
           },
-          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
+          "source": "KOS's own decision: Microsoft has no page about this setting"
         },
         {
           "name": "Minimum processor state", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100,
@@ -74,7 +74,7 @@
         {
           "name": "Processor idle disable", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0,
           "why": { "en": "Idle states (C-states) on: the cores at rest leave power and heat for the boost of the others.", "pt": "Estados ociosos (C-states) ligados: os núcleos em repouso deixam energia e calor para o boost dos outros." },
-          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
+          "source": "KOS's own decision: Microsoft has no page about this setting"
         },
         {
           "name": "Minimum processor state (efficiency class 0)", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100,
@@ -110,7 +110,7 @@
         {
           "name": "Processor idle disable", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0,
           "why": { "en": "Idle states (C-states) on: the cores at rest leave power and heat for the boost of the others.", "pt": "Estados ociosos (C-states) ligados: os núcleos em repouso deixam energia e calor para o boost dos outros." },
-          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
+          "source": "KOS's own decision: Microsoft has no page about this setting"
         },
         {
           "name": "Minimum processor state", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100,
@@ -131,16 +131,16 @@
         {
           "name": "Processor idle disable", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0,
           "why": { "en": "Idle states (C-states) on: a parked CCD has to be able to rest.", "pt": "Estados ociosos (C-states) ligados: um CCD estacionado precisa poder repousar." },
-          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/configure-processor-power-management-options"
+          "source": "KOS's own decision: Microsoft has no page about this setting"
         },
         {
           "name": "Core parking minimum cores", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 0,
-          "why": { "en": "Parking allowed. Written because the Balanced plan of some PCs has it off (100%).", "pt": "Estacionamento permitido. Gravado porque o plano Equilibrado de alguns PCs o traz desligado (100%)." },
+          "why": { "en": "Parking allowed. Written because Windows' Balanced plan can have it off (100%).", "pt": "Estacionamento permitido. Gravado porque o plano Equilibrado do Windows pode trazê-lo desligado (100%)." },
           "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpmincores"
         },
         {
           "name": "Sleep after", "subgroup": "238c9fa8-0aad-41ed-83f4-97be242c8f20", "setting": "29f6c1db-86da-48c5-9fdb-f2b67b1f44da", "ac": 0,
-          "why": { "en": "0 = never by itself, as in the other KOS plans (Balanced sleeps after 15 minutes). Sleep in the power menu still works.", "pt": "0 = nunca sozinho, como nos outros planos do KOS (o Equilibrado suspende depois de 15 minutos). Suspender no menu de energia continua funcionando." },
+          "why": { "en": "0 = never by itself, as in the other KOS plans (Balanced sleeps after a while). Sleep in the power menu still works.", "pt": "0 = nunca sozinho, como nos outros planos do KOS (o Equilibrado suspende depois de um tempo). Suspender no menu de energia continua funcionando." },
           "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/sleep-settings-sleep-idle-timeout"
         }
       ]
