@@ -35,6 +35,8 @@ public class KosStartPanelTests
     [DllImport(Core)] static extern uint KosPanelToMonitor(int percent, uint max);
     [DllImport(Core)] static extern int KosPanelFromMonitor(uint value, uint max);
     [DllImport(Core)] static extern int KosPanelWrites(int[] events, int count, int[] output);
+    [DllImport(Core)] static extern float KosPanelSlowGlide(float ms, double cost, bool held, out int drawings);
+    [DllImport(Core)] static extern int KosPanelFrameNow(bool changed, bool midway, bool opening, bool held);
     [DllImport(Core)] static extern void KosPanelGlide(float from, float to, float ms, double midAt, float then, double[] times, int count, float[] values, out int busy);
     [DllImport(Core)] static extern int KosPanelReadNight(byte[] data, int size, out ulong stamp);
     [DllImport(Core)] static extern int KosPanelWriteNight(int on, ulong now, ulong there, ulong fileTime, byte[] output);
@@ -332,6 +334,25 @@ public class KosStartPanelTests
         Assert.Equal(100, v[0]);
         Assert.False(busy);
     }
+
+    [Theory] // drawn by the processor on a busy PC, one drawing can outlast the whole movement: its end is still drawn
+    [InlineData(80, 2, false, 41)]
+    [InlineData(80, 30, false, 4)]
+    [InlineData(80, 200, false, 2)]
+    [InlineData(0, 5, true, 1)] // a dragged bar: a drawing doesn't ask for the next, whose frame messages would keep the mouse's waiting
+    public void Motion_EndsDrawnHoweverSlowTheDrawing(float ms, double cost, bool held, int expected)
+    {
+        Assert.Equal(1, KosPanelSlowGlide(ms, cost, held, out var drawings));
+        Assert.Equal(expected, drawings);
+    }
+
+    [Theory] // 0 nothing, 1 the picture only moves, 2 drawn again
+    [InlineData(false, false, false, true, 0)] // a bar held still
+    [InlineData(true, false, false, true, 2)]  // it moved
+    [InlineData(false, true, false, true, 2)]  // a part still on its way
+    [InlineData(false, false, true, true, 1)]  // the opening
+    [InlineData(false, false, false, false, 1)] // the opening's last place
+    public void Motion_WhatAFrameDoes(bool changed, bool midway, bool opening, bool held, int expected) => Assert.Equal(expected, KosPanelFrameNow(changed, midway, opening, held));
 
     // ---------- night light ----------
 

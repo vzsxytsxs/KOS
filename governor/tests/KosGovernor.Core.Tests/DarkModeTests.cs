@@ -224,6 +224,110 @@ public class DarkModeTests
     public void TheCoatIsForAWindowsProgramThatHasJustStarted(string windowClass, bool? loaded, int seconds, bool coated) =>
         Assert.Equal(coated, DarkApps.Coated(windowClass, loaded, seconds * TimeSpan.TicksPerSecond));
 
+    /// <summary>
+    /// Another program's DLL in the same process that patches import tables too: KosShell.dll's own imports lead to its replacements, and
+    /// those come back to KOS's. Here they lead straight there. Each replacement must still end in Windows' function (File Explorer's
+    /// stack ran out, 2026-12-30). In a PowerShell of its own: a failure ends the process.
+    /// </summary>
+    [Fact]
+    public async Task AnotherDllPatchingItsImportsDoesNotSendAReplacementBackToItself()
+    {
+        var script = Path.Combine(Path.GetTempPath(), $"kos-dark-{Guid.NewGuid():N}.ps1");
+        File.WriteAllText(script, "$code = @'\n" + ImportLoop + "\n'@\nAdd-Type -TypeDefinition $code -ReferencedAssemblies System\n[Loop]::Run($args[0])\n");
+        var dll = new System.Text.StringBuilder(1024);
+        GetModuleFileName(Dll, dll, dll.Capacity);
+        try
+        {
+            using var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Win, @"System32\WindowsPowerShell\v1.0\powershell.exe"),
+                $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{script}\" \"{dll}\"") { CreateNoWindow = true, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true })!;
+            var output = p.StandardOutput.ReadToEndAsync();
+            var error = p.StandardError.ReadToEndAsync();
+            using var minute = new CancellationTokenSource(60_000);
+            try { await p.WaitForExitAsync(minute.Token); } catch (OperationCanceledException) { p.Kill(); Assert.Fail("still running after a minute"); }
+            Assert.True(p.ExitCode == 0 && (await output).Contains("all returned"), $"exit {p.ExitCode:X8}: {await output} {await error}");
+        }
+        finally { File.Delete(script); }
+    }
+
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetModuleFileNameW")] static extern int GetModuleFileName(IntPtr module, System.Text.StringBuilder path, int size);
+
+    /// <summary>C# 5 (Windows PowerShell's compiler).</summary>
+    const string ImportLoop = """
+        using System;
+        using System.Collections.Generic;
+        using System.Diagnostics;
+        using System.Runtime.InteropServices;
+        public static class Loop
+        {
+            [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr LoadLibraryW(string path);
+            [DllImport("kernel32", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr module, string name);
+            [DllImport("kernel32")] static extern bool VirtualProtect(IntPtr at, IntPtr size, int protect, out int old);
+            [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, IntPtr cls, string text, int style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr p);
+            delegate IntPtr Hook(int code, IntPtr w, ref Message m);
+            delegate IntPtr Any(IntPtr a, IntPtr b, IntPtr c, IntPtr d, IntPtr e, IntPtr f, IntPtr g, IntPtr h, IntPtr i, IntPtr j, IntPtr k);
+            [StructLayout(LayoutKind.Sequential)] struct Message { public IntPtr L, W; public int M; public IntPtr Window; } // CWPSTRUCT
+
+            // The named imports of a loaded module: name, slot.
+            static List<KeyValuePair<string, long>> Imports(long module)
+            {
+                var found = new List<KeyValuePair<string, long>>();
+                long nt = module + Marshal.ReadInt32((IntPtr)(module + 60));
+                int table = Marshal.ReadInt32((IntPtr)(nt + 24 + 112 + 8));
+                if (table == 0 || Marshal.ReadInt16((IntPtr)(nt + 24)) != 0x20B) return found;
+                for (long d = module + table; Marshal.ReadInt32((IntPtr)(d + 12)) != 0; d += 20)
+                {
+                    int names = Marshal.ReadInt32((IntPtr)d), slots = Marshal.ReadInt32((IntPtr)(d + 16));
+                    if (names == 0) continue;
+                    for (int i = 0; Marshal.ReadInt64((IntPtr)(module + names + 8 * i)) != 0; i++)
+                    {
+                        long name = Marshal.ReadInt64((IntPtr)(module + names + 8 * i));
+                        if (name > 0) found.Add(new KeyValuePair<string, long>(Marshal.PtrToStringAnsi((IntPtr)(module + name + 2)), module + slots + 8 * i));
+                    }
+                }
+                return found;
+            }
+
+            public static void Run(string path)
+            {
+                foreach (var dll in new[] { "comctl32", "comdlg32", "shell32", "uxtheme", "oleacc" }) LoadLibraryW(dll + ".dll");
+                long kos = (long)LoadLibraryW(path);
+                var start = (Hook)Marshal.GetDelegateForFunctionPointer(GetProcAddress((IntPtr)kos, "FileDialogHook"), typeof(Hook));
+                var m = new Message { W = (IntPtr)0x4B4F53, Window = CreateWindowExW(0, (IntPtr)32770, "", 0, 0, 0, 100, 100, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) };
+                start(0, IntPtr.Zero, ref m);
+
+                int size = Marshal.ReadInt32((IntPtr)(kos + Marshal.ReadInt32((IntPtr)(kos + 60)) + 24 + 56));
+                var ours = new Dictionary<string, long>(); // what KOS put in the other modules' tables
+                foreach (ProcessModule module in Process.GetCurrentProcess().Modules)
+                    foreach (var import in Imports((long)module.BaseAddress))
+                    {
+                        long to = Marshal.ReadInt64((IntPtr)import.Value);
+                        if (to > kos && to < kos + size && (long)module.BaseAddress != kos) ours[import.Key] = to;
+                    }
+                var sent = new List<string>();
+                foreach (var import in Imports(kos))
+                {
+                    long to; int old;
+                    if (!ours.TryGetValue(import.Key, out to)) continue;
+                    VirtualProtect((IntPtr)import.Value, (IntPtr)8, 4, out old);
+                    Marshal.WriteInt64((IntPtr)import.Value, to);
+                    VirtualProtect((IntPtr)import.Value, (IntPtr)8, old, out old);
+                    sent.Add(import.Key);
+                }
+                foreach (var name in new[] { "DefWindowProcW", "FillRect", "BitBlt", "DrawTextW", "ExtTextOutW" }) if (!ours.ContainsKey(name)) throw new Exception("not replaced: " + name);
+                Console.WriteLine("sent back: " + string.Join(" ", sent));
+                IntPtr zero = IntPtr.Zero, empty = Marshal.AllocHGlobal(64); // no window or DC: nothing is drawn; an empty rectangle or text where one is read
+                for (int i = 0; i < 64; i++) Marshal.WriteByte(empty, i, 0);
+                foreach (var name in new[] { "DefWindowProcW", "DefWindowProcA", "FillRect", "FrameRect", "PatBlt", "BitBlt", "Rectangle", "RoundRect", "LineTo", "Polygon", "Polyline", "FillRgn", "ExtTextOutW", "TextOutW", "DrawTextW", "DrawTextExW", "DrawThemeBackground", "DrawThemeText" })
+                {
+                    if (!ours.ContainsKey(name)) continue;
+                    Console.WriteLine(name);
+                    ((Any)Marshal.GetDelegateForFunctionPointer((IntPtr)ours[name], typeof(Any)))(zero, empty, zero, empty, zero, zero, zero, zero, zero, zero, zero);
+                }
+                Console.WriteLine("all returned");
+            }
+        }
+        """;
+
     static readonly string[] On = [DarkApps.Windows], Both = [DarkApps.Windows, OtherDialogs];
     static bool Yes() => true;
     static bool No() => false;
