@@ -31,7 +31,7 @@
 namespace
 {
     using dark::Back, dark::Field, dark::Hot, dark::Text, dark::Dim, dark::Lines, dark::Mark;
-    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306, ClassicId = 0x4B4F5309, EdgeId = 0x4B4F5307, StaticId = 0x4B4F5308;
+    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306, ClassicId = 0x4B4F5309, EdgeId = 0x4B4F5307, StaticId = 0x4B4F5308, PageId = 0x4B4F530A;
     HBRUSH g_back, g_field, g_hot, g_lines, g_hair;
     std::atomic<bool> g_started{ false };
     enum class Scope { None, App, Dialogs, Files };
@@ -83,27 +83,27 @@ namespace
 
     constexpr const wchar_t* Folder = L"CabinetWClass", * View = L"DUIViewWndClassName", * PageMark = L"KosShell.Page";
 
-    /// A folder window's tab shows Control Panel or one of its pages: by the folder's own name, the same in every language. What the tab
-    /// answers is asked only on its own thread.
+    /// A folder window's tab shows Control Panel or one of its pages: by the folder's own name, the same in every language. Asked only on
+    /// the tab's own thread; no while it has no view yet.
     bool ControlPanel(HWND tab)
     {
-        static constexpr GUID TopLevelBrowser{ 0x4C96BE40, 0x915C, 0x11CF, { 0x99, 0xD3, 0x00, 0xAA, 0x00, 0x4A, 0xE8, 0x37 } }; // SID_STopLevelBrowser
         static const auto named = reinterpret_cast<HRESULT(WINAPI*)(PCIDLIST_ABSOLUTE, SIGDN, PWSTR*)>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), "SHGetNameFromIDList"));
-        const auto browser = reinterpret_cast<IUnknown*>(SendMessageW(tab, WM_USER + 7, 0, 0)); // WM_GETISHELLBROWSER: not ours to release
-        IServiceProvider* services = nullptr;
-        IBrowserService* service = nullptr;
-        PIDLIST_ABSOLUTE folder = nullptr;
+        const auto given = reinterpret_cast<IUnknown*>(SendMessageW(tab, WM_USER + 7, 0, 0)); // WM_GETISHELLBROWSER: not ours to release
+        IShellBrowser* browser = nullptr;
+        IShellView* view = nullptr;
+        IFolderView* shown = nullptr;
+        IPersistFolder2* folder = nullptr;
+        PIDLIST_ABSOLUTE path = nullptr;
         PWSTR name = nullptr;
         bool panel = false;
-        if (named && browser && SUCCEEDED(browser->QueryInterface(&services)) && SUCCEEDED(services->QueryService(TopLevelBrowser, IID_PPV_ARGS(&service)))
-            && SUCCEEDED(service->GetPidl(&folder)) && folder && SUCCEEDED(named(folder, SIGDN_DESKTOPABSOLUTEPARSING, &name)))
+        if (named && given && SUCCEEDED(given->QueryInterface(&browser)) && SUCCEEDED(browser->QueryActiveShellView(&view)) && view && SUCCEEDED(view->QueryInterface(&shown))
+            && SUCCEEDED(shown->GetFolder(IID_PPV_ARGS(&folder))) && SUCCEEDED(folder->GetCurFolder(&path)) && path && SUCCEEDED(named(path, SIGDN_DESKTOPABSOLUTEPARSING, &name)))
             for (const auto root : { L"::{26EE0668-A00A-44D7-9371-BEB064C98683}", L"::{21EC2020-3AEA-1069-A2DD-08002B30309D}" }) // by category, and all its items
                 panel |= CompareStringOrdinal(name, (std::min)(lstrlenW(name), lstrlenW(root)), root, -1, TRUE) == CSTR_EQUAL;
         Probe(panel ? "control panel" : name ? "another folder" : "no folder yet", tab);
         CoTaskMemFree(name);
-        CoTaskMemFree(folder);
-        if (service) service->Release();
-        if (services) services->Release();
+        CoTaskMemFree(path);
+        for (const auto held : { static_cast<IUnknown*>(folder), static_cast<IUnknown*>(shown), static_cast<IUnknown*>(view), static_cast<IUnknown*>(browser) }) if (held) held->Release();
         return panel;
     }
 
@@ -114,14 +114,16 @@ namespace
     {
         wchar_t cls[32] = {};
         HWND view = nullptr;
+        bool asks = false; // the windows that come and go with a folder: not every one inside them
         for (auto at = h; at; at = GetAncestor(at, GA_PARENT))
         {
             if (!GetClassNameW(at, cls, 32)) return nullptr;
+            if (at == h) asks = Is(cls, View) || Is(cls, L"DirectUIHWND");
             if (Is(cls, View)) view = at;
             else if (Is(cls, L"ShellTabWindowClass"))
             {
                 if (!view || GetPropW(view, PageMark)) return view;
-                if (!ControlPanel(at) || !SetPropW(view, PageMark, reinterpret_cast<HANDLE>(1))) return nullptr;
+                if (!asks || !ControlPanel(at) || !SetPropW(view, PageMark, reinterpret_cast<HANDLE>(1))) return nullptr;
                 DarkenChild(view, 0);
                 EnumChildWindows(view, DarkenChild, 0);
                 RedrawWindow(view, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
@@ -198,10 +200,13 @@ namespace
     /// The window's messages through one of the functions below, unless the program itself has already put one of its own in front of
     /// the window's class: the management console does, on its frames, trees and lists, directly or under one of the common controls',
     /// and drops what its function needs while the window is being destroyed (Task Scheduler and Computer Management crashed as they
-    /// closed). In other programs the common controls' own is only that (a property sheet), and goes with the rest.
+    /// closed). In other programs the common controls' own is only that (a property sheet), and goes with the rest. Never a window of
+    /// ATL's: its function is in memory ATL frees with the window.
     void Subclass(HWND h, SUBCLASSPROC proc, UINT_PTR id, DWORD_PTR data = 0)
     {
         static const bool console = Named(nullptr, L"mmc.exe");
+        wchar_t cls[8] = {};
+        if (GetClassNameW(h, cls, 8) && (CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) == CSTR_EQUAL || CompareStringOrdinal(cls, 5, L"AtlAx", 5, TRUE) == CSTR_EQUAL)) return;
         const auto now = GetWindowLongPtrW(h, GWLP_WNDPROC);
         HMODULE module = nullptr;
         if (!GetPropW(h, Taken) && now != static_cast<LONG_PTR>(GetClassLongPtrW(h, GCLP_WNDPROC))
@@ -354,7 +359,7 @@ namespace
             if (!ownerDrawn)
             {
                 if (msg == WM_ERASEBKGND) return 1;
-                PAINTSTRUCT paint;
+                PAINTSTRUCT paint{};
                 auto dc = BeginPaint(h, &paint);
                 Fill(dc, h, g_back);
                 auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
@@ -412,7 +417,7 @@ namespace
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             auto dc = BeginPaint(h, &paint);
             RECT client;
             GetClientRect(h, &client);
@@ -501,7 +506,7 @@ namespace
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             if (const auto dc = BeginPaint(h, &paint)) PaintGroup(h, dc);
             EndPaint(h, &paint);
             return 0;
@@ -602,7 +607,7 @@ namespace
             if (msg == WM_ERASEBKGND) return 1;
             if (msg == WM_PAINT)
             {
-                PAINTSTRUCT paint;
+                PAINTSTRUCT paint{};
                 if (const auto dc = BeginPaint(h, &paint)) PaintClassicButton(h, dc);
                 EndPaint(h, &paint);
                 return 0;
@@ -635,6 +640,17 @@ namespace
         return result;
     }
 
+    /// A page of Control Panel draws into pictures of its own, now and then outside its painting (what moves or fades): while it answers a
+    /// message, what it draws is its.
+    LRESULT CALLBACK PageProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
+    {
+        if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, PageProc, PageId);
+        const auto before = dark::Inside(h);
+        const auto result = DefSubclassProc(h, msg, w, l);
+        dark::Inside(before);
+        return result;
+    }
+
     /// A window's sunken or raised border, which Windows draws outside the program's own painting, in white and gray.
     LRESULT CALLBACK EdgeProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
@@ -651,7 +667,7 @@ namespace
         const bool etched = type == SS_ETCHEDHORZ || type == SS_ETCHEDVERT || type == SS_ETCHEDFRAME, text = type <= SS_RIGHT || type == SS_LEFTNOWORDWRAP;
         if (msg == WM_PAINT && dark::On() && (etched || (text && !IsWindowEnabled(h))))
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             RECT rc;
             GetClientRect(h, &rc);
             if (const auto dc = BeginPaint(h, &paint))
@@ -849,6 +865,7 @@ namespace
             ParentColors(h);
         }
         else if (Is(cls, WC_SCROLLBARW)) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
+        else if (g_scope == Scope::Dialogs && Is(cls, L"DirectUIHWND") && !GetPropW(GetAncestor(h, GA_ROOT), Mark)) Subclass(h, PageProc, PageId);
         else return;
         InvalidateRect(h, nullptr, TRUE);
     }

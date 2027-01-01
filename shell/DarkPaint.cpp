@@ -26,6 +26,7 @@ namespace
     std::atomic<bool> g_on{ false }, g_off{ false }, g_dirty{ false }, g_modern{ false };
     COLORREF g_accent = RGB(76, 160, 240);
     thread_local HWND t_painting; // the window between BeginPaint and EndPaint: whose memory DCs these are
+    thread_local HWND t_inside; // one of Control Panel's pages answering a message: whose they are outside a painting
 
     thread_local int t_theme; // inside a part that is recolored as a whole: what Windows draws it with is left alone
 
@@ -46,7 +47,7 @@ namespace
         {
             BITMAP bitmap{};
             if (GetObjectW(GetCurrentObject(dc, OBJ_BITMAP), sizeof bitmap, &bitmap) && bitmap.bmBitsPixel == 1) return false; // a mask
-            return g_reach == Reach::Program || Marked(t_painting);
+            return g_reach == Reach::Program || Marked(t_painting ? t_painting : t_inside);
         }
         return g_reach == Reach::Program || Marked(WindowFromDC(dc));
     }
@@ -366,7 +367,9 @@ namespace
         const auto old = SelectObject(memory, bitmap);
         // Reading a window's pixels back waits for the desktop's composition, for every part of every control: there the part is drawn
         // over KOS's background instead, and only the pixels it touched are put on the window.
-        const bool window = GetObjectType(dc) == OBJ_DC;
+        // So is one of Control Panel's pages: what it draws on is white already, and white over it would be no change.
+        const auto owner = t_painting ? t_painting : t_inside;
+        const bool window = GetObjectType(dc) == OBJ_DC || (g_reach == Reach::Dialogs && owner && GetPropW(owner, Mark) && !GetPropW(GetAncestor(owner, GA_ROOT), Mark));
         if (!window) BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
         GdiFlush();
         if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = opaque ? 0x00010203 : Back; // Back is a gray: the same in either order; opaque: a color no pixel has, so all of them count
@@ -641,6 +644,7 @@ namespace
     bool Grounded(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, DWORD rop)
     {
         if (rop != SRCCOPY || w < 8 || h < 8 || w > 24 || h > 24 || !t_painting || !Dark(dc) || GetObjectType(from) != OBJ_MEMDC) return false;
+        if (BITMAP source{}; !GetObjectW(GetCurrentObject(from, OBJ_BITMAP), sizeof source, &source) || source.bmBitsPixel == 1) return false; // a mask: colored by the DC it goes to
         BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w, -h * 2, 1, 32, BI_RGB } };
         DWORD* pixels = nullptr; // the picture, then what is there
         const auto memory = CreateCompatibleDC(dc);
@@ -1153,6 +1157,8 @@ namespace dark
         Chosen = modern ? GetSysColor(COLOR_HIGHLIGHT) : CLR_INVALID;
         g_modern = modern;
     }
+
+    HWND Inside(HWND h) { const auto before = t_inside; t_inside = h; return before; }
 
     bool On() { return g_on.load(std::memory_order_relaxed); }
 

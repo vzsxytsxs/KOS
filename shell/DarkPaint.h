@@ -51,6 +51,8 @@ namespace dark
         }
         if (memory) DeleteDC(memory);
     }
+    /// The window whose message this thread is answering, for what it draws outside its painting. Returns the one before.
+    HWND Inside(HWND h);
     /// A window's sunken or raised border, which Windows draws in white and gray: redrawn in the line color.
     void Edge(HWND h);
     /// A page of the web page engine was made or painted (DarkPage.cpp).

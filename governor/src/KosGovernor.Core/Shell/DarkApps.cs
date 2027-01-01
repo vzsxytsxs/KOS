@@ -323,11 +323,16 @@ internal sealed unsafe class DarkApps
                 if (_done || !NativeUi.GetClientRect(_hwnd, out var client)) return;
                 var dc = GetDCEx(_hwnd, IntPtr.Zero, 2); // DCX_CACHE: over its children too, they share one picture
                 if (dc == IntPtr.Zero) return;
-                SetDCBrushColor(dc, Background);
-                NativeUi.FillRect(dc, ref client, GetStockObject(18)); // DC_BRUSH
+                Fill(dc, client);
                 ReleaseDC(_hwnd, dc);
                 Times++;
             }
+        }
+
+        internal static void Fill(IntPtr dc, NativeUi.Rect area)
+        {
+            SetDCBrushColor(dc, Background);
+            NativeUi.FillRect(dc, ref area, GetStockObject(18)); // DC_BRUSH
         }
 
         public void Dispose()
