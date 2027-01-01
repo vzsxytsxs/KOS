@@ -195,6 +195,8 @@ public sealed class KosTasksThirdTests
     [InlineData(@"\SystemRoot\System32\cmd.exe -x")]
     [InlineData(@"\??\%SystemRoot%\System32\cmd.exe")]
     [InlineData(@"""\??\%SystemRoot%\System32\cmd.exe"" -x")]
+    [InlineData(@"\\?\%SystemRoot%\System32\cmd.exe -x")]
+    [InlineData(@"""%SystemRoot%/System32/cmd.exe"" -x")] // both slashes
     public void AServicesProgramIsFoundThroughItsVariables(string command) =>
         Assert.Equal(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\cmd.exe"), Of(o => KosTasksRegisteredProgram(command, o, o.Length)), ignoreCase: true);
 

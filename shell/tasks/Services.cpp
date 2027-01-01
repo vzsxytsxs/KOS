@@ -147,9 +147,9 @@ namespace KosTasks
         std::wstring text = size && size <= ARRAYSIZE(full) ? full : command;
         // the forms the service manager takes too
         const size_t at = text.starts_with(L'"') ? 1 : 0;
-        if (text.compare(at, 4, L"\\??\\") == 0) text.erase(at, 4);
+        if (text.compare(at, 4, L"\\??\\") == 0 || text.compare(at, 4, L"\\\\?\\") == 0) text.erase(at, 4);
         if (_wcsnicmp(text.c_str() + at, L"\\SystemRoot\\", 12) == 0) text.replace(at, 11, windows);
-        if (text.compare(at + (text.size() > at ? 1 : 0), 2, L":/") == 0) std::replace(text.begin(), text.end(), L'/', L'\\');
+        if (text.size() > at + 1 && text[at + 1] == L':') std::replace(text.begin(), text.end(), L'/', L'\\');
         return ProgramOf(text, windows, isFile);
     }
 
