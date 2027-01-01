@@ -96,7 +96,7 @@ namespace dark::modern
     {
         Box(to, 0, 0, to.w, to.h, 4 * scale, enabled ? Field : RGB(40, 40, 40), enabled ? ButtonEdge : RGB(50, 50, 50));
         const double line = focus ? 2 * scale : 1;
-        if (enabled) for (int y = static_cast<int>(to.h - line); y < to.h; y++)
+        if (enabled) for (int y = (std::max)(0, static_cast<int>(to.h - line)); y < to.h; y++)
             for (int x = static_cast<int>(3 * scale); x < to.w - static_cast<int>(3 * scale); x++) Over(to.pixels[y * to.w + x], focus ? accent : Ring, 1);
     }
 }

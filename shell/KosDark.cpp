@@ -85,7 +85,8 @@ namespace
 
     /// A folder window's tab shows Control Panel or one of its pages: by the folder's own name, the same in every language. Asked only on
     /// the tab's own thread; no while it has no view yet.
-    bool ControlPanel(HWND tab)
+    enum class Shown { Unknown, Folder, Panel };
+    Shown ControlPanel(HWND tab)
     {
         static const auto named = reinterpret_cast<HRESULT(WINAPI*)(PCIDLIST_ABSOLUTE, SIGDN, PWSTR*)>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), "SHGetNameFromIDList"));
         const auto given = reinterpret_cast<IUnknown*>(SendMessageW(tab, WM_USER + 7, 0, 0)); // WM_GETISHELLBROWSER: not ours to release
@@ -101,22 +102,24 @@ namespace
             for (const auto root : { L"::{26EE0668-A00A-44D7-9371-BEB064C98683}", L"::{21EC2020-3AEA-1069-A2DD-08002B30309D}" }) // by category, and all its items
                 panel |= CompareStringOrdinal(name, (std::min)(lstrlenW(name), lstrlenW(root)), root, -1, TRUE) == CSTR_EQUAL;
         Probe(panel ? "control panel" : name ? "another folder" : "no folder yet", tab);
+        const auto shownNow = panel ? Shown::Panel : name ? Shown::Folder : Shown::Unknown;
         CoTaskMemFree(name);
         CoTaskMemFree(path);
         for (const auto held : { static_cast<IUnknown*>(folder), static_cast<IUnknown*>(shown), static_cast<IUnknown*>(view), static_cast<IUnknown*>(browser) }) if (held) held->Release();
-        return panel;
+        return shownNow;
     }
 
     BOOL CALLBACK DarkenChild(HWND h, LPARAM);
 
-    /// A tab makes its view's window before it says which folder it is: asked again a few times, every 30 ms.
+    /// A tab makes its view's window before it says which folder it is: asked again every 30 ms, 0.6 s at most; four times in all when it
+    /// named a folder, which may be the one it's leaving.
     thread_local HWND t_asked;
     thread_local int t_times;
-    void Later(HWND view)
+    void Later(HWND view, bool named)
     {
         constexpr int Most = 20;
         if (view != t_asked) { t_asked = view; t_times = 0; }
-        if (++t_times <= Most) SetTimer(nullptr, 0, 30, [](HWND, UINT, UINT_PTR timer, DWORD) { KillTimer(nullptr, timer); if (t_times < Most && IsWindow(t_asked) && !GetPropW(t_asked, Mark)) DarkenChild(t_asked, 0); });
+        if ((t_times += named ? 5 : 1) <= Most) SetTimer(nullptr, 0, named ? 120 : 30, [](HWND, UINT, UINT_PTR timer, DWORD) { KillTimer(nullptr, timer); if (t_times < Most && IsWindow(t_asked) && !GetPropW(t_asked, Mark)) DarkenChild(t_asked, 0); });
     }
 
     /// The view of one of Control Panel's pages this window is in, asked again until it is one; then the windows it had already are taken too.
@@ -133,8 +136,8 @@ namespace
             else if (Is(cls, L"ShellTabWindowClass"))
             {
                 if (!view || GetPropW(view, PageMark)) return view;
-                if (!asks) return nullptr;
-                if (!ControlPanel(at)) { Later(view); return nullptr; }
+                if (!asks || GetWindowThreadProcessId(at, nullptr) != GetCurrentThreadId()) return nullptr;
+                if (const auto shown = ControlPanel(at); shown != Shown::Panel) { Later(view, shown == Shown::Folder); return nullptr; }
                 if (!SetPropW(view, PageMark, reinterpret_cast<HANDLE>(1))) return nullptr;
                 DarkenChild(view, 0);
                 EnumChildWindows(view, DarkenChild, 0);
@@ -255,7 +258,11 @@ namespace
     /// Top-level windows, dialogs and the parents of plain controls: control colors, background, menu bar.
     LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
-        if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED) dark::ReadContrast();
+        if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED)
+        {
+            dark::ReadContrast();
+            if (dark::Modern()) dark::SetModern(true); // the accent color again
+        }
         if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         switch (msg)
         {
@@ -738,7 +745,7 @@ namespace
         if (auto parent = GetParent(h)) Subclass(parent, FrameProc, FrameId);
     }
 
-    constexpr INT_PTR Textured = 2, WasDark = 4;
+    constexpr INT_PTR Textured = 2, WasDark = 4, InModern = 8;
 
     /// Once per window, on its own thread (subclassing works only there).
     void Darken(HWND h)
@@ -749,7 +756,7 @@ namespace
         // With what Undo puts back: a page's light texture, a title bar that was dark already (File Explorer's newer dialogs).
         BOOL was = FALSE;
         if (GetAncestor(h, GA_ROOT) == h) DwmGetWindowAttribute(h, 20, &was, sizeof was);
-        SetPropW(h, Mark, reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1 | (IsThemeDialogTextureEnabled(h) ? Textured : 0) | (was ? WasDark : 0))));
+        SetPropW(h, Mark, reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1 | (IsThemeDialogTextureEnabled(h) ? Textured : 0) | (was ? WasDark : 0) | (dark::Modern() ? InModern : 0))));
         Probe(IsWindowVisible(h) ? "darken (visible)" : "darken (hidden)", h);
         wchar_t cls[128] = {};
         // A task dialog's buttons and links sit in DirectUI, which draws the dialog's body light whatever its theme (text colors are
@@ -1010,18 +1017,17 @@ namespace
         }, 0);
     }
 
-    /// The other style, asked for while the program runs: everything again.
+    /// The other style, asked for while the program runs: this thread's windows that have the one before, again (KOS Engine tells each thread).
     void Restyle(bool modern)
     {
-        if (dark::Modern() == modern) return;
-        dark::SetModern(modern);
-        EnumWindows([](HWND h, LPARAM) -> BOOL
+        if (dark::Modern() != modern) dark::SetModern(modern);
+        EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM) -> BOOL
         {
-            DWORD pid = 0;
-            if (GetWindowThreadProcessId(h, &pid) == 0 || pid != GetCurrentProcessId()) return TRUE;
             const auto again = [](HWND window, LPARAM) -> BOOL
             {
-                if (!GetPropW(window, Mark)) return TRUE;
+                const auto mark = reinterpret_cast<INT_PTR>(GetPropW(window, Mark));
+                if (!mark || ((mark & InModern) != 0) == dark::Modern() || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId()) return TRUE;
+                SetPropW(window, Mark, reinterpret_cast<HANDLE>(mark ^ InModern));
                 dark::Restyle(window);
                 RedrawWindow(window, nullptr, nullptr, Everything);
                 return TRUE;
@@ -1109,7 +1115,12 @@ extern "C" LRESULT CALLBACK FileDialogHook(int code, WPARAM w, LPARAM l)
         && GetClassNameW(message->hwnd, cls, 8) && Is(cls, L"#32770") && Allowed() == Scope::None && !dark::IsSystem())
     {
         g_files = message->hwnd;
-        if (g_started) { dark::PatchNew(); Darken(message->hwnd); }
+        if (g_started)
+        {
+            dark::PatchNew();
+            if (g_scope == Scope::Files) Restyle(static_cast<Style>(message->lParam) == Style::Modern);
+            Darken(message->hwnd);
+        }
         else Start(Scope::Files, static_cast<Style>(message->lParam) == Style::Modern);
         RedrawWindow(message->hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
     }

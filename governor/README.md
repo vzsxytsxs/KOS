@@ -216,7 +216,7 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
     - A `WH_CALLWNDPROC` hook on that window's thread only, removed after one `WM_NULL` that also says the style; the DLL starts on that `WM_NULL` only, never on a message the app sends itself during its setup.
     - The thread is held open and checked to belong to that process, so a reused thread id can't take the hook elsewhere.
     - The engine loads the DLL into itself only from a file owned by SYSTEM/Administrators.
-  - Turned off, or the other style chosen: each thread with a window, in the programs that have the DLL, gets the same hook and message once more (`DarkApps.TurnOff`), and the DLL gives its windows Windows' own look back.
+  - Turned off, or the other style chosen: each thread with a window, in the programs that have the DLL, gets the same hook and message once more (`DarkApps.TellAll`, 3 s in all at most), and the DLL gives its windows Windows' own look back.
   - When it isn't loaded:
     - A process that already has the DLL is hooked again only when it's the same build (link time and image size in its PE header, read from the process): Explorer with the transparent taskbar's DLL gets dark dialogs from that module, while an older build an update renamed is skipped, because the new build's hook offset would run in the old code.
     - A process too busy to answer within 1 s (a console still loading) is asked again at the engine's next ticks and at its next window, eight times in all, 200 ms each. The wait runs on the tray thread, where the killswitch hotkey also arrives.

@@ -12,3 +12,4 @@ EXPORTS
     DarkColorOf
     DarkGroundOf
     DarkShapeOf
+    DarkBoxOf

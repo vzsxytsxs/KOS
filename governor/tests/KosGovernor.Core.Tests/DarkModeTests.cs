@@ -250,6 +250,33 @@ public class DarkModeTests
         Assert.Equal(Style.Off, StyleOf([]));
     }
 
+    /// <summary>The programs that are open are told when dark mode goes off or changes style, and only then.</summary>
+    [Fact]
+    public void TheOpenProgramsAreTold_OffOrTheOtherStyle()
+    {
+        string[] modern = [DarkApps.Windows, Modern];
+        Assert.Equal(Style.Off, News(On, []));
+        Assert.Equal(Style.Off, News(modern, []));
+        Assert.Equal(Style.Modern, News(On, modern));
+        Assert.Equal(Style.Classic, News(modern, On));
+        Assert.Null(News([], On)); // nothing has it yet: each gets it as it's seen
+        Assert.Null(News(On, Both));
+        Assert.Null(News(["C:\\Windows\\explorer.exe"], [])); // the folder fix's instance
+    }
+
+    [Fact]
+    public void AnExplorerThatEndsWithAnErrorTwiceCounts_HoweverLongAfter()
+    {
+        const long hour = 3600 * TimeSpan.TicksPerSecond;
+        var crashes = 0;
+        Assert.False(Failed(0, hour, 1, ref crashes)); // ended by the user, or signed out
+        Assert.False(Failed(0, hour, 0xC0000005, ref crashes));
+        Assert.False(Failed(0, hour, 0, ref crashes));
+        Assert.True(Failed(0, hour, 0xC0000409, ref crashes));
+        crashes = 0;
+        Assert.True(Failed(0, 10 * TimeSpan.TicksPerSecond, 1, ref crashes)); // soon after it got the DLL
+    }
+
     static unsafe (uint[] Pixels, uint Ink) Shape(int kind, uint accent, int w, int h)
     {
         var f = (delegate* unmanaged<int, uint, int, int, uint*, uint>)NativeLibrary.GetExport(Dll, "DarkShapeOf");
@@ -295,6 +322,36 @@ public class DarkModeTests
         }
     }
 
+    /// <summary>A list's check boxes are told from its icons, and a full one from one for a part, by their pixels. A box: 13 by 13 in a
+    /// 16 by 16 picture over dark mode's background.</summary>
+    [Theory]
+    [InlineData("white", false, 1)]
+    [InlineData("white", true, 1)]
+    [InlineData("dark", false, 2)]
+    [InlineData("dark", true, 0)] // among a tree's own icons only what is surely a box
+    [InlineData("check", false, 3)]
+    [InlineData("dash", false, 4)]
+    [InlineData("dark, filled", false, 0)] // never an empty box when something is inside it
+    [InlineData("nothing", false, 0)]
+    [InlineData("wide", false, 0)]
+    public unsafe void AListsCheckBoxPicture(string what, bool own, int kind)
+    {
+        const int size = 16;
+        var pixels = Enumerable.Repeat(0x202020u, size * size).ToArray();
+        void Fill(int l, int t, int r, int b, uint color) { for (var y = t; y < b; y++) for (var x = l; x < r; x++) pixels[y * size + x] = color; }
+        switch (what)
+        {
+            case "white": Fill(1, 1, 14, 14, 0x868686); Fill(2, 2, 13, 13, 0xFFFFFF); break;
+            case "dark": Fill(1, 1, 14, 14, 0x969696); Fill(2, 2, 13, 13, 0x2D2D2D); break;
+            case "dark, filled": Fill(1, 1, 14, 14, 0x969696); Fill(2, 2, 13, 13, 0x2D2D2D); Fill(6, 6, 9, 9, 0xC0C0C0); break;
+            case "check": Fill(1, 1, 14, 14, 0x005FB8); for (var i = 0; i < 6; i++) Fill(5 + i, 10 - i, 6 + i, 11 - i, 0xF0F0F0); break;
+            case "dash": Fill(1, 1, 14, 14, 0x005FB8); Fill(4, 7, 11, 8, 0xFFFFFF); break;
+            case "wide": Fill(0, 4, 16, 12, 0x005FB8); break;
+        }
+        var f = (delegate* unmanaged<uint*, int, int, int, int>)NativeLibrary.GetExport(Dll, "DarkBoxOf");
+        fixed (uint* from = pixels) Assert.Equal(kind, f(from, size, size, own ? 1 : 0));
+    }
+
     [Fact]
     public void AModernFieldShowsTheFocusOnItsLowerLine()
     {
@@ -303,6 +360,18 @@ public class DarkModeTests
         Assert.Equal(0xFF969696, Shape(6, 0xFFC24C, w, h).Pixels[last]);
         Assert.Equal(0xFF4CC2FF, Shape(7, 0xFFC24C, w, h).Pixels[last]);
         Assert.Equal(0xFF2D2D2D, Shape(7, 0xFFC24C, w, h).Pixels[h / 2 * w + w / 2]);
+        Assert.Equal(0xFF4CC2FF, Shape(7, 0xFFC24C, w, 1).Pixels[w / 2]); // lower than the line itself
+    }
+
+    /// <summary>A field lower than its focus line never writes before its picture.</summary>
+    [Fact]
+    public unsafe void AModernFieldAlmostWithoutHeightStaysInItsPicture()
+    {
+        const int w = 40;
+        var f = (delegate* unmanaged<int, uint, int, int, uint*, uint>)NativeLibrary.GetExport(Dll, "DarkShapeOf");
+        var pixels = new uint[w * 4];
+        fixed (uint* to = pixels) f(7, 0xFFC24C, w, 1, to + w * 2);
+        Assert.All(pixels.Where((_, i) => i / w != 2), p => Assert.Equal(0u, p));
     }
 
     [Fact]

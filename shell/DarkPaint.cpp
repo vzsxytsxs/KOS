@@ -24,7 +24,7 @@ namespace
     using namespace dark;
     Reach g_reach;
     std::atomic<bool> g_on{ false }, g_off{ false }, g_dirty{ false }, g_modern{ false };
-    COLORREF g_accent = RGB(76, 160, 240);
+    std::atomic<COLORREF> g_accent{ RGB(76, 160, 240) };
     thread_local HWND t_painting; // the window between BeginPaint and EndPaint: whose memory DCs these are
     thread_local HWND t_inside; // one of Control Panel's pages answering a message: whose they are outside a painting
 
@@ -575,6 +575,15 @@ namespace
         DeleteObject(bitmap);
     }
 
+    /// The pictures a list or a tree has now. 0: none, or another control.
+    LRESULT Images(HWND h, bool own)
+    {
+        wchar_t cls[32] = {};
+        if (!GetClassNameW(h, cls, 32)) return 0;
+        if (wcscmp(cls, WC_LISTVIEWW) == 0) return own ? 0 : SendMessageW(h, LVM_GETIMAGELIST, LVSIL_STATE, 0);
+        return wcscmp(cls, WC_TREEVIEWW) == 0 ? SendMessageW(h, TVM_GETIMAGELIST, own ? TVSIL_NORMAL : TVSIL_STATE, 0) : 0;
+    }
+
     /// A list's or a tree's check boxes are pictures Windows made once, light: changed in place, each set once.
     /// shortcut: high contrast turned on with the window open leaves them dark until it's opened again; pictures two windows share are
     /// turned twice, their outline dark again. Keep the lists done per process when either is seen.
@@ -586,7 +595,7 @@ namespace
         const bool list = wcscmp(cls, WC_LISTVIEWW) == 0;
         if (!list && wcscmp(cls, WC_TREEVIEWW) != 0) return;
         if (!list && !own) Boxes(h, true); // Performance Options keeps its boxes with the tree's icons
-        const auto images = SendMessageW(h, list ? LVM_GETIMAGELIST : TVM_GETIMAGELIST, list ? LVSIL_STATE : own ? TVSIL_NORMAL : TVSIL_STATE, 0);
+        const auto images = Images(h, own);
         const auto before = static_cast<Kept*>(GetPropW(h, Done));
         if (!images || (before && before->images == images)) return;
         // The functions of the comctl32 that made the control: a process can have two, and their picture lists differ.
@@ -1166,11 +1175,14 @@ namespace dark
             SetDCBrushColor(dc, before);
             const double scale = Scale(dc);
             const bool entry = CompareStringOrdinal(cls, -1, WC_EDITW, -1, TRUE) == CSTR_EQUAL && !(GetWindowLongW(h, GWL_STYLE) & ES_MULTILINE);
-            Put(dc, rc, [&](modern::Picture to)
+            if (entry) Put(dc, rc, [&](modern::Picture to) { modern::Entry(to, GetFocus() == h, IsWindowEnabled(h) != FALSE, g_accent, scale); });
+            else
             {
-                if (entry) modern::Entry(to, GetFocus() == h, IsWindowEnabled(h) != FALSE, g_accent, scale);
-                else modern::Box(to, 0, 0, to.w, to.h, 4 * scale, Back, modern::Hair);
-            });
+                // Its four sides, each as wide as the round corner: a list can fill the screen.
+                const int wide = static_cast<int>(4 * scale) + 1;
+                for (const RECT& side : { RECT{ 0, 0, rc.right, wide }, RECT{ 0, rc.bottom - wide, rc.right, rc.bottom }, RECT{ 0, wide, wide, rc.bottom - wide }, RECT{ rc.right - wide, wide, rc.right, rc.bottom - wide } })
+                    Put(dc, side, [&](modern::Picture to) { modern::Box(to, -side.left, -side.top, rc.right - side.left, rc.bottom - side.top, 4 * scale, Back, modern::Hair); });
+            }
             ReleaseDC(h, dc);
             return;
         }
@@ -1191,7 +1203,12 @@ namespace dark
     void Restyle(HWND h)
     {
         for (const bool own : { false, true })
-            if (const auto kept = static_cast<Kept*>(GetPropW(h, own ? OwnBoxes : StateBoxes))) Draw(h, *kept, own);
+            if (const auto kept = static_cast<Kept*>(GetPropW(h, own ? OwnBoxes : StateBoxes)))
+            {
+                // The program may have changed or freed its pictures while dark mode was off: then nothing is theirs any more.
+                if (Images(h, own) == kept->images) Draw(h, *kept, own);
+                else if (RemovePropW(h, own ? OwnBoxes : StateBoxes)) HeapFree(GetProcessHeap(), 0, kept);
+            }
     }
     void Forget(HWND h)
     {
@@ -1206,9 +1223,11 @@ namespace dark
         // Windows keeps eight shades of the accent color, lightest first: the second is the one its dark windows use.
         BYTE shades[32];
         DWORD size = sizeof shades;
+        auto accent = g_accent.load();
         if (modern && RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentPalette", RRF_RT_REG_BINARY, nullptr, shades, &size) == ERROR_SUCCESS && size == sizeof shades)
-            g_accent = RGB(shades[4], shades[5], shades[6]);
-        for (int percent = 0; percent < 100 && Contrast(g_accent, Back) < 4.5; percent += 10) g_accent = Mix(g_accent, RGB(255, 255, 255), 10);
+            accent = RGB(shades[4], shades[5], shades[6]);
+        for (int times = 0; times < 20 && Contrast(accent, Back) < 4.5; times++) accent = Mix(accent, RGB(255, 255, 255), 10);
+        g_accent = accent;
         Chosen = modern ? GetSysColor(COLOR_HIGHLIGHT) : CLR_INVALID;
         g_modern = modern;
     }
@@ -1267,6 +1286,13 @@ extern "C" DWORD WINAPI DarkColorOf(int kind, DWORD color)
     }
     if (kind == 4) return dark::Surface(color);
     return kind == 0 ? dark::Background(color) : kind == 1 ? dark::Foreground(color) : dark::Line(color);
+}
+
+/// For the tests: what a list's check box picture is. 0 none, 1 empty, 2 empty and dark already, 3 full, 4 a part.
+extern "C" int WINAPI DarkBoxOf(const DWORD* pixels, int w, int h, BOOL own)
+{
+    RECT box;
+    return static_cast<int>(Seen(pixels, w, h, own != FALSE, box));
 }
 
 /// For the tests: a shape of the Modern style, premultiplied ARGB. kind 0 a push button, 1 the default one, 2 an empty check box, 3 a full one,
