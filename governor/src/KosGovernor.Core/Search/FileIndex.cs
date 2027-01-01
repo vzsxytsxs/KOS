@@ -14,14 +14,15 @@ namespace KosGovernor.Core;
 /// <item>Turned off, the thread ends and all of its memory goes back at once.</item>
 /// </list>
 /// It knows the names of every user's files, so <see cref="Search"/> asks its caller about each path before it counts as a result, and never says how
-/// many names matched: that number alone would tell one user, letter by letter, what another one's files are called.
+/// many names matched: that number alone would tell one user, letter by letter, what another one's files are called. How long the answer takes still
+/// depends on what was left out, and a search reads the disk: whoever lets others ask must serve only the engine's own user, and not wait on the engine's loop.
 /// </summary>
 internal sealed class FileIndex : IDisposable
 {
     const string KeyPath = @"Software\TheKOS\Search", ValueName = "Instant";
     static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(15), Interval = TimeSpan.FromMinutes(1);
     internal static readonly TimeSpan RetryWait = TimeSpan.FromMinutes(10);
-    /// <summary>All drives together: about twenty million names. A drive that doesn't fit isn't indexed.</summary>
+    /// <summary>What the drives may take when one is read: about twenty million names. One that doesn't fit isn't indexed. Later changes may take a drive up to what was left when it was read.</summary>
     const long MaxBytes = 1L << 30;
     /// <summary>A drive with no change journal is read again this often.</summary>
     internal static readonly TimeSpan Reread = TimeSpan.FromMinutes(30);
@@ -89,9 +90,13 @@ internal sealed class FileIndex : IDisposable
         lock (_lock) held = _volumes.Values.ToList();
         foreach (var v in held)
         {
-            if (!drives.Contains(v.Letter)) { Replace(v.Letter, null, stop); continue; }
+            if (!drives.Contains(v.Letter)) { Replace(v.Letter, null, stop); failed.Remove(v.Letter); continue; }
             v.CatchUp(Timeout.Infinite, stop);
-            if (v.Lost) Replace(v.Letter, null, stop);
+            if (v.Lost)
+            {
+                if (Environment.TickCount64 - v.ReadAt < RetryWait.TotalMilliseconds) failed[v.Letter] = Environment.TickCount64; // reads well, then fails: not in full every minute
+                Replace(v.Letter, null, stop);
+            }
             else v.EndSearch();
         }
         foreach (var letter in drives.Order())
@@ -190,14 +195,14 @@ internal sealed class FileIndex : IDisposable
         }
     }
 
-    /// <summary>With <see cref="_lock"/> held. The drives are let go on another thread: one that doesn't answer may hold its last request for a while, and the engine's loop calls this.</summary>
+    /// <summary>With <see cref="_lock"/> held. Each drive is let go on a thread of its own: one that doesn't answer may hold its last request for a while, and the engine's loop calls this.</summary>
     void Stop()
     {
         _running?.Cancel();
         _running = null;
         var volumes = _volumes.Values.ToList();
         _volumes.Clear();
-        ThreadPool.QueueUserWorkItem(_ => { foreach (var v in volumes) v.Dispose(); });
+        foreach (var v in volumes) ThreadPool.QueueUserWorkItem(_ => v.Dispose());
     }
 
     public void Dispose() { lock (_lock) Stop(); }

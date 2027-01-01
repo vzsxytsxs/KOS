@@ -53,10 +53,10 @@ internal sealed unsafe class NameIndex : IDisposable
 
     // ---------- changing it ----------
 
-    /// <summary>Adds one more name of a record. False for a name no Windows program can open (a control character in it).</summary>
+    /// <summary>Adds one more name of a record. False for a name no Windows program can open, or that would make its path lead somewhere else (a made-up disk can hold "..").</summary>
     public bool Add(int record, int parent, ReadOnlySpan<char> name, bool folder)
     {
-        if (name.IsEmpty || record < 0 || parent < 0) return false;
+        if (name.IsEmpty || record < 0 || parent < 0 || name.IndexOfAny('\\', '/', ':') >= 0 || name is "." or "..") return false;
         _names.Commit(_bytes + (long)name.Length * 6 + 2 + Slack);
         var p = _names.P + _bytes;
         var n = Encode(name, p, fold: false, out var ascii);
@@ -148,11 +148,14 @@ internal sealed unsafe class NameIndex : IDisposable
 
     public bool IsFolder(int slot) => (Parent[slot] & FolderBit) != 0;
 
+    /// <summary>shortcut: a file under more folders than this isn't found; raise it if anyone really has one. A made-up loop of folders ends here.</summary>
+    internal const int MaxDepth = 1024;
+
     /// <summary>The path inside the volume ("\Users\…"), or null when a folder above isn't known (NTFS' own files, or one deleted meanwhile).</summary>
     public string? PathOf(int slot)
     {
         var parts = new List<string>();
-        for (var length = 0; length < 32_767;) // the longest path Windows takes; a longer one is a loop
+        for (var length = 0; length < 32_767 && parts.Count < MaxDepth;) // the longest path Windows takes; a longer one is a loop
         {
             parts.Add(NameOf(slot));
             length += parts[^1].Length + 1;
@@ -415,7 +418,7 @@ internal sealed unsafe class NameIndex : IDisposable
         {
             ObjectDisposedException.ThrowIf(P is null, this);
             var to = Math.Min(_size, (bytes + Step - 1) / Step * Step);
-            if (bytes > to || _owner.Bytes + to - Committed > _owner._maxBytes || VirtualAlloc(P + Committed, (nuint)(to - Committed), 0x1000 /* MEM_COMMIT */, 4 /* PAGE_READWRITE */) is null) throw new OutOfMemoryException();
+            if (bytes > to || this != _owner._hits /* a bit per name: a full drive can still be searched */ && _owner.Bytes + to - Committed > _owner._maxBytes || VirtualAlloc(P + Committed, (nuint)(to - Committed), 0x1000 /* MEM_COMMIT */, 4 /* PAGE_READWRITE */) is null) throw new OutOfMemoryException();
             Committed = to;
         }
 

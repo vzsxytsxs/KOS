@@ -289,6 +289,17 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
         Assert.Equal(0, index.Search("vjust", 10, All).Count);
         index.Sync(wanted: true, firstWait: TimeSpan.Zero);
         Until(() => index.Search("vjust", 10, All).Count == 1, "on again");
+
+        // A disk that fails right after it was read isn't read in full again at once.
+        gamemode = true;
+        disk.Detach();
+        try { Assert.Empty(index.Search("vjust", 10, All)); }
+        finally { disk.Attach(); }
+        Until(() => Directory.Exists(root), "the disk is back again");
+        gamemode = false;
+        index.Poke();
+        Thread.Sleep(1500);
+        Assert.Empty(index.Search("vjust", 10, All));
     }
 
     [Fact]

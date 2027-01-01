@@ -224,6 +224,7 @@ public class DiskMapTests
         t[5] = Folder(5, ".");
         t[40] = new MftScanner.Entry { InUse = true, Size = -1, Parent = -1 };                                                   // a file whose $DATA lives elsewhere
         t[41] = new MftScanner.Entry { InUse = true, Base = 40, HasSize = true, Size = 777, HasName = true, Parent = 5, Name = "x" }; // its extension record
+        t[42] = new MftScanner.Entry { InUse = true, Base = -7, HasSize = true, Size = 1, Parent = -1 };                         // a broken one: of no file
         var r = MftScanner.Build(t, @"C:\", @"C:\", _ => "x", null)!;
         Assert.Equal(777, r.Root.Size);
     }

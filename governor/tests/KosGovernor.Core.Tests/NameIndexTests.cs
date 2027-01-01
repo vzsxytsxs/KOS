@@ -100,6 +100,37 @@ public class NameIndexTests
     }
 
     [Fact]
+    public void AFullIndexCanStillBeSearched()
+    {
+        using var index = new NameIndex(8 << 20);
+        Assert.Throws<OutOfMemoryException>(() => { for (var i = 100; ; i++) index.Add(i, NameIndex.Root, $"file {i}", false); });
+        Assert.Equal([@"\file 777"], Found(index, "file 777").Take(1));
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData(".")]
+    [InlineData(@"a\b")]
+    [InlineData("a/b")]
+    [InlineData("a:b")]
+    public void ANameThatIsNoPartOfAPathIsLeftOut(string name)
+    {
+        using var index = new NameIndex();
+        Assert.False(index.Add(50, NameIndex.Root, name, false));
+        Assert.True(index.Add(51, NameIndex.Root, "..a.", false));
+    }
+
+    [Fact]
+    public void APathEndsAtSoManyFolders()
+    {
+        using var index = new NameIndex();
+        index.Add(100, NameIndex.Root, "d", true);
+        for (var i = 1; i <= NameIndex.MaxDepth; i++) index.Add(100 + i, 99 + i, i == NameIndex.MaxDepth ? "too deep" : i == NameIndex.MaxDepth - 1 ? "deepest" : "d", true);
+        Assert.EndsWith(@"\deepest", Found(index, "deepest").Single());
+        Assert.Equal(["?"], Found(index, "too deep"));
+    }
+
+    [Fact]
     public void TypingOnFindsTheSameAsANewSearchAndSeesWhatWasAddedMeanwhile()
     {
         using var typed = new NameIndex();

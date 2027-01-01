@@ -343,7 +343,7 @@ public static class MftScanner
         for (var n = 0; n < entries.Length; n++)
         {
             ref var x = ref entries[n];
-            if (!x.InUse || x.Base == 0 || x.Base >= entries.Length || !entries[x.Base].InUse) continue;
+            if (!x.InUse || x.Base <= 0 || x.Base >= entries.Length || !entries[x.Base].InUse) continue;
             ref var b = ref entries[x.Base];
             if (x.HasName && !b.HasName) { b.Name = x.Name; b.Parent = x.Parent; b.HasName = true; }
             if (x.HasSize && !b.HasSize) { b.Size = x.Size; b.HasSize = true; }
