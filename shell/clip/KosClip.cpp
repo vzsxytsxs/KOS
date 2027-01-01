@@ -529,6 +529,9 @@ namespace
         if (g_dc) DeleteDC(g_dc); // lets go of the bitmap
         if (g_dib) DeleteObject(g_dib);
         g_dc = nullptr; g_dib = nullptr;
+        // The fonts' and Direct2D's own caches too: most of what a closed window would hold. The next opening makes them again in a few ms.
+        g_normal = g_small = g_bold = g_glyph = g_wrap = nullptr;
+        g_dw = nullptr; g_d2d = nullptr;
     }
 
     void Fill(ID2D1RenderTarget* rt, const D2D1_RECT_F& r, unsigned color, float radius = 0, float opacity = 1)
@@ -922,6 +925,16 @@ namespace
         catch (...) {} // a broken file: the defaults
     }
 
+    /// Once at the start, never shown: Windows loads Direct2D and the fonts now, not at the first Win+V (about 0.4 s).
+    void Warm()
+    {
+        ReadLook();
+        g_size = { static_cast<LONG>(Wide + 2 * Margin), static_cast<LONG>(High + 2 * Margin) };
+        Paint();
+        DropDrawing();
+        HeapCompact(GetProcessHeap(), 0);
+    }
+
     void Open()
     {
         const double from = Now();
@@ -1311,6 +1324,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     std::thread(Listen, ready).detach();
     WaitForSingleObject(ready, INFINITE);
     if (!g_listener) return 1;
+    Warm();
 
     double last = 0, spent = 0, worst = 0, began = 0; int frames = 0;
     for (;;)
