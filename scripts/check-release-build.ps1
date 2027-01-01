@@ -43,5 +43,7 @@ foreach ($e in $expected) {
     Write-Output ("[{0}] {1}: file version {2}, product '{3}'" -f $(if ($ok) { 'OK  ' } else { 'FAIL' }), $e.File, $info.FileVersion, $info.ProductName)
     if (-not $ok) { $problems++ }
 }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check-ocr-files.ps1') -Folder (Join-Path $root 'engine\publish\win-x64\ocr')
+$problems += $LASTEXITCODE
 Write-Output "problems: $problems"
 exit $problems

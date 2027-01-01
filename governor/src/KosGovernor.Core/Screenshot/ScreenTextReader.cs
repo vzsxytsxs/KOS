@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Globalization;
 using System.IO.Pipes;
 using System.Text;
 
@@ -32,9 +33,11 @@ internal static class ScreenTextReader
         return Read(ExePath, pixels, width, height, Limit, cancel);
     }
 
+    internal static bool TooLarge(int width, int height) => width > MaxSide || height > MaxSide || (long)width * height > MaxPixels;
+
     internal static string Read(string exe, int[] pixels, int width, int height, TimeSpan limit, CancellationToken cancel)
     {
-        if (width < 1 || height < 1 || width > MaxSide || height > MaxSide || (long)width * height > MaxPixels || pixels.Length != width * height)
+        if (width < 1 || height < 1 || TooLarge(width, height) || pixels.Length != width * height)
             throw new InvalidOperationException($"A picture of {width} x {height} can't be read.");
         cancel.ThrowIfCancellationRequested();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -64,8 +67,10 @@ internal static class ScreenTextReader
         }
     }
 
-    /// <summary>Without control characters, but for the line breaks.</summary>
-    internal static string Clean(string text) => string.Concat(text.Where(c => c == '\n' || !char.IsControl(c)));
+    /// <summary>Without control characters but for the line breaks, nor invisible ones (zero width, text direction, other line breaks): what
+    /// is pasted is what shows.</summary>
+    internal static string Clean(string text) => string.Concat(text.Where(c => c == '\n' || char.GetUnicodeCategory(c) is not
+        (UnicodeCategory.Control or UnicodeCategory.Format or UnicodeCategory.LineSeparator or UnicodeCategory.ParagraphSeparator)));
 
     internal static async Task<string> Talk(Stream input, Stream output, int[] pixels, int width, int height, CancellationToken stop)
     {

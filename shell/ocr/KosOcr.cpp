@@ -8,6 +8,7 @@
 //   out: int32 length, then that many bytes of UTF-8 text, one line of the picture per line (0: no text found); -1: it failed
 #define NOMINMAX
 #include <windows.h>
+#include <werapi.h>
 #define ORT_API_MANUAL_INIT // the DLL is loaded by its full path below, never searched for
 #include <onnxruntime_cxx_api.h>
 #include <algorithm>
@@ -323,6 +324,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int)
 {
     SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+    WerSetFlags(WER_FAULT_REPORTING_FLAG_NOHEAP); // a crash report Windows makes anyway carries no heap: the picture and the text are there
     if (__argc != 5 || wcscmp(__wargv[1], L"--in") != 0 || wcscmp(__wargv[3], L"--out") != 0) return 2;
     HANDLE out = INVALID_HANDLE_VALUE;
     try

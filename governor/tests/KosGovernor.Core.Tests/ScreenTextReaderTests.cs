@@ -80,6 +80,9 @@ public sealed class ScreenTextReaderTests
     [Fact]
     public void OnlyLineBreaksAreKept_OfTheControlCharacters() => Assert.Equal("a b\nção[31m", ScreenTextReader.Clean("a b\r\nç\0ão\u001b[31m\u0085\t"));
 
+    [Fact]
+    public void InvisibleCharactersAreDropped() => Assert.Equal("abcdef", ScreenTextReader.Clean("a\u202Eb\u2066c\u200Bd\u2028e\u2029f\uFEFF"));
+
     [Theory]
     [InlineData(-1, "couldn't read")]
     [InlineData(ScreenTextReader.MaxTextBytes + 1, "too much text")]
