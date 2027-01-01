@@ -21,12 +21,14 @@ namespace KosTasks
     bool OfAntiCheat(const ServiceItem& s, const std::wstring& path);
     /// How it starts: also not a stopped anti-cheat's, known by its registered program.
     bool CanSetStart(const ServiceItem& s, const std::wstring& path);
+    /// Whether KOS Tasks sets this type on it: Defender's services and the filtering engine (the firewall) aren't turned off here.
+    bool MayStartAs(const std::wstring& name, DWORD start);
     /// known: an earlier reading, whose texts and start types are kept; empty reads everything. For a thread of its own.
     std::vector<ServiceItem> ReadServices(const std::vector<ServiceItem>& known);
     enum class ServiceDo { Start, Stop, Restart };
     /// Asks and waits until it is done (at most 30 seconds). 0, or Windows' error. For a thread of its own.
     DWORD ChangeService(const std::wstring& name, ServiceDo what);
-    /// start: SERVICE_AUTO_START (delayed or not), SERVICE_DEMAND_START or SERVICE_DISABLED. Read back: 0, ErrorNotKept or Windows' error. For a thread of its own.
+    /// start: SERVICE_AUTO_START (delayed or not), SERVICE_DEMAND_START or SERVICE_DISABLED. Read back: 0, ErrorNotKept, ErrorCritical (left alone) or Windows' error. For a thread of its own.
     DWORD SetServiceStart(const std::wstring& name, DWORD start, bool delayed);
     /// Whether the delay has to be written too: Windows keeps an old one when the type changes, and refuses it on some services.
     bool MustSetDelay(const ServiceItem& before, DWORD start, bool delayed);

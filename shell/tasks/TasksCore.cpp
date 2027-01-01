@@ -861,6 +861,7 @@ extern "C"
         s.Pid = *path ? 77 : 0; s.File = file;
         return CanSetStart(s, path) ? 1 : 0;
     }
+    int KosTasksServiceMayStartAs(const wchar_t* name, unsigned start) { return MayStartAs(name, start) ? 1 : 0; }
     unsigned KosTasksSetServiceStart(const wchar_t* name, unsigned start, int delayed) { return SetServiceStart(name, start, delayed != 0); }
     int KosTasksServiceStartAs(unsigned start, int delayed, unsigned asked, int askedDelayed)
     {

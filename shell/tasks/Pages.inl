@@ -404,9 +404,9 @@
     void DoServiceStart(int id)
     {
         const ServiceItem* s = ChosenService();
-        if (!s || g_page != Page::Services || !CanSetStart(*s, FileOfService(*s))) return;
+        if (!s || g_page != Page::Services || !CanSetStart(*s, FileOfService(*s)) || !MayStartAs(s->Name, StartTypes[id - IdServiceAuto].Start)) return;
         const std::wstring name = s->Name; // the list may be read again while it asks
-        if (id == IdServiceDisabled && !Ask(Fmt(T::AskDisable(), s->Title.c_str()), T::AskDisableMore(), Plain(T::ServiceDisable()))) return;
+        if (id == IdServiceDisabled && !Ask(Fmt(T::AskDisable(), s->Title.c_str()), Fmt(T::AskDisableMore(), name.c_str(), ServiceText(*s, 4).c_str()).c_str(), Plain(T::ServiceDisable()))) return;
         std::thread([name, to = StartTypes[id - IdServiceAuto]]
         {
             const DWORD error = SetServiceStart(name, to.Start, to.Delayed);
@@ -430,7 +430,7 @@
         const bool can = CanSetStart(s, FileOfService(s));
         for (const auto& type : StartTypes)
         {
-            AppendMenuW(start, MF_STRING, type.Id, (*type.Name)());
+            AppendMenuW(start, MF_STRING | (MayStartAs(s.Name, type.Start) ? 0 : MF_GRAYED), type.Id, (*type.Name)());
             if (s.Start == type.Start && (s.Start != SERVICE_AUTO_START || s.Delayed == type.Delayed)) CheckMenuRadioItem(start, IdServiceAuto, IdServiceDisabled, type.Id, MF_BYCOMMAND);
         }
         AppendMenuW(menu, MF_POPUP | (can ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(start), T::ServiceSetStart());

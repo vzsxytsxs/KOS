@@ -1,6 +1,6 @@
 // Windows' services (Services.h).
 #include "Services.h"
-#include <shlwapi.h>
+#include <algorithm>
 #include <map>
 #include "Actions.h"
 #include "Details.h"
@@ -71,6 +71,14 @@ namespace KosTasks
         registered.Pid = 1; // stopped, it has no process: its file alone tells
         return !OfAntiCheat(s, path) && (s.File.empty() || !OfAntiCheat(registered, s.File));
     }
+    bool MayStartAs(const std::wstring& name, DWORD start)
+    {
+        if (start != SERVICE_DISABLED) return start != SERVICE_DEMAND_START || _wcsicmp(name.c_str(), L"WinDefend") != 0; // by hand, Defender wouldn't load
+        // shortcut: also where Defender was removed or KOS Firewall is off, unlike KOS Toolbox (DefenderMode, KosFirewall), which reads that; do it here too if someone needs it
+        for (const wchar_t* kept : { L"BFE", L"WinDefend", L"WdNisSvc", L"Sense", L"wscsvc", L"SecurityHealthService", L"SgrmBroker", L"MDCoreSvc", L"webthreatdefsvc", L"webthreatdefusersvc", L"WTDS" })
+            if (const size_t length = wcslen(kept); _wcsnicmp(name.c_str(), kept, length) == 0 && (name.size() == length || name[length] == L'_')) return false; // "_1a2b3": each user's own
+        return true;
+    }
     bool CanStart(const ServiceItem& s) { return s.State == SERVICE_STOPPED && s.Start != SERVICE_DISABLED; }
     bool CanStop(const ServiceItem& s, const std::wstring& path) { return s.State == SERVICE_RUNNING && s.CanStop && !OfAntiCheat(s, path); }
     bool CanRestart(const ServiceItem& s, const std::wstring& path) { return CanStop(s, path) && s.Start != SERVICE_DISABLED; }
@@ -131,10 +139,18 @@ namespace KosTasks
 
     std::wstring RegisteredProgram(const std::wstring& command)
     {
+        // a folder isn't the program: "C:\Program Files" is there too, in "C:\Program Files (x86)\..." without quotes
+        const auto isFile = [](const std::wstring& path) { const DWORD a = GetFileAttributesW(path.c_str()); return a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY); };
         wchar_t windows[MAX_PATH], full[32768]; // the longest Windows expands to
         const DWORD size = ExpandEnvironmentStringsW(command.c_str(), full, ARRAYSIZE(full));
         if (!GetSystemWindowsDirectoryW(windows, MAX_PATH)) return {};
-        return ProgramOf(size && size <= ARRAYSIZE(full) ? full : command, windows, [](const std::wstring& path) { return PathFileExistsW(path.c_str()) != FALSE; });
+        std::wstring text = size && size <= ARRAYSIZE(full) ? full : command;
+        // the forms the service manager takes too
+        const size_t at = text.starts_with(L'"') ? 1 : 0;
+        if (text.compare(at, 4, L"\\??\\") == 0) text.erase(at, 4);
+        if (_wcsnicmp(text.c_str() + at, L"\\SystemRoot\\", 12) == 0) text.replace(at, 11, windows);
+        if (text.compare(at + (text.size() > at ? 1 : 0), 2, L":/") == 0) std::replace(text.begin(), text.end(), L'/', L'\\');
+        return ProgramOf(text, windows, isFile);
     }
 
     bool MustSetDelay(const ServiceItem& before, DWORD start, bool delayed) { return start == SERVICE_AUTO_START && before.Delayed != delayed; }
@@ -148,7 +164,8 @@ namespace KosTasks
         if (!service.It) return GetLastError();
         ServiceItem before, now;
         before.Name = now.Name = name;
-        ReadFacts(manager.It, before);
+        if (const DWORD error = ReadFacts(manager.It, before)) return error;
+        if (!CanSetStart(before, L"") || !MayStartAs(name, start)) return ErrorCritical; // again, as it is now: the page's reading may be old
         if (!ChangeServiceConfigW(service.It, SERVICE_NO_CHANGE, start, SERVICE_NO_CHANGE, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr)) return GetLastError();
         SERVICE_DELAYED_AUTO_START_INFO late{ delayed };
         if (MustSetDelay(before, start, delayed) && !ChangeServiceConfig2W(service.It, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, &late)) return GetLastError();

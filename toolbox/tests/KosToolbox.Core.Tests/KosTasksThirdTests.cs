@@ -27,6 +27,7 @@ public sealed class KosTasksThirdTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCan(int state, int start, int acceptsStop, string path, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCanSetStart(string path, string file);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern uint KosTasksSetServiceStart(string name, uint start, int delayed);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceMayStartAs(string name, uint start);
     [DllImport(D)] static extern int KosTasksServiceStartAs(uint start, int delayed, uint asked, int askedDelayed);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRegisteredProgram(string command, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGroupOf(string command, char[] output, int length);
@@ -191,8 +192,46 @@ public sealed class KosTasksThirdTests
     [Theory]
     [InlineData(@"""%SystemRoot%\System32\cmd.exe"" -x")]
     [InlineData(@"%SystemRoot%\System32\cmd.exe -x")]
+    [InlineData(@"\SystemRoot\System32\cmd.exe -x")]
+    [InlineData(@"\??\%SystemRoot%\System32\cmd.exe")]
+    [InlineData(@"""\??\%SystemRoot%\System32\cmd.exe"" -x")]
     public void AServicesProgramIsFoundThroughItsVariables(string command) =>
         Assert.Equal(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\cmd.exe"), Of(o => KosTasksRegisteredProgram(command, o, o.Length)), ignoreCase: true);
+
+    /// <summary>Without quotes, "...\Program Files" is a folder that is there, and isn't the program.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AServicesProgramIsNotAFolderOnItsWay(bool forward)
+    {
+        var root = Directory.CreateTempSubdirectory("KosTest-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Program Files"));
+            var program = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Program Files (x86)", "A")).FullName, "a.exe");
+            File.WriteAllText(program, "");
+            Assert.Equal(program, Of(o => KosTasksRegisteredProgram((forward ? program.Replace('\\', '/') : program) + " -x", o, o.Length)), ignoreCase: true);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("BFE", 4, 0)]
+    [InlineData("bfe", 3, 1)]
+    [InlineData("WinDefend", 4, 0)]
+    [InlineData("WinDefend", 3, 0)] // Windows loads it by itself: by hand is as good as off
+    [InlineData("WinDefend", 2, 1)]
+    [InlineData("wscsvc", 4, 0)]
+    [InlineData("wscsvc", 3, 1)]
+    [InlineData("webthreatdefusersvc_1a2b3", 4, 0)] // a user's own copy
+    [InlineData("SenseOfHumor", 4, 1)]
+    [InlineData("Spooler", 4, 1)]
+    public void DefendersAndTheFirewallsServicesArentTurnedOff(string name, uint start, int may) => Assert.Equal(may, KosTasksServiceMayStartAs(name, start));
+
+    /// <summary>The list here and KOS Toolbox's are the same, but for the drivers, which KOS Tasks doesn't show.</summary>
+    [Fact]
+    public void EveryServiceOfDefenderIsKept() =>
+        Assert.Equal(["WdFilter", "WdBoot", "WdNisDrv", "SgrmAgent", "MsSecFlt", "MsSecCore", "MsSecWfp"], KosToolbox.Core.Settings.DefenderMode.Services.Where(s => KosTasksServiceMayStartAs(s, 4) == 1));
 
     /// <summary>The network's numbers are of the time between the last two readings: a program that closed before the second of them, or after it, is still named.</summary>
     [Fact]
