@@ -209,9 +209,76 @@ public class DarkModeTests
     public void TheSwitches_TheFileDialogsOnlyWithDarkModeItself()
     {
         Assert.Equal(On, Switches(n => n == DarkApps.Windows ? 1 : null));
-        Assert.Equal(Both, Switches(_ => 1));
+        Assert.Equal(Both, Switches(n => n == Modern ? null : 1));
+        Assert.Equal([DarkApps.Windows, Modern, OtherDialogs], Switches(_ => 1));
+        Assert.Empty(Switches(n => n == Modern ? 1 : null));
         Assert.Empty(Switches(n => n == OtherDialogs ? 1 : null));
         Assert.Empty(Switches(n => n == "DarkRegedit" ? 1 : null)); // an older switch: carried over at start, never read here
+    }
+
+    /// <summary>Whoever had dark mode on before the styles has Classic; off is told to the programs that are open.</summary>
+    [Fact]
+    public void TheStyle_ClassicUnlessModernIsAskedFor()
+    {
+        Assert.Equal(Style.Classic, StyleOf(On));
+        Assert.Equal(Style.Classic, StyleOf(Both));
+        Assert.Equal(Style.Modern, StyleOf([DarkApps.Windows, Modern]));
+        Assert.Equal(Style.Off, StyleOf([]));
+    }
+
+    static unsafe (uint[] Pixels, uint Ink) Shape(int kind, uint accent, int w, int h)
+    {
+        var f = (delegate* unmanaged<int, uint, int, int, uint*, uint>)NativeLibrary.GetExport(Dll, "DarkShapeOf");
+        var pixels = new uint[w * h];
+        fixed (uint* to = pixels) return (pixels, f(kind, accent, w, h, to));
+    }
+
+    [Fact]
+    public void AModernButtonHasRoundSmoothCorners_AndTheDefaultOneTheAccentColor()
+    {
+        const int w = 75, h = 23;
+        var (plain, _) = Shape(0, 0xFFC24C, w, h); // a COLORREF: 4CC2FF
+        Assert.Equal(0u, plain[0]); // nothing at the corner: what is behind it stays
+        Assert.Contains(plain, p => p >> 24 is > 0 and < 255);
+        Assert.Equal(0xFF373737, plain[h / 2 * w + w / 2]);
+        Assert.Equal(plain[0], plain[w * h - 1]);
+        Assert.Equal(0xFF4CC2FF, Shape(1, 0xFFC24C, w, h).Pixels[h / 2 * w + w / 2]);
+    }
+
+    [Theory]
+    [InlineData(0xFFC24Cu)] // light blue
+    [InlineData(0x00D7FFu)] // yellow
+    [InlineData(0x8A2B10u)] // dark blue
+    [InlineData(0x3643F4u)] // red
+    public void AModernBoxSaysWhatItIs_AndItsMarkCanBeRead(uint accent)
+    {
+        const int size = 13;
+        uint[] empty = Shape(2, accent, size, size).Pixels, part = Shape(4, accent, size, size).Pixels, radio = Shape(5, accent, size, size).Pixels;
+        var (full, ink) = Shape(3, accent, size, size);
+        Assert.Equal(4, new[] { empty, full, part, radio }.Select(p => string.Join(' ', p)).Distinct().Count());
+        var mark = 0xFF000000 | (ink & 0xFF) << 16 | (ink & 0xFF00) | (ink >> 16 & 0xFF);
+        Assert.Contains(mark, radio);
+        Assert.Contains(mark, part);
+        Assert.Equal(0xFF2D2D2D, empty[size * 6 + 6]); // nothing in it
+        Assert.True(Ratio(accent, ink) >= 4.5, $"{Ratio(accent, ink):0.0}:1");
+
+        static double Ratio(uint a, uint b)
+        {
+            static double Part(uint v) => v / 255.0 <= 0.03928 ? v / 255.0 / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
+            static double Light(uint c) => 0.2126 * Part(c & 0xFF) + 0.7152 * Part(c >> 8 & 0xFF) + 0.0722 * Part(c >> 16 & 0xFF);
+            var (x, y) = (Light(a) + 0.05, Light(b) + 0.05);
+            return Math.Max(x, y) / Math.Min(x, y);
+        }
+    }
+
+    [Fact]
+    public void AModernFieldShowsTheFocusOnItsLowerLine()
+    {
+        const int w = 80, h = 21;
+        var last = (h - 1) * w + w / 2;
+        Assert.Equal(0xFF969696, Shape(6, 0xFFC24C, w, h).Pixels[last]);
+        Assert.Equal(0xFF4CC2FF, Shape(7, 0xFFC24C, w, h).Pixels[last]);
+        Assert.Equal(0xFF2D2D2D, Shape(7, 0xFFC24C, w, h).Pixels[h / 2 * w + w / 2]);
     }
 
     [Fact]

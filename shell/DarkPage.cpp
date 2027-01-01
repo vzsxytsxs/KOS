@@ -75,8 +75,9 @@ namespace
             Text title;
             const bool own = item.vt == VT_DISPATCH && item.pdispVal && SUCCEEDED(item.pdispVal->QueryInterface(&sheet.p)) && SUCCEEDED(sheet->get_title(&title.s)) && title.Is(Name);
             VariantClear(&item);
-            if (own) return true;
+            if (own) { sheet->put_disabled(dark::On() ? VARIANT_FALSE : VARIANT_TRUE); return true; } // the switch went off or on meanwhile
         }
+        if (!dark::On()) return true;
         Held<IHTMLStyleSheet> sheet;
         Text none{ SysAllocString(L"") }, css{ SysAllocString(Css) }, title{ SysAllocString(Name) };
         if (SUCCEEDED(document->createStyleSheet(none.s, -1, &sheet.p)) && sheet && SUCCEEDED(sheet->put_title(title.s))) sheet->put_cssText(css.s);
@@ -100,7 +101,7 @@ namespace
         for (auto& waiting : t_pages)
             if (const auto h = waiting.page)
             {
-                if (!IsWindow(h) || !dark::On() || Style(h) || ++waiting.asked >= MaxAsked) waiting = {};
+                if (!IsWindow(h) || Style(h) || ++waiting.asked >= MaxAsked) waiting = {};
                 else again = true;
             }
         t_busy = false;

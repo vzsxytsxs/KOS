@@ -34,10 +34,14 @@ namespace dark
         return RGB(part(GetRValue(a), GetRValue(b)), part(GetGValue(a), GetGValue(b)), part(GetBValue(a), GetBValue(b)));
     }
 
+    /// Modern style: the color Windows marks a chosen row with, which becomes a gray. None while the style is Classic.
+    inline COLORREF Chosen = CLR_INVALID;
+
     /// A background: light and nearly neutral, KOS's background; light with a color (a hover, a warning strip), that color dark.
     /// Anything darker (a selection, an image's own colors) stays.
     inline COLORREF Background(COLORREF c)
     {
+        if (c == Chosen) return Hot;
         if (Bright(c) < 190) return c;
         if (Spread(c) <= 24) return Back;
         const int low = (std::min)({ GetRValue(c), GetGValue(c), GetBValue(c) });

@@ -11,3 +11,4 @@ EXPORTS
     DarkTarget
     DarkColorOf
     DarkGroundOf
+    DarkShapeOf
