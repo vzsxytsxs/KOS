@@ -14,14 +14,17 @@ public sealed class ScreenshotHost : IDisposable
 
     readonly Func<ScreenshotSettings> _settings;
     readonly Action<string, string, bool> _notify;
+    readonly Action<string, string> _notifyPrivate;
     readonly Thread _thread;
     readonly ManualResetEventSlim _ready = new();
     uint _threadId;
     ScreenshotOverlay? _overlay;
     readonly (Hotkey? Key, bool On)[] _registered = new (Hotkey?, bool)[3];
 
-    public ScreenshotHost(Func<ScreenshotSettings> settings, Action<string, string, bool> notify)
+    /// <param name="notifyPrivate">A notice whose text goes to no log (the text read from the screen).</param>
+    public ScreenshotHost(Func<ScreenshotSettings> settings, Action<string, string, bool> notify, Action<string, string> notifyPrivate)
     {
+        _notifyPrivate = notifyPrivate;
         _settings = settings;
         _notify = notify;
         _thread = new Thread(Run) { IsBackground = true, Name = "Screenshots" };
@@ -52,7 +55,7 @@ public sealed class ScreenshotHost : IDisposable
         try
         {
             SetThreadDpiAwarenessContext((IntPtr)(-4)); // PER_MONITOR_AWARE_V2: physical pixels on every monitor
-            _overlay = new ScreenshotOverlay(_settings, _notify);
+            _overlay = new ScreenshotOverlay(_settings, _notify) { NotifyPrivate = _notifyPrivate };
             _threadId = GetCurrentThreadId();
         }
         catch (Exception ex) { Log.Error("Screenshots: the overlay couldn't be created", ex); }

@@ -38,7 +38,7 @@ static class ScreenshotHarnessEntry
             var elevated = new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
             W($"elevated {elevated}");
             if (!elevated) { W("RESULT FAIL (not elevated: the owner check would prove nothing)"); return 1; }
-            using var host = new ScreenshotHost(() => settings, (t, x, warn) => { lock (notes) notes.Add($"{(warn ? "warning" : "info")}: {t}: {x}"); });
+            using var host = new ScreenshotHost(() => settings, (t, x, warn) => { lock (notes) notes.Add($"{(warn ? "warning" : "info")}: {t}: {x}"); }, (t, x) => { lock (notes) notes.Add($"private: {t}: {x}"); });
             Thread.Sleep(500);
             W($"screen {GetSystemMetrics(78)}x{GetSystemMetrics(79)} at {GetSystemMetrics(76)},{GetSystemMetrics(77)}; user {WindowsIdentity.GetCurrent().Name}; folder {shots}");
 

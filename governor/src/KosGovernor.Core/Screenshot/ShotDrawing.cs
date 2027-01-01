@@ -158,7 +158,7 @@ public sealed class LiveStroke
 /// <summary>Where the overlay's bar goes and which button is where (pure, so the placement is testable).</summary>
 public static class ShotLayout
 {
-    public enum Button { Pen, Line, Arrow, Rectangle, Marker, Text, Color, Undo, Copy, Save, Close }
+    public enum Button { Pen, Line, Arrow, Rectangle, Marker, Text, Color, Undo, Copy, CopyText, Save, Close }
     public static readonly Button[] Buttons = Enum.GetValues<Button>();
 
     /// <summary>The bar's top-left: under the selection, right-aligned with it; above it when there's no room below; inside its bottom

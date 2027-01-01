@@ -73,7 +73,7 @@ public static class EngineHost
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
-        using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), tray.Notice);
+        using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), tray.Notice, (title, text) => tray.Notice(new Notice(title, text, false, Private: true)));
         engine.ConfigChanged += screenshots.Refresh;
         // Every notice is the engine's own (NoticePopup), never a balloon: Windows' notifications are off on a KOS install. "Gamemode on" closes when gamemode turns off.
         string? gamemodeTitle = null; // the title it was shown with: the language may change before gamemode ends

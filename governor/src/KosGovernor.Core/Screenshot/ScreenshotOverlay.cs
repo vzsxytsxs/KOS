@@ -7,14 +7,15 @@ namespace KosGovernor.Core;
 /// <summary>
 /// The screenshot overlay, plain Windows API (the engine is Native AOT): the screen frozen at the hotkey, dimmed outside the selection;
 /// drag to select (or the whole monitor for the full-screen key), then a bar: pen, line, arrow, rectangle, marker, text, color, undo, copy,
-/// save, close. Keys: Esc closes (or drops the text being typed), Ctrl+C or Enter copies, Ctrl+S saves, Ctrl+Z undoes. One per thread; its
+/// copy text, save, close. Keys: Esc closes (or stops the reading, or drops the text being typed), Ctrl+C or Enter copies, Ctrl+Shift+C
+/// copies the text, Ctrl+S saves, Ctrl+Z undoes. One per thread; its
 /// thread is per-monitor DPI aware, so coordinates are physical pixels on every monitor.
 /// </summary>
 internal sealed unsafe class ScreenshotOverlay : IDisposable
 {
     const uint WsPopup = 0x80000000, WsExTopmost = 0x8, WsExToolWindow = 0x80;
     const uint WmPaint = 0xF, WmKeyDown = 0x100, WmChar = 0x102, WmMouseMove = 0x200, WmLButtonDown = 0x201, WmLButtonUp = 0x202,
-        WmRButtonUp = 0x205, WmSetCursor = 0x20, WmEraseBkgnd = 0x14, WmActivate = 0x6;
+        WmRButtonUp = 0x205, WmSetCursor = 0x20, WmEraseBkgnd = 0x14, WmActivate = 0x6, WmTextRead = 0x8001; // WM_APP + 1
     const uint SrcCopy = 0x00CC0020, CaptureBlt = 0x40000000;
 
     readonly WndProc _proc;
@@ -37,6 +38,8 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     (int X, int Y)? _textAt;
     string _text = "";
     Stopwatch? _freeze;
+    Task<string>? _reading; // Copy text: KosOcr.exe is reading the selection; until it ends only Esc and closing do something
+    CancellationTokenSource? _stopReading;
 
     /// <summary>Milliseconds from the hotkey to the frozen screen painted, for the last capture (log, harness).</summary>
     public double LastFreezeMs { get => Volatile.Read(ref _lastFreezeMs); private set => Volatile.Write(ref _lastFreezeMs, value); }
@@ -48,12 +51,19 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     /// <summary>For the tests: how many times the whole selection was rebuilt, and the last area asked to be repainted.</summary>
     internal int FullRedraws { get; private set; }
     internal ShotRect LastInvalidated { get; private set; }
+    internal Task<string>? Reading => _reading;
+    // the tests put their own in: they never touch the user's clipboard
+    internal Func<int[], int, int, CancellationToken, string> Read = ScreenTextReader.Read;
+    internal Func<uint, byte[], string, string, bool> PutOnClipboard;
+    /// <summary>A notice whose text goes to no log.</summary>
+    internal Action<string, string> NotifyPrivate = (_, _) => { };
 
     public ScreenshotOverlay(Func<ScreenshotSettings> settings, Action<string, string, bool> notify, bool window = true)
     {
         _settings = settings;
         _notify = notify;
         _proc = Proc;
+        PutOnClipboard = Put;
         if (!window) return;
         var cls = new WndClassEx
         {
@@ -106,6 +116,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             var p = src[i];
             dim[i] = unchecked((int)0xFF000000) | ((((p >> 16) & 0xFF) * 9 / 20) << 16) | ((((p >> 8) & 0xFF) * 9 / 20) << 8) | ((p & 0xFF) * 9 / 20);
         }
+        StopReading();
         _marks.Clear();
         (_selection, _selecting, _editing, _drawing, _stroke, _live, _textAt, _text, _tool, _hover) = (default, false, false, false, null, null, null, "", ShotTool.None, -1);
         _drag = ShotLayout.Handle.None;
@@ -133,6 +144,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     public void Close()
     {
         _open = false;
+        StopReading();
         (_stroke, _live, _textAt, _selecting, _drawing, _drag) = (null, null, null, false, false, ShotLayout.Handle.None);
         if (_hwnd == IntPtr.Zero) return;
         (_editing, _selection) = (false, default); // the windowless probe keeps its images for the frame renders
@@ -209,10 +221,16 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     public (int Width, int Height, int[] Pixels) Result()
     {
         Commit();
+        return (_selection.Width, _selection.Height, Cut(_work!));
+    }
+
+    /// <summary>The selection's pixels of an image.</summary>
+    int[] Cut(Image from)
+    {
         var s = _selection;
         var px = new int[s.Width * s.Height];
-        for (var y = 0; y < s.Height; y++) _work!.Pixels.Slice((s.Top + y) * _work.Width + s.Left, s.Width).CopyTo(px.AsSpan(y * s.Width, s.Width));
-        return (s.Width, s.Height, px);
+        for (var y = 0; y < s.Height; y++) from.Pixels.Slice((s.Top + y) * from.Width + s.Left, s.Width).CopyTo(px.AsSpan(y * s.Width, s.Width));
+        return px;
     }
 
     void Commit()
@@ -233,22 +251,88 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     {
         EngineMemory.TrimSoon(); // the pixels and the DIB are large arrays an idle engine would keep
         var (w, h, px) = Result();
-        var dib = ImageFiles.Dib(w, h, px);
+        return PutOnClipboard(8, ImageFiles.Dib(w, h, px), KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotClipboardRefused); // CF_DIB
+    }
+
+    /// <summary>Puts one format on the clipboard; what can't be put is said with <paramref name="title"/>.</summary>
+    bool Put(uint format, byte[] data, string title, string refused)
+    {
         // The memory first: a failure here leaves the user's clipboard as it was
-        var mem = GlobalAlloc(0x0002, (UIntPtr)dib.Length); // GMEM_MOVEABLE
-        if (mem == IntPtr.Zero) { _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotNoMemory, true); return false; }
+        var mem = GlobalAlloc(0x0002, (UIntPtr)data.Length); // GMEM_MOVEABLE
+        if (mem == IntPtr.Zero) { _notify(title, KosToolbox.Core.Text.Txt.EngShotNoMemory, true); return false; }
         var p = GlobalLock(mem);
-        if (p == IntPtr.Zero) { GlobalFree(mem); _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotNoMemory, true); return false; }
-        Marshal.Copy(dib, 0, p, dib.Length);
+        if (p == IntPtr.Zero) { GlobalFree(mem); _notify(title, KosToolbox.Core.Text.Txt.EngShotNoMemory, true); return false; }
+        Marshal.Copy(data, 0, p, data.Length);
         GlobalUnlock(mem);
-        if (!OpenClipboard(_hwnd)) { GlobalFree(mem); _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotClipboardBusy, true); return false; }
+        if (!OpenClipboard(_hwnd)) { GlobalFree(mem); _notify(title, KosToolbox.Core.Text.Txt.EngShotClipboardBusy, true); return false; }
         try
         {
             EmptyClipboard();
-            if (SetClipboardData(8, mem) == IntPtr.Zero) { GlobalFree(mem); _notify(KosToolbox.Core.Text.Txt.EngShotNotCopied, KosToolbox.Core.Text.Txt.EngShotClipboardRefused, true); return false; } // CF_DIB; the clipboard owns it when this succeeds
+            if (SetClipboardData(format, mem) == IntPtr.Zero) { GlobalFree(mem); _notify(title, refused, true); return false; } // the clipboard owns it when this succeeds
             return true;
         }
         finally { CloseClipboard(); }
+    }
+
+    // ---------- copy text ----------
+
+    /// <summary>Starts reading the text of the selection, from the frozen screen without the drawings; <see cref="TextRead"/> ends it.</summary>
+    void CopyText()
+    {
+        if (_reading is not null) return;
+        var (w, h) = (_selection.Width, _selection.Height);
+        if (ScreenTextReader.TooLarge(w, h))
+        {
+            _notify(KosToolbox.Core.Text.Txt.EngShotTextNotCopied, KosToolbox.Core.Text.Txt.EngShotTextTooLarge, true);
+            return;
+        }
+        var (px, stop, since) = (Cut(_orig!), new CancellationTokenSource(), Stopwatch.StartNew());
+        _stopReading = stop;
+        _reading = Task.Run(() =>
+        {
+            var text = Read(px, w, h, stop.Token);
+            Log.Info($"Screenshot: {w}×{h} read in {since.ElapsedMilliseconds} ms."); // never the text
+            return text;
+        });
+        if (_hwnd != IntPtr.Zero) _reading.ContinueWith(_ => PostMessage(_hwnd, WmTextRead, IntPtr.Zero, IntPtr.Zero), TaskScheduler.Default);
+    }
+
+    /// <summary>The reading ended (on the overlay's thread): the text goes to the clipboard and the overlay closes. With no text, a failure
+    /// or no time left the clipboard isn't touched and the overlay stays, for another try or another area.</summary>
+    internal void TextRead()
+    {
+        if (_reading is not { IsCompleted: true } read) return; // stopped meanwhile, or a newer one is running
+        StopReading();
+        Invalidate();
+        string text, problem = KosToolbox.Core.Text.Txt.EngShotNoText;
+        try { text = read.GetAwaiter().GetResult(); }
+        catch (Exception ex)
+        {
+            Log.Warn($"Screenshot: the text wasn't read: {ex.Message}");
+            (text, problem) = ("", ex is TimeoutException ? KosToolbox.Core.Text.Txt.EngShotTextTooLong : KosToolbox.Core.Text.Txt.EngShotTextFailed);
+        }
+        if (text.Length == 0) { _notify(KosToolbox.Core.Text.Txt.EngShotTextNotCopied, problem, true); return; }
+        var data = System.Text.Encoding.Unicode.GetBytes(text.Replace("\n", "\r\n") + "\0");
+        if (!PutOnClipboard(13, data, KosToolbox.Core.Text.Txt.EngShotTextNotCopied, KosToolbox.Core.Text.Txt.EngShotTextRefused)) return; // CF_UNICODETEXT
+        Close();
+        NotifyPrivate(KosToolbox.Core.Text.Txt.EngShotTextCopied, Start(text));
+    }
+
+    /// <summary>Ends a reading, its process too; what it still answers is dropped.</summary>
+    void StopReading()
+    {
+        if (_reading is null) return;
+        _stopReading!.Cancel();
+        (_reading, _stopReading) = (null, null);
+        EngineMemory.TrimSoon(); // the pixels
+    }
+
+    /// <summary>The start of the text, on one line, for the notice.</summary>
+    internal static string Start(string text)
+    {
+        const int most = 80;
+        var line = text.Replace('\n', ' ');
+        return line.Length <= most ? line : line[..(char.IsHighSurrogate(line[most - 1]) ? most - 1 : most)].TrimEnd() + "…";
     }
 
     /// <summary>Saves as the signed-in user (impersonating Explorer's token): the file is theirs, and a link planted in their folder can't
@@ -317,6 +401,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
                 case WmRButtonUp: Close(); return IntPtr.Zero;
                 case WmKeyDown: Key((int)w); return IntPtr.Zero;
                 case WmChar: Char((char)w); return IntPtr.Zero;
+                case WmTextRead: TextRead(); return IntPtr.Zero;
                 case WmSetCursor:
                     SetCursor(LoadCursor(IntPtr.Zero, (IntPtr)CursorId()));
                     return (IntPtr)1;
@@ -332,7 +417,12 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     // internal: the tests drive the windowless overlay with them
     internal void Down(int x, int y)
     {
-        if (_editing && Bar().FirstOrDefault(b => b.Rect.Contains(x, y)) is { Rect.IsEmpty: false } hit) { Press(hit.Button); return; }
+        if (_editing && Bar().FirstOrDefault(b => b.Rect.Contains(x, y)) is { Rect.IsEmpty: false } hit)
+        {
+            if (_reading is null || hit.Button == ShotLayout.Button.Close) Press(hit.Button);
+            return;
+        }
+        if (_reading is not null) return;
         SetCapture(_hwnd);
         // a press while a stroke is still open (its button-up never came: capture lost) drops that stroke before anything redraws
         if (_drawing) (_drawing, _stroke, _live) = (false, null, null);
@@ -445,11 +535,13 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         }
     }
 
-    void Key(int vk)
+    void Key(int vk) => Key(vk, ctrl: GetKeyState(0x11) < 0, shift: GetKeyState(0x10) < 0);
+
+    internal void Key(int vk, bool ctrl, bool shift)
     {
-        var ctrl = GetKeyState(0x11) < 0;
+        if (_reading is not null) { if (vk == 0x1B) { StopReading(); Invalidate(); } return; }
         if (vk == 0x1B) { if (_textAt is not null) { (_textAt, _text) = (null, ""); Redraw(); Invalidate(); } else Close(); }
-        else if (ctrl && vk == 0x43 && _editing) Press(ShotLayout.Button.Copy);
+        else if (ctrl && vk == 0x43 && _editing) Press(shift ? ShotLayout.Button.CopyText : ShotLayout.Button.Copy);
         else if (ctrl && vk == 0x53 && _editing) Press(ShotLayout.Button.Save);
         else if (ctrl && vk == 0x5A) { Undo(); Invalidate(); }
         else if (vk == 0x0D && _textAt is null && _editing) Press(ShotLayout.Button.Copy);
@@ -457,7 +549,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
 
     void Char(char c)
     {
-        if (_textAt is null) return;
+        if (_textAt is null || _reading is not null) return;
         if (c == '\r') { Commit(); Invalidate(); return; }
         if (c == '\b') { if (_text.Length > 0) _text = _text[..^1]; }
         else if (c >= ' ' && _text.Length < 500) _text += c;
@@ -472,6 +564,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             case ShotLayout.Button.Color: Commit(); _colorIndex = (_colorIndex + 1) % ShotDrawing.Palette.Length; break;
             case ShotLayout.Button.Undo: Undo(); break;
             case ShotLayout.Button.Copy: if (Copy()) Close(); return;
+            case ShotLayout.Button.CopyText: CopyText(); break;
             case ShotLayout.Button.Save:
                 if (Save() is { } path) { Close(); _notify(KosToolbox.Core.Text.Txt.PanelScreenshotSaved, path, false); }
                 return;
@@ -557,7 +650,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         for (var i = 0; i < buttons.Count; i++)
         {
             var (b, r) = buttons[i];
-            var active = ShotLayout.ToolOf(b) is var t && t != ShotTool.None && t == _tool;
+            var active = _reading is not null ? b == ShotLayout.Button.CopyText : ShotLayout.ToolOf(b) is var t && t != ShotTool.None && t == _tool;
             if (active || i == _hover) Fill(f, r, active ? 0x3A5A8A : 0x3A3A3A);
             if (b == ShotLayout.Button.Color)
             {
@@ -574,11 +667,12 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
             SelectObject(f, old);
         }
         DeleteObject(glyphs);
-        if (_hover >= 0 && _hover < buttons.Count)
+        var tip = _reading is not null ? buttons.FindIndex(b => b.Button == ShotLayout.Button.CopyText) : _hover; // working: said all the while
+        if (tip >= 0 && tip < buttons.Count)
         {
-            var (b, r) = buttons[_hover];
+            var (b, r) = buttons[tip];
             var above = bar.Top - Scale(26) >= _monitor.Top;
-            Label(f, Tip(b), r.Left, above ? bar.Top - Scale(26) : bar.Bottom + Scale(4), Scale(13), 0xFFFFFF, 0x202020);
+            Label(f, _reading is not null ? KosToolbox.Core.Text.Txt.EngShotReading : Tip(b), r.Left, above ? bar.Top - Scale(26) : bar.Bottom + Scale(4), Scale(13), 0xFFFFFF, 0x202020, _monitor.Right);
         }
     }
 
@@ -586,6 +680,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     {
         ShotLayout.Button.Pen => "", ShotLayout.Button.Line => "", ShotLayout.Button.Arrow => "", ShotLayout.Button.Rectangle => "",
         ShotLayout.Button.Marker => "", ShotLayout.Button.Text => "", ShotLayout.Button.Undo => "", ShotLayout.Button.Copy => "",
+        ShotLayout.Button.CopyText => "", // GenericScan
         ShotLayout.Button.Save => "", _ => "",
     };
 
@@ -593,16 +688,17 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     {
         ShotLayout.Button.Pen => KosToolbox.Core.Text.Txt.EngShotPen, ShotLayout.Button.Line => KosToolbox.Core.Text.Txt.EngShotLine, ShotLayout.Button.Arrow => KosToolbox.Core.Text.Txt.EngShotArrow, ShotLayout.Button.Rectangle => KosToolbox.Core.Text.Txt.EngShotRectangle,
         ShotLayout.Button.Marker => KosToolbox.Core.Text.Txt.EngShotMarker, ShotLayout.Button.Text => KosToolbox.Core.Text.Txt.EngShotText, ShotLayout.Button.Color => KosToolbox.Core.Text.Txt.EngShotColor,
-        ShotLayout.Button.Undo => KosToolbox.Core.Text.Txt.EngShotUndo, ShotLayout.Button.Copy => KosToolbox.Core.Text.Txt.EngShotCopy, ShotLayout.Button.Save => KosToolbox.Core.Text.Txt.EngShotSave, _ => KosToolbox.Core.Text.Txt.EngShotClose,
+        ShotLayout.Button.Undo => KosToolbox.Core.Text.Txt.EngShotUndo, ShotLayout.Button.Copy => KosToolbox.Core.Text.Txt.EngShotCopy, ShotLayout.Button.CopyText => KosToolbox.Core.Text.Txt.EngShotCopyText, ShotLayout.Button.Save => KosToolbox.Core.Text.Txt.EngShotSave, _ => KosToolbox.Core.Text.Txt.EngShotClose,
     };
 
-    void Label(IntPtr dc, string text, int x, int y, int size, int fg, int bg)
+    void Label(IntPtr dc, string text, int x, int y, int size, int fg, int bg, int right = int.MaxValue)
     {
         var font = CreateFont(-size, 0, 0, 0, 400, 0, 0, 0, 1, 0, 0, 5, 0, "Segoe UI");
         var old = SelectObject(dc, font);
         var measure = new Rect { Left = 0, Top = 0, Right = 2000, Bottom = 200 };
         DrawText(dc, text, -1, ref measure, 0x400 | 0x20); // DT_CALCRECT | DT_SINGLELINE
         var pad = Scale(5);
+        x = Math.Min(x, right - measure.Right - pad * 2); // a long tip at the monitor's edge stays on it
         var box = new ShotRect(x, y, x + measure.Right + pad * 2, y + measure.Bottom + pad);
         Fill(dc, box, bg);
         SetBkMode(dc, 1);
@@ -693,6 +789,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
     [DllImport("user32.dll")] static extern IntPtr SetCapture(IntPtr hwnd);
     [DllImport("user32.dll")] static extern bool ReleaseCapture();
     [DllImport("user32.dll")] static extern short GetKeyState(int vk);
+    [DllImport("user32.dll")] static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll", SetLastError = true)] static extern bool OpenClipboard(IntPtr owner);
     [DllImport("user32.dll")] static extern bool EmptyClipboard();
     [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr mem);
