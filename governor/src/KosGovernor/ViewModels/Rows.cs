@@ -81,7 +81,7 @@ public sealed class ProcessRow : ObservableObject
     public double Gpu { get; private set; }
     public long Vram { get; private set; }
 
-    /// <summary>Use columns: CPU % of the whole machine, private memory, GPU % (busiest engine) and dedicated video memory.</summary>
+    /// <summary>Use columns: CPU % of the whole machine, private memory, GPU % (busiest engine) and video memory (ProcessGpu.Vram).</summary>
     public void UpdateUse(double cpu, long memory, double? gpu, long? vram)
     {
         (CpuUse, MemUse, Gpu, Vram) = (cpu, memory, gpu ?? 0, vram ?? 0);
