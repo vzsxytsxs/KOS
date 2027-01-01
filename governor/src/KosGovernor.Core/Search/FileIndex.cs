@@ -41,9 +41,9 @@ internal sealed class FileIndex : IDisposable
     public FileIndex(Func<bool> gamemode, Func<IEnumerable<char>>? drives = null) => (_gamemode, _drives) = (gamemode, drives ?? FixedNtfs);
 
     /// <summary>The user turned it on: only the DWORD 1.</summary>
-    internal static bool Wanted()
+    internal static bool Wanted(string keyPath = KeyPath)
     {
-        try { using var key = Registry.CurrentUser.OpenSubKey(KeyPath); return key?.GetValue(ValueName) is 1; }
+        try { using var key = Registry.CurrentUser.OpenSubKey(keyPath); return key?.GetValue(ValueName) is 1; }
         catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException) { return false; }
     }
 
@@ -184,16 +184,18 @@ internal sealed class FileIndex : IDisposable
     }
 
     /// <summary>This PC's own drives with a letter and NTFS (no USB sticks, no network, no other file system).</summary>
-    static IEnumerable<char> FixedNtfs()
+    internal static IEnumerable<char> FixedNtfs()
     {
         foreach (var d in DriveInfo.GetDrives())
         {
             bool ntfs;
-            try { ntfs = d.DriveType == DriveType.Fixed && d.DriveFormat == "NTFS"; }
+            try { ntfs = Indexed(d.DriveType, () => d.DriveFormat); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; } // locked by BitLocker, or it went away just now
             if (ntfs) yield return d.Name[0];
         }
     }
+
+    internal static bool Indexed(DriveType type, Func<string> format) => type == DriveType.Fixed && format() == "NTFS";
 
     /// <summary>With <see cref="_lock"/> held. Each drive is let go on a thread of its own: one that doesn't answer may hold its last request for a while, and the engine's loop calls this.</summary>
     void Stop()

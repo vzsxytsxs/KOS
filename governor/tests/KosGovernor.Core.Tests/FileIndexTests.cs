@@ -33,6 +33,13 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
         /// <summary>Writes what Windows still holds in memory: without a journal nothing makes up for a table that lags behind.</summary>
         public void Flush() => Fsutil(["volume", "flush", $"{Letter}:"]);
 
+        /// <summary>Another disk under the same letter, as far as Windows is concerned: a new serial number, nothing on it.</summary>
+        public void Format()
+        {
+            Run("diskpart", $"select volume {Letter}", "format fs=ntfs quick label=KOSTEST override");
+            Journal("createjournal", "m=1048576", "a=262144");
+        }
+
         public void Detach() => Run("diskpart", $"select vdisk file=\"{_file}\"", "detach vdisk");
         public void Attach() => Run("diskpart", $"select vdisk file=\"{_file}\"", "attach vdisk");
 
@@ -232,6 +239,64 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
         finally { disk.Journal("createjournal", "m=1048576", "a=262144"); }
     }
 
+    [Fact]
+    public void AnotherDiskUnderTheSameLetterIsNotFound()
+    {
+        if (NotHere()) return;
+        var root = Folder("serial");
+        using var v = IndexedVolume.Read(disk.Letter);
+        Assert.Equal([root], v.Search(Path.GetFileName(root), 10, All));
+        disk.Format();
+        v.CatchUp(Timeout.Infinite);
+        Assert.True(v.Lost);
+        Assert.Empty(v.Search(Path.GetFileName(root), 10, All));
+    }
+
+    [Fact]
+    public void ADriveThatCantBeReadIsTriedAgainOnlyLater()
+    {
+        if (NotHere()) return;
+        var rounds = 0;
+        // The letter of a disk that isn't there: asked for gamemode once as a round starts and once more before a read.
+        using var index = new FileIndex(() => { Interlocked.Increment(ref rounds); return false; }, () => ['B']);
+        index.Sync(wanted: true, firstWait: TimeSpan.Zero);
+        Until(() => Volatile.Read(ref rounds) == 2, "the first try");
+        index.Poke();
+        Until(() => Volatile.Read(ref rounds) >= 3, "the next round");
+        Thread.Sleep(300);
+        Assert.Equal(3, rounds);
+    }
+
+    [Fact]
+    public void OnlyTheNumberOneTurnsItOn()
+    {
+        var path = @"Software\KosIndexTest-" + Guid.NewGuid().ToString("N");
+        Assert.False(FileIndex.Wanted(path));
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path);
+            Assert.False(FileIndex.Wanted(path));
+            foreach (var (value, on) in new (object, bool)[] { (1, true), (0, false), (2, false), ("1", false), (1L, false) })
+            {
+                key.SetValue("Instant", value, value is string ? Microsoft.Win32.RegistryValueKind.String : value is long ? Microsoft.Win32.RegistryValueKind.QWord : Microsoft.Win32.RegistryValueKind.DWord);
+                Assert.Equal(on, FileIndex.Wanted(path));
+            }
+        }
+        finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, false); }
+    }
+
+    [Fact]
+    public void OnlyThisPcsNtfsDrivesAreRead()
+    {
+        Assert.True(FileIndex.Indexed(DriveType.Fixed, () => "NTFS"));
+        Assert.False(FileIndex.Indexed(DriveType.Fixed, () => "ReFS"));
+        foreach (var type in new[] { DriveType.Removable, DriveType.Network, DriveType.CDRom, DriveType.Ram, DriveType.Unknown, DriveType.NoRootDirectory })
+            Assert.False(FileIndex.Indexed(type, () => throw new InvalidOperationException("its format was asked"))); // a network drive may take a minute to say
+        var drives = FileIndex.FixedNtfs().ToList();
+        Assert.Contains(Environment.SystemDirectory[0], drives);
+        if (Elevation.IsAdmin) Assert.Contains(disk.Letter, drives);
+    }
+
     static void Until(Func<bool> done, string what)
     {
         for (var clock = Stopwatch.StartNew(); !done(); Thread.Sleep(20)) Assert.True(clock.ElapsedMilliseconds < 30_000, what);
@@ -276,7 +341,7 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
             Assert.Empty(index.Search("vjust", 10, All)); // at once, in gamemode too
             gamemode = here = false;
             index.Poke();
-            Until(() => index.Search("vjust", 10, All).Count == 0, "the drive's names are let go");
+            Until(() => index.State == KosToolbox.Core.Text.Txt.EngStSearchReading, "the drive's names are let go");
         }
         finally { disk.Attach(); }
         Until(() => Directory.Exists(root), "the disk is back");
