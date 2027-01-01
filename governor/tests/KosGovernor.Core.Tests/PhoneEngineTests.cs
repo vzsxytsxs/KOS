@@ -170,12 +170,17 @@ public sealed class PhoneEngineTests : IDisposable
     {
         const string Card = "luid_0x00000000_0x0000C3A1_phys_0", Other = "luid_0x00000000_0x00002222_phys_0";
         var vram = ProcessGpu.Vram(
-            [E($"pid_10_{Card}", 84_600), E($"pid_20_{Card}", 9_000), E($"pid_20_{Other}", 1_000), E($"pid_30_{Card}", 500_000), E($"pid_40_{Card}", 70), E("_Total", 5)],
-            [E($"pid_10_{Card}", 4_428_848), E($"pid_20_{Card}", 15_000), E($"pid_30_{Card}", 0), E($"pid_50_{Card}", 900)]);
-        // 10: dwm.exe, whose dedicated counter is over the card's size; 20: two GPUs; 30: a GPU without memory of its own; 40: no limit known.
-        Assert.Equal(new Dictionary<int, long> { [10] = 84_600, [20] = 10_000, [30] = 0, [40] = 70 }, vram);
+            [E($"pid_10_{Card}", 84_600), E($"pid_20_{Card}", 9_000), E($"pid_20_{Other}", 1_000), E($"pid_30_{Card}", 500_000), E($"pid_40_{Card}", 70),
+             E($"pid_60_{Card}", 100), E($"pid_60_{Other}", 800_000), E("_Total", 5)],
+            [E($"pid_10_{Card}", 4_428_848), E($"pid_20_{Card}", 15_000), E($"pid_30_{Card}", 0), E($"pid_50_{Card}", 900),
+             E($"pid_60_{Card}", 5_000_000), E($"pid_60_{Other}", 0)]);
+        // 10: dwm.exe, whose dedicated counter is over the card's size; 20: two GPUs; 30: a GPU without memory of its own; 40: no limit known;
+        // 60: a card, and a GPU without memory of its own: each one's limit is its own.
+        Assert.Equal(new Dictionary<int, long> { [10] = 84_600, [20] = 10_000, [30] = 0, [40] = 70, [60] = 100 }, vram);
         var source = File.ReadAllText(Path.Combine(PhoneWebGateTests.Root(), "governor", "src", "KosGovernor.Core", "Gpu", "ProcessGpu.cs"));
         Assert.Contains(@"_local = _pdh.Add(@""\GPU Process Memory(*)\Local Usage"");", source); // the one Task Manager shows
+        Assert.Contains(@"_dedicated = _pdh.Add(@""\GPU Process Memory(*)\Dedicated Usage"");", source);
+        Assert.Contains("Vram(_local == IntPtr.Zero ? [] : _pdh.Values(_local), _dedicated == IntPtr.Zero ? [] : _pdh.Values(_dedicated))", source);
     }
 
     [Fact]

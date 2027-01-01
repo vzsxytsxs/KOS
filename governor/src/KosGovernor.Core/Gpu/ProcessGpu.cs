@@ -33,19 +33,15 @@ public sealed partial class ProcessGpu : IDisposable
         return (percent, Vram(_local == IntPtr.Zero ? [] : _pdh.Values(_local), _dedicated == IntPtr.Zero ? [] : _pdh.Values(_dedicated)));
     }
 
-    /// <summary>Each process's local memory, never above its dedicated one: on a GPU without memory of its own, local is the PC's memory.</summary>
+    /// <summary>Each process's local memory, on each GPU never above its dedicated one: on a GPU without memory of its own, local is the PC's memory.</summary>
     internal static Dictionary<int, long> Vram(IEnumerable<KeyValuePair<string, double>> local, IEnumerable<KeyValuePair<string, double>> dedicated)
     {
-        var limit = ByProcess(dedicated);
-        return ByProcess(local).ToDictionary(e => e.Key, e => Math.Min(e.Value, limit.GetValueOrDefault(e.Key, long.MaxValue)));
-    }
-
-    static Dictionary<int, long> ByProcess(IEnumerable<KeyValuePair<string, double>> instances)
-    {
+        var limit = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in dedicated) limit[name] = value;
         var bytes = new Dictionary<int, long>();
-        foreach (var (name, value) in instances)
+        foreach (var (name, value) in local)
             if (MemoryName().Match(name) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var pid))
-                bytes[pid] = bytes.GetValueOrDefault(pid) + (long)value;
+                bytes[pid] = bytes.GetValueOrDefault(pid) + (long)Math.Min(value, limit.GetValueOrDefault(name, double.MaxValue));
         return bytes;
     }
 
