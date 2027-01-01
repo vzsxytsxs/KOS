@@ -47,6 +47,7 @@ namespace
 
     // ---------- motion ----------
     std::map<std::wstring, Glide> g_glides; // by what moves; empty while the panel is closed
+    Midway g_midway; // the drawing on screen has a part on its way: it isn't the last one
     Glide g_openGlide, g_pageGlide; int g_pageFrom = 1; // 1: the page comes from the right (going in), -1: from the left (back)
     /// The thing's value on screen now, on its way to target. The first time it is drawn, and with animations off, it is there at once.
     float Moving(const std::wstring& key, float target, float ms)
@@ -54,12 +55,7 @@ namespace
         if (g_dry) return target;
         const auto [it, first] = g_glides.try_emplace(key, Glide{ target, target });
         if (!first) GlideTo(it->second, target, Now(), g_panelAnimate ? ms : 0);
-        return GlideAt(it->second, Now());
-    }
-    bool PanelMoving()
-    {
-        const double now = Now();
-        return GlideBusy(g_openGlide, now) || GlideBusy(g_pageGlide, now) || std::any_of(g_glides.begin(), g_glides.end(), [&](const auto& g) { return GlideBusy(g.second, now); });
+        return g_midway.At(it->second, Now());
     }
     UINT32 Mix(UINT32 a, UINT32 b, float t) { return MixColor(a, b, t); }
 
@@ -586,12 +582,13 @@ namespace
     /// The drawn picture on screen, where and as clear as the opening has it now.
     bool PresentPanel()
     {
-        const float open = GlideAt(g_openGlide, Now());
+        const double now = Now();
+        const float open = GlideAt(g_openGlide, now);
         POINT src{}, pos = g_panelPos;
         pos.y += static_cast<LONG>(10 * (1 - open) * g_panelScale) * (g_panelDown ? 1 : -1);
         BLENDFUNCTION blend{ AC_SRC_OVER, 0, static_cast<BYTE>((0.35f + 0.65f * open) * 255), AC_SRC_ALPHA };
         const bool shown = UpdateLayeredWindow(g_panel, nullptr, &pos, &g_panelSize, g_panelDc, &src, 0, &blend, ULW_ALPHA);
-        const bool more = PanelMoving() || g_drag >= 0;
+        const bool more = g_midway.Any || GlideBusy(g_openGlide, now) || g_drag >= 0;
         if (more) g_panelPacer.Start(g_panel, MonitorFromWindow(g_panel, MONITOR_DEFAULTTONEAREST)); else g_panelPacer.Stop();
 #ifdef KOS_START_PROBE
         FrameSeen(L"panel", more);
@@ -604,6 +601,7 @@ namespace
 #ifdef KOS_START_PROBE
         g_paintFrom = Now();
 #endif
+        g_midway.Any = false;
         if (!EnsureTarget() || !PanelSurface()) return false;
         RECT rc{ 0, 0, g_panelSize.cx, g_panelSize.cy };
         if (FAILED(g_rt->BindDC(g_panelDc, &rc))) return false;
@@ -622,7 +620,7 @@ namespace
             Fill(body, Dark, Radius);
         }
         if (shape) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), shape.get()), g_clip.get());
-        const float page = GlideAt(g_pageGlide, Now());
+        const float page = g_midway.At(g_pageGlide, Now());
         const bool sliding = page < 1 && g_pageLayer;
         if (sliding) g_rt->PushLayer(D2D1::LayerParameters(D2D1::InfiniteRect(), nullptr, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1::IdentityMatrix(), 0.7f + 0.3f * page), g_pageLayer.get());
         g_rt->SetTransform(D2D1::Matrix3x2F::Translation(g_quickX + g_pageFrom * 12 * (1 - page), Margin));
@@ -989,12 +987,11 @@ namespace
         {
             g_panelPacer.Taken();
             if (!g_panelPacer.On || !IsWindowVisible(hwnd)) return 0;
-            const double now = Now();
-            const bool drawing = g_panelDirty || GlideBusy(g_pageGlide, now) || std::any_of(g_glides.begin(), g_glides.end(), [&](const auto& g) { return now < g.second.Start + g.second.Ms + 20; });
+            const Frame now = FrameNow(g_panelDirty, g_midway.Any, GlideBusy(g_openGlide, Now()), g_drag >= 0);
             if (g_panelPlace && g_panelDirty) { PlacePanel(); g_panelPlace = false; }
             g_panelDirty = false;
             // Opening alone only moves the picture: it isn't drawn again. A held, still bar draws nothing.
-            if (drawing) PaintPanel(); else if (GlideBusy(g_openGlide, now) || g_drag < 0) PresentPanel();
+            if (now == Frame::Draw) PaintPanel(); else if (now == Frame::Move) PresentPanel();
             return 0;
         }
         case WM_ACTIVATE:

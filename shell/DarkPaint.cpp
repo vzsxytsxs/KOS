@@ -110,13 +110,26 @@ namespace
         Colors& operator=(const Colors&) = delete;
     };
 
-    // ---- the replacements: this module's own imports are never patched, so each calls Windows' function by its name ----
+    // ---- the replacements: each calls Windows' function as it was found at the start (real::), never by its name. Another program's
+    // DLL that patches import tables patches this module's too, and its replacement comes back here: the two would call each other
+    // until the stack ends (File Explorer, 2026-12-30). Not covered: a DLL that changed Windows' export tables before the start. ----
 
     void* Original(const char* name);
     /// Windows' function as it was found at the start. usp10 and msimg32 only pass these on to gdi32, which they ask for late: by then
     /// they get the replacement, and calling them by name from it would never end.
     template <typename Function>
     Function* Real(Function*, const char* name) { return reinterpret_cast<Function*>(Original(name)); }
+
+    namespace real
+    {
+#define REAL(name) struct name##Found { operator decltype(&::name)() const { static const auto found = reinterpret_cast<decltype(&::name)>(Original(#name)); return found; } }; constexpr name##Found name;
+        REAL(BeginPaint) REAL(EndPaint) REAL(FillRect) REAL(FrameRect) REAL(DrawEdge) REAL(DrawTextW) REAL(DrawTextA) REAL(DrawTextExW)
+        REAL(DrawTextExA) REAL(DrawStateW) REAL(DrawFrameControl) REAL(PatBlt) REAL(BitBlt) REAL(Rectangle) REAL(RoundRect) REAL(LineTo) REAL(Polygon)
+        REAL(FillRgn) REAL(PaintRgn) REAL(Polyline) REAL(PolylineTo) REAL(ExtTextOutW) REAL(ExtTextOutA) REAL(TextOutW) REAL(TextOutA)
+        REAL(DefWindowProcW) REAL(DefWindowProcA) REAL(DefFrameProcW) REAL(DefMDIChildProcW) REAL(DrawThemeBackground) REAL(DrawThemeBackgroundEx)
+        REAL(DrawThemeEdge) REAL(DrawThemeText) REAL(DrawThemeTextEx)
+#undef REAL
+    }
 
     void Page(HWND h)
     {
@@ -127,8 +140,8 @@ namespace
     /// At least a header strip's size: a legend's square or a bar keeps its color.
     bool Wide(int w, int h) { return w >= 64 && h >= 12; }
 
-    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { const auto dc = BeginPaint(h, paint); t_painting = h; Page(h); return dc; }
-    BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { const auto dc = real::BeginPaint(h, paint); t_painting = h; Page(h); return dc; }
+    BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return real::EndPaint(h, paint); }
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
     {
@@ -136,7 +149,7 @@ namespace
         if (LOGBRUSH log{}; rect && Dark(dc) && GetObjectW(brush, sizeof log, &log) && log.lbStyle == BS_HATCHED)
         {
             const auto back = SetBkColor(dc, Background(GetBkColor(dc)));
-            const auto result = FillRect(dc, rect, brush);
+            const auto result = real::FillRect(dc, rect, brush);
             SetBkColor(dc, back);
             return result;
         }
@@ -144,13 +157,13 @@ namespace
         if (rect && Dark(dc) && SolidBrush(dc, brush, color))
         {
             const auto to = Wide(rect->right - rect->left, rect->bottom - rect->top) ? Surface(color) : Background(color);
-            if (to == color) return FillRect(dc, rect, brush);
+            if (to == color) return real::FillRect(dc, rect, brush);
             const auto old = SetDCBrushColor(dc, to);
-            const auto result = FillRect(dc, rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            const auto result = real::FillRect(dc, rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
             SetDCBrushColor(dc, old);
             return result;
         }
-        return FillRect(dc, rect, brush);
+        return real::FillRect(dc, rect, brush);
     }
 
     int WINAPI HookFrameRect(HDC dc, const RECT* rect, HBRUSH brush)
@@ -159,16 +172,16 @@ namespace
         if (rect && Dark(dc) && SolidBrush(dc, brush, color) && Line(color) != color)
         {
             const auto old = SetDCBrushColor(dc, Line(color));
-            const auto result = FrameRect(dc, rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            const auto result = real::FrameRect(dc, rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
             SetDCBrushColor(dc, old);
             return result;
         }
-        return FrameRect(dc, rect, brush);
+        return real::FrameRect(dc, rect, brush);
     }
 
     BOOL WINAPI HookDrawEdge(HDC dc, LPRECT rect, UINT edge, UINT flags)
     {
-        if (!rect || !Dark(dc)) return DrawEdge(dc, rect, edge, flags);
+        if (!rect || !Dark(dc)) return real::DrawEdge(dc, rect, edge, flags);
         // One flat line on the asked sides instead of the light 3D ones; the rectangle comes back as DrawEdge leaves it.
         const RECT r = *rect;
         const auto old = SetDCBrushColor(dc, Lines);
@@ -177,43 +190,43 @@ namespace
         auto side = [&](UINT flag, RECT part, int dx, int dy)
         {
             if (!(flags & flag) || (flags & BF_DIAGONAL)) return;
-            FillRect(dc, &part, brush);
+            real::FillRect(dc, &part, brush);
             if (width < 2) return;
             OffsetRect(&part, dx, dy); // the edge's second line, painted light before dark mode came
             SetDCBrushColor(dc, Back);
-            FillRect(dc, &part, brush);
+            real::FillRect(dc, &part, brush);
             SetDCBrushColor(dc, Lines);
         };
         side(BF_LEFT, { r.left, r.top, r.left + 1, r.bottom }, 1, 0);
         side(BF_TOP, { r.left, r.top, r.right, r.top + 1 }, 0, 1);
         side(BF_RIGHT, { r.right - 1, r.top, r.right, r.bottom }, -1, 0);
         side(BF_BOTTOM, { r.left, r.bottom - 1, r.right, r.bottom }, 0, -1);
-        if (width == 2 && (flags & BF_RECT) == BF_RECT && !(flags & BF_DIAGONAL)) FrameRect(dc, &r, brush); // the corners the second lines crossed
+        if (width == 2 && (flags & BF_RECT) == BF_RECT && !(flags & BF_DIAGONAL)) real::FrameRect(dc, &r, brush); // the corners the second lines crossed
         RECT inner{ r.left + (flags & BF_LEFT ? width : 0), r.top + (flags & BF_TOP ? width : 0), r.right - (flags & BF_RIGHT ? width : 0), r.bottom - (flags & BF_BOTTOM ? width : 0) };
-        if (flags & BF_MIDDLE) { SetDCBrushColor(dc, Back); FillRect(dc, &inner, brush); }
+        if (flags & BF_MIDDLE) { SetDCBrushColor(dc, Back); real::FillRect(dc, &inner, brush); }
         if (flags & BF_ADJUST) *rect = inner;
         SetDCBrushColor(dc, old);
         return TRUE;
     }
 
-    BOOL WINAPI HookPatBlt(HDC dc, int x, int y, int w, int h, DWORD rop) { Tools tools(rop == PATCOPY ? dc : nullptr, true, false); return PatBlt(dc, x, y, w, h, rop); }
-    BOOL WINAPI HookRectangle(HDC dc, int l, int t, int r, int b) { Tools tools(dc, true, true); return Rectangle(dc, l, t, r, b); }
-    BOOL WINAPI HookRoundRect(HDC dc, int l, int t, int r, int b, int w, int h) { Tools tools(dc, true, true); return RoundRect(dc, l, t, r, b, w, h); }
-    BOOL WINAPI HookLineTo(HDC dc, int x, int y) { Tools tools(dc, false, true); return LineTo(dc, x, y); }
-    BOOL WINAPI HookPolygon(HDC dc, const POINT* points, int count) { Tools tools(dc, true, true); return Polygon(dc, points, count); }
-    BOOL WINAPI HookPolyline(HDC dc, const POINT* points, int count) { Tools tools(dc, false, true); return Polyline(dc, points, count); }
-    BOOL WINAPI HookPolylineTo(HDC dc, const POINT* points, DWORD count) { Tools tools(dc, false, true); return PolylineTo(dc, points, count); }
+    BOOL WINAPI HookPatBlt(HDC dc, int x, int y, int w, int h, DWORD rop) { Tools tools(rop == PATCOPY ? dc : nullptr, true, false); return real::PatBlt(dc, x, y, w, h, rop); }
+    BOOL WINAPI HookRectangle(HDC dc, int l, int t, int r, int b) { Tools tools(dc, true, true); return real::Rectangle(dc, l, t, r, b); }
+    BOOL WINAPI HookRoundRect(HDC dc, int l, int t, int r, int b, int w, int h) { Tools tools(dc, true, true); return real::RoundRect(dc, l, t, r, b, w, h); }
+    BOOL WINAPI HookLineTo(HDC dc, int x, int y) { Tools tools(dc, false, true); return real::LineTo(dc, x, y); }
+    BOOL WINAPI HookPolygon(HDC dc, const POINT* points, int count) { Tools tools(dc, true, true); return real::Polygon(dc, points, count); }
+    BOOL WINAPI HookPolyline(HDC dc, const POINT* points, int count) { Tools tools(dc, false, true); return real::Polyline(dc, points, count); }
+    BOOL WINAPI HookPolylineTo(HDC dc, const POINT* points, DWORD count) { Tools tools(dc, false, true); return real::PolylineTo(dc, points, count); }
 
     BOOL WINAPI HookFillRgn(HDC dc, HRGN region, HBRUSH brush)
     {
         COLORREF color;
-        if (!Dark(dc) || !SolidBrush(dc, brush, color) || Background(color) == color) return FillRgn(dc, region, brush);
+        if (!Dark(dc) || !SolidBrush(dc, brush, color) || Background(color) == color) return real::FillRgn(dc, region, brush);
         const auto old = SetDCBrushColor(dc, Background(color));
-        const auto result = FillRgn(dc, region, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        const auto result = real::FillRgn(dc, region, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         SetDCBrushColor(dc, old);
         return result;
     }
-    BOOL WINAPI HookPaintRgn(HDC dc, HRGN region) { Tools tools(dc, true, false); return PaintRgn(dc, region); }
+    BOOL WINAPI HookPaintRgn(HDC dc, HRGN region) { Tools tools(dc, true, false); return real::PaintRgn(dc, region); }
 
     BOOL WINAPI HookGradientFill(HDC dc, PTRIVERTEX vertices, ULONG count, PVOID mesh, ULONG meshes, ULONG mode)
     {
@@ -230,14 +243,14 @@ namespace
         return Real(&GradientFill, "GdiGradientFill")(dc, copy, count, mesh, meshes, mode);
     }
 
-    BOOL WINAPI HookExtTextOutW(HDC dc, int x, int y, UINT o, const RECT* r, LPCWSTR s, UINT n, const INT* d) { Colors colors(dc, r && n == 0 && (o & ETO_OPAQUE) && (r->right - r->left <= 2 || r->bottom - r->top <= 2)); return ExtTextOutW(dc, x, y, o, r, s, n, d); }
-    BOOL WINAPI HookExtTextOutA(HDC dc, int x, int y, UINT o, const RECT* r, LPCSTR s, UINT n, const INT* d) { Colors colors(dc); return ExtTextOutA(dc, x, y, o, r, s, n, d); }
-    BOOL WINAPI HookTextOutW(HDC dc, int x, int y, LPCWSTR s, int n) { Colors colors(dc); return TextOutW(dc, x, y, s, n); }
-    BOOL WINAPI HookTextOutA(HDC dc, int x, int y, LPCSTR s, int n) { Colors colors(dc); return TextOutA(dc, x, y, s, n); }
-    int WINAPI HookDrawTextW(HDC dc, LPCWSTR s, int n, LPRECT r, UINT f) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextW(dc, s, n, r, f); }
-    int WINAPI HookDrawTextA(HDC dc, LPCSTR s, int n, LPRECT r, UINT f) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextA(dc, s, n, r, f); }
-    int WINAPI HookDrawTextExW(HDC dc, LPWSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextExW(dc, s, n, r, f, p); }
-    int WINAPI HookDrawTextExA(HDC dc, LPSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return DrawTextExA(dc, s, n, r, f, p); }
+    BOOL WINAPI HookExtTextOutW(HDC dc, int x, int y, UINT o, const RECT* r, LPCWSTR s, UINT n, const INT* d) { Colors colors(dc, r && n == 0 && (o & ETO_OPAQUE) && (r->right - r->left <= 2 || r->bottom - r->top <= 2)); return real::ExtTextOutW(dc, x, y, o, r, s, n, d); }
+    BOOL WINAPI HookExtTextOutA(HDC dc, int x, int y, UINT o, const RECT* r, LPCSTR s, UINT n, const INT* d) { Colors colors(dc); return real::ExtTextOutA(dc, x, y, o, r, s, n, d); }
+    BOOL WINAPI HookTextOutW(HDC dc, int x, int y, LPCWSTR s, int n) { Colors colors(dc); return real::TextOutW(dc, x, y, s, n); }
+    BOOL WINAPI HookTextOutA(HDC dc, int x, int y, LPCSTR s, int n) { Colors colors(dc); return real::TextOutA(dc, x, y, s, n); }
+    int WINAPI HookDrawTextW(HDC dc, LPCWSTR s, int n, LPRECT r, UINT f) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return real::DrawTextW(dc, s, n, r, f); }
+    int WINAPI HookDrawTextA(HDC dc, LPCSTR s, int n, LPRECT r, UINT f) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return real::DrawTextA(dc, s, n, r, f); }
+    int WINAPI HookDrawTextExW(HDC dc, LPWSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return real::DrawTextExW(dc, s, n, r, f, p); }
+    int WINAPI HookDrawTextExA(HDC dc, LPSTR s, int n, LPRECT r, UINT f, LPDRAWTEXTPARAMS p) { Colors colors(f & DT_CALCRECT ? nullptr : dc); return real::DrawTextExA(dc, s, n, r, f, p); }
     HRESULT WINAPI HookScriptTextOut(const HDC dc, SCRIPT_CACHE* c, int x, int y, UINT o, const RECT* r, const SCRIPT_ANALYSIS* a, const WCHAR* q, int z, const WORD* g, int n, const int* v, const int* j, const GOFFSET* f)
     {
         Colors colors(dc);
@@ -268,7 +281,7 @@ namespace
         const auto brush = reinterpret_cast<HBRUSH>(GetClassLongPtrW(h, GCLP_HBRBACKGROUND));
         if (!brush || !Dark(dc) || !SolidBrush(dc, brush, color) || Background(color) == color || !GetClientRect(h, &rect)) return false;
         const auto old = SetDCBrushColor(dc, Background(color));
-        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        real::FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         SetDCBrushColor(dc, old);
         return true;
     }
@@ -281,10 +294,10 @@ namespace
         if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) Edge(h);
         return result;
     }
-    LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcW(h, m, w, l); }); }
-    LRESULT WINAPI HookDefWindowProcA(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcA(h, m, w, l); }); }
-    LRESULT WINAPI HookDefFrameProcW(HWND h, HWND c, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefFrameProcW(h, c, m, w, l); }); }
-    LRESULT WINAPI HookDefMDIChildProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefMDIChildProcW(h, m, w, l); }); }
+    LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return real::DefWindowProcW(h, m, w, l); }); }
+    LRESULT WINAPI HookDefWindowProcA(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return real::DefWindowProcA(h, m, w, l); }); }
+    LRESULT WINAPI HookDefFrameProcW(HWND h, HWND c, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return real::DefFrameProcW(h, c, m, w, l); }); }
+    LRESULT WINAPI HookDefMDIChildProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return real::DefMDIChildProcW(h, m, w, l); }); }
 
     BOOL WINAPI HookDrawStateW(HDC dc, HBRUSH b, DRAWSTATEPROC p, LPARAM l, WPARAM w, int x, int y, int cx, int cy, UINT f)
     {
@@ -294,13 +307,13 @@ namespace
             const auto text = SetTextColor(dc, Dim);
             const auto mode = SetBkMode(dc, TRANSPARENT);
             RECT rect{ x, y, x + (cx ? cx : 4096), y + (cy ? cy : 4096) };
-            DrawTextW(dc, reinterpret_cast<LPCWSTR>(l), w ? static_cast<int>(w) : -1, &rect, DT_SINGLELINE | ((f & 0xF) == DST_TEXT ? DT_NOPREFIX : 0));
+            real::DrawTextW(dc, reinterpret_cast<LPCWSTR>(l), w ? static_cast<int>(w) : -1, &rect, DT_SINGLELINE | ((f & 0xF) == DST_TEXT ? DT_NOPREFIX : 0));
             SetBkMode(dc, mode);
             SetTextColor(dc, text);
             return TRUE;
         }
         Colors colors(dc);
-        return DrawStateW(dc, b, p, l, w, x, y, cx, cy, f);
+        return real::DrawStateW(dc, b, p, l, w, x, y, cx, cy, f);
     }
 
     // ---- theme parts ----
@@ -329,7 +342,7 @@ namespace
         // Reading a window's pixels back waits for the desktop's composition, for every part of every control: there the part is drawn
         // over KOS's background instead, and only the pixels it touched are put on the window.
         const bool window = GetObjectType(dc) == OBJ_DC;
-        if (!window) BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
+        if (!window) real::BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
         GdiFlush();
         if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = opaque ? 0x00010203 : Back; // Back is a gray: the same in either order; opaque: a color no pixel has, so all of them count
         const auto pixels = static_cast<DWORD*>(bits);
@@ -364,7 +377,7 @@ namespace
                 for (SIZE_T i = 0; i < count; i++) pixels[i] = before[i] ? pixels[i] | 0xFF000000 : 0;
                 GdiAlphaBlend(dc, box.left, box.top, w, h, memory, 0, 0, w, h, { AC_SRC_OVER, 0, 255, AC_SRC_ALPHA });
             }
-            else BitBlt(dc, box.left, box.top, w, h, memory, 0, 0, SRCCOPY);
+            else real::BitBlt(dc, box.left, box.top, w, h, memory, 0, 0, SRCCOPY);
         }
         HeapFree(GetProcessHeap(), 0, before);
         SelectObject(memory, old);
@@ -407,35 +420,35 @@ namespace
     }
     BOOL WINAPI HookBitBlt(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, DWORD rop)
     {
-        if (!Divider(dc, w, h, rop)) return BitBlt(dc, x, y, w, h, from, fromX, fromY, rop);
+        if (!Divider(dc, w, h, rop)) return real::BitBlt(dc, x, y, w, h, from, fromX, fromY, rop);
         const RECT rect{ x, y, x + w, y + h };
-        return Themed(dc, &rect, nullptr, [&](HDC to) { return BitBlt(to, x, y, w, h, from, fromX, fromY, rop) ? S_OK : E_FAIL; }, true) == S_OK;
+        return Themed(dc, &rect, nullptr, [&](HDC to) { return real::BitBlt(to, x, y, w, h, from, fromX, fromY, rop) ? S_OK : E_FAIL; }, true) == S_OK;
     }
 
     HRESULT WINAPI HookDrawThemeBackground(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const RECT* clip)
     {
-        if (Moving(dc, part)) return DrawThemeBackground(theme, dc, part, state, rect, clip);
-        return Themed(dc, rect, clip, [&](HDC to) { return DrawThemeBackground(theme, to, part, state, rect, clip); });
+        if (Moving(dc, part)) return real::DrawThemeBackground(theme, dc, part, state, rect, clip);
+        return Themed(dc, rect, clip, [&](HDC to) { return real::DrawThemeBackground(theme, to, part, state, rect, clip); });
     }
     HRESULT WINAPI HookDrawThemeBackgroundEx(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const DTBGOPTS* options)
     {
-        if (Moving(dc, part)) return DrawThemeBackgroundEx(theme, dc, part, state, rect, options);
-        return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return DrawThemeBackgroundEx(theme, to, part, state, rect, options); });
+        if (Moving(dc, part)) return real::DrawThemeBackgroundEx(theme, dc, part, state, rect, options);
+        return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return real::DrawThemeBackgroundEx(theme, to, part, state, rect, options); });
     }
     HRESULT WINAPI HookDrawThemeEdge(HTHEME theme, HDC dc, int part, int state, const RECT* rect, UINT edge, UINT flags, RECT* content)
     {
-        return Themed(dc, rect, nullptr, [&](HDC to) { return DrawThemeEdge(theme, to, part, state, rect, edge, flags, content); });
+        return Themed(dc, rect, nullptr, [&](HDC to) { return real::DrawThemeEdge(theme, to, part, state, rect, edge, flags, content); });
     }
 
     /// Check boxes, radio buttons and scroll arrows without a theme: Windows draws them with glyphs of a font, light and dark.
     BOOL WINAPI HookDrawFrameControl(HDC dc, LPRECT rect, UINT type, UINT state)
     {
-        return Themed(dc, rect, nullptr, [&](HDC to) { return DrawFrameControl(to, rect, type, state) ? S_OK : E_FAIL; }) == S_OK;
+        return Themed(dc, rect, nullptr, [&](HDC to) { return real::DrawFrameControl(to, rect, type, state) ? S_OK : E_FAIL; }) == S_OK;
     }
 
     HRESULT WINAPI HookDrawThemeTextEx(HTHEME theme, HDC dc, int part, int state, LPCWSTR text, int length, DWORD flags, LPRECT rect, const DTTOPTS* options)
     {
-        if ((flags & DT_CALCRECT) || !Dark(dc)) return DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, options);
+        if ((flags & DT_CALCRECT) || !Dark(dc)) return real::DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, options);
         DTTOPTS dark{ sizeof dark };
         if (options) CopyMemory(&dark, options, (std::min)(static_cast<DWORD>(sizeof dark), options->dwSize));
         dark.dwSize = sizeof dark;
@@ -446,13 +459,13 @@ namespace
         dark.crText = Foreground(color);
         dark.dwFlags &= ~DTT_GLOWSIZE; // a white glow, made for dark text on glass
         t_theme++; // Windows draws it black on white first, as a mask
-        const auto result = DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
+        const auto result = real::DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
         t_theme--;
         return result;
     }
     HRESULT WINAPI HookDrawThemeText(HTHEME theme, HDC dc, int part, int state, LPCWSTR text, int length, DWORD flags, DWORD, LPCRECT rect)
     {
-        if (!rect || !Dark(dc)) return DrawThemeText(theme, dc, part, state, text, length, flags, 0, rect);
+        if (!rect || !Dark(dc)) return real::DrawThemeText(theme, dc, part, state, text, length, flags, 0, rect);
         RECT copy = *rect;
         return HookDrawThemeTextEx(theme, dc, part, state, text, length, flags & ~DT_CALCRECT, &copy, nullptr);
     }
@@ -732,6 +745,7 @@ namespace
 
 namespace dark
 {
+    // By name, not real::, which isn't there yet if this runs while another thread is still in StartPaint; a replacement it reaches ends in real::.
     void Edge(HWND h)
     {
         const auto style = GetWindowLongW(h, GWL_EXSTYLE);

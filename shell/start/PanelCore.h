@@ -55,6 +55,13 @@ namespace KosStart
         return g.From + (g.To - g.From) * (1 - (1 - t) * (1 - t) * (1 - t)); // the menu's EaseOut
     }
     inline bool GlideBusy(const Glide& g, double now) { return g.Ms > 0 && now < g.Start + g.Ms; }
+    /// What one drawing shows of the glides: Any is true when a value it took was still on its way, so another drawing must follow.
+    struct Midway { bool Any = false; float At(const Glide& g, double now) { Any |= GlideBusy(g, now); return GlideAt(g, now); } };
+    /// What a frame message does. By what the last picture showed (midway), not by the clock: a drawing may outlast the movement, and its
+    /// end would never be drawn. A held, still bar asks for nothing: drawn at every frame, on a 240 Hz screen by the processor, its frame
+    /// messages kept the mouse's (the button going up) waiting for ever.
+    enum class Frame { Nothing, Move, Draw };
+    inline Frame FrameNow(bool changed, bool midway, bool opening, bool held) { return changed || midway ? Frame::Draw : opening || !held ? Frame::Move : Frame::Nothing; }
     /// ms 0 (animations off, a dragged bar): there at once.
     inline void GlideTo(Glide& g, float to, double now, float ms)
     {
