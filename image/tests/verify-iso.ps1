@@ -338,7 +338,12 @@ Invoke-Check 'Device profile' {
         $ok = @('WlanSvc', 'vwififlt', 'bthserv', 'BTHPORT' | Where-Object { (Get-ServiceStart $_) -ne 4 }).Count -eq 0
         $kind = if ($desktop) { 'desktop' } else { 'unknown chassis, defaulting to desktop' }
         Test-Item 'Device profile' $ok "${kind} (chassis $($chassis -join ',')): Wi-Fi/Bluetooth off: $radios"
-        Test-Item 'Device profile' ($plan -eq 'b0a71852-3be4-43b1-9aff-70d3c8430794') "${kind}: active plan $plan (expected co.pow b0a71852-...)"
+        # the KOS plans (data\power-plans.json); co.pow is for a processor with none of its own
+        $kosPlans = [ordered]@{ 'c839b18e-817e-4824-836c-9a542f5363ed' = 'KOS Intel'; '383932db-8c26-4e36-a019-fcade574d574' = 'KOS Intel Hybrid'; '45dde93a-79d5-40f5-8949-22e02a817dc3' = 'KOS Ryzen'
+            'dfbe58a9-60e0-4238-a2b8-4c4d133eaffe' = 'KOS Ryzen X3D' }
+        $vendor = (Get-ItemProperty 'HKLM:\HARDWARE\DESCRIPTION\System\CentralProcessor\0').VendorIdentifier
+        $right = switch ($vendor) { 'GenuineIntel' { $kosPlans[$plan] -like 'KOS Intel*' } 'AuthenticAMD' { $kosPlans[$plan] -like 'KOS Ryzen*' -or $plan -eq 'b0a71852-3be4-43b1-9aff-70d3c8430794' } default { $plan -eq 'b0a71852-3be4-43b1-9aff-70d3c8430794' } }
+        Test-Item 'Device profile' $right "${kind}, $vendor ($((Get-CimInstance Win32_Processor | Select-Object -First 1).Name)): active plan $plan $($kosPlans[$plan])"
     }
 }
 

@@ -51,7 +51,13 @@ for %%a in (
     WakeEnabled
 ) do for /f "delims=" %%b in ('reg query "HKLM\SYSTEM\CurrentControlSet\Enum" /s /f "%%a" ^| findstr "HKEY"') do Reg.exe add "%%b" /v "%%a" /t REG_DWORD /d 0 /f >nul 2>&1
 
-if exist "%windir%\co.pow" (
+rem The KOS plan for this processor, made by KOS Engine (it activates an installed one without changing it). Without the engine, or for a processor with
+rem no plan of its own (exit code 3), the general KOS plan below.
+set "kosPlan="
+if exist "%ProgramFiles%\KOS\engine\KosEngine.exe" "%ProgramFiles%\KOS\engine\KosEngine.exe" --setup power-plan >nul 2>&1 && set "kosPlan=1"
+if defined kosPlan (
+    echo [KOS] KOS power plan for this processor activated.
+) else if exist "%windir%\co.pow" (
     powercfg /list | findstr /i "b0a71852-3be4-43b1-9aff-70d3c8430794" >nul
     if errorlevel 1 powercfg /import "%windir%\co.pow" b0a71852-3be4-43b1-9aff-70d3c8430794 || set "failed=1"
     rem A fixed GUID: run again (or on a PC that already has the plan) it activates the same plan instead of adding a copy. Named KOS here,

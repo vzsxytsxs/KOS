@@ -47,12 +47,17 @@ public sealed partial class ConfigViewModel
         set
         {
             if (value == Sys.PowerPlan) return;
-            // No plan chosen: High performance, if it exists; otherwise the first one that isn't active.
-            var plans = PowerPlanOptions;
-            var pick = Sys.PowerPlanId ?? plans.FirstOrDefault(p => p.Id == HighPerformance)?.Id ?? plans.FirstOrDefault(p => !p.IsActive)?.Id;
+            var pick = Sys.PowerPlanId ?? SuggestPlan(PowerPlanOptions, KosToolbox.Core.Power.KosPowerPlans.ForThisPc()?.Scheme);
             SetSystem(s => { s.PowerPlan = value; s.PowerPlanId ??= pick; }, Txt.GcPowerPlan(value));
         }
     }
+
+    /// <summary>
+    /// No plan chosen: the KOS plan made for this PC, else the KOS plan of older versions. Windows' High performance, which turns USB and NVMe power
+    /// saving back on, only without a KOS plan.
+    /// </summary>
+    internal static Guid? SuggestPlan(IReadOnlyList<KosToolbox.Core.Power.PowerPlan> plans, Guid? kos) =>
+        new[] { kos, KosToolbox.Core.Power.KosPowerPlans.Previous, HighPerformance }.FirstOrDefault(id => plans.Any(p => p.Id == id)) ?? plans.FirstOrDefault(p => !p.IsActive)?.Id;
 
     public Guid? SysPowerPlanId
     {

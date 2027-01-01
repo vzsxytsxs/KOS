@@ -283,7 +283,12 @@ public sealed partial class HomeViewModel
         try
         {
             var plan = PowerPlans.List().FirstOrDefault(p => p.IsActive);
-            if (plan is not null) rows.Add(new StatusRow(Txt.PowerPlan, plan.Name));
+            if (plan is not null)
+            {
+                // the processor (or its BIOS settings) changed: the plan doesn't change by itself
+                var mine = KosPowerPlans.ForThisPc();
+                rows.Add(new StatusRow(Txt.PowerPlan, KosPowerPlans.Find(plan.Id) is not null && mine?.Scheme != plan.Id ? Txt.KosPlanWrongPc(plan.Name, mine?.Name) : plan.Name));
+            }
         }
         catch (Exception ex) { Log.Warn($"Home: reading the power plan failed: {ex.Message}"); }
         if (CpuPowerControl.Read() is { } cpu) rows.Add(new StatusRow(Txt.StatusCpuFrequency, cpu.Describe()));

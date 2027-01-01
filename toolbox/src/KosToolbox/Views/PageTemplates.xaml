@@ -270,6 +270,37 @@
         </Expander>
     </DataTemplate>
 
+    <!-- One of the KOS power plans: what it is for, with Use; opened, what to know about it and what differs from how KOS makes it. -->
+    <DataTemplate x:Key="KosPlanMore">
+        <StackPanel>
+            <TextBlock Style="{StaticResource RowNote}" Margin="0" Text="{Binding Notes}" Visibility="{Binding Notes, Converter={StaticResource NotEmptyToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding Skipped}" Visibility="{Binding Skipped, Converter={StaticResource NotEmptyToVis}}" />
+            <TextBlock Style="{StaticResource RowNote}" Text="{Binding DifferencesText}" />
+            <ItemsControl ItemsSource="{Binding Differences}" Focusable="False">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate><TextBlock Style="{StaticResource RowNote}" Text="{Binding}" /></DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.KosPlanResetButton}" Command="{Binding ResetCommand}" HorizontalAlignment="Left" Margin="0,10,0,0"
+                    Visibility="{Binding IsInstalled, Converter={StaticResource BoolToVis}}" />
+        </StackPanel>
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type vm:KosPlanRow}">
+        <Expander Style="{StaticResource SettingItem}" IsExpanded="{Binding IsOpen, Mode=TwoWay}" Content="{Binding}" ContentTemplate="{StaticResource KosPlanMore}"
+                  AutomationProperties.Name="{Binding Name}" AutomationProperties.HelpText="{Binding Line}">
+            <Expander.Header>
+                <DockPanel>
+                    <Button DockPanel.Dock="Right" Content="{Binding UseText}" Command="{Binding UseCommand}" Margin="12,0,0,0" VerticalAlignment="Center" />
+                    <TextBlock DockPanel.Dock="Left" Text="{Binding Name}" FontSize="13.5" VerticalAlignment="Center" />
+                    <Border DockPanel.Dock="Left" Style="{StaticResource Pill}" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="{Binding IsRecommended, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{x:Static t:Txt.KosPlanRecommended}" FontSize="11.5" />
+                    </Border>
+                    <TextBlock Style="{StaticResource OneLine}" Text="{Binding Line}" ToolTip="{Binding Line}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                </DockPanel>
+            </Expander.Header>
+        </Expander>
+    </DataTemplate>
+
     <!-- The plan's line opened: its description and how the editor works. -->
     <DataTemplate x:Key="PowerPlanMore">
         <StackPanel>
@@ -340,6 +371,13 @@
 
             <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                 <StackPanel Margin="0,0,10,0">
+                    <StackPanel Margin="0,0,0,10" Visibility="{Binding ShowProfiles, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource Secondary}" Text="{Binding KosWarning}" Foreground="{StaticResource WarningBrush}" TextWrapping="Wrap" Margin="2,0,0,8"
+                                   Visibility="{Binding KosWarning, Converter={StaticResource NotEmptyToVis}}" />
+                        <Expander Style="{StaticResource GroupCard}" Header="{x:Static t:Txt.KosPlans}" IsExpanded="True" Padding="0,0,0,4">
+                            <ItemsControl ItemsSource="{Binding KosPlans}" Focusable="False" />
+                        </Expander>
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding Profiles}" Focusable="False" Margin="0,0,0,10" Visibility="{Binding ShowProfiles, Converter={StaticResource BoolToVis}}">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="560" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                     </ItemsControl>

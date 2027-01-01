@@ -13,7 +13,7 @@ public class KosPowerPlansTests
     static KosPowerPlan Plan(string id) => KosPowerPlans.All.Single(p => p.Id == id);
     static uint? Ac(KosPowerPlan plan, Guid setting, CpuType cpu) => plan.Settings.SingleOrDefault(s => s.Setting == setting)?.AcFor(cpu);
 
-    /// <param name="idleDisabled">1 = C-states off; null = the plan leaves them as in its base.</param>
+    /// <param name="idleDisabled">1 = C-states off.</param>
     [Theory]
     [InlineData(nameof(CpuSamples.I5_9400F), "intel", 1)]
     [InlineData(nameof(CpuSamples.I7_8700K), "intel", 0)]              // Hyper-Threading
@@ -24,13 +24,13 @@ public class KosPowerPlansTests
     [InlineData(nameof(CpuSamples.R5800X), "ryzen", 0)]
     [InlineData(nameof(CpuSamples.R5800X3D), "ryzen", 0)]              // one CCD; SMT off in this sample
     [InlineData(nameof(CpuSamples.R7950X), "ryzen", 0)]                // two CCDs, no V-Cache
-    [InlineData(nameof(CpuSamples.R7950X3D), "ryzen-x3d", null)]
-    public void EachProcessorGetsItsPlanAndItsIdleStates(string sample, string plan, int? idleDisabled)
+    [InlineData(nameof(CpuSamples.R7950X3D), "ryzen-x3d", 0)]
+    public void EachProcessorGetsItsPlanAndItsIdleStates(string sample, string plan, int idleDisabled)
     {
         var cpu = CpuSamples.Get(sample);
         var chosen = KosPowerPlans.For(cpu, laptop: false);
         Assert.Equal(plan, chosen?.Id);
-        Assert.Equal((uint?)idleDisabled, Ac(chosen!, IdleDisable, cpu));
+        Assert.Equal((uint)idleDisabled, Ac(chosen!, IdleDisable, cpu));
         Assert.Null(KosPowerPlans.For(cpu, laptop: true));
     }
 
@@ -93,6 +93,140 @@ public class KosPowerPlansTests
             Assert.False(string.IsNullOrWhiteSpace(s.WhyEnglish), s.Name);
             Assert.NotEqual(s.WhyEnglish, s.WhyPortuguese);
             Assert.StartsWith("https://learn.microsoft.com/en-us/", s.Source);
+        }
+    }
+
+    /// <summary>Windows in memory: the two base plans, the older KOS plan active, and every setting the plans write except the ones in <see cref="Missing"/>.</summary>
+    sealed class FakeStore : IPlanStore
+    {
+        public readonly Dictionary<(Guid Scheme, Guid Setting, bool Ac), uint> Values = [];
+        public readonly HashSet<Guid> Plans = [HighPerformance, Balanced, KosPowerPlans.Previous];
+        public readonly HashSet<Guid> Missing = [];
+        public Guid? RefuseWrite, IgnoreWrite;
+        static readonly List<(Guid Sub, Guid Setting)> Known = [.. KosPowerPlans.All.SelectMany(p => p.Settings).Select(s => (s.Subgroup, s.Setting)).Distinct(), (Guid.Empty, Other)];
+        public static readonly Guid Other = new("11111111-2222-3333-4444-555555555555"); // one no KOS plan writes
+
+        public FakeStore() { foreach (var p in Plans) foreach (var s in Known) { Values[(p, s.Setting, true)] = 7; Values[(p, s.Setting, false)] = 8; } }
+        public void Duplicate(Guid source, Guid scheme, string name, string description)
+        {
+            Plans.Add(scheme);
+            foreach (var v in Values.Where(v => v.Key.Scheme == source).ToList()) Values[(scheme, v.Key.Setting, v.Key.Ac)] = v.Value;
+        }
+        public void Delete(Guid scheme) => Plans.Remove(scheme);
+        public bool Has(Guid sub, Guid setting) => !Missing.Contains(setting);
+        public IEnumerable<(Guid Sub, Guid Setting)> Settings(Guid scheme) => Known.Where(s => Has(s.Sub, s.Setting));
+        public void Write(IReadOnlyList<PowerWrite> writes)
+        {
+            foreach (var w in writes)
+            {
+                if (w.Setting == RefuseWrite) throw new UnauthorizedAccessException();
+                Assert.True(Has(w.Subgroup, w.Setting), "a setting this Windows doesn't have was written");
+                if (w.Setting != IgnoreWrite) Values[(w.Scheme, w.Setting, w.Ac)] = w.Value;
+            }
+        }
+        public uint? Read(Guid scheme, Guid sub, Guid setting, bool ac) => Plans.Contains(scheme) ? Values[(scheme, setting, ac)] : null;
+    }
+
+    [Fact]
+    public void MakingThePlanWritesItsValuesAndLeavesTheOthersAlone()
+    {
+        var store = new FakeStore();
+        var before = store.Values.ToDictionary();
+        var plan = Plan("intel");
+        KosPowerPlans.Create(plan, store, CpuSamples.I5_9400F, null);
+
+        Assert.Contains(plan.Scheme, store.Plans);
+        Assert.Equal(1u, store.Values[(plan.Scheme, IdleDisable, true)]);
+        Assert.Equal(8u, store.Values[(plan.Scheme, IdleDisable, false)]); // on battery: not written
+        Assert.Equal(7u, store.Values[(plan.Scheme, FakeStore.Other, true)]);
+        Assert.All(before, v => Assert.Equal(v.Value, store.Values[v.Key])); // Windows' plans and the older KOS plan
+        Assert.Empty(KosPowerPlans.Differences(plan, store, CpuSamples.I5_9400F, null));
+    }
+
+    [Theory]
+    [InlineData("on", nameof(CpuSamples.I5_9400F), 0)]
+    [InlineData("off", nameof(CpuSamples.I7_8700K), 1)]
+    [InlineData(null, nameof(CpuSamples.I7_8700K), 0)]
+    public void TheUsersCStatesChoiceWinsOverTheTable(string? choice, string sample, int value)
+    {
+        var store = new FakeStore();
+        KosPowerPlans.Create(Plan("intel"), store, CpuSamples.Get(sample), choice);
+        Assert.Equal((uint)value, store.Values[(Plan("intel").Scheme, IdleDisable, true)]);
+    }
+
+    [Fact]
+    public void ASettingThisWindowsDoesNotHaveIsSkippedAndNamed()
+    {
+        var store = new FakeStore();
+        store.Missing.Add(MinCores1);
+        KosPowerPlans.Create(Plan("intel-hybrid"), store, CpuSamples.I7_13700K, null);
+        Assert.Equal(MinCores1, Assert.Single(KosPowerPlans.Skipped(Plan("intel-hybrid"), store)).Setting);
+        Assert.Equal(100u, store.Values[(Plan("intel-hybrid").Scheme, MinCores, true)]);
+    }
+
+    [Theory]
+    [InlineData(true)]  // Windows refuses a write
+    [InlineData(false)] // or takes it and keeps the old value
+    public void AFailureInTheMiddleLeavesNoHalfMadePlan(bool refused)
+    {
+        var store = new FakeStore();
+        if (refused) store.RefuseWrite = MinCores; else store.IgnoreWrite = MinCores;
+        Assert.ThrowsAny<Exception>(() => KosPowerPlans.Create(Plan("intel"), store, CpuSamples.I5_9400F, null));
+        Assert.DoesNotContain(Plan("intel").Scheme, store.Plans);
+        Assert.Contains(KosPowerPlans.Previous, store.Plans);
+    }
+
+    [Fact]
+    public void WhatWasEditedIsListedAndPutBack()
+    {
+        var store = new FakeStore();
+        var plan = Plan("intel");
+        KosPowerPlans.Create(plan, store, CpuSamples.I5_9400F, null);
+        store.Values[(plan.Scheme, MinState, true)] = 5;          // a KOS value
+        store.Values[(plan.Scheme, FakeStore.Other, false)] = 99; // one that comes from the base
+
+        var found = KosPowerPlans.Differences(plan, store, CpuSamples.I5_9400F, null);
+        Assert.Equal([(MinState, true, 5u, 100u), (FakeStore.Other, false, 99u, 8u)], found.Select(d => (d.Setting, d.Ac, d.Now, d.Original)).ToList());
+
+        KosPowerPlans.Reset(plan, store, CpuSamples.I5_9400F, null);
+        Assert.Empty(KosPowerPlans.Differences(plan, store, CpuSamples.I5_9400F, null));
+        Assert.Equal(8u, store.Values[(plan.Scheme, FakeStore.Other, false)]);
+    }
+
+    [Theory]
+    [InlineData(1, null, 1, "auto")]
+    [InlineData(0, null, 0, "auto")]
+    [InlineData(0, null, 1, "on")]   // the older KOS plan on an i5-9400F
+    [InlineData(1, "off", 1, "off")] // chosen, though automatic is the same value
+    [InlineData(1, "off", 0, "off")]
+    [InlineData(0, "off", 0, "on")]  // another plan is active, or something else changed it
+    public void TheCStatesOptionShown(int value, string? saved, int automatic, string option) => Assert.Equal(option, CStates.Option((uint)value, saved, (uint)automatic));
+
+    [Fact]
+    public void AutomaticCStatesFollowTheActiveKosPlanElseThePc()
+    {
+        Assert.Equal(1u, CStates.Automatic(Balanced, CpuSamples.I5_9400F, laptop: false));
+        Assert.Equal(0u, CStates.Automatic(Balanced, CpuSamples.I5_9400F, laptop: true));
+        Assert.Equal(0u, CStates.Automatic(Plan("ryzen").Scheme, CpuSamples.I5_9400F, laptop: false));
+        Assert.Equal(0u, CStates.Automatic(Balanced, CpuSamples.Other, laptop: false));
+    }
+
+    [Theory]
+    [InlineData(0x0A, true)]  // notebook
+    [InlineData(0x8A, true)]  // the same, with the lock flag
+    [InlineData(0x1F, true)]  // convertible
+    [InlineData(0x03, false)] // desktop
+    public void TheEnclosureSaysIfItIsALaptop(int type, bool laptop) =>
+        Assert.Equal(laptop, Chassis.IsLaptop([new SmbiosStructure(3, [3, 9, 0, 0, 0, (byte)type, 0, 0, 0], [])]));
+
+    [Fact]
+    public void OnlyAKosPlanCanBeMadeOrPutBack()
+    {
+        foreach (var op in new[] { PowerPlanOp.CreateKos, PowerPlanOp.ResetKos })
+        {
+            PowerPlans.CheckShape(new PowerPlanOp { Op = op, Scheme = Plan("ryzen").Scheme });
+            Assert.Throws<InvalidOperationException>(() => PowerPlans.CheckShape(new PowerPlanOp { Op = op, Scheme = KosPowerPlans.Previous }));
+            Assert.Throws<InvalidOperationException>(() => PowerPlans.CheckShape(new PowerPlanOp { Op = op, Scheme = Plan("ryzen").Scheme, Name = "x" }));
         }
     }
 

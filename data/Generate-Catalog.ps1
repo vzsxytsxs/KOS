@@ -125,7 +125,7 @@ function Get-ServiceChoiceLine($e, $groups, $file) {
 
 # ---------------------------------------------------------------- tweak
 
-$SettingClasses = @('AntiCheatCompatSetting', 'BarPartSetting', 'BcdSetting', 'CfgSetting', 'CrossDeviceResumeExeSetting', 'DmaRemappingSetting', 'DxSetting', 'FirewallRuleSetting', 'FirewallRulesSetting', 'HibernationSetting',
+$SettingClasses = @('AntiCheatCompatSetting', 'BarPartSetting', 'BcdSetting', 'CfgSetting', 'CStatesSetting', 'CrossDeviceResumeExeSetting', 'DmaRemappingSetting', 'DxSetting', 'FirewallRuleSetting', 'FirewallRulesSetting', 'HibernationSetting',
     'HostsGdidSetting', 'KosFirewallSetting', 'KosStartAnimationsSetting', 'KosStartFramesSetting', 'KosStartLayoutSetting', 'KosStartPanelSetting', 'KosStartSetting', 'NagleSetting', 'OpenShellAutoStartSetting', 'OptionalFeatureSetting', 'PowerSetting', 'ProcessMitigationsSetting', 'RegistryKeySetting',
     'ReleasePinSetting', 'RenamedExeSetting', 'StartMenuHostSetting', 'TaskManagerSetting', 'UtilmanSetting', 'WriteCacheFlushSetting', 'XhciImodSetting')
 # The settings that weaken a protection (UAC bypass at the login screen, CFG, process mitigations, the firewall, the RW driver): an entry that uses one must be High risk, so it asks for confirmation.

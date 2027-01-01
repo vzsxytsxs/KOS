@@ -50,6 +50,19 @@ public sealed class GamemodePageTests
         using (UiLanguage.Use(true)) Assert.Equal("2 de 3 ligados", ConfigViewModel.OnOf(true, false, true));
     }
 
+    [Fact]
+    public void The_plan_suggested_is_the_KOS_one_and_High_performance_only_without_it()
+    {
+        Guid kos = new("c839b18e-817e-4824-836c-9a542f5363ed"), older = new("b0a71852-3be4-43b1-9aff-70d3c8430794"), high = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"), own = Guid.NewGuid();
+        Guid? Suggest(Guid? mine, params Guid[] installed) => ConfigViewModel.SuggestPlan(installed.Select((id, i) => new KosToolbox.Core.Power.PowerPlan(id, "plan", i == 0)).ToList(), mine);
+        Assert.Equal(kos, Suggest(kos, high, older, kos));
+        Assert.Equal(older, Suggest(kos, high, older));       // made for this PC, but not installed
+        Assert.Equal(older, Suggest(null, high, older, kos)); // a KOS plan that isn't for this PC is not suggested
+        Assert.Equal(high, Suggest(kos, own, high));
+        Assert.Equal(own, Suggest(null, Guid.NewGuid(), own)); // the first that isn't active
+        Assert.Null(Suggest(kos));
+    }
+
     [Theory]
     [InlineData("GmCpuOn", "SysCStates, SysGameCores, SysBackgroundEfficiency, SysRestrain, SysKeepOff, SysLowDisk")]
     [InlineData("GmMemoryOn", "SysCleanMemory, SysPurgeStandby")]
