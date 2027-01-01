@@ -192,6 +192,14 @@ public class DarkModeTests
         finally { DestroyWindow(window); }
     }
 
+    [Theory]
+    [InlineData("MMCMainFrame", null, 1, true)]
+    [InlineData("MMCMainFrame", null, 31, false)] // open for a while: what it shows stays
+    [InlineData("MMCMainFrame", true, 1, false)] // has the DLL already
+    [InlineData("#32770", null, 1, false)]
+    public void TheCoatIsForAWindowsProgramThatHasJustStarted(string windowClass, bool? loaded, int seconds, bool coated) =>
+        Assert.Equal(coated, DarkApps.Coated(windowClass, loaded, seconds * TimeSpan.TicksPerSecond));
+
     static readonly string[] On = [DarkApps.Windows], Both = [DarkApps.Windows, OtherDialogs];
     static bool Yes() => true;
     static bool No() => false;

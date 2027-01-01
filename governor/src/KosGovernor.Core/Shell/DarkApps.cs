@@ -235,14 +235,14 @@ internal sealed unsafe class DarkApps
         // The thread is held open and checked to be that process's: a thread id reused by another process never gets the hook.
         using var owner = ThreadControl.Open((int)thread, Native.ThreadQueryLimited);
         if (owner is null || GetProcessIdOfThread(owner) != pid) return;
+        // Painted over from here until it answers. Made before the hook: nothing may fail between that and its removal.
+        using var coat = _target != null && proc == _proc && Coated(windowClass, loaded, DateTime.UtcNow.ToFileTimeUtc() - created) && !HighContrast() ? new Coat(hwnd) : null;
         var hook = SetWindowsHookEx(4, proc, _module, thread); // WH_CALLWNDPROC on that one thread
         if (hook == IntPtr.Zero) { Log.Warn($"{_label}: {app} (pid {pid}) couldn't be hooked (error {Marshal.GetLastWin32Error()})."); return; }
         bool answered;
         // WM_NULL, SMTO_ABORTIFHUNG: the hook runs in the app. Short: the tray thread waits (the killswitch hotkey arrives there too).
-        // One of Windows' programs is painted over from here until it answers: a console shows itself white, then loads for a while.
-        using (_target != null && proc == _proc && windowClass != Dialog && loaded is null && !HighContrast() ? new Coat(hwnd) : null)
-            try { answered = SendMessageTimeout(hwnd, 0, Mark, IntPtr.Zero, 2, _asked.ContainsKey(key) ? 200u : 1000u, out _) != IntPtr.Zero; }
-            finally { UnhookWindowsHookEx(hook); }
+        try { answered = SendMessageTimeout(hwnd, 0, Mark, IntPtr.Zero, 2, _asked.ContainsKey(key) ? 200u : 1000u, out _) != IntPtr.Zero; }
+        finally { UnhookWindowsHookEx(hook); coat?.Dispose(); }
         if (answered && LoadedBuild((int)pid) is true) { var waited = _asked.Remove(key); if (loaded is null || waited) Log.Info($"{_label}: KOS Shell in {app} (pid {pid})."); }
         // Busy (a console still loading): asked again at the next ticks or its next window, a few times; each holds the tray thread for its wait.
         else if (!answered)
@@ -256,8 +256,8 @@ internal sealed unsafe class DarkApps
 
     /// <summary>
     /// Dark mode's background over another process's window, again and again while that process doesn't answer (a timer thread: the tray
-    /// thread is waiting). It ends by asking the window to paint itself, so nothing of the coat stays, whether dark mode got in or not.
-    /// A program that answers in the first moment is never touched.
+    /// thread is waiting). It ends by asking the window to paint itself, so nothing of the coat stays once the program answers, whether dark
+    /// mode got in or not. A program that answers in the first moment is never touched.
     /// </summary>
     internal sealed class Coat : IDisposable
     {
@@ -295,11 +295,16 @@ internal sealed unsafe class DarkApps
             _timer.Dispose();
             lock (_gate)
             {
+                if (_done) return;
                 _done = true;
                 if (Times > 0) RedrawWindow(_hwnd, IntPtr.Zero, IntPtr.Zero, 0x85); // RDW_INVALIDATE, RDW_ERASE, RDW_ALLCHILDREN
             }
         }
     }
+
+    /// <summary>The coat is for a program of Windows that has just started (a console shows itself white, then loads for a while): a dialog
+    /// answers at once, one that has the DLL paints itself, and one open for longer has something to show.</summary>
+    internal static bool Coated(string windowClass, bool? loaded, long age) => windowClass != Dialog && loaded is null && age < 30 * TimeSpan.TicksPerSecond;
 
     static bool HighContrast()
     {

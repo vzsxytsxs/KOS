@@ -280,13 +280,31 @@ namespace
         SetDCBrushColor(dc, old);
         return true;
     }
+    /// ATL's place for a control, or its window inside: it says its background is erased and paints nothing until the control is there
+    /// (the middle pane of Task Scheduler and Event Viewer, white for as long as they load). Painted with its frame: when it
+    /// appears or changes size. From here, never by subclassing it: ATL puts its window's function in memory it frees.
+    void Host(HWND h)
+    {
+        wchar_t cls[16] = {};
+        auto host = [&](HWND window) { return window && GetClassNameW(window, cls, 16) && CompareStringOrdinal(cls, 8, L"AtlAxWin", 8, TRUE) == CSTR_EQUAL; };
+        if (!host(h) && (CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) != CSTR_EQUAL || !host(GetParent(h)))) return;
+        RECT rect;
+        const auto dc = GetClientRect(h, &rect) ? GetDC(h) : nullptr; // not over its children: they're there already
+        if (!dc) return;
+        const auto old = SetDCBrushColor(dc, Back);
+        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+        ReleaseDC(h, dc);
+        InvalidateRect(h, nullptr, FALSE); // a control without a window of its own paints itself again
+    }
+
     /// Whatever Windows does with the message, then its border over.
     template <typename Call>
     LRESULT Default(HWND h, UINT m, WPARAM w, Call call)
     {
         if (Erased(h, m, w)) return 1;
         const auto result = call();
-        if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) Edge(h);
+        if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) { Edge(h); if (g_reach == Reach::Program) Host(h); }
         return result;
     }
     LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcW(h, m, w, l); }); }
@@ -315,14 +333,12 @@ namespace
         // A disabled check box's text on two lines: drawn by the control's own function, twice, the first in white.
         if ((f & DSS_DISABLED) && (f & 0xF) == DST_COMPLEX && p && Dark(dc))
         {
-            const auto text = SetTextColor(dc, Dim);
-            const auto mode = SetBkMode(dc, TRANSPARENT);
-            POINT origin;
-            OffsetViewportOrgEx(dc, x, y, &origin);
+            const auto saved = SaveDC(dc); // whatever the function leaves chosen stays out of the program's DC, as with Windows' own
+            SetTextColor(dc, Dim);
+            SetBkMode(dc, TRANSPARENT);
+            OffsetViewportOrgEx(dc, x, y, nullptr);
             const auto result = p(dc, l, w, cx, cy);
-            SetViewportOrgEx(dc, origin.x, origin.y, nullptr);
-            SetBkMode(dc, mode);
-            SetTextColor(dc, text);
+            if (saved) RestoreDC(dc, saved);
             return result;
         }
         Colors colors(dc);
@@ -435,7 +451,8 @@ namespace
     bool Moving(HDC dc, int part) { return part != PP_BAR && part != PP_TRANSPARENTBAR && In(dc, L"msctls_progress32"); }
 
     /// A list's or a tree's check boxes are pictures Windows made once, light: turned around in place, each set once.
-    /// shortcut: high contrast turned on with the window open leaves them dark until it's opened again.
+    /// shortcut: high contrast turned on with the window open leaves them dark until it's opened again; pictures two windows share are
+    /// turned twice, their outline dark again. Keep the lists done per process, with the pictures they had, when either is seen.
     void Boxes(HWND h, bool own)
     {
         const wchar_t* const Done = own ? L"KosShell.OwnBoxes" : L"KosShell.Boxes";
@@ -470,10 +487,11 @@ namespace
             GdiFlush();
             SelectObject(memory, old);
             int changed = 0, bright = 0, white = 0;
+            RECT box{};
             for (int k = 0; k < size; k++)
-                if (const auto p = pixels[k] & 0xFFFFFF; p != Back) { changed++; white += (p & 0xF0F0F0) == 0xF0F0F0; bright += Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)); }
+                if (const auto p = pixels[k] & 0xFFFFFF; p != Back) { const RECT at{ k % w, k / w, k % w + 1, k / w + 1 }; UnionRect(&box, &box, &at); changed++; white += (p & 0xF0F0F0) == 0xF0F0F0; bright += Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)); }
             if (!changed || bright / changed < 110) continue; // none, or a filled one (a check on a strong color)
-            if (own && white * 10 < changed * 6) continue; // not an empty box
+            if (own && (white * 10 < changed * 6 || std::abs((box.right - box.left) - (box.bottom - box.top)) > 1)) continue; // not an empty box: an icon, a white page
             for (int k = 0; k < size; k++)
             {
                 const auto p = reinterpret_cast<BYTE*>(pixels + k); // B, G, R, A
