@@ -404,6 +404,23 @@ public class ClipHostTests
         Assert.Equal(_problem, _host.State);
     }
 
+    /// <summary>The engine is elevated: a KosClip.exe this user could have put there is refused, Windows' own file isn't.</summary>
+    [Fact]
+    public void OnlyAFileAdministratorsOwn_MayBeStarted()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            var acl = new FileInfo(file).GetAccessControl();
+            acl.SetOwner(System.Security.Principal.WindowsIdentity.GetCurrent().User!);
+            new FileInfo(file).SetAccessControl(acl);
+            Assert.NotNull(ClipHost.ExeProblem(file));
+        }
+        finally { File.Delete(file); }
+        Assert.Equal(Txt.ClipExeMissing, ClipHost.ExeProblem(file));
+        Assert.Null(ClipHost.ExeProblem(Path.Combine(Environment.SystemDirectory, "cmd.exe")));
+    }
+
     [Fact]
     public void BeforeTheDesktop_ItWaits_ThenStarts()
     {

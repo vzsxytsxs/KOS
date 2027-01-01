@@ -28,7 +28,7 @@ internal sealed class ClipHost
     int _hotkeyTold; // the shortcut (1 to 4) already said to be taken
     bool _closeAsked;
 
-    public ClipHost(Action<string, string> warn) : this(warn, new World(Setting, Running, ExeProblem, () => UserLaunch.ShellSession() is not null,
+    public ClipHost(Action<string, string> warn) : this(warn, new World(Setting, Running, () => ExeProblem(ExePath), () => UserLaunch.ShellSession() is not null,
         () => UserLaunch.StartProgram(ExePath), AskToClose, End, () => DateTime.UtcNow)) { }
     internal ClipHost(Action<string, string> warn, World world) => (_warn, _w) = (warn, world);
 
@@ -38,7 +38,7 @@ internal sealed class ClipHost
         return key?.GetValue(name);
     }
     /// <summary>The engine is elevated: it starts only a file SYSTEM or Administrators own.</summary>
-    static string? ExeProblem() => File.Exists(ExePath) ? KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(ExePath) : Txt.ClipExeMissing;
+    internal static string? ExeProblem(string exe) => File.Exists(exe) ? KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(exe) : Txt.ClipExeMissing;
 
     /// <summary>Off, on, or what is wrong, in the user's language (the status window's line).</summary>
     public volatile string State = Txt.Off;

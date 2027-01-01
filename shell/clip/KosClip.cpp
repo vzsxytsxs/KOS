@@ -1149,7 +1149,7 @@ namespace
         const bool there = GetForegroundWindow() == g_target && GetGUIThreadInfo(0, &g) && (g.hwndFocus || waited > 150); // 0: the one in front. A console's own thread isn't the one Windows names for it
         if (!there && waited < 1000) return;
         KillTimer(g_window, PasteTimer);
-        if (there && GetClipboardSequenceNumber() != g_pasteCopy) { Perf(L"paste not sent: something else was copied"); return; } // never another program's text
+        if (there && (GetClipboardSequenceNumber() != g_pasteCopy || GetClipboardOwner() != g_window)) { Perf(L"paste not sent: something else was copied"); return; } // never another program's text
         if (there) { SendPaste(); Perf(L"paste sent after %.0f ms", waited); }
     }
 
