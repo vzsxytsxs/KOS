@@ -460,6 +460,7 @@ internal sealed unsafe class ScreenshotOverlay : IDisposable
         var hover = _editing ? Bar().FindIndex(b => b.Rect.Contains(x, y)) : -1;
         if (hover != _hover) { _hover = hover; Invalidate(); }
         if (_hwnd != IntPtr.Zero) SetCursor(LoadCursor(IntPtr.Zero, (IntPtr)CursorId()));
+        if (_reading is not null) return; // a drag already under way waits too
         if (_drag != ShotLayout.Handle.None) DragTo(x, y);
         else if (_selecting) { _selection = ShotRect.FromPoints(_startX, _startY, x, y).Intersect(new ShotRect(0, 0, _screen.Width, _screen.Height)); Redraw(); Invalidate(); }
         else if (_drawing && _stroke is { } s)

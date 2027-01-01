@@ -125,16 +125,19 @@ public sealed class ScreenshotCopyTextTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void EscOrClosing_StopsTheReading_AndItsAnswerIsDropped(bool esc)
+    [InlineData("esc")]
+    [InlineData("close")]
+    [InlineData("another screenshot")]
+    public void EscClosingOrAnotherScreenshot_StopsTheReading_AndItsAnswerIsDropped(string how)
     {
         using var ended = new ManualResetEventSlim();
         var stopped = false;
         Answer(stop => { stopped = stop.WaitHandle.WaitOne(10_000); ended.Set(); return "late answer"; });
         Click(ShotLayout.Button.CopyText);
         var reading = _o.Reading!;
-        if (esc) _o.Key(0x1B, ctrl: false, shift: false); else Click(ShotLayout.Button.Close);
+        if (how == "esc") _o.Key(0x1B, ctrl: false, shift: false);
+        else if (how == "close") Click(ShotLayout.Button.Close);
+        else Load(1000, 600, Sel);
         Assert.Null(_o.Reading);
         Assert.True(ended.Wait(10_000));
         Assert.True(stopped);
@@ -163,6 +166,22 @@ public sealed class ScreenshotCopyTextTests : IDisposable
         go.Set();
         Finish();
         Assert.Equal(1, times);
+        Assert.Equal("x\0", Pasted());
+    }
+
+    [Fact]
+    public void ADragUnderWay_WaitsForTheReading()
+    {
+        using var go = new ManualResetEventSlim();
+        Answer(_ => { go.Wait(10_000); return "x"; });
+        _o.Down(200, 150); _o.Move(210, 150); // moving the selection, the button still held
+        var at = _o.Selection;
+        Assert.NotEqual(Sel, at);
+        _o.Key(0x43, ctrl: true, shift: true);
+        _o.Move(260, 180);
+        Assert.Equal(at, _o.Selection);
+        go.Set();
+        Finish();
         Assert.Equal("x\0", Pasted());
     }
 

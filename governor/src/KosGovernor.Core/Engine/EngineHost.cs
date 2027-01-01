@@ -75,7 +75,7 @@ public static class EngineHost
         engine.ConfigChanged += tray.Refresh;
         engine.GamemodeSwitched += _ => tray.NoticesChanged(); // Do Not Disturb follows it
         using var screenshots = new ScreenshotHost(() => engine.Config.Screenshots ?? new(), tray.Answer,
-            (title, text) => tray.Notice(new Notice(title, text, false, Important: true, Private: true))); // the text read from the screen: an answer too, in no log
+            (title, text) => tray.Notice(new Notice(title, text, false, Important: true, Private: true, Unlisted: true))); // the text read from the screen: an answer too, in no log or list
         engine.ConfigChanged += screenshots.Refresh;
         // Every notice is the engine's own (NoticePopup), never a balloon: Windows' notifications are off on a KOS install. "Gamemode on" closes when gamemode turns off.
         string? gamemodeTitle = null; // the title it was shown with: the language may change before gamemode ends

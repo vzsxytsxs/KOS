@@ -56,6 +56,7 @@ internal sealed class NoticeList(Func<DateTimeOffset>? clock = null)
     /// <summary>The same notice again is one entry, at the top with the new time.</summary>
     public void Add(Notice n)
     {
+        if (n.Unlisted) return;
         n = NoticePopup.Clip(n);
         lock (_lock)
         {

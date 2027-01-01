@@ -6,9 +6,10 @@ namespace KosGovernor.Core;
 /// <paramref name="StillValid"/>: for an information held back over an exclusive full-screen game, whether it is still worth showing
 /// once the game leaves full screen (null = it is dropped then). <paramref name="Private"/>: what it says goes to no log (who is calling). <paramref name="HoldOverGame"/>: a warning that waits for the game too
 /// (low battery, killswitch on: the user's choice, decision 0059); other warnings show at once. <paramref name="Important"/>: shown even
-/// with Do Not Disturb on (<see cref="Quiet"/>).
+/// with Do Not Disturb on (<see cref="Quiet"/>). <paramref name="Unlisted"/>: only on the screen, never in KOS Start's list (what was copied
+/// from the screen may be a password).
 /// </summary>
-internal sealed record Notice(string Title, string Text, bool Warning, Action? Click = null, Func<bool>? StillValid = null, bool HoldOverGame = false, bool Important = false, bool Private = false)
+internal sealed record Notice(string Title, string Text, bool Warning, Action? Click = null, Func<bool>? StillValid = null, bool HoldOverGame = false, bool Important = false, bool Private = false, bool Unlisted = false)
 {
     /// <summary>Held over an exclusive full-screen game rather than shown over it.</summary>
     public bool WaitsForGame => !Warning || HoldOverGame;
