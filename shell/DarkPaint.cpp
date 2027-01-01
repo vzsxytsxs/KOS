@@ -135,7 +135,19 @@ namespace
     bool Wide(int w, int h) { return w >= 64 && h >= 12; }
 
     void Boxes(HWND h, bool own = false);
-    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = BeginPaint(h, paint); t_painting = h; Page(h); return dc; }
+    /// ATL's window for a control that isn't there yet (the middle pane of Task Scheduler and Event Viewer while .NET loads): it says its
+    /// background is erased, paints nothing, and Windows leaves that part white as its painting begins. From here, never by subclassing it: ATL
+    /// puts its window's function in memory it frees.
+    void Host(HWND h, HDC dc, const RECT& rect)
+    {
+        wchar_t cls[16] = {};
+        if (g_reach != Reach::Program || !On() || !dc || !GetClassNameW(h, cls, 16) || CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) != CSTR_EQUAL
+            || !GetClassNameW(GetParent(h), cls, 16) || CompareStringOrdinal(cls, 8, L"AtlAxWin", 8, TRUE) != CSTR_EQUAL) return;
+        const auto old = SetDCBrushColor(dc, Back);
+        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+    }
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = BeginPaint(h, paint); t_painting = h; Host(h, dc, paint->rcPaint); Page(h); return dc; }
     BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
@@ -280,31 +292,13 @@ namespace
         SetDCBrushColor(dc, old);
         return true;
     }
-    /// ATL's place for a control, or its window inside: it says its background is erased and paints nothing until the control is there
-    /// (the middle pane of Task Scheduler and Event Viewer, white for as long as they load). Painted with its frame: when it
-    /// appears or changes size. From here, never by subclassing it: ATL puts its window's function in memory it frees.
-    void Host(HWND h)
-    {
-        wchar_t cls[16] = {};
-        auto host = [&](HWND window) { return window && GetClassNameW(window, cls, 16) && CompareStringOrdinal(cls, 8, L"AtlAxWin", 8, TRUE) == CSTR_EQUAL; };
-        if (!host(h) && (CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) != CSTR_EQUAL || !host(GetParent(h)))) return;
-        RECT rect;
-        const auto dc = GetClientRect(h, &rect) ? GetDC(h) : nullptr; // not over its children: they're there already
-        if (!dc) return;
-        const auto old = SetDCBrushColor(dc, Back);
-        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-        SetDCBrushColor(dc, old);
-        ReleaseDC(h, dc);
-        InvalidateRect(h, nullptr, FALSE); // a control without a window of its own paints itself again
-    }
-
     /// Whatever Windows does with the message, then its border over.
     template <typename Call>
     LRESULT Default(HWND h, UINT m, WPARAM w, Call call)
     {
         if (Erased(h, m, w)) return 1;
         const auto result = call();
-        if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) { Edge(h); if (g_reach == Reach::Program) Host(h); }
+        if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) Edge(h);
         return result;
     }
     LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcW(h, m, w, l); }); }
