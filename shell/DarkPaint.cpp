@@ -1236,6 +1236,8 @@ namespace dark
         g_modern = modern;
     }
 
+    HWND Inside(HWND h) { const auto before = t_inside; t_inside = h; return before; }
+
     bool On() { return g_on.load(std::memory_order_relaxed); }
 
     void ReadContrast()
