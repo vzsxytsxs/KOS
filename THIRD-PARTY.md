@@ -82,7 +82,7 @@ The text reader's library and models, in `KOS\engine\ocr` beside `KosOcr.exe`. L
 | `ppocrv5-latin-mobile-rec` | PP-OCRv5 mobile Latin text recognition (PaddlePaddle), ONNX | revision 89d3a50e | Apache-2.0 | https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx | `rec.onnx`, unmodified, same license file | 2026-12-30 |
 | `ppocrv5-latin-mobile-rec-letters` | The recognition model's settings, with its list of letters | revision 89d3a50e | Apache-2.0 | same page | `rec.yml`, unmodified, same license file | 2026-12-30 |
 
-The Visual C++ runtime ONNX Runtime needs (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) goes beside it too: Microsoft's redistributable files, copied from the Visual Studio Build Tools that compile KOS (`VC\Redist`, the folder its license terms allow to be shipped with a program).
+The Visual C++ runtime ONNX Runtime needs (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) goes beside it too: Microsoft's redistributable files, copied from the Visual Studio Build Tools that compile KOS (`VC\Redist`, the folder its license terms allow to be shipped with a program). They follow the version of those Build Tools, so they have no pinned hash: `shell\ocr\check-runtime.ps1` stops the build unless each one has a valid Microsoft signature.
 
 ## Compiled into KOS from a pinned source release (not in Git)
 

@@ -123,6 +123,22 @@ public sealed class RestoreDependenciesTests : IDisposable
         Assert.Equal(0, Run("-VerifyOnly", allowFile: false).Code);
     }
 
+    /// <summary>KosOcr.exe's library and models are a list of their own (shell\build.cmd): only that list's files are placed.</summary>
+    [Fact]
+    public void AnotherListOfTheManifest_IsPlacedAlone()
+    {
+        Write(MakeZip(), Msi);
+        var doc = JsonNode.Parse(File.ReadAllText(Manifest))!.AsObject();
+        var list = doc["dependencies"]!.AsArray();
+        var file = list[1]!;
+        list.RemoveAt(1);
+        doc["engineOcr"] = new JsonArray { file };
+        File.WriteAllText(Manifest, doc.ToJsonString());
+        var (code, output) = Run("-Download -Section engineOcr");
+        Assert.True(code == 0, output);
+        Assert.EndsWith("setup.msi", Assert.Single(PlacedFiles()));
+    }
+
     [Fact]
     public void AnEmptyImageFolderFailsVerification()
     {

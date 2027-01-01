@@ -7,12 +7,12 @@ namespace KosGovernor.Core;
 /// <summary>
 /// Reads the text in a picture with KosOcr.exe (shell\ocr, in the ocr folder beside the engine), which runs for that picture only: as the
 /// logged-in user without administrator rights, in a job that ends it (<see cref="PhoneTerminalProcess.StartInJob"/>), the picture and the
-/// text over two pipes only that user may open, checked to be that process. Nothing of the picture or the text is saved or logged.
+/// text over two pipes only that user (and SYSTEM and Administrators) may open, checked to be that process. Nothing of the picture or the text is saved or logged.
 /// </summary>
 internal static class ScreenTextReader
 {
-    /// <summary>Two 4K monitors and more; KosOcr.cpp has the same limit.</summary>
-    internal const int MaxPixels = 40_000_000;
+    /// <summary>Two 4K monitors and more; KosOcr.cpp has the same limits.</summary>
+    internal const int MaxPixels = 40_000_000, MaxSide = 65_535;
     internal const int MaxTextBytes = 1 << 20;
     internal static readonly TimeSpan Limit = TimeSpan.FromSeconds(90);
     internal static string ExePath => Path.Combine(AppContext.BaseDirectory, "ocr", "KosOcr.exe");
@@ -21,6 +21,8 @@ internal static class ScreenTextReader
     /// The text, a line of the picture per line, or "" when there is none. Blocks: call it off the screenshot thread. <paramref name="pixels"/>
     /// are 0x00RRGGBB, the top row first. Cancelled: <see cref="OperationCanceledException"/>; over <see cref="Limit"/>:
     /// <see cref="TimeoutException"/>; anything else that fails: <see cref="InvalidOperationException"/>. The process is gone when this returns.
+    /// The text is only for the clipboard and for showing: what is on a screen, and a process of the user's, decide it. Never a path, a link to
+    /// open, a command or a log line.
     /// </summary>
     public static string Read(int[] pixels, int width, int height, CancellationToken cancel)
     {
@@ -32,7 +34,7 @@ internal static class ScreenTextReader
 
     internal static string Read(string exe, int[] pixels, int width, int height, TimeSpan limit, CancellationToken cancel)
     {
-        if (width < 1 || height < 1 || (long)width * height > MaxPixels || pixels.Length != width * height)
+        if (width < 1 || height < 1 || width > MaxSide || height > MaxSide || (long)width * height > MaxPixels || pixels.Length != width * height)
             throw new InvalidOperationException($"A picture of {width} x {height} can't be read.");
         cancel.ThrowIfCancellationRequested();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
@@ -62,7 +64,10 @@ internal static class ScreenTextReader
         }
     }
 
-    static async Task<string> Talk(Stream input, Stream output, int[] pixels, int width, int height, CancellationToken stop)
+    /// <summary>Without control characters, but for the line breaks.</summary>
+    internal static string Clean(string text) => string.Concat(text.Where(c => c == '\n' || !char.IsControl(c)));
+
+    internal static async Task<string> Talk(Stream input, Stream output, int[] pixels, int width, int height, CancellationToken stop)
     {
         var buffer = new byte[1 << 20];
         BinaryPrimitives.WriteInt32LittleEndian(buffer, width);
@@ -80,6 +85,6 @@ internal static class ScreenTextReader
         if (length < 0) throw new InvalidOperationException("KosOcr.exe couldn't read the picture.");
         if (length > MaxTextBytes) throw new InvalidOperationException("KosOcr.exe answered with too much text.");
         await output.ReadExactlyAsync(buffer.AsMemory(0, length), stop).ConfigureAwait(false);
-        return Encoding.UTF8.GetString(buffer, 0, length).Replace("\0", "");
+        return Clean(Encoding.UTF8.GetString(buffer, 0, length));
     }
 }

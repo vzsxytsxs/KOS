@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using Xunit;
 
@@ -47,6 +48,8 @@ public sealed class ScreenTextReaderTests
     [InlineData(1, 1)]
     [InlineData(4, 4)]
     [InlineData(1, 900)]
+    [InlineData(65535, 1)]
+    [InlineData(1, 65535)]
     [InlineData(900, 1)]
     [InlineData(300, 200)]
     public void NoText_IsEmpty_AtAnySize(int width, int height) => Assert.Equal("", Read(Picture(width, height, 0x3050A0, 0), width, height));
@@ -66,10 +69,59 @@ public sealed class ScreenTextReaderTests
     [InlineData(10, 10, 99)]
     [InlineData(8000, 5001, 0)] // one row over the limit
     [InlineData(65536, 65536, 0)] // an int product would wrap to 0
+    [InlineData(65536, 1, 65536)] // few pixels, but a side over the limit
+    [InlineData(1, 65536, 65536)]
     public void AWrongSize_IsRefused_BeforeAnythingStarts(int width, int height, int length)
     {
         var ex = Assert.Throws<InvalidOperationException>(() => ScreenTextReader.Read(@"C:\none\KosOcr.exe", new int[length], width, height, Long, CancellationToken.None));
         Assert.Contains($"{width} x {height}", ex.Message);
+    }
+
+    [Fact]
+    public void OnlyLineBreaksAreKept_OfTheControlCharacters() => Assert.Equal("a b\nção[31m", ScreenTextReader.Clean("a b\r\nç\0ão\u001b[31m\u0085\t"));
+
+    [Theory]
+    [InlineData(-1, "couldn't read")]
+    [InlineData(ScreenTextReader.MaxTextBytes + 1, "too much text")]
+    public async Task AnAnswerThatIsNoText_IsAFailure(int length, string says)
+    {
+        var answer = new MemoryStream(BitConverter.GetBytes(length));
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => ScreenTextReader.Talk(new MemoryStream(), answer, new int[4], 2, 2, CancellationToken.None));
+        Assert.Contains(says, ex.Message);
+    }
+
+    /// <summary>KosOcr.exe checks the size itself, whatever the engine sent.</summary>
+    [Theory]
+    [InlineData(0, 5)]
+    [InlineData(-3, -3)]
+    [InlineData(65536, 1)]
+    [InlineData(8000, 5001)]
+    public async Task TheProgramRefusesAWrongSizeToo(int width, int height)
+    {
+        var name = "KOS-ocr-test-" + Guid.NewGuid().ToString("N");
+        using var input = new NamedPipeServerStream(name + "-in", PipeDirection.Out, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        using var output = new NamedPipeServerStream(name + "-out", PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(30)); // a program that accepts the size waits for the pixels for ever
+        using var p = Process.Start(Exe, $"--in {name}-in --out {name}-out");
+        try
+        {
+            await input.WaitForConnectionAsync(limit.Token);
+            await output.WaitForConnectionAsync(limit.Token);
+            await input.WriteAsync((byte[])[.. BitConverter.GetBytes(width), .. BitConverter.GetBytes(height)], limit.Token);
+            var answer = new byte[4];
+            await output.ReadExactlyAsync(answer, limit.Token);
+            Assert.Equal(-1, BitConverter.ToInt32(answer));
+            Assert.True(p.WaitForExit(10_000));
+            Assert.Equal(1, p.ExitCode);
+        }
+        finally { if (!p.HasExited) p.Kill(); }
+    }
+
+    [Fact]
+    public void WithoutTheProgramBesideTheEngine_ItSaysSo()
+    {
+        Assert.False(File.Exists(ScreenTextReader.ExePath)); // the test folder has none
+        Assert.Contains("isn't beside", Assert.Throws<InvalidOperationException>(() => ScreenTextReader.Read(new int[1], 1, 1, CancellationToken.None)).Message);
     }
 
     [Fact]

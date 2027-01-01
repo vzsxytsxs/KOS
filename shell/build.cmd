@@ -104,11 +104,16 @@ if "%~1"=="" (
 )
 rem KOS OCR (ocr\): reads the text in a screenshot, in a process of its own that the engine starts for one picture. Its library (ONNX Runtime)
 rem and models are pinned in manifests\dependencies.json (engineOcr): fetched into bin\ocr when missing, checked against their SHA-256 on
-rem every build. Beside them goes the Visual C++ runtime ONNX Runtime needs, from these Build Tools. No network library is linked.
+rem every build. Beside them goes the Visual C++ runtime ONNX Runtime needs, from these Build Tools (the folder's name has their version),
+rem only with a valid Microsoft signature. No network library is linked.
+set CRT=
+for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do set CRT=%%d
 if "%~1"=="" (
+  if not defined CRT (echo The Visual C++ runtime was not found in "%VCToolsRedistDir%x64" & exit /b 1)
   powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\scripts\restore-dependencies.ps1" -Download -Section engineOcr -ImageRoot "%OUT%\ocr" || exit /b 1
   if not exist "%OUT%\ocrobj" mkdir "%OUT%\ocrobj"
   cl /nologo %CXXFLAGS% /external:I "%OUT%\ocr\include" /external:W0 "%~dp0ocr\KosOcr.cpp" /Fe"%OUT%\ocr\KosOcr.exe" /Fo"%OUT%\ocrobj\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED || exit /b 1
-  for %%f in (msvcp140 msvcp140_1 vcruntime140 vcruntime140_1) do copy /y "%VCToolsRedistDir%x64\Microsoft.VC143.CRT\%%f.dll" "%OUT%\ocr\" >nul || exit /b 1
+  for %%f in (msvcp140 msvcp140_1 vcruntime140 vcruntime140_1) do copy /y "%CRT%\%%f.dll" "%OUT%\ocr\" >nul || (echo %%f.dll was not copied from "%CRT%" & exit /b 1)
+  powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0ocr\check-runtime.ps1" "%OUT%\ocr" || exit /b 1
   copy /y "%~dp0ocr\PaddleOCR-LICENSE.txt" "%OUT%\ocr\" >nul || exit /b 1
 )

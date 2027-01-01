@@ -23,7 +23,8 @@
 
 namespace
 {
-    constexpr int64_t MaxPixels = 40'000'000; // ScreenTextReader.MaxPixels: the engine refuses first
+    constexpr int64_t MaxPixels = 40'000'000; // ScreenTextReader has both limits: the engine refuses first
+    constexpr int MaxSide = 65'535;           // keeps every coordinate exact in a float, and the map of a very thin picture small
     constexpr double DetScale = 1.5;          // small interface text is found better enlarged (measured: 6 wrong letters in 3055, 36 at 1.0)
     constexpr int TileCore = 896, TileMargin = 64, LineHeight = 48, PieceWidth = 960; // a longer line is read in pieces (its time grows much faster than its length); shorter ones lost spaces
     constexpr float InkThreshold = 0.3f, BoxThreshold = 0.6f, Unclip = 1.5f; // the model's own inference.yml
@@ -68,7 +69,7 @@ namespace
     {
         int32_t size[2];
         ReadAll(h, size, sizeof size);
-        if (size[0] < 1 || size[1] < 1 || static_cast<int64_t>(size[0]) * size[1] > MaxPixels) throw std::runtime_error("size");
+        if (size[0] < 1 || size[1] < 1 || size[0] > MaxSide || size[1] > MaxSide || static_cast<int64_t>(size[0]) * size[1] > MaxPixels) throw std::runtime_error("size");
         Picture p{ size[0], size[1], std::vector<BYTE>(static_cast<size_t>(size[0]) * size[1] * 4) };
         ReadAll(h, p.Px.data(), p.Px.size());
         return p;
