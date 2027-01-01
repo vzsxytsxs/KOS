@@ -105,7 +105,6 @@ namespace KosClip
         {
             size_t end = at;
             while (end < count && !zero(end)) end++;
-            if (end == count) return false; // no end: cut short, or not a list
             if (end == at) { names = std::move(out); return !names.empty(); }
             std::wstring name;
             if (end - at > MaxText / sizeof(wchar_t)) return false;
@@ -120,7 +119,7 @@ namespace KosClip
             out += name;
             at = end + 1;
         }
-        return false;
+        return false; // no end: cut short, or not a list
     }
     Kind KindOf(const std::wstring& text)
     {
