@@ -94,6 +94,9 @@ public static class KosPowerPlans
         return true;
     }
 
+    public static IReadOnlyList<KosPlanSetting> Skipped(KosPowerPlan plan) => Skipped(plan, new WindowsPlanStore());
+    public static IReadOnlyList<KosPlanDifference> Differences(KosPowerPlan plan) => Differences(plan, new WindowsPlanStore(), CpuType.Current(), CStates.Saved());
+
     /// <summary>The plan's settings this Windows doesn't have: they are not written.</summary>
     internal static IReadOnlyList<KosPlanSetting> Skipped(KosPowerPlan plan, IPlanStore store) => plan.Settings.Where(s => !store.Has(s.Subgroup, s.Setting)).ToList();
 

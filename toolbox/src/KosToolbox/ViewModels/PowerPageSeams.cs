@@ -41,6 +41,6 @@ internal sealed class RealPowerService : IPowerService
     public bool Verify(PowerPlanOp op, DateTime startedUtc) => PowerPlans.Verify(op, startedUtc);
     public PowerSettingInfo ReadSetting(Guid scheme, Guid sub, Guid setting) => PowerPlans.ReadSetting(scheme, sub, setting);
     public KosPowerPlan? KosRecommended() => KosPowerPlans.ForThisPc();
-    public IReadOnlyList<KosPlanDifference> KosDifferences(KosPowerPlan plan) => KosPowerPlans.Differences(plan, new WindowsPlanStore(), CpuType.Current(), CStates.Saved());
-    public IReadOnlyList<KosPlanSetting> KosSkipped(KosPowerPlan plan) => KosPowerPlans.Skipped(plan, new WindowsPlanStore());
+    public IReadOnlyList<KosPlanDifference> KosDifferences(KosPowerPlan plan) => KosPowerPlans.Differences(plan);
+    public IReadOnlyList<KosPlanSetting> KosSkipped(KosPowerPlan plan) => KosPowerPlans.Skipped(plan);
 }
