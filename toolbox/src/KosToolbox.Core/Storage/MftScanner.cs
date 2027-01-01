@@ -17,6 +17,7 @@ public static class MftScanner
     const uint FsctlGetNtfsVolumeData = 0x00090064;
     const int ChunkBytes = 8 * 1024 * 1024, FirstUserRecord = 24;
     const int RootRecord = 5;
+    const int MinAttribute = 24; // a resident attribute's header; a disk may say anything
 
     // The one $STANDARD_INFORMATION attribute that keeps a file or folder out of the count, as in the directory walk: a reparse point (a junction,
     // a symbolic link, a cloud placeholder). The other bits NTFS keeps there aren't the ones Win32 shows (0x40000 was set on a plain folder).
@@ -256,12 +257,12 @@ public static class MftScanner
         e.Base = (int)(BitConverter.ToUInt64(record[0x20..]) & 0x0000FFFFFFFFFFFF);
         wantName |= e.IsDirectory || e.Base != 0;
         var attr = (int)BitConverter.ToUInt16(record[0x14..]);
-        while (attr + 8 <= record.Length)
+        while (attr + MinAttribute <= record.Length)
         {
             var type = BitConverter.ToUInt32(record[attr..]);
             if (type == 0xFFFFFFFF) break;
             var length = BitConverter.ToInt32(record[(attr + 4)..]);
-            if (length <= 0 || attr + length > record.Length) break;
+            if (length < MinAttribute || length > record.Length - attr) break;
             var nonResident = record[attr + 8] != 0;
             switch (type)
             {
@@ -285,7 +286,7 @@ public static class MftScanner
                 case 0x80 when record[attr + 9] == 0: // the unnamed $DATA
                     {
                         if (!nonResident) { e.Size = BitConverter.ToUInt32(record[(attr + 0x10)..]); e.HasSize = true; }
-                        else if (BitConverter.ToInt64(record[(attr + 0x10)..]) == 0) { e.Size = BitConverter.ToInt64(record[(attr + 0x30)..]); e.HasSize = true; } // the first extent holds the real size
+                        else if (length >= 0x38 && BitConverter.ToInt64(record[(attr + 0x10)..]) == 0) { e.Size = BitConverter.ToInt64(record[(attr + 0x30)..]); e.HasSize = true; } // the first extent holds the real size
                         break;
                     }
             }
@@ -297,14 +298,14 @@ public static class MftScanner
     internal static List<(long Lcn, long Clusters)>? FindMftRuns(ReadOnlySpan<byte> record)
     {
         var attr = (int)BitConverter.ToUInt16(record[0x14..]);
-        while (attr + 8 <= record.Length)
+        while (attr + MinAttribute <= record.Length)
         {
             var type = BitConverter.ToUInt32(record[attr..]);
             if (type == 0xFFFFFFFF) return null;
             var length = BitConverter.ToInt32(record[(attr + 4)..]);
-            if (length <= 0 || attr + length > record.Length) return null;
+            if (length < MinAttribute || length > record.Length - attr) return null;
             if (type == 0x80 && record[attr + 9] == 0 && record[attr + 8] != 0)
-                return DecodeRuns(record[(attr + BitConverter.ToUInt16(record[(attr + 0x20)..]))..(attr + length)]);
+                return length < 0x40 || BitConverter.ToUInt16(record[(attr + 0x20)..]) > length ? null : DecodeRuns(record[(attr + BitConverter.ToUInt16(record[(attr + 0x20)..]))..(attr + length)]);
             attr += length;
         }
         return null;

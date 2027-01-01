@@ -78,11 +78,13 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
 
     string Folder(string name) => Directory.CreateDirectory(Path.Combine(disk.Root, name + "-" + Guid.NewGuid().ToString("N")[..8])).FullName;
 
+    static readonly Func<string, bool> All = _ => true;
+
     static string[] Find(IndexedVolume v, string text)
     {
         v.CatchUp(Timeout.Infinite);
         Assert.False(v.Stale);
-        return v.Search(text, 1000).Paths.Order(StringComparer.Ordinal).ToArray();
+        return v.Search(text, 1000, All).Order(StringComparer.Ordinal).ToArray();
     }
 
     [Fact]
@@ -173,7 +175,14 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
             if (Directory.EnumerateFiles(root, $"wfile{i}.dat", SearchOption.AllDirectories).FirstOrDefault() is { } f)
                 if (i % 2 == 0) File.Delete(f); else File.Move(f, Path.Combine(folders[random.Next(folders.Count)], $"wfile{i} moved.dat"));
         v.CatchUp(Timeout.Infinite);
-        Assert.Equal(Directory.EnumerateFiles(root, "*wfile*", SearchOption.AllDirectories).Order(StringComparer.Ordinal), v.Search("wfile", 5000).Paths.Order(StringComparer.Ordinal));
+        Assert.Equal(Directory.EnumerateFiles(root, "*wfile*", SearchOption.AllDirectories).Order(StringComparer.Ordinal), v.Search("wfile", 5000, All).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void ADriveThatTakesTooMuchMemoryIsRefused()
+    {
+        if (NotHere()) return;
+        Assert.Throws<OutOfMemoryException>(() => IndexedVolume.Read(disk.Letter, maxBytes: 1 << 20));
     }
 
     [Fact]
@@ -203,7 +212,9 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
             disk.Journal("createjournal", "m=1048576", "a=262144");
             v.CatchUp(Timeout.Infinite);
             Assert.True(v.Stale);
-            Assert.True(FileIndex.Due(v, v.ReadAt));
+            Assert.False(FileIndex.Due(v, v.ReadAt)); // not again at once
+            Assert.True(FileIndex.Due(v, v.ReadAt + (long)FileIndex.RetryWait.TotalMilliseconds));
+            Assert.False(v.Lost);
         }
         try
         {
@@ -212,7 +223,7 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
             using var v = IndexedVolume.Read(disk.Letter); // no journal: read, but only a new read sees changes, and none is made on the user's disk
             Assert.False(v.Followed);
             Assert.False(v.Stale);
-            Assert.NotEmpty(v.Search(Path.GetFileName(root), 10).Paths);
+            Assert.NotEmpty(v.Search(Path.GetFileName(root), 10, All));
             Assert.False(FileIndex.Due(v, v.ReadAt + 60_000));
             Assert.True(FileIndex.Due(v, v.ReadAt + (long)FileIndex.Reread.TotalMilliseconds));
             using var volume = new NtfsVolume(disk.Letter);
@@ -237,10 +248,10 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
         Assert.Null(index.State);
         index.Sync(wanted: true, firstWait: TimeSpan.Zero);
         Thread.Sleep(500);
-        Assert.Equal(0, index.Search("host-", 10).Total); // no drive is read in gamemode
+        Assert.Equal(0, index.Search("host-", 10, All).Count); // no drive is read in gamemode
         gamemode = false;
         index.Poke();
-        Until(() => index.Search(Path.GetFileName(root), 10).Paths.SequenceEqual([root]), "read after gamemode");
+        Until(() => !index.Reading && index.Search(Path.GetFileName(root), 10, All).SequenceEqual([root]), "read after gamemode");
 
         // In gamemode the thread leaves the changes where they are; a search sees what was just made all the same.
         gamemode = true;
@@ -250,28 +261,47 @@ public sealed class FileIndexTests(FileIndexTests.TestDisk disk, ITestOutputHelp
         index.Poke();
         Thread.Sleep(500);
         Assert.Equal(names, index.State);
-        Assert.Equal([file], index.Search("vjust", 10).Paths);
+        Assert.Equal([file], index.Search("vjust", 10, All));
+
+        // What the one who asks may not see takes no place among the results.
+        Assert.Empty(index.Search("vjust", 10, _ => false));
+        File.WriteAllText(Path.Combine(root, "vjust another.txt"), "");
+        Assert.Equal([Path.Combine(root, "vjust another.txt")], index.Search("vjust", 1, p => p != file));
+        File.Delete(Path.Combine(root, "vjust another.txt"));
 
         // The disk goes away: no error, and it can go (nothing holds it).
         disk.Detach();
         try
         {
-            index.Search("vjust", 10);
+            Assert.Empty(index.Search("vjust", 10, All)); // at once, in gamemode too
             gamemode = here = false;
             index.Poke();
-            Until(() => index.Search("vjust", 10).Total == 0, "the drive's names are let go");
+            Until(() => index.Search("vjust", 10, All).Count == 0, "the drive's names are let go");
         }
         finally { disk.Attach(); }
         Until(() => Directory.Exists(root), "the disk is back");
         here = true;
         index.Poke();
-        Until(() => index.Search("vjust", 10).Paths.SequenceEqual([file]), "read again");
+        Until(() => index.Search("vjust", 10, All).SequenceEqual([file]), "read again");
 
         index.Sync(wanted: false);
         Assert.Null(index.State);
-        Assert.Equal(0, index.Search("vjust", 10).Total);
+        Assert.Equal(0, index.Search("vjust", 10, All).Count);
         index.Sync(wanted: true, firstWait: TimeSpan.Zero);
-        Until(() => index.Search("vjust", 10).Total == 1, "on again");
+        Until(() => index.Search("vjust", 10, All).Count == 1, "on again");
+    }
+
+    [Fact]
+    public void GamemodeThatBeginsDuringARoundStopsTheNextRead()
+    {
+        if (NotHere()) return;
+        var root = Folder("between");
+        var asked = 0;
+        using var index = new FileIndex(() => Interlocked.Increment(ref asked) > 1, () => [disk.Letter]); // off when the round starts, on before its first read
+        index.Sync(wanted: true, firstWait: TimeSpan.Zero);
+        Until(() => Volatile.Read(ref asked) >= 2, "the round ran");
+        Thread.Sleep(1000); // this small disk is read in far less
+        Assert.Empty(index.Search(Path.GetFileName(root), 10, All));
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateHardLink(string link, string file, IntPtr security);

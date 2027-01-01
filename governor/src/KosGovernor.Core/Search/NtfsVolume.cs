@@ -25,12 +25,12 @@ internal sealed class NtfsVolume : IDisposable
 
     public void Dispose() => _handle.Dispose();
 
-    /// <summary>The volume's serial number: another disk under the same letter has another one.</summary>
-    public long Serial()
+    /// <summary>The volume's serial number (another disk under the same letter has another one) and how many records its MFT has.</summary>
+    public (long Serial, long Records) Identity()
     {
         var data = new byte[96];
-        if (Control(0x00090064 /* FSCTL_GET_NTFS_VOLUME_DATA */, [], data) < 8) throw new Win32Exception();
-        return BitConverter.ToInt64(data);
+        if (Control(0x00090064 /* FSCTL_GET_NTFS_VOLUME_DATA */, [], data) < 0x40) throw new Win32Exception();
+        return (BitConverter.ToInt64(data), BitConverter.ToInt64(data, 0x38) / Math.Max(512, BitConverter.ToInt32(data, 0x30)));
     }
 
     // ---------- the change journal ----------
@@ -66,7 +66,7 @@ internal sealed class NtfsVolume : IDisposable
         for (var at = 8; at + 60 <= got;)
         {
             var length = BitConverter.ToInt32(buffer, at);
-            if (length < 60 || at + length > got) break;
+            if (length < 60 || length > got - at) break;
             changed.Add((int)(BitConverter.ToInt64(buffer, at + 8) & 0x7FFFFFFF));
             at += length;
         }

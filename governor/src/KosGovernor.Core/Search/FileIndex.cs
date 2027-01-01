@@ -1,4 +1,3 @@
-using System.ComponentModel;
 using System.Runtime.InteropServices;
 using KosToolbox.Core.Text;
 using Microsoft.Win32;
@@ -7,19 +6,23 @@ namespace KosGovernor.Core;
 
 /// <summary>
 /// The instant file search's index: the name of every file and folder of this PC's own NTFS drives, in the engine's memory. Names only:
-/// no file's content is ever read, nothing is written to the disk, nothing leaves the PC. Off unless HKCU\Software\TheKOS\Search → Instant is 1.
+/// no file's content is ever read, no index file is written (Windows may page this memory out like any other), nothing leaves the PC. Off unless HKCU\Software\TheKOS\Search → Instant is 1.
 /// <list type="bullet">
 /// <item>One thread reads each drive's table once, some seconds after the engine starts, with Windows' background priority (processor and
 /// disk), then sleeps. Changes come from each drive's change journal: at every search, and once a minute so the journal never gets far ahead.</item>
 /// <item>In gamemode it does nothing by itself: no drive is read, and the changes wait in the journal until gamemode ends or something is searched.</item>
 /// <item>Turned off, the thread ends and all of its memory goes back at once.</item>
 /// </list>
-/// It knows the names of every user's files: whoever hands results to a program must check them against that program's user first.
+/// It knows the names of every user's files, so <see cref="Search"/> asks its caller about each path before it counts as a result, and never says how
+/// many names matched: that number alone would tell one user, letter by letter, what another one's files are called.
 /// </summary>
 internal sealed class FileIndex : IDisposable
 {
     const string KeyPath = @"Software\TheKOS\Search", ValueName = "Instant";
-    static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(15), Interval = TimeSpan.FromMinutes(1), RetryWait = TimeSpan.FromMinutes(10);
+    static readonly TimeSpan FirstWait = TimeSpan.FromSeconds(15), Interval = TimeSpan.FromMinutes(1);
+    internal static readonly TimeSpan RetryWait = TimeSpan.FromMinutes(10);
+    /// <summary>All drives together: about twenty million names. A drive that doesn't fit isn't indexed.</summary>
+    const long MaxBytes = 1L << 30;
     /// <summary>A drive with no change journal is read again this often.</summary>
     internal static readonly TimeSpan Reread = TimeSpan.FromMinutes(30);
     /// <summary>What a search may spend on each drive's changes; more than that waits for the thread.</summary>
@@ -88,7 +91,8 @@ internal sealed class FileIndex : IDisposable
         {
             if (!drives.Contains(v.Letter)) { Replace(v.Letter, null, stop); continue; }
             v.CatchUp(Timeout.Infinite, stop);
-            v.EndSearch();
+            if (v.Lost) Replace(v.Letter, null, stop);
+            else v.EndSearch();
         }
         foreach (var letter in drives.Order())
         {
@@ -101,7 +105,8 @@ internal sealed class FileIndex : IDisposable
         }
     }
 
-    internal static bool Due(IndexedVolume? v, long now) => v is null || v.Stale || !v.Followed && now - v.ReadAt >= Reread.TotalMilliseconds;
+    /// <summary>A drive to read. Not twice within <see cref="RetryWait"/>, even with a journal that goes round every minute.</summary>
+    internal static bool Due(IndexedVolume? v, long now) => v is null || v.Stale && now - v.ReadAt >= RetryWait.TotalMilliseconds || !v.Followed && now - v.ReadAt >= Reread.TotalMilliseconds;
 
     void Read(char letter, Dictionary<char, long> failed, CancellationToken stop)
     {
@@ -111,12 +116,14 @@ internal sealed class FileIndex : IDisposable
         try
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var v = IndexedVolume.Read(letter, stop);
+            long others;
+            lock (_lock) others = _volumes.Values.Where(x => x.Letter != letter).Sum(x => x.Size.Bytes);
+            var v = IndexedVolume.Read(letter, stop, MaxBytes - others);
             Replace(letter, v, stop);
             failed.Remove(letter);
             Log.Info($"File index: {letter}: {v.Size.Names:N0} names in {clock.ElapsedMilliseconds:N0} ms, {v.Size.Bytes / 1048576} MB{(v.Followed ? "" : "; it keeps no change journal, so it is read again every half hour")}.");
         }
-        catch (Exception ex) when (ex is Win32Exception or IOException or OutOfMemoryException)
+        catch (Exception ex) when (ex is not OperationCanceledException) // whatever a broken disk says ends with this drive
         {
             if (!failed.ContainsKey(letter)) Log.Warn($"File index: {letter}: can't be read, its files aren't found: {ex.Message}");
             failed[letter] = Environment.TickCount64;
@@ -144,21 +151,21 @@ internal sealed class FileIndex : IDisposable
     /// <summary>On, but some drive isn't read yet: a search may miss files.</summary>
     public bool Reading => _reading;
 
-    /// <summary>The first <paramref name="max"/> paths of each drive whose name contains a text, with the changes up to now, and how many names do.</summary>
-    public (List<string> Paths, int Total) Search(string text, int max)
+    /// <summary>
+    /// The first <paramref name="max"/> paths of each drive whose name contains a text, with the changes up to now.
+    /// <paramref name="visible"/> says whether the user who asks may see a path; when in doubt, no.
+    /// </summary>
+    public List<string> Search(string text, int max, Func<string, bool> visible)
     {
         List<IndexedVolume> volumes;
         lock (_lock) volumes = _volumes.Values.OrderBy(v => v.Letter).ToList();
         var paths = new List<string>();
-        var total = 0;
         foreach (var v in volumes)
         {
             v.CatchUp(SearchBudgetMs);
-            var (found, count) = v.Search(text, max);
-            paths.AddRange(found);
-            total += count;
+            paths.AddRange(v.Search(text, max, visible));
         }
-        return (paths, total);
+        return paths;
     }
 
     /// <summary>The status window's line: null when it is off.</summary>
@@ -183,13 +190,14 @@ internal sealed class FileIndex : IDisposable
         }
     }
 
-    /// <summary>With <see cref="_lock"/> held.</summary>
+    /// <summary>With <see cref="_lock"/> held. The drives are let go on another thread: one that doesn't answer may hold its last request for a while, and the engine's loop calls this.</summary>
     void Stop()
     {
         _running?.Cancel();
         _running = null;
-        foreach (var v in _volumes.Values) v.Dispose();
+        var volumes = _volumes.Values.ToList();
         _volumes.Clear();
+        ThreadPool.QueueUserWorkItem(_ => { foreach (var v in volumes) v.Dispose(); });
     }
 
     public void Dispose() { lock (_lock) Stop(); }

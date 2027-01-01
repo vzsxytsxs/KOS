@@ -92,6 +92,14 @@ public class NameIndexTests
     }
 
     [Fact]
+    public void ARecordNumberNoTableHasDoesntTakeTheMemory()
+    {
+        using var index = new NameIndex(64 << 20);
+        Assert.Throws<OutOfMemoryException>(() => index.Add(0x3FFFFFFF, NameIndex.Root, "x", false));
+        Assert.True(index.Bytes < 64 << 20);
+    }
+
+    [Fact]
     public void TypingOnFindsTheSameAsANewSearchAndSeesWhatWasAddedMeanwhile()
     {
         using var typed = new NameIndex();

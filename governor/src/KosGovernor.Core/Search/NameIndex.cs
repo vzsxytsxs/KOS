@@ -23,7 +23,8 @@ internal sealed unsafe class NameIndex : IDisposable
     const int Slack = 4096; // committed past the last name: the search loads 32 bytes at a time, at an offset of up to a needle's length
     internal const int MaxNeedle = 255 * 3;
 
-    readonly Block _names = new(int.MaxValue), _start = new(1L << 30), _parent = new(1L << 30), _record = new(1L << 30), _next = new(1L << 30), _head = new(1L << 32), _hits = new(1L << 26);
+    readonly Block _names, _start, _parent, _record, _next, _head, _hits;
+    readonly long _maxBytes;
     int _bytes, _slots, _records, _dead;
     byte[] _needle = [];
     int _hitCount, _searched; // how many slots the last search found, and how many there were then
@@ -35,6 +36,14 @@ internal sealed unsafe class NameIndex : IDisposable
     int* Chain => (int*)_next.P;
     int* Head => (int*)_head.P; // by record number: its first slot, or -1
     ulong* Hits => (ulong*)_hits.P; // a bit for each slot the last search found
+
+    /// <summary>More than <paramref name="maxBytes"/> is an OutOfMemoryException: a drive (a made-up one too) never takes the PC's memory.</summary>
+    public NameIndex(long maxBytes = 1L << 30)
+    {
+        _maxBytes = maxBytes;
+        Block New(long size) => new(this, size);
+        (_names, _start, _parent, _record, _next, _head, _hits) = (New(int.MaxValue), New(1L << 30), New(1L << 30), New(1L << 30), New(1L << 30), New(1L << 32), New(1L << 26));
+    }
 
     /// <summary>Names held now.</summary>
     public int Count => _slots - _dead;
@@ -94,12 +103,11 @@ internal sealed unsafe class NameIndex : IDisposable
 
     bool Same(int record, List<(int Parent, string Name, bool Folder)> names)
     {
+        ICollection<(int, string, bool)> now = names.Count > 8 ? names.ToHashSet() : names; // a file may have a thousand links
         var held = 0;
         for (var s = record < _records ? Head[record] : -1; s >= 0; s = Chain[s], held++)
         {
-            var (parent, folder, found) = ((int)(Parent[s] & ~FolderBit), (Parent[s] & FolderBit) != 0, false);
-            foreach (var n in names) found |= n.Parent == parent && n.Folder == folder && n.Name == NameOf(s);
-            if (!found) return false;
+            if (!now.Contains(((int)(Parent[s] & ~FolderBit), NameOf(s), IsFolder(s)))) return false;
         }
         return held == names.Count;
     }
@@ -144,9 +152,10 @@ internal sealed unsafe class NameIndex : IDisposable
     public string? PathOf(int slot)
     {
         var parts = new List<string>();
-        while (parts.Count < 1024) // a path is 32,767 characters at most; more levels than this is a loop
+        for (var length = 0; length < 32_767;) // the longest path Windows takes; a longer one is a loop
         {
             parts.Add(NameOf(slot));
+            length += parts[^1].Length + 1;
             var parent = (int)(Parent[slot] & ~FolderBit);
             if (parent == Root)
             {
@@ -386,12 +395,14 @@ internal sealed unsafe class NameIndex : IDisposable
     sealed class Block : IDisposable
     {
         const long Step = 256 * 1024;
+        readonly NameIndex _owner;
         readonly long _size;
         public byte* P { get; private set; }
         public long Committed { get; private set; }
 
-        public Block(long size)
+        public Block(NameIndex owner, long size)
         {
+            _owner = owner;
             _size = size;
             P = VirtualAlloc(null, (nuint)size, 0x2000 /* MEM_RESERVE */, 1 /* PAGE_NOACCESS */);
             if (P is null) throw new OutOfMemoryException();
@@ -404,7 +415,7 @@ internal sealed unsafe class NameIndex : IDisposable
         {
             ObjectDisposedException.ThrowIf(P is null, this);
             var to = Math.Min(_size, (bytes + Step - 1) / Step * Step);
-            if (bytes > to || VirtualAlloc(P + Committed, (nuint)(to - Committed), 0x1000 /* MEM_COMMIT */, 4 /* PAGE_READWRITE */) is null) throw new OutOfMemoryException();
+            if (bytes > to || _owner.Bytes + to - Committed > _owner._maxBytes || VirtualAlloc(P + Committed, (nuint)(to - Committed), 0x1000 /* MEM_COMMIT */, 4 /* PAGE_READWRITE */) is null) throw new OutOfMemoryException();
             Committed = to;
         }
 
