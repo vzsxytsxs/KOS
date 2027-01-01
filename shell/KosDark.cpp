@@ -115,11 +115,18 @@ namespace
     /// named a folder, which may be the one it's leaving.
     thread_local HWND t_asked;
     thread_local int t_times;
+    thread_local UINT_PTR t_later; // one at a time: several windows of a view ask at once
     void Later(HWND view, bool named)
     {
-        constexpr int Most = 20;
         if (view != t_asked) { t_asked = view; t_times = 0; }
-        if ((t_times += named ? 5 : 1) <= Most) SetTimer(nullptr, 0, named ? 120 : 30, [](HWND, UINT, UINT_PTR timer, DWORD) { KillTimer(nullptr, timer); if (t_times < Most && IsWindow(t_asked) && !GetPropW(t_asked, Mark)) DarkenChild(t_asked, 0); });
+        if (t_later || t_times >= 20) return;
+        t_times += named ? 5 : 1;
+        t_later = SetTimer(nullptr, 0, named ? 120 : 30, [](HWND, UINT, UINT_PTR timer, DWORD)
+        {
+            KillTimer(nullptr, timer);
+            t_later = 0;
+            if (IsWindow(t_asked) && !GetPropW(t_asked, Mark)) DarkenChild(t_asked, 0);
+        });
     }
 
     /// The view of one of Control Panel's pages this window is in, asked again until it is one; then the windows it had already are taken too.

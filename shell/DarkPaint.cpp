@@ -755,7 +755,7 @@ namespace
         if (part >= TKP_TRACK && part <= TKP_THUMBRIGHT && In(dc, TRACKBAR_CLASSW))
         {
             const auto slider = t_painting ? t_painting : WindowFromDC(dc);
-            const auto color = IsWindowEnabled(slider) ? g_accent : modern::Off;
+            const auto color = IsWindowEnabled(slider) ? g_accent.load() : modern::Off;
             if (part == TKP_TRACK || part == TKP_TRACKVERT)
             {
                 RECT thumb{};
