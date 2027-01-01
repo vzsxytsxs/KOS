@@ -94,7 +94,7 @@ rem with the processor alone. KosClipCore.dll: what is kept, the search, the pin
 rem (start\RowMotion.h), for the xUnit tests (exported by the DLL alone: KOS_CLIP_EXPORTS). No network library is linked.
 if not exist "%OUT%\clip" mkdir "%OUT%\clip"
 if not exist "%OUT%\clipcore" mkdir "%OUT%\clipcore"
-cl /nologo %CXXFLAGS% "%~dp0clip\KosClip.cpp" "%~dp0clip\ClipCore.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosClip.exe" /Fo"%OUT%\clip\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0clip\KosClip.manifest" /DELAYLOAD:version.dll /DELAYLOAD:oleacc.dll windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib dwmapi.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib version.lib advapi32.lib delayimp.lib || exit /b 1
+cl /nologo %CXXFLAGS% "%~dp0clip\KosClip.cpp" "%~dp0clip\ClipCore.cpp" "%~dp0start\StartCore.cpp" /Fe"%OUT%\KosClip.exe" /Fo"%OUT%\clip\\" %CFGLINK% /SUBSYSTEM:WINDOWS /DEPENDENTLOADFLAG:0x800 /MANIFEST:EMBED /MANIFESTINPUT:"%~dp0clip\KosClip.manifest" /DELAYLOAD:version.dll /DELAYLOAD:oleacc.dll windowsapp.lib user32.lib gdi32.lib d2d1.lib dwrite.lib dwmapi.lib windowscodecs.lib ole32.lib oleaut32.lib oleacc.lib shell32.lib shcore.lib version.lib advapi32.lib wer.lib delayimp.lib || exit /b 1
 cl /nologo %CXXFLAGS% /DKOS_CLIP_EXPORTS /LD "%~dp0clip\ClipCore.cpp" /Fe"%OUT%\KosClipCore.dll" /Fo"%OUT%\clipcore\\" %CFGLINK% user32.lib || exit /b 1
 rem KOS Tasks (tasks\): the task manager. It opens a process only for an action the user asks for, and asks for no elevation (its manifest). KosTasksCore.dll: Windows'
 rem process list read out of its buffer, the CPU and GPU arithmetic, the groups, the tree and the order, for the xUnit tests (exported by

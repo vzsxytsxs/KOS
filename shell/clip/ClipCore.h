@@ -51,6 +51,9 @@ namespace KosClip
     /// A clipboard whose owner asks that it isn't kept. canInclude: CanIncludeInClipboardHistory's DWORD when there is one; null with
     /// hasCanInclude when it couldn't be read, which counts as "don't".
     bool Private(bool excluded, bool viewerIgnore, bool hasCanInclude, const DWORD* canInclude);
+    /// The paths of a CF_HDROP block, one per line. False: not one that is whole (any program can write it, and DragQueryFileW trusts it),
+    /// or over MaxText. Read once from start to end: it is done with the clipboard open.
+    bool FilesOf(const void* block, size_t size, std::wstring& names);
     /// Text or a link (one http(s) address and nothing else).
     Kind KindOf(const std::wstring& text);
     std::wstring LineOf(const std::wstring& text);

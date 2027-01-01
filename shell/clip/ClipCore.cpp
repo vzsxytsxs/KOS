@@ -90,6 +90,38 @@ namespace KosClip
         return excluded || viewerIgnore || (hasCanInclude && (!canInclude || *canInclude == 0));
     }
 
+    bool FilesOf(const void* block, size_t size, std::wstring& names)
+    {
+        struct { DWORD Files; POINT At; BOOL NonClient, Wide; } head; // DROPFILES
+        names.clear();
+        if (size < sizeof head) return false;
+        memcpy(&head, block, sizeof head);
+        if (head.Files < sizeof head || head.Files >= size) return false;
+        const auto from = static_cast<const char*>(block) + head.Files;
+        const size_t unit = head.Wide ? sizeof(wchar_t) : 1, count = (size - head.Files) / unit;
+        const auto zero = [&](size_t i) { wchar_t c = 0; memcpy(&c, from + i * unit, unit); return c == 0; };
+        std::wstring out;
+        for (size_t at = 0; at < count;)
+        {
+            size_t end = at;
+            while (end < count && !zero(end)) end++;
+            if (end == count) return false; // no end: cut short, or not a list
+            if (end == at) { names = std::move(out); return !names.empty(); }
+            std::wstring name;
+            if (end - at > MaxText / sizeof(wchar_t)) return false;
+            if (head.Wide) { name.resize(end - at); memcpy(name.data(), from + at * unit, name.size() * unit); }
+            else
+            {
+                name.resize(static_cast<size_t>(MultiByteToWideChar(CP_ACP, 0, from + at, static_cast<int>(end - at), nullptr, 0)));
+                MultiByteToWideChar(CP_ACP, 0, from + at, static_cast<int>(end - at), name.data(), static_cast<int>(name.size()));
+            }
+            if ((out.size() + name.size() + 1) * sizeof(wchar_t) > MaxText) return false; // never a part of what was copied
+            if (!out.empty()) out += L'\n';
+            out += name;
+            at = end + 1;
+        }
+        return false;
+    }
     Kind KindOf(const std::wstring& text)
     {
         size_t from = 0, to = text.size();
@@ -337,6 +369,7 @@ namespace KosClip
 using namespace KosClip;
 #define EXPORT extern "C" __declspec(dllexport)
 EXPORT int KosClipPrivate(int excluded, int ignore, int has, int readable, DWORD value) { return Private(excluded != 0, ignore != 0, has != 0, readable ? &value : nullptr); }
+EXPORT int KosClipFiles(const uint8_t* block, int size, wchar_t* out, int max) { std::wstring s; if (!FilesOf(block, static_cast<size_t>(size), s)) return -1; wcsncpy_s(out, static_cast<size_t>(max), s.c_str(), _TRUNCATE); return static_cast<int>(s.size()); }
 EXPORT int KosClipKind(const wchar_t* text) { return static_cast<int>(KindOf(text)); }
 EXPORT int KosClipColor(const wchar_t* text) { unsigned c; return ColorOf(text, c) ? static_cast<int>(c) : -1; }
 EXPORT int KosClipManager(const wchar_t* exe) { return Listed(KnownManagers(), exe); }

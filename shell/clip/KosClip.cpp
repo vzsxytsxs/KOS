@@ -16,6 +16,7 @@
 #include <shellscalingapi.h>
 #include <shellapi.h>
 #include <shlobj.h>
+#include <werapi.h>
 #include <wincodec.h>
 #include <winrt/base.h>
 #include <atomic>
@@ -136,16 +137,27 @@ namespace
         CloseHandle(f);
         return bytes;
     }
+    bool g_pinnedKept = true; // false: the file is there and couldn't be read or put aside, so nothing is written over it
     void LoadPinned()
     {
         const auto path = PinnedPath();
         if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) return;
-        const auto file = ReadFileBytes(path, 1ll << 30);
+        WIN32_FILE_ATTRIBUTE_DATA about{};
+        Bytes file;
+        for (int t = 0; t < 20 && (file = ReadFileBytes(path, 1ll << 30)).empty(); t++) // a backup or an antivirus may hold it for a moment
+        {
+            if (GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &about) && !about.nFileSizeLow && !about.nFileSizeHigh) break;
+            Sleep(50);
+        }
+        if (file.empty() && (about.nFileSizeLow || about.nFileSizeHigh)) { g_pinnedKept = false; return; }
         // One that can't be read is put aside, never written over: it may be another Windows account's, from a copied profile.
-        if (file.empty() || !g_history.Load(file)) MoveFileExW(path.c_str(), (path + L".unreadable").c_str(), MOVEFILE_REPLACE_EXISTING);
+        if (!file.empty() && g_history.Load(file)) return;
+        for (int n = 1; n < 10; n++) if (MoveFileExW(path.c_str(), (path + L".unreadable" + (n > 1 ? std::to_wstring(n) : L"")).c_str(), 0)) return; // an earlier one stays
+        g_pinnedKept = false;
     }
     bool SavePinned()
     {
+        if (!g_pinnedKept) return false;
         const auto path = PinnedPath(), temp = path + L".tmp";
         SHCreateDirectoryExW(nullptr, path.substr(0, path.find_last_of(L'\\')).c_str(), nullptr);
         const auto file = g_history.Save();
@@ -209,19 +221,20 @@ namespace
         if (const void* p = GlobalLock(h)) { use(p, GlobalSize(h)); GlobalUnlock(h); }
     }
 
+    const uint8_t PngSignature[] = { 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A };
     std::shared_ptr<const Bytes> TakePicture(uint64_t& hash)
     {
         auto raw = std::make_shared<Bytes>();
         const size_t max = 160 * 1024 * 1024; // two 4K screens in one picture
         if (IsClipboardFormatAvailable(FormatPng))
-            WithData(FormatPng, [&](const void* p, size_t size) { if (size > 8 && size <= max) raw->assign(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + size); });
+            WithData(FormatPng, [&](const void* p, size_t size) { if (size > sizeof PngSignature && size <= max && memcmp(p, PngSignature, sizeof PngSignature) == 0) raw->assign(static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + size); });
         if (raw->empty())
             WithData(CF_DIB, [&](const void* p, size_t size)
             {
                 BITMAPINFOHEADER h;
                 if (size < sizeof h || size > max) return;
                 memcpy(&h, p, sizeof h);
-                if (h.biSize < sizeof h || h.biSize > size || h.biClrUsed > 256) return;
+                if (h.biSize < sizeof h || h.biSize > size || h.biClrUsed > 256 || h.biCompression == BI_JPEG || h.biCompression == BI_PNG) return;
                 const DWORD masks = h.biSize == sizeof h && h.biCompression == BI_BITFIELDS ? 12 : 0, palette = 4 * (h.biClrUsed ? h.biClrUsed : h.biBitCount <= 8 ? 1u << h.biBitCount : 0);
                 BITMAPFILEHEADER file{ 0x4D42, static_cast<DWORD>(sizeof(BITMAPFILEHEADER) + size), 0, 0, static_cast<DWORD>(sizeof(BITMAPFILEHEADER)) + h.biSize + masks + palette };
                 if (file.bfOffBits >= file.bfSize) return;
@@ -234,6 +247,7 @@ namespace
         return raw;
     }
 
+    std::wstring g_copier; // who made the last change, asked as it came: the owner, else the program in front (the listener's thread only)
     /// Reads the clipboard once; false: another program holds it, try again soon. The marks and the program are looked at before
     /// anything of the content is asked for.
     bool Take()
@@ -252,25 +266,23 @@ namespace
         const bool hasCan = IsClipboardFormatAvailable(FormatCanInclude);
         if (hasCan) WithData(FormatCanInclude, [&](const void* p, size_t size) { if (size >= sizeof can) { memcpy(&can, p, sizeof can); read = true; } });
         if (Private(IsClipboardFormatAvailable(FormatExclude), IsClipboardFormatAvailable(FormatIgnore), hasCan, read ? &can : nullptr)) return true;
-        const auto path = ImagePath(owner ? owner : GetForegroundWindow());
+        // Who copied: the clipboard's owner, asked again now that it can't change. Without one, the one noted when
+        // the copy was made, and the program in front now must not be an ignored one either. One that can't be told isn't kept.
+        const HWND by = GetClipboardOwner();
+        if (by == g_window) return true;
+        const auto path = by ? ImagePath(by) : g_copier;
+        if (path.empty()) return true;
         auto item = std::make_shared<Item>();
         item->Exe = path.substr(path.find_last_of(L'\\') + 1);
-        { std::lock_guard g(g_settingsLock); if (Listed(g_ignored, item->Exe)) return true; }
+        {
+            const auto now = by ? std::wstring() : ImagePath(GetForegroundWindow());
+            std::lock_guard g(g_settingsLock);
+            if (Listed(g_ignored, item->Exe) || Listed(g_ignored, now.substr(now.find_last_of(L'\\') + 1))) return true;
+        }
         if (IsClipboardFormatAvailable(CF_HDROP))
         {
             item->What = Kind::Files;
-            if (const auto drop = static_cast<HDROP>(GetClipboardData(CF_HDROP)))
-            {
-                const UINT n = DragQueryFileW(drop, ~0u, nullptr, 0);
-                for (UINT i = 0; i < n; i++)
-                {
-                    const UINT length = DragQueryFileW(drop, i, nullptr, 0);
-                    std::wstring name(length + 1, L'\0');
-                    name.resize(DragQueryFileW(drop, i, name.data(), length + 1));
-                    if ((item->Text.size() + name.size() + 1) * 2 > MaxText) { item->Text.clear(); break; } // never a part of what was copied
-                    item->Text += (i ? L"\n" : L"") + name;
-                }
-            }
+            WithData(CF_HDROP, [&](const void* p, size_t size) { FilesOf(p, size, item->Text); });
         }
         else if (IsClipboardFormatAvailable(CF_UNICODETEXT))
         {
@@ -305,6 +317,8 @@ namespace
         if (m == WM_CLIPBOARDUPDATE)
         {
             tries = 0;
+            const HWND owner = GetClipboardOwner();
+            g_copier = ImagePath(owner ? owner : GetForegroundWindow());
             if (!waiting) waiting = SetTimer(h, 1, 60, nullptr) != 0;
             PostMessageW(g_window, WmRetryKey, 0, 0);
             return 0;
@@ -314,7 +328,7 @@ namespace
             KillTimer(h, 1);
             waiting = false;
             bool done = true;
-            try { done = Take(); } catch (const std::bad_alloc&) {} // this one isn't kept
+            try { done = Take(); } catch (const std::exception&) {} // this one isn't kept
             if (!done && ++tries < 20) waiting = SetTimer(h, 1, 60 * tries, nullptr) != 0;
             return 0;
         }
@@ -336,8 +350,11 @@ namespace
     {
         com_ptr<IWICStream> stream; com_ptr<IWICBitmapDecoder> decoder; com_ptr<IWICBitmapFrameDecode> frame; com_ptr<IWICFormatConverter> converter;
         UINT w = 0, h = 0;
+        // Windows' own PNG and BMP decoders by name: left to choose, it would hand what any program copied to any codec installed.
+        const bool png = file.size() > sizeof PngSignature && memcmp(file.data(), PngSignature, sizeof PngSignature) == 0;
+        if (!png && (file.size() < 2 || file[0] != 'B' || file[1] != 'M')) return nullptr;
         if (FAILED(wic->CreateStream(stream.put())) || FAILED(stream->InitializeFromMemory(const_cast<BYTE*>(file.data()), static_cast<DWORD>(file.size())))
-            || FAILED(wic->CreateDecoderFromStream(stream.get(), nullptr, WICDecodeMetadataCacheOnDemand, decoder.put())) || FAILED(decoder->GetFrame(0, frame.put()))
+            || FAILED(CoCreateInstance(png ? CLSID_WICPngDecoder : CLSID_WICBmpDecoder, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(decoder.put()))) || FAILED(decoder->Initialize(stream.get(), WICDecodeMetadataCacheOnDemand)) || FAILED(decoder->GetFrame(0, frame.put()))
             || FAILED(frame->GetSize(&w, &h)) || !w || !h || w > 32768 || h > 32768) return nullptr;
         com_ptr<IWICBitmapSource> source = frame.as<IWICBitmapSource>();
         const double scale = maxW ? std::min({ 1.0, static_cast<double>(maxW) / w, static_cast<double>(maxH) / h }) : 1.0;
@@ -429,7 +446,7 @@ namespace
         std::lock_guard g(g_picturesLock);
         Picture p; p.Id = item->Id; p.From = item->Raw;
         g_toMake.push_back(std::move(p));
-        if (!g_making) { g_making = true; std::thread(MakePictures).detach(); }
+        if (!g_making) { std::thread(MakePictures).detach(); g_making = true; } // no thread: with the next picture
     }
 
     // ---------- the window: what it shows ----------
@@ -1097,7 +1114,7 @@ namespace
         return ok;
     }
 
-    double g_pasteAt;
+    double g_pasteAt; DWORD g_pasteCopy;
     void SendPaste()
     {
         std::vector<INPUT> in;
@@ -1114,12 +1131,14 @@ namespace
         const auto item = g_view[index];
         bool copied = false;
         try { copied = Copy(*item, plain); } catch (const std::bad_alloc&) {}
+        const DWORD copy = GetClipboardSequenceNumber();
         if (!copied) { g_message = Text::Busy(); Redraw(); return; }
         if (Refuses(g_target)) { g_message = Text::AdminTarget(); Redraw(); return; }
         const HWND target = g_target;
         if (target && IsWindow(target)) SetForegroundWindow(target); // while this window is in front: only then may it choose the next one
         Hide();
         g_pasteAt = Now();
+        g_pasteCopy = copy;
         if (target) SetTimer(g_window, PasteTimer, 10, nullptr);
     }
     /// The keys go only once the program behind really has the keyboard; never to another one that came in front instead.
@@ -1130,6 +1149,7 @@ namespace
         const bool there = GetForegroundWindow() == g_target && GetGUIThreadInfo(0, &g) && (g.hwndFocus || waited > 150); // 0: the one in front. A console's own thread isn't the one Windows names for it
         if (!there && waited < 1000) return;
         KillTimer(g_window, PasteTimer);
+        if (there && GetClipboardSequenceNumber() != g_pasteCopy) { Perf(L"paste not sent: something else was copied"); return; } // never another program's text
         if (there) { SendPaste(); Perf(L"paste sent after %.0f ms", waited); }
     }
 
@@ -1231,7 +1251,7 @@ namespace
         Refresh(false);
     }
 
-    LRESULT CALLBACK WindowProc(HWND h, UINT m, WPARAM w, LPARAM l)
+    LRESULT Handle(HWND h, UINT m, WPARAM w, LPARAM l)
     {
         switch (m)
         {
@@ -1327,11 +1347,31 @@ namespace
     }
 }
 
+namespace
+{
+    /// Out of memory, or of threads: this message is skipped, the list stays.
+    LRESULT CALLBACK WindowProc(HWND h, UINT m, WPARAM w, LPARAM l)
+    {
+        try { return Handle(h, m, w, l); } catch (const std::exception&) { return 0; }
+    }
+    /// What was copied must not reach an error report or a dump: a crash just ends the process (the engine starts it again).
+    /// shortcut: a fail-fast (heap corruption, a stack cookie) goes to Windows all the same: a report then leaves the heap out, a full dump
+    /// someone turned on (LocalDumps) doesn't. Nothing in the process can refuse that one.
+    void KeepOutOfReports()
+    {
+        SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+        SetUnhandledExceptionFilter([](EXCEPTION_POINTERS*) -> LONG { TerminateProcess(GetCurrentProcess(), 1); return EXCEPTION_EXECUTE_HANDLER; });
+        _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
+        WerSetFlags(WER_FAULT_REPORTING_FLAG_NOHEAP);
+    }
+}
+
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
 {
     g_instance = instance;
     const auto single = CreateMutexW(nullptr, TRUE, L"Local\\KosClip");
     if (!single || GetLastError() == ERROR_ALREADY_EXISTS) return 0;
+    KeepOutOfReports();
     g_perf = commandLine && wcsstr(commandLine, L"--perf");
     QueryPerformanceFrequency(&g_freq);
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;

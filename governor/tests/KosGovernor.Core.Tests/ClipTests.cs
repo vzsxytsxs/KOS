@@ -11,6 +11,7 @@ public class ClipTests : IDisposable
 {
     const string D = "KosClipCore.dll";
     [DllImport(D)] static extern int KosClipPrivate(int excluded, int ignore, int has, int readable, uint value);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosClipFiles(byte[] block, int size, char[] output, int max);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosClipKind(string text);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosClipColor(string text);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosClipManager(string exe);
@@ -287,6 +288,45 @@ public class ClipTests : IDisposable
         Assert.Equal(("Off", false), (Line(new()).State, Line(new()).Active));
         Assert.True(Line(new EngineFacts { Clip = "On" }).Active);
         Assert.False(Line(new EngineFacts { Clip = "KosClip.exe isn't beside the engine." }).Active);
+    }
+
+    static byte[] Drop(uint at, bool wide, byte[] names) => [.. BitConverter.GetBytes(at), .. new byte[12], .. BitConverter.GetBytes(wide ? 1 : 0), .. names];
+    static byte[] W(string s) => System.Text.Encoding.Unicode.GetBytes(s);
+    static string? FilesIn(byte[] block, int? size = null)
+    {
+        var c = new char[4096];
+        return KosClipFiles(block, size ?? block.Length, c, c.Length) < 0 ? null : new string(c, 0, Array.IndexOf(c, '\0'));
+    }
+
+    [Fact]
+    public void AFileList_IsReadWhole_WideOrNot()
+    {
+        Assert.Equal("C:\\a.txt\nD:\\ç", FilesIn(Drop(20, true, W("C:\\a.txt\0D:\\ç\0\0"))));
+        Assert.Equal("C:\\a.txt\nD:\\b", FilesIn(Drop(20, false, "C:\\a.txt\0D:\\b\0\0"u8.ToArray())));
+        Assert.Equal("C:\\a", FilesIn(Drop(24, true, [1, 2, 3, 4, .. W("C:\\a\0\0")])));
+    }
+
+    /// <summary>Any program can put any bytes there: DragQueryFileW ends the process on some of these.</summary>
+    [Fact]
+    public void AFileListThatIsBroken_IsRefused()
+    {
+        var names = W("C:\\a\0\0");
+        foreach (var at in new uint[] { 0, 19, (uint)(20 + names.Length), 0x7ffffff0, 0xffffffff }) Assert.Null(FilesIn(Drop(at, true, names)));
+        Assert.Null(FilesIn(Drop(20, true, W("C:\\never ends"))));
+        Assert.Null(FilesIn(Drop(20, true, W("C:\\one zero only\0"))));
+        Assert.Null(FilesIn(Drop(20, true, W("\0\0"))));
+        Assert.Null(FilesIn(Drop(20, true, [])));
+        Assert.Null(FilesIn(Drop(20, true, names), 19));
+        Assert.Null(FilesIn([], 0));
+    }
+
+    [Fact]
+    public void AHugeFileList_IsReadAtOnce_OrRefused()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Assert.NotNull(FilesIn(Drop(20, true, W(string.Concat(Enumerable.Repeat("a\0", 200_000)) + "\0")))); // 15 s with DragQueryFileW
+        Assert.Null(FilesIn(Drop(20, true, W(string.Concat(Enumerable.Repeat("a\0", 300_000)) + "\0")))); // over 1 MB
+        Assert.InRange(clock.ElapsedMilliseconds, 0, 2000);
     }
 
     [Fact]
