@@ -28,7 +28,7 @@
 namespace
 {
     using dark::Back, dark::Field, dark::Hot, dark::Text, dark::Dim, dark::Lines, dark::Mark;
-    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306, EdgeId = 0x4B4F5307, StaticId = 0x4B4F5308;
+    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306, ClassicId = 0x4B4F5309, EdgeId = 0x4B4F5307, StaticId = 0x4B4F5308;
     HBRUSH g_back, g_field, g_hot, g_lines;
     std::atomic<bool> g_started{ false };
     enum class Scope { None, App, Dialogs, Files };
@@ -89,6 +89,23 @@ namespace
         const auto state = draw.nmcd.uItemState;
         FillRect(draw.nmcd.hdc, &draw.nmcd.rc, state & (CDIS_HOT | CDIS_SELECTED | CDIS_CHECKED | CDIS_MARKED) ? g_hot : g_back);
         auto font = SelectObject(draw.nmcd.hdc, reinterpret_cast<HGDIOBJ>(SendMessageW(toolbar, WM_GETFONT, 0, 0)));
+        // A console's maximized document has its menu under its icon (Performance Monitor): a button too narrow for its name.
+        RECT words{};
+        DrawTextW(draw.nmcd.hdc, text, -1, &words, DT_CALCRECT | DT_SINGLELINE);
+        if (const auto client = words.right > draw.nmcd.rc.right - draw.nmcd.rc.left ? FindWindowExW(GetAncestor(toolbar, GA_ROOT), nullptr, L"MDIClient", nullptr) : nullptr)
+        {
+            const auto document = reinterpret_cast<HWND>(SendMessageW(client, WM_MDIGETACTIVE, 0, 0));
+            auto icon = reinterpret_cast<HICON>(document ? SendMessageW(document, WM_GETICON, ICON_SMALL2, 0) : 0);
+            if (!icon && document) icon = reinterpret_cast<HICON>(GetClassLongPtrW(document, GCLP_HICONSM));
+            if (icon)
+            {
+                const auto& at = draw.nmcd.rc;
+                const int size = GetSystemMetrics(SM_CXSMICON);
+                DrawIconEx(draw.nmcd.hdc, (at.left + at.right - size) / 2, (at.top + at.bottom - size) / 2, icon, size, size, 0, nullptr, DI_NORMAL);
+                SelectObject(draw.nmcd.hdc, font);
+                return CDRF_SKIPDEFAULT;
+            }
+        }
         SetBkMode(draw.nmcd.hdc, TRANSPARENT);
         SetTextColor(draw.nmcd.hdc, state & CDIS_DISABLED ? Dim : Text);
         DrawTextW(draw.nmcd.hdc, text, -1, &draw.nmcd.rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE | (state & CDIS_SHOWKEYBOARDCUES ? 0 : DT_HIDEPREFIX));
@@ -108,16 +125,19 @@ namespace
     /// The window's messages through one of the functions below, unless the program itself has already put one of its own in front of
     /// the window's class: the management console does, on its frames, trees and lists, directly or under one of the common controls',
     /// and drops what its function needs while the window is being destroyed (Task Scheduler and Computer Management crashed as they
-    /// closed). In other programs the common controls' own is only that (a property sheet), and goes with the rest.
-    void Subclass(HWND h, SUBCLASSPROC proc, UINT_PTR id)
+    /// closed). In other programs the common controls' own is only that (a property sheet), and goes with the rest. Never a window of
+    /// ATL's: its function is in memory ATL frees with the window.
+    void Subclass(HWND h, SUBCLASSPROC proc, UINT_PTR id, DWORD_PTR data = 0)
     {
         static const bool console = Named(nullptr, L"mmc.exe");
+        wchar_t cls[8] = {};
+        if (GetClassNameW(h, cls, 8) && (CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) == CSTR_EQUAL || CompareStringOrdinal(cls, 5, L"AtlAx", 5, TRUE) == CSTR_EQUAL)) return;
         const auto now = GetWindowLongPtrW(h, GWLP_WNDPROC);
         HMODULE module = nullptr;
         if (!GetPropW(h, Taken) && now != static_cast<LONG_PTR>(GetClassLongPtrW(h, GCLP_WNDPROC))
             && GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, reinterpret_cast<LPCWSTR>(now), &module)
             && (module == GetModuleHandleW(nullptr) || (console && Named(module, L"comctl32.dll")))) return;
-        if (SetWindowSubclass(h, proc, id, 0)) SetPropW(h, Taken, reinterpret_cast<HANDLE>(1));
+        if (SetWindowSubclass(h, proc, id, data)) SetPropW(h, Taken, reinterpret_cast<HANDLE>(1));
     }
 
     void Fill(HDC dc, HWND h, HBRUSH brush)
@@ -264,7 +284,7 @@ namespace
             if (!ownerDrawn)
             {
                 if (msg == WM_ERASEBKGND) return 1;
-                PAINTSTRUCT paint;
+                PAINTSTRUCT paint{};
                 auto dc = BeginPaint(h, &paint);
                 Fill(dc, h, g_back);
                 auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
@@ -322,7 +342,7 @@ namespace
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             auto dc = BeginPaint(h, &paint);
             RECT client;
             GetClientRect(h, &client);
@@ -393,7 +413,7 @@ namespace
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             if (const auto dc = BeginPaint(h, &paint)) PaintGroup(h, dc);
             EndPaint(h, &paint);
             return 0;
@@ -415,6 +435,109 @@ namespace
         return DefSubclassProc(h, msg, w, l);
     }
 
+    /// A control of a program without the common controls' newer version (the older Open window): Windows paints it from inside, in
+    /// white and 3D grays no theme changes.
+    bool Classic(HWND h) { return GetClassLongPtrW(h, GCLP_HMODULE) == reinterpret_cast<ULONG_PTR>(GetModuleHandleW(L"user32.dll")); }
+
+    void Frame(HDC dc, const RECT& rc, COLORREF color)
+    {
+        const auto old = SetDCBrushColor(dc, color);
+        FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+    }
+
+    /// A glyph of Windows' own symbol font: 6 the arrow of a drop-down list, b a check mark.
+    void Glyph(HDC dc, RECT rc, const wchar_t* glyph, COLORREF color)
+    {
+        const auto font = CreateFontW((std::min)(rc.right - rc.left, rc.bottom - rc.top), 0, 0, 0, FW_NORMAL, 0, 0, 0, SYMBOL_CHARSET, 0, 0, 0, 0, L"Marlett");
+        const auto old = SelectObject(dc, font);
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, color);
+        DrawTextW(dc, glyph, 1, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        SelectObject(dc, old);
+        DeleteObject(font);
+    }
+
+    void PaintClassicButton(HWND h, HDC dc)
+    {
+        RECT rc;
+        GetClientRect(h, &rc);
+        const auto style = GetWindowLongW(h, GWL_STYLE);
+        const auto type = style & BS_TYPEMASK;
+        const auto state = SendMessageW(h, BM_GETSTATE, 0, 0);
+        const bool push = type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON, enabled = IsWindowEnabled(h) != FALSE;
+        const auto color = enabled ? Text : Dim;
+        const UINT prefix = SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL ? DT_HIDEPREFIX : 0;
+        wchar_t text[256] = {};
+        GetWindowTextW(h, text, 256);
+        FillRect(dc, &rc, !push ? g_back : state & BST_PUSHED ? g_hot : g_field);
+        RECT words = rc;
+        if (push) Frame(dc, rc, type == BS_DEFPUSHBUTTON || (state & BST_FOCUS) ? RGB(150, 150, 150) : Lines);
+        else
+        {
+            const int size = (std::min)(MulDiv(13, GetDeviceCaps(dc, LOGPIXELSX), 96), static_cast<int>(rc.bottom));
+            RECT box{ 0, (rc.bottom - size) / 2, size, (rc.bottom - size) / 2 + size };
+            FillRect(dc, &box, g_field);
+            Frame(dc, box, enabled ? RGB(150, 150, 150) : Lines);
+            if (state & (BST_CHECKED | BST_INDETERMINATE)) Glyph(dc, box, L"b", state & BST_CHECKED ? color : Dim);
+            words.left = size + 4;
+        }
+        const auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
+        SetBkMode(dc, TRANSPARENT);
+        SetTextColor(dc, color);
+        DrawTextW(dc, text, -1, &words, DT_VCENTER | DT_SINGLELINE | prefix | (push ? DT_CENTER : DT_LEFT));
+        if ((state & BST_FOCUS) && !(SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+        {
+            if (push) InflateRect(&words, -3, -3);
+            else DrawTextW(dc, text, -1, &words, DT_SINGLELINE | DT_CALCRECT | prefix), OffsetRect(&words, 0, (rc.bottom - words.bottom) / 2);
+            SetBkColor(dc, Back);
+            DrawFocusRect(dc, &words);
+        }
+        SelectObject(dc, font);
+    }
+
+    LRESULT CALLBACK ClassicProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR combo)
+    {
+        if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, ClassicProc, ClassicId);
+        if (!dark::On() || msg == WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
+        if (!combo)
+        {
+            if (msg == WM_ERASEBKGND) return 1;
+            if (msg == WM_PAINT)
+            {
+                PAINTSTRUCT paint{};
+                if (const auto dc = BeginPaint(h, &paint)) PaintClassicButton(h, dc);
+                EndPaint(h, &paint);
+                return 0;
+            }
+            const auto result = DefSubclassProc(h, msg, w, l);
+            // Windows paints these at once, in its own colors.
+            if (msg == BM_SETSTATE || msg == BM_SETCHECK || msg == BM_SETSTYLE || msg == WM_SETTEXT || msg == WM_ENABLE || msg == WM_SETFOCUS || msg == WM_KILLFOCUS || msg == WM_UPDATEUISTATE
+                || msg == WM_LBUTTONUP || msg == WM_KEYUP || msg == WM_CAPTURECHANGED) InvalidateRect(h, nullptr, FALSE);
+            return result;
+        }
+        const auto result = DefSubclassProc(h, msg, w, l);
+        if (msg == WM_PAINT || msg == WM_LBUTTONDOWN || msg == WM_LBUTTONUP || msg == WM_CAPTURECHANGED || msg == WM_ENABLE || msg == WM_SETFOCUS || msg == WM_KILLFOCUS)
+        {
+            COMBOBOXINFO info{ sizeof info };
+            RECT rc;
+            GetClientRect(h, &rc);
+            if (const auto dc = GetComboBoxInfo(h, &info) ? GetDC(h) : nullptr)
+            {
+                Frame(dc, rc, Lines);
+                InflateRect(&rc, -1, -1);
+                Frame(dc, rc, Field);
+                if (!IsRectEmpty(&info.rcButton))
+                {
+                    FillRect(dc, &info.rcButton, g_field);
+                    Glyph(dc, info.rcButton, L"6", IsWindowEnabled(h) ? Text : Dim);
+                }
+                ReleaseDC(h, dc);
+            }
+        }
+        return result;
+    }
+
     /// A window's sunken or raised border, which Windows draws outside the program's own painting, in white and gray.
     LRESULT CALLBACK EdgeProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
@@ -431,7 +554,7 @@ namespace
         const bool etched = type == SS_ETCHEDHORZ || type == SS_ETCHEDVERT || type == SS_ETCHEDFRAME, text = type <= SS_RIGHT || type == SS_LEFTNOWORDWRAP;
         if (msg == WM_PAINT && dark::On() && (etched || (text && !IsWindowEnabled(h))))
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             RECT rc;
             GetClientRect(h, &rc);
             if (const auto dc = BeginPaint(h, &paint))
@@ -585,10 +708,14 @@ namespace
             const bool multiline = Is(cls, WC_EDITW) && (GetWindowLongW(h, GWL_STYLE) & ES_MULTILINE);
             SetWindowTheme(h, multiline || Is(cls, WC_LISTBOXW) || Is(cls, L"ComboLBox") ? L"DarkMode_Explorer" : L"DarkMode_CFD", nullptr);
             ParentColors(h);
+            if (Is(cls, WC_COMBOBOXW) && Classic(h)) Subclass(h, ClassicProc, ClassicId, 1);
         }
         else if (Is(cls, WC_BUTTONW))
         {
             const auto type = GetWindowLongW(h, GWL_STYLE) & BS_TYPEMASK;
+            const bool drawn = (GetWindowLongW(h, GWL_STYLE) & (BS_ICON | BS_BITMAP | BS_MULTILINE | BS_PUSHLIKE | BS_LEFTTEXT)) == 0
+                && (type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON || type == BS_CHECKBOX || type == BS_AUTOCHECKBOX || type == BS_3STATE || type == BS_AUTO3STATE);
+            if (drawn && Classic(h)) Subclass(h, ClassicProc, ClassicId);
             const bool push = type == BS_PUSHBUTTON || type == BS_DEFPUSHBUTTON || type == BS_SPLITBUTTON || type == BS_DEFSPLITBUTTON;
             // Push buttons have a dark theme; check boxes, radio buttons and group boxes take WM_CTLCOLOR* text colors only unthemed.
             if (push) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
@@ -659,6 +786,13 @@ namespace
         {
             Darken(h);
             EnumChildWindows(h, DarkenChild, 0);
+            // A console's pane on a thread that is still loading can't paint yet: what the window shows meanwhile, white, is painted over,
+            // its children too (they share one picture), and each paints itself when it can.
+            if (const auto dc = g_scope == Scope::App ? GetDCEx(h, nullptr, DCX_CACHE) : nullptr)
+            {
+                Fill(dc, h, g_back);
+                ReleaseDC(h, dc);
+            }
             RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
         }
         return TRUE;

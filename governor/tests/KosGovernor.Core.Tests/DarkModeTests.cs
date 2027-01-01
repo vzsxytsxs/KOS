@@ -166,6 +166,64 @@ public class DarkModeTests
         }
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string cls, string? title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr module, IntPtr data);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr hwnd);
+
+    /// <summary>A program that answers in the first moment is never painted over; one that doesn't is, only until it answers.</summary>
+    [Fact]
+    public void TheCoatIsOnlyForAProgramThatDoesNotAnswer_AndEndsWithIt()
+    {
+        var window = CreateWindowEx(0, "STATIC", null, 0x80000000, 0, 0, 100, 100, 0, 0, 0, 0); // WS_POPUP, never shown
+        Assert.NotEqual(IntPtr.Zero, window);
+        try
+        {
+            var quick = new Coat(window);
+            quick.Dispose();
+            Thread.Sleep(120);
+            Assert.Equal(0, quick.Times);
+
+            var slow = new Coat(window);
+            Assert.True(SpinWait.SpinUntil(() => slow.Times >= 2, 5000));
+            slow.Dispose();
+            var painted = slow.Times;
+            Thread.Sleep(120);
+            Assert.Equal(painted, slow.Times);
+        }
+        finally { DestroyWindow(window); }
+    }
+
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateBitmap(int w, int h, uint planes, uint bits, IntPtr data);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr what);
+    [DllImport("gdi32.dll")] static extern bool PatBlt(IntPtr dc, int x, int y, int w, int h, uint how);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr what);
+
+    /// <summary>What it paints is dark mode's background, over all of the window and nothing else.</summary>
+    [Fact]
+    public void TheCoatIsDarkModesBackground()
+    {
+        IntPtr dc = CreateCompatibleDC(0), bitmap = CreateBitmap(8, 8, 1, 32, 0);
+        var old = SelectObject(dc, bitmap);
+        try
+        {
+            Assert.True(PatBlt(dc, 0, 0, 8, 8, 0xFF0062)); // WHITENESS
+            Coat.Fill(dc, new NativeUi.Rect { Right = 6, Bottom = 6 });
+            var dark = Convert.ToUInt32(Color(0, "FFFFFF"), 16); // what white becomes in the DLL: a gray, the same in either order
+            Assert.Equal((dark, dark, 0xFFFFFFu), (GetPixel(dc, 0, 0), GetPixel(dc, 5, 5), GetPixel(dc, 6, 6)));
+        }
+        finally { SelectObject(dc, old); DeleteObject(bitmap); DeleteDC(dc); }
+    }
+
+    [Theory]
+    [InlineData("MMCMainFrame", null, 1, true)]
+    [InlineData("MMCMainFrame", null, 31, false)] // open for a while: what it shows stays
+    [InlineData("MMCMainFrame", true, 1, false)] // has the DLL already
+    [InlineData("#32770", null, 1, false)]
+    public void TheCoatIsForAWindowsProgramThatHasJustStarted(string windowClass, bool? loaded, int seconds, bool coated) =>
+        Assert.Equal(coated, DarkApps.Coated(windowClass, loaded, seconds * TimeSpan.TicksPerSecond));
+
     /// <summary>
     /// Another program's DLL in the same process that patches import tables too: KosShell.dll's own imports lead to its replacements, and
     /// those come back to KOS's. Here they lead straight there. Each replacement must still end in Windows' function (File Explorer's
@@ -350,6 +408,55 @@ public class DarkModeTests
     [InlineData(3, "FFFFFF", "202020")]
     [InlineData(3, "000000", "F0F0F0")]
     public void TheColorRule(int kind, string from, string to) => Assert.Equal(to, Color(kind, from));
+
+    /// <summary>A small icon kept on a white square: only the white that reaches its edge goes; the drawing and the white inside it stay.</summary>
+    [Theory]
+    [InlineData("""
+        .....
+        .###.
+        .#.#.
+        .###.
+        .....
+        """, """
+        -----
+        -###-
+        -#.#-
+        -###-
+        -----
+        """)]
+    [InlineData("""
+        .....
+        .###.
+        .#...
+        .###.
+        .....
+        """, """
+        -----
+        -###-
+        -#---
+        -###-
+        -----
+        """)] // open at one side: the ground runs in
+    [InlineData("""
+        #....
+        .....
+        .....
+        """, null)] // a corner that isn't white: a picture without that ground
+    public void AnIconsWhiteGroundGoes_NotTheWhiteInsideIt(string picture, string? without)
+    {
+        var rows = picture.ReplaceLineEndings("\n").Split('\n');
+        var (w, h) = (rows[0].Length, rows.Length);
+        var pixels = string.Concat(rows).Select(c => c == '#' ? 0x404040u : 0xFFFFFFu).ToArray();
+        var ground = new bool[w * h];
+        bool found;
+        unsafe
+        {
+            var f = (delegate* unmanaged<uint*, int, int, bool*, int>)NativeLibrary.GetExport(Dll, "DarkGroundOf");
+            fixed (uint* p = pixels) fixed (bool* g = ground) found = f(p, w, h, g) != 0;
+        }
+        Assert.Equal(without is not null, found);
+        if (without is not null) Assert.Equal(string.Concat(without.ReplaceLineEndings("\n").Split('\n')), string.Concat(string.Concat(rows).Select((c, i) => ground[i] ? '-' : c)));
+    }
 
     [Fact]
     public void EveryTextColorCanBeReadOnADarkField_AndEveryBackgroundTakesTheText()

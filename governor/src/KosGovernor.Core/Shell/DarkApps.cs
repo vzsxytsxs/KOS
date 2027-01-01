@@ -235,12 +235,14 @@ internal sealed unsafe class DarkApps
         // The thread is held open and checked to be that process's: a thread id reused by another process never gets the hook.
         using var owner = ThreadControl.Open((int)thread, Native.ThreadQueryLimited);
         if (owner is null || GetProcessIdOfThread(owner) != pid) return;
+        // Painted over from here until it answers. Made before the hook: nothing may fail between that and its removal.
+        using var coat = _target != null && proc == _proc && Coated(windowClass, loaded, DateTime.UtcNow.ToFileTimeUtc() - created) && !HighContrast() ? new Coat(hwnd) : null;
         var hook = SetWindowsHookEx(4, proc, _module, thread); // WH_CALLWNDPROC on that one thread
         if (hook == IntPtr.Zero) { Log.Warn($"{_label}: {app} (pid {pid}) couldn't be hooked (error {Marshal.GetLastWin32Error()})."); return; }
         bool answered;
         // WM_NULL, SMTO_ABORTIFHUNG: the hook runs in the app. Short: the tray thread waits (the killswitch hotkey arrives there too).
         try { answered = SendMessageTimeout(hwnd, 0, Mark, IntPtr.Zero, 2, _asked.ContainsKey(key) ? 200u : 1000u, out _) != IntPtr.Zero; }
-        finally { UnhookWindowsHookEx(hook); }
+        finally { UnhookWindowsHookEx(hook); coat?.Dispose(); }
         if (answered && LoadedBuild((int)pid) is true) { var waited = _asked.Remove(key); if (loaded is null || waited) Log.Info($"{_label}: KOS Shell in {app} (pid {pid})."); }
         // Busy (a console still loading): asked again at the next ticks or its next window, a few times; each holds the tray thread for its wait.
         else if (!answered)
@@ -250,6 +252,69 @@ internal sealed unsafe class DarkApps
             else { _seen[key] = false; Log.Warn($"{_label}: {app} (pid {pid}) didn't answer {asked} times; left as it is."); }
         }
         else Log.Warn($"{_label}: KOS Shell didn't load into {app} (pid {pid}).");
+    }
+
+    /// <summary>
+    /// Dark mode's background over another process's window, again and again while that process doesn't answer (a timer thread: the tray
+    /// thread is waiting). It ends by asking the window to paint itself, so nothing of the coat stays once the program answers, whether dark
+    /// mode got in or not. A program that answers in the first moment is never touched.
+    /// </summary>
+    internal sealed class Coat : IDisposable
+    {
+        const int Every = 40; // ms
+        const uint Background = 0x202020; // dark::Back (shell\DarkColor.h)
+        readonly IntPtr _hwnd;
+        readonly object _gate = new();
+        readonly Timer _timer;
+        bool _done;
+
+        public Coat(IntPtr hwnd)
+        {
+            _hwnd = hwnd;
+            _timer = new Timer(_ => Paint(), null, Every, Every);
+        }
+
+        internal int Times { get; private set; }
+
+        void Paint()
+        {
+            lock (_gate)
+            {
+                if (_done || !NativeUi.GetClientRect(_hwnd, out var client)) return;
+                var dc = GetDCEx(_hwnd, IntPtr.Zero, 2); // DCX_CACHE: over its children too, they share one picture
+                if (dc == IntPtr.Zero) return;
+                Fill(dc, client);
+                ReleaseDC(_hwnd, dc);
+                Times++;
+            }
+        }
+
+        internal static void Fill(IntPtr dc, NativeUi.Rect area)
+        {
+            SetDCBrushColor(dc, Background);
+            NativeUi.FillRect(dc, ref area, GetStockObject(18)); // DC_BRUSH
+        }
+
+        public void Dispose()
+        {
+            _timer.Dispose();
+            lock (_gate)
+            {
+                if (_done) return;
+                _done = true;
+                if (Times > 0) RedrawWindow(_hwnd, IntPtr.Zero, IntPtr.Zero, 0x85); // RDW_INVALIDATE, RDW_ERASE, RDW_ALLCHILDREN
+            }
+        }
+    }
+
+    /// <summary>The coat is for a program of Windows that has just started (a console shows itself white, then loads for a while): a dialog
+    /// answers at once, one that has the DLL paints itself, and one open for longer has something to show.</summary>
+    internal static bool Coated(string windowClass, bool? loaded, long age) => windowClass != Dialog && loaded is null && age < 30 * TimeSpan.TicksPerSecond;
+
+    static bool HighContrast()
+    {
+        var contrast = new HighContrastInfo { Size = Marshal.SizeOf<HighContrastInfo>() };
+        return SystemParametersInfo(0x42, contrast.Size, ref contrast, 0) && (contrast.Flags & 1) != 0; // SPI_GETHIGHCONTRAST, HCF_HIGHCONTRASTON
     }
 
     /// <summary>The DLL's rule for this exe (the command line is read only for rundll32).</summary>
@@ -376,6 +441,13 @@ internal sealed unsafe class DarkApps
     [DllImport("user32.dll", SetLastError = true)] static extern IntPtr SetWindowsHookEx(int id, IntPtr proc, IntPtr module, uint thread);
     [DllImport("user32.dll")] static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, IntPtr w, IntPtr l, uint flags, uint timeout, out IntPtr result);
+    [StructLayout(LayoutKind.Sequential)] struct HighContrastInfo { public int Size, Flags; public IntPtr Scheme; }
+    [DllImport("user32.dll")] static extern bool SystemParametersInfo(uint action, int size, ref HighContrastInfo info, uint change);
+    [DllImport("user32.dll")] static extern IntPtr GetDCEx(IntPtr hwnd, IntPtr region, uint flags);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+    [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
+    [DllImport("gdi32.dll")] static extern uint SetDCBrushColor(IntPtr dc, uint color);
+    [DllImport("gdi32.dll")] static extern IntPtr GetStockObject(int index);
     [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc proc, IntPtr l);
     [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
     [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr hwnd, uint flags);
