@@ -33,7 +33,7 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
   - The status bar shows CPU, processes, threads, handles and memory, and the result of each action.
 - **Processes**
   - Live list with icon, PID, CPU priority, I/O, memory, threads, status, boost, eco, affinity and CPU sets.
-  - Optional columns (Settings): *CPU %* (share of the whole machine since the last refresh), *Memory* (private working set), *GPU %* (busiest GPU engine of the process) and *VRAM* (dedicated GPU memory), the last two from the GPU performance counters and read only while one of them is shown or the details panel is open.
+  - Optional columns (Settings): *CPU %* (share of the whole machine since the last refresh), *Memory* (private working set), *GPU %* (busiest GPU engine of the process) and *VRAM* (the GPU memory Windows' Task Manager shows: the process's local memory, limited on each GPU by its dedicated one), the last two from the GPU performance counters and read only while one of them is shown or the details panel is open.
   - Search by name, PID or service. Clicking a column title sorts.
   - Each svchost expands to show the services it hosts.
   - Selecting a process opens the **details panel** at the bottom (X or Esc closes it; another selection switches it; with several selected it applies to all of them, like the menu):

@@ -225,7 +225,7 @@ public sealed class MainViewModel : ObservableObject
     public string NavToggleTooltip => _navCollapsed ? Txt.NavExpandTooltip : Txt.NavCollapseTooltip;
 
     /// <summary>
-    /// What the command line asks to open (KOS Start's buttons start the toolbox with these): "--page &lt;key&gt;" selects that page,
+    /// What the command line asks to open (KOS Start's buttons and KOS Engine's session notice start the toolbox with these; with one open already, it gets them): "--page &lt;key&gt;" selects that page,
     /// "--item &lt;catalog id&gt;" the page and tab that holds that setting, "--equalizer" Audio › Equalizer (KOS Engine's tray), "--every-game &lt;tab&gt;" Games › Every game on that tab (the
     /// equalizer's link) and "--game &lt;program or library id&gt;" that game's page (KOS Governor's links). Anything else, or a key no page
     /// has, opens Home as usual.
@@ -233,6 +233,7 @@ public sealed class MainViewModel : ObservableObject
     public bool OpenFromArguments(IReadOnlyList<string> args)
     {
         if (args is ["--equalizer"]) return OpenEqualizer();
+        SearchText = ""; // its results would stay over the page
         if (Pages.OfType<GamesPageViewModel>().FirstOrDefault() is { } games && GamesTarget(games, args) is { } open)
         {
             SelectedPage = games;
@@ -241,13 +242,17 @@ public sealed class MainViewModel : ObservableObject
         }
         var (page, tab) = Target(Pages, args);
         if (page is null) return false;
-        SelectedPage = page;
+        Show(page, SelectedPage, p => SelectedPage = p, Fire);
         if (tab is not null && page is CatalogPageViewModel catalog) catalog.SelectedTab = tab;
         return true;
     }
 
     /// <summary>"--equalizer" (KOS Engine's tray, also forwarded to a Toolbox already open): Audio on its Equalizer tab, read once.</summary>
-    public bool OpenEqualizer() => OpenEqualizer(Pages, SelectedPage, p => SelectedPage = p, Fire);
+    public bool OpenEqualizer()
+    {
+        SearchText = "";
+        return OpenEqualizer(Pages, SelectedPage, p => SelectedPage = p, Fire);
+    }
 
     /// <summary>
     /// The Audio page on its Equalizer tab: selected (its visit reads the tab), or, when it already is the page shown, read again here
@@ -256,11 +261,16 @@ public sealed class MainViewModel : ObservableObject
     internal static bool OpenEqualizer(IEnumerable<PageViewModel> pages, PageViewModel? selected, Action<PageViewModel> select, Action<Task> run)
     {
         if (pages.OfType<AudioPageViewModel>().FirstOrDefault() is not { } audio) return false;
-        var here = ReferenceEquals(selected, audio);
         audio.ShowEqualizer();
-        if (here) run(audio.RefreshAsync());
-        else select(audio);
+        Show(audio, selected, select, run);
         return true;
+    }
+
+    /// <summary>Selects a page, or, when it already is the one shown, reads it again (selecting it again would read nothing): a session just saved is there.</summary>
+    internal static void Show(PageViewModel page, PageViewModel? selected, Action<PageViewModel> select, Action<Task> run)
+    {
+        if (ReferenceEquals(selected, page)) run(page.RefreshAsync());
+        else select(page);
     }
 
     /// <summary>Opens what "--every-game &lt;tab&gt;" or "--game &lt;program or id&gt;" names on the Games page; null for other arguments. A game the

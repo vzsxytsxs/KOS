@@ -162,7 +162,7 @@ public sealed class PhoneWebGateTests
         return Encoding.UTF8.GetString(m.ToArray());
     }
 
-    static string Root()
+    internal static string Root()
     {
         var dir = AppContext.BaseDirectory;
         while (!File.Exists(Path.Combine(dir, "Directory.Build.props")) || !Directory.Exists(Path.Combine(dir, "governor"))) dir = Path.GetDirectoryName(dir)!;
