@@ -783,53 +783,16 @@ namespace
         {
             Darken(h);
             EnumChildWindows(h, DarkenChild, 0);
+            // A console's pane on a thread that is still loading can't paint yet: what the window shows meanwhile, white, is painted over,
+            // its children too (they share one picture), and each paints itself when it can.
+            if (const auto dc = g_scope == Scope::App ? GetDCEx(h, nullptr, DCX_CACHE) : nullptr)
+            {
+                Fill(dc, h, g_back);
+                ReleaseDC(h, dc);
+            }
             RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
         }
         return TRUE;
-    }
-
-    // ---- the first picture ----
-
-    std::atomic<HWND> g_veiled{ nullptr };
-
-    void Unveil()
-    {
-        const auto h = g_veiled.exchange(nullptr);
-        BOOL off = FALSE;
-        if (h) DwmSetWindowAttribute(h, DWMWA_CLOAK, &off, sizeof off);
-    }
-
-    /// A program shows its window before KOS Engine's hook reaches it, and a console goes on loading before it answers: a white window
-    /// first. Hidden by the desktop's composition from the hook's first message until dark mode has painted it. A timer on another
-    /// thread brings it back after a second whatever happens to this one. Only a program that has just started, once.
-    void Veil()
-    {
-        static std::atomic<bool> tried{ false };
-        if (tried.exchange(true) || g_started || Allowed() != Scope::App) return;
-        dark::ReadContrast();
-        FILETIME created, ignored, now;
-        if (!dark::On() || !GetProcessTimes(GetCurrentProcess(), &created, &ignored, &ignored, &ignored)) return;
-        GetSystemTimeAsFileTime(&now);
-        auto ticks = [](const FILETIME& t) { return static_cast<ULONGLONG>(t.dwHighDateTime) << 32 | t.dwLowDateTime; };
-        if (ticks(now) - ticks(created) > 10 * 10'000'000ull) return; // the switch turned on with the program open
-        HWND window = nullptr;
-        EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM l) -> BOOL
-        {
-            if (!IsWindowVisible(h) || !(GetWindowLongW(h, GWL_STYLE) & WS_CAPTION)) return TRUE;
-            *reinterpret_cast<HWND*>(l) = h;
-            return FALSE;
-        }, reinterpret_cast<LPARAM>(&window));
-        HMODULE self; // KOS Engine takes its hook away after a second: the timer's code has to stay
-        if (!window || !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&Unveil), &self)) return;
-        const auto timer = CreateThreadpoolTimer([](PTP_CALLBACK_INSTANCE, void*, PTP_TIMER) { Unveil(); }, nullptr, nullptr);
-        if (!timer) return; // no way back guaranteed: shown as it is
-        g_veiled = window;
-        BOOL on = TRUE;
-        if (FAILED(DwmSetWindowAttribute(window, DWMWA_CLOAK, &on, sizeof on))) { g_veiled = nullptr; return; }
-        ULARGE_INTEGER due;
-        due.QuadPart = static_cast<ULONGLONG>(-1000 * 10'000ll);
-        FILETIME at{ due.LowPart, due.HighPart };
-        SetThreadpoolTimer(timer, &at, 0, 0);
     }
 
     void Start(Scope scope)
@@ -887,21 +850,15 @@ namespace
         // The windows already open on this thread (the one KOS Engine hooked: the app's UI thread).
         Probe("open windows", nullptr);
         EnumWindows(DarkenOpen, 0);
-        if (const HWND veiled = g_veiled) RedrawWindow(veiled, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
     }
 }
 
 /// KOS Engine's thread hook: its WM_NULL starts dark mode in this process (once). Only that one: the hook also sees every message
 /// the app sends its own windows, and starting in the middle of the app's setup darkened controls it hadn't finished (the ODBC
-/// administrator crashed in odbccp32.dll). A message from another thread arrives only where the app takes messages. The others only
-/// hide the window until then.
+/// administrator crashed in odbccp32.dll). A message from another thread arrives only where the app takes messages.
 extern "C" LRESULT CALLBACK DarkHook(int code, WPARAM w, LPARAM l)
 {
-    if (code == HC_ACTION)
-    {
-        if (reinterpret_cast<const CWPSTRUCT*>(l)->message == WM_NULL) { Start(Allowed()); Unveil(); }
-        else Veil();
-    }
+    if (code == HC_ACTION && reinterpret_cast<const CWPSTRUCT*>(l)->message == WM_NULL) Start(Allowed());
     return CallNextHookEx(nullptr, code, w, l);
 }
 

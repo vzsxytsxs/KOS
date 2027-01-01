@@ -166,6 +166,32 @@ public class DarkModeTests
         }
     }
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowEx(int ex, string cls, string? title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr module, IntPtr data);
+    [DllImport("user32.dll")] static extern bool DestroyWindow(IntPtr hwnd);
+
+    /// <summary>A program that answers in the first moment is never painted over; one that doesn't is, only until it answers.</summary>
+    [Fact]
+    public void TheCoatIsOnlyForAProgramThatDoesNotAnswer_AndEndsWithIt()
+    {
+        var window = CreateWindowEx(0, "STATIC", null, 0x80000000, 0, 0, 100, 100, 0, 0, 0, 0); // WS_POPUP, never shown
+        Assert.NotEqual(IntPtr.Zero, window);
+        try
+        {
+            var quick = new Coat(window);
+            quick.Dispose();
+            Thread.Sleep(120);
+            Assert.Equal(0, quick.Times);
+
+            var slow = new Coat(window);
+            Assert.True(SpinWait.SpinUntil(() => slow.Times >= 2, 5000));
+            slow.Dispose();
+            var painted = slow.Times;
+            Thread.Sleep(120);
+            Assert.Equal(painted, slow.Times);
+        }
+        finally { DestroyWindow(window); }
+    }
+
     static readonly string[] On = [DarkApps.Windows], Both = [DarkApps.Windows, OtherDialogs];
     static bool Yes() => true;
     static bool No() => false;
