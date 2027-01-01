@@ -110,7 +110,7 @@ public class KosPowerPlansTests
             "d3d55efd-c1ff-424e-9dc3-441be7833010 0/0", "0b2d69d7-a2a1-449c-9680-f91c70521c60 0/0", "6738e2c4-e8a5-4a42-b16a-e040e769756e 0/0", "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e 900/-"];
         var plan = Plan(id);
         Assert.Equal(new Guid(scheme), plan.Scheme);
-        Assert.Equal([.. common, .. own], plan.Settings.Select(s => $"{s.Setting} {s.Ac}/{(s.Dc is { } dc ? dc : "-")}{(s.AcOneThread is { } one ? $"!{one}" : "")}"));
+        Assert.Equal([.. common, .. own], plan.Settings.Select(s => $"{s.Setting} {s.Ac}/{s.Dc?.ToString() ?? "-"}{(s.AcOneThread is { } one ? $"!{one}" : "")}"));
     }
 
     /// <summary>A value outside the list would only show when the plan is made: checked against this Windows, where it has the setting.</summary>
