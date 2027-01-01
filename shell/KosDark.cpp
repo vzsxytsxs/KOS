@@ -109,6 +109,16 @@ namespace
 
     BOOL CALLBACK DarkenChild(HWND h, LPARAM);
 
+    /// A tab makes its view's window before it says which folder it is: asked again a few times, every 30 ms.
+    thread_local HWND t_asked;
+    thread_local int t_times;
+    void Later(HWND view)
+    {
+        constexpr int Most = 20;
+        if (view != t_asked) { t_asked = view; t_times = 0; }
+        if (++t_times <= Most) SetTimer(nullptr, 0, 30, [](HWND, UINT, UINT_PTR timer, DWORD) { KillTimer(nullptr, timer); if (t_times < Most && IsWindow(t_asked) && !GetPropW(t_asked, Mark)) DarkenChild(t_asked, 0); });
+    }
+
     /// The view of one of Control Panel's pages this window is in, asked again until it is one; then the windows it had already are taken too.
     HWND Page(HWND h)
     {
@@ -123,7 +133,9 @@ namespace
             else if (Is(cls, L"ShellTabWindowClass"))
             {
                 if (!view || GetPropW(view, PageMark)) return view;
-                if (!asks || !ControlPanel(at) || !SetPropW(view, PageMark, reinterpret_cast<HANDLE>(1))) return nullptr;
+                if (!asks) return nullptr;
+                if (!ControlPanel(at)) { Later(view); return nullptr; }
+                if (!SetPropW(view, PageMark, reinterpret_cast<HANDLE>(1))) return nullptr;
                 DarkenChild(view, 0);
                 EnumChildWindows(view, DarkenChild, 0);
                 RedrawWindow(view, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
@@ -918,6 +930,7 @@ namespace
         const auto mark = reinterpret_cast<INT_PTR>(GetPropW(h, Mark));
         if (!mark || GetWindowThreadProcessId(h, nullptr) != GetCurrentThreadId()) return TRUE;
         RemovePropW(h, Mark);
+        RemovePropW(h, PageMark);
         wchar_t cls[32] = {};
         GetClassNameW(h, cls, 32);
         if (GetAncestor(h, GA_ROOT) == h)
