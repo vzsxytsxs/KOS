@@ -103,7 +103,7 @@ public class NameIndexTests
     public void AFullIndexCanStillBeSearched()
     {
         using var index = new NameIndex(8 << 20);
-        Assert.Throws<OutOfMemoryException>(() => { for (var i = 100; ; i++) index.Add(i, NameIndex.Root, $"file {i}", false); });
+        Assert.Throws<OutOfMemoryException>(() => { for (var i = 100; i < 10_000_000; i++) index.Add(i, NameIndex.Root, $"file {i}", false); });
         Assert.Equal([@"\file 777"], Found(index, "file 777").Take(1));
     }
 
