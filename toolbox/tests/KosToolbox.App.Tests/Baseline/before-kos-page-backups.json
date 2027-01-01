@@ -1,0 +1,20 @@
+{
+  "transparent-taskbar": {
+    "Original": {
+      "TakenAt": "2026-12-01T12:00:00.0000000-03:00",
+      "Option": "off",
+      "Values": {
+        "reg:HKCU\\Software\\TheKOS\\Shell\\TransparentTaskbar": null,
+        "reg:HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\EnableTransparency": "0"
+      }
+    },
+    "Previous": {
+      "TakenAt": "2026-12-01T12:00:00.0000000-03:00",
+      "Option": "blur",
+      "Values": {
+        "reg:HKCU\\Software\\TheKOS\\Shell\\TransparentTaskbar": "2",
+        "reg:HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\EnableTransparency": "1"
+      }
+    }
+  }
+}

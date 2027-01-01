@@ -189,8 +189,8 @@
       "description": "Uma tela cheia para a TV ou o sofá, usada com o controle: escolha e abra os seus jogos, marque favoritos e mude o som, o gamemode e a energia sem teclado nem mouse (eles também funcionam). O botão do logo do controle abre; com um jogo aberto, um toque leva ao modo sofá e outro toque volta ao jogo. Segurar o botão com um jogo na frente abre o painel rápido sobre ele, mesmo com o painel rápido desligado, com os itens escolhidos para ele, incluindo os botões do Stream Deck e o perfil da GPU. Também está no menu Iniciar, como KOS Couch. Ligado: o KOS Engine lê os controles e mantém o KosCouch.exe (ao lado do engine) pronto e escondido, para abrir na hora. Só com um controle conectado: o KosCouch.exe fica fechado enquanto nenhum controle está conectado (o engine continua procurando um a cada dois segundos), inicia quando um é conectado e fecha 10 minutos depois de o último sair, a não ser que o modo sofá esteja aberto; o KOS Couch do menu Iniciar continua abrindo, em poucos segundos. Desligado: os dois param em poucos segundos. É uma janela própria, sem direitos de administrador: nada é carregado em um jogo. Precisa do KOS Engine rodando.",
       "options": {"off": "Desligado", "on": "Ligado", "controller": "Só com um controle conectado"}
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "options": [
       {"key": "off", "label": "Off"},
@@ -213,8 +213,8 @@
       "description": "Por quanto tempo o botão do logo é segurado até contar como segurar em vez de um toque. O toque abre o modo sofá, ou alterna entre ele e o jogo. Segurar com um jogo na frente abre o painel rápido sobre o jogo, usado com o controle; alguns jogos continuam lendo os botões do controle enquanto ele está aberto. A Steam também responde ao botão do logo: em um jogo aberto por ela, o overlay dela pode abrir no mesmo aperto. A Steam tem duas opções sobre isso: Configurações › Controle › \"Botão Guia coloca Steam em 1º plano\" e Configurações › Em jogo › \"Ativar o Painel Steam dentro do jogo\" (o painel inteiro, o do teclado também). O cartão Controles do modo sofá pode mudar a segunda para você.",
       "options": {"300": "0,3 s", "500": "0,5 s", "750": "0,75 s", "1000": "1 s"}
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "options": [
       {"key": "300", "label": "0.3 s"},
@@ -238,8 +238,8 @@
       "description": "Para um controle cujo botão do logo não pode ser lido, ou que não tem um: segurar esta combinação por 1 segundo faz o que um toque no botão do logo faz. View e Menu são os dois botões pequenos no meio do controle; a outra opção é apertar os dois analógicos para dentro ao mesmo tempo. Desligado deixa só o botão do logo.",
       "options": {"view-menu": "View + Menu", "sticks": "Os dois analógicos apertados", "off": "Desligado"}
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "options": [
       {"key": "view-menu", "label": "View + Menu"},
@@ -262,8 +262,8 @@
       "description": "O som que o modo sofá faz ao abrir: um de dois. É a mesma escolha de Som de abertura na aba Controles do modo sofá, que toca cada um quando você escolhe; uma mudança feita aqui é ouvida na próxima vez que o modo sofá abrir. Os sons do menu são desligados lá, na linha acima.",
       "options": {"default": "Padrão", "alternative": "Alternativo"}
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "options": [
       {"key": "default", "label": "Default"},
@@ -284,8 +284,8 @@
       "name": "Modo sofá: botão de captura",
       "description": "O botão de captura de um controle PlayStation (Share no DualShock 4, Create no DualSense): um toque salva um print do KOS, segurar (pelo mesmo tempo do botão do logo) salva o clipe do replay instantâneo; com o replay desligado, um aviso diz como ligar. Funciona sobre um jogo com o modo sofá fechado, como o botão do logo, enquanto o modo sofá está ligado. O botão Share do controle do Xbox não pode ser lido sem driver, então fica com o Windows. Alguns jogos usam esse botão como menu ou mapa: eles continuam recebendo."
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "Capture", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
@@ -303,8 +303,8 @@
       "description": "Depois deste tempo sem nenhum botão, tecla ou mouse, a janela do modo sofá escurece por cima (só a janela dele: o brilho e o gama da tela não mudam); qualquer botão volta, e esse primeiro toque não faz mais nada. Enquanto alguém usa o controle, o modo sofá avisa o Windows que a tela está em uso, para ela não apagar no meio do uso (o Windows não conta o controle como uso); parado, ele para de avisar, e o Windows apaga a tela no tempo do plano de energia. Se esse tempo for menor que este, o modo sofá escurece um pouco antes dele. Uma proteção de tela ainda começa no tempo dela. Nada disso acontece com um jogo na frente.",
       "options": {"off": "Desligado", "2": "2 minutos", "5": "5 minutos", "10": "10 minutos", "15": "15 minutos"}
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "options": [
       {"key": "off", "label": "Off"},
@@ -328,8 +328,8 @@
       "name": "Modo sofá: abrir já em Modo TV",
       "description": "O modo sofá abre em Modo TV: a imagem só na TV, o som na saída dela e o HDR como escolhido (Controles › Modo TV › Configurar, no modo sofá, onde a TV e a saída são escolhidas na primeira vez). Como no botão, tudo volta depois de 15 s se você não apertar A, e volta ao que era quando o modo sofá fecha; o que foi mudado à mão nesse meio-tempo fica como está, e o aviso diz."
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Couch", "name": "TvAtStart", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
@@ -347,8 +347,8 @@
       "description": "O que o Modo TV faz com o HDR da TV: deixa como está, liga ou desliga. Volta ao que era quando o Modo TV termina. A TV e a saída de som dela se escolhem no modo sofá (Controles › Modo TV › Configurar), entre as telas e saídas ligadas na hora.",
       "options": {"as-is": "Como está", "on": "Ligado", "off": "Desligado"}
     },
-    "page": "windows",
-    "tab": "Gaming",
+    "page": "kos",
+    "tab": "Couch mode",
     "group": "Couch mode",
     "options": [
       {"key": "as-is", "label": "As it is"},

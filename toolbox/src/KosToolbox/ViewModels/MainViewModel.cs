@@ -58,7 +58,7 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>The sidebar: each category's entries, by page key, in order. A page not here is a tab of an entry (Tabbed) or at the foot.</summary>
     internal static readonly (string Key, string[] Pages)[] Layout =
     [
-        ("overview", ["home", "games"]),
+        ("overview", ["home", "games", "kos"]),
         ("windows", ["windows", "power", "network", "services", "startup", "windows-update"]),
         ("hardware", ["gpu", "peripherals", "audio", "devices", "bios", "partitions"]),
         ("apps", ["install", "debloat", "cleanup", "tools"]),
@@ -138,6 +138,8 @@ public sealed class MainViewModel : ObservableObject
         var games = new GamesPageViewModel();
         GamesPageViewModel.OpenEveryGame = tab => { SelectedPage = games; Fire(games.OpenEveryGameAsync(tab)); };
         var settings = new SettingsViewModel();
+        var phone = new PhonePageViewModel(); // KOS Engine's phone API: on/off, pairing QR code, paired phones
+        var kos = new KosPageViewModel(ItemsOf(Core.Catalog.Pages.Kos), KosApps(KosAppLinks(), () => OpenEqualizer(), () => SelectedPage = phone));
         var home = new HomeViewModel { GamesSource = () => games.HomeAsync(), OpenGames = () => SelectedPage = games };
         var hardware = new HomeHardwareViewModel(home); // Home's second tab: the devices' details, over Home's own sampler
         home.OpenHardware = () => SelectedPage = hardware;
@@ -148,6 +150,7 @@ public sealed class MainViewModel : ObservableObject
             home,
             hardware,
             kosState, // what Windows Update, sfc or DISM put back
+            kos, // what only KOS has: Start menu, taskbar, panels, dark mode, couch mode, apps
             games, // the launchers' games (KOS Engine's library), what gamemode changes for every game and for each one
             new CatalogPageViewModel(Core.Catalog.Pages.Windows, Txt.PageWindows, "", Txt.PageWindowsSubtitle, ItemsOf(Core.Catalog.Pages.Windows)),
             new PowerPageViewModel(ItemsOf(Core.Catalog.Pages.Power)),
@@ -160,7 +163,7 @@ public sealed class MainViewModel : ObservableObject
             new DevicesPageViewModel(),
             new PartitionsPageViewModel(), // partitioner v1 and Windows install (DISM apply, USB stick)
             new BiosPageViewModel(), // BIOS settings through SCEWIN, with a backup on every write
-            new PhonePageViewModel(), // KOS Engine's phone API: on/off, pairing QR code, paired phones
+            phone,
             setup,
             new WindowsUpdatePageViewModel(), // search, install and hide updates while Windows Update stays off
             new DebloatPageViewModel(),
@@ -195,6 +198,24 @@ public sealed class MainViewModel : ObservableObject
         new("app-firewall", Txt.AppFirewallLink, "", Txt.AppFirewallSubtitle, "firewall", "KosFirewall.exe"),
         new("app-builder", Txt.AppBuilderLink, "", Txt.AppBuilderSubtitle, "builder", "KosBuilder.exe"),
     ];
+
+    /// <summary>The cards of KOS › KOS apps: the apps with a window of their own, and the two that are pages here.</summary>
+    internal static IReadOnlyList<KosApp> KosApps(AppLinkViewModel[] links, Action openEqualizer, Action openPhone)
+    {
+        KosApp Link(string key, string title, string text, string glyph) => new(title, text, glyph, links.Single(l => l.Key == key).OpenCommand);
+        KosApp App(string title, string text, string glyph, string folder, string exe) => new(title, text, glyph, new AppLinkViewModel(folder, title, glyph, text, folder, exe).OpenCommand);
+        return
+        [
+            Link("app-governor", "KOS Governor", Txt.KosAppGovernor, "\uE9D9"),
+            Link("app-firewall", Txt.AppFirewall, Txt.KosAppFirewall, "\uEA18"),
+            App("KOS Tasks", Txt.KosAppTasks, "\uE9F5", "tasks", "KosTasks.exe"),
+            new("KOS Equalizer", Txt.KosAppEqualizer, "\uE9E9", new RelayCommand(openEqualizer)),
+            App(Txt.WhatsNewPhotosTitle, Txt.KosAppPhotos, "\uE91B", "photos", "KosPhotos.exe"),
+            App(Txt.WhatsNewVideoTitle, Txt.KosAppVideo, "\uE714", "video", "KosVideo.exe"),
+            new(Txt.KosAppPhoneName, Txt.KosAppPhone, "\uE8EA", new RelayCommand(openPhone)),
+            Link("app-builder", "KOS Builder", Txt.KosAppBuilder, "\uE7B8"),
+        ];
+    }
 
     /// <summary>The categories, each with its pages.</summary>
     public IReadOnlyList<NavListViewModel> NavGroups { get; }

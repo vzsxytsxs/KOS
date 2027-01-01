@@ -14,10 +14,10 @@ namespace KosToolbox.App.Tests;
 public sealed class NavLayoutTests
 {
     /// <summary>The page keys of the Toolbox before the regroup (main 75e1143), in that sidebar's order, and the pages added since:
-    /// Home's hardware details, a tab of their own, and the change history and About, tabs of Settings after Phone (item 3).</summary>
+    /// Home's hardware details, a tab of their own, and the change history and About, tabs of Settings after Phone (item 3); and the KOS page, after Games.</summary>
     static readonly string[] Before =
     [
-        "home", "home-hardware", "kos-state", "games", "windows", "power", "gpu", "network", "peripherals", "audio", "startup", "services", "devices",
+        "home", "home-hardware", "kos-state", "games", "kos", "windows", "power", "gpu", "network", "peripherals", "audio", "startup", "services", "devices",
         "partitions", "bios", "phone", "install", "windows-update", "debloat", "tools", "cleanup", "latency", "slow", "stability", "settings", "history", "about",
     ];
 
@@ -53,7 +53,7 @@ public sealed class NavLayoutTests
         string Entries(NavListViewModel g) => string.Join(" ", g.Pages.Select(p => p.Key));
         Assert.Equal(
         [
-            "overview: home games",
+            "overview: home games kos",
             "windows: windows power network services startup windows-update",
             "hardware: gpu peripherals audio devices bios partitions",
             "apps: install debloat cleanup tools",
@@ -63,8 +63,8 @@ public sealed class NavLayoutTests
         Assert.Equal("settings", Entries(bar.Foot));
         Assert.Equal("", bar.Foot.Title); // no name to close it by
 
-        // nothing lost, nothing twice: the same 24 keys, Home's hardware tab and the two tabs Settings gained, an entry's tabs right after it (Home first: the page the window opens on)
-        Assert.Equal(27, Before.Length);
+        // nothing lost, nothing twice: the same 24 keys, Home's hardware tab, the two tabs Settings gained and KOS, an entry's tabs right after it (Home first: the page the window opens on)
+        Assert.Equal(28, Before.Length);
         Assert.Equal(Before.Order(), bar.Pages.Select(p => p.Key).Order());
         Assert.Equal(["home", "home-hardware", "kos-state", "games"], bar.Pages.Take(4).Select(p => p.Key));
         Assert.Equal(["settings", "phone", "history", "about"], bar.Pages.TakeLast(4).Select(p => p.Key));
@@ -147,7 +147,7 @@ public sealed class NavLayoutTests
         foreach (var key in Before)
             data.Add(key, key switch
             {
-                "home" or "home-hardware" or "kos-state" or "games" => "overview/" + (key == "games" ? "games" : "home"),
+                "home" or "home-hardware" or "kos-state" or "games" or "kos" => "overview/" + (key is "games" or "kos" ? key : "home"),
                 "windows" or "power" or "network" or "services" or "startup" or "windows-update" => "windows/" + key,
                 "gpu" or "peripherals" or "audio" or "devices" or "bios" or "partitions" => "hardware/" + key,
                 "install" or "debloat" or "cleanup" or "tools" => "apps/" + key,

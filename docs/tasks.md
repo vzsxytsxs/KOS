@@ -92,7 +92,7 @@ Toolbox has that (Services, with its snapshots, and Startup), and the menu opens
 
 ## In place of Windows' Task Manager
 
-KOS Toolbox › Tweaks › System › *KOS Tasks as the Task Manager*. On, Ctrl+Shift+Esc, the taskbar's menu and everything else that starts `taskmgr.exe`
+KOS Toolbox › KOS › KOS apps › *KOS Tasks as the Task Manager*. On, Ctrl+Shift+Esc, the taskbar's menu and everything else that starts `taskmgr.exe`
 open KOS Tasks. It is off until you turn it on: the image, a new install and *Apply KOS defaults* leave the task manager as it is.
 
 - It is Windows' own way to start another program instead: the value `Debugger` of

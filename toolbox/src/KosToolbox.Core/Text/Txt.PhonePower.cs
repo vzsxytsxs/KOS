@@ -32,7 +32,7 @@ public static partial class Txt
     public static string PhonePanelTurnOff => L("Turn off the phone panel", "Desligar o painel do celular");
     public static string PhonePanelOffText => L("Shows the phone's battery, notifications and controls beside the quick panel. It also has to be turned on in the phone's app.", "Mostra a bateria, as notificações e os controles do celular ao lado do painel rápido. Também precisa ser ligado no app do celular.");
     public static string PhonePanelNoApi => L("Needs the phone API: turn on the switch at the top of this page.", "Precisa da API do celular: ligue o interruptor no topo desta página.");
-    public static string PhonePanelNoStart => L("Needs KOS Start as the Start menu: choose it in Tweaks › Visuals › Start menu.", "Precisa do KOS Start como menu Iniciar: escolha-o em Ajustes › Visual › Menu Iniciar.");
+    public static string PhonePanelNoStart => L("Needs KOS Start as the Start menu: choose it in KOS › Start menu.", "Precisa do KOS Start como menu Iniciar: escolha-o em KOS › Menu Iniciar.");
     public static string PhonePanelWaiting => L("On, waiting for the phone: in its KOS app, turn on Show on the PC.", "Ligado, esperando o celular: no app do KOS, ligue Mostrar no PC.");
     public static string PhonePanelConnected(string phone) => L($"Connected: {phone}.", $"Conectado: {phone}.");
     public static string PhonePanelTurnedOn => L("Phone panel on. Now turn on Show on the PC in the phone's app.", "Painel do celular ligado. Agora ligue Mostrar no PC no app do celular.");

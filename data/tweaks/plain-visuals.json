@@ -81,8 +81,8 @@
       "description": "Como a barra de tarefas é desenhada, no estilo do Windows 10 ou do Windows 11: a aparência do próprio Windows, transparente, com desfoque ou acrílica (fosca e quase só a cor, como a do próprio Windows). Desfoque e Acrílico precisam dos efeitos de transparência, que são ligados ao escolhê-los (o Iniciar e os menus também ficam translúcidos; voltar para outro estilo os deixa ligados); enquanto estiverem desligados, a barra fica transparente. O KOS Engine aplica o estilo e o mantém enquanto roda; para a barra de tarefas do Windows 11, ele carrega o KOS Shell (KosShell.dll, ao lado do engine) no Explorer. Windows devolve à barra de tarefas a aparência dela. Se o Explorer fechar logo depois de o KOS Shell carregar, ele não é carregado de novo até isto ser posto em Windows e de volta.",
       "options": {"off": "Windows", "on": "Transparente", "blur": "Desfoque", "acrylic": "Acrílico"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar",
     "options": [
       {"key": "off", "label": "Windows"},
@@ -112,8 +112,8 @@
       "description": "Uma cor sobre o estilo da barra de tarefas (não sobre a aparência do próprio Windows): preto em três intensidades, ou a cor de destaque do Windows a meia intensidade. Acrílico sem tom é cinza-escuro. Com Transparente, o menu de ícones ocultos (^) do Windows 11 recebe o mesmo: transparente com este tom.",
       "options": {"none": "Nenhum", "light": "Preto, claro", "medium": "Preto, médio", "dark": "Preto, escuro", "accent": "Cor de destaque"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar",
     "options": [
       {"key": "none", "label": "None"},
@@ -140,8 +140,8 @@
       "description": "Com um estilo de barra de tarefas ligado, os fundos dos botões ao passar o mouse e ativos da barra de tarefas do Windows 11 (apps, Iniciar e a bandeja) e a linha sob os apps abertos em branco ou na cor de destaque do Windows, na intensidade do próprio Windows. A barra de tarefas do Windows 10 mantém os seus.",
       "options": {"windows": "Windows", "white": "Branco", "accent": "Cor de destaque"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar",
     "options": [
       {"key": "windows", "label": "Windows"},
@@ -165,8 +165,8 @@
       "name": "Widget da barra de tarefas (KOS Bar)",
       "description": "Leituras pequenas na barra de tarefas, no estilo do Windows 10 ou do Windows 11: o que está tocando, CPU, memória, GPU, temperaturas e as baterias dos seus dispositivos; as chaves abaixo escolhem quais. Cada parte fica onde você a arrasta na barra de tarefas. Enquanto isto está ligado, o KOS Engine mantém o KosBar.exe (ao lado do engine) rodando e o fecha ao desligar, em poucos segundos. É uma janela própria na barra de tarefas: nada é carregado no Explorer nem em um jogo. Precisa do KOS Engine rodando."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "Enabled", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
@@ -183,8 +183,8 @@
       "name": "KOS Bar: tocando agora",
       "description": "O que está tocando, pelos controles de mídia do Windows: título, capa, voltar, tocar/pausar e avançar. Um clique no título ou na capa traz a janela do player para a frente. Um programa que não aparece nos controles de mídia do Windows também não aparece aqui."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "custom", "class": "BarPartSetting", "args": ["1"], "targets": {"on": "1", "off": "0"}}
@@ -201,8 +201,8 @@
       "name": "KOS Bar: uso da CPU",
       "description": "O uso da CPU, em porcentagem."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "custom", "class": "BarPartSetting", "args": ["2"], "targets": {"on": "1", "off": "0"}}
@@ -219,8 +219,8 @@
       "name": "KOS Bar: memória",
       "description": "A memória em uso, em porcentagem."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "custom", "class": "BarPartSetting", "args": ["4"], "targets": {"on": "1", "off": "0"}}
@@ -237,8 +237,8 @@
       "name": "KOS Bar: uso da GPU",
       "description": "O uso da GPU, em porcentagem. O KOS Engine só o lê enquanto esta parte é mostrada."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "custom", "class": "BarPartSetting", "args": ["8"], "targets": {"on": "1", "off": "0"}}
@@ -255,8 +255,8 @@
       "name": "KOS Bar: temperaturas",
       "description": "A temperatura da CPU e a da GPU. O KOS Engine só as lê enquanto esta parte é mostrada."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "custom", "class": "BarPartSetting", "args": ["16"], "targets": {"on": "1", "off": "0"}}
@@ -273,8 +273,8 @@
       "name": "KOS Bar: baterias dos dispositivos",
       "description": "A bateria de cada dispositivo que o KOS Engine lê e que está com Mostrar na KOS Bar ligado (página Periféricos, ligado por padrão), com o nível em porcentagem."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "custom", "class": "BarPartSetting", "args": ["32"], "targets": {"on": "1", "off": "0"}}
@@ -291,8 +291,8 @@
       "name": "KOS Bar: na barra de tarefas de todos os monitores",
       "description": "Ligado: o widget fica na barra de tarefas de todos os monitores. Desligado: só na barra de tarefas principal."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "AllMonitors", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "off": "0"}}
@@ -309,8 +309,8 @@
       "name": "KOS Bar: fundo atrás de cada parte",
       "description": "Um fundo arredondado atrás de cada parte (escuro, ou claro com o tema claro do Windows), para ela continuar legível sobre uma barra de tarefas transparente ou um papel de parede carregado."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "Backdrop", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
@@ -327,8 +327,8 @@
       "name": "KOS Bar: desenhar pelo processador",
       "description": "O KOS Bar é desenhado pelo processador em vez da placa de vídeo, então não mantém o driver de vídeo carregado e usa menos memória. O KOS Engine reinicia o KOS Bar quando você muda isto: ele some da barra de tarefas por um instante."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Taskbar",
     "group": "Taskbar widget",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Bar", "name": "CpuDrawing", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}
@@ -345,8 +345,8 @@
       "name": "Modo escuro nos programas do Windows (KOS Shell)",
       "description": "O Editor do Registro, os consoles de gerenciamento (Serviços, Gerenciador de Dispositivos, Gerenciamento de Disco...), o Bloco de Notas clássico, o Painel de Controle, Propriedades do Sistema, os outros programas que vêm com o Windows e as caixas de diálogo do Explorador de Arquivos (Propriedades, Opções de Pasta, Executar) no modo escuro. Quando um deles abre uma janela, o KOS Engine carrega o KOS Shell (KosShell.dll) nele, e as cores são trocadas na hora de pintar. Só programas da pasta do Windows que o próprio Windows instalou: nunca as telas de login ou do UAC, nunca jogos ou outros programas. Programas de 32 bits continuam claros. As janelas de pasta do Explorador e a barra de tarefas ficam como o Windows desenha, e com o alto contraste ligado nada muda. Desligar vale na próxima vez que cada programa for aberto (no Explorador de Arquivos, depois que ele reiniciar)."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Dark mode",
     "group": "Dark mode",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkWindows", "kind": "DWord", "targets": {"on": "1", "off": null}}
@@ -365,8 +365,8 @@
       "name": "Abrir e Salvar escuros também em outros programas (KOS Shell)",
       "description": "As janelas de Abrir e Salvar do próprio Windows no modo escuro também quando outro programa as abre. Precisa de \"Modo escuro nos programas do Windows\" ligado. O KOS Shell (KosShell.dll) entra no programa só quando ele mostra uma dessas janelas, e escurece só essa janela. Nunca nos jogos que o KOS conhece, em anticheats ou em programas protegidos, e em nenhum programa novo enquanto o gamemode está ligado (um que já a tem fica com ela até fechar). Programas de 32 bits continuam claros, assim como os apps da Store e os programas que desenham as próprias janelas de Abrir e Salvar. Desligar vale na próxima vez que cada programa for aberto."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Dark mode",
     "group": "Dark mode",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkFileDialogs", "kind": "DWord", "targets": {"on": "1", "off": null}}
@@ -385,8 +385,8 @@
       "name": "Sem tela vazia entre pastas no Explorador de Arquivos (KOS Shell)",
       "description": "O Explorador de Arquivos mantém na tela a pasta que você está deixando até a próxima ficar pronta, em vez de uma exibição vazia com \"Trabalhando nisso...\" a cada pasta aberta: o que apertar F11 duas vezes faz, para todas as janelas e abas. O KOS Shell (KosShell.dll) é carregado no Explorador de Arquivos quando uma janela de pasta abre e só segura o redesenho da aba enquanto o Explorer troca a exibição da pasta. Desligar funciona na hora (a DLL fica no Explorer até ele reiniciar)."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Explorer",
     "group": "File Explorer",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "NoBlankFolders", "kind": "DWord", "targets": {"on": "1", "off": null}}
@@ -405,8 +405,8 @@
       "name": "Ícones do menu de contexto (KOS Shell)",
       "description": "Um ícone monocromático nos comandos comuns dos menus de contexto clássicos do Explorador de Arquivos que não têm um (Recortar, Copiar, Colar, Excluir, Renomear, Propriedades, Atualizar, Classificar por e outros), na cor do texto do menu. Só funciona com os nomes de comando em inglês. O KOS Shell (KosShell.dll) é carregado no Explorador de Arquivos no primeiro menu e só desenha nos menus dele; o primeiro menu depois que o Explorer inicia ainda não tem ícones. Desligar funciona na hora."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Explorer",
     "group": "File Explorer",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "MenuIcons", "kind": "DWord", "targets": {"on": "1", "off": null}}

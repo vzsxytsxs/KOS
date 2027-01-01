@@ -98,8 +98,8 @@
       "name": "KOS Tasks como Gerenciador de Tarefas",
       "description": "Ctrl+Shift+Esc e o menu da barra de tarefas abrem o KOS Tasks no lugar do programa que abre ali hoje (o Gerenciador de Tarefas do Windows ou outro definido antes). Desligado: aquele programa volta. Nada é removido e, se o KOS Tasks for desinstalado ou o arquivo dele sumir, o outro volta a abrir."
     },
-    "page": "windows",
-    "tab": "System",
+    "page": "kos",
+    "tab": "KOS apps",
     "group": "Apps",
     "settings": [
       {"type": "custom", "class": "TaskManagerSetting", "args": [], "targets": {"on": "on", "off": "off"}}

@@ -13,16 +13,18 @@ namespace KosToolbox.Core.Catalog;
 
 public static class Pages
 {
-    public const string Windows = "windows", Power = "power", Tools = "tools", Gpu = "gpu", Services = "services";
+    public const string Windows = "windows", Power = "power", Tools = "tools", Gpu = "gpu", Services = "services", Kos = "kos";
     public const string Performance = "Performance", Gaming = "Gaming", Visuals = "Visuals", SystemTab = "System", Peripherals = "Peripherals", Security = "Security", Connectivity = "Connectivity";
     /// <summary>Order of the categories on the Windows page.</summary>
     public static readonly string[] WindowsTabs = { Performance, Gaming, Visuals, SystemTab, Peripherals, Security, Connectivity };
+    /// <summary>Order of the KOS page's tabs; one nothing is in is not shown.</summary>
+    public static readonly string[] KosTabs = { "Theme", "Start menu", "Search", "Taskbar", "Panels", "Dark mode", "Explorer", "Shortcuts", "Couch mode", "KOS apps" };
     /// <summary>Order of the groups inside each Windows tab (a group not listed goes last, in catalog order).</summary>
     public static readonly string[] WindowsGroups =
     {
         "CPU and scheduling", "MMCSS", "Timers", "Interrupts and DPC", "Memory and storage",
-        "Game Bar and Xbox", "Graphics", "Game servers", "Couch mode",
-        "Interface", "Taskbar", "Taskbar widget", "Dark mode", "Start menu", "File Explorer",
+        "Game Bar and Xbox", "Graphics", "Game servers",
+        "Interface", "Start menu", "File Explorer",
         "Updates", "Apps", "Search and notifications", "Sign-in and input", "Diagnostics", "Date and time",
         "Clipboard and capture", "Devices", "Audio", "Mouse and keyboard",
         "Exploit mitigations", "Windows protections", "Firewall", "Virtualization",
