@@ -136,7 +136,19 @@ namespace
     bool Wide(int w, int h) { return w >= 64 && h >= 12; }
 
     void Boxes(HWND h, bool own = false);
-    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = BeginPaint(h, paint); t_painting = h; Page(h); return dc; }
+    /// ATL's window for a control that isn't there yet (the middle pane of Task Scheduler and Event Viewer while .NET loads): it says its
+    /// background is erased, paints nothing, and Windows leaves that part white as its painting begins. From here, never by subclassing it: ATL
+    /// puts its window's function in memory it frees.
+    void Host(HWND h, HDC dc, const RECT& rect)
+    {
+        wchar_t cls[16] = {};
+        if (g_reach != Reach::Program || !On() || !dc || !GetClassNameW(h, cls, 16) || CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) != CSTR_EQUAL
+            || !GetClassNameW(GetParent(h), cls, 16) || CompareStringOrdinal(cls, 8, L"AtlAxWin", 8, TRUE) != CSTR_EQUAL) return;
+        const auto old = SetDCBrushColor(dc, Back);
+        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+    }
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = BeginPaint(h, paint); t_painting = h; Host(h, dc, paint->rcPaint); Page(h); return dc; }
     BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
@@ -281,31 +293,13 @@ namespace
         SetDCBrushColor(dc, old);
         return true;
     }
-    /// ATL's place for a control, or its window inside: it says its background is erased and paints nothing until the control is there
-    /// (the middle pane of Task Scheduler and Event Viewer, white for as long as they load). Painted with its frame: when it
-    /// appears or changes size. From here, never by subclassing it: ATL puts its window's function in memory it frees.
-    void Host(HWND h)
-    {
-        wchar_t cls[16] = {};
-        auto host = [&](HWND window) { return window && GetClassNameW(window, cls, 16) && CompareStringOrdinal(cls, 8, L"AtlAxWin", 8, TRUE) == CSTR_EQUAL; };
-        if (!host(h) && (CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) != CSTR_EQUAL || !host(GetParent(h)))) return;
-        RECT rect;
-        const auto dc = GetClientRect(h, &rect) ? GetDC(h) : nullptr; // not over its children: they're there already
-        if (!dc) return;
-        const auto old = SetDCBrushColor(dc, Back);
-        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
-        SetDCBrushColor(dc, old);
-        ReleaseDC(h, dc);
-        InvalidateRect(h, nullptr, FALSE); // a control without a window of its own paints itself again
-    }
-
     /// Whatever Windows does with the message, then its border over.
     template <typename Call>
     LRESULT Default(HWND h, UINT m, WPARAM w, Call call)
     {
         if (Erased(h, m, w)) return 1;
         const auto result = call();
-        if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) { Edge(h); if (g_reach == Reach::Program) Host(h); }
+        if (m == WM_NCPAINT && On() && (g_reach == Reach::Program || Marked(h))) Edge(h);
         return result;
     }
     LRESULT WINAPI HookDefWindowProcW(HWND h, UINT m, WPARAM w, LPARAM l) { return Default(h, m, w, [&] { return DefWindowProcW(h, m, w, l); }); }
@@ -455,8 +449,9 @@ namespace
     struct Kept { LRESULT images; int count, w, h; DWORD changed; DWORD pixels[1]; }; // changed: a bit for each one that isn't Windows' now
     constexpr const wchar_t* StateBoxes = L"KosShell.Boxes", * OwnBoxes = L"KosShell.OwnBoxes";
 
-    /// What one of those pictures is, by its pixels over KOS's background: an empty check box, a full one, one for a part, or none.
-    enum class Kind { Other, Empty, Full, Part };
+    /// What one of those pictures is, by its pixels over KOS's background: an empty check box (Dark: dark already, made while dark mode was
+    /// drawing), a full one, one for a part, or none.
+    enum class Kind { Other, Empty, Dark, Full, Part };
     Kind Seen(const DWORD* pixels, int w, int h, bool own, RECT& box)
     {
         int changed = 0, bright = 0, white = 0, strong = 0;
@@ -471,12 +466,22 @@ namespace
                 changed++;
                 bright += Bright(color);
                 strong += Spread(color) > 80;
-                if ((p & 0xF0F0F0) == 0xF0F0F0) { white++; UnionRect(&mark, &mark, &at); }
+                white += (p & 0xF0F0F0) == 0xF0F0F0;
+                if (Bright(color) >= 150) UnionRect(&mark, &mark, &at); // a check's edges are smooth: few of its pixels are white
             }
         if (!changed) return Kind::Other;
         const bool square = std::abs((box.right - box.left) - (box.bottom - box.top)) <= 1;
         if (bright / changed >= 110) return own && (white * 10 < changed * 6 || !square) ? Kind::Other : Kind::Empty; // an icon, a white page
-        return !square || strong * 2 < changed ? Kind::Other : mark.bottom - mark.top <= (std::max)(2, h * 3 / 16) ? Kind::Part : Kind::Full;
+        if (!square) return Kind::Other;
+        if (strong * 2 < changed)
+        {
+            if (own) return Kind::Other;
+            for (int y = box.top + 3; y < box.bottom - 3; y++) // empty only when nothing at all is inside it
+                for (int x = box.left + 3; x < box.right - 3; x++)
+                    if (const auto p = pixels[y * w + x]; Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)) >= 70) return Kind::Other;
+            return Kind::Dark;
+        }
+        return mark.bottom - mark.top <= (std::max)(2, h * 3 / 16) ? Kind::Part : Kind::Full;
     }
 
     /// Those pictures in the style of now, or as Windows made them while dark mode is off.
@@ -504,7 +509,7 @@ namespace
         t_theme++;
         for (int i = 0; i < kept.count; i++)
         {
-            const bool modern = Modern() && kinds[i] != Kind::Other && empty, changes = On() && (modern || kinds[i] == Kind::Empty);
+            const bool modern = Modern() && kinds[i] != Kind::Other && (empty || !own), changes = On() && (modern || kinds[i] == Kind::Empty);
             if (!changes && !(kept.changed & 1u << i)) continue;
             if (!changes) CopyMemory(pixels, kept.pixels + i * size, static_cast<SIZE_T>(size) * 4);
             else if (modern)
@@ -513,7 +518,7 @@ namespace
                 const auto& box = boxes[i];
                 const int bw = box.right - box.left, bh = box.bottom - box.top;
                 ZeroMemory(drawn, static_cast<SIZE_T>(bw) * bh * 4);
-                modern::Check({ drawn, bw, bh }, kinds[i] == Kind::Empty ? modern::Mark::Empty : kinds[i] == Kind::Part ? modern::Mark::Part : modern::Mark::Full, {}, false, g_accent);
+                modern::Check({ drawn, bw, bh }, kinds[i] == Kind::Empty || kinds[i] == Kind::Dark ? modern::Mark::Empty : kinds[i] == Kind::Part ? modern::Mark::Part : modern::Mark::Full, {}, false, g_accent);
                 ZeroMemory(pixels, static_cast<SIZE_T>(size) * 4);
                 for (int y = 0; y < bh; y++)
                     for (int x = 0; x < bw; x++)
@@ -643,7 +648,13 @@ namespace
             if (GetObjectType(dc) == OBJ_MEMDC) BitBlt(memory, 0, h, w, h, dc, x, y, SRCCOPY);
             else for (int i = w * h; i < w * h * 2; i++) pixels[i] = Back;
             GdiFlush();
-            if (bool ground[24 * 24]; Ground(pixels, w, h, ground))
+            // Modern style: a picture kept on the color of a chosen row (the font's mark in Character Map) goes gray with the row.
+            if (const DWORD chosen = GetRValue(Chosen) << 16 | GetGValue(Chosen) << 8 | GetBValue(Chosen); Modern() && (pixels[0] & 0xFFFFFF) == chosen && (pixels[w * h - 1] & 0xFFFFFF) == chosen)
+            {
+                for (int i = 0; i < w * h; i++) if ((pixels[i] & 0xFFFFFF) == chosen) pixels[i] = Hot; // a gray: the same in either order
+                done = BitBlt(dc, x, y, w, h, memory, 0, 0, SRCCOPY) != FALSE;
+            }
+            else if (bool ground[24 * 24]; Ground(pixels, w, h, ground))
             {
                 for (int i = 0; i < w * h; i++)
                     if (ground[i])

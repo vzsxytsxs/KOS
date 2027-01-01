@@ -769,6 +769,7 @@ namespace
             TreeView_SetBkColor(h, Back);
             TreeView_SetTextColor(h, Text);
             TreeView_SetLineColor(h, Lines);
+            dark::Restyle(h); // dark mode back on: its boxes were given back when it went off
         }
         else if (Is(cls, WC_LISTVIEWW))
         {
@@ -776,6 +777,7 @@ namespace
             ListView_SetBkColor(h, Back);
             ListView_SetTextBkColor(h, Back);
             ListView_SetTextColor(h, Text);
+            dark::Restyle(h);
             Subclass(h, ListProc, ListId);
             if (auto header = ListView_GetHeader(h)) Darken(header);
         }
