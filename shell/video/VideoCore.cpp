@@ -482,11 +482,11 @@ namespace KosVideo
 
             // Durations: runs of (count, duration). The runs must add up to the number of samples.
             if (!stts.Type || !stts.Body.Has(0, 8)) return r.Fail(Problem::BadTable);
-            const bool video = t.Kind == TrackKind::Video;
+            const bool video = t.Kind == TrackKind::Video, text = t.Kind == TrackKind::Subtitle;
             {
                 const uint32_t runs = stts.Body.U32(4);
                 if (uint64_t(runs) * 8 > stts.Body.Size - 8) return r.Fail(Problem::BadTable);
-                if (video) { t.Pts.reserve(n); t.Durations.reserve(n); }
+                if (video || text) { t.Pts.reserve(n); t.Durations.reserve(n); }
                 uint32_t total = 0;
                 uint64_t ticks = 0;
                 int64_t dts = 0;
@@ -496,7 +496,7 @@ namespace KosVideo
                     if (count > n - total) return r.Fail(Problem::BadTable);
                     total += count;
                     ticks += uint64_t(count) * duration;
-                    if (video)
+                    if (video || text)
                         for (uint32_t k = 0; k < count; k++) { t.Pts.push_back(dts); t.Durations.push_back(duration); dts += duration; }
                 }
                 if (total != n) return r.Fail(Problem::BadTable);
@@ -561,7 +561,13 @@ namespace KosVideo
                 const uint32_t per = stsc.Body.U32(8 + size_t(run) * 12 + 4);
                 if (per == 0 || per > n - sample) return r.Fail(Problem::BadTable);
                 uint64_t bytes = 0;
-                for (uint32_t k = 0; k < per; k++) bytes += sizeOf(sample + k);
+                const uint64_t start = wide ? offsets.Body.U64(8 + size_t(c) * 8) : offsets.Body.U32(8 + size_t(c) * 4);
+                for (uint32_t k = 0; k < per; k++)
+                {
+                    const uint32_t size = sizeOf(sample + k);
+                    if (text && start <= r.File.Size && bytes + size <= r.File.Size - start) t.SampleRanges.push_back({ start + bytes, size });
+                    bytes += size;
+                }
                 const uint64_t offset = wide ? offsets.Body.U64(8 + size_t(c) * 8) : offsets.Body.U32(8 + size_t(c) * 4);
                 if (offset > r.File.Size || bytes > r.File.Size - offset) return r.Fail(Problem::OutOfFile);
                 if (c == 0) t.FirstSample = { offset, sizeOf(0) };
@@ -592,6 +598,7 @@ namespace KosVideo
             const bool wide = mdhd.Body.U8(0) == 1;
             if (!mdhd.Body.Has(0, wide ? 32 : 20)) return r.Fail(Problem::BadBox);
             t.Timescale = mdhd.Body.U32(wide ? 20 : 12);
+            if (mdhd.Body.Has(wide ? 32 : 20, 2)) t.Language = static_cast<uint16_t>(mdhd.Body.U16(wide ? 32 : 20) & 0x7FFF);
             if (t.Timescale == 0) return r.Fail(Problem::BadTable);
             if (!Handler(r, hdlr, &t.Handler)) return false;
             t.Kind = KindOf(t.Handler);

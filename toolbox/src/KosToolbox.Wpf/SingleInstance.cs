@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.IO;
+using System.IO.MemoryMappedFiles;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using System.Windows;
@@ -12,7 +14,9 @@ namespace KosToolbox.Views;
 /// <summary>
 /// One window per KOS app (KOS Toolbox, KOS Firewall, KOS Builder): a second start brings the first one's window to the front and exits, as
 /// KOS Governor's interface does. KOS Toolbox started with "--equalizer" (KOS Engine's tray) also asks the first one to open Audio › Equalizer:
-/// a second event, which carries nothing but "open that tab".
+/// a second event, which carries nothing but "open that tab". Started with something else to open ("--page stability": KOS Engine's session
+/// notice; KOS Start's and KOS Bar's buttons), it hands those arguments over too, in a small shared memory: the first copy opens them as if it
+/// had been started with them, so they can only choose a page it has.
 /// <para>
 /// Where the names live: an elevated copy keeps its mutex and events in a private namespace of this session that only an elevated
 /// administrator's process can create or open (<see cref="AdminPrefix"/>), so a process without administrator rights can't make them first
@@ -24,14 +28,16 @@ namespace KosToolbox.Views;
 public static class SingleInstance
 {
     static Mutex? _running, _plain;
-    static EventWaitHandle? _show, _equalizer;
+    static EventWaitHandle? _show, _equalizer, _open;
+    static MemoryMappedFile? _request;
+    const int RequestBytes = 2048;
     const string Plain = @"Local\";
 
     /// <summary>
     /// True for the first copy (call <see cref="ShowOnRequest"/> once its window exists). False when the app already runs: its
-    /// window was asked to come to the front (and, with <paramref name="equalizer"/>, to open the Equalizer tab), and this start should exit.
+    /// window was asked to come to the front (and, with <paramref name="equalizer"/>, to open the Equalizer tab, or what <paramref name="open"/> names), and this start should exit.
     /// </summary>
-    public static bool Claim(string app, bool equalizer = false)
+    public static bool Claim(string app, bool equalizer = false, IReadOnlyList<string>? open = null)
     {
         var prefix = Plain;
         if (Elevation.IsAdmin)
@@ -50,13 +56,15 @@ public static class SingleInstance
         {
             _show = new EventWaitHandle(false, EventResetMode.AutoReset, $"{prefix}{app}.ShowUi");
             _equalizer = Own($"{prefix}{app}.ShowEqualizer");
+            _request = OwnRequest($"{prefix}{app}.Request");
+            _open = _request is null ? null : Own($"{prefix}{app}.Open");
             if (prefix != Plain) // so a start without administrator rights finds this copy (made here, only administrators may open it)
                 try { _plain = new Mutex(false, $"{Plain}{app}.Ui"); }
                 catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { } // another object by that name: such a start opens its own window
             return true;
         }
         AllowSetForegroundWindow(-1); // this start is in front (the user just started it): the first copy may take the focus
-        Reach(app, equalizer, prefix, () => Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath));
+        Reach(app, equalizer, prefix, () => Core.Execution.KosApps.Focus(app + ".exe", Environment.ProcessPath), open);
         return false;
     }
 
@@ -65,9 +73,9 @@ public static class SingleInstance
     /// events are in its private namespace (or, from before Phase 17c, the administrator's), so its window is focused from here by path:
     /// with UAC on, such a start may open the elevated copy's plain mutex (seen in the VM) and then finds no event under the plain names.
     /// </summary>
-    internal static void Reach(string app, bool equalizer, string prefix, Action focus)
+    internal static void Reach(string app, bool equalizer, string prefix, Action focus, IReadOnlyList<string>? open = null)
     {
-        try { Ask(app, equalizer, prefix); }
+        try { Ask(app, equalizer, prefix, open); }
         catch (Exception e) when (e is UnauthorizedAccessException or WaitHandleCannotBeOpenedException) { focus(); } // or it's closing: no window, nothing happens
     }
 
@@ -89,12 +97,45 @@ public static class SingleInstance
         return null;
     }
 
-    /// <summary>
-    /// Asks the running copy to come to the front, first to open the Equalizer tab when <paramref name="equalizer"/>. A copy without that
-    /// event (a KOS Toolbox from before Phase 17, still open during an update) only comes to the front.
-    /// </summary>
-    internal static void Ask(string app, bool equalizer, string prefix = Plain)
+    /// <summary>The memory a second start leaves its arguments in; null, as <see cref="Own"/>, when another process made it first.</summary>
+    internal static MemoryMappedFile? OwnRequest(string name)
     {
+        try { return MemoryMappedFile.CreateNew(name, RequestBytes); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    /// <summary>The arguments left there; none when they don't read as such (nothing left, or longer than fits).</summary>
+    internal static string[] Requested(MemoryMappedFile request)
+    {
+        using var view = request.CreateViewStream(0, RequestBytes, MemoryMappedFileAccess.Read);
+        using var reader = new BinaryReader(view);
+        var length = reader.ReadInt32();
+        return length is <= 0 or > RequestBytes - 4 ? [] : System.Text.Encoding.UTF8.GetString(reader.ReadBytes(length)).Split('\n');
+    }
+
+    /// <summary>False, with nothing written, when there is nothing to leave or it doesn't fit.</summary>
+    static bool Leave(string name, IReadOnlyList<string> args)
+    {
+        var bytes = System.Text.Encoding.UTF8.GetBytes(string.Join('\n', args));
+        if (bytes.Length is 0 or > RequestBytes - 4) return false;
+        using var request = MemoryMappedFile.OpenExisting(name, MemoryMappedFileRights.Write);
+        using var view = request.CreateViewStream(0, RequestBytes, MemoryMappedFileAccess.Write);
+        using var writer = new BinaryWriter(view);
+        writer.Write(bytes.Length);
+        writer.Write(bytes);
+        return true;
+    }
+
+    /// <summary>
+    /// Asks the running copy to come to the front, first to open the Equalizer tab when <paramref name="equalizer"/>, or what <paramref name="open"/> names. A copy
+    /// without those events (an older KOS Toolbox, still open during an update) only comes to the front.
+    /// </summary>
+    internal static void Ask(string app, bool equalizer, string prefix = Plain, IReadOnlyList<string>? open = null)
+    {
+        if (!equalizer && open is { Count: > 0 } && EventWaitHandle.TryOpenExisting($"{prefix}{app}.Open", out var asked))
+            using (asked)
+                try { if (Leave($"{prefix}{app}.Request", open)) asked.Set(); }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // it is closing
         if (equalizer && EventWaitHandle.TryOpenExisting($"{prefix}{app}.ShowEqualizer", out var tab))
             using (tab) tab.Set();
         using var show = EventWaitHandle.OpenExisting($"{prefix}{app}.ShowUi");
@@ -110,19 +151,24 @@ public static class SingleInstance
         _plain = null;
     }
 
-    /// <summary>Brings the window to the front whenever another start asks; <paramref name="openEqualizer"/> runs (on the window's thread) when it asks for the Equalizer tab.</summary>
-    public static void ShowOnRequest(Window window, Action? openEqualizer = null)
+    /// <summary>Brings the window to the front whenever another start asks; <paramref name="openEqualizer"/> runs (on the window's thread) when it asks for the Equalizer tab,
+    /// <paramref name="openArguments"/> when it was started with something else to open.</summary>
+    public static void ShowOnRequest(Window window, Action? openEqualizer = null, Action<string[]>? openArguments = null)
     {
         if (_show is not { } show) return;
-        WaitHandle[] events = _equalizer is { } eq ? [show, eq] : [show];
+        var events = new List<WaitHandle> { show };
+        var asks = new List<Action?> { null };
+        if (_equalizer is { } equalizer) { events.Add(equalizer); asks.Add(openEqualizer); }
+        if (_open is { } open && _request is { } request && openArguments is not null) { events.Add(open); asks.Add(() => openArguments(Requested(request))); }
+        var all = events.ToArray();
         new Thread(() =>
         {
             while (true)
             {
-                var which = WaitHandle.WaitAny(events);
+                var which = WaitHandle.WaitAny(all);
                 window.Dispatcher.BeginInvoke(() =>
                 {
-                    if (which == 1) openEqualizer?.Invoke();
+                    asks[which]?.Invoke();
                     if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
                     window.Activate();
                 });
