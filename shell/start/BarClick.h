@@ -24,6 +24,17 @@ namespace KosStart
         int Result;   // 0 only the state (after the press), 1 changed as asked, 2 not changed
     };
 
+    /// The Windows 11 tray's clock button, by its XAML type and name. The bell, when Windows shows it, is a part of this same button, so
+    /// this alone doesn't say which of the two was pressed: ClockAlone does.
+    inline bool TrayClockButton(const wchar_t* type, const wchar_t* name)
+    {
+        return type && name && wcscmp(type, L"SystemTray.OmniButton") == 0 && wcscmp(name, L"NotificationCenterButton") == 0;
+    }
+    /// What is inside that button at the press: its parts on screen (SystemTray.IconView) and how many of them hold the time
+    /// (SystemTray.DateTimeIconContent). Only the clock by itself is KOS's; with the bell beside it, or anything not known, the press
+    /// stays Windows'.
+    inline bool ClockAlone(int parts, int clocks) { return parts == 1 && clocks == 1; }
+
     /// The Windows 11 tray's network/volume/battery button, by its XAML type and name: the clock and the bell are the same type
     /// (NotificationCenterButton), so only both together are enough. A Windows that names it otherwise keeps its own quick settings.
     inline bool TrayGroupButton(const wchar_t* type, const wchar_t* name)

@@ -168,8 +168,9 @@ public class ImageSuperUserTests
         Assert.Contains("call :shellhost_on\r\necho The Windows Start menu could not be restored", start);
         Assert.Contains("if not \"%input%\"==\"3\" call :shellhost_on\r\necho The Windows Start menu could not be turned off.", start);
         // KosStart.exe hands a press to Windows' own quick settings only while their file is there.
-        Assert.Contains("claimPanel ? g_windowsQuick : g_windowsStart", Read(@"shell\start\KosStart.cpp"));
-        Assert.Contains("if (panel && !claimPanel && g_windowsQuick)", Read(@"shell\start\KosStart.cpp"));
+        Assert.Contains("return what == 2 ? g_windowsCalendar.load() : what == 1 ? g_windowsQuick.load() : g_windowsStart.load();", Read(@"shell\start\KosStart.cpp"));
+        Assert.Contains("ClaimStep(true, g_claim, windowsHas(claimFor))", Read(@"shell\start\KosStart.cpp"));
+        Assert.Contains("if (what && !claimFor && windowsHas(what))", Read(@"shell\start\KosStart.cpp"));
         Assert.Contains("if (!(g_windowsQuick = WindowsQuickThere()))", Read(@"shell\start\Panel.h"));
         Assert.Contains("if (key && !XamlTaskbar() && WindowsQuickThere())", Read(@"shell\start\Panel.h"));
         foreach (var rel in new[] { @"image\src\ProgramData\TheKOS\Setup\3-Support\Windows Features\Windows Update Enable-Disable.cmd", @"image\src\ProgramData\TheKOS\bin\2\DeviceProfile.cmd" })

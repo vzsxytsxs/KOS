@@ -6,6 +6,8 @@
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Data.Json.h>
+#include <winrt/Windows.Data.Xml.Dom.h>
+#include <winsqlite/winsqlite3.h>
 #include <algorithm>
 #include <cwctype>
 #include <utility>
@@ -15,6 +17,8 @@
 #include "BarClick.h"
 #include "PanelCore.h"
 #include "PhoneCore.h"
+#include "CalendarCore.h"
+#include "NoticeCore.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -1462,6 +1466,227 @@ namespace KosStart
         catch (const winrt::hresult_error&) { return PhoneLine::Bad; }
     }
 
+    bool ParseNotices(const std::wstring& json, NoticesView& view)
+    {
+        JsonObject o{ nullptr };
+        if (json.empty() || json.size() > MaxPhoneLine || !DepthOk(json, 4) || !JsonObject::TryParse(json, o)) return false;
+        try // as ParsePhoneLine: a missing field or another type makes the whole line bad
+        {
+            if (o.GetNamedString(L"t") != L"notices") return false;
+            NoticesView v;
+            v.There = true;
+            v.Quiet = o.GetNamedBoolean(L"quiet");
+            v.ByGame = o.GetNamedBoolean(L"byGame");
+            const auto items = o.GetNamedArray(L"items");
+            if (items.Size() > MaxNotices) return false;
+            for (const auto& value : items)
+            {
+                const auto i = value.GetObject();
+                NoticeItem n;
+                const double id = i.GetNamedNumber(L"id"), when = i.GetNamedNumber(L"when");
+                n.Title = i.GetNamedString(L"title"); n.Text = i.GetNamedString(L"text");
+                if (!(id >= 1 && id <= 2147483647.0) || !(when >= 0 && when <= 4e12) || n.Title.size() > MaxNoticeTitle || n.Text.size() > MaxNoticeText) return false;
+                n.Id = static_cast<int>(id); n.When = static_cast<long long>(when);
+                n.Warning = i.GetNamedBoolean(L"warning"); n.Act = i.GetNamedBoolean(L"act");
+                v.Items.push_back(std::move(n));
+            }
+            view = std::move(v);
+            return true;
+        }
+        catch (const winrt::hresult_error&) { return false; }
+    }
+
+    std::wstring NoticeAskLine(const std::wstring& what, int id, bool on)
+    {
+        JsonObject o;
+        o.SetNamedValue(L"t", JsonValue::CreateStringValue(what));
+        if (what == L"quiet") o.SetNamedValue(L"on", JsonValue::CreateBooleanValue(on));
+        if (id > 0) o.SetNamedValue(L"id", JsonValue::CreateStringValue(std::to_wstring(id)));
+        return std::wstring(o.Stringify());
+    }
+
+    // ---------- the other apps' notifications ----------
+    bool AppIdOk(const std::wstring& app)
+    {
+        return !app.empty() && app.size() <= 512 && app.find(L':') == std::wstring::npos && app.front() != L'\\' && app.front() != L'/' && app.find(L"..") == std::wstring::npos
+            && std::none_of(app.begin(), app.end(), [](wchar_t c) { return c < 32; });
+    }
+
+    /// Cut to max, never in the middle of a pair, without the blanks around it.
+    static std::wstring Shown(std::wstring_view text, size_t max)
+    {
+        const auto blank = L" \t\r\n";
+        const auto from = text.find_first_not_of(blank);
+        if (from == std::wstring_view::npos) return {};
+        std::wstring s(text.substr(from, text.find_last_not_of(blank) - from + 1));
+        std::erase(s, L'\r');
+        if (s.size() > max) { s.resize(max); if (IS_HIGH_SURROGATE(s.back())) s.pop_back(); }
+        return s;
+    }
+
+    bool ParseToast(const std::wstring& xml, AppNotice& notice)
+    {
+        using namespace winrt::Windows::Data::Xml::Dom;
+        if (xml.empty() || xml.size() > MaxToast) return false;
+        try
+        {
+            XmlLoadSettings settings; // no DTD and nothing from outside, as by default
+            settings.MaxElementDepth(16);
+            XmlDocument document;
+            document.LoadXml(xml, settings);
+            const auto root = document.DocumentElement();
+            if (root.NodeName() != L"toast") return false;
+            // shortcut: a text the app fills in later ("{name}", its values in NotificationData) shows as written; read that table if one ever matters.
+            std::wstring title, text;
+            const auto binding = root.SelectSingleNode(L"visual/binding[.//text]");
+            if (!binding) return false;
+            for (const auto& node : binding.SelectNodes(L".//text[not(@placement='attribution')]"))
+            {
+                const auto line = Shown(node.InnerText(), MaxNoticeText);
+                if (line.empty()) continue;
+                if (title.empty()) title = line; else if (text.size() < MaxNoticeText) text += (text.empty() ? L"" : L"\n") + line;
+            }
+            if (title.empty()) return false;
+            notice.Title = Shown(title, MaxNoticeTitle); notice.Text = Shown(text, MaxNoticeText);
+            notice.Uri.clear();
+            // One meant for one app only (a sign-in's answer, say) isn't handed to whatever opens such links: that app is opened instead.
+            if (root.GetAttribute(L"activationType") == L"protocol" && root.GetAttribute(L"protocolActivationTargetApplicationPfn").empty())
+            {
+                const std::wstring link(root.GetAttribute(L"launch"));
+                const auto colon = link.find(L':'); // a scheme of its own: no drive letter, and no file
+                if (colon != std::wstring::npos && colon >= 2 && link.size() <= 4096 && iswalpha(link[0]) && _wcsnicmp(link.c_str(), L"file:", 5) != 0
+                    && std::all_of(link.begin(), link.begin() + colon, [](wchar_t c) { return c < 128 && (iswalnum(c) || c == L'+' || c == L'-' || c == L'.'); })
+                    && std::none_of(link.begin(), link.end(), [](wchar_t c) { return c < 32; })) notice.Uri = link;
+            }
+            return true;
+        }
+        catch (const winrt::hresult_error&) { return false; }
+    }
+
+    void GroupByApp(std::vector<AppNotice>& notices)
+    {
+        std::vector<AppNotice> grouped;
+        grouped.reserve(notices.size());
+        for (size_t i = 0; i < notices.size(); i++)
+        {
+            const auto app = notices[i].App; // moved from below
+            if (app.empty()) continue;
+            for (size_t j = i; j < notices.size(); j++) if (notices[j].App == app) { grouped.push_back(std::move(notices[j])); notices[j].App.clear(); }
+        }
+        notices = std::move(grouped);
+    }
+
+    void OnlyListed(std::vector<AppNotice>& notices, const std::wstring& settings)
+    {
+        std::erase_if(notices, [&](const AppNotice& n)
+        {
+            DWORD listed = 1, size = sizeof listed;
+            return RegGetValueW(HKEY_CURRENT_USER, (settings + L"\\" + n.App).c_str(), L"ShowInActionCenter", RRF_RT_REG_DWORD, nullptr, &listed, &size) == ERROR_SUCCESS && listed == 0;
+        });
+    }
+
+    std::vector<long long> Dismissed::Save() const
+    {
+        std::vector<long long> n{ Until };
+        for (const auto& [id, arrived] : Ones) { n.push_back(id); n.push_back(arrived); }
+        return n;
+    }
+    void Dismissed::Load(const std::vector<long long>& n)
+    {
+        *this = {};
+        if (n.size() % 2 == 0 || n.size() > 1 + 2 * MaxAppNotices) return;
+        Until = n[0];
+        for (size_t i = 1; i < n.size(); i += 2) Ones.push_back({ n[i], n[i + 1] });
+    }
+
+    /// Windows' own SQLite, loaded the first time it is needed: only with the option on.
+    struct Sqlite
+    {
+#define KOS_SQLITE(name) decltype(&::sqlite3_##name) name = nullptr
+        KOS_SQLITE(open_v2); KOS_SQLITE(close_v2); KOS_SQLITE(busy_timeout); KOS_SQLITE(prepare_v2); KOS_SQLITE(step); KOS_SQLITE(finalize);
+        KOS_SQLITE(bind_int64); KOS_SQLITE(column_int64); KOS_SQLITE(column_blob); KOS_SQLITE(column_bytes);
+#undef KOS_SQLITE
+        bool Ok = false;
+        Sqlite()
+        {
+            const auto dll = LoadLibraryExW(L"winsqlite3.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if (!dll) return;
+            const auto take = [&](auto& f, const char* name) { f = reinterpret_cast<std::remove_reference_t<decltype(f)>>(GetProcAddress(dll, name)); return f != nullptr; };
+            Ok = take(open_v2, "sqlite3_open_v2") && take(close_v2, "sqlite3_close_v2") && take(busy_timeout, "sqlite3_busy_timeout") && take(prepare_v2, "sqlite3_prepare_v2")
+                && take(step, "sqlite3_step") && take(finalize, "sqlite3_finalize") && take(bind_int64, "sqlite3_bind_int64") && take(column_int64, "sqlite3_column_int64")
+                && take(column_blob, "sqlite3_column_blob") && take(column_bytes, "sqlite3_column_bytes");
+        }
+    };
+    static const Sqlite& Sql() { static const Sqlite s; return s; }
+
+    void AppNoticeFile::Close()
+    {
+        if (_db) Sql().close_v2(static_cast<sqlite3*>(_db));
+        _db = nullptr; _version = -1;
+    }
+
+    AppNoticeFile::Got AppNoticeFile::Read(const std::wstring& path, long long now, Dismissed& dismissed, std::vector<AppNotice>& notices)
+    {
+        const auto& q = Sql();
+        if (!q.Ok) return Got::Failed;
+        if (!_db)
+        {
+            sqlite3* db = nullptr;
+            const int opened = q.open_v2(winrt::to_string(path).c_str(), &db, SQLITE_OPEN_READONLY, nullptr);
+            _db = db; // even a failed one is closed
+            if (opened != SQLITE_OK) { Close(); return Got::Failed; }
+            q.busy_timeout(db, 200);
+        }
+        const auto db = static_cast<sqlite3*>(_db);
+        struct Statement { const Sqlite& Q; sqlite3_stmt* S = nullptr; ~Statement() { Q.finalize(S); } };
+        const auto failed = [&](int code) { if ((code & 0xFF) == SQLITE_BUSY || (code & 0xFF) == SQLITE_LOCKED) return Got::Busy; Close(); return Got::Failed; };
+
+        int version = 0;
+        {
+            Statement s{ q };
+            if (const int r = q.prepare_v2(db, "pragma data_version", -1, &s.S, nullptr); r != SQLITE_OK) return failed(r);
+            if (const int r = q.step(s.S); r != SQLITE_ROW) return failed(r);
+            version = static_cast<int>(q.column_int64(s.S, 0));
+        }
+        if (version == _version) return Got::Same;
+
+        if (dismissed.Until > now) dismissed.Until = now; // the clock went back: what comes next still shows
+        Statement s{ q };
+        const char* sql = "select n.Id, n.ArrivalTime, h.PrimaryId, n.Tag, n.[Group], n.Payload from Notification n join NotificationHandler h on h.RecordId = n.HandlerId "
+            "where n.Type = 'toast' and n.PayloadType = 'Xml' and length(n.Payload) <= ?3 and n.ArrivalTime > ?1 and (ifnull(n.ExpiryTime, 0) = 0 or n.ExpiryTime > ?2) order by n.ArrivalTime desc, n.Id desc limit ?4";
+        if (const int r = q.prepare_v2(db, sql, -1, &s.S, nullptr); r != SQLITE_OK) return failed(r);
+        q.bind_int64(s.S, 1, dismissed.Until); q.bind_int64(s.S, 2, now); q.bind_int64(s.S, 3, MaxToast); q.bind_int64(s.S, 4, MaxAppNotices);
+        const auto text = [&](int column)
+        {
+            const auto bytes = static_cast<const char*>(q.column_blob(s.S, column));
+            const int length = q.column_bytes(s.S, column);
+            std::wstring w(bytes && length > 0 ? MultiByteToWideChar(CP_UTF8, 0, bytes, length, nullptr, 0) : 0, L'\0');
+            if (!w.empty()) MultiByteToWideChar(CP_UTF8, 0, bytes, length, w.data(), static_cast<int>(w.size()));
+            return w;
+        };
+        std::vector<AppNotice> read;
+        std::vector<std::pair<long long, long long>> still;
+        int r;
+        while ((r = q.step(s.S)) == SQLITE_ROW)
+        {
+            AppNotice n;
+            const long long id = q.column_int64(s.S, 0);
+            n.Arrived = q.column_int64(s.S, 1);
+            if (dismissed.Has(id, n.Arrived)) { still.push_back({ id, n.Arrived }); continue; }
+            n.When = (n.Arrived - 116444736000000000) / 10000;
+            n.App = text(2); n.Tag = text(3); n.Group = text(4);
+            if (id < 1 || id > INT_MAX || n.When < 0 || n.When > 4000000000000 || n.App.empty() || n.App.size() > 512 || !ParseToast(text(5), n)) continue; // not one to show
+            n.Id = -static_cast<int>(id);
+            read.push_back(std::move(n));
+        }
+        if (r != SQLITE_DONE) return failed(r);
+        dismissed.Ones = std::move(still);
+        _version = version;
+        GroupByApp(read);
+        notices = std::move(read);
+        return Got::New;
+    }
+
     std::wstring PhoneAskLine(const std::wstring& what, bool on, const std::wstring& id, const std::wstring& text, int move)
     {
         JsonObject o;
@@ -1548,6 +1773,7 @@ extern "C"
 // ---------- tests of the quick panel's logic (PanelCore.h; declared here only: nothing but the tests calls them) ----------
 extern "C"
 {
+    __declspec(dllexport) int KosPanelClockButton(const wchar_t* type, const wchar_t* name, int parts, int clocks) { return KosStart::TrayClockButton(type, name) && KosStart::ClockAlone(parts, clocks) ? 1 : 0; }
     __declspec(dllexport) int KosPanelTrayButton(const wchar_t* type, const wchar_t* name) { return KosStart::TrayGroupButton(type, name) ? 1 : 0; }
     /// Bits by Tile (has: 1 mic, 2 HDR, 4 VPN, 8 night light); writes the tiles in order.
     __declspec(dllexport) int KosPanelTiles(int has, int* out)
@@ -1657,5 +1883,103 @@ extern "C"
     {
         const auto s = KosStart::PanelSpot(edge, left, top, right, bottom, width, height, gap);
         *x = s.X; *y = s.Y;
+    }
+}
+
+// ---------- tests of the notifications (NoticeCore.h; declared here only) ----------
+extern "C"
+{
+    /// Reads the lines one after another; "there|quiet|game" and each item's "id|title|text|when|w|a" lines. Returns whether the last was taken.
+    __declspec(dllexport) int KosNotices(const wchar_t* const* lines, int count, wchar_t* out, int length)
+    {
+        KosStart::NoticesView v;
+        bool ok = false;
+        for (int i = 0; i < count; i++) ok = KosStart::ParseNotices(lines[i], v);
+        std::wstring text = std::wstring(v.There ? L"1" : L"0") + (v.Quiet ? L"|1" : L"|0") + (v.ByGame ? L"|1" : L"|0");
+        for (const auto& n : v.Items) text += L"\n" + std::to_wstring(n.Id) + L"|" + n.Title + L"|" + n.Text + L"|" + std::to_wstring(n.When) + (n.Warning ? L"|w" : L"|") + (n.Act ? L"|a" : L"|");
+        return wcscpy_s(out, length, text.c_str()) == 0 ? (ok ? 1 : 0) : -2;
+    }
+    __declspec(dllexport) int KosNoticeAsk(const wchar_t* what, int id, int on, wchar_t* out, int length)
+    {
+        const auto line = KosStart::NoticeAskLine(what, id, on != 0);
+        return wcscpy_s(out, length, line.c_str()) == 0 ? static_cast<int>(line.size()) : -2;
+    }
+    // The other apps': a toast's "title|text|uri" ("" when it isn't one), and Windows' file read twice by the same reader, with what was
+    // dismissed (numbers, changed as Save says; its count returned) and each notice's "id|app|title|text|when|tag|group" lines.
+    __declspec(dllexport) int KosToast(const wchar_t* xml, wchar_t* out, int length)
+    {
+        KosStart::AppNotice n;
+        const bool ok = KosStart::ParseToast(xml, n);
+        return wcscpy_s(out, length, ok ? (n.Title + L"|" + n.Text + L"|" + n.Uri).c_str() : L"") == 0 ? (ok ? 1 : 0) : -2;
+    }
+    __declspec(dllexport) int KosAppListed(const wchar_t* settings, const wchar_t* app)
+    {
+        std::vector<KosStart::AppNotice> one(1);
+        one[0].App = app;
+        KosStart::OnlyListed(one, settings);
+        return static_cast<int>(one.size());
+    }
+    __declspec(dllexport) int KosAppIdOk(const wchar_t* app) { return KosStart::AppIdOk(app) ? 1 : 0; }
+    __declspec(dllexport) void* KosAppNoticesOpen() { return new KosStart::AppNoticeFile; }
+    __declspec(dllexport) void KosAppNoticesClose(void* reader) { delete static_cast<KosStart::AppNoticeFile*>(reader); }
+    __declspec(dllexport) int KosAppNotices(void* reader, const wchar_t* path, long long now, long long* dismissed, int* count, wchar_t* out, int length)
+    {
+        KosStart::Dismissed d;
+        d.Load({ dismissed, dismissed + *count });
+        std::vector<KosStart::AppNotice> notices;
+        const auto got = static_cast<KosStart::AppNoticeFile*>(reader)->Read(path, now, d, notices);
+        const auto saved = d.Save();
+        std::copy(saved.begin(), saved.end(), dismissed);
+        *count = static_cast<int>(saved.size());
+        std::wstring text;
+        for (const auto& n : notices) text += (text.empty() ? L"" : L"\n") + std::to_wstring(n.Id) + L"|" + n.App + L"|" + n.Title + L"|" + n.Text + L"|" + std::to_wstring(n.When) + L"|" + n.Tag + L"|" + n.Group;
+        return wcscpy_s(out, length, text.c_str()) == 0 ? static_cast<int>(got) : -2;
+    }
+    __declspec(dllexport) int KosNoticesView(int clock, int together) { return static_cast<int>(KosStart::ViewFor(clock != 0, together != 0)); }
+    __declspec(dllexport) float KosNoticesRoom(float asked, float room, float calendar, float gap) { return KosStart::NoticesRoom(asked, room, calendar, gap); }
+}
+
+// ---------- tests of the calendar's days (CalendarCore.h; declared here only) ----------
+extern "C"
+{
+    __declspec(dllexport) int KosCalendarDay(int y, int m, int d) { return KosStart::DayNumber({ y, m, d }); }
+    __declspec(dllexport) void KosCalendarDate(int number, int* out) { const auto d = KosStart::DateOf(number); out[0] = d.Y; out[1] = d.M; out[2] = d.D; }
+    __declspec(dllexport) int KosCalendarGrid(int y, int m, int first) { return KosStart::GridStart(y, m, first); }
+    __declspec(dllexport) int KosCalendarDaysIn(int y, int m) { return KosStart::DaysIn(y, m); }
+    /// The calendar opened on a day, with its months or its days shown (or, months -1, gone to the next month), and the focus on day (or
+    /// month) `focus`: after the arrow dir (-1: only KeepFocus). out: the focus, the year and the month in view.
+    __declspec(dllexport) void KosCalendarFocus(int y, int m, int d, int months, int focus, int dir, int* out)
+    {
+        KosStart::CalendarView v;
+        v.Open({ y, m, d });
+        v.Months = months == 1;
+        if (months < 0) v.Go(1);
+        out[0] = dir < 0 ? KosStart::KeepFocus(v, focus) : KosStart::WalkFocus(v, focus, dir);
+        out[1] = v.Y; out[2] = v.M; out[3] = KosStart::FocusIn(v);
+    }
+    __declspec(dllexport) int KosPanelPress(int shown, int hidden, unsigned long long since, int want, int key) { return static_cast<int>(KosStart::PanelPress(shown, hidden, since, want, key != 0)); }
+    __declspec(dllexport) int KosCalendarWheel(int delta, int* rest) { return KosStart::WheelNotches(delta, *rest); }
+    /// Opened on today (year, month, day), then count steps of (what, value): 0 Go, 1 Pick, 2 Month, 3 Months, 4 Back, 5 NewDay (a day
+    /// number). out: today, the chosen day, the year and month in view, whether the months show, how far the day is, AtToday.
+    __declspec(dllexport) int KosCalendarView(const int* today, const int* steps, int count, int* out)
+    {
+        KosStart::CalendarView v;
+        v.Open({ today[0], today[1], today[2] });
+        for (int i = 0; i < count; i++)
+        {
+            const int value = steps[i * 2 + 1];
+            switch (steps[i * 2])
+            {
+            case 0: v.Go(value); break;
+            case 1: v.Pick(value); break;
+            case 2: v.Month(value); break;
+            case 3: v.Months = value != 0; break;
+            case 4: v.Back(); break;
+            default: v.NewDay(KosStart::DateOf(value)); break;
+            }
+        }
+        const int all[] = { v.Today.Y, v.Today.M, v.Today.D, v.Day.Y, v.Day.M, v.Day.D, v.Y, v.M, v.Months ? 1 : 0, v.Away(), v.AtToday() ? 1 : 0 };
+        std::copy(std::begin(all), std::end(all), out);
+        return 11;
     }
 }

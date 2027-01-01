@@ -83,7 +83,7 @@ public partial class App : Application
         var window = new MainWindow { DataContext = vm };
         Phase("main window");
         MainWindow = window;
-        SingleInstance.ShowOnRequest(window, () => vm.OpenEqualizer()); // another start with "--equalizer" (KOS Engine's tray)
+        SingleInstance.ShowOnRequest(window, () => vm.OpenEqualizer(), asked => vm.OpenFromArguments(asked)); // another start with "--equalizer" (KOS Engine's tray), or with a page or a setting to open
         window.ContentRendered += (_, _) =>
         {
             Phase("first frame");

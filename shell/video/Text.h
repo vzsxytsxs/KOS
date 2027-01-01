@@ -106,7 +106,6 @@ namespace KosVideo::Text
     inline const Pair UnknownFormat{ L"KOS Video doesn't play this format. It plays what Windows plays: MP4, MOV, MKV, WebM, AVI, WMV, TS, MPG; not FLV", L"O KOS Video n\u00E3o reproduz este formato. Ele reproduz o que o Windows reproduz: MP4, MOV, MKV, WebM, AVI, WMV, TS, MPG; n\u00E3o FLV" };
     inline const Pair NoVideoDecoder{ L"This Windows has no decoder for this video (%s)", L"Este Windows n\u00E3o tem decodificador para este v\u00EDdeo (%s)" };
     inline const Pair NoSoundDecoder{ L"Playing without sound: Windows has no decoder for it (%s). AC-3 and DTS are not supported", L"Reproduzindo sem som: o Windows n\u00E3o tem decodificador para ele (%s). AC-3 e DTS n\u00E3o s\u00E3o suportados" };
-    inline const Pair SubtitlesNotShown{ L"This video has subtitles inside. KOS Video doesn't show subtitles from inside a video, only from a .srt or .vtt file", L"Este v\u00EDdeo tem legendas embutidas. O KOS Video n\u00E3o mostra legendas de dentro do v\u00EDdeo, s\u00F3 de um arquivo .srt ou .vtt" };
 
     // ---- Subtitles ----
     inline const Pair Subtitles{ L"Subtitles (V turns them on or off)", L"Legendas (V liga ou desliga)" };
@@ -120,6 +119,11 @@ namespace KosVideo::Text
     inline const Pair SubtitleOpenTitle{ L"Open a subtitle file", L"Abrir um arquivo de legenda" };
     inline const Pair SubtitleUnreadable{ L"No subtitles could be read from %s", L"N\u00E3o foi poss\u00EDvel ler legendas de %s" };
     inline const Pair SubtitleNoVideo{ L"Open the video first, then its subtitle file", L"Abra o v\u00EDdeo primeiro, depois o arquivo de legenda" };
+    /// A track the file carries that isn't shown, after its name in the list.
+    inline const Pair SubtitlePicture{ L"picture subtitles, not shown", L"legenda em imagem, n\u00E3o \u00E9 mostrada" };
+    inline const Pair SubtitleFormat{ L"format not read", L"formato n\u00E3o lido" };
+    inline const Pair SubtitleCompressed{ L"compressed, not read", L"comprimida, n\u00E3o \u00E9 lida" };
+    inline const Pair SubtitleTrack{ L"Track %u", L"Faixa %u" };
     /// The delay, with its sign: "+0.2".
     inline const Pair SubtitleDelay{ L"Subtitle delay: %s s", L"Atraso da legenda: %s s" };
 

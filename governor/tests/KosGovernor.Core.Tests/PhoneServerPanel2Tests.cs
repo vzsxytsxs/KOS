@@ -306,6 +306,8 @@ public class PhoneLinkTransferTests
         Assert.Equal(Txt.EngPhoneCall("Marina"), notice.Title);
         Assert.DoesNotContain("Marina", notice.ForLog); // who calls goes to no log
         Assert.True(notice.WaitsForGame); // over a full-screen game it waits, as the others
+        var quiet = new Quiet(true, true, true); // KOS Start's Do Not Disturb, by hand and in gamemode
+        Assert.False(quiet.Holds(notice, listed: true) || quiet.Holds(PhoneApiRunner.TextCopied(), listed: true));
         Assert.True(notice.StillValid!());
         calls.Look(null, false);
         Assert.Equal([notice.Title], ended);
