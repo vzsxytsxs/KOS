@@ -344,9 +344,9 @@ namespace
 
     /// Runs a drawing over a copy of what is there and turns around the lightness of what it drew when it came out light (or, for
     /// a small part such as an arrow, dark). A part that Windows already draws dark is left as it is, but for its outline (a button, a
-    /// field): the grays brighter than outline on its two outer pixels come down to it. 0: no outline; negative: anywhere in it.
+    /// field), no brighter than outline. 0: no outline; negative: all of it is a line.
     template <typename Draw>
-    HRESULT Recolor(HDC dc, const RECT& full, const RECT& area, Draw draw, bool opaque = false, int outline = 0)
+    HRESULT Recolor(HDC dc, const RECT& area, Draw draw, bool opaque = false, int outline = 0)
     {
         RECT box = area, clip;
         if (GetClipBox(dc, &clip) != ERROR && !IntersectRect(&box, &area, &clip)) return S_OK;
@@ -397,17 +397,22 @@ namespace
                         const auto color = RGB(p[2], p[1], p[0]);
                         if (Spread(color) <= 80) Invert(p[2], p[1], p[0]); // a strong color (a progress bar) stays
                     }
-            const int most = outline < 0 ? -outline : outline;
             if (outline)
-                for (int y = 0; y < h; y++)
-                    for (int x = 0; x < w; x++)
-                    {
-                        const int fromLeft = x + box.left - full.left, fromTop = y + box.top - full.top;
-                        if (outline > 0 && fromLeft > 1 && fromTop > 1 && full.right - box.left - x > 2 && full.bottom - box.top - y > 2) continue;
-                        const SIZE_T i = static_cast<SIZE_T>(y) * w + x;
-                        const auto p = pixels[i];
-                        if (const auto color = RGB(p >> 16 & 255, p >> 8 & 255, p & 255); before[i] && Spread(color) <= 24 && Bright(color) > most) pixels[i] = RGB(most, most, most);
-                    }
+            {
+                // The brightest gray comes down to the outline's and the ones between it and the inside by as much, so round corners stay smooth.
+                // A part that is all line has no inside: each of its grays comes down.
+                const auto gray = [&](SIZE_T i) { const auto p = pixels[i]; const auto color = RGB(p >> 16 & 255, p >> 8 & 255, p & 255); return before[i] && Spread(color) <= 24 ? Bright(color) : 0; };
+                const int most = std::abs(outline), inside = outline < 0 ? 0 : (std::min)((std::max)(gray(static_cast<SIZE_T>(h / 2) * w + w / 2), static_cast<int>(GetRValue(Back))), most);
+                int peak = 0;
+                for (SIZE_T i = 0; i < count; i++) peak = (std::max)(peak, gray(i));
+                if (peak > most)
+                    for (SIZE_T i = 0; i < count; i++)
+                        if (const int now = gray(i); now > (outline < 0 ? most : inside))
+                        {
+                            const int to = outline < 0 ? most : inside + (now - inside) * (most - inside) / (peak - inside);
+                            pixels[i] = RGB(to, to, to);
+                        }
+            }
             if (window)
             {
                 for (SIZE_T i = 0; i < count; i++) pixels[i] = before[i] ? pixels[i] | 0xFF000000 : 0;
@@ -429,7 +434,7 @@ namespace
         if (!rect || !Dark(dc) || (GetLayout(dc) & LAYOUT_RTL)) return draw(dc);
         if (!clip || !IntersectRect(&area, rect, clip)) area = *rect;
         t_theme++;
-        const auto result = Recolor(dc, *rect, area, draw, opaque, outline);
+        const auto result = Recolor(dc, area, draw, opaque, outline);
         t_theme--;
         return result;
     }
