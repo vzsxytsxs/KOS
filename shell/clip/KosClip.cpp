@@ -38,7 +38,7 @@ namespace
 {
     const wchar_t WindowClass[] = L"KosClip.Window", SettingsKey[] = L"Software\\TheKOS\\Clip";
     const UINT WmTaken = WM_APP + 1, WmPicture = WM_APP + 2, WmPreview = WM_APP + 3, WmRetryKey = WM_APP + 4, WmMenuEnded = WM_APP + 5;
-    const UINT_PTR PasteTimer = 1, CaretTimer = 2;
+    const UINT_PTR PasteTimer = 1, CaretTimer = 2, FocusTimer = 3;
     HWND g_window, g_listener;
     HINSTANCE g_instance;
     bool g_perf;            // --perf: timings (never contents) to %TEMP%\KosClip-perf.txt
@@ -862,6 +862,7 @@ namespace
     {
         if (g_menuHook) { UnhookWinEvent(g_menuHook); g_menuHook = nullptr; }
         KillTimer(g_window, CaretTimer);
+        KillTimer(g_window, FocusTimer);
         ClosePreview();
         ShowWindow(g_window, SW_HIDE);
         g_view.clear(); g_view.shrink_to_fit(); g_rows.Rows.clear(); g_query.clear(); g_message.clear();
@@ -935,6 +936,29 @@ namespace
         HeapCompact(GetProcessHeap(), 0);
     }
 
+    /// The keyboard comes to this window. Windows sometimes refuses it (seen with the Windows key still down, and when a menu behind ends):
+    /// then a key that means nothing is sent from here, which mostly changes its mind; else it is asked again until it works.
+    double g_focusAt;
+    bool HasKeyboard() { return SetForegroundWindow(g_window) && GetForegroundWindow() == g_window; }
+    void TakeKeyboard()
+    {
+        if (HasKeyboard()) return;
+        INPUT none[2]{};
+        for (auto& i : none) { i.type = INPUT_KEYBOARD; i.ki.wVk = 0xE8; }
+        none[1].ki.dwFlags = KEYEVENTF_KEYUP;
+        SendInput(2, none, sizeof(INPUT));
+        if (HasKeyboard()) { Perf(L"keyboard: after a key of its own"); return; }
+        g_focusAt = Now();
+        SetTimer(g_window, FocusTimer, 15, nullptr);
+    }
+    void FocusStep()
+    {
+        if (GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0) g_focusAt = Now();
+        const HWND front = GetForegroundWindow();
+        if (front == g_window || ((!front || front == g_target) && HasKeyboard())) { KillTimer(g_window, FocusTimer); Perf(L"keyboard: on a later try"); }
+        else if ((front && front != g_target) || Now() - g_focusAt > 500) Hide(); // never a window that looks ready while the keys go elsewhere
+    }
+
     void Open()
     {
         const double from = Now();
@@ -965,7 +989,7 @@ namespace
         const DWORD thread = GetWindowThreadProcessId(g_target, &pid);
         if (g_target && GetGUIThreadInfo(thread, &g) && (g.flags & (GUI_INMENUMODE | GUI_POPUPMENUMODE | GUI_SYSTEMMENUMODE)))
             g_menuHook = SetWinEventHook(EVENT_SYSTEM_MENUEND, EVENT_SYSTEM_MENUEND, nullptr, MenuEnded, pid, thread, WINEVENT_OUTOFCONTEXT);
-        else SetForegroundWindow(g_window);
+        else TakeKeyboard();
         const UINT blink = GetCaretBlinkTime();
         if (blink != INFINITE) SetTimer(g_window, CaretTimer, blink, nullptr);
     }
@@ -1102,7 +1126,7 @@ namespace
     {
         const double waited = Now() - g_pasteAt;
         GUITHREADINFO g{ sizeof g };
-        const bool there = GetForegroundWindow() == g_target && GetGUIThreadInfo(GetWindowThreadProcessId(g_target, nullptr), &g) && (g.hwndFocus || waited > 150);
+        const bool there = GetForegroundWindow() == g_target && GetGUIThreadInfo(0, &g) && (g.hwndFocus || waited > 150); // 0: the one in front. A console's own thread isn't the one Windows names for it
         if (!there && waited < 1000) return;
         KillTimer(g_window, PasteTimer);
         if (there) { SendPaste(); Perf(L"paste sent after %.0f ms", waited); }
@@ -1245,10 +1269,11 @@ namespace
         case WmRetryKey: if (!g_hotkey) TakeHotkey(); return 0;
         case WmMenuEnded:
             if (g_menuHook) { UnhookWinEvent(g_menuHook); g_menuHook = nullptr; }
-            if (Visible() && !SetForegroundWindow(h)) Hide();
+            if (Visible()) TakeKeyboard();
             return 0;
         case WM_TIMER:
             if (w == PasteTimer) PasteStep();
+            else if (w == FocusTimer) FocusStep();
             else if (w == CaretTimer) { g_caret = !g_caret; Redraw(); }
             return 0;
         case WM_ACTIVATE: if (LOWORD(w) == WA_INACTIVE && Visible()) Hide(); return 0;
