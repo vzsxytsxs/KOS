@@ -17,13 +17,28 @@ internal sealed class ClipHost
     internal static string ExePath => Path.Combine(AppContext.BaseDirectory, "KosClip.exe");
     static readonly int Session = Process.GetCurrentProcess().SessionId;
 
+    /// <summary>What <see cref="Sync"/> looks at and does outside this class; the tests give their own.</summary>
+    internal sealed record World(Func<string, object?> Setting, Func<List<int>> Running, Func<string?> ExeProblem, Func<bool> Desktop, Action Start,
+        Action<List<int>> AskToClose, Action<List<int>> End, Func<DateTime> Now);
+
     readonly Action<string, string> _warn;
+    readonly World _w;
     readonly List<DateTime> _starts = new();
     string? _gaveUp;
     int _hotkeyTold; // the shortcut (1 to 4) already said to be taken
     bool _closeAsked;
 
-    public ClipHost(Action<string, string> warn) => _warn = warn;
+    public ClipHost(Action<string, string> warn) : this(warn, new World(Setting, Running, ExeProblem, () => UserLaunch.ShellSession() is not null,
+        () => UserLaunch.StartProgram(ExePath), AskToClose, End, () => DateTime.UtcNow)) { }
+    internal ClipHost(Action<string, string> warn, World world) => (_warn, _w) = (warn, world);
+
+    static object? Setting(string name)
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(ClipSettings.Path);
+        return key?.GetValue(name);
+    }
+    /// <summary>The engine is elevated: it starts only a file SYSTEM or Administrators own.</summary>
+    static string? ExeProblem() => File.Exists(ExePath) ? KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(ExePath) : Txt.ClipExeMissing;
 
     /// <summary>Off, on, or what is wrong, in the user's language (the status window's line).</summary>
     public volatile string State = Txt.Off;
@@ -31,9 +46,8 @@ internal sealed class ClipHost
     /// <summary>Every engine tick.</summary>
     public void Sync()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(ClipSettings.Path);
-        var running = Running();
-        if (!ClipSettings.Enabled(key?.GetValue("Enabled")))
+        var running = _w.Running();
+        if (!ClipSettings.Enabled(_w.Setting("Enabled")))
         {
             _starts.Clear();
             (_gaveUp, _hotkeyTold) = (null, 0);
@@ -44,21 +58,19 @@ internal sealed class ClipHost
         _closeAsked = false;
         if (running.Count > 0)
         {
-            var taken = ClipSettings.TakenHotkey(key?.GetValue("HotkeyChoice"), key?.GetValue("HotkeyTaken"));
+            var taken = ClipSettings.TakenHotkey(_w.Setting("HotkeyChoice"), _w.Setting("HotkeyTaken"));
             State = taken is null ? Txt.On : Txt.ClipHotkeyTaken(taken);
-            var now = taken is null ? 0 : ClipSettings.Choice(key?.GetValue("HotkeyChoice")) + 1;
+            var now = taken is null ? 0 : ClipSettings.Choice(_w.Setting("HotkeyChoice")) + 1;
             if (now != 0 && now != _hotkeyTold) _warn(Txt.ClipTitle, Txt.ClipHotkeyTaken(taken!));
             _hotkeyTold = now;
             return;
         }
         if (_gaveUp is not null) { State = _gaveUp; return; }
-        if (!File.Exists(ExePath)) { GiveUp(Txt.ClipExeMissing); return; }
-        // The engine is elevated: only a file SYSTEM or Administrators own
-        if (KosToolbox.Core.Tools.ToolDiscovery.OwnerProblem(ExePath) is { } owner) { GiveUp(owner); return; }
-        if (UserLaunch.ShellSession() is null) { State = Txt.BarWaitingDesktop; return; }
-        if (!StartHost.MayStart(_starts, DateTime.UtcNow)) { GiveUp(Txt.ClipKeptClosing); _warn(Txt.ClipTitle, Txt.ClipKeptClosing); return; }
-        _starts.Add(DateTime.UtcNow);
-        UserLaunch.StartProgram(ExePath);
+        if (_w.ExeProblem() is { } problem) { GiveUp(problem); return; }
+        if (!_w.Desktop()) { State = Txt.BarWaitingDesktop; return; }
+        if (!StartHost.MayStart(_starts, _w.Now())) { GiveUp(Txt.ClipKeptClosing); _warn(Txt.ClipTitle, Txt.ClipKeptClosing); return; }
+        _starts.Add(_w.Now());
+        _w.Start();
         State = Txt.On;
     }
 
@@ -83,16 +95,26 @@ internal sealed class ClipHost
         if (running.Count == 0) { _closeAsked = false; return; }
         if (_closeAsked)
         {
-            foreach (var pid in running)
-                try { using var p = Process.GetProcessById(pid); p.Kill(); Log.Info($"KosClip.exe (pid {pid}) didn't close: ended."); }
-                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // already ended, or not ours to end
+            _w.End(running);
             _closeAsked = false;
             return;
         }
-        for (var w = IntPtr.Zero; (w = FindWindowEx(IntPtr.Zero, w, "KosClip.Window", null)) != IntPtr.Zero;)
-            if (GetWindowThreadProcessId(w, out var pid) != 0 && running.Contains((int)pid)) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+        _w.AskToClose(running);
         _closeAsked = true;
         Log.Info("KOS clipboard history: turned off, KosClip.exe closed.");
+    }
+
+    static void AskToClose(List<int> running)
+    {
+        for (var w = IntPtr.Zero; (w = FindWindowEx(IntPtr.Zero, w, "KosClip.Window", null)) != IntPtr.Zero;)
+            if (GetWindowThreadProcessId(w, out var pid) != 0 && running.Contains((int)pid)) PostMessage(w, 0x0010, IntPtr.Zero, IntPtr.Zero); // WM_CLOSE
+    }
+
+    static void End(List<int> running)
+    {
+        foreach (var pid in running)
+            try { using var p = Process.GetProcessById(pid); p.Kill(); Log.Info($"KosClip.exe (pid {pid}) didn't close: ended."); }
+            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { } // already ended, or not ours to end
     }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string cls, string? name);

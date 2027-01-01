@@ -65,4 +65,15 @@ public sealed class KosClipTextTests
         Assert.Contains(pairs, p => Specifiers(p.En) == "%d"); // Hours: the check reaches it
         Assert.Empty(pairs.Where(p => Specifiers(p.En) != Specifiers(p.Pt)).Select(p => $"{p.En} | {p.Pt}"));
     }
+
+    [Theory]
+    [InlineData(1, 0, 1, "Win+V")]
+    [InlineData(1, 1, 2, "Win+Alt+V")]
+    [InlineData(1, 1, 1, null)] // about the choice from before
+    [InlineData(1, 0, 0, null)]
+    [InlineData(0, 0, 1, null)] // KOS's history is off: an old answer says nothing
+    [InlineData(null, 0, 1, null)]
+    public void TheToolboxSaysWhenAnotherProgramHasTheShortcut_OnlyWhileTheHistoryIsOn(object? enabled, object? choice, object? taken, string? shortcut) =>
+        Assert.Equal(shortcut is null ? null : KosToolbox.Core.Text.Txt.ClipHotkeyTaken(shortcut),
+            KosToolbox.Core.Settings.ClipSettings.HotkeyWarning(name => name switch { "Enabled" => enabled, "HotkeyChoice" => choice, "HotkeyTaken" => taken, _ => null }));
 }

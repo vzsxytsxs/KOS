@@ -267,7 +267,7 @@ namespace
                     const UINT length = DragQueryFileW(drop, i, nullptr, 0);
                     std::wstring name(length + 1, L'\0');
                     name.resize(DragQueryFileW(drop, i, name.data(), length + 1));
-                    if ((item->Text.size() + name.size()) * 2 > MaxText) { item->Text.clear(); break; } // never a part of what was copied
+                    if ((item->Text.size() + name.size() + 1) * 2 > MaxText) { item->Text.clear(); break; } // never a part of what was copied
                     item->Text += (i ? L"\n" : L"") + name;
                 }
             }
@@ -360,9 +360,9 @@ namespace
         return SUCCEEDED(source->CopyPixels(nullptr, cx * 4, static_cast<UINT>(out.size()), out.data()));
     }
 
-    struct Picture { uint64_t Id = 0; std::shared_ptr<const Bytes> Raw; Bytes Png, Thumb; int W = 0, H = 0, ThumbW = 0, ThumbH = 0; };
+    struct Picture { uint64_t Id = 0; std::weak_ptr<const Bytes> From; std::shared_ptr<const Bytes> Raw; Bytes Png, Thumb; int W = 0, H = 0, ThumbW = 0, ThumbH = 0; };
     std::mutex g_picturesLock;
-    std::deque<Picture> g_toMake;
+    std::deque<Picture> g_toMake; // only From: what left the list meanwhile (deleted, cleared, over a limit) is let go at once
     std::vector<Picture> g_made;
     bool g_making; // under g_picturesLock
 
@@ -410,11 +410,12 @@ namespace
                 {
                     std::lock_guard g(g_picturesLock);
                     if (g_toMake.empty()) { g_making = false; break; }
-                    for (const auto& w : g_toMake) waiting += w.Raw->size();
+                    for (const auto& w : g_toMake) if (const auto raw = w.From.lock()) waiting += raw->size();
                 }
                 // During a game they wait as they came, unless they already hold too much memory.
                 if (waiting <= MaxPending && GameRunning()) { Sleep(3000); continue; }
                 { std::lock_guard g(g_picturesLock); p = std::move(g_toMake.front()); g_toMake.pop_front(); }
+                if (!(p.Raw = p.From.lock())) continue;
                 try { if (wic) Make(wic.get(), p); } catch (const std::bad_alloc&) { p.Png.clear(); }
                 p.Raw = nullptr;
                 { std::lock_guard g(g_picturesLock); g_made.push_back(std::move(p)); }
@@ -426,7 +427,7 @@ namespace
     void QueuePicture(const ItemPtr& item)
     {
         std::lock_guard g(g_picturesLock);
-        Picture p; p.Id = item->Id; p.Raw = item->Raw;
+        Picture p; p.Id = item->Id; p.From = item->Raw;
         g_toMake.push_back(std::move(p));
         if (!g_making) { g_making = true; std::thread(MakePictures).detach(); }
     }

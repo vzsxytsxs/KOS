@@ -20,6 +20,8 @@ public static class ClipSettings
     public static string? HotkeyWarning()
     {
         using var key = Registry.CurrentUser.OpenSubKey(Path);
-        return Enabled(key?.GetValue("Enabled")) && TakenHotkey(key?.GetValue("HotkeyChoice"), key?.GetValue("HotkeyTaken")) is { } taken ? Txt.ClipHotkeyTaken(taken) : null;
+        return HotkeyWarning(name => key?.GetValue(name));
     }
+    internal static string? HotkeyWarning(Func<string, object?> value) =>
+        Enabled(value("Enabled")) && TakenHotkey(value("HotkeyChoice"), value("HotkeyTaken")) is { } taken ? Txt.ClipHotkeyTaken(taken) : null;
 }

@@ -165,4 +165,23 @@ public sealed class AbTweaksTests : IDisposable
         Assert.Equal(2, confirmer.Asked);   // the restore asked its own question
         Assert.Empty(engine.Applied);
     }
+
+    /// <summary>"Another program has Win+V" under an entry whose option is in effect: the line is the warning, read each time the state is.</summary>
+    [Fact]
+    public async Task AWarningIsTheLineOfAnEntryThatMatches_AndGoesWhenItEnds()
+    {
+        var (t, s) = Entry("1", false);
+        string? warning = "Win+V belongs to another program";
+        t.Warning = () => warning;
+        var card = new TweakViewModel(t, null, (_, _, _, _, _) => throw new InvalidOperationException("nothing is applied here"));
+        await card.RefreshAsync();
+        Assert.Equal(warning, card.StatusDetail);
+        Assert.True(card.ShowDetailLine);
+        warning = null;
+        await card.RefreshAsync();
+        Assert.False(card.ShowDetailLine);
+        warning = "again"; s.Value = "7"; // no option matches: what was read is said, not the warning
+        await card.RefreshAsync();
+        Assert.NotEqual("again", card.StatusDetail);
+    }
 }

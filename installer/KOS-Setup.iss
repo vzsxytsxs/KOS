@@ -499,7 +499,10 @@ begin
   StopEngine;
   for I := 0 to PartCount - 1 do
     if IsApp(Parts[I]) then Run(ExpandConstant('{sys}\taskkill.exe'), '/IM ' + PartExe(Parts[I]));
+  // KOS Engine leaves the clipboard history open when it stops (it would lose its list): asked to close here, its file is replaced too.
+  Run(ExpandConstant('{sys}\taskkill.exe'), '/IM KosClip.exe');
   Sleep(1500);
+  Run(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosClip.exe');
   for I := 0 to PartCount - 1 do
     if PartExe(Parts[I]) <> '' then Run(ExpandConstant('{sys}\taskkill.exe'), '/F /IM ' + PartExe(Parts[I]));
   Run(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosEqualizer.exe'); // KOS Equalizer's own app, before Phase 17
@@ -1330,7 +1333,7 @@ begin
     Log('KOS Engine''s sign-in task couldn''t be removed (see the engine log).');
   KeepEqualizer := not EqualizerOffEverywhere;
   if KeepEqualizer then Log('The equalizer couldn''t be turned off on every device: its folder stays (removing its effect would leave those devices silent).');
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosVideo.exe /IM KosTasks.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM KosToolbox.exe /IM KosGovernor.exe /IM KosFirewall.exe /IM KosEqualizer.exe /IM KosBuilder.exe /IM KosPhotos.exe /IM KosVideo.exe /IM KosTasks.exe /IM KosClip.exe /IM KosEngine.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(1000);
   // KOS Photos' entries in "Open with" and the Start menu (it removes only what it wrote: the default apps stay as they are).
   if FileExists(Kos + '\photos\KosPhotos.exe') then Exec(Kos + '\photos\KosPhotos.exe', '--unregister', '', SW_HIDE, ewWaitUntilTerminated, Code);

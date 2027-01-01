@@ -68,4 +68,16 @@ public class InstallerWindowsStartTests
         Assert.True(At(body, @"Result := RenameBack(ExpandConstant('{sys}\ShellHost')") < At(body, "Open-Shell"), "before the way out for Open-Shell");
         Assert.Contains("StartMenuExperienceHost'), 'Windows'' Start menu') then Result := False;", body);
     }
+
+    /// <summary>KOS Engine leaves KosClip.exe open when it stops, so nothing else would end it: it would keep the clipboard and Win+V after an uninstall.</summary>
+    [Fact]
+    public void SetupAndUninstall_EndTheClipboardHistory()
+    {
+        var close = Body(Iss(), "procedure CloseKos;");
+        Assert.True(At(close, "StopEngine;") < At(close, "'/IM KosClip.exe'"), "after the engine, which would start it again");
+        Assert.True(At(close, "'/IM KosClip.exe'") < At(close, "'/F /IM KosClip.exe'"));
+        var uninstall = Body(Iss(), "procedure CurUninstallStepChanged(");
+        Assert.True(At(uninstall, "StopEngine;") < At(uninstall, "/IM KosClip.exe"));
+        Assert.True(At(uninstall, "/IM KosClip.exe") < At(uninstall, "\\engine'"), "before its folder goes");
+    }
 }

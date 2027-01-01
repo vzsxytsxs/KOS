@@ -147,7 +147,8 @@ namespace KosClip
 
     ItemPtr History::Add(ItemPtr item)
     {
-        if (!item || item->TextBytes() > 3 * MaxText || item->ImageBytes() > MaxImages) return nullptr;
+        // Each form on its own, as Load reads them back: one too large there would lose the whole file.
+        if (!item || item->Text.size() * sizeof(wchar_t) > MaxText || item->Html.size() > MaxText || item->Rtf.size() > MaxText || item->ImageBytes() > MaxImages) return nullptr;
         if (item->What != Kind::Image && item->Text.empty()) return nullptr;
         if (const auto at = std::find_if(m_items.begin(), m_items.end(), [&](const ItemPtr& i) { return Same(*i, *item); }); at != m_items.end())
         {
@@ -168,14 +169,14 @@ namespace KosClip
     /// The oldest leave until every limit holds; a pinned one and the newest never do.
     void History::Trim(const Item* newest)
     {
-        size_t texts = 0, images = 0;
-        for (const auto& i : m_items) { texts += i->TextBytes(); images += i->ImageBytes(); }
+        size_t texts = 0, images = 0, raw = 0;
+        for (const auto& i : m_items) { texts += i->TextBytes(); images += i->ImageBytes(); raw += i->RawBytes(); }
         for (size_t k = m_items.size(); k-- > 0;)
         {
             const auto& i = m_items[k];
-            const bool over = m_items.size() > MaxItems || (texts > MaxTexts && i->TextBytes()) || (images > MaxImages && i->ImageBytes());
+            const bool over = m_items.size() > MaxItems || (texts > MaxTexts && i->TextBytes()) || (images > MaxImages && i->ImageBytes()) || (raw > MaxRaw && i->RawBytes());
             if (!over || i->Pinned || i.get() == newest) continue;
-            texts -= i->TextBytes(); images -= i->ImageBytes();
+            texts -= i->TextBytes(); images -= i->ImageBytes(); raw -= i->RawBytes();
             m_items.erase(m_items.begin() + static_cast<ptrdiff_t>(k));
         }
     }
@@ -184,9 +185,10 @@ namespace KosClip
     {
         const auto item = Find(id);
         if (!item || item->What != Kind::Image) return false;
+        const size_t own = png.size() + thumb.size();
         size_t others = 0; // what can't leave for it
         for (const auto& i : m_items) if (i->Pinned && i != item) others += i->ImageBytes();
-        if (others + png.size() + thumb.size() > MaxImages) { Remove(id); return false; }
+        if (own > MaxImages || (others + own > MaxImages && !item->Pinned)) { Remove(id); return false; } // pinned while it was being made: it stays, over the limit
         item->Png = std::move(png); item->Thumb = std::move(thumb);
         item->Width = width; item->Height = height; item->ThumbW = thumbW; item->ThumbH = thumbH;
         item->Raw = nullptr;
@@ -349,6 +351,14 @@ EXPORT long long KosClipAdd(History* h, int kind, const wchar_t* text, const wch
     auto i = std::make_shared<Item>();
     i->What = static_cast<Kind>(kind); i->Text = text; i->App = app; i->Html.assign(static_cast<size_t>(htmlBytes), 'h');
     if (i->What == Kind::Image) i->Hash = HashOf(text, wcslen(text) * 2);
+    const auto kept = h->Add(i);
+    return kept ? static_cast<long long>(kept->Id) : 0;
+}
+/// A picture still as it was copied.
+EXPORT long long KosClipAddRaw(History* h, const wchar_t* name, int rawBytes)
+{
+    auto i = std::make_shared<Item>();
+    i->What = Kind::Image; i->Hash = HashOf(name, wcslen(name) * 2); i->Raw = std::make_shared<Bytes>(static_cast<size_t>(rawBytes));
     const auto kept = h->Add(i);
     return kept ? static_cast<long long>(kept->Id) : 0;
 }

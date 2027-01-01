@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using KosGovernor.Core;
 using KosToolbox.Core.Settings;
+using KosToolbox.Core.Text;
 using Xunit;
 
 namespace KosGovernor.Core.Tests;
@@ -20,6 +21,7 @@ public class ClipTests : IDisposable
     [DllImport(D)] static extern IntPtr KosClipNew();
     [DllImport(D)] static extern void KosClipFree(IntPtr h);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern long KosClipAdd(IntPtr h, int kind, string text, string app, int htmlBytes);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern long KosClipAddRaw(IntPtr h, string name, int rawBytes);
     [DllImport(D)] static extern int KosClipImage(IntPtr h, long id, int pngBytes);
     [DllImport(D)] static extern int KosClipPin(IntPtr h, long id, int pinned);
     [DllImport(D)] static extern int KosClipRemove(IntPtr h, long id);
@@ -285,5 +287,122 @@ public class ClipTests : IDisposable
         Assert.Equal(("Off", false), (Line(new()).State, Line(new()).Active));
         Assert.True(Line(new EngineFacts { Clip = "On" }).Active);
         Assert.False(Line(new EngineFacts { Clip = "KosClip.exe isn't beside the engine." }).Active);
+    }
+
+    [Fact]
+    public void WhatIsKept_CanAlwaysBeReadBack_UpToTheLargestText()
+    {
+        Assert.Equal(0, Add(new string('a', (1 << 19) + 1), Files)); // one character over 1 MB
+        var largest = Add(new string('a', 1 << 19), Files);
+        Assert.NotEqual(0, largest);
+        Assert.Equal(1, KosClipPin(_h, largest, 1));
+        var file = new byte[4 << 20];
+        var size = KosClipSave(_h, file, file.Length);
+        Assert.InRange(size, 1, file.Length);
+        var again = KosClipNew();
+        try { Assert.Equal(1, KosClipLoad(again, file[..size], size)); Assert.Equal(1, KosClipView(again, "", 0, new long[4], 4)); }
+        finally { KosClipFree(again); }
+    }
+
+    [Fact]
+    public void PicturesStillAsCopied_LeaveOldestFirst_OverTheirOwnLimit()
+    {
+        var ids = Enumerable.Range(0, 5).Select(i => KosClipAddRaw(_h, "p" + i, 33 << 20)).ToArray(); // 4K bitmaps: three fit in 128 MB
+        Assert.Equal([ids[4], ids[3], ids[2]], View());
+    }
+
+    [Fact]
+    public void APicturePinnedWhileItWasBeingMade_StaysEvenWhenThePinnedOnesFillTheLimit()
+    {
+        var first = Add("a", Image); Assert.Equal(1, KosClipImage(_h, first, 60 << 20)); Assert.Equal(1, KosClipPin(_h, first, 1));
+        var second = KosClipAddRaw(_h, "b", 100); Assert.Equal(1, KosClipPin(_h, second, 1));
+        Assert.Equal(1, KosClipImage(_h, second, 10 << 20));
+        Assert.Equal(2, View().Length);
+        Assert.Equal(0, KosClipImage(_h, KosClipAddRaw(_h, "c", 100), 10 << 20)); // not pinned: there is no room for it
+        Assert.Equal(2, View().Length);
+    }
+}
+
+/// <summary>KOS Engine's side of the clipboard history: when it starts KosClip.exe, when it stops trying, and how it closes it.</summary>
+public class ClipHostTests
+{
+    readonly Dictionary<string, object?> _settings = new() { ["Enabled"] = 1 };
+    readonly List<int> _running = [], _asked = [], _ended = [];
+    readonly List<string> _warned = [];
+    string? _problem;
+    bool _desktop = true;
+    int _starts;
+    DateTime _now = new(2027, 1, 1, 10, 0, 0, DateTimeKind.Utc);
+    readonly ClipHost _host;
+
+    public ClipHostTests() => _host = new ClipHost((_, text) => _warned.Add(text), new ClipHost.World(n => _settings.GetValueOrDefault(n), () => [.. _running],
+        () => _problem, () => _desktop, () => _starts++, _asked.AddRange, _ended.AddRange, () => _now));
+
+    void Tick(int times = 1) { for (var i = 0; i < times; i++) { _host.Sync(); _now = _now.AddSeconds(2); } }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(0, 0)]
+    [InlineData(null, 0)]
+    [InlineData("1", 0)]
+    public void ItStartsOnlyWhenChosen_AndOnlyOnce(object? enabled, int starts)
+    {
+        _settings["Enabled"] = enabled;
+        Tick();
+        if (_starts > 0) _running.Add(7);
+        Tick(5);
+        Assert.Equal(starts, _starts);
+        Assert.Equal(starts == 1 ? Txt.On : Txt.Off, _host.State);
+    }
+
+    [Fact]
+    public void AFileItMustNotRun_IsNeverStarted_AndTheReasonIsSaid()
+    {
+        _problem = "someone else owns it";
+        Tick(3);
+        Assert.Equal(0, _starts);
+        Assert.Equal(_problem, _host.State);
+    }
+
+    [Fact]
+    public void BeforeTheDesktop_ItWaits_ThenStarts()
+    {
+        _desktop = false; Tick(3); Assert.Equal(0, _starts);
+        _desktop = true; Tick(); Assert.Equal(1, _starts);
+    }
+
+    [Fact]
+    public void WhenItKeepsEnding_ThreeStartsThenItGivesUpAndSaysItOnce_UntilChosenAgain()
+    {
+        Tick(20);
+        Assert.Equal(3, _starts);
+        Assert.Equal([Txt.ClipKeptClosing], _warned);
+        Assert.Equal(Txt.ClipKeptClosing, _host.State);
+        _now = _now.AddHours(1); Tick(3);
+        Assert.Equal(3, _starts);
+        _settings["Enabled"] = 0; Tick();
+        _settings["Enabled"] = 1; Tick();
+        Assert.Equal(4, _starts);
+    }
+
+    [Fact]
+    public void ATakenShortcut_IsSaidOnce_AndAgainForAnotherOne()
+    {
+        _running.Add(7); _settings["HotkeyTaken"] = 1;
+        Tick(4);
+        Assert.Equal([Txt.ClipHotkeyTaken("Win+V")], _warned);
+        Assert.Equal(Txt.ClipHotkeyTaken("Win+V"), _host.State);
+        _settings["HotkeyChoice"] = 1; _settings["HotkeyTaken"] = 2;
+        Tick(4);
+        Assert.Equal(2, _warned.Count);
+    }
+
+    [Fact]
+    public void TurnedOff_ItIsAskedToClose_ThenEndedIfItDoesNot()
+    {
+        _running.Add(7); Tick();
+        _settings["Enabled"] = 0;
+        Tick(); Assert.Equal([7], _asked); Assert.Empty(_ended);
+        Tick(); Assert.Equal([7], _ended); Assert.Equal([7], _asked);
     }
 }

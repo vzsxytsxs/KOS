@@ -22,7 +22,8 @@ namespace KosClip
     constexpr size_t MaxText = 1024 * 1024;                // bytes of one text (and of each of its formatted forms)
     constexpr size_t MaxImages = 64 * 1024 * 1024;         // all the pictures kept, as PNG with their thumbnails
     constexpr size_t MaxTexts = 32 * 1024 * 1024;          // all the texts with their formatted forms: 200 of the largest would be 600 MB
-    constexpr size_t MaxPending = 64 * 1024 * 1024;        // pictures waiting for a game to end before they become PNG
+    constexpr size_t MaxRaw = 128 * 1024 * 1024;           // pictures as they were copied, until their PNG is made
+    constexpr size_t MaxPending = 64 * 1024 * 1024;        // of them, what waits for a game to end
 
     struct Item
     {
@@ -43,6 +44,7 @@ namespace KosClip
         ~Item();                      // wipes what it held
         size_t TextBytes() const { return Text.size() * sizeof(wchar_t) + Html.size() + Rtf.size(); }
         size_t ImageBytes() const { return Png.size() + Thumb.size(); }
+        size_t RawBytes() const { return Raw ? Raw->size() : 0; }
     };
     using ItemPtr = std::shared_ptr<Item>;
 
