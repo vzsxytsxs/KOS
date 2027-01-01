@@ -278,7 +278,7 @@
     <DataTemplate DataType="{x:Type vm:KosApp}">
         <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Padding="16">
             <DockPanel>
-                <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="10" Background="{StaticResource TextBrush}" Margin="0,0,14,0">
+                <Border DockPanel.Dock="Left" Width="42" Height="42" CornerRadius="{StaticResource ControlRadius}" Background="{StaticResource TextBrush}" Margin="0,0,14,0">
                     <TextBlock Style="{StaticResource Icon}" Text="{Binding Glyph}" FontSize="20" Foreground="{StaticResource OnLightBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
                 <Button DockPanel.Dock="Right" Content="{x:Static t:Txt.Open}" Command="{Binding OpenCommand}" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.HelpText="{Binding Title}" />
