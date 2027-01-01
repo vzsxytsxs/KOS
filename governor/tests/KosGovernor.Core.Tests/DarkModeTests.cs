@@ -192,6 +192,30 @@ public class DarkModeTests
         finally { DestroyWindow(window); }
     }
 
+    [DllImport("gdi32.dll")] static extern IntPtr CreateCompatibleDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern IntPtr CreateBitmap(int w, int h, uint planes, uint bits, IntPtr data);
+    [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr dc, IntPtr what);
+    [DllImport("gdi32.dll")] static extern bool PatBlt(IntPtr dc, int x, int y, int w, int h, uint how);
+    [DllImport("gdi32.dll")] static extern uint GetPixel(IntPtr dc, int x, int y);
+    [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
+    [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr what);
+
+    /// <summary>What it paints is dark mode's background, over all of the window and nothing else.</summary>
+    [Fact]
+    public void TheCoatIsDarkModesBackground()
+    {
+        IntPtr dc = CreateCompatibleDC(0), bitmap = CreateBitmap(8, 8, 1, 32, 0);
+        var old = SelectObject(dc, bitmap);
+        try
+        {
+            Assert.True(PatBlt(dc, 0, 0, 8, 8, 0xFF0062)); // WHITENESS
+            Coat.Fill(dc, new NativeUi.Rect { Right = 6, Bottom = 6 });
+            var dark = Convert.ToUInt32(Color(0, "FFFFFF"), 16); // what white becomes in the DLL: a gray, the same in either order
+            Assert.Equal((dark, dark, 0xFFFFFFu), (GetPixel(dc, 0, 0), GetPixel(dc, 5, 5), GetPixel(dc, 6, 6)));
+        }
+        finally { SelectObject(dc, old); DeleteObject(bitmap); DeleteDC(dc); }
+    }
+
     [Theory]
     [InlineData("MMCMainFrame", null, 1, true)]
     [InlineData("MMCMainFrame", null, 31, false)] // open for a while: what it shows stays

@@ -534,6 +534,7 @@ namespace
     bool Grounded(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, DWORD rop)
     {
         if (rop != SRCCOPY || w < 8 || h < 8 || w > 24 || h > 24 || !t_painting || !Dark(dc) || GetObjectType(from) != OBJ_MEMDC) return false;
+        if (BITMAP source{}; !GetObjectW(GetCurrentObject(from, OBJ_BITMAP), sizeof source, &source) || source.bmBitsPixel == 1) return false; // a mask: colored by the DC it goes to
         BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w, -h * 2, 1, 32, BI_RGB } };
         DWORD* pixels = nullptr; // the picture, then what is there
         const auto memory = CreateCompatibleDC(dc);

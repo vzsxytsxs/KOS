@@ -125,10 +125,13 @@ namespace
     /// The window's messages through one of the functions below, unless the program itself has already put one of its own in front of
     /// the window's class: the management console does, on its frames, trees and lists, directly or under one of the common controls',
     /// and drops what its function needs while the window is being destroyed (Task Scheduler and Computer Management crashed as they
-    /// closed). In other programs the common controls' own is only that (a property sheet), and goes with the rest.
+    /// closed). In other programs the common controls' own is only that (a property sheet), and goes with the rest. Never a window of
+    /// ATL's: its function is in memory ATL frees with the window.
     void Subclass(HWND h, SUBCLASSPROC proc, UINT_PTR id, DWORD_PTR data = 0)
     {
         static const bool console = Named(nullptr, L"mmc.exe");
+        wchar_t cls[8] = {};
+        if (GetClassNameW(h, cls, 8) && (CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) == CSTR_EQUAL || CompareStringOrdinal(cls, 5, L"AtlAx", 5, TRUE) == CSTR_EQUAL)) return;
         const auto now = GetWindowLongPtrW(h, GWLP_WNDPROC);
         HMODULE module = nullptr;
         if (!GetPropW(h, Taken) && now != static_cast<LONG_PTR>(GetClassLongPtrW(h, GCLP_WNDPROC))
@@ -281,7 +284,7 @@ namespace
             if (!ownerDrawn)
             {
                 if (msg == WM_ERASEBKGND) return 1;
-                PAINTSTRUCT paint;
+                PAINTSTRUCT paint{};
                 auto dc = BeginPaint(h, &paint);
                 Fill(dc, h, g_back);
                 auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
@@ -339,7 +342,7 @@ namespace
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             auto dc = BeginPaint(h, &paint);
             RECT client;
             GetClientRect(h, &client);
@@ -410,7 +413,7 @@ namespace
         if (msg == WM_ERASEBKGND) return 1;
         if (msg == WM_PAINT)
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             if (const auto dc = BeginPaint(h, &paint)) PaintGroup(h, dc);
             EndPaint(h, &paint);
             return 0;
@@ -502,7 +505,7 @@ namespace
             if (msg == WM_ERASEBKGND) return 1;
             if (msg == WM_PAINT)
             {
-                PAINTSTRUCT paint;
+                PAINTSTRUCT paint{};
                 if (const auto dc = BeginPaint(h, &paint)) PaintClassicButton(h, dc);
                 EndPaint(h, &paint);
                 return 0;
@@ -551,7 +554,7 @@ namespace
         const bool etched = type == SS_ETCHEDHORZ || type == SS_ETCHEDVERT || type == SS_ETCHEDFRAME, text = type <= SS_RIGHT || type == SS_LEFTNOWORDWRAP;
         if (msg == WM_PAINT && dark::On() && (etched || (text && !IsWindowEnabled(h))))
         {
-            PAINTSTRUCT paint;
+            PAINTSTRUCT paint{};
             RECT rc;
             GetClientRect(h, &rc);
             if (const auto dc = BeginPaint(h, &paint))
