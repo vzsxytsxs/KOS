@@ -15,7 +15,8 @@ namespace KosGovernor.Core;
 /// removed after one message. Which programs those are is one rule, the DLL's (its DarkTarget export, shell\DarkTarget.h): in the
 /// Windows folder, owned by TrustedInstaller, not on its list of exceptions; the DLL asks it again inside the process.</item>
 /// <item>Never a process of another user or SYSTEM, a protected one, a 32-bit one (<see cref="Ordinary"/>), nor a console window.</item>
-/// <item>File Explorer only once it shows a dialog (#32770; the DLL then darkens only dialogs there), rundll32 only while it runs a
+/// <item>File Explorer only once it shows a dialog (#32770) or a folder window (CabinetWClass): the DLL then darkens only dialogs and Control
+/// Panel's pages there. rundll32 only while it runs a
 /// Control Panel applet.</item>
 /// <item>No game KOS knows gets the DLL, and no program outside the Windows folder but for the second switch: there only when it shows Windows'
 /// Open or Save window (FileDialogHook), never while gamemode is on, never a game nor an anti-cheat (<see cref="FileDialogs"/>).</item>
@@ -76,7 +77,7 @@ internal sealed unsafe class DarkApps
         if (target is 1 or 2)
         {
             // A console's window says it belongs to the program running in it, but conhost draws it.
-            if (windowClass is "ConsoleWindowClass" or "PseudoConsoleWindow" || (target == 2 && windowClass != Dialog)) return Verdict.NotYet;
+            if (windowClass is "ConsoleWindowClass" or "PseudoConsoleWindow" || (target == 2 && windowClass is not (Dialog or FolderWindow))) return Verdict.NotYet;
             return ordinary() ? Verdict.Program : Verdict.Never;
         }
         if (!wanted.Contains(OtherDialogs)) return Verdict.Never;
@@ -85,7 +86,7 @@ internal sealed unsafe class DarkApps
         return otherProgram() && fileDialog() ? Verdict.FileDialog : Verdict.NotYet;
     }
 
-    const string Dialog = "#32770";
+    const string Dialog = "#32770", FolderWindow = "CabinetWClass";
     /// <summary>In the WM_NULL that starts the DLL, so it can tell it from another program's (the same value in shell\KosDark.cpp).</summary>
     static readonly IntPtr Mark = 0x4B4F53;
     /// <summary>In the same message: what the DLL does there (the same values in shell\KosDark.cpp).</summary>
@@ -106,7 +107,7 @@ internal sealed unsafe class DarkApps
         if (created == _explorerCreated) return true;
         if (_explorer is { } last && Native.GetProcessTimes(last, out _, out var ended, out _, out _) && EndedSoon(_explorerLoaded, ended))
         {
-            if (!_explorerRefused) Log.Warn($"{_label}: File Explorer ended right after KOS Shell went into it; its dialogs stay as Windows draws them until the switch is turned off and on.");
+            if (!_explorerRefused) Log.Warn($"{_label}: File Explorer ended right after KOS Shell went into it; its dialogs and Control Panel's pages stay as Windows draws them until the switch is turned off and on.");
             _explorerRefused = true;
         }
         if (_explorerRefused) return false;
@@ -143,6 +144,8 @@ internal sealed unsafe class DarkApps
     /// <summary>Programs that didn't answer in time (starting, most often) and how often they were asked; their windows, for the next try.</summary>
     readonly Dictionary<(int Pid, long Created), int> _asked = new();
     readonly List<IntPtr> _busy = new();
+    /// <summary>The File Explorers told about a folder window: the DLL sees the next ones by itself (dialogs come on threads of their own).</summary>
+    readonly HashSet<(int Pid, long Created)> _inFolders = new();
     const int MaxAsked = 8;
     string[] _wanted = [];
     IntPtr _hook, _module, _proc, _dialogProc;
@@ -178,7 +181,7 @@ internal sealed unsafe class DarkApps
             _hook = SetWinEventHook(EventObjectShow, EventObjectShow, IntPtr.Zero, _callback, 0, 0, WineventOutOfContext | WineventSkipOwnProcess);
         // Apps a switch now covers may be open already (a process that's dark already gets the hook again; the DLL starts once).
         _seen.Clear();
-        _asked.Clear(); _busy.Clear();
+        _asked.Clear(); _busy.Clear(); _inFolders.Clear();
         EnumWindows((h, _) => { if (IsWindowVisible(h)) Consider(h); return true; }, IntPtr.Zero);
     }
 
@@ -246,7 +249,7 @@ internal sealed unsafe class DarkApps
         using var process = ProcessControl.Open((int)pid, Native.ProcessQueryLimited);
         if (process is null || !Native.GetProcessTimes(process, out var created, out _, out _, out _)) return;
         var key = ((int)pid, created);
-        if (_seen.TryGetValue(key, out var waiting) && (!waiting || windowClass != _trigger)) return;
+        if (_seen.TryGetValue(key, out var waiting) && (!waiting || (windowClass != _trigger && (windowClass != FolderWindow || _inFolders.Contains(key))))) return;
         if (_seen.Count > 4096) { _seen.Clear(); _asked.Clear(); _busy.Clear(); } // shortcut: forgets exited processes in bulk; open apps are only checked again
         var name = new StringBuilder(1024);
         var size = name.Capacity;
@@ -279,6 +282,7 @@ internal sealed unsafe class DarkApps
         using var coat = _target != null && proc == _proc && Coated(windowClass, loaded, DateTime.UtcNow.ToFileTimeUtc() - created) && !HighContrast() ? new Coat(hwnd) : null;
         if (Tell(hwnd, thread, pid, proc, StyleOf(_wanted), _asked.ContainsKey(key) ? 200u : 1000u) is not { } answered) return;
         coat?.Dispose(); // now, before what follows
+        if (answered && windowClass == FolderWindow && _target != null) _inFolders.Add(key);
         if (answered && LoadedBuild((int)pid) is true) { var waited = _asked.Remove(key); if (loaded is null || waited) Log.Info($"{_label}: KOS Shell in {app} (pid {pid})."); }
         // Busy (a console still loading): asked again at the next ticks or its next window, a few times; each holds the tray thread for its wait.
         else if (!answered)

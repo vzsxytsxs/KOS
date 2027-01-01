@@ -288,7 +288,8 @@ public class DarkModeTests
         Assert.Equal(Verdict.Never, Dark(On, 1, "Notepad", No, Unasked, Unasked)); // SYSTEM, another user, protected or 32-bit
         Assert.Equal(Verdict.Never, Dark([], 1, "Notepad", Unasked, Unasked, Unasked)); // off
         Assert.Equal(Verdict.NotYet, Dark(On, 1, "ConsoleWindowClass", Unasked, Unasked, Unasked));
-        Assert.Equal(Verdict.NotYet, Dark(On, 2, "CabinetWClass", Unasked, Unasked, Unasked)); // File Explorer waits for a dialog
+        Assert.Equal(Verdict.NotYet, Dark(On, 2, "Progman", Unasked, Unasked, Unasked)); // File Explorer waits for a dialog or a folder window
+        Assert.Equal(Verdict.Program, Dark(On, 2, "CabinetWClass", Yes, Unasked, Unasked));
         Assert.Equal(Verdict.NotYet, Dark(On, 2, "Shell_TrayWnd", Unasked, Unasked, Unasked));
         Assert.Equal(Verdict.Program, Dark(On, 2, "#32770", Yes, Unasked, Unasked));
     }

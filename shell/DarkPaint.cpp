@@ -32,7 +32,7 @@ namespace
     bool Marked(HWND h)
     {
         const auto root = h ? GetAncestor(h, GA_ROOT) : nullptr;
-        return root && GetPropW(root, Mark);
+        return root && (GetPropW(root, Mark) || GetPropW(h, Mark)); // itself: a page of Control Panel in a folder window
     }
 
     /// A DC whose drawing is recolored.
@@ -509,7 +509,7 @@ namespace
             if (!changes) CopyMemory(pixels, kept.pixels + i * size, static_cast<SIZE_T>(size) * 4);
             else if (modern)
             {
-                static thread_local DWORD drawn[64 * 64];
+                DWORD drawn[64 * 64];
                 const auto& box = boxes[i];
                 const int bw = box.right - box.left, bh = box.bottom - box.top;
                 ZeroMemory(drawn, static_cast<SIZE_T>(bw) * bh * 4);
