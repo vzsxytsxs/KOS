@@ -115,7 +115,7 @@ public sealed class KosOption : KosRow
             return;
         }
         var change = await Task.Run(() => _lastChange(Id));
-        var text = Txt.KosApplied(Name, Tweak.Label(key) ?? key);
+        var text = Txt.KosPageApplied(Name, Tweak.Label(key) ?? key);
         if (change?.Option == key) Toasts.Show(text, ToastKind.Success, Txt.HistoryUndo, () => PageViewModel.Fire(UndoAsync(change)));
         else Toasts.Show(text);
     }

@@ -5,7 +5,7 @@ public static partial class Txt
 {
     public static string PageKos => "KOS";
     public static string PageKosSubtitle => L("What only KOS has: its Start menu, taskbar, panels, dark mode, couch mode and apps.", "O que só o KOS tem: o menu Iniciar, a barra de tarefas, os painéis, o modo escuro, o modo sofá e os apps.");
-    public static string KosApplied(string name, string option) => $"{name}: {option}";
+    public static string KosPageApplied(string name, string option) => $"{name}: {option}";
     public static string KosSelected => L("Selected", "Selecionado");
 
     /// <summary>The short line under a row's name; null = the name says it. The whole explanation is in the open row.</summary>

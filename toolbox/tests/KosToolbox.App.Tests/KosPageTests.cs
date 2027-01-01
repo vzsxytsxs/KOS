@@ -205,7 +205,7 @@ public sealed class KosPageTests : IDisposable
         last = new HistoryEntry { TweakId = o.Id, Option = "list", After = "list", Before = new Snapshot { Option = "columns" } };
         await o.SelectAsync("list");
         Assert.Equal("list", o.Value);
-        Assert.Equal((Txt.KosApplied(o.Name, "the list"), ToastKind.Success), Assert.Single(_toasts));
+        Assert.Equal((Txt.KosPageApplied(o.Name, "the list"), ToastKind.Success), Assert.Single(_toasts));
 
         await o.SelectAsync("list"); // already the one chosen
         Assert.Single(_toasts);
