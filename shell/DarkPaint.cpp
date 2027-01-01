@@ -52,6 +52,13 @@ namespace
         return g_reach == Reach::Program || Marked(WindowFromDC(dc));
     }
 
+    /// What is being drawn is one of Control Panel's pages in a folder window.
+    bool InPage()
+    {
+        const auto owner = t_painting ? t_painting : t_inside;
+        return g_reach == Reach::Dialogs && owner && GetPropW(owner, Mark) && !GetPropW(GetAncestor(owner, GA_ROOT), Mark);
+    }
+
     bool SolidBrush(HDC dc, HBRUSH brush, COLORREF& color)
     {
         if (reinterpret_cast<ULONG_PTR>(brush) - 1 <= COLOR_MENUBAR) { color = GetSysColor(static_cast<int>(reinterpret_cast<ULONG_PTR>(brush)) - 1); return true; }
@@ -149,8 +156,23 @@ namespace
         FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         SetDCBrushColor(dc, old);
     }
-    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = BeginPaint(h, paint); t_painting = h; Host(h, dc, paint->rcPaint); Page(h); return dc; }
-    BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return EndPaint(h, paint); }
+    // A page paints its controls in the middle of its own painting: after them the page goes on.
+    thread_local HWND t_paintings[8];
+    thread_local int t_deep;
+    void Began(HWND h)
+    {
+        if (t_deep == 8) { MoveMemory(t_paintings, t_paintings + 1, sizeof t_paintings - sizeof *t_paintings); t_deep--; }
+        t_paintings[t_deep++] = t_painting = h;
+    }
+    void Ended(HWND h)
+    {
+        for (int i = t_deep - 1; i >= 0; i--) if (t_paintings[i] == h) { t_deep = i; break; }
+        while (t_deep && !IsWindow(t_paintings[t_deep - 1])) t_deep--; // gone while it painted
+        t_painting = t_deep ? t_paintings[t_deep - 1] : nullptr;
+    }
+
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = BeginPaint(h, paint); Began(h); Host(h, dc, paint->rcPaint); Page(h); return dc; }
+    BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { Ended(h); return EndPaint(h, paint); }
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
     {
@@ -368,8 +390,7 @@ namespace
         // Reading a window's pixels back waits for the desktop's composition, for every part of every control: there the part is drawn
         // over KOS's background instead, and only the pixels it touched are put on the window.
         // So is one of Control Panel's pages: what it draws on is white already, and white over it would be no change.
-        const auto owner = t_painting ? t_painting : t_inside;
-        const bool window = GetObjectType(dc) == OBJ_DC || (g_reach == Reach::Dialogs && owner && GetPropW(owner, Mark) && !GetPropW(GetAncestor(owner, GA_ROOT), Mark));
+        const bool window = GetObjectType(dc) == OBJ_DC || InPage();
         if (!window) BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
         GdiFlush();
         if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = opaque ? 0x00010203 : Back; // Back is a gray: the same in either order; opaque: a color no pixel has, so all of them count
@@ -765,6 +786,40 @@ namespace
         if (Moving(dc, part)) return DrawThemeBackgroundEx(theme, dc, part, state, rect, options);
         return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return DrawThemeBackgroundEx(theme, to, part, state, rect, options); }, false, Outline(dc, part, state));
     }
+    /// The strips of a page of Control Panel (the links at its left, the top of its first page) are a picture without anything on it,
+    /// stretched: light all over, KOS's background instead. Any other picture is drawn as it is.
+    bool Plain(HDC dc, int w, int h, HDC from, int x, int y, int fromW, int fromH, DWORD rop)
+    {
+        constexpr int Side = 8;
+        if (rop != SRCCOPY || !InPage() || !Wide(w, h) || fromW < 1 || fromH < 1 || !Dark(dc)) return false;
+        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), Side, -Side, 1, 32, BI_RGB } };
+        DWORD* pixels = nullptr;
+        const auto memory = CreateCompatibleDC(dc);
+        const auto bitmap = memory ? CreateDIBSection(memory, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&pixels), nullptr, 0) : nullptr;
+        bool plain = bitmap != nullptr;
+        if (bitmap)
+        {
+            const auto old = SelectObject(memory, bitmap);
+            SetStretchBltMode(memory, COLORONCOLOR);
+            plain = StretchBlt(memory, 0, 0, Side, Side, from, x, y, fromW, fromH, SRCCOPY) != FALSE;
+            GdiFlush();
+            for (int i = 0; i < Side * Side && plain; i++) plain = Background(RGB(pixels[i] >> 16 & 255, pixels[i] >> 8 & 255, pixels[i] & 255)) == Back;
+            SelectObject(memory, old);
+            DeleteObject(bitmap);
+        }
+        if (memory) DeleteDC(memory);
+        return plain;
+    }
+    BOOL WINAPI HookStretchBlt(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, int fromW, int fromH, DWORD rop)
+    {
+        if (!Plain(dc, w, h, from, fromX, fromY, fromW, fromH, rop)) return StretchBlt(dc, x, y, w, h, from, fromX, fromY, fromW, fromH, rop);
+        const RECT rect{ x, y, x + w, y + h };
+        const auto old = SetDCBrushColor(dc, Back);
+        FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+        return TRUE;
+    }
+
     HRESULT WINAPI HookDrawThemeEdge(HTHEME theme, HDC dc, int part, int state, const RECT* rect, UINT edge, UINT flags, RECT* content)
     {
         return Themed(dc, rect, nullptr, [&](HDC to) { return DrawThemeEdge(theme, to, part, state, rect, edge, flags, content); });
@@ -860,7 +915,7 @@ namespace
         HOOK("user32.dll", BeginPaint), HOOK("user32.dll", EndPaint), HOOK("user32.dll", FillRect), HOOK("user32.dll", FrameRect),
         HOOK("user32.dll", DrawEdge), HOOK("user32.dll", DrawTextW), HOOK("user32.dll", DrawTextA), HOOK("user32.dll", DrawTextExW),
         HOOK("user32.dll", DrawTextExA), HOOK("user32.dll", DrawStateW), HOOK("user32.dll", DrawFrameControl),
-        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", BitBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
+        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", BitBlt), HOOK("gdi32.dll", StretchBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
         HOOK("gdi32.dll", PolylineTo), HOOK("gdi32.dll", ExtTextOutW), HOOK("gdi32.dll", ExtTextOutA), HOOK("gdi32.dll", TextOutW), HOOK("gdi32.dll", TextOutA),
         HOOK("gdi32.dll", ScriptTextOut), HOOK("gdi32.dll", ScriptStringAnalyse), HOOK("gdi32.dll", ScriptStringOut),
         HOOK("user32.dll", DefWindowProcW), HOOK("user32.dll", DefWindowProcA), HOOK("user32.dll", DefFrameProcW), HOOK("user32.dll", DefMDIChildProcW),
