@@ -66,6 +66,28 @@ namespace dark
     /// A line or a frame: nearly neutral, light or dark, KOS's line color; a colored one stays.
     inline COLORREF Line(COLORREF c) { return Spread(c) <= 24 && (Bright(c) >= 128 || Bright(c) < 64) ? Lines : c; }
 
+    /// A small picture's white ground (24 by 24 at most): the white that reaches its edge, when all four corners are. False: it has none.
+    /// White inside the picture isn't ground.
+    inline bool Ground(const DWORD* pixels, int w, int h, bool* ground)
+    {
+        auto white = [&](int i) { return (pixels[i] & 0xF0F0F0) == 0xF0F0F0; };
+        if (w < 1 || h < 1 || w > 24 || h > 24 || !white(0) || !white(w - 1) || !white(w * (h - 1)) || !white(w * h - 1)) return false;
+        int next[24 * 24], count = 0;
+        for (int i = 0; i < w * h; i++) ground[i] = false;
+        auto reach = [&](int i) { if (!ground[i] && white(i)) { ground[i] = true; next[count++] = i; } };
+        for (int i = 0; i < w; i++) { reach(i); reach(w * (h - 1) + i); }
+        for (int i = 0; i < h; i++) { reach(w * i); reach(w * i + w - 1); }
+        for (int k = 0; k < count; k++)
+        {
+            const int i = next[k], column = i % w;
+            if (column > 0) reach(i - 1);
+            if (column < w - 1) reach(i + 1);
+            if (i >= w) reach(i - w);
+            if (i < w * (h - 1)) reach(i + w);
+        }
+        return true;
+    }
+
     /// A pixel of a light theme's part: its lightness turned around, its hue kept (white 32, black 240).
     inline void Invert(BYTE& r, BYTE& g, BYTE& b)
     {

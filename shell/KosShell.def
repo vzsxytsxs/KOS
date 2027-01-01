@@ -10,3 +10,4 @@ EXPORTS
     FileDialogHook
     DarkTarget
     DarkColorOf
+    DarkGroundOf
