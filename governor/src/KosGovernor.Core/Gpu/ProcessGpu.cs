@@ -4,18 +4,20 @@ using KosToolbox.Core.SystemInfo;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// GPU use and dedicated video memory of each process, from the counters Task Manager uses: "GPU Engine" (one instance per engine, named
+/// GPU use and video memory of each process, from the counters Task Manager uses: "GPU Engine" (one instance per engine, named
 /// pid_…_engtype_3D) and "GPU Process Memory". A process's GPU use is its busiest engine type, as in Task Manager.
 /// </summary>
 public sealed partial class ProcessGpu : IDisposable
 {
     readonly Pdh _pdh = new();
-    readonly IntPtr _engine, _memory;
+    readonly IntPtr _engine, _local, _dedicated;
 
     public ProcessGpu()
     {
         _engine = _pdh.Add(@"\GPU Engine(*)\Utilization Percentage");
-        _memory = _pdh.Add(@"\GPU Process Memory(*)\Dedicated Usage");
+        // "Local Usage" is what Task Manager shows; "Dedicated Usage" can grow past the card's own size (dwm.exe), so it is only the limit
+        _local = _pdh.Add(@"\GPU Process Memory(*)\Local Usage");
+        _dedicated = _pdh.Add(@"\GPU Process Memory(*)\Dedicated Usage");
         _pdh.Collect(); // utilization is a rate: the first values come with the next collect
     }
 
@@ -28,12 +30,19 @@ public sealed partial class ProcessGpu : IDisposable
                 if (EngineName().Match(name) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var pid))
                     byType[(pid, m.Groups[2].Value)] = byType.GetValueOrDefault((pid, m.Groups[2].Value)) + value;
         var percent = byType.GroupBy(e => e.Key.Pid).ToDictionary(g => g.Key, g => Math.Min(100, g.Max(e => e.Value)));
-        var vram = new Dictionary<int, long>();
-        if (_memory != IntPtr.Zero)
-            foreach (var (name, value) in _pdh.Values(_memory))
-                if (MemoryName().Match(name) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var pid))
-                    vram[pid] = vram.GetValueOrDefault(pid) + (long)value;
-        return (percent, vram);
+        return (percent, Vram(_local == IntPtr.Zero ? [] : _pdh.Values(_local), _dedicated == IntPtr.Zero ? [] : _pdh.Values(_dedicated)));
+    }
+
+    /// <summary>Each process's local memory, on each GPU never above its dedicated one: on a GPU without memory of its own, local is the PC's memory.</summary>
+    internal static Dictionary<int, long> Vram(IEnumerable<KeyValuePair<string, double>> local, IEnumerable<KeyValuePair<string, double>> dedicated)
+    {
+        var limit = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in dedicated) limit[name] = value;
+        var bytes = new Dictionary<int, long>();
+        foreach (var (name, value) in local)
+            if (MemoryName().Match(name) is { Success: true } m && int.TryParse(m.Groups[1].Value, out var pid))
+                bytes[pid] = bytes.GetValueOrDefault(pid) + (long)Math.Min(value, limit.GetValueOrDefault(name, double.MaxValue));
+        return bytes;
     }
 
     [GeneratedRegex(@"^pid_(\d+)_.*_engtype_(.+)$", RegexOptions.IgnoreCase)] internal static partial Regex EngineName();
