@@ -65,7 +65,7 @@ namespace
     {
         HDC dc = nullptr;
         HGDIOBJ brush = nullptr, pen = nullptr;
-        COLORREF brushColor = 0;
+        COLORREF brushColor = 0, back = CLR_INVALID;
         HPEN made = nullptr;
         Tools(HDC target, bool fill, bool line)
         {
@@ -73,11 +73,16 @@ namespace
             dc = target;
             COLORREF color;
             if (fill)
-                if (const auto current = static_cast<HBRUSH>(GetCurrentObject(dc, OBJ_BRUSH)); SolidBrush(dc, current, color) && Background(color) != color)
+            {
+                const auto current = static_cast<HBRUSH>(GetCurrentObject(dc, OBJ_BRUSH));
+                if (SolidBrush(dc, current, color) && Background(color) != color)
                 {
                     brush = SelectObject(dc, GetStockObject(DC_BRUSH));
                     brushColor = SetDCBrushColor(dc, Background(color));
                 }
+                // Slanted lines (the strip over Performance Monitor's graph): the space between them takes the DC's background color.
+                else if (LOGBRUSH hatch{}; GetObjectW(current, sizeof hatch, &hatch) && hatch.lbStyle == BS_HATCHED) back = SetBkColor(dc, Background(GetBkColor(dc)));
+            }
             LOGPEN log{};
             if (line && GetObjectW(GetCurrentObject(dc, OBJ_PEN), sizeof log, &log) == sizeof log && log.lopnStyle <= PS_DASHDOTDOT)
                 if (const auto to = Line(log.lopnColor); to != log.lopnColor && (made = CreatePen(log.lopnStyle, log.lopnWidth.x, to)) != nullptr) pen = SelectObject(dc, made);
@@ -85,6 +90,7 @@ namespace
         ~Tools()
         {
             if (brush) { SetDCBrushColor(dc, brushColor); SelectObject(dc, brush); }
+            if (back != CLR_INVALID) SetBkColor(dc, back);
             if (pen) SelectObject(dc, pen);
             if (made) DeleteObject(made);
         }

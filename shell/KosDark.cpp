@@ -308,13 +308,29 @@ namespace
         return DefSubclassProc(h, msg, w, l);
     }
 
-    /// MDI client (the consoles' background).
-    LRESULT CALLBACK EraseProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
+    /// MDI client (the consoles' background), and the place of a console's pane (Hosts), at once when it appears: the pane is still loading.
+    LRESULT CALLBACK EraseProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR host)
     {
         if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         if (msg == WM_ERASEBKGND) { Fill(reinterpret_cast<HDC>(w), h, g_back); return 1; }
+        if (host && msg == WM_WINDOWPOSCHANGED)
+        {
+            const auto result = DefSubclassProc(h, msg, w, l);
+            if (const auto flags = reinterpret_cast<const WINDOWPOS*>(l)->flags; !(flags & SWP_NOSIZE) || (flags & SWP_SHOWWINDOW))
+                RedrawWindow(h, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ERASENOW | RDW_NOCHILDREN);
+            return result;
+        }
         if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, EraseProc, EraseId);
         return DefSubclassProc(h, msg, w, l);
+    }
+
+    /// ATL's place for a control, or its window inside: it says its background is erased and paints nothing until the control is there
+    /// (the middle pane of Task Scheduler and Event Viewer, white for as long as they load).
+    bool Hosts(HWND h)
+    {
+        wchar_t cls[16] = {};
+        auto place = [&](HWND window) { return window && GetClassNameW(window, cls, 16) && CompareStringOrdinal(cls, 8, L"AtlAxWin", 8, TRUE) == CSTR_EQUAL; };
+        return place(h) || (CompareStringOrdinal(cls, 4, L"ATL:", 4, TRUE) == CSTR_EQUAL && place(GetParent(h)));
     }
 
     /// A list view's header text: its dark theme keeps the text black, so it's set in the header's custom draw (sent to the list view).
@@ -690,6 +706,7 @@ namespace
         else if (Is(cls, WC_TABCONTROLW)) Subclass(h, TabProc, TabId);
         else if (Is(cls, STATUSCLASSNAMEW)) Subclass(h, StatusProc, StatusId);
         else if (Is(cls, L"MDIClient")) Subclass(h, EraseProc, EraseId);
+        else if (g_scope == Scope::App && Hosts(h)) Subclass(h, EraseProc, EraseId, 1);
         else if (Is(cls, REBARCLASSNAMEW))
         {
             SetWindowTheme(h, L"", L""); // the rebar's colors apply only unthemed
