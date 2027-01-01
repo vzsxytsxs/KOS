@@ -55,6 +55,21 @@ medium, large). The player remembers the size and whether subtitles are used (`H
   shows at the bottom. Lines that overlap show together (up to 6).
 - A subtitle file is untrusted: 8 MB, 30 000 cues and 1 000 characters a cue at most; a broken cue is skipped, the rest is shown.
 
+### Tracks inside the video
+
+Read by KOS Video itself (Media Foundation hands none of them to the player), and listed after the files beside it:
+
+| Inside | Shown |
+| --- | --- |
+| MP4, MOV: `tx3g`, QuickTime `text` | yes, with bold and italic |
+| MKV, WebM: SRT, WebVTT | yes |
+| MKV: ASS, SSA | as plain text: no styles, positions or effects; drawings are left out |
+| PGS, VobSub, DVB (pictures) | listed, gray |
+| other formats, compressed or header-stripped tracks | listed, gray |
+
+An MKV's lines are spread through the whole file: they are read in the background while the video plays, and on a large file or a
+slow disk or share the last ones arrive after a while. Cutting keeps none of them and says so.
+
 ## Formats
 
 | Format | Plays | Cut, remove the sound | Remove metadata |
@@ -185,7 +200,7 @@ It plays what Windows plays, and no more:
 - **FLV** doesn't open: Windows has no reader for it.
 - **AC-3 and DTS sound** is silent where Windows has no decoder for it; the window says which sound it couldn't play.
 - **HEVC and AV1 video** play only where Windows has the decoder (its video extensions); where it doesn't, the window says so.
-- **Subtitles inside a video** (a file's own subtitle tracks) aren't shown, only `.srt` and `.vtt` files.
+- **Picture subtitles** (PGS, VobSub) aren't shown, and ASS/SSA effects aren't drawn.
 - **Cutting, removing the sound and removing metadata** work on the MP4 family only. Any other format plays with those buttons off,
   and each button's tip says why.
 - No playlists, no playback speed, no conversion between formats, no joining of different files.

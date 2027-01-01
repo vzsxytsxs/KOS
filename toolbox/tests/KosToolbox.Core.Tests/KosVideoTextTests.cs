@@ -53,9 +53,9 @@ public sealed class KosVideoTextTests
         var pairs = Pairs(Source());
         // An encoder's mark inside the video is reported with these words, never as removed.
         Assert.Contains(pairs, p => p.En == "found, not removable without re-encoding" && p.Pt == "encontrado, n\\u00E3o remov\\u00EDvel sem recodificar");
-        // FLV, AC-3 and DTS sound, subtitles on screen, editing outside the MP4 family: each has its text, in both languages.
+        // FLV, AC-3 and DTS sound, picture subtitles, editing outside the MP4 family: each has its text, in both languages.
         foreach (var word in new[] { "FLV", "AC-3", "DTS", "MP4, M4V, MOV" })
             Assert.Contains(pairs, p => p.En.Contains(word, StringComparison.Ordinal) && p.Pt.Contains(word, StringComparison.Ordinal));
-        Assert.Contains(pairs, p => p.En.Contains("doesn't show subtitles", StringComparison.Ordinal) && p.Pt.Contains("n\\u00E3o mostra legendas", StringComparison.Ordinal));
+        Assert.Contains(pairs, p => p.En == "picture subtitles, not shown" && p.Pt.Contains("n\\u00E3o \\u00E9 mostrada", StringComparison.Ordinal));
     }
 }

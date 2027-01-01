@@ -116,6 +116,24 @@ namespace KosStart::Text
     inline const Pair PanelBtLockedHow{ L"To use Bluetooth again, turn it on in KOS Toolbox.", L"Para usar o Bluetooth de novo, ligue-o no KOS Toolbox." };
     inline const Pair PanelOpenToolbox{ L"Open KOS Toolbox", L"Abrir o KOS Toolbox" };
 
+    // The clock's calendar (Calendar.h), in the language of Windows' regional format.
+    inline const Pair CalendarToday{ L"Today", L"Hoje" };
+    inline const Pair CalendarInOne{ L"in %d day", L"daqui a %d dia" };
+    inline const Pair CalendarInFormat{ L"in %d days", L"daqui a %d dias" };
+    inline const Pair CalendarAgoOne{ L"%d day ago", L"h\u00E1 %d dia" };
+    inline const Pair CalendarAgoFormat{ L"%d days ago", L"h\u00E1 %d dias" };
+
+    // KOS's notifications (Notices.h).
+    inline const Pair Notices{ L"Notifications", L"Notifica\u00E7\u00F5es" };
+    inline const Pair NoticesClear{ L"Clear", L"Limpar" };
+    inline const Pair NoticesNone{ L"Nothing new here.", L"Nada novo por aqui." };
+    inline const Pair NoticesNoEngine{ L"KOS Engine isn't running.", L"O KOS Engine n\u00E3o est\u00E1 aberto." };
+    inline const Pair NoticesByGame{ L"Do Not Disturb is on until gamemode ends.", L"N\u00E3o perturbe ligado at\u00E9 o modo jogo acabar." };
+    inline const Pair NoticesQuietKos{ L"Only KOS's own stay off the screen.", L"S\u00F3 os do KOS deixam de aparecer na tela." };
+    inline const Pair NoticesWindowsOff{ L"Other apps' don't come in: Notifications is off in KOS Toolbox (Tweaks, System).", L"Os dos outros apps n\u00E3o chegam: Notifica\u00E7\u00F5es est\u00E1 desligado no KOS Toolbox (Ajustes, Sistema)." };
+    inline const Pair NoticesUnreadable{ L"Other apps' can't be read on this Windows.", L"Os dos outros apps n\u00E3o podem ser lidos neste Windows." };
+    inline const Pair NoticeOpen{ L"Open", L"Abrir" };
+
     // The phone's panel (PhonePanel.h).
     inline const Pair PhoneTitle{ L"Phone", L"Celular" };
     inline const Pair PhoneConnected{ L"Connected over Wi-Fi", L"Conectado pelo Wi-Fi" };
