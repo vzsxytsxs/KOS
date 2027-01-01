@@ -38,6 +38,7 @@ namespace KosTasks
             if (const auto* about = reinterpret_cast<const SERVICE_DESCRIPTIONW*>(buffer); QueryServiceConfig2W(service.It, SERVICE_CONFIG_DESCRIPTION, buffer, sizeof buffer, &needed) && about->lpDescription) item.About = Shown(about->lpDescription);
             SERVICE_DELAYED_AUTO_START_INFO delayed{};
             if (QueryServiceConfig2W(service.It, SERVICE_CONFIG_DELAYED_AUTO_START_INFO, reinterpret_cast<BYTE*>(&delayed), sizeof delayed, &needed)) item.Delayed = delayed.fDelayedAutostart != FALSE;
+            else if (!error && item.Start == SERVICE_AUTO_START) error = GetLastError();
             return error;
         }
 

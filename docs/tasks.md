@@ -91,8 +91,8 @@ one whose process is an anti-cheat's; when other services need it, Windows refus
 
 **Startup type** in the menu sets *Automatic*, *Automatic (delayed)*, *Manual* or *Disabled* through the service manager (an administrator's right
 too), and the list then shows what is read back from Windows. *Disabled* asks first; a running service goes on until it is stopped. An anti-cheat's
-is gray, stopped too (known by the program it is registered with). A service Windows protects even from an administrator is refused, and stays as it
-was: nothing is written to the registry instead. Nothing is saved to undo it: KOS Toolbox has snapshots (Services), and the menu opens Windows' own list.
+is gray, stopped too (known by the program it is registered with). When Windows refuses a change, its error is shown and
+nothing is written to the registry instead. The type and the delay are two writes: if only the second fails, the new type stays. Nothing is saved to undo it: KOS Toolbox has snapshots (Services), and the menu opens Windows' own list.
 
 ## In place of Windows' Task Manager
 
