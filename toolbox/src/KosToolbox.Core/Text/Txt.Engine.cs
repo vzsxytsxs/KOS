@@ -151,6 +151,15 @@ public static partial class Txt
     public static string EngShotColor => L("Color", "Cor");
     public static string EngShotUndo => L("Undo (Ctrl+Z)", "Desfazer (Ctrl+Z)");
     public static string EngShotCopy => L("Copy (Ctrl+C)", "Copiar (Ctrl+C)");
+    public static string EngShotCopyText => L("Copy text (Ctrl+Shift+C)", "Copiar texto (Ctrl+Shift+C)");
+    public static string EngShotReading => L("Reading the text… Esc cancels", "Lendo o texto… Esc cancela");
+    public static string EngShotTextCopied => L("Text copied", "Texto copiado");
+    public static string EngShotTextNotCopied => L("Text not copied", "Texto não copiado");
+    public static string EngShotNoText => L("No text was found in this area.", "Nenhum texto foi encontrado nesta área.");
+    public static string EngShotTextTooLarge => L("This area is too large to read. Select a smaller one.", "Esta área é grande demais para ler. Selecione uma menor.");
+    public static string EngShotTextTooLong => L("Reading took too long. Select a smaller area.", "A leitura demorou demais. Selecione uma área menor.");
+    public static string EngShotTextFailed => L("The text couldn't be read. Try again.", "Não foi possível ler o texto. Tente de novo.");
+    public static string EngShotTextRefused => L("Windows didn't take the text.", "O Windows não aceitou o texto.");
     public static string EngShotSave => L("Save (Ctrl+S)", "Salvar (Ctrl+S)");
     public static string EngShotClose => L("Close (Esc)", "Fechar (Esc)");
 

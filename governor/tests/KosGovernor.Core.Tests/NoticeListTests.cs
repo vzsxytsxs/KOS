@@ -13,6 +13,14 @@ public class NoticeListTests
     static string[] Titles(NoticeList l) => l.Items.Select(i => i.Notice.Title).ToArray();
 
     [Fact]
+    public void AnUnlistedNotice_IsNeverInTheList()
+    {
+        var l = new NoticeList();
+        l.Add(N("a")); l.Add(new Notice("Text copied", "a password", false, Important: true, Private: true, Unlisted: true));
+        Assert.Equal(["a"], Titles(l));
+    }
+
+    [Fact]
     public void Newest_IsFirst_AndTheSameOneAgainIsOneEntry()
     {
         var now = DateTimeOffset.UnixEpoch;
@@ -97,6 +105,7 @@ public class NoticeListTests
         Assert.Equal(5, raised.Length); // on, off, failed, hotkey taken, KOS Firewall's
         Assert.All(raised, l => Assert.Matches(@"Important: (true|id == HotkeyKillswitch)\)", l));
         Assert.Equal(4, engine.Count(l => l.Contains(", tray.Answer"))); // screenshots, the replay, the quick panel, couch mode
+        Assert.Single(engine, l => l.Contains("new Notice(title, text, false, Important: true, Private: true, Unlisted: true)")); // the text read from the screen: shown, in no log or list
     }
 
     [Theory]
