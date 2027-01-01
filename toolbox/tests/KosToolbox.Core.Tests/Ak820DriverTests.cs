@@ -108,6 +108,25 @@ public sealed class Ak820DriverTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]   // a read-only file: UnauthorizedAccessException
+    [InlineData(false)]  // a folder that can't be made: IOException
+    public void ALightThatWasSentIsNotAFailureWhenItCantBeKept(bool readOnly)
+    {
+        File.WriteAllText(_store, "{}");
+        if (readOnly) File.SetAttributes(_store, FileAttributes.ReadOnly);
+        else Ak820Driver.LastSetPath = Path.Combine(_store, "light.json");
+        try
+        {
+            var driver = Driver();
+            driver.SetLight(new(5, 2, 3));
+            Assert.Single(_written);
+            Assert.Equal(new Ak820Light(5, 2, 3), driver.Light);
+            Assert.Equal("{}", File.ReadAllText(_store));
+        }
+        finally { File.SetAttributes(_store, FileAttributes.Normal); }
+    }
+
+    [Theory]
     [InlineData("07 00 00 00 00 00 00 00")]
     [InlineData("00 01 16 00 00 00 00 00")]
     public void WithoutTheVersionAnswerNothingIsWritten(string answer)

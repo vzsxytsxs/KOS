@@ -65,7 +65,11 @@ public sealed class Ak820Driver : PeripheralDriver
             return version;
         });
         Light = light;
-        JsonFile.Save(StorePath, new Ak820LastSet { Light = light }, KosJson.Default.Ak820LastSet);
+        try { JsonFile.Save(StorePath, new Ak820LastSet { Light = light }, KosJson.Default.Ak820LastSet); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warn($"Peripherals: the AK820's light was sent, but keeping it for the next read failed: {ex.Message}"); // the keyboard has it: not a failed change
+        }
         return new PeripheralState { Firmware = firmware };
     }
 

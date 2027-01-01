@@ -339,9 +339,10 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             try
             {
                 Show(await Task.Run(() => set(driver)), Written());
-                var cautions = new[] { warning, driver is { Tested: false } ? Txt.PeripheralUntestedApplied(what) : null }.Where(c => c is not null).ToList();
-                Say(string.Join(" ", cautions.Prepend(success ?? Txt.PeripheralApplied(what))), cautions.Count > 0 ? "warn" : "good");
-                Log.Info($"Peripherals: {Name}: {what} written and read back.");
+                var sentOnly = driver is KosToolbox.Core.Peripherals.Ajazz.Ak820Driver; // can't confirm a write: its success text says so, nothing may say it changed
+                var cautions = new[] { warning, driver is { Tested: false } && !sentOnly ? Txt.PeripheralUntestedApplied(what) : null }.Where(c => c is not null).ToList();
+                Say(string.Join(" ", cautions.Prepend(success ?? Txt.PeripheralApplied(what))), cautions.Count > 0 || sentOnly ? "warn" : "good");
+                Log.Info($"Peripherals: {Name}: {what} {(sentOnly ? "sent; this device can't confirm it" : "written and read back")}.");
             }
             catch (ReadBackException ex)
             {

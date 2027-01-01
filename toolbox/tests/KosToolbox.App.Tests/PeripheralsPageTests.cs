@@ -1236,7 +1236,7 @@ public sealed class PeripheralsPageTests : IDisposable
 
             row.AkMode = 1;                                                     // Breathing (3)
             await Run(row.AkModeCommand);
-            Assert.StartsWith(Txt.Ak820Sent(Txt.PeripheralEffect), row.Result);
+            Assert.Equal(Txt.Ak820Sent(Txt.PeripheralEffect), row.Result);      // the whole line: nothing says it changed
             Assert.Equal("warn", row.ResultKind);
             Assert.Equal((false, 1, true, true), (row.AkNotSet, row.AkMode, row.CanAkBrightness, row.CanAkSpeed));
             await Run(row.AkModeCommand);                                       // the same effect let go again
