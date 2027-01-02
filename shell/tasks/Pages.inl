@@ -126,7 +126,7 @@
                 cell.left = place.left + Px(24);
             }
             const bool path = IsDetails(t) ? static_cast<Field>(g_fields[c].Is) == Field::Path : false;
-            if (cell.left < cell.right) Write(dc, TableText(t, row, c), cell, g_text, ended ? Line2 : Ink, TableRight(t, c) ? DT_RIGHT : path ? DT_LEFT | DT_PATH_ELLIPSIS : DT_LEFT);
+            if (cell.left < cell.right) Write(dc, TableText(t, row, c), cell, g_text, ended ? Faint : Ink, TableRight(t, c) ? DT_RIGHT : path ? DT_LEFT | DT_PATH_ELLIPSIS : DT_LEFT);
         }
         if (ShowsFocus(t.List) && (ListView_GetItemState(t.List, row, LVIS_FOCUSED) & LVIS_FOCUSED)) Frame(dc, all, Accent);
     }
@@ -475,19 +475,16 @@
                 {
                     const HWND made = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style, x, y, cx, cy, window, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_instance, nullptr);
                     SetWindowFont(made, g_text, FALSE);
-                    SetWindowTheme(made, L"DarkMode_Explorer", nullptr);
+                    WearTheme(made);
                     return made;
                 };
                 child(WC_STATICW, ticks->Line.c_str(), SS_LEFT | SS_NOPREFIX, 0, Px(12), Px(12), width - Px(24), Px(34));
                 const HWND made = child(WC_LISTVIEWW, ticks->Title, WS_TABSTOP | LVS_REPORT | LVS_NOCOLUMNHEADER | LVS_SINGLESEL | LVS_SHOWSELALWAYS, IdTicks, Px(12), Px(50), width - Px(24), height - Px(104));
                 child(WC_BUTTONW, T::Ok(), WS_TABSTOP | BS_DEFPUSHBUTTON, IDOK, width - Px(188), height - Px(40), Px(84), Px(26));
                 child(WC_BUTTONW, T::Cancel(), WS_TABSTOP, IDCANCEL, width - Px(96), height - Px(40), Px(84), Px(26));
-                constexpr BOOL dark = TRUE;
-                const COLORREF caption = Win;
-                DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
-                DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &caption, sizeof caption);
+                WearTitle(window);
                 ListView_SetExtendedListViewStyle(made, LVS_EX_CHECKBOXES | LVS_EX_FULLROWSELECT | LVS_EX_DOUBLEBUFFER);
-                ListView_SetBkColor(made, Sheet); ListView_SetTextBkColor(made, Sheet); ListView_SetTextColor(made, Ink);
+                WearList(made);
                 LVCOLUMNW column{ LVCF_WIDTH, 0, width - Px(24) - GetSystemMetricsForDpi(SM_CXVSCROLL, static_cast<UINT>(g_dpi)) - Px(4) };
                 ListView_InsertColumn(made, 0, &column);
                 filling = true;
@@ -503,6 +500,13 @@
                 SetFocus(made);
                 return FALSE;
             }
+            case WM_SETTINGCHANGE:
+                FollowWindows(); // this window may hear of it before the main one
+                WearTitle(window);
+                WearList(list);
+                for (HWND child = GetWindow(window, GW_CHILD); child; child = GetWindow(child, GW_HWNDNEXT)) WearTheme(child);
+                RedrawWindow(window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
+                return FALSE;
             case WM_CTLCOLORDLG: case WM_CTLCOLORSTATIC: case WM_CTLCOLORBTN:
                 SetTextColor(reinterpret_cast<HDC>(wParam), Ink);
                 SetBkColor(reinterpret_cast<HDC>(wParam), Win);

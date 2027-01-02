@@ -33,6 +33,8 @@ public sealed class KosTasksThirdTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern void KosTasksUpdate(IntPtr list, string processes, long elapsed, int processors, int frozen, long since);
     [DllImport(D)] static extern int KosTasksDiskRate(IntPtr list);
     [DllImport(D)] static extern int KosTasksHeat(int column, double value);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksAppsAreLight(string key);
+    [DllImport(D)] static extern int KosTasksColors(int light, uint[] colors);
 
     static string Of(Func<char[], int> call)
     {
@@ -114,6 +116,42 @@ public sealed class KosTasksThirdTests
     [InlineData(12, 0.02, 1)]
     [InlineData(12, 13, 4)]
     public void ADiskAndANetworkCellHaveTheirHeat(int column, double megabytes, int heat) => Assert.Equal(heat, KosTasksHeat(column, megabytes * 1024 * 1024));
+
+    // ---------- dark and light ----------
+
+    [Fact]
+    public void ItIsLightWhereWindowsAppsAre()
+    {
+        var path = @"Software\KosTest-" + Guid.NewGuid().ToString("N");
+        Assert.Equal(1, KosTasksAppsAreLight(path)); // nothing said: Windows itself is light then
+        try
+        {
+            using var key = Registry.CurrentUser.CreateSubKey(path);
+            key.SetValue("AppsUseLightTheme", 0, RegistryValueKind.DWord);
+            Assert.Equal(0, KosTasksAppsAreLight(path));
+            key.SetValue("AppsUseLightTheme", 1, RegistryValueKind.DWord);
+            Assert.Equal(1, KosTasksAppsAreLight(path));
+            key.SetValue("AppsUseLightTheme", "", RegistryValueKind.String); // not the kind Windows writes: its bytes would be a 0
+            Assert.Equal(1, KosTasksAppsAreLight(path));
+        }
+        finally { Registry.CurrentUser.DeleteSubKeyTree(path, false); }
+    }
+
+    /// <summary>Words are read on every color that can be behind them, and the others on the page's own (WCAG: 4.5 to 1).</summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void TheWordsAreReadOnTheirColors(int light)
+    {
+        var c = new uint[32];
+        Assert.Equal(21, KosTasksColors(light, c));
+        static double Part(uint v) { var s = v / 255.0; return s <= 0.03928 ? s / 12.92 : Math.Pow((s + 0.055) / 1.055, 2.4); }
+        static double Light(uint v) => 0.2126 * Part(v & 255) + 0.7152 * Part(v >> 8 & 255) + 0.0722 * Part(v >> 16 & 255);
+        static double Contrast(uint a, uint b) => (Math.Max(Light(a), Light(b)) + 0.05) / (Math.Min(Light(a), Light(b)) + 0.05);
+        for (var i = 0; i < 15; i++) Assert.True(Contrast(c[i], c[15]) >= 4.5, $"ink on {i}: {Contrast(c[i], c[15]):0.0}");
+        for (var i = 16; i < 21; i++) Assert.True(Contrast(c[0], c[i]) >= 4.5, $"{i} on the page: {Contrast(c[0], c[i]):0.0}");
+        Assert.Equal(light == 1, Light(c[0]) > Light(c[15]));
+    }
 
     // ---------- a moment of the charts ----------
 
