@@ -338,22 +338,32 @@
   {
     "type": "tweak",
     "id": "dark-windows",
-    "kind": "toggle",
+    "kind": "choice",
     "name": "Dark mode in Windows' own programs (KOS Shell)",
-    "description": "Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel, System Properties, the other programs that come with Windows, and File Explorer's dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer's folder windows and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Turning it off applies the next time each program is opened (File Explorer: after it restarts).",
+    "description": "Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel and its pages, System Properties, the other programs that come with Windows, and File Explorer's dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer's folders and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Classic is Windows' own look, dark; Modern also draws the buttons, check boxes, text fields, tabs and sliders anew, in your accent color. Turning it off or choosing the other style reaches the windows already open (a few parts a program keeps drawn change when it's opened again).",
     "pt": {
       "name": "Modo escuro nos programas do Windows (KOS Shell)",
-      "description": "O Editor do Registro, os consoles de gerenciamento (Serviços, Gerenciador de Dispositivos, Gerenciamento de Disco...), o Bloco de Notas clássico, o Painel de Controle, Propriedades do Sistema, os outros programas que vêm com o Windows e as caixas de diálogo do Explorador de Arquivos (Propriedades, Opções de Pasta, Executar) no modo escuro. Quando um deles abre uma janela, o KOS Engine carrega o KOS Shell (KosShell.dll) nele, e as cores são trocadas na hora de pintar. Só programas da pasta do Windows que o próprio Windows instalou: nunca as telas de login ou do UAC, nunca jogos ou outros programas. Programas de 32 bits continuam claros. As janelas de pasta do Explorador e a barra de tarefas ficam como o Windows desenha, e com o alto contraste ligado nada muda. Desligar vale na próxima vez que cada programa for aberto (no Explorador de Arquivos, depois que ele reiniciar)."
+      "description": "O Editor do Registro, os consoles de gerenciamento (Serviços, Gerenciador de Dispositivos, Gerenciamento de Disco...), o Bloco de Notas clássico, o Painel de Controle e as páginas dele, Propriedades do Sistema, os outros programas que vêm com o Windows e as caixas de diálogo do Explorador de Arquivos (Propriedades, Opções de Pasta, Executar) no modo escuro. Quando um deles abre uma janela, o KOS Engine carrega o KOS Shell (KosShell.dll) nele, e as cores são trocadas na hora de pintar. Só programas da pasta do Windows que o próprio Windows instalou: nunca as telas de login ou do UAC, nunca jogos ou outros programas. Programas de 32 bits continuam claros. As pastas do Explorador e a barra de tarefas ficam como o Windows desenha, e com o alto contraste ligado nada muda. O Clássico é o visual do próprio Windows, escuro; o Moderno também redesenha os botões, as caixas de seleção, os campos de texto, as abas e os controles deslizantes, na sua cor de destaque. Desligar ou escolher o outro estilo vale para as janelas já abertas (algumas partes que o programa guarda desenhadas mudam quando ele é aberto de novo).",
+      "options": {"off": "Desativado", "on": "Clássico", "modern": "Moderno"}
     },
     "page": "windows",
     "tab": "Visuals",
     "group": "Dark mode",
+    "options": [
+      {"key": "off", "label": "Disabled"},
+      {"key": "on", "label": "Classic"},
+      {"key": "modern", "label": "Modern"}
+    ],
     "settings": [
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkWindows", "kind": "DWord", "targets": {"on": "1", "off": null}}
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkWindows", "kind": "DWord", "targets": {"off": null, "on": "1", "modern": "1"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Shell", "name": "DarkModern", "kind": "DWord", "targets": {"off": null, "on": null, "modern": "1"}}
     ],
     "kosDefault": "off",
     "windowsDefault": "off",
-    "source": "KOS Engine (KOS Shell)"
+    "source": "KOS Engine (KOS Shell)",
+    "notes": [
+      "The keys of the old switch (off/on) stay, so its history and backups still apply: whoever had it on has Classic."
+    ]
   },
   {
     "type": "tweak",

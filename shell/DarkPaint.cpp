@@ -23,15 +23,17 @@ namespace
 {
     using namespace dark;
     Reach g_reach;
-    std::atomic<bool> g_on{ false }, g_dirty{ false };
+    std::atomic<bool> g_on{ false }, g_off{ false }, g_dirty{ false }, g_modern{ false };
+    std::atomic<COLORREF> g_accent{ RGB(76, 160, 240) };
     thread_local HWND t_painting; // the window between BeginPaint and EndPaint: whose memory DCs these are
+    thread_local HWND t_inside; // one of Control Panel's pages answering a message: whose they are outside a painting
 
     thread_local int t_theme; // inside a part that is recolored as a whole: what Windows draws it with is left alone
 
     bool Marked(HWND h)
     {
         const auto root = h ? GetAncestor(h, GA_ROOT) : nullptr;
-        return root && GetPropW(root, Mark);
+        return root && (GetPropW(root, Mark) || GetPropW(h, Mark)); // itself: a page of Control Panel in a folder window
     }
 
     /// A DC whose drawing is recolored.
@@ -45,9 +47,16 @@ namespace
         {
             BITMAP bitmap{};
             if (GetObjectW(GetCurrentObject(dc, OBJ_BITMAP), sizeof bitmap, &bitmap) && bitmap.bmBitsPixel == 1) return false; // a mask
-            return g_reach == Reach::Program || Marked(t_painting);
+            return g_reach == Reach::Program || Marked(t_painting ? t_painting : t_inside);
         }
         return g_reach == Reach::Program || Marked(WindowFromDC(dc));
+    }
+
+    /// What is being drawn is one of Control Panel's pages in a folder window.
+    bool InPage()
+    {
+        const auto owner = t_painting ? t_painting : t_inside;
+        return g_reach == Reach::Dialogs && owner && GetPropW(owner, Mark) && !GetPropW(GetAncestor(owner, GA_ROOT), Mark);
     }
 
     bool SolidBrush(HDC dc, HBRUSH brush, COLORREF& color)
@@ -131,7 +140,7 @@ namespace
     {
 #define REAL(name) struct name##Found { operator decltype(&::name)() const { static const auto found = reinterpret_cast<decltype(&::name)>(Original(#name)); return found; } }; constexpr name##Found name;
         REAL(BeginPaint) REAL(EndPaint) REAL(FillRect) REAL(FrameRect) REAL(DrawEdge) REAL(DrawTextW) REAL(DrawTextA) REAL(DrawTextExW)
-        REAL(DrawTextExA) REAL(DrawStateW) REAL(DrawFrameControl) REAL(PatBlt) REAL(BitBlt) REAL(Rectangle) REAL(RoundRect) REAL(LineTo) REAL(Polygon)
+        REAL(DrawTextExA) REAL(DrawStateW) REAL(DrawFrameControl) REAL(PatBlt) REAL(BitBlt) REAL(StretchBlt) REAL(Rectangle) REAL(RoundRect) REAL(LineTo) REAL(Polygon)
         REAL(FillRgn) REAL(PaintRgn) REAL(Polyline) REAL(PolylineTo) REAL(ExtTextOutW) REAL(ExtTextOutA) REAL(TextOutW) REAL(TextOutA)
         REAL(DefWindowProcW) REAL(DefWindowProcA) REAL(DefFrameProcW) REAL(DefMDIChildProcW) REAL(DrawThemeBackground) REAL(DrawThemeBackgroundEx)
         REAL(DrawThemeEdge) REAL(DrawThemeText) REAL(DrawThemeTextEx)
@@ -160,8 +169,23 @@ namespace
         real::FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         SetDCBrushColor(dc, old);
     }
-    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = real::BeginPaint(h, paint); t_painting = h; Host(h, dc, paint->rcPaint); Page(h); return dc; }
-    BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { t_painting = nullptr; return real::EndPaint(h, paint); }
+    // A page paints its controls in the middle of its own painting: after them the page goes on.
+    thread_local HWND t_paintings[8];
+    thread_local int t_deep;
+    void Began(HWND h)
+    {
+        if (t_deep == 8) { MoveMemory(t_paintings, t_paintings + 1, sizeof t_paintings - sizeof *t_paintings); t_deep--; }
+        t_paintings[t_deep++] = t_painting = h;
+    }
+    void Ended(HWND h)
+    {
+        for (int i = t_deep - 1; i >= 0; i--) if (t_paintings[i] == h) { t_deep = i; break; }
+        while (t_deep && !IsWindow(t_paintings[t_deep - 1])) t_deep--; // gone while it painted
+        t_painting = t_deep ? t_paintings[t_deep - 1] : nullptr;
+    }
+
+    HDC WINAPI HookBeginPaint(HWND h, LPPAINTSTRUCT paint) { Boxes(h); const auto dc = real::BeginPaint(h, paint); Began(h); Host(h, dc, paint->rcPaint); Page(h); return dc; }
+    BOOL WINAPI HookEndPaint(HWND h, const PAINTSTRUCT* paint) { Ended(h); return real::EndPaint(h, paint); }
 
     int WINAPI HookFillRect(HDC dc, const RECT* rect, HBRUSH brush)
     {
@@ -378,7 +402,8 @@ namespace
         const auto old = SelectObject(memory, bitmap);
         // Reading a window's pixels back waits for the desktop's composition, for every part of every control: there the part is drawn
         // over KOS's background instead, and only the pixels it touched are put on the window.
-        const bool window = GetObjectType(dc) == OBJ_DC;
+        // So is one of Control Panel's pages: what it draws on is white already, and white over it would be no change.
+        const bool window = GetObjectType(dc) == OBJ_DC || InPage();
         if (!window) real::BitBlt(memory, 0, 0, w, h, dc, box.left, box.top, SRCCOPY);
         GdiFlush();
         if (window) for (SIZE_T i = 0; i < static_cast<SIZE_T>(w) * h; i++) static_cast<DWORD*>(bits)[i] = opaque ? 0x00010203 : Back; // Back is a gray: the same in either order; opaque: a color no pixel has, so all of them count
@@ -462,60 +487,175 @@ namespace
     /// A progress bar's moving parts are drawn see-through over one another in strong colors: Windows' own. Its trough isn't.
     bool Moving(HDC dc, int part) { return part != PP_BAR && part != PP_TRANSPARENTBAR && In(dc, L"msctls_progress32"); }
 
-    /// A list's or a tree's check boxes are pictures Windows made once, light: turned around in place, each set once.
+    /// A list's or a tree's pictures as Windows made them (premultiplied ARGB, one after the other), kept with the window.
+    struct Kept { LRESULT images; int count, w, h; DWORD changed; DWORD pixels[1]; }; // changed: a bit for each one that isn't Windows' now
+    constexpr const wchar_t* StateBoxes = L"KosShell.Boxes", * OwnBoxes = L"KosShell.OwnBoxes";
+
+    /// What one of those pictures is, by its pixels over KOS's background: an empty check box (Dark: dark already, made while dark mode was
+    /// drawing), a full one, one for a part, or none.
+    enum class Kind { Other, Empty, Dark, Full, Part };
+    Kind Seen(const DWORD* pixels, int w, int h, bool own, RECT& box)
+    {
+        int changed = 0, bright = 0, white = 0, strong = 0;
+        RECT mark{};
+        box = {};
+        for (int k = 0; k < w * h; k++)
+            if (const auto p = pixels[k] & 0xFFFFFF; p != Back)
+            {
+                const RECT at{ k % w, k / w, k % w + 1, k / w + 1 };
+                const auto color = RGB(p >> 16 & 255, p >> 8 & 255, p & 255);
+                UnionRect(&box, &box, &at);
+                changed++;
+                bright += Bright(color);
+                strong += Spread(color) > 80;
+                white += (p & 0xF0F0F0) == 0xF0F0F0;
+                if (Bright(color) >= 150) UnionRect(&mark, &mark, &at); // a check's edges are smooth: few of its pixels are white
+            }
+        if (!changed) return Kind::Other;
+        const bool square = std::abs((box.right - box.left) - (box.bottom - box.top)) <= 1;
+        if (bright / changed >= 110) return own && (white * 10 < changed * 6 || !square) ? Kind::Other : Kind::Empty; // an icon, a white page
+        if (!square) return Kind::Other;
+        if (strong * 2 < changed)
+        {
+            if (own) return Kind::Other;
+            for (int y = box.top + 3; y < box.bottom - 3; y++) // empty only when nothing at all is inside it
+                for (int x = box.left + 3; x < box.right - 3; x++)
+                    if (const auto p = pixels[y * w + x]; Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)) >= 70) return Kind::Other;
+            return Kind::Dark;
+        }
+        return mark.bottom - mark.top <= (std::max)(2, h * 3 / 16) ? Kind::Part : Kind::Full;
+    }
+
+    /// Those pictures in the style of now, or as Windows made them while dark mode is off.
+    void Draw(HWND h, Kept& kept, bool own)
+    {
+        const auto put = reinterpret_cast<BOOL(WINAPI*)(LRESULT, int, HBITMAP, HBITMAP)>(GetProcAddress(reinterpret_cast<HMODULE>(GetClassLongPtrW(h, GCLP_HMODULE)), "ImageList_Replace"));
+        const int w = kept.w, size = w * kept.h;
+        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w, -kept.h, 1, 32, BI_RGB } };
+        DWORD* pixels = nullptr;
+        const auto bitmap = put && size ? CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&pixels), nullptr, 0) : nullptr;
+        if (!bitmap) return;
+        Kind kinds[16];
+        RECT boxes[16];
+        const auto over = [&](int i)
+        {
+            for (int k = 0; k < size; k++)
+            {
+                const auto p = kept.pixels[i * size + k];
+                const auto part = [&](int shift) { return ((p >> shift & 255) + 32 * (255 - (p >> 24)) / 255) << shift; }; // 32: KOS's background
+                pixels[k] = part(16) | part(8) | part(0);
+            }
+        };
+        bool empty = false;
+        for (int i = 0; i < kept.count; i++) { over(i); kinds[i] = Seen(pixels, w, kept.h, own, boxes[i]); empty |= kinds[i] == Kind::Empty; }
+        t_theme++;
+        for (int i = 0; i < kept.count; i++)
+        {
+            const bool modern = Modern() && kinds[i] != Kind::Other && (empty || !own), changes = On() && (modern || kinds[i] == Kind::Empty);
+            if (!changes && !(kept.changed & 1u << i)) continue;
+            if (!changes) CopyMemory(pixels, kept.pixels + i * size, static_cast<SIZE_T>(size) * 4);
+            else if (modern)
+            {
+                DWORD drawn[64 * 64];
+                const auto& box = boxes[i];
+                const int bw = box.right - box.left, bh = box.bottom - box.top;
+                ZeroMemory(drawn, static_cast<SIZE_T>(bw) * bh * 4);
+                modern::Check({ drawn, bw, bh }, kinds[i] == Kind::Empty || kinds[i] == Kind::Dark ? modern::Mark::Empty : kinds[i] == Kind::Part ? modern::Mark::Part : modern::Mark::Full, {}, false, g_accent);
+                ZeroMemory(pixels, static_cast<SIZE_T>(size) * 4);
+                for (int y = 0; y < bh; y++)
+                    for (int x = 0; x < bw; x++)
+                        if (const auto p = drawn[y * bw + x])
+                        {
+                            const auto part = [&](int shift) { return ((p >> shift & 255) + 32 * (255 - (p >> 24)) / 255) << shift; };
+                            pixels[(box.top + y) * w + box.left + x] = 0xFF000000 | part(16) | part(8) | part(0);
+                        }
+            }
+            else
+            {
+                over(i);
+                for (int k = 0; k < size; k++)
+                {
+                    const auto p = reinterpret_cast<BYTE*>(pixels + k); // B, G, R, A
+                    if ((pixels[k] & 0xFFFFFF) == Back) { pixels[k] = 0; continue; }
+                    if (Spread(RGB(p[2], p[1], p[0])) <= 80) Invert(p[2], p[1], p[0]);
+                    p[3] = 255;
+                }
+            }
+            put(kept.images, i, bitmap, nullptr);
+            kept.changed = changes ? kept.changed | 1u << i : kept.changed & ~(1u << i);
+        }
+        t_theme--;
+        DeleteObject(bitmap);
+    }
+
+    /// The pictures a list or a tree has now. 0: none, or another control.
+    LRESULT Images(HWND h, bool own)
+    {
+        wchar_t cls[32] = {};
+        if (!GetClassNameW(h, cls, 32)) return 0;
+        if (wcscmp(cls, WC_LISTVIEWW) == 0) return own ? 0 : SendMessageW(h, LVM_GETIMAGELIST, LVSIL_STATE, 0);
+        return wcscmp(cls, WC_TREEVIEWW) == 0 ? SendMessageW(h, TVM_GETIMAGELIST, own ? TVSIL_NORMAL : TVSIL_STATE, 0) : 0;
+    }
+
+    /// A list's or a tree's check boxes are pictures Windows made once, light: changed in place, each set once.
     /// shortcut: high contrast turned on with the window open leaves them dark until it's opened again; pictures two windows share are
-    /// turned twice, their outline dark again. Keep the lists done per process, with the pictures they had, when either is seen.
+    /// turned twice, their outline dark again. Keep the lists done per process when either is seen.
     void Boxes(HWND h, bool own)
     {
-        const wchar_t* const Done = own ? L"KosShell.OwnBoxes" : L"KosShell.Boxes";
+        const auto Done = own ? OwnBoxes : StateBoxes;
         wchar_t cls[32] = {};
         if (!On() || g_reach != Reach::Program || !GetClassNameW(h, cls, 32)) return;
         const bool list = wcscmp(cls, WC_LISTVIEWW) == 0;
         if (!list && wcscmp(cls, WC_TREEVIEWW) != 0) return;
         if (!list && !own) Boxes(h, true); // Performance Options keeps its boxes with the tree's icons
-        auto images = SendMessageW(h, list ? LVM_GETIMAGELIST : TVM_GETIMAGELIST, list ? LVSIL_STATE : own ? TVSIL_NORMAL : TVSIL_STATE, 0);
-        if (!images || GetPropW(h, Done) == reinterpret_cast<HANDLE>(images)) return;
-        SetPropW(h, Done, reinterpret_cast<HANDLE>(images));
+        const auto images = Images(h, own);
+        const auto before = static_cast<Kept*>(GetPropW(h, Done));
+        if (!images || (before && before->images == images)) return;
         // The functions of the comctl32 that made the control: a process can have two, and their picture lists differ.
         const auto module = reinterpret_cast<HMODULE>(GetClassLongPtrW(h, GCLP_HMODULE));
         const auto counted = reinterpret_cast<int(WINAPI*)(LRESULT)>(GetProcAddress(module, "ImageList_GetImageCount"));
         const auto sized = reinterpret_cast<BOOL(WINAPI*)(LRESULT, int*, int*)>(GetProcAddress(module, "ImageList_GetIconSize"));
         const auto drawn = reinterpret_cast<BOOL(WINAPI*)(LRESULT, int, HDC, int, int, UINT)>(GetProcAddress(module, "ImageList_Draw"));
-        const auto put = reinterpret_cast<BOOL(WINAPI*)(LRESULT, int, HBITMAP, HBITMAP)>(GetProcAddress(module, "ImageList_Replace"));
         int w = 0, height = 0;
-        if (!counted || !sized || !drawn || !put || !sized(images, &w, &height) || w < 8 || height < 8 || w > 64 || height > 64) return;
-        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w, -height, 1, 32, BI_RGB } };
-        DWORD* pixels = nullptr;
-        const auto memory = CreateCompatibleDC(nullptr);
-        const auto bitmap = memory ? CreateDIBSection(memory, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&pixels), nullptr, 0) : nullptr;
+        if (!counted || !sized || !drawn || !sized(images, &w, &height) || w < 8 || height < 8 || w > 64 || height > 64) return;
+        int count = counted(images);
+        if (own && count > 16) count = 0; // icons, the shell's own set among them
+        count = (std::clamp)(count, 0, 16);
         const int size = w * height;
-        if (own && counted(images) > 16) images = 0; // icons, the shell's own set among them
-        t_theme++;
-        for (int i = 0; bitmap && images && i < counted(images) && i < 16; i++)
+        const auto kept = static_cast<Kept*>(HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(Kept) + static_cast<SIZE_T>(count) * size * 4));
+        if (!kept) return;
+        kept->images = images;
+        kept->w = w;
+        kept->h = height;
+        // Each drawn over black and over white: the two say how much of a pixel is the picture's.
+        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), w * 2, -height, 1, 32, BI_RGB } };
+        DWORD* pixels = nullptr;
+        const auto memory = count ? CreateCompatibleDC(nullptr) : nullptr;
+        if (const auto bitmap = memory ? CreateDIBSection(memory, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&pixels), nullptr, 0) : nullptr)
         {
+            t_theme++;
             const auto old = SelectObject(memory, bitmap);
-            for (int k = 0; k < size; k++) pixels[k] = Back;
-            drawn(images, i, memory, 0, 0, 1); // ILD_TRANSPARENT
-            GdiFlush();
-            SelectObject(memory, old);
-            int changed = 0, bright = 0, white = 0;
-            RECT box{};
-            for (int k = 0; k < size; k++)
-                if (const auto p = pixels[k] & 0xFFFFFF; p != Back) { const RECT at{ k % w, k / w, k % w + 1, k / w + 1 }; UnionRect(&box, &box, &at); changed++; white += (p & 0xF0F0F0) == 0xF0F0F0; bright += Bright(RGB(p >> 16 & 255, p >> 8 & 255, p & 255)); }
-            if (!changed || bright / changed < 110) continue; // none, or a filled one (a check on a strong color)
-            if (own && (white * 10 < changed * 6 || std::abs((box.right - box.left) - (box.bottom - box.top)) > 1)) continue; // not an empty box: an icon, a white page
-            for (int k = 0; k < size; k++)
+            for (; kept->count < count; kept->count++)
             {
-                const auto p = reinterpret_cast<BYTE*>(pixels + k); // B, G, R, A
-                if ((pixels[k] & 0xFFFFFF) == Back) { pixels[k] = 0; continue; }
-                if (Spread(RGB(p[2], p[1], p[0])) <= 80) Invert(p[2], p[1], p[0]);
-                p[3] = 255;
+                for (int k = 0; k < size * 2; k++) pixels[k] = k % (w * 2) < w ? 0 : 0xFFFFFF;
+                drawn(images, kept->count, memory, 0, 0, 1); // ILD_TRANSPARENT
+                drawn(images, kept->count, memory, w, 0, 1);
+                GdiFlush();
+                for (int k = 0; k < size; k++)
+                {
+                    const auto black = pixels[k / w * w * 2 + k % w] & 0xFFFFFF, white = pixels[k / w * w * 2 + k % w + w] & 0xFFFFFF;
+                    const int share = 255 - (std::clamp)(static_cast<int>(white >> 8 & 255) - static_cast<int>(black >> 8 & 255), 0, 255);
+                    kept->pixels[kept->count * size + k] = share ? static_cast<DWORD>(share) << 24 | black : 0;
+                }
             }
-            put(images, i, bitmap, nullptr);
+            SelectObject(memory, old);
+            DeleteObject(bitmap);
+            t_theme--;
         }
-        t_theme--;
-        if (bitmap) DeleteObject(bitmap);
         if (memory) DeleteDC(memory);
+        if (!SetPropW(h, Done, kept)) { HeapFree(GetProcessHeap(), 0, kept); return; }
+        if (before) HeapFree(GetProcessHeap(), 0, before);
+        Draw(h, *kept, own);
     }
 
     /// How bright the outline of a push button or a combo box may be: Windows' dark theme draws it nearly white. The default button and
@@ -560,7 +700,13 @@ namespace
             if (GetObjectType(dc) == OBJ_MEMDC) real::BitBlt(memory, 0, h, w, h, dc, x, y, SRCCOPY);
             else for (int i = w * h; i < w * h * 2; i++) pixels[i] = Back;
             GdiFlush();
-            if (bool ground[24 * 24]; Ground(pixels, w, h, ground))
+            // Modern style: a picture kept on the color of a chosen row (the font's mark in Character Map) goes gray with the row.
+            if (const DWORD chosen = GetRValue(Chosen) << 16 | GetGValue(Chosen) << 8 | GetBValue(Chosen); Modern() && (pixels[0] & 0xFFFFFF) == chosen && (pixels[w * h - 1] & 0xFFFFFF) == chosen)
+            {
+                for (int i = 0; i < w * h; i++) if ((pixels[i] & 0xFFFFFF) == chosen) pixels[i] = Hot; // a gray: the same in either order
+                done = real::BitBlt(dc, x, y, w, h, memory, 0, 0, SRCCOPY) != FALSE;
+            }
+            else if (bool ground[24 * 24]; Ground(pixels, w, h, ground))
             {
                 for (int i = 0; i < w * h; i++)
                     if (ground[i])
@@ -585,16 +731,117 @@ namespace
         return Themed(dc, &rect, nullptr, [&](HDC to) { return real::BitBlt(to, x, y, w, h, from, fromX, fromY, rop) ? S_OK : E_FAIL; }, true) == S_OK;
     }
 
+    /// Whether the button being painted is the one Enter presses: its state says only hot or pressed while it is.
+    bool DefaultButton(HDC dc, int state)
+    {
+        const auto type = GetWindowLongW(t_painting ? t_painting : WindowFromDC(dc), GWL_STYLE) & BS_TYPEMASK;
+        return state == PBS_DEFAULTED || state == PBS_DEFAULTED_ANIMATING || type == BS_DEFPUSHBUTTON;
+    }
+
+    /// Modern style: the part drawn here instead of by Windows. False: one of those it leaves as in Classic.
+    bool Drawn(HDC dc, int part, int state, const RECT* rect)
+    {
+        if (!Modern() || !rect || !Dark(dc)) return false;
+        const double scale = Scale(dc);
+        const auto chevron = [&](bool enabled)
+        {
+            Put(dc, *rect, [&](modern::Picture to)
+            {
+                const double x = to.w / 2.0, y = to.h / 2.0, a = 4 * scale;
+                const double points[][2] = { { x - a, y - a / 2 }, { x, y + a / 2 }, { x + a, y - a / 2 } };
+                modern::Stroke(to, points, 3, 1.3 * scale, enabled ? Text : modern::Off);
+            });
+        };
+        if (part == BP_PUSHBUTTON && In(dc, WC_BUTTONW))
+        {
+            Put(dc, *rect, [&](modern::Picture to) { modern::Push(to, { state != PBS_DISABLED, state == PBS_HOT, state == PBS_PRESSED }, DefaultButton(dc, state), g_accent, scale); });
+            return true;
+        }
+        if (In(dc, WC_COMBOBOXW))
+        {
+            if (part == CP_BORDER) Put(dc, *rect, [&](modern::Picture to) { modern::Entry(to, state == CBB_FOCUSED, state != CBB_DISABLED, g_accent, scale); });
+            else if (part == CP_READONLY) Put(dc, *rect, [&](modern::Picture to) { modern::Push(to, { state != CBRO_DISABLED, state == CBRO_HOT, state == CBRO_PRESSED }, false, g_accent, scale); });
+            else if (part == CP_DROPDOWNBUTTON || part == CP_DROPDOWNBUTTONRIGHT || part == CP_DROPDOWNBUTTONLEFT) chevron(state != CBXSR_DISABLED);
+            else return false;
+            return true;
+        }
+        if (part >= TKP_TRACK && part <= TKP_THUMBRIGHT && In(dc, TRACKBAR_CLASSW))
+        {
+            const auto slider = t_painting ? t_painting : WindowFromDC(dc);
+            const auto color = IsWindowEnabled(slider) ? g_accent.load() : modern::Off;
+            if (part == TKP_TRACK || part == TKP_TRACKVERT)
+            {
+                RECT thumb{};
+                SendMessageW(slider, TBM_GETTHUMBRECT, 0, reinterpret_cast<LPARAM>(&thumb));
+                Put(dc, *rect, [&](modern::Picture to)
+                {
+                    const double half = (std::max)(1.5 * scale, 1.0);
+                    if (part == TKP_TRACK)
+                    {
+                        const double y = to.h / 2.0;
+                        modern::Box(to, 0, y - half, to.w, y + half, half, modern::Off, modern::Off);
+                        if (const int at = (thumb.left + thumb.right) / 2 - rect->left; at > 0) modern::Box(to, 0, y - half, at, y + half, half, color, color);
+                    }
+                    else modern::Box(to, to.w / 2.0 - half, 0, to.w / 2.0 + half, to.h, half, modern::Off, modern::Off);
+                });
+            }
+            else Put(dc, *rect, [&](modern::Picture to)
+            {
+                const double size = (std::min)(to.w, to.h), l = (to.w - size) / 2, t = (to.h - size) / 2, in = size * (state == TUS_HOT || state == TUS_PRESSED ? 0.16 : 0.22);
+                modern::Box(to, l, t, l + size, t + size, size, modern::Knob, modern::Knob);
+                modern::Box(to, l + in, t + in, l + size - in, t + size - in, size, color, color);
+            });
+            return true;
+        }
+        return false;
+    }
+
     HRESULT WINAPI HookDrawThemeBackground(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const RECT* clip)
     {
+        if (Drawn(dc, part, state, rect)) return S_OK;
         if (Moving(dc, part)) return real::DrawThemeBackground(theme, dc, part, state, rect, clip);
         return Themed(dc, rect, clip, [&](HDC to) { return real::DrawThemeBackground(theme, to, part, state, rect, clip); }, false, Outline(dc, part, state));
     }
     HRESULT WINAPI HookDrawThemeBackgroundEx(HTHEME theme, HDC dc, int part, int state, const RECT* rect, const DTBGOPTS* options)
     {
+        if (Drawn(dc, part, state, rect)) return S_OK;
         if (Moving(dc, part)) return real::DrawThemeBackgroundEx(theme, dc, part, state, rect, options);
         return Themed(dc, rect, options && (options->dwFlags & DTBG_CLIPRECT) ? &options->rcClip : nullptr, [&](HDC to) { return real::DrawThemeBackgroundEx(theme, to, part, state, rect, options); }, false, Outline(dc, part, state));
     }
+    /// The strips of a page of Control Panel (the links at its left, the top of its first page) are a picture without anything on it,
+    /// stretched: light all over, KOS's background instead. Any other picture is drawn as it is.
+    bool Plain(HDC dc, int w, int h, HDC from, int x, int y, int fromW, int fromH, DWORD rop)
+    {
+        constexpr int Side = 8;
+        if (rop != SRCCOPY || !InPage() || !Wide(w, h) || fromW < 1 || fromH < 1 || !Dark(dc)) return false;
+        BITMAPINFO info{ { sizeof(BITMAPINFOHEADER), Side, -Side, 1, 32, BI_RGB } };
+        DWORD* pixels = nullptr;
+        const auto memory = CreateCompatibleDC(dc);
+        const auto bitmap = memory ? CreateDIBSection(memory, &info, DIB_RGB_COLORS, reinterpret_cast<void**>(&pixels), nullptr, 0) : nullptr;
+        bool plain = bitmap != nullptr;
+        if (bitmap)
+        {
+            const auto old = SelectObject(memory, bitmap);
+            SetStretchBltMode(memory, COLORONCOLOR);
+            plain = real::StretchBlt(memory, 0, 0, Side, Side, from, x, y, fromW, fromH, SRCCOPY) != FALSE;
+            GdiFlush();
+            for (int i = 0; i < Side * Side && plain; i++) plain = Background(RGB(pixels[i] >> 16 & 255, pixels[i] >> 8 & 255, pixels[i] & 255)) == Back;
+            SelectObject(memory, old);
+            DeleteObject(bitmap);
+        }
+        if (memory) DeleteDC(memory);
+        return plain;
+    }
+    BOOL WINAPI HookStretchBlt(HDC dc, int x, int y, int w, int h, HDC from, int fromX, int fromY, int fromW, int fromH, DWORD rop)
+    {
+        if (!Plain(dc, w, h, from, fromX, fromY, fromW, fromH, rop)) return real::StretchBlt(dc, x, y, w, h, from, fromX, fromY, fromW, fromH, rop);
+        const RECT rect{ x, y, x + w, y + h };
+        const auto old = SetDCBrushColor(dc, Back);
+        real::FillRect(dc, &rect, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+        SetDCBrushColor(dc, old);
+        return TRUE;
+    }
+
     HRESULT WINAPI HookDrawThemeEdge(HTHEME theme, HDC dc, int part, int state, const RECT* rect, UINT edge, UINT flags, RECT* content)
     {
         return Themed(dc, rect, nullptr, [&](HDC to) { return real::DrawThemeEdge(theme, to, part, state, rect, edge, flags, content); });
@@ -603,6 +850,13 @@ namespace
     /// Check boxes, radio buttons and scroll arrows without a theme: Windows draws them with glyphs of a font, light and dark.
     BOOL WINAPI HookDrawFrameControl(HDC dc, LPRECT rect, UINT type, UINT state)
     {
+        if (const auto kind = state & 0x1F; Modern() && rect && type == DFC_BUTTON && (kind == DFCS_BUTTONCHECK || kind == DFCS_BUTTONRADIO || kind == DFCS_BUTTON3STATE) && Dark(dc))
+        {
+            const int size = (std::min)(rect->right - rect->left, rect->bottom - rect->top), x = (rect->left + rect->right - size) / 2, y = (rect->top + rect->bottom - size) / 2;
+            const auto mark = !(state & DFCS_CHECKED) ? modern::Mark::Empty : kind == DFCS_BUTTON3STATE ? modern::Mark::Part : modern::Mark::Full;
+            Put(dc, { x, y, x + size, y + size }, [&](modern::Picture to) { modern::Check(to, mark, { !(state & DFCS_INACTIVE), (state & DFCS_HOT) != 0, (state & DFCS_PUSHED) != 0 }, kind == DFCS_BUTTONRADIO, g_accent); });
+            return TRUE;
+        }
         return Themed(dc, rect, nullptr, [&](HDC to) { return real::DrawFrameControl(to, rect, type, state) ? S_OK : E_FAIL; }) == S_OK;
     }
 
@@ -616,7 +870,9 @@ namespace
         if (dark.dwFlags & DTT_TEXTCOLOR) color = dark.crText;
         else if (FAILED(GetThemeColor(theme, part, state, (dark.dwFlags & DTT_COLORPROP) ? dark.iColorPropId : TMT_TEXTCOLOR, &color))) color = GetTextColor(dc);
         dark.dwFlags = (dark.dwFlags & ~DTT_COLORPROP) | DTT_TEXTCOLOR;
-        dark.crText = Foreground(color);
+        // Windows' dark theme writes a disabled button nearly as bright as an enabled one (25H2).
+        const bool button = part == BP_PUSHBUTTON && In(dc, WC_BUTTONW);
+        dark.crText = button && Modern() ? modern::PushText(state != PBS_DISABLED, DefaultButton(dc, state), g_accent) : button && state == PBS_DISABLED ? Dim : Foreground(color);
         dark.dwFlags &= ~DTT_GLOWSIZE; // a white glow, made for dark text on glass
         t_theme++; // Windows draws it black on white first, as a mask
         const auto result = real::DrawThemeTextEx(theme, dc, part, state, text, length, flags, rect, &dark);
@@ -681,7 +937,7 @@ namespace
         HOOK("user32.dll", BeginPaint), HOOK("user32.dll", EndPaint), HOOK("user32.dll", FillRect), HOOK("user32.dll", FrameRect),
         HOOK("user32.dll", DrawEdge), HOOK("user32.dll", DrawTextW), HOOK("user32.dll", DrawTextA), HOOK("user32.dll", DrawTextExW),
         HOOK("user32.dll", DrawTextExA), HOOK("user32.dll", DrawStateW), HOOK("user32.dll", DrawFrameControl),
-        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", BitBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
+        HOOK("gdi32.dll", PatBlt), HOOK("gdi32.dll", BitBlt), HOOK("gdi32.dll", StretchBlt), HOOK("gdi32.dll", Rectangle), HOOK("gdi32.dll", RoundRect), HOOK("gdi32.dll", LineTo), HOOK("gdi32.dll", Polygon), HOOK("gdi32.dll", FillRgn), HOOK("gdi32.dll", PaintRgn), HOOK("gdi32.dll", Polyline),
         HOOK("gdi32.dll", PolylineTo), HOOK("gdi32.dll", ExtTextOutW), HOOK("gdi32.dll", ExtTextOutA), HOOK("gdi32.dll", TextOutW), HOOK("gdi32.dll", TextOutA),
         HOOK("gdi32.dll", ScriptTextOut), HOOK("gdi32.dll", ScriptStringAnalyse), HOOK("gdi32.dll", ScriptStringOut),
         HOOK("user32.dll", DefWindowProcW), HOOK("user32.dll", DefWindowProcA), HOOK("user32.dll", DefFrameProcW), HOOK("user32.dll", DefMDIChildProcW),
@@ -915,6 +1171,35 @@ namespace dark
         RECT rc;
         GetWindowRect(h, &rc);
         OffsetRect(&rc, -rc.left, -rc.top);
+        if (wchar_t cls[16] = {}; Modern() && (style & WS_EX_CLIENTEDGE) && GetClassNameW(h, cls, 16))
+        {
+            // Only the border itself: what is inside it is the window's own.
+            RECT client;
+            POINT at{};
+            GetWindowRect(h, &client);
+            ClientToScreen(h, &at);
+            const int x = at.x - client.left, y = at.y - client.top;
+            GetClientRect(h, &client);
+            OffsetRect(&client, x, y);
+            // Scroll bars are drawn by Windows: the border around them too.
+            const int right = (std::max)(static_cast<int>(rc.right) - x, static_cast<int>(client.right)), bottom = (std::max)(static_cast<int>(rc.bottom) - y, static_cast<int>(client.bottom));
+            ExcludeClipRect(dc, x, y, right, bottom);
+            const auto before = SetDCBrushColor(dc, Back);
+            FillRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
+            SetDCBrushColor(dc, before);
+            const double scale = Scale(dc);
+            const bool entry = CompareStringOrdinal(cls, -1, WC_EDITW, -1, TRUE) == CSTR_EQUAL && !(GetWindowLongW(h, GWL_STYLE) & ES_MULTILINE);
+            if (entry) Put(dc, rc, [&](modern::Picture to) { modern::Entry(to, GetFocus() == h, IsWindowEnabled(h) != FALSE, g_accent, scale); });
+            else
+            {
+                // Its four sides, each as wide as the round corner: a list can fill the screen.
+                const int wide = static_cast<int>(4 * scale) + 1;
+                for (const RECT& side : { RECT{ 0, 0, rc.right, wide }, RECT{ 0, rc.bottom - wide, rc.right, rc.bottom }, RECT{ 0, wide, wide, rc.bottom - wide }, RECT{ rc.right - wide, wide, rc.right, rc.bottom - wide } })
+                    Put(dc, side, [&](modern::Picture to) { modern::Box(to, -side.left, -side.top, rc.right - side.left, rc.bottom - side.top, 4 * scale, Back, modern::Hair); });
+            }
+            ReleaseDC(h, dc);
+            return;
+        }
         const auto old = SetDCBrushColor(dc, Lines);
         FrameRect(dc, &rc, static_cast<HBRUSH>(GetStockObject(DC_BRUSH)));
         if (style & WS_EX_CLIENTEDGE)
@@ -927,12 +1212,52 @@ namespace dark
         ReleaseDC(h, dc);
     }
 
+    void SetOff(bool off) { g_off = off; }
+
+    void Restyle(HWND h)
+    {
+        for (const bool own : { false, true })
+            if (const auto kept = static_cast<Kept*>(GetPropW(h, own ? OwnBoxes : StateBoxes)))
+            {
+                // The program may have changed or freed its pictures while dark mode was off: then nothing is theirs any more.
+                if (Images(h, own) == kept->images) Draw(h, *kept, own);
+                else if (RemovePropW(h, own ? OwnBoxes : StateBoxes)) HeapFree(GetProcessHeap(), 0, kept);
+            }
+    }
+    void Forget(HWND h)
+    {
+        for (const auto name : { StateBoxes, OwnBoxes })
+            if (const auto kept = RemovePropW(h, name)) HeapFree(GetProcessHeap(), 0, kept);
+    }
+
+    bool Modern() { return g_modern.load(std::memory_order_relaxed); }
+    COLORREF Accent() { return g_accent; }
+    void ReadAccent()
+    {
+        // Windows keeps eight shades of the accent color, lightest first: the second is the one its dark windows use.
+        BYTE shades[32];
+        DWORD size = sizeof shades;
+        auto accent = g_accent.load();
+        if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent", L"AccentPalette", RRF_RT_REG_BINARY, nullptr, shades, &size) == ERROR_SUCCESS && size == sizeof shades)
+            accent = RGB(shades[4], shades[5], shades[6]);
+        for (int times = 0; times < 20 && Contrast(accent, Back) < 4.5; times++) accent = Mix(accent, RGB(255, 255, 255), 10);
+        g_accent = accent;
+    }
+    void SetModern(bool modern)
+    {
+        if (modern) ReadAccent();
+        Chosen = modern ? GetSysColor(COLOR_HIGHLIGHT) : CLR_INVALID;
+        g_modern = modern;
+    }
+
+    HWND Inside(HWND h) { const auto before = t_inside; t_inside = h; return before; }
+
     bool On() { return g_on.load(std::memory_order_relaxed); }
 
     void ReadContrast()
     {
         HIGHCONTRASTW contrast{ sizeof contrast };
-        g_on = !(SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof contrast, &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON));
+        g_on = !g_off && !(SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof contrast, &contrast, 0) && (contrast.dwFlags & HCF_HIGHCONTRASTON));
 #ifdef KOS_SHELL_PROBE // test build: as if it were on
         if (GetEnvironmentVariableW(L"KOS_DARK_CONTRAST", nullptr, 0)) g_on = false;
 #endif
@@ -979,4 +1304,23 @@ extern "C" DWORD WINAPI DarkColorOf(int kind, DWORD color)
     }
     if (kind == 4) return dark::Surface(color);
     return kind == 0 ? dark::Background(color) : kind == 1 ? dark::Foreground(color) : dark::Line(color);
+}
+
+/// For the tests: what a list's check box picture is. 0 none, 1 empty, 2 empty and dark already, 3 full, 4 a part.
+extern "C" int WINAPI DarkBoxOf(const DWORD* pixels, int w, int h, BOOL own)
+{
+    RECT box;
+    return static_cast<int>(Seen(pixels, w, h, own != FALSE, box));
+}
+
+/// For the tests: a shape of the Modern style, premultiplied ARGB. kind 0 a push button, 1 the default one, 2 an empty check box, 3 a full one,
+/// 4 one for a part, 5 a chosen radio button, 6 a field, 7 a field with the focus. Returns the color of a button's text or a box's mark.
+extern "C" DWORD WINAPI DarkShapeOf(int kind, DWORD accent, int w, int h, DWORD* pixels)
+{
+    using namespace dark::modern;
+    const Picture to{ pixels, w, h };
+    if (kind <= 1) { Push(to, {}, kind == 1, accent, 1); return PushText(true, kind == 1, accent); }
+    if (kind <= 5) Check(to, kind == 2 ? Mark::Empty : kind == 4 ? Mark::Part : Mark::Full, {}, kind == 5, accent);
+    else Entry(to, kind == 7, true, accent, 1);
+    return Ink(accent);
 }

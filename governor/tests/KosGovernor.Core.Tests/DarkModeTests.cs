@@ -317,7 +317,7 @@ public class DarkModeTests
                 Console.WriteLine("sent back: " + string.Join(" ", sent));
                 IntPtr zero = IntPtr.Zero, empty = Marshal.AllocHGlobal(64); // no window or DC: nothing is drawn; an empty rectangle or text where one is read
                 for (int i = 0; i < 64; i++) Marshal.WriteByte(empty, i, 0);
-                foreach (var name in new[] { "DefWindowProcW", "DefWindowProcA", "FillRect", "FrameRect", "PatBlt", "BitBlt", "Rectangle", "RoundRect", "LineTo", "Polygon", "Polyline", "FillRgn", "ExtTextOutW", "TextOutW", "DrawTextW", "DrawTextExW", "DrawThemeBackground", "DrawThemeText" })
+                foreach (var name in new[] { "DefWindowProcW", "DefWindowProcA", "FillRect", "FrameRect", "PatBlt", "BitBlt", "StretchBlt", "Rectangle", "RoundRect", "LineTo", "Polygon", "Polyline", "FillRgn", "ExtTextOutW", "TextOutW", "DrawTextW", "DrawTextExW", "DrawThemeBackground", "DrawThemeText" })
                 {
                     if (!ours.ContainsKey(name)) continue;
                     Console.WriteLine(name);
@@ -337,9 +337,146 @@ public class DarkModeTests
     public void TheSwitches_TheFileDialogsOnlyWithDarkModeItself()
     {
         Assert.Equal(On, Switches(n => n == DarkApps.Windows ? 1 : null));
-        Assert.Equal(Both, Switches(_ => 1));
+        Assert.Equal(Both, Switches(n => n == Modern ? null : 1));
+        Assert.Equal([DarkApps.Windows, Modern, OtherDialogs], Switches(_ => 1));
+        Assert.Empty(Switches(n => n == Modern ? 1 : null));
         Assert.Empty(Switches(n => n == OtherDialogs ? 1 : null));
         Assert.Empty(Switches(n => n == "DarkRegedit" ? 1 : null)); // an older switch: carried over at start, never read here
+    }
+
+    /// <summary>Whoever had dark mode on before the styles has Classic; off is told to the programs that are open.</summary>
+    [Fact]
+    public void TheStyle_ClassicUnlessModernIsAskedFor()
+    {
+        Assert.Equal(Style.Classic, StyleOf(On));
+        Assert.Equal(Style.Classic, StyleOf(Both));
+        Assert.Equal(Style.Modern, StyleOf([DarkApps.Windows, Modern]));
+        Assert.Equal(Style.Off, StyleOf([]));
+    }
+
+    /// <summary>The programs that are open are told when dark mode goes off or changes style, and only then.</summary>
+    [Fact]
+    public void TheOpenProgramsAreTold_OffOrTheOtherStyle()
+    {
+        string[] modern = [DarkApps.Windows, Modern];
+        Assert.Equal(Style.Off, News(On, []));
+        Assert.Equal(Style.Off, News(modern, []));
+        Assert.Equal(Style.Modern, News(On, modern));
+        Assert.Equal(Style.Classic, News(modern, On));
+        Assert.Null(News([], On)); // nothing has it yet: each gets it as it's seen
+        Assert.Null(News(On, Both));
+        Assert.Null(News(["C:\\Windows\\explorer.exe"], [])); // the folder fix's instance
+    }
+
+    [Fact]
+    public void AnExplorerThatEndsWithAnErrorTwiceCounts_HoweverLongAfter()
+    {
+        const long hour = 3600 * TimeSpan.TicksPerSecond;
+        var crashes = 0;
+        Assert.False(Failed(0, hour, 1, ref crashes)); // ended by the user, or signed out
+        Assert.False(Failed(0, hour, 0xC0000005, ref crashes));
+        Assert.False(Failed(0, hour, 0, ref crashes));
+        Assert.True(Failed(0, hour, 0xC0000409, ref crashes));
+        crashes = 0;
+        Assert.True(Failed(0, 10 * TimeSpan.TicksPerSecond, 1, ref crashes)); // soon after it got the DLL
+        Assert.False(Failed(0, 10 * TimeSpan.TicksPerSecond, 0, ref crashes)); // closed normally: a folder window in a process of its own
+    }
+
+    static unsafe (uint[] Pixels, uint Ink) Shape(int kind, uint accent, int w, int h)
+    {
+        var f = (delegate* unmanaged<int, uint, int, int, uint*, uint>)NativeLibrary.GetExport(Dll, "DarkShapeOf");
+        var pixels = new uint[w * h];
+        fixed (uint* to = pixels) return (pixels, f(kind, accent, w, h, to));
+    }
+
+    [Fact]
+    public void AModernButtonHasRoundSmoothCorners_AndTheDefaultOneTheAccentColor()
+    {
+        const int w = 75, h = 23;
+        var (plain, _) = Shape(0, 0xFFC24C, w, h); // a COLORREF: 4CC2FF
+        Assert.Equal(0u, plain[0]); // nothing at the corner: what is behind it stays
+        Assert.Contains(plain, p => p >> 24 is > 0 and < 255);
+        Assert.Equal(0xFF373737, plain[h / 2 * w + w / 2]);
+        Assert.Equal(plain[0], plain[w * h - 1]);
+        Assert.Equal(0xFF4CC2FF, Shape(1, 0xFFC24C, w, h).Pixels[h / 2 * w + w / 2]);
+    }
+
+    [Theory]
+    [InlineData(0xFFC24Cu)] // light blue
+    [InlineData(0x00D7FFu)] // yellow
+    [InlineData(0x8A2B10u)] // dark blue
+    [InlineData(0x3643F4u)] // red
+    public void AModernBoxSaysWhatItIs_AndItsMarkCanBeRead(uint accent)
+    {
+        const int size = 13;
+        uint[] empty = Shape(2, accent, size, size).Pixels, part = Shape(4, accent, size, size).Pixels, radio = Shape(5, accent, size, size).Pixels;
+        var (full, ink) = Shape(3, accent, size, size);
+        Assert.Equal(4, new[] { empty, full, part, radio }.Select(p => string.Join(' ', p)).Distinct().Count());
+        var mark = 0xFF000000 | (ink & 0xFF) << 16 | (ink & 0xFF00) | (ink >> 16 & 0xFF);
+        Assert.Contains(mark, radio);
+        Assert.Contains(mark, part);
+        Assert.Equal(0xFF2D2D2D, empty[size * 6 + 6]); // nothing in it
+        Assert.True(Ratio(accent, ink) >= 4.5, $"{Ratio(accent, ink):0.0}:1");
+
+        static double Ratio(uint a, uint b)
+        {
+            static double Part(uint v) => v / 255.0 <= 0.03928 ? v / 255.0 / 12.92 : Math.Pow((v / 255.0 + 0.055) / 1.055, 2.4);
+            static double Light(uint c) => 0.2126 * Part(c & 0xFF) + 0.7152 * Part(c >> 8 & 0xFF) + 0.0722 * Part(c >> 16 & 0xFF);
+            var (x, y) = (Light(a) + 0.05, Light(b) + 0.05);
+            return Math.Max(x, y) / Math.Min(x, y);
+        }
+    }
+
+    /// <summary>A list's check boxes are told from its icons, and a full one from one for a part, by their pixels. A box: 13 by 13 in a
+    /// 16 by 16 picture over dark mode's background.</summary>
+    [Theory]
+    [InlineData("white", false, 1)]
+    [InlineData("white", true, 1)]
+    [InlineData("dark", false, 2)]
+    [InlineData("dark", true, 0)] // among a tree's own icons only what is surely a box
+    [InlineData("check", false, 3)]
+    [InlineData("dash", false, 4)]
+    [InlineData("dark, filled", false, 0)] // never an empty box when something is inside it
+    [InlineData("nothing", false, 0)]
+    [InlineData("wide", false, 0)]
+    public unsafe void AListsCheckBoxPicture(string what, bool own, int kind)
+    {
+        const int size = 16;
+        var pixels = Enumerable.Repeat(0x202020u, size * size).ToArray();
+        void Fill(int l, int t, int r, int b, uint color) { for (var y = t; y < b; y++) for (var x = l; x < r; x++) pixels[y * size + x] = color; }
+        switch (what)
+        {
+            case "white": Fill(1, 1, 14, 14, 0x868686); Fill(2, 2, 13, 13, 0xFFFFFF); break;
+            case "dark": Fill(1, 1, 14, 14, 0x969696); Fill(2, 2, 13, 13, 0x2D2D2D); break;
+            case "dark, filled": Fill(1, 1, 14, 14, 0x969696); Fill(2, 2, 13, 13, 0x2D2D2D); Fill(6, 6, 9, 9, 0xC0C0C0); break;
+            case "check": Fill(1, 1, 14, 14, 0x005FB8); for (var i = 0; i < 6; i++) Fill(5 + i, 10 - i, 6 + i, 11 - i, 0xF0F0F0); break;
+            case "dash": Fill(1, 1, 14, 14, 0x005FB8); Fill(4, 7, 11, 8, 0xFFFFFF); break;
+            case "wide": Fill(0, 4, 16, 12, 0x005FB8); break;
+        }
+        var f = (delegate* unmanaged<uint*, int, int, int, int>)NativeLibrary.GetExport(Dll, "DarkBoxOf");
+        fixed (uint* from = pixels) Assert.Equal(kind, f(from, size, size, own ? 1 : 0));
+    }
+
+    [Fact]
+    public void AModernFieldShowsTheFocusOnItsLowerLine()
+    {
+        const int w = 80, h = 21;
+        var last = (h - 1) * w + w / 2;
+        Assert.Equal(0xFF969696, Shape(6, 0xFFC24C, w, h).Pixels[last]);
+        Assert.Equal(0xFF4CC2FF, Shape(7, 0xFFC24C, w, h).Pixels[last]);
+        Assert.Equal(0xFF2D2D2D, Shape(7, 0xFFC24C, w, h).Pixels[h / 2 * w + w / 2]);
+        Assert.Equal(0xFF4CC2FF, Shape(7, 0xFFC24C, w, 1).Pixels[w / 2]); // lower than the line itself
+    }
+
+    /// <summary>A field lower than its focus line never writes before its picture.</summary>
+    [Fact]
+    public unsafe void AModernFieldAlmostWithoutHeightStaysInItsPicture()
+    {
+        const int w = 40;
+        var f = (delegate* unmanaged<int, uint, int, int, uint*, uint>)NativeLibrary.GetExport(Dll, "DarkShapeOf");
+        var pixels = new uint[w * 4];
+        fixed (uint* to = pixels) f(7, 0xFFC24C, w, 1, to + w * 2);
+        Assert.All(pixels.Where((_, i) => i / w != 2), p => Assert.Equal(0u, p));
     }
 
     [Fact]
@@ -349,7 +486,8 @@ public class DarkModeTests
         Assert.Equal(Verdict.Never, Dark(On, 1, "Notepad", No, Unasked, Unasked)); // SYSTEM, another user, protected or 32-bit
         Assert.Equal(Verdict.Never, Dark([], 1, "Notepad", Unasked, Unasked, Unasked)); // off
         Assert.Equal(Verdict.NotYet, Dark(On, 1, "ConsoleWindowClass", Unasked, Unasked, Unasked));
-        Assert.Equal(Verdict.NotYet, Dark(On, 2, "CabinetWClass", Unasked, Unasked, Unasked)); // File Explorer waits for a dialog
+        Assert.Equal(Verdict.NotYet, Dark(On, 2, "Progman", Unasked, Unasked, Unasked)); // File Explorer waits for a dialog or a folder window
+        Assert.Equal(Verdict.Program, Dark(On, 2, "CabinetWClass", Yes, Unasked, Unasked));
         Assert.Equal(Verdict.NotYet, Dark(On, 2, "Shell_TrayWnd", Unasked, Unasked, Unasked));
         Assert.Equal(Verdict.Program, Dark(On, 2, "#32770", Yes, Unasked, Unasked));
     }
