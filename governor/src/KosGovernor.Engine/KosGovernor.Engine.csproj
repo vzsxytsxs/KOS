@@ -36,5 +36,20 @@
     <!-- KOS Couch (shell/couch, same build.cmd): couch mode's app; the engine starts it from there, unelevated and hidden, only while couch mode is on. -->
     <None Include="..\..\..\shell\bin\KosCouch.exe" Condition="Exists('..\..\..\shell\bin\KosCouch.exe')" Link="KosCouch.exe"
           CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <!-- KOS OCR (shell/ocr, same build.cmd): the text reader with its library and models, in a folder of its own; the engine starts it from there, unelevated, only to read one picture. By name: nothing else left in that folder is shipped. -->
+    <OcrFile Include="..\..\..\shell\bin\ocr\KosOcr.exe" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\onnxruntime.dll" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\det.onnx" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\rec.onnx" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\rec.yml" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\msvcp140.dll" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\msvcp140_1.dll" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\vcruntime140.dll" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\vcruntime140_1.dll" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\onnxruntime-LICENSE.txt" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\onnxruntime-ThirdPartyNotices.txt" />
+    <OcrFile Include="..\..\..\shell\bin\ocr\PaddleOCR-LICENSE.txt" />
+    <None Include="@(OcrFile)" Condition="Exists('..\..\..\shell\bin\ocr\KosOcr.exe')" Link="ocr\%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

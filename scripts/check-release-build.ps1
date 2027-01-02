@@ -12,6 +12,18 @@ $expected = @(
     @{ File = 'engine\publish\win-x64\KosReplay.exe'; Versioned = $false },
     @{ File = 'engine\publish\win-x64\KosBar.exe'; Versioned = $false },
     @{ File = 'engine\publish\win-x64\KosCouch.exe'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\KosOcr.exe'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\onnxruntime.dll'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\det.onnx'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\rec.onnx'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\rec.yml'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\msvcp140.dll'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\msvcp140_1.dll'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\vcruntime140.dll'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\vcruntime140_1.dll'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\onnxruntime-LICENSE.txt'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\onnxruntime-ThirdPartyNotices.txt'; Versioned = $false },
+    @{ File = 'engine\publish\win-x64\ocr\PaddleOCR-LICENSE.txt'; Versioned = $false },
     @{ File = 'governor\publish\win-x64\KosGovernor.exe'; Versioned = $true },
     @{ File = 'toolbox\publish\win-x64\KosToolbox.exe'; Versioned = $true },
     @{ File = 'firewall\publish\win-x64\KosFirewall.exe'; Versioned = $true },
@@ -31,5 +43,7 @@ foreach ($e in $expected) {
     Write-Output ("[{0}] {1}: file version {2}, product '{3}'" -f $(if ($ok) { 'OK  ' } else { 'FAIL' }), $e.File, $info.FileVersion, $info.ProductName)
     if (-not $ok) { $problems++ }
 }
+& powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'check-ocr-files.ps1') -Folder (Join-Path $root 'engine\publish\win-x64\ocr')
+$problems += $LASTEXITCODE
 Write-Output "problems: $problems"
 exit $problems

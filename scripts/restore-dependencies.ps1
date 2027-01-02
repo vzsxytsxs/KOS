@@ -20,6 +20,8 @@ param(
     [string]$Cache = (Join-Path $env:TEMP 'kos-dependencies'),
     [string]$Manifest = (Join-Path (Split-Path $PSScriptRoot) 'manifests\dependencies.json'),
     [string]$ImageRoot = (Join-Path (Split-Path $PSScriptRoot) 'image'),
+    # Which list of the manifest: the image's, or engineOcr (KosOcr.exe's library and models: shell\build.cmd gives -ImageRoot shell\bin\ocr).
+    [ValidateSet('dependencies', 'engineOcr')][string]$Section = 'dependencies',
     # Tests only: accept file:// links (a local folder stands in for the vendor).
     [switch]$AllowFileUrls
 )
@@ -69,7 +71,7 @@ function Fetch($dep) {
     $file
 }
 
-foreach ($dep in $doc.dependencies) {
+foreach ($dep in $doc.$Section) {
     if ($Only -and $Only -notcontains $dep.id) { continue }
     $missing = @()
     foreach ($f in $dep.files) {

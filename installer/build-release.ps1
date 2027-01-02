@@ -108,6 +108,10 @@ New-Item -ItemType Directory $out | Out-Null
 $ini = @('[release]', "version=$Version", "expires=$((Get-Date).AddDays($ValidDays).ToString('yyyy-MM-dd', [Globalization.CultureInfo]::InvariantCulture))", '')
 foreach ($p in $parts) {
     if (-not (Test-Path $p.Src)) { throw "$($p.Name): $($p.Src) is missing (publish first)." }
+    if ($p.Key -eq 'engine') {
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'scripts\check-ocr-files.ps1') -Folder (Join-Path $p.Src 'ocr')
+        if ($LASTEXITCODE -ne 0) { throw 'KOS Engine: the text reader''s files are not what the dependency manifest lists (above). Nothing was packed from it.' }
+    }
     # Debug symbols of the referenced Core projects come along with the publish: not shipped.
     if (-not $p.Base) { Get-ChildItem $p.Src -Filter *.pdb | Remove-Item }
     $zip = Join-Path $out $p.Zip

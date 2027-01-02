@@ -151,10 +151,10 @@ internal sealed class PhoneTerminalProcess : IPhoneTerminal
             if (!connect.IsCompleted) ((IAsyncResult)connect).AsyncWaitHandle.WaitOne(250); // it may have connected just before it ended
             stop.Cancel();
             if (!connect.IsCompletedSuccessfully)
-                throw new InvalidOperationException(child is null || child.HasExited ? "the program ended before opening its pipes" : "the terminal didn't open its pipes");
+                throw new InvalidOperationException(child is null || child.HasExited ? "the program ended before opening its pipes" : "the program didn't open its pipes");
         }
         if (!GetNamedPipeClientProcessId(pipe.SafePipeHandle, out var client) || client != pid)
-            throw new InvalidOperationException($"another process (pid {client}) opened the terminal's pipe");
+            throw new InvalidOperationException($"another process (pid {client}) opened the program's pipe");
     }
 
     public void Send(string line)

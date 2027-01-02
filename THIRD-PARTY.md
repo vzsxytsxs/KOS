@@ -71,6 +71,19 @@ Listed in [`manifests/downloads.json`](manifests/downloads.json) with a versione
 
 Link only (Tools › Get tools opens the official page; the Toolbox downloads nothing): Display Driver Uninstaller (https://www.wagnardsoft.com/), LatencyMon (https://www.resplendence.com/latencymon), HWiNFO (https://www.hwinfo.com/download/), GPU-Z (https://www.techpowerup.com/gpuz/), NVCleanstall (https://www.techpowerup.com/nvcleanstall/), Sysinternals (Process Explorer, Autoruns, Process Monitor, TCPView) (https://learn.microsoft.com/sysinternals/), TestMem5 (https://testmem.tz.ru/), DeviceCleanup and UsbTreeView (https://www.uwe-sieber.de/misc_tools_e.html), NirSoft NetworkLatencyView and ServiWin (https://www.nirsoft.net/), Geek Uninstaller (https://geekuninstaller.com/), Snappy Driver Installer Origin (https://www.glenn.delahoy.com/snappy-driver-installer-origin/), WinNTSetup (https://msfn.org/board/topic/149612-winntsetup/), TCP Optimizer (https://www.speedguide.net/downloads.php), Process Lasso (https://bitsum.com/), MSI_util v3 (https://forums.guru3d.com/threads/windows-line-based-vs-message-signaled-based-interrupts-msi-tool.378044/), Affinity Checker (Interrupt Affinity Checker) (https://github.com/SheMelody/interrupt-checker/releases), Process Affinity Changer (https://github.com/SheMelody/process-affinity-changer/releases).
 
+## Shipped with KOS Engine (not in Git)
+
+The text reader's library and models, in `KOS\engine\ocr` beside `KosOcr.exe`. Listed in `manifests/dependencies.json` under `engineOcr`; `shell\build.cmd` fetches them and checks their size and SHA-256 on every build.
+
+| Id | Name | Version | License | Source | Where it goes | Checked |
+|---|---|---|---|---|---|---|
+| `onnxruntime` | ONNX Runtime (Microsoft), Windows x64, CPU | 1.32.0 | MIT | https://github.com/microsoft/onnxruntime/releases/tag/v1.32.0 | `onnxruntime.dll`, unmodified, with its `LICENSE` and `ThirdPartyNotices.txt` beside it. Its headers are only used to build. | 2026-12-30 |
+| `ppocrv5-mobile-det` | PP-OCRv5 mobile text detection (PaddlePaddle), ONNX | revision e6f4fa85 | Apache-2.0 | https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx | `det.onnx`, unmodified, with the license beside it (`PaddleOCR-LICENSE.txt`) | 2026-12-30 |
+| `ppocrv5-latin-mobile-rec` | PP-OCRv5 mobile Latin text recognition (PaddlePaddle), ONNX | revision 89d3a50e | Apache-2.0 | https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx | `rec.onnx`, unmodified, same license file | 2026-12-30 |
+| `ppocrv5-latin-mobile-rec-letters` | The recognition model's settings, with its list of letters | revision 89d3a50e | Apache-2.0 | same page | `rec.yml`, unmodified, same license file | 2026-12-30 |
+
+The Visual C++ runtime ONNX Runtime needs (`msvcp140.dll`, `msvcp140_1.dll`, `vcruntime140.dll`, `vcruntime140_1.dll`) goes beside it too: Microsoft's redistributable files, copied from the Visual Studio Build Tools that compile KOS (`VC\Redist`, the folder its license terms allow to be shipped with a program). They follow the version of those Build Tools, so they have no pinned hash: `shell\ocr\check-runtime.ps1` stops the build unless each one has a valid Microsoft signature.
+
 ## Compiled into KOS from a pinned source release (not in Git)
 
 | Name | Version | License | Source | Where it goes | Checked |
