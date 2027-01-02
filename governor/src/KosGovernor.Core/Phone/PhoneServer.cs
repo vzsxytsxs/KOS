@@ -170,7 +170,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         var listener = new TcpListener(bind ?? IPAddress.Any, port);
         listener.Server.ExclusiveAddressUse = true; // no other program can take the port beside it
         listener.Start(backlog);
-        var thread = new Thread(() => AcceptLoop(listener, web)) { IsBackground = true, Name = web ? "KOS phone web page" : "KOS phone API" };
+        var thread = new Thread(() => { using (TaskMeter.Own(EngineTask.Phone)) AcceptLoop(listener, web); }) { IsBackground = true, Name = web ? "KOS phone web page" : "KOS phone API" };
         _accept.Add(thread);
         thread.Start();
         return listener;
@@ -238,7 +238,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
                     client.Dispose();
                     continue;
                 }
-                new Thread(connection.Run) { IsBackground = true, Name = web ? "KOS phone web connection" : "KOS phone connection" }.Start();
+                new Thread(() => { using (TaskMeter.Own(EngineTask.Phone)) connection.Run(); }) { IsBackground = true, Name = web ? "KOS phone web connection" : "KOS phone connection" }.Start();
             }
             catch (Exception ex)
             {
@@ -307,7 +307,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         lock (_lock)
         {
             if (_sampler is not null) { _poke.Set(); return; }
-            _sampler = new Thread(SampleLoop) { IsBackground = true, Name = "KOS phone readings" };
+            _sampler = new Thread(() => { using (TaskMeter.Own(EngineTask.Phone)) SampleLoop(); }) { IsBackground = true, Name = "KOS phone readings" };
             _sampler.Start();
         }
     }
@@ -330,7 +330,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
     {
         try
         {
-            try { using (TaskMeter.Measure(EngineTask.Phone)) _host.Sampling(true); }
+            try { using (TaskMeter.Measure(EngineTask.Phone, always: true)) _host.Sampling(true); }
             catch (Exception ex) { Log.Warn($"Phone API: opening the sensors failed: {ex.Message}"); }
             _poke.Reset(); // a sign-in during the last close: the reading below answers it, not a second one right after
             while (!_stopped)
@@ -350,7 +350,7 @@ public sealed class PhoneServer : IDisposable, IPanelPhones
         }
         finally
         {
-            try { _host.Sampling(false); }
+            try { using (TaskMeter.Measure(EngineTask.Phone, always: true)) _host.Sampling(false); }
             catch (Exception ex) { Log.Warn($"Phone API: closing the sensors failed: {ex.Message}"); }
         }
     }

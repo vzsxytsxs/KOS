@@ -153,6 +153,8 @@ internal sealed class CouchHost : IDisposable
 
     /// <summary>The status window's line.</summary>
     public string State => _state();
+    /// <summary>KosCouch.exe's process; 0 while it doesn't run.</summary>
+    public int Pid => _app?.Pid ?? 0;
 
     /// <summary>The couch is open: set when the app is told to show itself. The tests, with no app to tell, say so themselves.</summary>
     internal bool InCouch { get => _inCouch; set => _inCouch = value; }
@@ -172,6 +174,7 @@ internal sealed class CouchHost : IDisposable
 
     void Loop()
     {
+        using var own = TaskMeter.Own(EngineTask.Couch);
         _display.RecoverAtStart(); // a switch of screens nobody answered before the engine closed
         while (!_stop)
         {
@@ -364,7 +367,7 @@ internal sealed class CouchHost : IDisposable
             }
             catch { job.Dispose(); throw; }
             var app = new App { Job = job, Input = input, Output = output, Pid = pid };
-            new Thread(() => Read(app)) { IsBackground = true, Name = "KOS Couch lines" }.Start();
+            new Thread(() => { using (TaskMeter.Own(EngineTask.Couch)) Read(app); }) { IsBackground = true, Name = "KOS Couch lines" }.Start();
             Log.Info($"Couch mode: KosCouch.exe started hidden (pid {pid}).");
             return app;
         }

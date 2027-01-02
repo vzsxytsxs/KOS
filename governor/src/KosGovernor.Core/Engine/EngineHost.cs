@@ -62,14 +62,19 @@ public static class EngineHost
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Peripherals)) mice.Switch(on, engine.GameSettings); }; // a game's own DPI and polling rate on top
         SwitchEqualizer(false); // a gamemode the engine didn't end left the gamemode profiles playing
         engine.GamemodeSwitched += on => { using (TaskMeter.Measure(EngineTask.Equalizer)) SwitchEqualizer(on, engine.GameSettings?.Equalizer); };
+        FanCurveController.Measured = () => TaskMeter.Measure(EngineTask.FanCurve); // its loop runs on pool threads
         var recovery = new GpuRecovery();
         PhoneApiRunner? phoneApi = null; // made below; the status window reads it
         ReplayHost? replayState = null; // likewise
         QuickPanelHost? panelState = null;
         BarHost? barState = null;
         CouchHost? couchState = null;
+        TaskMeter.OtherProcess replayProcess = new(), barProcess = new(), couchProcess = new();
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Notice(new Notice(title, text, true, Important: true)));
-        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState, couchState), sample), firewall.Answer);
+        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState, couchState) with
+        {
+            ReplayProcess = replayProcess.Read(replayState?.Pid ?? 0), BarProcess = barProcess.Read(barState?.Pid ?? 0), CouchProcess = couchProcess.Read(couchState?.Pid ?? 0),
+        }, sample), firewall.Answer);
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
@@ -144,7 +149,7 @@ public static class EngineHost
                 catch (Exception ex) { Log.Error("Game library check failed", ex); }
                 try { using (TaskMeter.Measure(EngineTask.FanCurve)) fans.Sync(); }
                 catch (Exception ex) { Log.Error("Fan curve check failed", ex); }
-                try { using (TaskMeter.Measure(EngineTask.GpuProfile)) recovery.Tick(fans); }
+                try { recovery.Tick(fans); } // no task's: it runs with no GPU profile too ("Everything else")
                 catch (Exception ex) { Log.Error("Checking for a display driver reset failed", ex); }
                 SyncFirewall();
                 SyncReplay(replay);

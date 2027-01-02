@@ -76,12 +76,12 @@ public static partial class Txt
     public static string EngStGames(int games) => games == 1
         ? L($"{games} game · read again when a launcher's files change", $"{games} jogo · relida quando um launcher muda") // the status window's column
         : L($"{games} games · read again when a launcher's files change", $"{games} jogos · relida quando um launcher muda");
-    public static string EngStReplayOwnProcess => L(" · its own process, KosReplay.exe", " · processo próprio, KosReplay.exe");
+    public static string EngStOwnProcess(string exe) => L($" · its own process, {exe}", $" · processo próprio, {exe}");
     public static string EngStPanelOn => L("On · its window waits hidden until its key", "Ligado · a janela espera oculta até o atalho");
     public static string EngStTray => L("Tray and this window", "Bandeja e esta janela");
     public static string EngStOpen => L("Open", "Aberta");
     public static string EngStElse => L("Everything else", "Todo o resto");
-    public static string EngStRuntime => L("Runtime and idle threads", "Runtime e threads ociosas");
+    public static string EngStRuntime => L("Runtime, shared checks and idle threads", "Runtime, checagens comuns e threads ociosas");
     public static string EngStFirewallNoFilters => L("On, but no filters in place: open KOS Firewall", "Ligado, mas sem filtros: abra o KOS Firewall");
     public static string EngStFirewall(int filters, int blocked, bool popups) => popups
         ? L($"{filters} filters · {blocked} blocked", $"{filters} filtros · {blocked} {Blocked(blocked)}")
@@ -101,8 +101,8 @@ public static partial class Txt
     public static string EngStColTask => L("TASK", "TAREFA");
     public static string EngStColStatus => L("STATUS", "ESTADO");
     public static string EngStColMemory => L("MEMORY", "MEMÓRIA");
-    public static string EngStFooter => L("CPU is the share of all processors, measured only while this window is open. Memory per task is an estimate (≈): what the task took when it started plus what it has taken since.",
-        "CPU é a parcela de todos os processadores, medida só enquanto esta janela está aberta. A memória por tarefa é uma estimativa (≈): o que a tarefa pegou ao iniciar mais o que pegou desde então.");
+    public static string EngStFooter => L("CPU: share of all processors over the last 10 s, measured only while this window is open. Memory: what was reserved, even if not in RAM now; ≈ is an estimate. –: can't be measured apart, it counts in Everything else. What runs as its own process isn't in the total at the top.",
+        "CPU: parcela de todos os processadores nos últimos 10 s, medida só com esta janela aberta. Memória: o que foi reservado, mesmo fora da RAM agora; ≈ é uma estimativa. –: não dá para medir à parte, conta em Todo o resto. O que roda em processo próprio não entra no total do topo.");
 
     // ---------- quick panel and hotkeys of the engine's own threads ----------
     public static string EngPanelNoWindow => L("Unavailable (its window couldn't be made)", "Indisponível (não foi possível criar a janela)");

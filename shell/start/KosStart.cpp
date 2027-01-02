@@ -62,6 +62,7 @@
 #include <algorithm>
 #include <functional>
 #include "StartCore.h"
+#include "Worker.h"
 #include "BarClick.h"
 #include "PanelCore.h"
 #include "Text.h"
@@ -655,32 +656,24 @@ namespace
 
     // The search worker: the newest query only; the UI thread takes results for the query it still shows.
     std::mutex g_searchLock;
-    std::condition_variable g_searchWake;
+    Worker& g_searchWorker = *new Worker;
+    std::atomic<bool> g_searchWaits;
     std::wstring g_searchQuery;
     unsigned g_searchAsked, g_searchDone;
     std::vector<Place> g_searchFiles;
 
-    void SearchThread()
+    void SearchNewest()
     {
-        if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) return;
-        unsigned seen = 0;
-        for (;;)
-        {
-            std::wstring q;
-            unsigned id;
-            {
-                std::unique_lock g(g_searchLock);
-                g_searchWake.wait(g, [&] { return g_searchAsked != seen; });
-                q = g_searchQuery; id = seen = g_searchAsked;
-            }
-            Sleep(120); // typing: wait for the next key before asking the index
-            { std::lock_guard g(g_searchLock); if (g_searchAsked != id) continue; }
-            std::vector<Place> files;
-            try { files = SearchFiles(q, 5); }
-            catch (...) { files.clear(); }
-            { std::lock_guard g(g_searchLock); if (g_searchAsked != id) continue; g_searchFiles = files; g_searchDone = id; }
-            PostMessageW(g_menu, WmFilesDone, id, 0);
-        }
+        std::wstring q;
+        unsigned id;
+        { std::lock_guard g(g_searchLock); q = g_searchQuery; id = g_searchAsked; }
+        Sleep(120); // typing: wait for the next key before asking the index
+        { std::lock_guard g(g_searchLock); if (g_searchAsked != id) return; } // the newer one waits behind this
+        std::vector<Place> files;
+        try { files = SearchFiles(q, 5); }
+        catch (...) { files.clear(); }
+        { std::lock_guard g(g_searchLock); if (g_searchAsked != id) return; g_searchFiles = files; g_searchDone = id; }
+        PostMessageW(g_menu, WmFilesDone, id, 0);
     }
 
     // ---------- quick buttons ----------
@@ -1227,7 +1220,7 @@ namespace
             g_searchQuery = g_indexOn ? g_query : L"";
             g_searchAsked++;
         }
-        g_searchWake.notify_one();
+        PostOnce(g_searchWorker, g_searchWaits, SearchNewest);
     }
 
     // ---------- layout and paint ----------
@@ -3619,6 +3612,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
 #endif
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) return 1;
+    KeepApartment();
     QueryPerformanceFrequency(&g_freq);
     CreateFactories();
     WNDCLASSW wc{ 0, MenuProc, 0, 0, instance, nullptr, LoadCursorW(nullptr, IDC_ARROW), nullptr, nullptr, L"KosStart.Menu" };
@@ -3638,7 +3632,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int)
     g_appsAt = GetTickCount64();
     LoadAppsAsync();
     PlaceMenu();
-    std::thread(SearchThread).detach();
     g_windowsStart = WindowsStartThere();
     g_windowsQuick = WindowsQuickThere();
     g_windowsCalendar = WindowsCalendarThere();

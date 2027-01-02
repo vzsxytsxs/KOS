@@ -10,7 +10,7 @@ namespace
     NoticesView& g_noticesShared = *new NoticesView; // never destroyed, as g_shared
     HANDLE g_noticePipe = INVALID_HANDLE_VALUE; // under g_noticeLock
     std::atomic<bool> g_noticeReading;
-    Worker& g_noticeWorker = *new Worker;
+    Worker& g_noticeWorker = *new Worker{ .Failed = JobFailed };
 
     void NoticesRead(const std::wstring& name)
     {

@@ -19,6 +19,7 @@
 #include "PhoneCore.h"
 #include "CalendarCore.h"
 #include "NoticeCore.h"
+#include "Worker.h"
 
 using namespace winrt::Windows::Data::Json;
 
@@ -1976,6 +1977,28 @@ extern "C"
         out[1] = v.Y; out[2] = v.M; out[3] = KosStart::FocusIn(v);
     }
     __declspec(dllexport) int KosPanelPress(int shown, int hidden, unsigned long long since, int want, int key) { return static_cast<int>(KosStart::PanelPress(shown, hidden, since, want, key != 0)); }
+    /// A Worker (Worker.h) given jobs, left alone for pauseMs, then given one more. out: the jobs run in order, those that threw, whether
+    /// its thread was there after the first ones, after the pause and with the last one, and whether the last job ran.
+    __declspec(dllexport) void KosWorkerRun(int idleMs, int pauseMs, int* out)
+    {
+        static std::atomic<int> failed;
+        failed = 0;
+        auto& w = *new KosStart::Worker; // its thread may outlive this call, as KosStart.exe's do
+        w.Failed = [] { failed++; };
+        w.IdleMs = static_cast<unsigned>(idleMs);
+        const auto there = [&] { std::lock_guard g(w.Lock); return w.Running ? 1 : 0; };
+        std::atomic<int>& ran = *new std::atomic<int>, & inOrder = *new std::atomic<int>;
+        const auto wait = [&](int jobs) { for (int i = 0; i < 500 && ran < jobs; i++) Sleep(10); };
+        for (int i = 0; i < 5; i++) w.Post([i, &ran, &inOrder] { if (ran++ == i) inOrder++; if (i == 2) throw 1; });
+        wait(5);
+        out[2] = there();
+        Sleep(pauseMs);
+        out[3] = there();
+        w.Post([&ran] { ran++; });
+        out[4] = there();
+        wait(6);
+        out[0] = inOrder; out[1] = failed; out[5] = ran == 6 ? 1 : 0;
+    }
     __declspec(dllexport) int KosCalendarWheel(int delta, int* rest) { return KosStart::WheelNotches(delta, *rest); }
     /// Opened on today (year, month, day), then count steps of (what, value): 0 Go, 1 Pick, 2 Month, 3 Months, 4 Back, 5 NewDay (a day
     /// number). out: today, the chosen day, the year and month in view, whether the months show, how far the day is, AtToday.
