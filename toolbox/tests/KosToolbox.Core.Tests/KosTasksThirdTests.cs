@@ -25,6 +25,11 @@ public sealed class KosTasksThirdTests
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksLeft(string before, string last, string now, string rates, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksKeep(int[] seconds, int count, int most, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCan(int state, int start, int acceptsStop, string path, char[] output, int length);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceCanSetStart(string path, string file);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern uint KosTasksSetServiceStart(string name, uint start, int delayed);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksServiceMayStartAs(string name, uint start);
+    [DllImport(D)] static extern int KosTasksServiceStartAs(uint start, int delayed, uint asked, int askedDelayed);
+    [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRegisteredProgram(string command, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksGroupOf(string command, char[] output, int length);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksRestoreTaskManager(string root, string exe);
     [DllImport(D, CharSet = CharSet.Unicode)] static extern int KosTasksInPlace(string commandLine);
@@ -159,6 +164,76 @@ public sealed class KosTasksThirdTests
     [InlineData(4, 3, true, @"C:\Program Files\Riot Vanguard\vgc.exe", "0|0|0|1")]                           // an anti-cheat's
     [InlineData(4, 3, true, @"C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe", "0|0|0|1")]
     public void WhatMayBeDoneToAService(int state, int start, bool acceptsStop, string path, string can) => Assert.Equal(can, Of(o => KosTasksServiceCan(state, start, acceptsStop ? 1 : 0, path, o, o.Length)));
+
+    [Theory]
+    [InlineData("", @"C:\Windows\System32\spoolsv.exe", 1)]
+    [InlineData(@"C:\Windows\System32\svchost.exe", @"C:\Windows\System32\svchost.exe", 1)]
+    [InlineData("", "", 1)]                                                                                    // Windows doesn't tell its program: it decides
+    [InlineData(@"C:\Program Files\Riot Vanguard\vgc.exe", "", 0)]                                            // an anti-cheat's, running
+    [InlineData("", @"C:\Program Files (x86)\EasyAntiCheat_EOS\EasyAntiCheat_EOS.exe", 0)]                    // and stopped
+    public void HowAnAntiCheatsServiceStartsIsLeftAlone(string path, string file, int can) => Assert.Equal(can, KosTasksServiceCanSetStart(path, file));
+
+    [Fact]
+    public void AServiceThatIsntThereSaysSo() => Assert.Equal(1060u, KosTasksSetServiceStart("KosTest-no-such-service", 3, 0));
+
+    /// <summary>2 automatic, 3 manual, 4 disabled. 1: the delay has to be written; 2: what was read is what was asked.</summary>
+    [Theory]
+    [InlineData(2, 0, 2, 1, 1)] // the same type, without the delay that was asked
+    [InlineData(2, 1, 2, 0, 1)]
+    [InlineData(2, 1, 2, 1, 2)]
+    [InlineData(2, 0, 2, 0, 2)]
+    [InlineData(3, 1, 2, 0, 1)] // manual, with a delay left from before
+    [InlineData(3, 0, 2, 0, 0)] // Windows kept the old type
+    [InlineData(4, 1, 3, 0, 0)]
+    [InlineData(4, 1, 4, 0, 2)] // the delay says nothing here
+    public void HowAServiceStartsIsComparedWithWhatWasAsked(uint start, int delayed, uint asked, int askedDelayed, int says) =>
+        Assert.Equal(says, KosTasksServiceStartAs(start, delayed, asked, askedDelayed));
+
+    [Theory]
+    [InlineData(@"""%SystemRoot%\System32\cmd.exe"" -x")]
+    [InlineData(@"%SystemRoot%\System32\cmd.exe -x")]
+    [InlineData(@"\SystemRoot\System32\cmd.exe -x")]
+    [InlineData(@"\??\%SystemRoot%\System32\cmd.exe")]
+    [InlineData(@"""\??\%SystemRoot%\System32\cmd.exe"" -x")]
+    [InlineData(@"\\?\%SystemRoot%\System32\cmd.exe -x")]
+    [InlineData(@"""%SystemRoot%/System32/cmd.exe"" -x")] // both slashes
+    public void AServicesProgramIsFoundThroughItsVariables(string command) =>
+        Assert.Equal(Environment.ExpandEnvironmentVariables(@"%SystemRoot%\System32\cmd.exe"), Of(o => KosTasksRegisteredProgram(command, o, o.Length)), ignoreCase: true);
+
+    /// <summary>Without quotes, "...\Program Files" is a folder that is there, and isn't the program.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AServicesProgramIsNotAFolderOnItsWay(bool forward)
+    {
+        var root = Directory.CreateTempSubdirectory("KosTest-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "Program Files"));
+            var program = Path.Combine(Directory.CreateDirectory(Path.Combine(root, "Program Files (x86)", "A")).FullName, "a.exe");
+            File.WriteAllText(program, "");
+            Assert.Equal(program, Of(o => KosTasksRegisteredProgram((forward ? program.Replace('\\', '/') : program) + " -x", o, o.Length)), ignoreCase: true);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData("BFE", 4, 0)]
+    [InlineData("bfe", 3, 1)]
+    [InlineData("WinDefend", 4, 0)]
+    [InlineData("WinDefend", 3, 0)] // Windows loads it by itself: by hand is as good as off
+    [InlineData("WinDefend", 2, 1)]
+    [InlineData("wscsvc", 4, 0)]
+    [InlineData("wscsvc", 3, 1)]
+    [InlineData("webthreatdefusersvc_1a2b3", 4, 0)] // a user's own copy
+    [InlineData("SenseOfHumor", 4, 1)]
+    [InlineData("Spooler", 4, 1)]
+    public void DefendersAndTheFirewallsServicesArentTurnedOff(string name, uint start, int may) => Assert.Equal(may, KosTasksServiceMayStartAs(name, start));
+
+    /// <summary>The list here and KOS Toolbox's are the same, but for the drivers, which KOS Tasks doesn't show.</summary>
+    [Fact]
+    public void EveryServiceOfDefenderIsKept() =>
+        Assert.Equal(["WdFilter", "WdBoot", "WdNisDrv", "SgrmAgent", "MsSecFlt", "MsSecCore", "MsSecWfp"], KosToolbox.Core.Settings.DefenderMode.Services.Where(s => KosTasksServiceMayStartAs(s, 4) == 1));
 
     /// <summary>The network's numbers are of the time between the last two readings: a program that closed before the second of them, or after it, is still named.</summary>
     [Fact]

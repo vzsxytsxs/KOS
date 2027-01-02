@@ -359,6 +359,7 @@
     void TakeServices()
     {
         std::pair<std::wstring, DWORD> failed;
+        bool again = false;
         {
             const std::scoped_lock lock(g_serviceWork.Lock);
             if (g_serviceWork.Read)
@@ -368,7 +369,9 @@
                 g_serviceWork.Items.clear();
             }
             if (!g_serviceWork.Failed.empty()) { failed = std::move(g_serviceWork.Failed.front()); g_serviceWork.Failed.pop(); }
+            if (!g_servicesAsked) again = std::exchange(g_serviceWork.Again, false); // a reading begun before the change may have the old value: after it
         }
+        if (again) AskServices(true);
         if (!g_mouseOver || g_services.empty()) ShowServices();
         else
         {
@@ -395,6 +398,27 @@
         }).detach();
     }
 
+    constexpr struct { int Id; DWORD Start; bool Delayed; const T::Pair* Name; } StartTypes[] = { { IdServiceAuto, SERVICE_AUTO_START, false, &T::StartAuto }, { IdServiceDelayed, SERVICE_AUTO_START, true, &T::StartDelayed },
+                                                                                                     { IdServiceManual, SERVICE_DEMAND_START, false, &T::StartManual }, { IdServiceDisabled, SERVICE_DISABLED, false, &T::StartDisabled } };
+
+    void DoServiceStart(int id)
+    {
+        const ServiceItem* s = ChosenService();
+        if (!s || g_page != Page::Services || !CanSetStart(*s, FileOfService(*s)) || !MayStartAs(s->Name, StartTypes[id - IdServiceAuto].Start)) return;
+        const std::wstring name = s->Name; // the list may be read again while it asks
+        if (id == IdServiceDisabled && !Ask(Fmt(T::AskDisable(), s->Title.c_str()), Fmt(T::AskDisableMore(), name.c_str(), ServiceText(*s, 4).c_str()).c_str(), Plain(T::ServiceDisable()))) return;
+        std::thread([name, to = StartTypes[id - IdServiceAuto]]
+        {
+            const DWORD error = SetServiceStart(name, to.Start, to.Delayed);
+            {
+                const std::scoped_lock lock(g_serviceWork.Lock);
+                if (error) g_serviceWork.Failed.emplace(name, error);
+                g_serviceWork.Again = true; // the list shows what Windows has now, also after half a change
+            }
+            PostMessageW(g_window, WM_APP_SERVICES, 0, 0);
+        }).detach();
+    }
+
     void ServiceMenu(HMENU menu, const ServiceItem& s)
     {
         const auto item = [&](UINT id, const wchar_t* text, bool can = true) { AppendMenuW(menu, MF_STRING | (can ? 0 : MF_GRAYED), id, text); };
@@ -402,6 +426,14 @@
         item(IdServiceStart, T::ServiceStart(), MayService(s, IdServiceStart));
         item(IdServiceStop, T::ServiceStop(), MayService(s, IdServiceStop));
         item(IdServiceRestart, T::ServiceRestart(), MayService(s, IdServiceRestart));
+        const HMENU start = CreatePopupMenu();
+        const bool can = CanSetStart(s, FileOfService(s));
+        for (const auto& type : StartTypes)
+        {
+            AppendMenuW(start, MF_STRING | (MayStartAs(s.Name, type.Start) ? 0 : MF_GRAYED), type.Id, (*type.Name)());
+            if (s.Start == type.Start && (s.Start != SERVICE_AUTO_START || s.Delayed == type.Delayed)) CheckMenuRadioItem(start, IdServiceAuto, IdServiceDisabled, type.Id, MF_BYCOMMAND);
+        }
+        AppendMenuW(menu, MF_POPUP | (can ? 0 : MF_GRAYED), reinterpret_cast<UINT_PTR>(start), T::ServiceSetStart());
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         item(IdOpenServices, T::OpenServices());
         item(IdActSearch, T::ActSearch());

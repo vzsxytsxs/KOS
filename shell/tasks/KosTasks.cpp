@@ -42,7 +42,7 @@ namespace
     constexpr UINT_PTR TimerAgain = 1;
     constexpr UINT WM_APP_SAMPLE = WM_APP + 1, WM_APP_FILE = WM_APP + 2, WM_APP_SHOW = WM_APP + 3, WM_APP_STARTUP = WM_APP + 4, WM_APP_SERVICES = WM_APP + 5;
     enum Id { IdProcesses = 100, IdPerformance, IdGrouped, IdTree, IdSearch = 105, IdList, IdResources, IdDetail, IdStrip = 110, IdChart = 111, IdSortBy = 200, IdShow = 300, IdTopmost = 410, IdSortNow, IdExpand, IdCollapse, IdExit, IdFewer, IdMonitor, IdStartupTab, IdDetailsTab, IdAct, IdDetailList, IdStartupList, IdTicks, IdRestartAdmin, IdFields, IdHideField, IdGraphWhole, IdGraphCores, IdServicesTab, IdServiceList, IdRunTask, IdWindowsOwn, IdOpenServices,
-              IdActEnd = 450, IdActTree, IdActSuspend, IdActResume, IdActAffinity, IdActEfficient, IdActDetails, IdActFolder, IdActSearch, IdActProperties, IdActCopy, IdActToggleStartup, IdActLast = IdActToggleStartup, IdActExpand, IdServiceStart, IdServiceStop, IdServiceRestart, IdPriority = 500 };
+              IdActEnd = 450, IdActTree, IdActSuspend, IdActResume, IdActAffinity, IdActEfficient, IdActDetails, IdActFolder, IdActSearch, IdActProperties, IdActCopy, IdActToggleStartup, IdActLast = IdActToggleStartup, IdActExpand, IdServiceStart, IdServiceStop, IdServiceRestart, IdServiceAuto, IdServiceDelayed, IdServiceManual, IdServiceDisabled, IdPriority = 500 };
     enum class Page { Processes, Performance, Startup, Details, Services, Count };
     constexpr int Pages = static_cast<int>(Page::Count), PageIds[Pages] = { IdProcesses, IdPerformance, IdStartupTab, IdDetailsTab, IdServicesTab };
 
@@ -167,7 +167,7 @@ namespace
     bool g_servicesAsked = false;
     int g_serviceSort = 0;
     bool g_serviceDown = false;
-    struct ServiceWork { std::mutex Lock; std::vector<ServiceItem> Items; std::queue<std::pair<std::wstring, DWORD>> Failed; bool Read = false; };
+    struct ServiceWork { std::mutex Lock; std::vector<ServiceItem> Items; std::queue<std::pair<std::wstring, DWORD>> Failed; bool Read = false, Again = false; }; // Again: how one starts was changed
     ServiceWork& g_serviceWork = *new ServiceWork(); // never destroyed: the same
 
     // Pages.inl's, used before it
@@ -1940,6 +1940,7 @@ namespace
     void Command(int id)
     {
         if (id >= IdServiceStart && id <= IdServiceRestart) { DoService(id); return; }
+        if (id >= IdServiceAuto && id <= IdServiceDisabled) { DoServiceStart(id); return; }
         if ((id >= IdActEnd && id <= IdActLast) || (id >= IdPriority && id < IdPriority + 6)) { Act(id); return; }
         if (id > IdShow && id < IdShow + static_cast<int>(Column::Count)) { g_columns ^= 1u << (id - IdShow); MakeColumns(); return; }
         if (id >= IdSortBy && id < IdSortBy + static_cast<int>(Column::Count)) { SortBy(static_cast<Column>(id - IdSortBy)); return; }

@@ -288,6 +288,11 @@ namespace KosTasks::Text
     inline const Pair ServiceStart{ L"&Start", L"&Iniciar" };
     inline const Pair ServiceStop{ L"S&top", L"&Parar" };
     inline const Pair ServiceRestart{ L"&Restart", L"&Reiniciar" };
+    inline const Pair ServiceSetStart{ L"Startup t&ype", L"&Tipo de inicializa\u00E7\u00E3o" };
+    inline const Pair ServiceDisable{ L"Disable", L"Desativar" };
+    inline const Pair AskDisable{ L"Do you want to disable %s?", L"Deseja desativar %s?" };
+    inline const Pair AskDisableMore{ L"Service: %s. Startup type now: %s.\n\nIt won't start any more, not even when Windows or a program needs it, and something may stop working. Without some of Windows' own services the PC may not even sign in. If it is running now, it goes on until it is stopped or the PC restarts.",
+                                      L"Servi\u00E7o: %s. Tipo de inicializa\u00E7\u00E3o agora: %s.\n\nEle n\u00E3o vai mais iniciar, nem quando o Windows ou um programa precisar, e algo pode parar de funcionar. Sem alguns servi\u00E7os do pr\u00F3prio Windows, o PC pode nem entrar na conta. Se estiver em execu\u00E7\u00E3o agora, continua at\u00E9 ser parado ou o PC reiniciar." };
     inline const Pair OpenServices{ L"&Open Windows' Services", L"&Abrir Servi\u00E7os do Windows" };
     inline const Pair CountServices{ L"%d services, %d running", L"%d servi\u00E7os, %d em execu\u00E7\u00E3o" };
     inline const Pair DetailNoneService{ L"Choose a service to see what it does.", L"Escolha um servi\u00E7o para ver o que ele faz." };

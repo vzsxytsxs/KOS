@@ -285,6 +285,13 @@ extern "C"
     __declspec(dllexport) int KosTasksKeep(const int* seconds, int count, int most, wchar_t* out, int outLength);
     /// "start|stop|restart|anti-cheat", each 1 or 0.
     __declspec(dllexport) int KosTasksServiceCan(int state, int start, int acceptsStop, const wchar_t* path, wchar_t* out, int outLength);
+    /// Whether how it starts may be changed: path of its process ("" when stopped), file it is registered with.
+    __declspec(dllexport) int KosTasksServiceCanSetStart(const wchar_t* path, const wchar_t* file);
+    __declspec(dllexport) int KosTasksServiceMayStartAs(const wchar_t* name, unsigned start);
+    __declspec(dllexport) unsigned KosTasksSetServiceStart(const wchar_t* name, unsigned start, int delayed);
+    /// For a service that has start and delayed: 1 when asking for the other two writes the delay, 2 when it already is so.
+    __declspec(dllexport) int KosTasksServiceStartAs(unsigned start, int delayed, unsigned asked, int askedDelayed);
+    __declspec(dllexport) int KosTasksRegisteredProgram(const wchar_t* command, wchar_t* out, int outLength);
     /// The "-k" group of a svchost's command line (Services.h).
     __declspec(dllexport) int KosTasksGroupOf(const wchar_t* command, wchar_t* out, int outLength);
     /// The processes as in KosTasksUpdate, with "|disk bytes a second|network bytes a second" after the suspended mark; a line for each use: "name (processes) value, ...".
