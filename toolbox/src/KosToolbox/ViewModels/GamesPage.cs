@@ -64,6 +64,8 @@ internal interface IGamesHost
     /// <summary>Starts RivaTuner as the signed-in user; null = started (or already running), else why not.</summary>
     string? StartRtss();
     bool IsAdmin { get; }
+    /// <summary>The folder is on a hard disk (Windows' seek penalty).</summary>
+    bool OnHardDisk(string folder);
     void OpenGovernor();
     /// <summary>What the engine decides anti-cheat compatibility on, read now: the switch, what is in the game's folder, which anti-cheats are loaded.</summary>
     GameAntiCheatState AntiCheat(LibraryGame game);
@@ -93,7 +95,9 @@ public sealed class GameTile : ObservableObject
     public bool IsCover => OwnImage || Game.Cover is { } c && !GameLibrary.InFolder(c, GameCovers.Folder); // a removed own image may still be the library's cover until the engine reads again
     public ImageSource? Cover => IsCover ? _image : null;
     public ImageSource? Icon => IsCover ? null : _image;
-    public string Tooltip => $"{Game.Name} · {Game.Launcher}\n{Txt.GameLastPlayed(Game.LastPlayed)}";
+    /// <summary>Installed on a hard disk: said on the tile and on its page. Nothing is moved.</summary>
+    public bool OnHardDisk { get; init; }
+    public string Tooltip => $"{Game.Name} · {Game.Launcher}\n{Txt.GameLastPlayed(Game.LastPlayed)}{(OnHardDisk ? "\n" + Txt.GameOnHdd : "")}";
     int _own;
     /// <summary>How many settings of its own the game has (its page shows the same per tab).</summary>
     public int OwnCount { get => _own; set { if (Set(ref _own, value)) { Raise(nameof(HasOwn)); Raise(nameof(OwnText)); Raise(nameof(OwnTip)); } } }
@@ -124,6 +128,10 @@ public sealed class GamesPageViewModel : PageViewModel
     /// <summary>Opens Games › Every game on a tab (the GPU and Peripherals pages' "In gamemode" links); set by the main window.</summary>
     public static Action<string>? OpenEveryGame { get; set; }
 
+    static string Root(LibraryGame g) => Path.GetPathRoot(g.Folder) ?? "";
+    /// <summary>The drives of these games that are hard disks, each asked once. shortcut: a disk mounted into a folder of another drive counts as that drive; ask per folder if someone has one.</summary>
+    HashSet<string> HardDisks(IEnumerable<LibraryGame> games) => games.Select(Root).Distinct(StringComparer.OrdinalIgnoreCase).Where(r => r.Length > 0 && _host.OnHardDisk(r)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Home's cards: the games played last (covers read as the grid's are) and the last gamemode session's line. Two small files
     /// are read (the engine's library and the history): no launcher is scanned, and the grid is not filled.</summary>
     internal async Task<(IReadOnlyList<GameTile> Recent, string? LastSession)> HomeAsync(int count = 5)
@@ -134,7 +142,9 @@ public sealed class GamesPageViewModel : PageViewModel
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException) { return ((GameLibraryFile?)null, new GameHistoryFile()); }
         });
         var games = library?.Games ?? [];
-        var recent = games.Where(g => g.LastPlayed is not null).OrderByDescending(g => g.LastPlayed).Take(count).Select(g => new GameTile(g, g.Program)).ToList();
+        var played = games.Where(g => g.LastPlayed is not null).OrderByDescending(g => g.LastPlayed).Take(count).ToList();
+        var hdd = await Task.Run(() => HardDisks(played));
+        var recent = played.Select(g => new GameTile(g, g.Program) { OnHardDisk = hdd.Contains(Root(g)) }).ToList();
         foreach (var t in recent) _ = LoadImage(t);
         var last = history.Games.SelectMany(g => g.Value.Select(s => (Program: g.Key, Session: s))).OrderByDescending(x => x.Session.Start).FirstOrDefault();
         if (last.Session is not { } s) return (recent, null);
@@ -245,11 +255,15 @@ public sealed class GamesPageViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
-        var (library, config) = await Task.Run(() => (_host.Library(), Load()));
+        var (library, config, hdd) = await Task.Run(() =>
+        {
+            var read = _host.Library();
+            return (read, Load(), HardDisks(read?.Games ?? []));
+        });
         GovernorConfig? Load() { try { return _host.LoadGovernor(); } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return null; } }
         var chosen = config?.AutoGamemode.Games ?? [];
         DownloadCovers = config?.AutoGamemode.DownloadCovers ?? false;
-        _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g))).ToList();
+        _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g)) { OnHardDisk = hdd.Contains(Root(g)) }).ToList();
         Status = library is null ? Txt.GamesNoEngine : _all.Count == 0 ? Txt.GamesEmpty : null;
         Fill();
         if (config is not null) Count(config);
@@ -368,6 +382,7 @@ public sealed class GamesPageViewModel : PageViewModel
 /// <summary>The real host: the engine's files, the Governor config, the card, the screen, the launchers.</summary>
 internal sealed class GamesHost : IGamesHost
 {
+    public bool OnHardDisk(string folder) => DriveNotices.IsHardDisk(folder);
     public GameLibraryFile? Library() => GamesPageViewModel.LibrarySource();
     public GameHistoryFile History() => GamesPageViewModel.HistorySource();
     public GovernorConfig LoadGovernor() => ConfigStore.Load();

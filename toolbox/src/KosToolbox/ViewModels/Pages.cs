@@ -5,6 +5,7 @@ using KosToolbox.Core.Catalog;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.KosState;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.Storage;
 using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 using KosToolbox.Core.Tweaks;
@@ -240,7 +241,7 @@ public sealed partial class HomeViewModel : PageViewModel
         {
             new HomeSystemRow("bootguard", Txt.BootGuardHomeTitle, this),
             new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
-            new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this),
+            new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this), new HomeSystemRow("drive", Txt.DriveHotTitle, this),
             new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("logs", Txt.LogProblemTitle, this),
         };
         InitLive();
@@ -305,10 +306,23 @@ public sealed partial class HomeViewModel : PageViewModel
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
         Row("anticheat", true, AntiCheat.Sub, AntiCheat.Level);
+        Row("drive", _hotDrives.Count > 0, HotDrivesText, HomeLevel.Warning);
         Row("pending", HasPending, Txt.HomePending(_pending.Count), HomeLevel.Normal);
         Row("logs", Logs.HasProblem, Logs.Problem ?? "", HomeLevel.Warning);
         Raise(nameof(LookCount));
         Raise(nameof(StateTitle));
+    }
+
+    IReadOnlyList<DriveHeat> _hotDrives = Array.Empty<DriveHeat>();
+    /// <summary>The drives over the limit they report themselves, read each time Home opens.</summary>
+    public string HotDrivesText => string.Join("\n", _hotDrives.Select(h => Txt.DriveHot(h.Model, h.NowC, h.LimitC)));
+
+    async Task ReadHotDrivesAsync()
+    {
+        try { _hotDrives = await Task.Run(DriveNotices.Hot); }
+        catch (Exception ex) { Log.Warn($"Home: reading the drives' temperatures failed: {ex.Message}"); return; }
+        Raise(nameof(HotDrivesText));
+        UpdateSystemRows();
     }
 
     public IReadOnlyList<string> Pending { get => _pending; private set { Set(ref _pending, value); Raise(nameof(HasPending)); } }
@@ -332,6 +346,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
+        MainViewModel.Fire(ReadHotDrivesAsync());
         MainViewModel.Fire(LoadGamesAsync()); // beside the rest: the cards fill in when the two files are read
         var (pending, postSetup) = await Task.Run(() =>
         {

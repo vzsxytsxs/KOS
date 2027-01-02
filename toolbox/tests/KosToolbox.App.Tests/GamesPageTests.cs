@@ -38,6 +38,8 @@ public sealed class GamesPageTests : IDisposable
                 new LibraryGame { Id = "epic:abc", Launcher = "Epic", Name = "Alan Wake 2", Folder = @"C:\nowhere\aw2", Programs = ["alanwake2"] },
             ],
         };
+        public HashSet<string> HardDisks = [];
+        public bool OnHardDisk(string folder) => HardDisks.Contains(folder);
         public string Config = JsonSerializer.Serialize(new GovernorConfig(), GovernorJson.Default.GovernorConfig);
         public List<string> Calls = [];
         public string? Vibrance, Hdr, GpuWhy;
@@ -673,6 +675,23 @@ public sealed class GamesPageTests : IDisposable
         Assert.False(page.DownloadCovers);
         Assert.False(host.Saved.AutoGamemode.DownloadCovers);
         Assert.Contains((Txt.GamesDownloadCoversOff, ToastKind.Success), _toasts);
+    }
+
+    [Fact]
+    public async Task A_game_on_a_hard_disk_says_so_on_its_tile_and_its_page_and_no_other_does()
+    {
+        var (page, host) = await Open();
+        Assert.All(page.Tiles, t => Assert.False(t.OnHardDisk));
+        host.HardDisks.Add(@"D:\");
+        host.File!.Games[0].Folder = @"D:\Steam\cs2";
+        await page.RefreshAsync();
+        var tile = Assert.Single(page.Tiles, t => t.OnHardDisk);
+        Assert.Equal("steam:730", tile.Game.Id);
+        Assert.Contains(Txt.GameOnHdd, tile.Tooltip);
+        Assert.True(new GameSettingsPage(page, host, tile).OnHardDisk);
+        Assert.False(new GameSettingsPage(page, host, page.Tiles.First(t => !t.OnHardDisk)).OnHardDisk);
+        Assert.False(new GameSettingsPage(page, host, null).OnHardDisk);
+        Assert.Equal(["steam:730"], (await page.HomeAsync()).Recent.Where(t => t.OnHardDisk).Select(t => t.Game.Id)); // Home's cards too
     }
 
     [Fact]

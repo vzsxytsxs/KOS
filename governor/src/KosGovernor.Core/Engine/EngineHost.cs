@@ -98,6 +98,22 @@ public static class EngineHost
         var batteries = new PeripheralBatteryMonitor((title, text, warning, stillValid) => tray.Notice(new Notice(title, text, warning, StillValid: stillValid, HoldOverGame: warning)), tray.Refresh); // peripherals: tray batteries
         tray.Rescan = batteries.Poke; // a HID device plugged in or removed, the PC woke
         batteries.Start();
+        var heat = new KosToolbox.Core.Storage.DriveHeatWatch();
+        void SyncHeat()
+        {
+            lock (heat) if (!heat.Due(engine.Gamemode, Environment.TickCount64)) return;
+            ThreadPool.QueueUserWorkItem(_ => // a drive may take its time to answer
+            {
+                try
+                {
+                    using var task = TaskMeter.Measure(EngineTask.Tray);
+                    var hot = KosToolbox.Core.Storage.DriveNotices.Hot();
+                    lock (heat) if (!heat.Say(hot)) return;
+                    tray.Notice(new Notice(Txt.DriveHotTitle, string.Join("\n", hot.Select(h => Txt.DriveHot(h.Model, h.NowC, h.LimitC))) + "\n" + Txt.DriveHotShort, true, StillValid: () => true, HoldOverGame: true));
+                }
+                catch (Exception ex) { Log.Warn($"Reading the drives' temperatures failed: {ex.Message}"); }
+            });
+        }
         // The taskbar widget (KosBar.exe), off until the toolbox turns it on: readings from its own sensors, opened only while it shows them.
         var barReadings = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
         using var bar = new BarHost(() => { var r = barReadings.Read(); return (r.Gpu, r.GpuTemp, r.CpuTemp); }, barReadings.Sampling, () => engine.Gamemode && engine.Sys.BarOff);
@@ -147,6 +163,7 @@ public static class EngineHost
                 try { using (TaskMeter.Measure(EngineTask.GpuProfile)) recovery.Tick(fans); }
                 catch (Exception ex) { Log.Error("Checking for a display driver reset failed", ex); }
                 SyncFirewall();
+                SyncHeat();
                 SyncReplay(replay);
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }

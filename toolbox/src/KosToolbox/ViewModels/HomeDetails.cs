@@ -259,14 +259,16 @@ public sealed partial class HomeViewModel
     {
         if (!_cards.TryGetValue($"disk{number}", out var card)) return null;
         DiskHealthReport? health;
-        try { health = await Task.Run(() => DiskHealth.Read(number)); }
+        DriveHeat? heat = null;
+        try { (health, heat) = await Task.Run(() => (DiskHealth.Read(number), DriveNotices.Heat(number))); }
         catch (Exception ex) { Log.Warn($"Home: reading the health of disk {number} failed: {ex.Message}"); health = null; }
         var overview = new DetailTab(Txt.NavOverview);
+        if (heat is { IsHot: true }) overview.Sections.Add(new InfoSection(Txt.DriveHotTitle, 1) { Rows = [new InfoRow(Txt.HealthTemperature, Txt.DriveHot(heat.Model, heat.NowC, heat.LimitC)), new InfoRow(Txt.DriveHotWhat, Txt.DriveHotFix)] });
         if (health is null)
             overview.Sections.Add(new InfoSection(Txt.HwHealth, 1) { Rows = new[] { new InfoRow(Txt.HwHealth, Txt.HwNoHealth) } });
         else
         {
-            overview.Sections.Add(new InfoSection(Txt.HwHealth) { Rows = health.Rows });
+            overview.Sections.Add(new InfoSection(Txt.HwHealth) { Rows = heat is null ? health.Rows : [.. health.Rows, new InfoRow(Txt.DriveLimit, $"{heat.LimitC} °C")] });
             if (health.Attributes.Count > 0) overview.Sections.Add(new InfoSection(Txt.HwSmartAttributes, 1) { Rows = health.Attributes });
         }
         return new HardwareDetail(card.Title, card.Subtitle, overview);
