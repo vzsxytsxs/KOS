@@ -12789,8 +12789,8 @@ tweak power-savings
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    desktop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 7540A535AB01F6C621C23094B858F8691B9EC9A2BC473387C426E154233C4F98 | args "desktop" | stdin null | admin True | timeout 00:05:00 }
-    laptop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 7540A535AB01F6C621C23094B858F8691B9EC9A2BC473387C426E154233C4F98 | args "laptop" | stdin null | admin True | timeout 00:05:00 }
+    desktop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 A12B9BE9BC07631237DB595125E42A263A0E3D1CE50F9909F0C4EBDC99DACC54 | args "desktop" | stdin null | admin True | timeout 00:05:00 }
+    laptop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 A12B9BE9BC07631237DB595125E42A263A0E3D1CE50F9909F0C4EBDC99DACC54 | args "laptop" | stdin null | admin True | timeout 00:05:00 }
   }
   SearchText = "Power saving profile Desktop turns off USB/PCI device power saving, \u0022Allow the computer to turn off this device\u0022, sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan for this processor. Laptop turns power saving back on (sound devices get their driver\u0027s values back) and activates the Balanced plan.  KOS profiles"
   SecurityDetail = null

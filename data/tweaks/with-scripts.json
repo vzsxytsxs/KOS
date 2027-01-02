@@ -562,8 +562,8 @@
       {"type": "custom", "class": "PowerSetting", "args": [{"guid": "0012ee47-9041-4b5d-9b77-535fba8b1442"}, {"guid": "d639518a-e56d-4345-8af2-b9f32fb26109"}, "Primary NVMe idle timeout"], "targets": {"desktop": "0", "laptop": {"any": true}}}
     ],
     "scripts": {
-      "desktop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "7540A535AB01F6C621C23094B858F8691B9EC9A2BC473387C426E154233C4F98", "args": "desktop"},
-      "laptop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "7540A535AB01F6C621C23094B858F8691B9EC9A2BC473387C426E154233C4F98", "args": "laptop"}
+      "desktop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "A12B9BE9BC07631237DB595125E42A263A0E3D1CE50F9909F0C4EBDC99DACC54", "args": "desktop"},
+      "laptop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "A12B9BE9BC07631237DB595125E42A263A0E3D1CE50F9909F0C4EBDC99DACC54", "args": "laptop"}
     },
     "requiresReboot": true,
     "source": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"
