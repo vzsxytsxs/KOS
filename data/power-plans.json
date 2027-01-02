@@ -1,0 +1,144 @@
+{
+  "$comment": "The KOS power plans. Each one is a copy of a Windows plan (base) that gets the values of 'common' and then its own. Only what is listed here is written: everything else stays as in the base. ac = plugged in; dc = on battery (a desktop on a UPS), absent = not written; acOneThread = the plugged-in value on an Intel without E-cores whose cores have one thread each. A setting the PC's Windows doesn't have is skipped. Read by KosToolbox.Core\\Power\\KosPowerPlans.cs, which also chooses the plan.",
+  "common": [
+    {
+      "name": "USB selective suspend setting", "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "48e6b7a6-50f5-4782-a5d4-53bb8f07e226", "ac": 0, "dc": 0,
+      "why": { "en": "USB devices are never suspended, so a mouse, keyboard or audio device has no wake-up delay.", "pt": "Os dispositivos USB nunca são suspensos, então mouse, teclado ou áudio não demoram para acordar." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/usb-selective-suspend"
+    },
+    {
+      "name": "USB 3 link power management", "subgroup": "2a737441-1930-4402-8d77-b2bebba308a3", "setting": "d4e98f31-5ffe-4ce1-be31-1b38b384c009", "ac": 0, "dc": 0,
+      "why": { "en": "The USB 3 link stays fully on: leaving its low-power states takes time.", "pt": "O link USB 3 fica sempre ligado: sair dos estados de economia dele leva tempo." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/drivers/usbcon/usb-3-0-lpm-mechanism-"
+    },
+    {
+      "name": "PCI Express link state power management", "subgroup": "501a4d13-42af-4429-9fd1-a8218c268e20", "setting": "ee12f906-d277-404b-b6da-e5fa1a576df5", "ac": 0, "dc": 0,
+      "why": { "en": "The links of the graphics card, the NVMe drive and the network card never go to a low-power state.", "pt": "Os links da placa de vídeo, do SSD NVMe e da placa de rede nunca entram em economia." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/pci-express-settings-link-state-power-management"
+    },
+    {
+      "name": "Primary NVMe idle timeout", "subgroup": "0012ee47-9041-4b5d-9b77-535fba8b1442", "setting": "d639518a-e56d-4345-8af2-b9f32fb26109", "ac": 0, "dc": 0,
+      "why": { "en": "0 = never: the NVMe drive doesn't go to its first idle state.", "pt": "0 = nunca: o SSD NVMe não entra no primeiro nível de repouso." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/power-management-for-storage-hardware-devices-nvme"
+    },
+    {
+      "name": "Secondary NVMe idle timeout", "subgroup": "0012ee47-9041-4b5d-9b77-535fba8b1442", "setting": "d3d55efd-c1ff-424e-9dc3-441be7833010", "ac": 0, "dc": 0,
+      "why": { "en": "0 = never: the NVMe drive doesn't go to its deeper idle state either.", "pt": "0 = nunca: o SSD NVMe também não entra no repouso mais profundo." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/power-management-for-storage-hardware-devices-nvme"
+    },
+    {
+      "name": "AHCI link power management (HIPM/DIPM)", "subgroup": "0012ee47-9041-4b5d-9b77-535fba8b1442", "setting": "0b2d69d7-a2a1-449c-9680-f91c70521c60", "ac": 0, "dc": 0,
+      "why": { "en": "The links of SATA drives stay on.", "pt": "Os links dos discos SATA ficam ligados." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/disk-settings"
+    },
+    {
+      "name": "Turn off hard disk after", "subgroup": "0012ee47-9041-4b5d-9b77-535fba8b1442", "setting": "6738e2c4-e8a5-4a42-b16a-e040e769756e", "ac": 0, "dc": 0,
+      "why": { "en": "0 = never: no pause of seconds while a hard disk spins up again.", "pt": "0 = nunca: sem a pausa de segundos enquanto um HD volta a girar." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/disk-settings-disk-idle-timeout"
+    },
+    {
+      "name": "Turn off display after", "subgroup": "7516b95f-f776-4464-8c53-06167f40cc99", "setting": "3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e", "ac": 900,
+      "why": { "en": "15 minutes: a screen that never turns off wears out an OLED panel.", "pt": "15 minutos: uma tela que nunca desliga desgasta um painel OLED." },
+      "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/display-settings-display-idle-timeout"
+    }
+  ],
+  "plans": [
+    {
+      "id": "intel", "guid": "c839b18e-817e-4824-836c-9a542f5363ed", "name": "KOS Intel", "base": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+      "why": { "en": "For Intel processors without E-cores.", "pt": "Para processadores Intel sem E-cores." },
+      "settings": [
+        {
+          "name": "Processor idle disable", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0, "acOneThread": 1,
+          "why": {
+            "en": "Idle states (C-states) off when each core has a single thread: a core doesn't have to wake up. More heat and power use with the PC idle, CPU use that can show near 100%, and less boost when only a few cores work. With Hyper-Threading they stay on, because a thread that waits without resting takes its core's resources from the other one.",
+            "pt": "Estados ociosos (C-states) desligados quando cada núcleo tem uma thread só: o núcleo não precisa acordar. Mais calor e consumo com o PC parado, uso de CPU que pode aparecer perto de 100% e boost menor quando só poucos núcleos trabalham. Com Hyper-Threading eles ficam ligados, porque uma thread que espera sem repousar tira recursos do núcleo que divide com a outra."
+          },
+          "source": "KOS's own decision: Microsoft has no page about this setting"
+        },
+        {
+          "name": "Minimum processor state", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100,
+          "why": { "en": "Windows always asks for the full clock, with no ramp-up when load arrives.", "pt": "O Windows pede sempre o clock cheio, sem subida quando a carga chega." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-minperformance"
+        },
+        {
+          "name": "Core parking minimum cores", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 100,
+          "why": { "en": "No core is parked.", "pt": "Nenhum núcleo é estacionado." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpmincores"
+        }
+      ]
+    },
+    {
+      "id": "intel-hybrid", "guid": "383932db-8c26-4e36-a019-fcade574d574", "name": "KOS Intel Hybrid", "base": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+      "why": { "en": "For Intel processors with P-cores and E-cores. Windows chooses the cores.", "pt": "Para processadores Intel com P-cores e E-cores. O Windows escolhe os núcleos." },
+      "settings": [
+        {
+          "name": "Processor idle disable", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0,
+          "why": { "en": "Idle states (C-states) on: the cores at rest leave power and heat for the boost of the others.", "pt": "Estados ociosos (C-states) ligados: os núcleos em repouso deixam energia e calor para o boost dos outros." },
+          "source": "KOS's own decision: Microsoft has no page about this setting"
+        },
+        {
+          "name": "Minimum processor state (efficiency class 0)", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100,
+          "why": { "en": "The slowest type of core: Windows always asks for its full clock.", "pt": "O tipo de núcleo mais lento: o Windows pede sempre o clock cheio dele." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-minperformance"
+        },
+        {
+          "name": "Minimum processor state (efficiency class 1)", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964d", "ac": 100,
+          "why": { "en": "The same for the next faster type of core.", "pt": "O mesmo para o tipo de núcleo seguinte, mais rápido." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-minperformance"
+        },
+        {
+          "name": "Minimum processor state (efficiency class 2)", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964e", "ac": 100,
+          "why": { "en": "The same on processors with three types of core.", "pt": "O mesmo em processadores com três tipos de núcleo." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-minperformance"
+        },
+        {
+          "name": "Core parking minimum cores (efficiency class 0)", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 100,
+          "why": { "en": "No core of the slowest type is parked.", "pt": "Nenhum núcleo do tipo mais lento é estacionado." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpmincores"
+        },
+        {
+          "name": "Core parking minimum cores (efficiency class 1)", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318584", "ac": 100,
+          "why": { "en": "No core of the faster types is parked: the Windows value for them is 0%, even in High performance.", "pt": "Nenhum núcleo dos tipos mais rápidos é estacionado: o valor do Windows para eles é 0%, mesmo no Alto desempenho." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpmincores"
+        }
+      ]
+    },
+    {
+      "id": "ryzen", "guid": "45dde93a-79d5-40f5-8949-22e02a817dc3", "name": "KOS Ryzen", "base": "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c",
+      "why": { "en": "For Ryzen processors with one CCD, or with two and no 3D V-Cache.", "pt": "Para processadores Ryzen com um CCD, ou com dois e sem 3D V-Cache." },
+      "settings": [
+        {
+          "name": "Processor idle disable", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0,
+          "why": { "en": "Idle states (C-states) on: the cores at rest leave power and heat for the boost of the others.", "pt": "Estados ociosos (C-states) ligados: os núcleos em repouso deixam energia e calor para o boost dos outros." },
+          "source": "KOS's own decision: Microsoft has no page about this setting"
+        },
+        {
+          "name": "Minimum processor state", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "893dee8e-2bef-41e0-89c6-b55d0929964c", "ac": 100,
+          "why": { "en": "Windows always asks for the full clock, with no ramp-up when load arrives.", "pt": "O Windows pede sempre o clock cheio, sem subida quando a carga chega." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-perf-state-engine-minperformance"
+        },
+        {
+          "name": "Core parking minimum cores", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 100,
+          "why": { "en": "No core is parked.", "pt": "Nenhum núcleo é estacionado." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpmincores"
+        }
+      ]
+    },
+    {
+      "id": "ryzen-x3d", "guid": "dfbe58a9-60e0-4238-a2b8-4c4d133eaffe", "name": "KOS Ryzen X3D", "base": "381b4222-f694-41f0-9685-ff5bb260df2e",
+      "why": { "en": "For Ryzen processors with two CCDs and 3D V-Cache: Windows may park the CCD the game doesn't use.", "pt": "Para processadores Ryzen com dois CCDs e 3D V-Cache: o Windows pode estacionar o CCD que o jogo não usa." },
+      "settings": [
+        {
+          "name": "Core parking minimum cores", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 0,
+          "why": { "en": "Parking allowed. Written because Windows' Balanced plan can have it off (100%).", "pt": "Estacionamento permitido. Gravado porque o plano Equilibrado do Windows pode trazê-lo desligado (100%)." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpmincores"
+        },
+        {
+          "name": "Sleep after", "subgroup": "238c9fa8-0aad-41ed-83f4-97be242c8f20", "setting": "29f6c1db-86da-48c5-9fdb-f2b67b1f44da", "ac": 0,
+          "why": { "en": "0 = never by itself, as in the other KOS plans (Balanced sleeps after a while). Sleep in the power menu still works.", "pt": "0 = nunca sozinho, como nos outros planos do KOS (o Equilibrado suspende depois de um tempo). Suspender no menu de energia continua funcionando." },
+          "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/sleep-settings-sleep-idle-timeout"
+        }
+      ]
+    }
+  ]
+}

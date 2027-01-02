@@ -20,6 +20,8 @@
     <EmbeddedResource Include="$(KosReleaseKey)" LogicalName="kos-release.ispublickey" />
     <!-- What the Toolbox may download and run (a link to the file in manifests\, not a copy: nothing to keep in step). -->
     <EmbeddedResource Include="..\..\..\manifests\downloads.json" LogicalName="downloads.json" />
+    <!-- The KOS power plans (a link to the file in data\). -->
+    <EmbeddedResource Include="..\..\..\data\power-plans.json" LogicalName="power-plans.json" />
     <!-- The KOS driver profiles (NVIDIA Profile Inspector .nip, the owner's own files, copied from the former download host): embedded, and only used when their SHA-256 matches the one pinned in Gpu\NipProfiles.cs. -->
     <EmbeddedResource Include="Resources\Nip\basic.nip" LogicalName="Nip.basic.nip" />
     <EmbeddedResource Include="Resources\Nip\latency.nip" LogicalName="Nip.latency.nip" />
