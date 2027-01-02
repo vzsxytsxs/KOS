@@ -225,6 +225,12 @@ public sealed partial class HomeViewModel : PageViewModel
             if (_postSetup is { } p && Directory.Exists(p.Folder))
                 Process.Start(new ProcessStartInfo("explorer.exe", ProcessRunner.Quote(p.Folder)) { UseShellExecute = true })?.Dispose();
         });
+        TurnOffAgainCommand = new AsyncCommand(async () =>
+        {
+            if (TurnOffAgain is { } off && await off(_back.Select(i => i.Id).ToList())) OpenStartup?.Invoke(); // the rest is turned off where it can be seen
+            await ReadStartupAsync();
+        }, () => _back.Count > 0);
+        OpenStartupCommand = new RelayCommand(() => OpenStartup?.Invoke());
         OpenKosStateCommand = new RelayCommand(() => KosStatePageViewModel.Open?.Invoke());
         SelectCommand = new RelayCommand(p => { if (p is not null) Select(p); });
         OpenHardwareCommand = new RelayCommand(p => { if (p is not null) Select(p); OpenHardware?.Invoke(); });
@@ -240,6 +246,7 @@ public sealed partial class HomeViewModel : PageViewModel
         {
             new HomeSystemRow("bootguard", Txt.BootGuardHomeTitle, this),
             new HomeSystemRow("update", Txt.UpdateHomeTitle, this), new HomeSystemRow("kos", Txt.KosHomeTitle, this), new HomeSystemRow("post", Txt.PostSetupTitle, this),
+            new HomeSystemRow("startup", Txt.StartupBackHomeTitle, this),
             new HomeSystemRow("anticheat", Txt.AntiCheatTitle, this),
             new HomeSystemRow("pending", Txt.HomePendingTitle, this), new HomeSystemRow("logs", Txt.LogProblemTitle, this),
         };
@@ -305,10 +312,28 @@ public sealed partial class HomeViewModel : PageViewModel
         Row("kos", ShowKosNotice, _kosNotice ?? "", HomeLevel.Warning);
         Row("post", ShowPostSetup, _postSetup?.Summary ?? "", _postSetup is { Errors: > 0 } ? HomeLevel.Error : HomeLevel.Warning);
         Row("anticheat", true, AntiCheat.Sub, AntiCheat.Level);
+        Row("startup", _back.Count > 0, StartupBackText, HomeLevel.Warning);
         Row("pending", HasPending, Txt.HomePending(_pending.Count), HomeLevel.Normal);
         Row("logs", Logs.HasProblem, Logs.Problem ?? "", HomeLevel.Warning);
         Raise(nameof(LookCount));
         Raise(nameof(StateTitle));
+    }
+
+    IReadOnlyList<KosToolbox.Core.Startup.StartupOffItem> _back = [];
+    /// <summary>What the user turned off on the Startup page and is on again.</summary>
+    public string StartupBackText => Txt.StartupBackHome(_back.Count, string.Join(", ", _back.Select(i => i.Name)));
+    public ICommand TurnOffAgainCommand { get; }
+    public ICommand OpenStartupCommand { get; }
+    /// <summary>Set by the window: the Startup page's own way of turning entries off, and the page.</summary>
+    internal Func<IReadOnlyCollection<string>, Task<bool>>? TurnOffAgain { get; set; }
+    internal Action? OpenStartup { get; set; }
+
+    async Task ReadStartupAsync()
+    {
+        try { _back = await Task.Run(KosToolbox.Core.Startup.StartupOff.CameBack); }
+        catch (Exception ex) { Log.Warn($"Home: reading the startup entries turned off before failed: {ex.Message}"); return; }
+        Raise(nameof(StartupBackText));
+        UpdateSystemRows();
     }
 
     public IReadOnlyList<string> Pending { get => _pending; private set { Set(ref _pending, value); Raise(nameof(HasPending)); } }
@@ -332,6 +357,7 @@ public sealed partial class HomeViewModel : PageViewModel
 
     public override async Task RefreshAsync()
     {
+        MainViewModel.Fire(ReadStartupAsync());
         MainViewModel.Fire(LoadGamesAsync()); // beside the rest: the cards fill in when the two files are read
         var (pending, postSetup) = await Task.Run(() =>
         {

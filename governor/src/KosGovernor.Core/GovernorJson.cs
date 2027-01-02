@@ -9,6 +9,7 @@ namespace KosGovernor.Core;
 [JsonSourceGenerationOptions(WriteIndented = true, UseStringEnumConverter = true)]
 [JsonSerializable(typeof(GovernorConfig))]
 [JsonSerializable(typeof(GamemodeSystemState))]
+[JsonSerializable(typeof(List<string>))]
 [JsonSerializable(typeof(RuleState))]
 [JsonSerializable(typeof(ConfigStore.ProfileFile))]
 [JsonSerializable(typeof(List<GameEntry>))]

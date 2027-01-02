@@ -85,7 +85,9 @@ public static class DelayedStartup
             if (r.ExitCode != 0) throw new InvalidOperationException($"The task wasn't deleted: {r.Output.Trim()}");
             Log.Info($"Startup: delay task of \"{e.Name}\" deleted.");
         }
-        if (enable && e.Enabled == false) await e.Provider.SetEnabledAsync(e, true, ct).ConfigureAwait(false);
+        if (!enable) return;
+        if (e.Enabled == false) await e.Provider.SetEnabledAsync(e, true, ct).ConfigureAwait(false);
+        StartupManager.Note(() => StartupOff.Forget(e.Id));
     }
 
     /// <summary>

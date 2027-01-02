@@ -39,6 +39,9 @@
                 <TextBlock DockPanel.Dock="Right" Style="{StaticResource Icon}" Text="&#xE7BA;" FontSize="12" Margin="6,0,0,0"
                            Foreground="{StaticResource WarningBrush}" ToolTip="{x:Static t:Txt.CriticalTooltip}"
                            Visibility="{Binding IsCritical, Converter={StaticResource BoolToVis}}" />
+                <TextBlock DockPanel.Dock="Right" Text="{x:Static t:Txt.StartupBackBadge}" FontSize="12" Margin="8,0,0,0" VerticalAlignment="Center"
+                           Foreground="{StaticResource WarningBrush}" ToolTip="{x:Static t:Txt.StartupBackText}"
+                           Visibility="{Binding CameBack, Converter={StaticResource BoolToVis}}" />
                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" VerticalAlignment="Center" />
             </DockPanel>
             <TextBlock Grid.Column="1" Text="{Binding Signer}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Signer}"
@@ -67,6 +70,13 @@
                        Visibility="{Binding SelectedWarning, Converter={StaticResource NotEmptyToVis}}" />
             <TextBlock Style="{StaticResource Secondary}" TextWrapping="Wrap" Text="{Binding SelectedReadOnly}" Margin="0,0,0,10"
                        Visibility="{Binding SelectedReadOnly, Converter={StaticResource NotEmptyToVis}}" />
+            <StackPanel Margin="0,0,0,10" Visibility="{Binding Selected.CameBack, Converter={StaticResource BoolToVis}, FallbackValue=Collapsed}">
+                <TextBlock Text="{x:Static t:Txt.StartupBackText}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" />
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="{x:Static t:Txt.StartupTurnOffAgain}" Command="{Binding TurnOffAgainCommand}" Margin="0,0,8,0" />
+                    <Button Content="{x:Static t:Txt.StartupKeepOn}" Command="{Binding KeepOnCommand}" />
+                </WrapPanel>
+            </StackPanel>
             <Border Style="{StaticResource FieldRow}" Visibility="{Binding Selected.CanToggle, Converter={StaticResource BoolToVis}}">
                 <DockPanel>
                     <CheckBox DockPanel.Dock="Right" Style="{StaticResource Switch}" VerticalAlignment="Center" IsChecked="{Binding Selected.IsOn, Mode=OneWay}"

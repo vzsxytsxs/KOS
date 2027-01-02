@@ -23,4 +23,5 @@ namespace KosToolbox.Core.Persistence;
 [JsonSerializable(typeof(KosToolbox.Core.Audio.EqConfig))]
 [JsonSerializable(typeof(KosToolbox.Core.Phone.PhoneApiState))]
 [JsonSerializable(typeof(CompositorReading))]
+[JsonSerializable(typeof(KosToolbox.Core.Startup.StartupOffFile))]
 internal sealed partial class KosJson : JsonSerializerContext { }

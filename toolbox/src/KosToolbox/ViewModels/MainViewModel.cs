@@ -140,6 +140,9 @@ public sealed class MainViewModel : ObservableObject
         var settings = new SettingsViewModel();
         var home = new HomeViewModel { GamesSource = () => games.HomeAsync(), OpenGames = () => SelectedPage = games };
         var hardware = new HomeHardwareViewModel(home); // Home's second tab: the devices' details, over Home's own sampler
+        var startup = new StartupPageViewModel();
+        home.TurnOffAgain = startup.TurnOffAgainAsync;
+        home.OpenStartup = () => SelectedPage = startup;
         home.OpenHardware = () => SelectedPage = hardware;
         home.OpenGame = id => { SelectedPage = games; Fire(games.OpenGameAsync(id)); };
         // Where each one sits in the sidebar is Layout's (and Tabbed's) business, by key.
@@ -155,7 +158,7 @@ public sealed class MainViewModel : ObservableObject
             new NetworkPageViewModel(),
             new PeripheralsPageViewModel(), // HID mice, keyboards and other devices: the list and each one's collections
             audio, // playback and recording devices: default, volume, format, exclusive mode, enhancements
-            new StartupPageViewModel(),
+            startup,
             new ServicesPageViewModel(ItemsOf(Core.Catalog.Pages.Services).Concat(diagnostics is null ? [] : [diagnostics])), // the diagnostic services are also here, shared with What's slow
             new DevicesPageViewModel(),
             new PartitionsPageViewModel(), // partitioner v1 and Windows install (DISM apply, USB stick)
