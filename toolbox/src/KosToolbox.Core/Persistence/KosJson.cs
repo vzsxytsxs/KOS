@@ -15,6 +15,7 @@ namespace KosToolbox.Core.Persistence;
 [JsonSerializable(typeof(ClockLockRecord.Entry))]
 [JsonSerializable(typeof(GamemodeGpu))]
 [JsonSerializable(typeof(GamemodeGpuState))]
+[JsonSerializable(typeof(LowLatencyFile))]
 [JsonSerializable(typeof(GamemodeSessionList))]
 [JsonSerializable(typeof(KosToolbox.Core.Peripherals.GamemodePeripheral))]
 [JsonSerializable(typeof(KosToolbox.Core.Peripherals.GamemodePeripheralState))]
