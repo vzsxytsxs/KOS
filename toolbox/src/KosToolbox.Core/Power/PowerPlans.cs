@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.SystemInfo;
 using KosToolbox.Core.Text;
 using Microsoft.Win32;
 
@@ -69,7 +70,7 @@ public sealed class PowerWrite
 public sealed class PowerPlanOp
 {
     public const string Duplicate = "duplicate", Rename = "rename", Delete = "delete", Import = "import", Export = "export",
-        RestoreDefaults = "restore-defaults", RemoveValue = "remove-value", SetHidden = "set-hidden";
+        RestoreDefaults = "restore-defaults", RemoveValue = "remove-value", SetHidden = "set-hidden", CreateKos = "create-kos", ResetKos = "reset-kos";
     public string Op { get; set; } = "";
     public Guid Scheme { get; set; }
     /// <summary>GUID of the created plan (Duplicate/Import), chosen beforehand so the UI can find the new plan.</summary>
@@ -422,12 +423,13 @@ public static class PowerPlans
     {
         var o = op.Op;
         if (o is not (PowerPlanOp.Duplicate or PowerPlanOp.Rename or PowerPlanOp.Delete or PowerPlanOp.Import or PowerPlanOp.Export
-            or PowerPlanOp.RestoreDefaults or PowerPlanOp.RemoveValue or PowerPlanOp.SetHidden))
+            or PowerPlanOp.RestoreDefaults or PowerPlanOp.RemoveValue or PowerPlanOp.SetHidden or PowerPlanOp.CreateKos or PowerPlanOp.ResetKos))
             throw new InvalidOperationException($"Unknown power plan operation: {o}");
         void Require(bool ok, string what) { if (!ok) throw new InvalidOperationException($"Invalid power plan request ({o}): {what}."); }
         var setting = o is PowerPlanOp.RemoveValue or PowerPlanOp.SetHidden;
         Require((op.Scheme != Guid.Empty) == (o is not (PowerPlanOp.Import or PowerPlanOp.RestoreDefaults or PowerPlanOp.SetHidden)), "plan");
         Require((op.NewScheme != Guid.Empty) == (o is PowerPlanOp.Duplicate or PowerPlanOp.Import), "new plan id");
+        Require(o is not (PowerPlanOp.CreateKos or PowerPlanOp.ResetKos) || KosPowerPlans.Find(op.Scheme) is not null, "not a KOS plan");
         Require(o switch
         {
             PowerPlanOp.Duplicate => NameProblem(op.Name) is null,
@@ -451,7 +453,8 @@ public static class PowerPlans
         // Export never asks for UAC (powercfg doesn't need administrator); as administrator it would write a .pow anywhere.
         Require(op.Op != PowerPlanOp.Export, "export doesn't need elevation");
         Require(op.Path is null || !IsNetworkOrDevicePath(op.Path), "network or device path");
-        if (op.Scheme != Guid.Empty) Require(plans.Any(p => p.Id == op.Scheme), "unknown plan");
+        if (op.Op == PowerPlanOp.CreateKos) Require(plans.All(p => p.Id != op.Scheme), "the plan already exists");
+        else if (op.Scheme != Guid.Empty) Require(plans.Any(p => p.Id == op.Scheme), "unknown plan");
         if (op.NewScheme != Guid.Empty) Require(plans.All(p => p.Id != op.NewScheme), "the new plan id is in use");
         if (op.Op == PowerPlanOp.Delete) Require(plans.Any(p => p.Id == op.Scheme && !p.IsActive), "the active plan can't be deleted");
         if (op.Setting != Guid.Empty) Require(RegKeyExists(SettingKey(op.Subgroup, op.Setting)), "unknown setting");
@@ -497,6 +500,12 @@ public static class PowerPlans
                 var r = ProcessRunner.Run(System.IO.Path.Combine(Environment.SystemDirectory, "powercfg.exe"), $"/export {ProcessRunner.Quote(op.Path!)} {scheme:D}");
                 if (r.TimedOut || r.ExitCode != 0) throw new InvalidOperationException(Txt.PowerExportFailed(r.Output.Trim()));
                 break;
+            case PowerPlanOp.CreateKos:
+                KosPowerPlans.Create(KosPowerPlans.Find(scheme)!, new WindowsPlanStore(), CpuType.Current(), CStates.Saved());
+                break;
+            case PowerPlanOp.ResetKos:
+                KosPowerPlans.Reset(KosPowerPlans.Find(scheme)!, new WindowsPlanStore(), CpuType.Current(), CStates.Saved());
+                break;
             case PowerPlanOp.RestoreDefaults:
                 Check(PowerRestoreDefaultPowerSchemes(), "PowerRestoreDefaultPowerSchemes");
                 break;
@@ -529,6 +538,8 @@ public static class PowerPlans
                 // Only the factory plans remain (the ones with a key under Default\PowerSchemes), and one of them is active.
                 PowerPlanOp.RestoreDefaults => List() is var plans && plans.Any(p => p.IsActive) && plans.All(p => RegKeyExists($@"{DefaultSchemesKey}\{p.Id:D}")),
                 PowerPlanOp.RemoveValue => !IsStored(op.Scheme, sub, setting, op.Ac),
+                PowerPlanOp.CreateKos or PowerPlanOp.ResetKos => List().Any(p => p.Id == op.Scheme) && KosPowerPlans.Find(op.Scheme) is { } kos
+                    && KosPowerPlans.Differences(kos, new WindowsPlanStore(), CpuType.Current(), CStates.Saved()).Count == 0,
                 PowerPlanOp.SetHidden => ((OwnAttributes(sub, setting) & 1) != 0) == op.Hidden,
                 _ => false,
             };

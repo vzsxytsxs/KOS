@@ -141,6 +141,21 @@ public class ElevatedPowerShellTests
     }
 
     [Fact]
+    public async Task EveryChildGetsProgramFilesFromWindows_WhateverTheCallerPasses()
+    {
+        var r = await ProcessRunner.RunAsync(Path.Combine(Environment.SystemDirectory, "cmd.exe"), "/d /c echo %ProgramFiles%;%ProgramW6432%",
+            environment: new Dictionary<string, string> { ["ProgramFiles"] = @"C:\planted", ["ProgramW6432"] = @"C:\planted" });
+        Assert.Equal(ProcessRunner.ProgramFilesFolder + ";" + ProcessRunner.ProgramFilesFolder, r.Output.Trim());
+        try
+        {
+            Environment.SetEnvironmentVariable("ProgramW6432", @"C:\planted");
+            ProcessRunner.PinOwnEnvironment();
+            Assert.Equal(ProcessRunner.ProgramFilesFolder, Environment.GetEnvironmentVariable("ProgramW6432"));
+        }
+        finally { Environment.SetEnvironmentVariable("ProgramW6432", ProcessRunner.ProgramFilesFolder); }
+    }
+
+    [Fact]
     public void TheInstallersScriptStartIsPinned()
     {
         var psi = Setup.Installer.StartInfo(@"C:\x\SpotX-run.ps1");

@@ -176,6 +176,10 @@ public sealed class PowerPageTests : IDisposable
                         var i = Plans.FindIndex(p => p.Id == op.Scheme);
                         Plans[i] = (op.Scheme, op.Name ?? Plans[i].Name, op.Description ?? Plans[i].Description);
                         break;
+                    case PowerPlanOp.CreateKos:
+                        Plans.Add((op.Scheme, KosPowerPlans.Find(op.Scheme)!.Name, "KOS"));
+                        foreach (var k in Values.Keys.Where(k => k.Item1 == PlanB).ToList()) Values[(op.Scheme, k.Item2, k.Item3)] = Values[k];
+                        break;
                     case PowerPlanOp.Delete: Plans.RemoveAll(p => p.Id == op.Scheme); break;
                     case PowerPlanOp.RemoveValue: NotStored.Add((op.Scheme, op.Setting, op.Ac)); break;
                     case PowerPlanOp.SetHidden: if (op.Hidden) HiddenOverride.Add(op.Setting); else HiddenOverride.Remove(op.Setting); break;
@@ -186,6 +190,13 @@ public sealed class PowerPageTests : IDisposable
         public bool Verify(PowerPlanOp op, DateTime startedUtc) => VerifyResult;
 
         public PowerSettingInfo ReadSetting(Guid scheme, Guid sub, Guid setting) { Log("readsetting"); return Meta(scheme, setting); }
+
+        public KosPowerPlan? Recommended { get; set; } = KosPowerPlans.All[0];
+        public List<KosPlanDifference> Differences { get; } = new();
+        public KosPowerPlan? KosRecommended() => Recommended;
+        public bool DifferencesFail { get; set; }
+        public IReadOnlyList<KosPlanDifference> KosDifferences(KosPowerPlan plan) => DifferencesFail ? throw new InvalidOperationException("no access") : Differences;
+        public IReadOnlyList<KosPlanSetting> KosSkipped(KosPowerPlan plan) => [plan.Settings[0]];
     }
 
     sealed class Rig
@@ -252,6 +263,118 @@ public sealed class PowerPageTests : IDisposable
         r.Page.SelectedPlan = r.Page.Plans.First(p => p.Id == id);
         await WaitUntil(() => r.Page.SelectedPlan?.Id == id && r.Page.PlanDescription == r.Svc.Plans.First(p => p.Id == id).Description);
         await Settle(r.Page);
+    }
+
+    // ---------- KOS plans ----------
+
+    [Fact]
+    public void HomeSaysAKosPlanMadeForAnotherProcessor()
+    {
+        KosPowerPlan intel = KosPowerPlans.All[0], ryzen = KosPowerPlans.All[2];
+        string Text(Guid id, string name, KosPowerPlan? mine) => HomeViewModel.PlanText(new PowerPlan(id, name, true), mine);
+        Assert.Equal("KOS Intel", Text(intel.Scheme, "KOS Intel", intel));
+        Assert.Equal(Txt.KosPlanWrongPc("KOS Ryzen", "KOS Intel"), Text(ryzen.Scheme, "KOS Ryzen", intel));
+        Assert.Equal(Txt.KosPlanWrongPc("KOS Ryzen", null), Text(ryzen.Scheme, "KOS Ryzen", null));
+        Assert.Equal("Balanced", Text(Guid.NewGuid(), "Balanced", intel));
+    }
+
+    static KosPlanRow Kos(Rig r, string id) => r.Page.KosPlans.Single(p => p.Plan.Id == id);
+
+    [Fact]
+    public async Task OnlyThePlanOfThisPcIsRecommendedAndNoneIsMadeByOpeningThePage()
+    {
+        var rig = await Shown();
+        Assert.Equal(["intel"], rig.Page.KosPlans.Where(p => p.IsRecommended).Select(p => p.Plan.Id));
+        Assert.DoesNotContain(Txt.KosPlanOtherPc, Kos(rig, "intel").Notes);
+        Assert.Contains(Txt.KosPlanOtherPc, Kos(rig, "ryzen").Notes);
+        Assert.Contains(Txt.KosPlanNotTried, Kos(rig, "ryzen").Notes);
+        Assert.All(rig.Page.KosPlans, p => Assert.False(p.IsInstalled || p.IsActive));
+        Assert.Null(rig.Page.KosWarning);
+        Assert.Empty(rig.Svc.Ops);
+    }
+
+    [Fact]
+    public async Task UseMakesThePlanOnceAndActivatesIt()
+    {
+        var rig = await Shown();
+        var row = Kos(rig, "intel");
+        await Run(rig.Page, row.UseCommand);
+
+        Assert.Equal((PowerPlanOp.CreateKos, row.Plan.Scheme), (Assert.Single(rig.Svc.Ops).Op, rig.Svc.Ops[0].Scheme));
+        Assert.Equal(row.Plan.Scheme, rig.Svc.Active);
+        Assert.True(row.IsActive);
+        Assert.False(row.UseCommand.CanExecute(null));
+        Assert.Equal(row.Plan.Scheme, rig.Page.SelectedPlan?.Id);
+
+        rig.Svc.Active = PlanA; // back to Balanced, then to the installed plan: it isn't made again, so its edits stay
+        await rig.Page.RefreshAsync();
+        await Run(rig.Page, row.UseCommand);
+        Assert.Single(rig.Svc.Ops);
+        Assert.Equal(row.Plan.Scheme, rig.Svc.Active);
+    }
+
+    [Fact]
+    public async Task APlanThatCannotBeMadeLeavesTheActiveOne()
+    {
+        var rig = await Shown();
+        rig.Svc.OpError = new InvalidOperationException("refused");
+        await Run(rig.Page, Kos(rig, "intel").UseCommand);
+        Assert.Empty(rig.Svc.Activated);
+        Assert.Equal(PlanA, rig.Svc.Active);
+        Assert.True(rig.Page.IsError);
+    }
+
+    [Fact]
+    public async Task APlanForAnotherProcessorWarnsOnceActive()
+    {
+        var rig = await Shown();
+        await Run(rig.Page, Kos(rig, "ryzen-x3d").UseCommand);
+        Assert.Contains(Txt.KosPlanX3D, rig.Page.Message);
+        Assert.Equal(Txt.KosPlanWrongPc("KOS Ryzen X3D", "KOS Intel"), rig.Page.KosWarning);
+    }
+
+    [Fact]
+    public async Task AnOpenedPlanSaysWhatDiffersAndResetPutsItBack()
+    {
+        var rig = await Shown();
+        var row = Kos(rig, "intel");
+        Assert.False(row.ResetCommand.CanExecute(null)); // not installed
+        await Run(rig.Page, row.UseCommand);
+        rig.Svc.Differences.Add(new(SubCpu, Boost, true, 0, 2));
+        row.IsOpen = true;
+        await WaitUntil(() => row.Differences.Count == 1);
+        Assert.Equal(Txt.KosPlanDifference("Boost mode", Txt.PowerAc, "Disabled", "Aggressive"), row.Differences[0]);
+        Assert.Contains(row.Plan.Settings[0].Name, row.Skipped);
+
+        await Run(rig.Page, row.ResetCommand);
+        Assert.Equal((PowerPlanOp.ResetKos, row.Plan.Scheme), (rig.Svc.Ops[^1].Op, rig.Svc.Ops[^1].Scheme));
+    }
+
+    [Fact]
+    public async Task AComparisonThatFailsSaysWhy_NotThatSomethingDiffers()
+    {
+        var rig = await Shown();
+        var row = Kos(rig, "intel");
+        await Run(rig.Page, row.UseCommand);
+        rig.Svc.DifferencesFail = true;
+        row.IsOpen = true;
+        await WaitUntil(() => row.DifferencesText == "no access");
+        Assert.Empty(row.Differences);
+
+        rig.Svc.DifferencesFail = false;
+        row.IsOpen = false;
+        row.IsOpen = true;
+        await WaitUntil(() => row.DifferencesText == Txt.KosPlanNoDifferences);
+    }
+
+    [Fact]
+    public async Task TheOlderKosPlanIsSaidToStay()
+    {
+        var rig = NewRig();
+        rig.Svc.Plans.Add((KosPowerPlans.Previous, "CoreVeeAir's", ""));
+        await rig.Page.RefreshAsync();
+        Assert.Contains(Txt.KosPlanPrevious, Kos(rig, "intel").Notes);
+        Assert.DoesNotContain(Txt.KosPlanPrevious, Kos(rig, "ryzen").Notes);
     }
 
     // ---------- reading ----------

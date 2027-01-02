@@ -277,13 +277,17 @@ public sealed partial class HomeViewModel
         ("spectre-meltdown", null), ("windows-update", null), ("uac", null), ("firewall", null),
     ];
 
+    /// <summary>The active plan's name; a KOS plan made for another processor says so (the processor or its BIOS settings changed: the plan doesn't change by itself).</summary>
+    internal static string PlanText(PowerPlan active, KosPowerPlan? mine) =>
+        KosPowerPlans.Find(active.Id) is not null && mine?.Scheme != active.Id ? Txt.KosPlanWrongPc(active.Name, mine?.Name) : active.Name;
+
     static List<StatusRow> ReadStatus()
     {
         var rows = new List<StatusRow>();
         try
         {
             var plan = PowerPlans.List().FirstOrDefault(p => p.IsActive);
-            if (plan is not null) rows.Add(new StatusRow(Txt.PowerPlan, plan.Name));
+            if (plan is not null) rows.Add(new StatusRow(Txt.PowerPlan, PlanText(plan, KosPowerPlans.ForThisPc())));
         }
         catch (Exception ex) { Log.Warn($"Home: reading the power plan failed: {ex.Message}"); }
         if (CpuPowerControl.Read() is { } cpu) rows.Add(new StatusRow(Txt.StatusCpuFrequency, cpu.Describe()));

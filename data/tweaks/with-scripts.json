@@ -542,10 +542,10 @@
     "measurable": true,
     "kind": "choice",
     "name": "Power saving profile",
-    "description": "Desktop turns off USB/PCI device power saving, \"Allow the computer to turn off this device\", sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver's values back) and activates the Balanced plan.",
+    "description": "Desktop turns off USB/PCI device power saving, \"Allow the computer to turn off this device\", sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan for this processor. Laptop turns power saving back on (sound devices get their driver's values back) and activates the Balanced plan.",
     "pt": {
       "name": "Perfil de economia de energia",
-      "description": "Desktop desliga a economia de energia dos dispositivos USB/PCI, \"O computador pode desligar o dispositivo para economizar energia\", o desligamento dos dispositivos de som em silêncio, o gerenciamento de energia do link PCIe, os tempos limite de ociosidade do disco e do NVMe, o gerenciamento de energia do link AHCI, a hibernação e o Power Throttling, e ativa o plano do KOS (co.pow). Notebook religa a economia de energia (os dispositivos de som recebem de volta os valores do driver) e ativa o plano Equilibrado.",
+      "description": "Desktop desliga a economia de energia dos dispositivos USB/PCI, \"O computador pode desligar o dispositivo para economizar energia\", o desligamento dos dispositivos de som em silêncio, o gerenciamento de energia do link PCIe, os tempos limite de ociosidade do disco e do NVMe, o gerenciamento de energia do link AHCI, a hibernação e o Power Throttling, e ativa o plano do KOS para este processador. Notebook religa a economia de energia (os dispositivos de som recebem de volta os valores do driver) e ativa o plano Equilibrado.",
       "options": {"desktop": "Desktop", "laptop": "Notebook"}
     },
     "page": "power",
@@ -562,8 +562,8 @@
       {"type": "custom", "class": "PowerSetting", "args": [{"guid": "0012ee47-9041-4b5d-9b77-535fba8b1442"}, {"guid": "d639518a-e56d-4345-8af2-b9f32fb26109"}, "Primary NVMe idle timeout"], "targets": {"desktop": "0", "laptop": {"any": true}}}
     ],
     "scripts": {
-      "desktop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D", "args": "desktop"},
-      "laptop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D", "args": "laptop"}
+      "desktop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "A12B9BE9BC07631237DB595125E42A263A0E3D1CE50F9909F0C4EBDC99DACC54", "args": "desktop"},
+      "laptop": {"path": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat", "sha256": "A12B9BE9BC07631237DB595125E42A263A0E3D1CE50F9909F0C4EBDC99DACC54", "args": "laptop"}
     },
     "requiresReboot": true,
     "source": "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"

@@ -129,6 +129,11 @@
       "why": { "en": "For Ryzen processors with two CCDs and 3D V-Cache: Windows may park the CCD the game doesn't use.", "pt": "Para processadores Ryzen com dois CCDs e 3D V-Cache: o Windows pode estacionar o CCD que o jogo não usa." },
       "settings": [
         {
+          "name": "Processor idle disable", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "5d76a2ca-e8c0-402f-a133-2158492d58ad", "ac": 0,
+          "why": { "en": "Idle states (C-states) on: a parked CCD has to be able to rest.", "pt": "Estados ociosos (C-states) ligados: um CCD estacionado precisa poder repousar." },
+          "source": "KOS's own decision: Microsoft has no page about this setting"
+        },
+        {
           "name": "Core parking minimum cores", "subgroup": "54533251-82be-4824-96c1-47b60b740d00", "setting": "0cc5b647-c1df-4637-891a-dec35c318583", "ac": 0,
           "why": { "en": "Parking allowed. Written because Windows' Balanced plan can have it off (100%).", "pt": "Estacionamento permitido. Gravado porque o plano Equilibrado do Windows pode trazê-lo desligado (100%)." },
           "source": "https://learn.microsoft.com/en-us/windows-hardware/customize/power-settings/options-for-core-parking-cpmincores"

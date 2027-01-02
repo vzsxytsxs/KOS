@@ -41,6 +41,9 @@ public static class ProcessRunner
     /// </summary>
     public static string WindowsFolder => Path.GetDirectoryName(Environment.SystemDirectory)!;
 
+    /// <summary>Program Files as Windows reports it, pinned for the same reason. ProgramW6432 is the one that counts: Windows gives a child's ProgramFiles its value.</summary>
+    public static string ProgramFilesFolder => Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+
     /// <summary>
     /// The same pin in this process's own environment, as soon as KosToolbox.Core loads (Toolbox, Firewall, Governor, Engine, Builder): what an
     /// app starts without ProcessRunner (an installer, an uninstaller or a tool through ShellExecute) inherits it, and so does any PowerShell
@@ -56,6 +59,8 @@ public static class ProcessRunner
         Environment.SetEnvironmentVariable("PSModulePath", SystemModulePath);
         Environment.SetEnvironmentVariable("windir", WindowsFolder);
         Environment.SetEnvironmentVariable("SystemRoot", WindowsFolder);
+        Environment.SetEnvironmentVariable("ProgramFiles", ProgramFilesFolder);
+        Environment.SetEnvironmentVariable("ProgramW6432", ProgramFilesFolder);
     }
 
     /// <summary>
@@ -87,6 +92,7 @@ public static class ProcessRunner
         // A powershell.exe child (or one a script starts) loads modules only from Windows' folders, never from the user's. Last: no caller overrides it.
         psi.Environment["PSModulePath"] = SystemModulePath;
         psi.Environment["windir"] = psi.Environment["SystemRoot"] = WindowsFolder;
+        psi.Environment["ProgramFiles"] = psi.Environment["ProgramW6432"] = ProgramFilesFolder;
         using var p = new Process { StartInfo = psi };
         var output = new StringBuilder();
         void Received(string? line)

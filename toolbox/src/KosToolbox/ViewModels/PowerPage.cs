@@ -202,6 +202,66 @@ public sealed class PowerGroupViewModel(string name, bool hidden, IReadOnlyList<
     internal void Changed() => Raise(nameof(CountText));
 }
 
+/// <summary>One of the KOS power plans on the Power page: whether it is for this PC and installed, and what differs from how KOS makes it.</summary>
+public sealed class KosPlanRow : ObservableObject
+{
+    readonly PowerPageViewModel _page;
+    bool _isOpen, _recommended, _installed, _active, _otherPc, _previous;
+    IReadOnlyList<string> _differences = Array.Empty<string>();
+    string? _skipped, _error;
+
+    internal KosPlanRow(PowerPageViewModel page, KosPowerPlan plan)
+    {
+        _page = page;
+        Plan = plan;
+        UseCommand = new AsyncCommand(() => _page.UseKosAsync(this), () => !_page.IsBusy && !IsActive);
+        ResetCommand = new AsyncCommand(() => _page.ResetKosAsync(this), () => !_page.IsBusy && IsInstalled);
+    }
+
+    public KosPowerPlan Plan { get; }
+    public string Name => Plan.Name;
+    /// <summary>What UI Automation (a screen reader) reads for the item: its container has no other name.</summary>
+    public override string ToString() => Name;
+    public ICommand UseCommand { get; }
+    public ICommand ResetCommand { get; }
+    public bool IsRecommended => _recommended;
+    public bool IsInstalled => _installed;
+    public bool IsActive => _active;
+    public string Line => Plan.Why;
+    public string UseText => _active ? Txt.Active : Txt.KosPlanUse;
+    public IReadOnlyList<string> Differences => _differences;
+    public string DifferencesText => _error ?? (!_installed ? Txt.KosPlanNotInstalled : _differences.Count == 0 ? Txt.KosPlanNoDifferences : Txt.KosPlanDifferences(_differences.Count));
+    public string? Skipped => _skipped;
+    /// <summary>What to know before using it: made for another processor, never tried on a real one, the X3D's cores, the older KOS plan that stays.</summary>
+    public string Notes => string.Join("\n", new[]
+    {
+        _otherPc ? Txt.KosPlanOtherPc : null,
+        Plan.Id == "intel" ? null : Txt.KosPlanNotTried,
+        Plan.Id == "ryzen-x3d" ? Txt.KosPlanX3D : null,
+        _recommended && _previous ? Txt.KosPlanPrevious : null,
+    }.Where(s => s is not null));
+    public bool IsOpen { get => _isOpen; set { if (Set(ref _isOpen, value) && value) MainViewModel.Fire(_page.LoadKosAsync(this)); } }
+
+    internal void Update(KosPowerPlan? recommended, IReadOnlyList<PowerPlan> installed)
+    {
+        _recommended = recommended?.Id == Plan.Id;
+        _otherPc = !_recommended;
+        _installed = installed.Any(p => p.Id == Plan.Scheme);
+        _active = installed.Any(p => p.Id == Plan.Scheme && p.IsActive);
+        _previous = installed.Any(p => p.Id == KosPowerPlans.Previous);
+        Raise(string.Empty);
+    }
+
+    /// <param name="error">Why the comparison couldn't be made.</param>
+    internal void Show(IReadOnlyList<string> differences, IReadOnlyList<KosPlanSetting> skipped, string? error = null)
+    {
+        _error = error;
+        _differences = differences;
+        _skipped = skipped.Count == 0 ? null : Txt.KosPlanSkipped(string.Join(", ", skipped.Select(s => s.Name)));
+        Raise(string.Empty);
+    }
+}
+
 /// <summary>
 /// Power page: KOS profiles (catalog) and the editor of the selected plan. The edited plan is
 /// separate from the active plan. Changes stay pending until Apply and are confirmed by re-reading the plan.
@@ -234,7 +294,7 @@ public sealed class PowerPageViewModel : PageViewModel
         Profiles = profiles.GroupBy(i => i.Group ?? "").Select(g => new GroupViewModel(g.Key, g.ToList())).ToList();
         Modes = new[] { new OptionItem("ac", Txt.PowerAc) { IsSelected = true }, new OptionItem("dc", Txt.PowerDc) };
         SelectModeCommand = new RelayCommand(p => IsAc = (string)p! == "ac");
-        ActivateCommand = new AsyncCommand(ActivateAsync, () => !_busy && _plan is { IsActive: false });
+        ActivateCommand = new AsyncCommand(() => ActivateAsync(_plan!), () => !_busy && _plan is { IsActive: false });
         ApplyCommand = new AsyncCommand(() => ApplyAsync(), () => !_busy && _pendingCount > 0 && !AllSettings.Any(s => s.HasError));
         DiscardCommand = new RelayCommand(Discard, () => !_busy && _pendingCount > 0);
         ClearSearchCommand = new RelayCommand(() => SearchText = "");
@@ -244,6 +304,7 @@ public sealed class PowerPageViewModel : PageViewModel
         ImportCommand = new AsyncCommand(ImportAsync, () => !_busy);
         ExportCommand = new AsyncCommand(ExportAsync, () => !_busy && _plan is not null);
         RestoreDefaultsCommand = new AsyncCommand(RestoreDefaultsAsync, () => !_busy);
+        KosPlans = KosPowerPlans.All.Select(p => new KosPlanRow(this, p)).ToList();
         Filters = [new("all", Txt.PowerFilterAll), new("changed", Txt.PowerFilterChanged)];
         _filter = Filters[0];
         // The bar's Apply is always there: the page's own guard (busy, a wrong entry) runs inside it, and a wrong entry says why.
@@ -257,6 +318,10 @@ public sealed class PowerPageViewModel : PageViewModel
 
     public override bool ScrollsItself => true;
     public IReadOnlyList<GroupViewModel> Profiles { get; }
+    public IReadOnlyList<KosPlanRow> KosPlans { get; }
+    string? _kosWarning;
+    /// <summary>The active KOS plan was made for another type of processor (the processor or its BIOS settings changed).</summary>
+    public string? KosWarning { get => _kosWarning; private set => Set(ref _kosWarning, value); }
     public IReadOnlyList<OptionItem> Modes { get; }
     public ObservableCollection<PlanItem> Plans { get; } = new();
     public ICommand SelectModeCommand { get; }
@@ -354,7 +419,10 @@ public sealed class PowerPageViewModel : PageViewModel
     {
         try
         {
-            var plans = await Task.Run(_svc.List);
+            var (plans, recommended) = await Task.Run(() => (_svc.List(), _svc.KosRecommended()));
+            foreach (var row in KosPlans) row.Update(recommended, plans);
+            KosWarning = KosPlans.FirstOrDefault(r => r.IsActive) is { IsRecommended: false } other ? Txt.KosPlanWrongPc(other.Name, recommended?.Name) : null;
+            foreach (var row in KosPlans.Where(r => r.IsOpen)) await LoadKosAsync(row);
             var keep = _plan?.Id;
             Plans.Clear();
             foreach (var p in plans) Plans.Add(new PlanItem(p.Id, p.Name, p.IsActive));
@@ -434,9 +502,8 @@ public sealed class PowerPageViewModel : PageViewModel
         Message = null;
     }
 
-    async Task ActivateAsync()
+    async Task ActivateAsync(PlanItem plan)
     {
-        var plan = _plan!;
         IsBusy = true;
         IsError = false;
         try
@@ -492,6 +559,50 @@ public sealed class PowerPageViewModel : PageViewModel
             return false;
         }
         finally { IsBusy = false; }
+    }
+
+    // ---------- KOS plans ----------
+
+    /// <summary>Makes the plan when it isn't installed (an installed one may have been edited: kept as it is), then activates it.</summary>
+    internal async Task UseKosAsync(KosPlanRow row)
+    {
+        if (BlockedByPending()) return;
+        var plan = row.Plan;
+        if (row.IsInstalled || await RunOpAsync(new PowerPlanOp { Op = PowerPlanOp.CreateKos, Scheme = plan.Scheme }, Txt.PlanCopied(plan.Name)))
+        {
+            await ActivateAsync(new PlanItem(plan.Scheme, plan.Name, false));
+            if (!IsError && plan.Id == "ryzen-x3d") Message += " " + Txt.KosPlanX3D;
+            await ReloadAsync(plan.Scheme);
+        }
+        else await ReloadAsync();
+    }
+
+    internal async Task ResetKosAsync(KosPlanRow row)
+    {
+        if (BlockedByPending()) return;
+        await RunOpAsync(new PowerPlanOp { Op = PowerPlanOp.ResetKos, Scheme = row.Plan.Scheme }, Txt.KosPlanReset(row.Name));
+        await ReloadAsync();
+    }
+
+    internal async Task LoadKosAsync(KosPlanRow row)
+    {
+        try
+        {
+            var (lines, skipped) = await Task.Run(() => (row.IsInstalled ? _svc.KosDifferences(row.Plan).Select(Describe).ToList() : new List<string>(), _svc.KosSkipped(row.Plan)));
+            row.Show(lines, skipped);
+        }
+        catch (Exception ex)
+        {
+            Log.Error($"Comparing {row.Name} failed", ex);
+            row.Show([], [], ex.Message);
+        }
+
+        string Describe(KosPlanDifference d)
+        {
+            var info = _svc.ReadSetting(row.Plan.Scheme, d.Subgroup, d.Setting);
+            string Value(uint v) => info.Choices.FirstOrDefault(c => c.Value == v)?.Label ?? (info.Units.Length > 0 ? $"{v} {info.Units}" : $"{v}");
+            return Txt.KosPlanDifference(info.Name, d.Ac ? Txt.PowerAc : Txt.PowerDc, Value(d.Now), Value(d.Original));
+        }
     }
 
     // ---------- Comparison ----------

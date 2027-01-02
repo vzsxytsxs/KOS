@@ -6,19 +6,25 @@
     "type": "tweak",
     "id": "processor-idle",
     "measurable": true,
-    "kind": "toggle",
-    "name": "Processor idle states",
-    "description": "Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat).",
+    "kind": "choice",
+    "name": "Processor idle states (C-states)",
+    "description": "Whether the processor's cores rest when they have nothing to do, in the active power plan (plugged in). Automatic follows the KOS table: off on an Intel without E-cores whose cores have one thread each, on for every other processor. Off: a core doesn't have to wake up, but there is more heat and power use with the PC idle, CPU use can show near 100% in some programs, and the boost is lower when only a few cores work. With Hyper-Threading or SMT leave it on: a thread that waits without resting takes its core's resources from the other one.",
     "pt": {
-      "name": "Estados ociosos do processador",
-      "description": "Permite que a CPU entre em estados de economia de energia quando ociosa, no plano de energia ativo (na tomada). Desativar mantém a CPU sempre ativa (mais consumo de energia e calor)."
+      "name": "Estados ociosos do processador (C-states)",
+      "description": "Se os núcleos do processador repousam quando não têm nada a fazer, no plano de energia ativo (na tomada). Automático segue a tabela do KOS: desligado em um Intel sem E-cores cujos núcleos têm uma thread cada, ligado em todos os outros processadores. Desligado: o núcleo não precisa acordar, mas há mais calor e consumo com o PC parado, o uso de CPU pode aparecer perto de 100% em alguns programas e o boost é menor quando só poucos núcleos trabalham. Com Hyper-Threading ou SMT, deixe ligado: uma thread que espera sem repousar tira recursos do núcleo que divide com a outra.",
+      "options": {"auto": "Automático", "off": "Desligado", "on": "Ligado"}
     },
     "page": "power",
     "group": "KOS profiles",
-    "settings": [
-      {"type": "custom", "class": "PowerSetting", "args": [{"guid": "54533251-82be-4824-96c1-47b60b740d00"}, {"guid": "5d76a2ca-e8c0-402f-a133-2158492d58ad"}, "Processor idle disable"], "targets": {"on": "0", "off": "1"}}
+    "options": [
+      {"key": "auto", "label": "Automatic"},
+      {"key": "off", "label": "Off"},
+      {"key": "on", "label": "On"}
     ],
-    "source": "Setup\\4-Tweaking\\PowerPlan\\enable-idle.bat, disable-idle.bat"
+    "settings": [
+      {"type": "custom", "class": "CStatesSetting", "args": [], "targets": {"auto": "auto", "off": "off", "on": "on"}}
+    ],
+    "source": "data\\power-plans.json; Setup\\4-Tweaking\\PowerPlan\\enable-idle.bat, disable-idle.bat"
   },
   {
     "type": "tweak",

@@ -15,6 +15,25 @@ public static partial class Txt
     public static string ReleasePinNoVersion => L("This Windows doesn't report its version (DisplayVersion).", "Este Windows não informa a versão dele (DisplayVersion).");
     public static string HibernateFailed(string arg, int code, string output) => L($"powercfg /hibernate {arg} failed (exit code {code}): {output}", $"powercfg /hibernate {arg} falhou (código de saída {code}): {output}");
 
+    // ---------- KOS plans ----------
+    public static string KosPlans => L("KOS power plans", "Planos de energia do KOS");
+    public static string KosPlanRecommended => L("Recommended for this PC", "Recomendado para este PC");
+    public static string KosPlanUse => L("Use", "Usar");
+    public static string KosPlanResetButton => L("Put the KOS values back", "Voltar aos valores do KOS");
+    public static string KosPlanReset(string name) => L($"\"{name}\" is back to the KOS values (verified).", $"\"{name}\" voltou aos valores do KOS (verificado).");
+    public static string KosPlanNotInstalled => L("Not installed. Use makes it and activates it.", "Não instalado. Usar cria o plano e o ativa.");
+    public static string KosPlanNoDifferences => L("Every value is as KOS makes it.", "Todos os valores estão como o KOS os cria.");
+    public static string KosPlanDifferences(int n) => n == 1 ? L("1 value differs from the KOS one:", "1 valor difere do original do KOS:") : L($"{n} values differ from the KOS ones:", $"{n} valores diferem dos originais do KOS:");
+    public static string KosPlanDifference(string name, string source, string now, string original) => L($"{name}, {source}: {now} (KOS: {original})", $"{name}, {source}: {now} (KOS: {original})");
+    public static string KosPlanSkipped(string names) => L($"This Windows doesn't have these settings, so they are not written: {names}.", $"Este Windows não tem estas configurações, então elas não são gravadas: {names}.");
+    public static string KosPlanOtherPc => L("It wasn't made for this PC's processor. You can use it all the same.", "Ele não foi feito para o processador deste PC. Você pode usar mesmo assim.");
+    public static string KosPlanNotTried => L("KOS hasn't been able to try this plan on a PC with this processor yet.", "O KOS ainda não pôde testar este plano em um PC com este processador.");
+    public static string KosPlanX3D => L("The plan alone doesn't keep the game on the CCD with 3D V-Cache, because KOS turns off parts AMD uses for that. In KOS Governor, set Cores for games to 3D V-Cache CCD.", "O plano sozinho não mantém o jogo no CCD com 3D V-Cache, porque o KOS desliga partes que a AMD usa para isso. No KOS Governor, escolha CCD com 3D V-Cache em Núcleos para jogos.");
+    public static string KosPlanPrevious => L("The KOS plan you already have stays as it is, with your changes.", "O plano do KOS que você já tem fica como está, com as suas mudanças.");
+    public static string KosPlanWrongPc(string active, string? recommended) => recommended is null
+        ? L($"{active} is active, but it wasn't made for this PC's processor.", $"{active} está ativo, mas não foi feito para o processador deste PC.")
+        : L($"{active} is active, but the plan for this PC's processor is {recommended}.", $"{active} está ativo, mas o plano para o processador deste PC é o {recommended}.");
+
     // ---------- Manage plans ----------
     public static string PowerNameInvalid(int max) => L($"Enter a name of 1 to {max} characters, not starting with @, without line breaks or spaces at the start or end.", $"Digite um nome de 1 a {max} caracteres, sem começar com @, sem quebras de linha nem espaços no início ou no fim.");
     public static string PowerDescriptionInvalid(int max) => L($"The description can have up to {max} characters, not starting with @, without line breaks or spaces at the start or end.", $"A descrição pode ter até {max} caracteres, sem começar com @, sem quebras de linha nem espaços no início ou no fim.");
