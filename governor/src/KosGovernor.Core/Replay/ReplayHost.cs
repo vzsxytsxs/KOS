@@ -38,11 +38,13 @@ internal sealed class ReplayHost : IDisposable
     public ReplayHost(Func<GovernorConfig> config, Func<bool> gamemode, Func<PerGameSettings?> game, Func<IntPtr> gameWindow, Action<string, string, bool> notice)
     {
         (_config, _gamemode, _game, _gameWindow, _notice) = (config, gamemode, game, gameWindow, notice);
-        _keys = new HotkeyThread("Replay keys", (title, text) => notice(title, text, true));
+        _keys = new HotkeyThread("Replay keys", EngineTask.Replay, (title, text) => notice(title, text, true));
     }
 
     /// <summary>The status window's and the panel's line.</summary>
     public string State => _state();
+    /// <summary>KosReplay.exe's process; 0 while it doesn't run.</summary>
+    public int Pid => _running?.Pid ?? 0;
     public bool Recording => _running is { Ready: true };
     /// <summary>The clip length in seconds (the phone saves at most one clip per length).</summary>
     public int ClipSeconds => _config().Replay.Seconds;
@@ -180,7 +182,7 @@ internal sealed class ReplayHost : IDisposable
             }
             catch { job.Dispose(); throw; }
             var r = new Running { Job = job, Input = input, Output = output, Signature = signature, Pid = pid };
-            new Thread(() => Read(r)) { IsBackground = true, Name = "KOS Replay" }.Start();
+            new Thread(() => { using (TaskMeter.Own(EngineTask.Replay)) Read(r); }) { IsBackground = true, Name = "KOS Replay" }.Start();
             Log.Info($"Instant replay: KosReplay.exe started (pid {pid}).");
             return r;
         }

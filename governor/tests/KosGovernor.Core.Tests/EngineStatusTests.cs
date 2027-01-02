@@ -14,18 +14,18 @@ public class EngineStatusTests
     /// <summary>Runs with a fake cycle counter and a fake private-bytes reading, both advanced by the test.</summary>
     static void WithFakeClock(Action<Action<long, long>> test)
     {
-        var (cycles, bytes) = (TaskMeter.ThreadCycles, TaskMeter.PrivateBytes);
+        var (cycles, process, bytes) = (TaskMeter.ThreadCycles, TaskMeter.ProcessCycles, TaskMeter.PrivateBytes);
         long c = 0, b = 0;
         try
         {
             TaskMeter.Reset();
-            TaskMeter.ThreadCycles = () => c;
+            TaskMeter.ThreadCycles = TaskMeter.ProcessCycles = () => c;
             TaskMeter.PrivateBytes = () => b;
             test((dc, db) => { c += dc; b += db; });
         }
         finally
         {
-            (TaskMeter.ThreadCycles, TaskMeter.PrivateBytes) = (cycles, bytes);
+            (TaskMeter.ThreadCycles, TaskMeter.ProcessCycles, TaskMeter.PrivateBytes) = (cycles, process, bytes);
             TaskMeter.On = false;
             TaskMeter.Reset();
         }
@@ -84,6 +84,130 @@ public class EngineStatusTests
         Assert.Equal(new[] { 1.0, 0.5, 0.0 }, shares);
         Assert.All(TaskMeter.Shares(new long[] { 5 }, 0, 2.0), s => Assert.Equal(0, s)); // nothing ran
         Assert.Equal(2.0, TaskMeter.Shares(new long[] { 1500 }, 1000, 2.0)[0]); // never above the process itself
+    }
+
+    [Fact]
+    public void AThreadOfATaskCountsForItWholeExceptAnotherTasksScopes() => WithFakeClock(work =>
+    {
+        var thread = new Thread(() =>
+        {
+            using var own = TaskMeter.Own(EngineTask.Phone);
+            work(100, 0); // in no scope, with the window closed: counted all the same
+            TaskMeter.On = true;
+            using (TaskMeter.Measure(EngineTask.Phone)) // its own scope isn't counted twice
+            {
+                work(30, 0);
+                using (TaskMeter.Measure(EngineTask.Peripherals)) work(7, 0);
+            }
+        });
+        thread.Start();
+        thread.Join();
+        Assert.Equal(130, TaskMeter.TaskCycles(EngineTask.Phone));
+        Assert.Equal(7, TaskMeter.TaskCycles(EngineTask.Peripherals));
+        using (TaskMeter.Measure(EngineTask.Rules)) work(5, 0); // this thread is nobody's
+        Assert.Equal((130L, 5L), (TaskMeter.TaskCycles(EngineTask.Phone), TaskMeter.TaskCycles(EngineTask.Rules)));
+    });
+
+    [Fact]
+    public void MemoryTakenWhileOtherThreadsWorkIsNobodys() => WithFakeClock(work =>
+    {
+        long others = 0;
+        var mine = TaskMeter.ThreadCycles;
+        TaskMeter.ProcessCycles = () => mine() + others;
+        using (TaskMeter.Measure(EngineTask.Shell)) { work(100, 17_000_000); others += 400; } // the engine's start: everything opens at once
+        Assert.Equal((100L, 0L), (TaskMeter.TaskCycles(EngineTask.Shell), TaskMeter.TaskBytes(EngineTask.Shell)));
+        TaskMeter.On = true;
+        using (TaskMeter.Measure(EngineTask.Shell)) { work(100, 2_000_000); others += 10; }
+        Assert.Equal(2_000_000, TaskMeter.TaskBytes(EngineTask.Shell));
+    });
+
+    [Fact]
+    public void AStepThatTakesMemoryIsMeasuredWithTheWindowClosed() => WithFakeClock(work =>
+    {
+        using (TaskMeter.Measure(EngineTask.Phone)) work(0, 10); // the server's start, its first run
+        using (TaskMeter.Measure(EngineTask.Phone, always: true)) work(0, 20_000); // a phone connects: the sensors open
+        using (TaskMeter.Measure(EngineTask.Phone)) work(0, 500);
+        Assert.Equal(20_010, TaskMeter.TaskBytes(EngineTask.Phone));
+    });
+
+    /// <summary>Windows' process times move 15.6 ms at a time: an engine that works for 3 ms read as 0 %, and so did all its tasks.</summary>
+    [Fact]
+    public void AFewMillisecondsOfWorkAreNotZero()
+    {
+        TaskMeter.Reset();
+        TaskMeter.On = true;
+        try
+        {
+            for (var i = 0; i < 5; i++)
+            {
+                var meter = TaskMeter.Start();
+                var all = System.Diagnostics.Stopwatch.StartNew();
+                double worked;
+                using (TaskMeter.Measure(EngineTask.Phone))
+                {
+                    while (all.Elapsed.TotalMilliseconds < 3) { }
+                    worked = all.Elapsed.TotalMilliseconds;
+                }
+                Thread.Sleep(20);
+                var sample = meter.Take();
+                var most = worked / all.Elapsed.TotalMilliseconds / Environment.ProcessorCount * 100;
+                var cpu = sample.Tasks[(int)EngineTask.Phone].CpuPercent;
+                Assert.InRange(cpu, most / 100, most * 2); // below it when another program took the processor meanwhile
+                Assert.True(sample.CpuPercent >= cpu);
+            }
+        }
+        finally { TaskMeter.On = false; TaskMeter.Reset(); }
+    }
+
+    [Fact]
+    public void CyclesAreAPercentOfAllProcessorsOverTheWallTime()
+    {
+        long second = System.Diagnostics.Stopwatch.Frequency;
+        var one = TaskMeter.Percent(1_000_000_000, second);
+        Assert.Equal(one * 2, TaskMeter.Percent(2_000_000_000, second), 6);
+        Assert.Equal(one / 10, TaskMeter.Percent(1_000_000_000, second * 10), 6);
+        Assert.Equal(0, TaskMeter.Percent(5, 0));
+    }
+
+    [Fact]
+    public void ATaskWithAProgramOfItsOwnShowsThatProgram()
+    {
+        var tasks = new TaskMeter.Usage[Enum.GetValues<EngineTask>().Length];
+        tasks[(int)EngineTask.Bar] = new(0.02, 300_000); // the engine's part: starting it, handing it the readings
+        var view = EngineStatus.Build(new EngineFacts { Bar = "On", BarProcess = new(0.10, 60_000_000) }, new TaskMeter.Sample(0.05, 20_000_000, tasks));
+        var bar = view.Lines.Single(l => l.Name == "Taskbar widget");
+        Assert.Equal(("On · its own process, KosBar.exe", 60_000_000L, false), (bar.State, bar.Bytes, bar.Estimate));
+        Assert.Equal(0.12, bar.CpuPercent!.Value, 6);
+        var rest = view.Lines.Single(l => l.Name == "Everything else"); // the engine's own total: that program isn't in it
+        Assert.Equal((0.03, 19_700_000L), (Math.Round(rest.CpuPercent!.Value, 6), rest.Bytes));
+        Assert.Equal(20_000_000, view.PrivateBytes);
+
+        var off = EngineStatus.Build(new EngineFacts(), new TaskMeter.Sample(0.05, 20_000_000, tasks)).Lines.Single(l => l.Name == "Taskbar widget");
+        Assert.Equal(("Off", true), (off.State, off.Estimate));
+    }
+
+    [Fact]
+    public void AnotherProcessIsReadAndAGoneOneIsNothing()
+    {
+        var other = new TaskMeter.OtherProcess();
+        Assert.Null(other.Read(0));
+        Assert.Equal(0, other.Read(Environment.ProcessId)!.Value.CpuPercent); // from here
+        for (var spin = System.Diagnostics.Stopwatch.StartNew(); spin.ElapsedMilliseconds < 20;) { }
+        var read = other.Read(Environment.ProcessId)!.Value;
+        Assert.True(read.CpuPercent > 0);
+        Assert.InRange(read.Bytes, 1_000_000, 50_000_000_000);
+        Assert.Null(other.Read(0));
+    }
+
+    [Fact]
+    public void AMemoryThatCantBeToldApartIsNotShownAsZero()
+    {
+        var tasks = new TaskMeter.Usage[Enum.GetValues<EngineTask>().Length];
+        tasks[(int)EngineTask.Phone] = new(0.01, 0); // what it uses came from memory the engine already had
+        tasks[(int)EngineTask.Rules] = new(0.01, 2_000_000);
+        var view = EngineStatus.Build(new EngineFacts { PhoneApi = true, PhoneClients = 1 }, new TaskMeter.Sample(0.1, 20_000_000, tasks));
+        Assert.Null(view.Lines.Single(l => l.Name == "Phone API").Bytes);
+        Assert.Equal(2_000_000, view.Lines.Single(l => l.Name == "Process rules").Bytes);
     }
 
     [Fact]

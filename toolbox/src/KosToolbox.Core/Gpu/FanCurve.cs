@@ -83,6 +83,9 @@ public sealed class FanCurveController
     /// <summary>An NVAPI write didn't read back on this card: NVML from then on.</summary>
     volatile bool _nvapiRefused;
 
+    /// <summary>KOS Engine's: opened around each reading, so its status window counts the loop's work.</summary>
+    public static Func<IDisposable>? Measured;
+
     public bool Running { get { lock (_gate) return _cts is not null; } }
     public string? BusId { get; private set; }
     public int? Temperature { get; private set; }
@@ -125,24 +128,28 @@ public sealed class FanCurveController
         var ct = cts.Token;
         int? current = null;
         var refTemp = 0;
+        void Reading()
+        {
+            var temp = (int)(GpuTuner.ReadTemperature(busId, nvapi) ?? throw new InvalidOperationException(Txt.FanCurveNoTemperature));
+            var (next, nextRef) = FanCurve.Step(current, refTemp, temp, points, hysteresis);
+            // Writes on every reading, not only when the % changes: if something returns the fans to the driver's automatic mode
+            // (another write to the card, the driver, another program), the curve takes control back the next second.
+            GpuTuner.SetFans(busId, (uint)next, nvapi);
+            if (nvapi && current is null && !Nvapi.FansAt(busId, (uint)next))
+            {
+                _nvapiRefused = true; // the host's next start (10 s) uses NVML
+                throw new InvalidOperationException($"NVAPI didn't keep the fans at {next}%; the curve switches to NVML.");
+            }
+            (current, refTemp) = (next, nextRef);
+            Temperature = temp;
+            Percent = current;
+            Changed?.Invoke();
+        }
         try
         {
             while (!ct.IsCancellationRequested)
             {
-                var temp = (int)(GpuTuner.ReadTemperature(busId, nvapi) ?? throw new InvalidOperationException(Txt.FanCurveNoTemperature));
-                var (next, nextRef) = FanCurve.Step(current, refTemp, temp, points, hysteresis);
-                // Writes on every reading, not only when the % changes: if something returns the fans to the driver's automatic mode
-                // (another write to the card, the driver, another program), the curve takes control back the next second.
-                GpuTuner.SetFans(busId, (uint)next, nvapi);
-                if (nvapi && current is null && !Nvapi.FansAt(busId, (uint)next))
-                {
-                    _nvapiRefused = true; // the host's next start (10 s) uses NVML
-                    throw new InvalidOperationException($"NVAPI didn't keep the fans at {next}%; the curve switches to NVML.");
-                }
-                (current, refTemp) = (next, nextRef);
-                Temperature = temp;
-                Percent = current;
-                Changed?.Invoke();
+                using (Measured?.Invoke()) Reading();
                 await Task.Delay(TimeSpan.FromSeconds(1), ct).ConfigureAwait(false);
             }
         }

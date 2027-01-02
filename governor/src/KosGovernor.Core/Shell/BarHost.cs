@@ -39,6 +39,8 @@ internal sealed class BarHost : IDisposable
 
     /// <summary>Off, on, starting, or why it gave up, in the user's language (the status window's line).</summary>
     public string State => _state;
+    /// <summary>KosBar.exe's process; 0 while it doesn't run.</summary>
+    public int Pid => _pid;
 
     public void Start()
     {
@@ -48,6 +50,7 @@ internal sealed class BarHost : IDisposable
 
     void Loop()
     {
+        using var own = TaskMeter.Own(EngineTask.Bar);
         var channel = new Lazy<BarChannel>(() => new BarChannel(), LazyThreadSafetyMode.PublicationOnly); // a failed section is tried again, not cached
         do
         {
@@ -99,7 +102,7 @@ internal sealed class BarHost : IDisposable
         if (!_handed && (_handed = channel.Value.HandTo(_process, _pid))) Log.Info("KOS Bar: its readings channel handed to KosBar.exe.");
         _state = _handed ? Txt.On : Txt.BarStarting;
         var wantsReadings = (parts & (PartGpu | PartTemperatures)) != 0;
-        if (wantsReadings != _sampled) { _sampling(wantsReadings); _sampled = wantsReadings; }
+        if (wantsReadings != _sampled) { using (TaskMeter.Measure(EngineTask.Bar, always: true)) _sampling(wantsReadings); _sampled = wantsReadings; }
         var (gpu, gpuTemp, cpuTemp) = wantsReadings ? _readings() : (-1, -1, -1);
         channel.Value.Write((ulong)Environment.TickCount64, gpu, gpuTemp, cpuTemp, Batteries(PeripheralBatteryMonitor.Devices));
     }

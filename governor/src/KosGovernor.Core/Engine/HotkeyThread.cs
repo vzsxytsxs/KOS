@@ -20,10 +20,10 @@ internal sealed class HotkeyThread : IDisposable
     uint _threadId;
 
     /// <param name="warn">A key another program holds (title, text), said once per key combination.</param>
-    public HotkeyThread(string name, Action<string, string> warn, Action? onStart = null)
+    public HotkeyThread(string name, EngineTask task, Action<string, string> warn, Action? onStart = null)
     {
         _warn = warn;
-        _thread = new Thread(() => Run(onStart)) { IsBackground = true, Name = name };
+        _thread = new Thread(() => { using (TaskMeter.Own(task)) Run(onStart); }) { IsBackground = true, Name = name };
         _thread.Start();
         _ready.Wait(5000);
     }

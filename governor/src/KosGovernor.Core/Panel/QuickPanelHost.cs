@@ -32,7 +32,7 @@ internal sealed class QuickPanelHost : IDisposable
     {
         (_engine, _notice, _gpu) = (engine, notice, gpu);
         _phone = new EnginePhoneHost(engine, () => { }, () => engine.Config.Screenshots ?? new());
-        _thread = new HotkeyThread("Quick panel", (title, text) => notice(title, text, true), () => _window = new QuickPanelWindow(Run, Refresh, Closed));
+        _thread = new HotkeyThread("Quick panel", EngineTask.Panel, (title, text) => notice(title, text, true), () => _window = new QuickPanelWindow(Run, Refresh, Closed));
     }
 
     public bool IsOpen => _window?.IsOpen == true;

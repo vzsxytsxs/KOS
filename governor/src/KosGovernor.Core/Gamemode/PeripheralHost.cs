@@ -455,6 +455,7 @@ internal sealed class PeripheralBatteryMonitor
 
     void Loop()
     {
+        using var own = TaskMeter.Own(EngineTask.Peripherals);
         while (true)
         {
             var asleep = false;

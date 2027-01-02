@@ -3,7 +3,7 @@ using KosToolbox.Core.Text;
 
 namespace KosGovernor.Core;
 
-/// <summary>One line of the status window. CPU and memory are null where the line has no work of its own to measure.</summary>
+/// <summary>One line of the status window. CPU and memory are null (shown as –) where they can't be told apart from the rest.</summary>
 public sealed record StatusLine(string Name, string State, bool Active, double? CpuPercent = null, long? Bytes = null, bool Estimate = true);
 
 /// <summary>What the status window shows: the engine's totals, then one line per task.</summary>
@@ -63,17 +63,27 @@ public sealed record EngineFacts
     public string Bar { get; init; } = Txt.Off;
     /// <summary>Couch mode's state as CouchHost gives it (off, on, starting, or why it gave up); its process is KosCouch.exe.</summary>
     public string Couch { get; init; } = Txt.Off;
+    /// <summary>What KosReplay.exe, KosBar.exe and KosCouch.exe use themselves; null while they don't run.</summary>
+    public TaskMeter.Usage? ReplayProcess { get; init; }
+    public TaskMeter.Usage? BarProcess { get; init; }
+    public TaskMeter.Usage? CouchProcess { get; init; }
 }
 
 public static class EngineStatus
 {
+    /// <summary>A memory estimate under this says nothing: what the task uses came from memory the engine already had.</summary>
+    const long LeastBytes = 64 * 1024;
+
     public static StatusView Build(EngineFacts f, TaskMeter.Sample s)
     {
         // The estimates count memory a task took and gave back: together they never get more than the process holds above its base
         long room = Math.Max(0, s.PrivateBytes - s.BaseBytes), claimed = s.Tasks.Sum(t => t.Bytes);
         var scale = claimed > room && claimed > 0 ? (double)room / claimed : 1;
         TaskMeter.Usage U(EngineTask t) => s.Tasks[(int)t];
-        StatusLine Line(string name, string state, bool active, EngineTask t) => new(name, state, active, U(t).CpuPercent, (long)(U(t).Bytes * scale));
+        StatusLine Line(string name, string state, bool active, EngineTask t) => new(name, state, active, U(t).CpuPercent, (long)(U(t).Bytes * scale) is var bytes && bytes >= LeastBytes ? bytes : null);
+        // A task with a program of its own: the program's memory, read from it, and the CPU of both (the engine's part starts it and talks to it)
+        StatusLine Own(string name, string state, bool active, EngineTask t, string exe, TaskMeter.Usage? process) => process is { } p
+            ? new(name, state + Txt.EngStOwnProcess(exe), active, U(t).CpuPercent + p.CpuPercent, p.Bytes, false) : Line(name, state, active, t);
         var lines = new List<StatusLine>
         {
             Line(Txt.EngStProcessRules, Txt.EngStRules(f.Rules, f.Profile), true, EngineTask.Rules),
@@ -93,16 +103,16 @@ public static class EngineStatus
                 f.PhoneApi, EngineTask.Phone),
             Line(Txt.EngStLibrary, f.LibraryGames == 0 ? Txt.EngStNoGames : Txt.EngStGames(f.LibraryGames),
                 f.LibraryGames > 0, EngineTask.Library),
-            new(Txt.GameReplayLabel, f.ReplayRecording ? f.Replay + Txt.EngStReplayOwnProcess : f.Replay, f.ReplayRecording),
-            new(Txt.PanelNoticeTitle, f.PanelOn ? Txt.EngStPanelOn : f.Panel, f.PanelOn),
-            new(Txt.BarTitle, f.Bar, f.Bar == Txt.On), // its process is KosBar.exe
-            new(Txt.CouchTitle, f.Couch, f.Couch.StartsWith(Txt.On, StringComparison.Ordinal)), // its process is KosCouch.exe
+            Own(Txt.GameReplayLabel, f.Replay, f.ReplayRecording, EngineTask.Replay, "KosReplay.exe", f.ReplayProcess),
+            Line(Txt.PanelNoticeTitle, f.PanelOn ? Txt.EngStPanelOn : f.Panel, f.PanelOn, EngineTask.Panel),
+            Own(Txt.BarTitle, f.Bar, f.Bar == Txt.On, EngineTask.Bar, "KosBar.exe", f.BarProcess),
+            Own(Txt.CouchTitle, f.Couch, f.Couch.StartsWith(Txt.On, StringComparison.Ordinal), EngineTask.Couch, "KosCouch.exe", f.CouchProcess),
             Line(Txt.EngStTray, Txt.EngStOpen, true, EngineTask.Tray),
         };
-        // What no task accounts for: the runtime, the configuration in memory, threads waiting.
-        var measured = lines.Where(l => l.CpuPercent is not null).ToList();
+        // What no task accounts for: the runtime, the configuration in memory, the checks that are no task's. Every estimate counts
+        // here, one too small to be shown or of a task whose line shows its own program included: the engine's own total adds up.
         lines.Add(new(Txt.EngStElse, Txt.EngStRuntime, true,
-            Math.Max(0, s.CpuPercent - measured.Sum(l => l.CpuPercent!.Value)), Math.Max(0, s.PrivateBytes - measured.Sum(l => l.Bytes!.Value))));
+            Math.Max(0, s.CpuPercent - s.Tasks.Sum(t => t.CpuPercent)), Math.Max(0, s.PrivateBytes - (long)(claimed * scale))));
         return new(s.CpuPercent, s.PrivateBytes, lines);
     }
 

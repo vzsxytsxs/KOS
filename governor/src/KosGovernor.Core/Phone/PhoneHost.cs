@@ -232,6 +232,7 @@ internal sealed class PhoneApiRunner(Engine engine, Action<Notice>? notice = nul
             return;
         }
         Stop();
+        using var measured = TaskMeter.Measure(EngineTask.Phone, always: true); // the certificate and the listeners
         try
         {
             var cert = wanted.App ? PhoneApi.LoadCertificate() : null;
