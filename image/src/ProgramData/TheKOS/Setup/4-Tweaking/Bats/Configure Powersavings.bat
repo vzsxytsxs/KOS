@@ -54,7 +54,11 @@ for %%a in (
 rem The KOS plan for this processor, made by KOS Engine (it activates an installed one without changing it). Without the engine, or for a processor with
 rem no plan of its own (exit code 3), the general KOS plan below.
 set "kosPlan="
-if exist "%ProgramFiles%\KOS\engine\KosEngine.exe" "%ProgramFiles%\KOS\engine\KosEngine.exe" --setup power-plan >nul 2>&1 && set "kosPlan=1"
+set "kosEngine="
+rem Program Files from the registry: a user can change the variable, and what runs here runs as administrator.
+for /f "skip=2 tokens=2,*" %%a in ('reg query "HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion" /v ProgramFilesDir 2^>nul') do set "kosEngine=%%b\KOS\engine\KosEngine.exe"
+if exist "%kosEngine%" "%kosEngine%" --setup power-plan >nul 2>&1 && set "kosPlan=1"
+if not defined kosPlan if exist "%kosEngine%" if not "%errorlevel%"=="3" echo [WARNING] KOS Engine could not make the plan for this processor ^(exit code %errorlevel%^). The general KOS plan is used.
 if defined kosPlan (
     echo [KOS] KOS power plan for this processor activated.
 ) else if exist "%windir%\co.pow" (

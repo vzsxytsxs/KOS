@@ -485,7 +485,7 @@ Offloads are now Recommended **on**: checksum offloads (`*IPChecksumOffloadIPv4`
 |---|---|---|---|---|---|
 | Power saving profile | Desktop / Laptop | script | yes | — | Setup\4-Tweaking\Bats\Configure Powersavings.bat; bin\2\DeviceProfile.cmd (Desktop also: NVMe idle timeouts 0, `MSPower_DeviceEnable` off, sound devices' `PowerSettings` idle values 0, the driver's kept as `Kos*` for Laptop) |
 | Processor idle states (C-states) | Automatic / Off / On | C# | no | — | `data/power-plans.json`: Automatic = off on an Intel without E-cores and with one thread per core, on for the others; the choice is kept in `HKLM\SOFTWARE\TheKOS` `CStates` (absent = automatic) |
-| Core parking | Disabled / Enabled | C# | no | Disabled | KOS plan co.pow (`CPMINCORES` 100); Enabled = 0, which Ryzen X3D with two CCDs needs for AMD's V-Cache steering |
+| Core parking | Disabled / Enabled | C# | no | Disabled | KOS plans, `data/power-plans.json` (`CPMINCORES` 100); Enabled = 0, which Ryzen X3D with two CCDs needs for AMD's V-Cache steering |
 
 #### Power › Sleep and hibernation
 

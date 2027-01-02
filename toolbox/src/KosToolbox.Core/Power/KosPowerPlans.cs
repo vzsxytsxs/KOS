@@ -27,6 +27,9 @@ internal interface IPlanStore
 {
     void Duplicate(Guid source, Guid scheme, string name, string description);
     void Delete(Guid scheme);
+    bool Exists(Guid scheme);
+    void Activate(Guid scheme);
+    Guid Active();
     /// <summary>This Windows has the setting.</summary>
     bool Has(Guid sub, Guid setting);
     IEnumerable<(Guid Sub, Guid Setting)> Settings(Guid scheme);
@@ -44,6 +47,9 @@ internal sealed class WindowsPlanStore : IPlanStore
         catch (Exception ex) { Log.Warn($"Power: the description of {name} wasn't written: {ex.Message}"); } // the copy has the base plan's
     }
     public void Delete(Guid scheme) => PowerPlans.Run(new PowerPlanOp { Op = PowerPlanOp.Delete, Scheme = scheme });
+    public bool Exists(Guid scheme) => PowerPlans.List().Any(p => p.Id == scheme);
+    public void Activate(Guid scheme) => PowerPlans.Activate(scheme);
+    public Guid Active() => PowerPlans.ActiveScheme();
     public bool Has(Guid sub, Guid setting) => PowerPlans.Metadata(sub, setting).Kind != PowerValueKind.ReadOnly;
     public IEnumerable<(Guid Sub, Guid Setting)> Settings(Guid scheme) => PowerPlans.Read(scheme).SelectMany(g => g.Settings).Where(s => s.Kind != PowerValueKind.ReadOnly).Select(s => (s.Subgroup, s.Setting));
     public void Write(IReadOnlyList<PowerWrite> writes) => PowerPlans.Apply(writes);
@@ -84,13 +90,14 @@ public static class KosPowerPlans
     }
 
     /// <summary>Makes (if it isn't there) and activates the plan for this desktop's processor; false = there is none for it.</summary>
-    public static bool UseForDesktop()
+    public static bool UseForDesktop() => UseForDesktop(new WindowsPlanStore(), CpuType.Current(), CStates.Saved());
+
+    internal static bool UseForDesktop(IPlanStore store, CpuType cpu, string? cStates)
     {
-        var cpu = CpuType.Current();
         if (For(cpu, laptop: false) is not { } plan) return false;
-        if (PowerPlans.List().All(p => p.Id != plan.Scheme)) Create(plan, new WindowsPlanStore(), cpu, CStates.Saved());
-        PowerPlans.Activate(plan.Scheme);
-        if (PowerPlans.ActiveScheme() != plan.Scheme) throw new InvalidOperationException(Txt.PlanNotConfirmed);
+        if (!store.Exists(plan.Scheme)) Create(plan, store, cpu, cStates);
+        store.Activate(plan.Scheme);
+        if (store.Active() != plan.Scheme) throw new InvalidOperationException(Txt.PlanNotConfirmed);
         return true;
     }
 
@@ -116,16 +123,18 @@ public static class KosPowerPlans
     /// </summary>
     internal static void Create(KosPowerPlan plan, IPlanStore store, CpuType cpu, string? cStates)
     {
-        store.Duplicate(plan.Base, plan.Scheme, plan.Name, plan.WhyEnglish);
+        // checked first: the cleanup below must never delete a plan that was already here
+        if (store.Exists(plan.Scheme)) throw new InvalidOperationException($"{plan.Name} is already installed.");
         try
         {
+            store.Duplicate(plan.Base, plan.Scheme, plan.Name, plan.WhyEnglish); // can fail after the copy exists (naming it)
             var writes = Values(plan, cpu, cStates).Where(v => store.Has(v.Setting.Subgroup, v.Setting.Setting))
                 .Select(v => new PowerWrite { Scheme = plan.Scheme, Subgroup = v.Setting.Subgroup, Setting = v.Setting.Setting, Ac = v.Ac, Value = v.Value }).ToList();
             WriteAndCheck(store, writes);
         }
         catch
         {
-            try { store.Delete(plan.Scheme); }
+            try { if (store.Exists(plan.Scheme)) store.Delete(plan.Scheme); }
             catch (Exception ex) { Log.Error($"Power: the unfinished plan {plan.Name} couldn't be deleted", ex); }
             throw;
         }

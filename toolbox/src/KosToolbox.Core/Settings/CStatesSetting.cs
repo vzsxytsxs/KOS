@@ -19,8 +19,7 @@ public sealed class CStatesSetting : ISetting
 
     public void Write(string? value)
     {
-        // "0" and "1": the values of the backups and histories made when this was a plain plan setting
-        var choice = value switch { "auto" => null, "on" or "0" => "on", "off" or "1" => "off", _ => throw new ArgumentException($"Invalid C-states value: {value}") };
+        var choice = CStates.Choice(value);
         var active = PowerPlans.ActiveScheme();
         PowerPlans.Apply([new PowerWrite { Scheme = active, Subgroup = CStates.Processor, Setting = CStates.IdleDisable, Ac = true, Value = choice is null ? Automatic(active) : CStates.Value(choice) }]);
         CStates.Save(choice);

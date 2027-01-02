@@ -111,7 +111,7 @@ Process rules in the style of Process Lasso. It used to be the toolbox's Process
   - The last two are per user and keyed by the program's full path; other compatibility flags and DirectX pairs in the same values are kept. They take effect the next time the program starts.
   - The window lists every program with any of the three, merged by path (a policy by file name marks every listed path with that name; a policy alone shows as *Any folder*). *+ Add program…* picks an `.exe`; each box applies at once and shows what Windows reads back (a box that doesn't read back returns to what it was, with the reason in the status line); *Remove* turns all three off.
 - **Windows changes while the gamemode is on** (Gamemode › *While it is on*, per profile, each with its own switch; they apply to both manual and automatic gamemode)
-  - *Power plan*: activates the chosen plan (suggested default: High performance) and goes back to the previous one.
+  - *Power plan*: activates the chosen plan (suggested: the KOS plan made for this PC, else the older KOS plan, else High performance) and goes back to the previous one.
   - *Stop Windows Update*: stops `wuauserv`, `UsoSvc` and `DoSvc`; *Stop Windows Search indexing*: stops `WSearch`. It doesn't change the startup type; if Windows turns one back on, the engine stops it again every interval (logged once). When the gamemode turns off, it starts again only the ones that were running before.
   - *Turn off transparency effects*: `EnableTransparency` = 0 in `HKCU\...\Themes\Personalize` and an `ImmersiveColorSet` notice so windows apply it right away.
   - *Disable processor idle states (C-states)*: "Processor idle disable" = 1 (AC and DC) on the active plan, after switching the plan if the plan switch is on.

@@ -25,6 +25,9 @@ public static class CStates
         else key.SetValue(ValueName, choice);
     }
 
+    /// <summary>A catalog value as the choice to save. "0" and "1": the values of the backups and histories made when this was a plain plan setting.</summary>
+    internal static string? Choice(string? value) => value switch { "auto" => null, "on" or "0" => "on", "off" or "1" => "off", _ => throw new ArgumentException($"Invalid C-states value: {value}") };
+
     /// <summary>"Processor idle disable": 1 = off.</summary>
     public static uint Value(string choice) => choice == "off" ? 1u : 0u;
 

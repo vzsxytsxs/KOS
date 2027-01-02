@@ -104,6 +104,8 @@ public class KosPowerPlansTests
         public readonly HashSet<Guid> Plans = [HighPerformance, Balanced, KosPowerPlans.Previous];
         public readonly HashSet<Guid> Missing = [];
         public Guid? RefuseWrite, IgnoreWrite;
+        public bool FailNaming, IgnoreActivate;
+        public Guid ActivePlan = KosPowerPlans.Previous;
         public static readonly Guid Other = new("11111111-2222-3333-4444-555555555555"); // one no KOS plan writes
         static readonly List<(Guid Sub, Guid Setting)> Known = [.. KosPowerPlans.All.SelectMany(p => p.Settings).Select(s => (s.Subgroup, s.Setting)).Distinct(), (Guid.Empty, Other)];
 
@@ -112,8 +114,12 @@ public class KosPowerPlansTests
         {
             Plans.Add(scheme);
             foreach (var v in Values.Where(v => v.Key.Scheme == source).ToList()) Values[(scheme, v.Key.Setting, v.Key.Ac)] = v.Value;
+            if (FailNaming) throw new InvalidOperationException();
         }
         public void Delete(Guid scheme) => Plans.Remove(scheme);
+        public bool Exists(Guid scheme) => Plans.Contains(scheme);
+        public void Activate(Guid scheme) { if (!IgnoreActivate) ActivePlan = scheme; }
+        public Guid Active() => ActivePlan;
         public bool Has(Guid sub, Guid setting) => !Missing.Contains(setting);
         public IEnumerable<(Guid Sub, Guid Setting)> Settings(Guid scheme) => Known.Where(s => Has(s.Sub, s.Setting));
         public void Write(IReadOnlyList<PowerWrite> writes)
@@ -176,6 +182,110 @@ public class KosPowerPlansTests
         Assert.DoesNotContain(Plan("intel").Scheme, store.Plans);
         Assert.Contains(KosPowerPlans.Previous, store.Plans);
     }
+
+    [Fact]
+    public void ACopyThatCouldNotBeNamedIsDeleted()
+    {
+        var store = new FakeStore { FailNaming = true };
+        Assert.Throws<InvalidOperationException>(() => KosPowerPlans.Create(Plan("intel"), store, CpuSamples.I5_9400F, null));
+        Assert.DoesNotContain(Plan("intel").Scheme, store.Plans);
+    }
+
+    [Fact]
+    public void APlanAlreadyInstalledIsNeitherMadeAgainNorDeleted()
+    {
+        var store = new FakeStore();
+        KosPowerPlans.Create(Plan("intel"), store, CpuSamples.I5_9400F, null);
+        store.Values[(Plan("intel").Scheme, MinState, true)] = 5;
+        Assert.Throws<InvalidOperationException>(() => KosPowerPlans.Create(Plan("intel"), store, CpuSamples.I5_9400F, null));
+        Assert.Equal(5u, store.Read(Plan("intel").Scheme, Guid.Empty, MinState, true));
+    }
+
+    /// <summary>The image's first boot, and the Desktop power profile.</summary>
+    [Fact]
+    public void TheDesktopProfileMakesThePlanOnceAndKeepsWhatWasEdited()
+    {
+        var store = new FakeStore();
+        Assert.True(KosPowerPlans.UseForDesktop(store, CpuSamples.I5_9400F, null));
+        Assert.Equal(Plan("intel").Scheme, store.ActivePlan);
+        Assert.Equal(1u, store.Values[(Plan("intel").Scheme, IdleDisable, true)]);
+
+        store.Values[(Plan("intel").Scheme, MinState, true)] = 5;
+        store.ActivePlan = Balanced;
+        Assert.True(KosPowerPlans.UseForDesktop(store, CpuSamples.I5_9400F, null));
+        Assert.Equal(Plan("intel").Scheme, store.ActivePlan);
+        Assert.Equal(5u, store.Values[(Plan("intel").Scheme, MinState, true)]);
+
+        store = new FakeStore();
+        Assert.False(KosPowerPlans.UseForDesktop(store, CpuSamples.Other, null)); // no plan for it: nothing made, nothing activated
+        Assert.Equal((3, KosPowerPlans.Previous), (store.Plans.Count, store.ActivePlan));
+
+        store = new FakeStore { IgnoreActivate = true };
+        Assert.Throws<InvalidOperationException>(() => KosPowerPlans.UseForDesktop(store, CpuSamples.I5_9400F, null));
+    }
+
+    /// <summary>The script's own lines, with a stand-in for the engine and powercfg: only a made plan keeps the general one away.</summary>
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(3, true, false)]     // no plan for this processor
+    [InlineData(1, true, true)]      // it failed: said
+    [InlineData(-1073741819, true, true)] // it crashed
+    [InlineData(null, true, false)]  // no engine
+    public void TheScriptFallsBackToTheGeneralPlan(int? engineExit, bool general, bool warned)
+    {
+        var bat = File.ReadAllText(Path.Combine(RepoRoot(), @"image\src\ProgramData\TheKOS\Setup\4-Tweaking\Bats\Configure Powersavings.bat")).Replace("\r\n", "\n");
+        var from = bat.IndexOf("set \"kosPlan=\"", StringComparison.Ordinal);
+        var lines = bat[from..bat.IndexOf("powercfg /SETACVALUEINDEX", from, StringComparison.Ordinal)];
+        const string engine = @"""%kosEngine%"" --setup", folder = @"=%%b\KOS\engine"; // %%b: Program Files, read from the registry
+        Assert.Contains(engine, lines);
+        Assert.Contains(folder, lines);
+        Assert.DoesNotContain("%Program", lines); // a variable a user can change must not choose what runs as administrator
+        lines = lines.Replace(engine, @"call ""%kosEngine:.exe=.cmd%"" --setup").Replace(folder, @"=%KOS_TEST%\KOS\engine").Replace("powercfg ", "call \"%~dp0plan.cmd\" ");
+        var dir = Directory.CreateTempSubdirectory("kos-plan-").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "test.bat"), $"@echo off\r\nset \"failed=\"\r\n{lines.Replace("\n", "\r\n")}\r\nif defined failed echo FAILED\r\nexit /b 0\r\n");
+            File.WriteAllText(Path.Combine(dir, "plan.cmd"), "@echo PLAN %*\r\n@exit /b 0\r\n");
+            File.WriteAllText(Path.Combine(dir, "co.pow"), "");
+            if (engineExit is { } code)
+            {
+                Directory.CreateDirectory(Path.Combine(dir, @"KOS\engine"));
+                File.WriteAllText(Path.Combine(dir, @"KOS\engine\KosEngine.exe"), ""); // only its presence is looked at
+                File.WriteAllText(Path.Combine(dir, @"KOS\engine\KosEngine.cmd"), $"@exit /b {code}\r\n");
+            }
+            var info = new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "cmd.exe"), $"/d /c \"{Path.Combine(dir, "test.bat")}\"")
+                { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
+            info.Environment["KOS_TEST"] = dir;
+            info.Environment["windir"] = dir;
+            info.Environment["PATH"] = Environment.SystemDirectory; // findstr, reg
+            using var p = System.Diagnostics.Process.Start(info)!;
+            var output = p.StandardOutput.ReadToEnd();
+            p.WaitForExit();
+            Assert.Equal(general, output.Contains("PLAN /setactive b0a71852"));
+            Assert.Equal(!general, output.Contains("KOS power plan for this processor activated"));
+            Assert.Equal(warned, output.Contains("[WARNING]"));
+            Assert.DoesNotContain("FAILED", output);
+        }
+        finally { Directory.Delete(dir, true); }
+    }
+
+    static string RepoRoot()
+    {
+        var dir = AppContext.BaseDirectory;
+        while (!File.Exists(Path.Combine(dir, @"data\power-plans.json"))) dir = Path.GetDirectoryName(dir) ?? throw new InvalidOperationException("the repository wasn't found");
+        return dir;
+    }
+
+    [Theory]
+    [InlineData("auto", null)]
+    [InlineData("on", "on")]
+    [InlineData("off", "off")]
+    [InlineData("0", "on")]  // a backup from when this was a plain plan setting
+    [InlineData("1", "off")]
+    public void AnOlderBackupOfTheCStatesIsStillRead(string value, string? choice) => Assert.Equal(choice, CStates.Choice(value));
+
+    [Fact]
+    public void AnUnknownCStatesValueIsRefused() => Assert.Throws<ArgumentException>(() => CStates.Choice("2"));
 
     [Fact]
     public void WhatWasEditedIsListedAndPutBack()

@@ -194,7 +194,8 @@ public sealed class PowerPageTests : IDisposable
         public KosPowerPlan? Recommended { get; set; } = KosPowerPlans.All[0];
         public List<KosPlanDifference> Differences { get; } = new();
         public KosPowerPlan? KosRecommended() => Recommended;
-        public IReadOnlyList<KosPlanDifference> KosDifferences(KosPowerPlan plan) => Differences;
+        public bool DifferencesFail { get; set; }
+        public IReadOnlyList<KosPlanDifference> KosDifferences(KosPowerPlan plan) => DifferencesFail ? throw new InvalidOperationException("no access") : Differences;
         public IReadOnlyList<KosPlanSetting> KosSkipped(KosPowerPlan plan) => [plan.Settings[0]];
     }
 
@@ -265,6 +266,17 @@ public sealed class PowerPageTests : IDisposable
     }
 
     // ---------- KOS plans ----------
+
+    [Fact]
+    public void HomeSaysAKosPlanMadeForAnotherProcessor()
+    {
+        KosPowerPlan intel = KosPowerPlans.All[0], ryzen = KosPowerPlans.All[2];
+        string Text(Guid id, string name, KosPowerPlan? mine) => HomeViewModel.PlanText(new PowerPlan(id, name, true), mine);
+        Assert.Equal("KOS Intel", Text(intel.Scheme, "KOS Intel", intel));
+        Assert.Equal(Txt.KosPlanWrongPc("KOS Ryzen", "KOS Intel"), Text(ryzen.Scheme, "KOS Ryzen", intel));
+        Assert.Equal(Txt.KosPlanWrongPc("KOS Ryzen", null), Text(ryzen.Scheme, "KOS Ryzen", null));
+        Assert.Equal("Balanced", Text(Guid.NewGuid(), "Balanced", intel));
+    }
 
     static KosPlanRow Kos(Rig r, string id) => r.Page.KosPlans.Single(p => p.Plan.Id == id);
 
