@@ -142,7 +142,7 @@
     <string name="deck_footer">Buttons are made in the Toolbox on the PC</string>
     <string name="games_reading">Reading the library…</string>
     <string name="games_offline">Connect to the PC to see its games.</string>
-    <string name="games_none">No games found on the PC (Steam, Epic, GOG, EA, Ubisoft, Riot, or added in KOS Toolbox).</string>
+    <string name="games_none">No games found on the PC (Steam, Epic, GOG, EA, Ubisoft, Riot, Xbox, Battle.net, Rockstar, Minecraft, or added in KOS Toolbox).</string>
     <string name="games_search">Search %1$d games</string>
     <string name="games_search_description">Search games</string>
     <string name="game_open_description">%1$s, open</string>

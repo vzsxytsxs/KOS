@@ -142,7 +142,7 @@
     <string name="deck_footer">Os botões são criados no Toolbox do PC</string>
     <string name="games_reading">Lendo a biblioteca…</string>
     <string name="games_offline">Conecte-se ao PC para ver os jogos.</string>
-    <string name="games_none">Nenhum jogo encontrado no PC (Steam, Epic, GOG, EA, Ubisoft, Riot ou adicionado no KOS Toolbox).</string>
+    <string name="games_none">Nenhum jogo encontrado no PC (Steam, Epic, GOG, EA, Ubisoft, Riot, Xbox, Battle.net, Rockstar, Minecraft ou adicionado no KOS Toolbox).</string>
     <string name="games_search">Pesquisar em %1$d jogos</string>
     <string name="games_search_description">Pesquisar jogos</string>
     <string name="game_open_description">%1$s, aberto</string>

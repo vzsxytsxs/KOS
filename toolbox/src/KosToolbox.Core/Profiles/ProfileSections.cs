@@ -90,7 +90,7 @@ public static class StartProfile
         return list;
     }
 
-    static readonly string[] GameLaunchers = ["steam:", "epic:", "ea:", "ubisoft:", "riot:", "gog:", "added:"];
+    static readonly string[] GameLaunchers = ["steam:", "epic:", "ea:", "ubisoft:", "riot:", "gog:", "xbox:", "battlenet:", "rockstar:", "minecraft:", "added:"];
 
     /// <summary>
     /// A pin KOS Start keeps: an app (its id or name), or a game as "game:" and its library id ("game:steam:730") of a launcher KOS

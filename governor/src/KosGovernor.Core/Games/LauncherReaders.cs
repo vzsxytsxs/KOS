@@ -6,12 +6,12 @@ namespace KosGovernor.Core;
 /// <summary>The readers of every launcher but Steam (<see cref="SteamLibrary.Library"/>), in the order the library lists them.</summary>
 public static partial class LauncherReaders
 {
-    // Left out, on purpose: Battle.net keeps its install list only in product.db, a binary protobuf file with no published schema; the
-    // Xbox app / Microsoft Store can't tell a game from any other app without the Store's online catalog, and its .GamingRoot files are
-    // an undocumented binary format. Their games still count through "Add a game".
+    // Left out, on purpose: Amazon Games and itch.io keep their lists in SQLite databases, which would take a new library (and itch's holds the
+    // account's key). Their games still count through "Add a game". Rockstar comes after the stores that sell its games (GameLibrary.Scan).
     public static readonly (string Name, Func<LibraryRoots, IEnumerable<LibraryGame>> Read)[] All =
     [
         ("Epic", Epic), ("GOG", Gog), ("EA", Ea), ("Ubisoft", Ubisoft), ("Riot", Riot),
+        ("Xbox", Xbox), ("Battle.net", BattleNet), ("Rockstar", Rockstar), ("Minecraft", Minecraft),
     ];
 
     /// <summary>The folders whose files list each launcher's games (watched by the engine; registry-only launchers are read at start and on Refresh).</summary>

@@ -15,7 +15,10 @@ public static partial class GameLaunch
     [GeneratedRegex(@"^steam:([0-9]{1,10})$")] private static partial Regex SteamId();
     [GeneratedRegex(@"^ea:([A-Za-z0-9._:\-]{1,64})$")] private static partial Regex EaId();
     [GeneratedRegex(@"^ubisoft:([0-9]{1,10})$")] private static partial Regex UbisoftId();
-    [GeneratedRegex(@"^gog:[0-9]{1,15}$")] private static partial Regex GogId();
+    [GeneratedRegex(@"^(?:gog:[0-9]{1,15}|rockstar:[a-z0-9_]{1,30})$")] private static partial Regex OwnProgramId();
+    [GeneratedRegex(@"^xbox:([A-Za-z0-9.\-]{3,50}_[a-z0-9]{13}![A-Za-z][A-Za-z0-9.]{0,63})$")] private static partial Regex PackageId();
+    [GeneratedRegex(@"^battlenet:([a-z0-9_]{1,40})$")] private static partial Regex BattleNetId();
+    [GeneratedRegex(@"^([A-Za-z0-9]{0,8}):(.+)$")] private static partial Regex BattleNetData();
     [GeneratedRegex(@"^riot:([a-z0-9_]{1,40})\.([a-z0-9_]{1,20})$")] private static partial Regex RiotId();
 
     /// <summary>Explorer opens a launcher's link (steam://...) as the user would by clicking it.</summary>
@@ -28,11 +31,8 @@ public static partial class GameLaunch
         if (SteamId().Match(game.Id) is { Success: true } s) return new(Explorer, $"steam://rungameid/{s.Groups[1].Value}");
         if (RiotId().Match(game.Id) is { Success: true } r)
         {
-            if (game.LaunchData is not { } client || SteamLibrary.LocalFolder(client) != client
-                || !Path.GetFileName(client).Equals("RiotClientServices.exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(client))
-            { problem = "The Riot Client wasn't found."; return null; }
-            if (NotAdmins(client) is { } owner) { problem = owner; return null; }
-            return new(client,$"--launch-product={r.Groups[1].Value} --launch-patchline={r.Groups[2].Value}");
+            if (Client(game.LaunchData, "RiotClientServices.exe", "The Riot Client", out problem) is not { } client) return null;
+            return new(client, $"--launch-product={r.Groups[1].Value} --launch-patchline={r.Groups[2].Value}");
         }
         if (game.Id.StartsWith("epic:", StringComparison.Ordinal))
         {
@@ -44,9 +44,25 @@ public static partial class GameLaunch
         }
         if (EaId().Match(game.Id) is { Success: true } e) return new(Explorer, $"origin2://game/launch?offerIds={e.Groups[1].Value}&autoDownload=1");
         if (UbisoftId().Match(game.Id) is { Success: true } u) return new(Explorer, $"uplay://launch/{u.Groups[1].Value}");
-        if (GogId().IsMatch(game.Id))
+        // an app of a package: Windows starts it, as its tile in the Start menu does
+        if (PackageId().Match(game.Id) is { Success: true } x)
         {
-            // GOG games carry no DRM: the program the game's own .info names, inside the game's folder
+            // still installed: with the package gone, a shortcut any program made with the same id would open instead
+            if (InstalledPackages.Has(x.Groups[1].Value.Split('!')[0])) return new(Explorer, $@"shell:AppsFolder\{x.Groups[1].Value}");
+            problem = "Windows says the game isn't installed.";
+            return null;
+        }
+        if (BattleNetId().Match(game.Id) is { Success: true } b)
+        {
+            var data = BattleNetData().Match(game.LaunchData ?? "");
+            if (Client(data.Success ? data.Groups[2].Value : null, "Battle.net.exe", "Battle.net", out problem) is not { } client) return null;
+            // no known code: the game's page in Battle.net
+            return new(client, data.Groups[1].Length > 0 ? $"--exec=\"launch {data.Groups[1].Value}\"" : $"--game={b.Groups[1].Value}");
+        }
+        if (game.Id == "minecraft:java") return Client(game.LaunchData, "MinecraftLauncher.exe", "The Minecraft Launcher", out problem) is { } minecraft ? new(minecraft, "") : null;
+        if (OwnProgramId().IsMatch(game.Id))
+        {
+            // GOG games carry no DRM: the program the game's own .info names; a Rockstar game's own program brings its launcher up. Inside the game's folder.
             if (game.Exe is { } exe && GameLibrary.InFolder(exe, game.Folder) && SteamLibrary.LocalFolder(exe) == exe
                 && exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && File.Exists(exe))
             {
@@ -62,8 +78,16 @@ public static partial class GameLaunch
         return null;
     }
 
+    /// <summary>The launcher's own program, by its fixed name; null with the reason.</summary>
+    static string? Client(string? path, string name, string who, out string? problem)
+    {
+        problem = path is null || SteamLibrary.LocalFolder(path) != path || !Path.GetFileName(path).Equals(name, StringComparison.OrdinalIgnoreCase) || !File.Exists(path)
+            ? $"{who} wasn't found." : NotAdmins(path);
+        return problem is null ? path : null;
+    }
+
     /// <summary>
-    /// A launcher's program named by its own files (Riot's client, a GOG game's program): those files can be written by any account, so
+    /// A launcher's program named by its own files or registry entry (Riot's client, a GOG game's program): those files can be written by any account, so
     /// the program must belong to SYSTEM, Administrators or TrustedInstaller, as an installer that ran elevated leaves it. Null = it does.
     /// </summary>
     static string? NotAdmins(string program) =>

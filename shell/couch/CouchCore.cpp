@@ -12,7 +12,7 @@ namespace KosCouch
     namespace
     {
         /// The stores a filter is shown for, in the preview's order. A program the user added has no store: it is under "All" only.
-        const wchar_t* const Stores[] = { L"Steam", L"Epic", L"GOG", L"EA", L"Ubisoft", L"Riot" };
+        const wchar_t* const Stores[] = { L"Steam", L"Epic", L"GOG", L"EA", L"Ubisoft", L"Riot", L"Xbox", L"Battle.net", L"Rockstar", L"Minecraft" };
 
         /// Library ids are compared as KOS Start compares its pins: ignoring case.
         bool Same(const std::wstring& a, const std::wstring& b) { return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL; }
