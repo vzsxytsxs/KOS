@@ -76,6 +76,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             v => (ActuationText, RapidTrigger, RtPressText, RtReleaseText, DeadZoneText) = ((string?, bool, string?, string?, string?))v!);
         _fields["deepSleep"] = (() => _deepSleepText, v => DeepSleepText = (string?)v);
         _fields["debounce"] = (() => _debounceText, v => DebounceText = (string?)v);
+        _fields["akMode"] = (() => _akMode, v => AkMode = (int)v!);
         ApplyDpiCommand = new AsyncCommand(() => Release("dpi", Txt.PeripheralDpi, () => Int(_dpiText) is { } v ? d => d.SetDpi(v, v) : null));
         // One travel for the chosen keys (or every key): any of its controls let go writes it whole.
         ApplySwitchesCommand = new AsyncCommand(() => Release("switches", Txt.PeripheralSwitches, () => Mm(_actText) is { } a && Mm(_deadZoneText) is { } dz
@@ -243,6 +244,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         : IsBatteryOnly ? Txt.PeripheralBatteryOnlyNote
         : Driver is KosToolbox.Core.Peripherals.Batteries.PlayStationDriver ? Txt.PeripheralLightBarNote
         : Driver is KosToolbox.Core.Peripherals.Asus.AuraDriver a ? Txt.PeripheralAuraNote(a.IsMainboard)
+        : Ak820 is not null ? Txt.Ak820Note
         : IsUntested ? Txt.PeripheralUntestedNote : null;
     /// <summary>A vendor app for this brand is running (it may overwrite what the toolbox writes).</summary>
     public string? VendorNote { get; private set; }
@@ -337,9 +339,10 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
             try
             {
                 Show(await Task.Run(() => set(driver)), Written());
-                var cautions = new[] { warning, driver is { Tested: false } ? Txt.PeripheralUntestedApplied(what) : null }.Where(c => c is not null).ToList();
-                Say(string.Join(" ", cautions.Prepend(success ?? Txt.PeripheralApplied(what))), cautions.Count > 0 ? "warn" : "good");
-                Log.Info($"Peripherals: {Name}: {what} written and read back.");
+                var sentOnly = driver is KosToolbox.Core.Peripherals.Ajazz.Ak820Driver; // can't confirm a write: its success text says so, nothing may say it changed
+                var cautions = new[] { warning, driver is { Tested: false } && !sentOnly ? Txt.PeripheralUntestedApplied(what) : null }.Where(c => c is not null).ToList();
+                Say(string.Join(" ", cautions.Prepend(success ?? Txt.PeripheralApplied(what))), cautions.Count > 0 || sentOnly ? "warn" : "good");
+                Log.Info($"Peripherals: {Name}: {what} {(sentOnly ? "sent; this device can't confirm it" : "written and read back")}.");
             }
             catch (ReadBackException ex)
             {
@@ -383,6 +386,7 @@ public sealed partial class PeripheralRowViewModel : ObservableObject
         LoadRemap();
         LoadShark();
         LoadCorsair();
+        LoadAk820();
         Info.Rows = InfoRows();
         LoadGamemodeEditor();
         KeepLightBarAfter();

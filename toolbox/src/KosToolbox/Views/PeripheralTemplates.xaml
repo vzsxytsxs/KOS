@@ -454,6 +454,24 @@
                         <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralColor}" />
                         <ContentControl Content="{Binding Picker}" IsEnabled="{Binding CanLighting}" Focusable="False" />
                     </StackPanel>
+                    <!-- AJAZZ AK820: effect, brightness and speed in one report; the keyboard can't report them back. -->
+                    <StackPanel Visibility="{Binding HasAk820, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Style="{StaticResource GpuHint}" Text="{x:Static t:Txt.Ak820NotSet}" Margin="0,0,0,8" Visibility="{Binding AkNotSet, Converter={StaticResource BoolToVis}}" />
+                        <StackPanel Style="{StaticResource PeriField}">
+                            <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.PeripheralEffect}" />
+                            <ComboBox ItemsSource="{Binding AkModes}" SelectedIndex="{Binding AkMode, Mode=TwoWay}" w:OnRelease.Command="{Binding AkModeCommand}" AutomationProperties.Name="{x:Static t:Txt.PeripheralEffect}" />
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource PeriField}">
+                            <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.Ak820Brightness}" />
+                            <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding AkBrightnesses}" Tag="{Binding AkBrightnessCommand}" IsEnabled="{Binding CanAkBrightness}"
+                                          AutomationProperties.Name="{x:Static t:Txt.Ak820Brightness}" />
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource PeriField}">
+                            <TextBlock Style="{StaticResource PeriLabel}" Text="{x:Static t:Txt.Ak820Speed}" />
+                            <ItemsControl Style="{StaticResource PeriSegmented}" ItemsSource="{Binding AkSpeeds}" Tag="{Binding AkSpeedCommand}" IsEnabled="{Binding CanAkSpeed}"
+                                          AutomationProperties.Name="{x:Static t:Txt.Ak820Speed}" />
+                        </StackPanel>
+                    </StackPanel>
                     <!-- A PlayStation pad's light bar in couch mode: KOS Governor sets it while couch mode is on (the choice couch mode's
                          Controls tab has too). -->
                     <StackPanel Style="{StaticResource PeriField}" Visibility="{Binding IsLightBar, Converter={StaticResource BoolToVis}}">

@@ -101,7 +101,7 @@ public sealed partial class PeripheralRowViewModel
     public bool CanBrightness => Writable.Contains(PeripheralSetting.Brightness);
     public bool HasLighting => _state?.Lighting is not null;
     public bool CanLighting => Writable.Contains(PeripheralSetting.Lighting);
-    public bool HasLightingCard => HasBrightness || HasLighting || IsDock;
+    public bool HasLightingCard => HasBrightness || HasLighting || IsDock || HasAk820;
     /// <summary>The effects offered; none is selected when the device has one the toolbox doesn't offer.</summary>
     public IReadOnlyList<OptionItem> Effects => _state?.Lighting is { } l && Driver is { } d
         ? d.Effects

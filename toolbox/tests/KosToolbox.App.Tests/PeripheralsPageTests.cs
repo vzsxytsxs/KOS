@@ -1202,6 +1202,56 @@ public sealed class PeripheralsPageTests : IDisposable
         Assert.Equal(Txt.PeripheralAuraNotRead, Assert.Single(page.Unsupported).Note);
     });
 
+    // ---------- AJAZZ AK820: the light goes out whole and can't be read back ----------
+
+    sealed class Ak820Board(HidCollection c, List<byte[]> written) : IHidTransport
+    {
+        public HidCollection Collection { get; } = c;
+        public byte[] GetFeature(byte reportId) => new byte[] { reportId, 1, 0x16, 0, 0, 0, 0, 0 };
+        public void Write(byte reportId, ReadOnlySpan<byte> payload, int timeoutMs = 500) => written.Add(HidBuffer.Build(reportId, payload, Collection.OutputLength));
+        public void SetFeature(byte reportId, ReadOnlySpan<byte> payload) => throw new NotSupportedException();
+        public byte[]? Read(int timeoutMs = 500) => throw new NotSupportedException();
+        public byte[] GetInputReport(byte reportId) => throw new NotSupportedException();
+        public void FlushQueue() => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task TheAk820LightNeedsAnEffectFirst_ThenEachControlSendsTheWholeLight_AndNeverSaysItWasReadBack()
+    {
+        var written = new List<byte[]>();
+        var opener = PeripheralDriver.Opener;
+        PeripheralDriver.Opener = (c, _) => new Ak820Board(c, written);
+        try
+        {
+            var device = new HidDevice("ak820", [new HidCollection(@"\\?\hid#vid_1a2c&pid_6e81&mi_01&col07#7&2&0&0006#{4d1e55b2-f16f-11cf-88cb-001111000030}",
+                0x1A2C, 0x6E81, 0x0008, 0xFF01, 0x0001, 0, 8, 8, "AK820", null, false)]);
+            var row = new PeripheralRowViewModel(device, PeripheralRegistry.Claim(device));
+            await row.ReadAsync();
+            Assert.Equal([Txt.PeripheralLighting, Txt.Details], row.Tabs.Select(t => t.Title));
+            Assert.Equal((true, -1, false, false), (row.AkNotSet, row.AkMode, row.CanAkBrightness, row.CanAkSpeed));
+            Assert.Equal((Txt.Ak820Note, false), (row.HeadNote, row.CanGamemode));
+            await Run(row.AkModeCommand);                                       // let go with nothing chosen
+            await Run(row.AkBrightnessCommand, "2");                            // no effect known: a brightness alone would change it
+            Assert.Empty(written);
+
+            row.AkMode = 1;                                                     // Breathing (3)
+            await Run(row.AkModeCommand);
+            Assert.Equal(Txt.Ak820Sent(Txt.PeripheralEffect), row.Result);      // the whole line: nothing says it changed
+            Assert.Equal("warn", row.ResultKind);
+            Assert.Equal((false, 1, true, true), (row.AkNotSet, row.AkMode, row.CanAkBrightness, row.CanAkSpeed));
+            await Run(row.AkModeCommand);                                       // the same effect let go again
+            await Run(row.AkBrightnessCommand, "2");
+            await Run(row.AkBrightnessCommand, "2");
+            await Run(row.AkSpeedCommand, "5");
+            row.AkMode = 0;                                                     // Static has no speed
+            await Run(row.AkModeCommand);
+            Assert.False(row.CanAkSpeed);
+            Assert.Equal(["07FFFF0204020000", "07FFFF0202020000", "07FFFF0202040000", "07FFFF0002040000"], written.Select(Convert.ToHexString));
+            Assert.Equal(["2"], row.AkBrightnesses.Where(o => o.IsSelected).Select(o => o.Key));
+        }
+        finally { PeripheralDriver.Opener = opener; }
+    }
+
     [Fact]
     public async Task ThePickerFollowsTheColorBox_ItsMarksAndNumbersRewriteIt_OnlyAReleaseWritesTheRgbShown()
     {

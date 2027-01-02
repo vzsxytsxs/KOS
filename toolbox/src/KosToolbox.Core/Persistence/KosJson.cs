@@ -18,6 +18,7 @@ namespace KosToolbox.Core.Persistence;
 [JsonSerializable(typeof(GamemodeSessionList))]
 [JsonSerializable(typeof(KosToolbox.Core.Peripherals.GamemodePeripheral))]
 [JsonSerializable(typeof(KosToolbox.Core.Peripherals.GamemodePeripheralState))]
+[JsonSerializable(typeof(KosToolbox.Core.Peripherals.Ajazz.Ak820LastSet))]
 [JsonSerializable(typeof(KosToolbox.Core.Firewall.FirewallConfig))]
 [JsonSerializable(typeof(KosToolbox.Core.Audio.EqJournal))]
 [JsonSerializable(typeof(KosToolbox.Core.Audio.EqConfig))]
