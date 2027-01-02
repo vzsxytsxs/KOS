@@ -12762,7 +12762,7 @@ tweak power-savings
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Desktop turns off USB/PCI device power saving, \u0022Allow the computer to turn off this device\u0022, sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver\u0027s values back) and activates the Balanced plan."
+  Description = "Desktop turns off USB/PCI device power saving, \u0022Allow the computer to turn off this device\u0022, sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan for this processor. Laptop turns power saving back on (sound devices get their driver\u0027s values back) and activates the Balanced plan."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "KOS profiles"
@@ -12789,10 +12789,10 @@ tweak power-savings
   RiskNote = null
   RiskyOptions = []
   Scripts = {
-    desktop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D | args "desktop" | stdin null | admin True | timeout 00:05:00 }
-    laptop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 4A6103000CF4ADCD5B2875B852F12A4CCEF1535AE65C1839A5E6CC052688EA1D | args "laptop" | stdin null | admin True | timeout 00:05:00 }
+    desktop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 7540A535AB01F6C621C23094B858F8691B9EC9A2BC473387C426E154233C4F98 | args "desktop" | stdin null | admin True | timeout 00:05:00 }
+    laptop: script { Setup\4-Tweaking\Bats\Configure Powersavings.bat | sha256 7540A535AB01F6C621C23094B858F8691B9EC9A2BC473387C426E154233C4F98 | args "laptop" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Power saving profile Desktop turns off USB/PCI device power saving, \u0022Allow the computer to turn off this device\u0022, sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan (co.pow). Laptop turns power saving back on (sound devices get their driver\u0027s values back) and activates the Balanced plan.  KOS profiles"
+  SearchText = "Power saving profile Desktop turns off USB/PCI device power saving, \u0022Allow the computer to turn off this device\u0022, sound devices powering down when silent, PCIe link power management, the disk and NVMe idle timeouts, AHCI link power management, hibernation and Power Throttling, and activates the KOS plan for this processor. Laptop turns power saving back on (sound devices get their driver\u0027s values back) and activates the Balanced plan.  KOS profiles"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\4-Tweaking\\Bats\\Configure Powersavings.bat; bin\\2\\DeviceProfile.cmd"
@@ -12890,20 +12890,21 @@ tweak processor-idle
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat)."
+  Description = "Whether the processor\u0027s cores rest when they have nothing to do, in the active power plan (plugged in). Automatic follows the KOS table: off on an Intel without E-cores whose cores have one thread each, on for every other processor. Off: a core doesn\u0027t have to wake up, but there is more heat and power use with the PC idle, CPU use can show near 100% in some programs, and the boost is lower when only a few cores work. With Hyper-Threading or SMT leave it on: a thread that waits without resting takes its core\u0027s resources from the other one."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "KOS profiles"
   Id = "processor-idle"
-  Kind = Toggle
+  Kind = Choice
   KosDefault = null
   LessSecureOption = null
   Measurable = True
-  Name = "Processor idle states"
+  Name = "Processor idle states (C-states)"
   NeedsAdmin = True
   Options = [
-    TweakOption { Key = off, Label = Disabled }
-    TweakOption { Key = on, Label = Enabled }
+    TweakOption { Key = auto, Label = Automatic }
+    TweakOption { Key = off, Label = Off }
+    TweakOption { Key = on, Label = On }
   ]
   Page = "power"
   Prepare = null
@@ -12917,24 +12918,22 @@ tweak processor-idle
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Processor idle states Lets the CPU enter power-saving states when idle, in the active power plan (plugged in). Disabling keeps the CPU always active (more power use and heat).  KOS profiles"
+  SearchText = "Processor idle states (C-states) Whether the processor\u0027s cores rest when they have nothing to do, in the active power plan (plugged in). Automatic follows the KOS table: off on an Intel without E-cores whose cores have one thread each, on for every other processor. Off: a core doesn\u0027t have to wake up, but there is more heat and power use with the PC idle, CPU use can show near 100% in some programs, and the boost is lower when only a few cores work. With Hyper-Threading or SMT leave it on: a thread that waits without resting takes its core\u0027s resources from the other one.  KOS profiles"
   SecurityDetail = null
   SecurityNote = null
-  Source = "Setup\\4-Tweaking\\PowerPlan\\enable-idle.bat, disable-idle.bat"
+  Source = "data\\power-plans.json; Setup\\4-Tweaking\\PowerPlan\\enable-idle.bat, disable-idle.bat"
   Specs = [
     { SettingSpec
         Optional = False
-        Setting = { PowerSetting
+        Setting = { CStatesSetting
             Display = "Active plan \u2192 Processor idle disable (AC)"
             Key = "power:active\\54533251-82be-4824-96c1-47b60b740d00\\5d76a2ca-e8c0-402f-a133-2158492d58ad"
             MachineWide = True
-            SettingId = 5d76a2ca-e8c0-402f-a133-2158492d58ad
-            Subgroup = 54533251-82be-4824-96c1-47b60b740d00
-            field _label = "Processor idle disable"
           }
         Targets = {
-          off: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
-          on: Target { Ignore = False, Value = 0, AbsentAlsoMatches = False }
+          auto: Target { Ignore = False, Value = auto, AbsentAlsoMatches = False }
+          off: Target { Ignore = False, Value = off, AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = on, AbsentAlsoMatches = False }
         }
       }
   ]
