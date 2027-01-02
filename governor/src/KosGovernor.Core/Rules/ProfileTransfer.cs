@@ -142,7 +142,7 @@ public static class ProfileTransfer
         var s = p.System;
         var on = new List<string>();
         void Add(bool set, string what) { if (set) on.Add(what); }
-        Add(s.PowerPlan, Txt.GovSysPowerPlan); Add(s.StopWindowsUpdate, Txt.GovSysStopWindowsUpdate); Add(s.StopSearch, Txt.GovSysStopSearch);
+        Add(s.PowerPlan, Txt.GovSysPowerPlan); Add(s.StopSearch, Txt.GovSysStopSearch);
         Add(s.TransparencyOff, Txt.GovSysTransparencyOff); Add(s.CStatesOff, Txt.GovSysCStatesOff); Add(s.CleanMemory, Txt.GovSysCleanMemory);
         Add(s.BackgroundEfficiency, Txt.GovSysBackgroundEfficiency); Add(s.RestrainBackground, Txt.GovSysRestrainBackground);
         Add(s.MoveBackgroundAlone, Txt.GovSysMoveAlone);

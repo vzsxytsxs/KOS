@@ -104,12 +104,12 @@ public sealed class ProfileTransferTests
         var src = new GovernorConfig();
         var p = src.Profiles[0];
         p.Name = "Heavy";
-        (p.System.RtssKeepRunning, p.System.StopWindowsUpdate, p.System.CStatesOff) = (true, true, true);
+        (p.System.RtssKeepRunning, p.System.StopSearch, p.System.CStatesOff) = (true, true, true);
         var (result, items) = ProfileTransfer.Plan(new GovernorConfig(), ProfileTransfer.ExportAll(src));
         var item = Assert.Single(items);
         Assert.Contains("RTSS", item.DroppedPrograms);
         Assert.False(result.Profiles[1].System.RtssKeepRunning);
-        Assert.Contains(KosToolbox.Core.Text.Txt.GovSysStopWindowsUpdate, item.SystemChanges);
+        Assert.Contains(KosToolbox.Core.Text.Txt.GovSysStopSearch, item.SystemChanges);
         Assert.Contains(KosToolbox.Core.Text.Txt.GovSysCStatesOff, item.SystemChanges);
     }
 

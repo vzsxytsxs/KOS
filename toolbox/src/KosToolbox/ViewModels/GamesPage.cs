@@ -153,6 +153,7 @@ public sealed class GamesPageViewModel : PageViewModel
         _bar = UsePending(() => { Detail?.Save(); return Task.CompletedTask; }, () => { if (Detail is { } d) MainViewModel.Fire(d.LoadAsync()); });
         EveryGameCommand = new AsyncCommand(() => OpenAsync(null));
         DownloadCoversCommand = new RelayCommand(ToggleDownloadCovers);
+        HoldUpdatesCommand = new RelayCommand(ToggleHoldUpdates);
     }
 
     bool _downloadCovers;
@@ -166,6 +167,19 @@ public sealed class GamesPageViewModel : PageViewModel
         if (Mutate(c => c.AutoGamemode.DownloadCovers = on) is { } problem) { Raise(nameof(DownloadCovers)); Toasts.Show(problem, ToastKind.Error); return; } // the switch goes back
         DownloadCovers = on;
         Toasts.Show(on ? Txt.GamesDownloadCoversOn : Txt.GamesDownloadCoversOff, ToastKind.Success);
+    }
+
+    bool _holdUpdates;
+    /// <summary>No Windows or Store updates while a game is open or gamemode is on (KOS Engine; the same switch as the Governor's Gamemode page).</summary>
+    public bool HoldUpdates { get => _holdUpdates; private set => Set(ref _holdUpdates, value); }
+    public ICommand HoldUpdatesCommand { get; }
+
+    void ToggleHoldUpdates()
+    {
+        var on = !_holdUpdates;
+        if (Mutate(c => c.HoldUpdates = on) is { } problem) { Raise(nameof(HoldUpdates)); Toasts.Show(problem, ToastKind.Error); return; } // the switch goes back
+        HoldUpdates = on;
+        Toasts.Show(on ? Txt.GamesHoldUpdatesOn : Txt.GamesHoldUpdatesOff, ToastKind.Success);
     }
 
     public ObservableCollection<GameTile> Tiles { get; } = new();
@@ -249,6 +263,7 @@ public sealed class GamesPageViewModel : PageViewModel
         GovernorConfig? Load() { try { return _host.LoadGovernor(); } catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException) { return null; } }
         var chosen = config?.AutoGamemode.Games ?? [];
         DownloadCovers = config?.AutoGamemode.DownloadCovers ?? false;
+        HoldUpdates = config?.HoldUpdates ?? false;
         _all = (library?.Games ?? []).Select(g => new GameTile(g, g.Program ?? Chosen(chosen, g))).ToList();
         Status = library is null ? Txt.GamesNoEngine : _all.Count == 0 ? Txt.GamesEmpty : null;
         Fill();

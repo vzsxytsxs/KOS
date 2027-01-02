@@ -71,6 +71,14 @@ public sealed class GamemodePageTests
     }
 
     [Fact]
+    public void The_updates_switch_is_every_profiles()
+    {
+        var property = ProcessesPageTests.Between(ProcessesPageTests.Model("ConfigViewModel.WindowsChanges.cs"), "public bool SysStopUpdate", "public bool SysStopSearch");
+        Assert.Contains("get => Config.HoldUpdates;", property);
+        Assert.Contains("Mutate(c => c.HoldUpdates = value,", property);
+    }
+
+    [Fact]
     public void The_timer_s_line_says_the_resolution_and_when_or_that_Windows_decides()
     {
         Assert.Equal(Txt.GcTimerOff, ConfigViewModel.TimerLine(TimerMode.Off, 5070));

@@ -31,7 +31,8 @@ public static class ConfigStore
     /// <summary>
     /// Files from earlier versions: v2 changed the engine's default interval from 2 s to 3 s (a chosen value stays); v3 adds
     /// the KOS default rules for programs that have no rule yet; v4 moves the old default hotkeys Ctrl+Alt+G and Ctrl+Alt+K to
-    /// Ctrl+Shift+G and Ctrl+Shift+K (a key the user chose stays).
+    /// Ctrl+Shift+G and Ctrl+Shift+K (a key the user chose stays); v5 turns the active profile's "stop Windows Update" into <see cref="GovernorConfig.HoldUpdates"/>
+    /// (off stays off: on by default is only for a new configuration).
     /// </summary>
     internal static GovernorConfig Migrate(GovernorConfig config)
     {
@@ -52,6 +53,12 @@ public static class ConfigStore
             MoveOldDefault(config, config.Hotkey, 0x47, "gamemode");
             MoveOldDefault(config, config.KillswitchHotkey, 0x4B, "killswitch");
             config.Version = 4;
+        }
+        if (config.Version < 5)
+        {
+            config.HoldUpdates = config.Active.System.StopWindowsUpdate;
+            foreach (var p in config.Profiles) p.System.StopWindowsUpdate = false;
+            config.Version = 5;
         }
         // The killswitch came later than the gamemode hotkey: a gamemode hotkey that was already the killswitch's keeps it, the killswitch moves
         // (never to Ctrl+Alt, AltGr).

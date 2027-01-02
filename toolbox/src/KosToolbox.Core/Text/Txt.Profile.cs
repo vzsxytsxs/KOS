@@ -47,7 +47,6 @@ public static partial class Txt
     public static string ProfileGovernorEmpty => L("The profile is empty.", "O perfil está vazio.");
     public static string ProfileGovernorNull(string part) => L($"{part} is empty (null) in the file.", $"{part} está vazio (null) no arquivo.");
     public static string GovSysPowerPlan => L("power plan", "plano de energia");
-    public static string GovSysStopWindowsUpdate => L("stops Windows Update", "para o Windows Update");
     public static string GovSysStopSearch => L("stops Windows Search", "para o Windows Search");
     public static string GovSysTransparencyOff => L("transparency off", "transparência desligada");
     public static string GovSysCStatesOff => L("processor idle states disabled (more power and heat)", "estados ociosos do processador desativados (mais consumo e calor)");
