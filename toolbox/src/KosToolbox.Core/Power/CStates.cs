@@ -35,7 +35,7 @@ public static class CStates
     internal static uint Automatic(Guid active, CpuType cpu, bool laptop) =>
         (KosPowerPlans.Find(active) ?? KosPowerPlans.For(cpu, laptop))?.Settings.FirstOrDefault(s => s.Setting == IdleDisable)?.AcFor(cpu) ?? 0;
 
-    /// <summary>The option the plan's value shows: the saved choice while the plan still agrees with it, else automatic when it is that value, else what it is.</summary>
+    /// <summary>The option the plan's value shows: automatic when nothing was chosen and it is that value, else what it is.</summary>
     internal static string Option(uint value, string? saved, uint automatic) =>
-        saved is not null && Value(saved) == value ? saved : saved is null && value == automatic ? "auto" : value == 0 ? "on" : "off";
+        saved is null && value == automatic ? "auto" : value == 0 ? "on" : "off";
 }
