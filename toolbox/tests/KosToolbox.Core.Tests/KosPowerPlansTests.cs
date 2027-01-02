@@ -104,8 +104,8 @@ public class KosPowerPlansTests
         public readonly HashSet<Guid> Plans = [HighPerformance, Balanced, KosPowerPlans.Previous];
         public readonly HashSet<Guid> Missing = [];
         public Guid? RefuseWrite, IgnoreWrite;
-        static readonly List<(Guid Sub, Guid Setting)> Known = [.. KosPowerPlans.All.SelectMany(p => p.Settings).Select(s => (s.Subgroup, s.Setting)).Distinct(), (Guid.Empty, Other)];
         public static readonly Guid Other = new("11111111-2222-3333-4444-555555555555"); // one no KOS plan writes
+        static readonly List<(Guid Sub, Guid Setting)> Known = [.. KosPowerPlans.All.SelectMany(p => p.Settings).Select(s => (s.Subgroup, s.Setting)).Distinct(), (Guid.Empty, Other)];
 
         public FakeStore() { foreach (var p in Plans) foreach (var s in Known) { Values[(p, s.Setting, true)] = 7; Values[(p, s.Setting, false)] = 8; } }
         public void Duplicate(Guid source, Guid scheme, string name, string description)
