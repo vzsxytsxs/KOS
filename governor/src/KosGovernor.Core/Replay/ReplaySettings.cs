@@ -42,6 +42,8 @@ public sealed class ReplaySettings
     public string? Folder { get; set; }
     /// <summary>Space the clips may take in the folder, in GB; the oldest go first. 0 = no limit.</summary>
     public int FolderLimitGb { get; set; } = 10;
+    /// <summary>Clips saved by themselves from what a game reports (CS2, LoL); off by default.</summary>
+    public AutoClipSettings AutoClips { get; set; } = new();
     // Ctrl+Shift and an F key: no Ctrl+Alt (that is AltGr, a character on many layouts) and no Win (gaming keyboards often turn it off).
     public Hotkey SaveHotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x79 };   // Ctrl+Shift+F10
     public Hotkey ToggleHotkey { get; set; } = new() { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x78 }; // Ctrl+Shift+F9
@@ -86,6 +88,7 @@ public sealed class ReplaySettings
         if (r.Mic is not null && MicProblem(r.Mic) is { } mic) yield return mic;
         if (r.Folder is not null && ScreenshotSettings.FolderProblem(r.Folder) is not null) yield return KosToolbox.Core.Text.Txt.EngRsFolder;
         if (r.FolderLimitGb is < 0 or > MaxFolderLimitGb) yield return KosToolbox.Core.Text.Txt.EngRsFolderLimit;
+        foreach (var e in AutoClipSettings.Problems(r)) yield return e;
         foreach (var (key, name) in new[] { (r.SaveHotkey, KosToolbox.Core.Text.Txt.EngKeySaveClip), (r.ToggleHotkey, KosToolbox.Core.Text.Txt.EngKeyReplayToggle) })
             if (ScreenshotSettings.HotkeyProblem(key) is { } e) yield return KosToolbox.Core.Text.Txt.EngHotkeyProblem(name, e);
     }
@@ -109,6 +112,7 @@ public sealed class ReplaySettings
         var r = c.Replay;
         r.Apps ??= new();
         r.Codec ??= d.Codec;
+        AutoClipSettings.Migrate(r);
         r.SaveHotkey ??= d.SaveHotkey;
         r.ToggleHotkey ??= d.ToggleHotkey;
         var save = new[] { d.SaveHotkey, new Hotkey { Modifiers = Hotkey.Ctrl | Hotkey.Shift, Key = 0x76 }, new Hotkey { Modifiers = Hotkey.Alt | Hotkey.Shift, Key = 0x79 } };     // F7, Alt+Shift+F10

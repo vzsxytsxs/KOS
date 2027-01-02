@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <cstring>
 #include <cwchar>
+#include <regex>
 
 namespace KosReplay
 {
@@ -290,16 +291,17 @@ namespace KosReplay
         return sets;
     }
 
-    std::wstring ClipName(int year, int month, int day, int hour, int minute, int second)
+    std::wstring ClipName(int year, int month, int day, int hour, int minute, int second, const std::wstring& label)
     {
         wchar_t name[64];
-        swprintf_s(name, L"KOS Replay %04d-%02d-%02d %02d-%02d-%02d.mp4", year, month, day, hour, minute, second);
-        return name;
+        swprintf_s(name, L"KOS Replay %04d-%02d-%02d %02d-%02d-%02d", year, month, day, hour, minute, second);
+        const auto labeled = std::wstring(name) + L" " + label + L".mp4";
+        return !label.empty() && IsClipName(labeled) ? labeled : std::wstring(name) + L".mp4";
     }
 
     bool IsClipName(const std::wstring& name)
     {
-        // "KOS Replay " + yyyy-MM-dd HH-mm-ss + optional " (n)" + ".mp4"
+        // "KOS Replay " + yyyy-MM-dd HH-mm-ss + an automatic clip's optional " CS2 3 kills win" + optional " (n)" + ".mp4"
         const std::wstring prefix = L"KOS Replay ";
         if (name.size() < prefix.size() + 19 + 4 || name.compare(0, prefix.size(), prefix) != 0) return false;
         const auto stamp = name.substr(prefix.size(), 19);
@@ -313,6 +315,9 @@ namespace KosReplay
         auto rest = name.substr(prefix.size() + 19);
         if (rest.size() < 4 || rest.compare(rest.size() - 4, 4, L".mp4") != 0) return false;
         rest = rest.substr(0, rest.size() - 4);
+        // Exactly what the engine writes (AutoClipName.Pattern): a name the user gave a clip to keep it is never one to delete.
+        static const std::wregex label(L"^ (?:CS2|LoL)(?: [0-9]{1,2} (?:kills|abates)(?: (?:win|vit\u00F3ria))?| (?:win|vit\u00F3ria))(?= \\(|$)");
+        rest = std::regex_replace(rest, label, L"");
         if (rest.empty()) return true;
         if (rest.size() < 4 || rest.compare(0, 2, L" (") != 0 || rest.back() != L')') return false;
         const auto n = rest.substr(2, rest.size() - 3);
@@ -324,11 +329,16 @@ namespace KosReplay
         std::vector<std::wstring> gone;
         uint64_t total = 0;
         for (auto& f : files) if (IsClipName(f.Name)) total += f.Bytes; // the limit is for the clips, not the user's other files
-        std::sort(files.begin(), files.end(), [](const ClipFile& a, const ClipFile& b) { return a.Time != b.Time ? a.Time < b.Time : a.Name < b.Name; });
+        // The automatic clips go first (a clip's name has the game right after the time): they never push out one the user asked for.
+        auto asked = [](const std::wstring& n) { return n.compare(30, 4, L" CS2") != 0 && n.compare(30, 4, L" LoL") != 0; };
+        const bool savedByItself = IsClipName(keep) && !asked(keep);
+        files.erase(std::remove_if(files.begin(), files.end(), [](const ClipFile& f) { return !IsClipName(f.Name); }), files.end());
+        std::sort(files.begin(), files.end(), [&](const ClipFile& a, const ClipFile& b) { return asked(a.Name) != asked(b.Name) ? asked(b.Name) : a.Time != b.Time ? a.Time < b.Time : a.Name < b.Name; });
         for (auto& f : files)
         {
             if (total <= limitBytes) break;
-            if (f.Name == keep || !IsClipName(f.Name)) continue;
+            if (f.Name == keep) continue;
+            if (savedByItself && asked(f.Name)) break; // over the limit by this one clip, until the next one takes its place
             gone.push_back(f.Name);
             total -= f.Bytes;
         }
@@ -397,9 +407,9 @@ extern "C" int KosReplayParameterSets(const uint8_t* data, int size, int hevc, u
     std::copy(sets.begin(), sets.end(), out);
     return static_cast<int>(sets.size());
 }
-extern "C" int KosReplayClipName(int year, int month, int day, int hour, int minute, int second, wchar_t* out, int outLength)
+extern "C" int KosReplayClipName(int year, int month, int day, int hour, int minute, int second, const wchar_t* label, wchar_t* out, int outLength)
 {
-    return Out(ClipName(year, month, day, hour, minute, second), out, outLength);
+    return Out(ClipName(year, month, day, hour, minute, second, label ? label : L""), out, outLength);
 }
 extern "C" int KosReplayIsClipName(const wchar_t* name) { return IsClipName(name ? name : L"") ? 1 : 0; }
 extern "C" int KosReplayToDelete(const wchar_t* names, const uint64_t* bytes, const uint64_t* times, uint64_t limitBytes, const wchar_t* keep, wchar_t* out, int outLength)

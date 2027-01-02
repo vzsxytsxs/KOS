@@ -56,6 +56,7 @@ public sealed class GameSettingsPage : ObservableObject
     List<(GameDevice Device, bool Connected, NumberField? Dpi, ChoiceField? Polling, LightingField? Light)> _devices = new();
     List<(EqOutput Output, ChoiceField Field)> _outputs = new();
     ChoiceField? _profile, _gpu, _gpuOff, _replay, _hdr, _mode, _eq;
+    (ChoiceField On, ChoiceField Kills, ChoiceField Win)? _clips; // automatic clips: only a game KOS has a source for
     NumberField? _fps;
     SliderField? _vibrance;
 
@@ -299,7 +300,19 @@ public sealed class GameSettingsPage : ObservableObject
             perf.Add(_gpu);
             perf.Add(_gpuOff);
         }
-        tabs.Add(new GameTab("performance", Txt.TabPerformance, [new FieldGroup(null, null, perf)], Txt.PerfFooter));
+        var perfGroups = new List<FieldGroup> { new(null, null, perf) };
+        _clips = null;
+        if (_config.Replay.AutoClips.For(Program) is { } clips)
+        {
+            // the same settings as KOS Governor's replay page (config.json Replay.AutoClips), not one of the game's own over a default
+            var cs2 = clips == _config.Replay.AutoClips.Cs2;
+            var kills = Enumerable.Range(AutoClipGame.MinKills, AutoClipGame.MaxKills - AutoClipGame.MinKills + 1).Select(n => new GameChoice(cs2 ? Txt.AutoClipKillsInRound(n) : Txt.AutoClipKillsInRow(n), n));
+            var on = new ChoiceField(Txt.AutoClipTitle, false, Txt.Off, [new(Txt.On, true)], clips.On ? true : null);
+            _clips = (on, new ChoiceField(Txt.AutoClipKills, false, Txt.AutoClipKillsNever, kills, clips.Kills == 0 ? null : clips.Kills),
+                new ChoiceField(Txt.AutoClipWin, false, Txt.AutoClipNo, [new(Txt.AutoClipYes, true)], clips.Win ? true : null));
+            perfGroups.Add(new FieldGroup(Txt.AutoClipTitle, _host.AutoClips(_config.Replay, cs2) + (cs2 ? "" : "\n" + Txt.AutoClipRiotNotice), [on, _clips.Value.Kills, _clips.Value.Win]));
+        }
+        tabs.Add(new GameTab("performance", Txt.TabPerformance, perfGroups, Txt.PerfFooter));
 
         // Display
         string Pct(int? v) => v is { } x ? $"{x} %" : Txt.DontChange;
@@ -453,10 +466,25 @@ public sealed class GameSettingsPage : ObservableObject
         if (_tile is null) { SaveEveryGame(); return; }
         if (Program is null) { Toasts.Show(Txt.GameNeedsProgram, ToastKind.Warning); return; }
         if (GameSettings(out var problem) is not { } s) { Toasts.Show(problem!, ToastKind.Warning); return; }
-        if (Store(s) is { } failed) { Toasts.Show(failed, ToastKind.Error); return; }
+        if ((SaveClips() ?? Store(s)) is { } failed) { Toasts.Show(failed, ToastKind.Error); return; }
         Toasts.Show(Txt.GamePanelSaved(Title), ToastKind.Success);
         _page.Recount();
         Loaded();
+    }
+
+    /// <summary>The automatic clips' choices changed here, and only those: KOS Governor edits the same ones, and a game turned off there while
+    /// this page was open isn't turned on again by another choice. Null when saved, else why not.</summary>
+    string? SaveClips()
+    {
+        bool Changed(GameField x) => _loaded.TryGetValue(x, out var was) && was != x.Token;
+        if (_clips is not { } f || !(Changed(f.On) || Changed(f.Kills) || Changed(f.Win))) return null;
+        return _page.Mutate(c =>
+        {
+            var g = c.Replay.AutoClips.For(Program)!;
+            if (Changed(f.On)) g.On = f.On.Value is true;
+            if (Changed(f.Kills)) g.Kills = f.Kills.Value as int? ?? 0;
+            if (Changed(f.Win)) g.Win = f.Win.Value is true;
+        });
     }
 
     void ResetAll()

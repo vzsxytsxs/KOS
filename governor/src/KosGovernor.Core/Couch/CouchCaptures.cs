@@ -23,7 +23,7 @@ public static partial class CouchCaptures
 {
     public const int Max = 200, MaxPath = 400, MaxSeconds = 100 * 3600 - 1;
 
-    [GeneratedRegex(@"^KOS Replay ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{2})(?: \(([0-9]{1,4})\))?\.mp4$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^KOS Replay ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{2})(?:" + AutoClipName.Pattern + @")?(?: \(([0-9]{1,4})\))?\.mp4$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ClipName();
     [GeneratedRegex(@"^Screenshot ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}-[0-9]{2}-[0-9]{2})(?: \(([0-9]{1,4})\))?\.(?:png|bmp)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex ShotName();

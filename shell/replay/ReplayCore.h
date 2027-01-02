@@ -117,13 +117,13 @@ namespace KosReplay
     /// The SPS/PPS (H.264) or VPS/SPS/PPS (HEVC) NAL units of an Annex B frame, with their start codes: the MP4 header's sequence header.
     std::vector<uint8_t> ParameterSets(const uint8_t* data, size_t size, Codec codec);
 
-    /// "KOS Replay 2026-12-08 21-04-05.mp4".
-    std::wstring ClipName(int year, int month, int day, int hour, int minute, int second);
+    /// "KOS Replay 2026-12-08 21-04-05.mp4"; an automatic clip's label goes before ".mp4" ("... CS2 3 kills.mp4"), one that isn't such a label is left out.
+    std::wstring ClipName(int year, int month, int day, int hour, int minute, int second, const std::wstring& label = L"");
     /// Whether a file name is one of this program's clips (the only files it ever deletes).
     bool IsClipName(const std::wstring& name);
 
     struct ClipFile { std::wstring Name; uint64_t Bytes = 0; uint64_t Time = 0; };
-    /// The clips to delete, oldest first, until the rest fit in limitBytes; keep (the clip just saved) is never one of them.
+    /// The clips to delete, the automatic ones first and each kind oldest first, until the rest fit in limitBytes; keep (the clip just saved) is never one of them.
     std::vector<std::wstring> ToDelete(std::vector<ClipFile> files, uint64_t limitBytes, const std::wstring& keep);
 }
 
@@ -146,7 +146,7 @@ extern "C"
     __declspec(dllexport) int64_t KosReplayHnsSince(int64_t counter, int64_t start, int64_t frequency);
     __declspec(dllexport) void KosReplayToPcm16(const float* in, int16_t* out, int count);
     __declspec(dllexport) int KosReplayParameterSets(const uint8_t* data, int size, int hevc, uint8_t* out, int outLength);
-    __declspec(dllexport) int KosReplayClipName(int year, int month, int day, int hour, int minute, int second, wchar_t* out, int outLength);
+    __declspec(dllexport) int KosReplayClipName(int year, int month, int day, int hour, int minute, int second, const wchar_t* label, wchar_t* out, int outLength);
     __declspec(dllexport) int KosReplayIsClipName(const wchar_t* name);
     /// names: '|'-separated; bytes and times by index. Writes the names to delete, '|'-separated.
     __declspec(dllexport) int KosReplayToDelete(const wchar_t* names, const uint64_t* bytes, const uint64_t* times, uint64_t limitBytes, const wchar_t* keep, wchar_t* out, int outLength);

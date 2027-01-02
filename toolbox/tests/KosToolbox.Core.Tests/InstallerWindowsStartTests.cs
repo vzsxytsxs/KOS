@@ -53,6 +53,20 @@ public class InstallerWindowsStartTests
         Assert.Contains("if Part = 'toolbox' then RestoreNotifications;", Body(Iss(), "procedure InstallParts;")); // the Toolbox alone taken away
     }
 
+    /// <summary>The automatic clips' file in Counter-Strike 2's folder goes while KosEngine.exe is still there to take it out: when only the
+    /// engine is removed, and at uninstall.</summary>
+    [Fact]
+    public void TheAutomaticClipsFileGoesBeforeTheEngineDoes()
+    {
+        var part = Body(Iss(), "procedure RemovePart(Part: String);");
+        Assert.True(At(part, "(Part = 'engine')") < At(part, "--setup clips-off"));
+        Assert.True(At(part, "--setup clips-off") < At(part, "DelTree(PartDir(Part)"));
+        var uninstall = Body(Iss(), "procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);");
+        Assert.True(At(uninstall, "--setup clips-off") < At(uninstall, "DelIf(Kos + '\\engine')"));
+        var commands = File.ReadAllText(Path.Combine(Path.GetDirectoryName(ImageImportTests.ImageRoot())!, "governor", "src", "KosGovernor.Engine", "SetupCommands.cs"));
+        Assert.Contains("case \"clips-off\": Cs2Config.Apply(false); break;", commands);
+    }
+
     [Fact]
     public void TheRenameRunsWindowsPowerShellByItsFullPath()
     {

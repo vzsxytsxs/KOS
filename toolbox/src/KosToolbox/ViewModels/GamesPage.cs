@@ -61,6 +61,8 @@ internal interface IGamesHost
     /// <summary>Sets each listed device's gamemode equalizer profile (null = its usual one) and plays what it should play now.</summary>
     void SetEqGamemode(IReadOnlyDictionary<string, string?> byEndpoint);
     (bool Installed, bool Running) Rtss();
+    /// <summary>Whether KOS Engine receives the game's data for automatic clips now, and what to do when it doesn't.</summary>
+    string AutoClips(ReplaySettings replay, bool cs2);
     /// <summary>Starts RivaTuner as the signed-in user; null = started (or already running), else why not.</summary>
     string? StartRtss();
     bool IsAdmin { get; }
@@ -616,6 +618,7 @@ internal sealed class GamesHost : IGamesHost
     }
 
     public (bool Installed, bool Running) Rtss() => KosGovernor.Core.Rtss.State();
+    public string AutoClips(ReplaySettings replay, bool cs2) => AutoClipStatus.Text(replay, cs2, Names.EngineRunning, AutoClipStatus.Read());
     public string? StartRtss() => KosGovernor.Core.Rtss.EnsureRunning();
     public GameAntiCheatState AntiCheat(LibraryGame game) => new(KosToolbox.Core.SystemInfo.AntiCheatCompat.Mode(), GameAntiCheats.ScanGame(game), GameAntiCheats.Loaded());
     public bool IsAdmin => Core.Execution.Elevation.IsAdmin;

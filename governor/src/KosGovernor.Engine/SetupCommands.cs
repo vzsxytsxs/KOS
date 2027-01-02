@@ -4,7 +4,8 @@ namespace KosGovernor.Engine;
 
 /// <summary>
 /// "KosEngine.exe --setup &lt;command&gt;": what the KOS installer asks of the engine, silently (no window), exit code 0 on success.
-/// sign-in on|off: the "KOS Engine" sign-in task; firewall-off: KOS Firewall off and the Windows Firewall profiles back on (uninstall).
+/// sign-in on|off: the "KOS Engine" sign-in task; firewall-off: KOS Firewall off and the Windows Firewall profiles back on (uninstall);
+/// clips-off: the automatic clips' file out of CS2's folder (uninstall).
 /// </summary>
 public static class SetupCommands
 {
@@ -17,6 +18,7 @@ public static class SetupCommands
             {
                 case "sign-in on": SignIn.Enable(); break;
                 case "sign-in off": if (SignIn.Enabled()) SignIn.Disable(); break;
+                case "clips-off": Cs2Config.Apply(false); break; // the automatic clips' file in CS2's folder
                 // The Windows page's way: under the lock, Windows Firewall back on or nothing removed, no filter left; skipped
                 // only when the config says off and BFE isn't running.
                 case "firewall-off": new KosToolbox.Core.Settings.KosFirewallSetting().Write("off"); break;
