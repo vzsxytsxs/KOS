@@ -45,8 +45,10 @@ public sealed class KosDrawing : FrameworkElement
     {
         if (Scene is not { } s || ActualWidth <= 0) return;
         d.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight + (FlatBottom ? Corner : 0)), Corner, Corner));
+        d.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight))); // what a scene lets run off its lower edge
         d.PushTransform(new ScaleTransform(ActualWidth / s.Width, ActualWidth / s.Width));
         s.Draw(new KosInk(d, VisualTreeHelper.GetDpi(this).PixelsPerDip));
+        d.Pop();
         d.Pop();
         d.Pop();
     }

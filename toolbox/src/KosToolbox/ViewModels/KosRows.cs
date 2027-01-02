@@ -61,8 +61,7 @@ public sealed class KosOption : KosRow
         Tweak = tweak;
         _lastChange = lastChange ?? (id => TweakEngine.Instance.History.Load().LastOrDefault(e => e.TweakId == id));
         _undo = undo ?? ((t, change) => SettingsViewModel.UndoConfirmedAsync(TweakEngine.Instance, t, change, new DialogRiskConfirmer()));
-        SelectCommand = new AsyncCommand(p => SelectAsync((string)p!), _ => CanChange);
-        ToggleCommand = new AsyncCommand(ToggleAsync, () => CanChange);
+        SelectCommand = new RelayCommand(p => PageViewModel.Fire(SelectAsync((string)p!)), _ => CanChange);
         tweak.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(TweakViewModel.State)) Raise(nameof(Value));
@@ -75,15 +74,16 @@ public sealed class KosOption : KosRow
     public string Id => Tweak.Tweak.Id;
     /// <summary>The option the system reads as; null while it isn't read or matches none.</summary>
     public string? Value => Tweak.State is { Status: TweakStatus.Matched } s ? s.Option : null;
-    public bool IsOn => Tweak.IsOn;
-    public bool CanChange => Tweak.CanChange && !IsBlocked;
+    /// <summary>The switch. Set by the control itself and not by a command, which a screen reader's toggle would skip.</summary>
+    public bool IsOn { get => Tweak.IsOn; set { if (value != IsOn) PageViewModel.Fire(ToggleAsync()); } }
+    /// <summary>Stays true while a change is applied: a control turned off for that moment loses the keyboard focus. SelectAsync ignores a second click.</summary>
+    public bool CanChange => !IsBlocked && (Tweak.CanChange || Tweak.IsBusy);
     /// <summary>A choice shown as color dots instead of segments; null = segments.</summary>
     public IReadOnlyList<KosDot>? Dots { get; internal set; }
     /// <summary>Chosen on pictures right under the row, which then has no control of its own.</summary>
     public bool OnPictures { get; internal set; }
     public bool ShowsSegments => Tweak.IsChoice && Dots is null && !OnPictures;
     public ICommand SelectCommand { get; }
-    public ICommand ToggleCommand { get; }
 
     /// <summary>The catalog's name without what the page already says: "KOS Bar: memory" is "Memory", "Taskbar tint (KOS Shell)" is "Taskbar tint".</summary>
     internal static string ShortName(string name)
@@ -107,7 +107,7 @@ public sealed class KosOption : KosRow
 
     internal async Task SelectAsync(string key)
     {
-        if (!CanChange || key == Value) return;
+        if (IsBlocked || !Tweak.CanChange || key == Value) return;
         if (!await Tweak.ApplyAsync(key))
         {
             // The row opens on a failure, but a picture has no row: said in the notice too.

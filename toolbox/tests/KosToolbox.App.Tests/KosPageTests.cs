@@ -215,6 +215,27 @@ public sealed class KosPageTests : IDisposable
         Assert.Equal("columns", o.Value); // read back, not assumed
     }
 
+    /// <summary>A screen reader toggles the control without a click; while the change is applied the row stays usable, so the keyboard focus stays.</summary>
+    [Fact]
+    public async Task TheSwitchAppliesWhenItIsSet_AndIsNotTurnedOffMeanwhile()
+    {
+        var applied = 0;
+        KosOption? o = null;
+        bool? usable = null;
+        var t = Setting("kos-x", "Panels", [], () => { applied++; usable = o!.CanChange; o.IsOn = true; });
+        o = new KosOption(t, _ => null, (_, _) => throw new InvalidOperationException());
+        await t.RefreshAsync();
+
+        o.IsOn = false; // already off
+        Assert.Equal(0, applied);
+        o.IsOn = true;
+        for (var i = 0; i < 100 && !o.IsOn; i++) await Task.Delay(20);
+
+        Assert.True(o.IsOn);
+        Assert.True(usable);
+        Assert.Equal(1, applied); // a second click meanwhile does nothing
+    }
+
     [Fact]
     public async Task ADeclinedOrFailedChange_AppliesNothing_AndTheSwitchGoesBack()
     {

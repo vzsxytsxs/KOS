@@ -67,7 +67,7 @@
                     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
                         <Button Style="{StaticResource LinkButton}" Content="{x:Static t:Txt.Cancel}" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center"
                                 Command="{Binding Tweak.CancelCommand}" Visibility="{Binding Tweak.IsQueued, Converter={StaticResource BoolToVis}}" />
-                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsOn, Mode=OneWay}" Command="{Binding ToggleCommand}" IsEnabled="{Binding CanChange}"
+                        <CheckBox Style="{StaticResource Switch}" IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}"
                                   AutomationProperties.Name="{Binding Name}" Visibility="{Binding Tweak.IsChoice, Converter={StaticResource InverseBoolToVis}}" />
                         <ItemsControl Style="{StaticResource Segmented}" ItemsSource="{Binding Tweak.Options}" Tag="{Binding SelectCommand}"
                                       AutomationProperties.Name="{Binding Name}" Visibility="{Binding ShowsSegments, Converter={StaticResource BoolToVis}}" />
@@ -186,9 +186,9 @@
 
     <DataTemplate DataType="{x:Type vm:KosRows}">
         <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Margin="0,0,0,14" Padding="0,0,0,2">
-            <StackPanel>
+            <StackPanel ClipToBounds="True">
                 <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="14" Margin="14,12,14,8" Visibility="{Binding Title, Converter={StaticResource NotEmptyToVis}}" />
-                <!-- The first row's line goes under the card's own. -->
+                <!-- The first row's line is cut off by the card's edge (its straight ends would show over the round corners). -->
                 <ItemsControl ItemsSource="{Binding Rows}" Focusable="False" Margin="0,-1,0,0" />
             </StackPanel>
         </Border>
@@ -196,11 +196,12 @@
 
     <DataTemplate DataType="{x:Type vm:KosFigures}">
         <ItemsControl ItemsSource="{Binding Items}" Focusable="False" Margin="0,0,0,14">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="400" MaxColumns="2" Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><w:AutoColumns MinColumnWidth="330" MaxColumns="2" Spacing="14" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         </ItemsControl>
     </DataTemplate>
     <DataTemplate DataType="{x:Type vm:KosFigure}">
-        <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}">
+        <!-- One alone keeps a column's size. -->
+        <Border MaxWidth="640" HorizontalAlignment="Left" Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}">
             <StackPanel>
                 <v:KosDrawing Scene="{Binding Scene}" Corner="11" FlatBottom="True" />
                 <ContentPresenter Content="{Binding Option}" />
@@ -211,7 +212,7 @@
     <DataTemplate DataType="{x:Type vm:KosCards}">
         <StackPanel Margin="0,0,0,14">
             <Border Background="{StaticResource CardBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="{StaticResource CardRadius}" Margin="0,0,0,10">
-                <ContentPresenter Content="{Binding Option}" Margin="0,-1,0,0" />
+                <Grid ClipToBounds="True"><ContentPresenter Content="{Binding Option}" Margin="0,-1,0,0" /></Grid>
             </Border>
             <ItemsControl ItemsSource="{Binding Cards}" Focusable="False" Tag="{Binding Option.SelectCommand}" AutomationProperties.Name="{Binding Option.Name}">
                 <ItemsControl.Style>
