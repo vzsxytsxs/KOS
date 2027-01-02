@@ -133,6 +133,7 @@ public sealed class MainViewModel : ObservableObject
         var stability = new StabilityPageViewModel();
         SlowPageViewModel.OpenLatency = () => SelectedPage = latency;
         SlowPageViewModel.OpenStability = () => SelectedPage = stability;
+        StutterReportView.OpenPage = key => { if (Pages?.FirstOrDefault(p => p.Key == key) is { } page) SelectedPage = page; };
         var audio = new AudioPageViewModel();
         PeripheralRowViewModel.OpenAudio = () => SelectedPage = audio;
         var games = new GamesPageViewModel();

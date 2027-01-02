@@ -23,6 +23,8 @@ public sealed class GameSessionSummary
     /// <summary>The display driver's version (NVIDIA's own numbering for an NVIDIA card) and Windows' build (26200.1234).</summary>
     public string? Driver { get; set; }
     public string? Windows { get; set; }
+    /// <summary>How many stutters, and how many with each cause (no list: that is the session report's); null in a session kept before they were recorded.</summary>
+    public KosToolbox.Core.SystemInfo.SessionStutters? Stutters { get; set; }
 }
 
 public sealed class GameHistoryFile

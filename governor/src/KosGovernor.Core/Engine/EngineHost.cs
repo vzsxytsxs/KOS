@@ -29,6 +29,7 @@ public static class EngineHost
         GamemodeSystem.RecoverAtStart();
         EtwDriverTrace.StopSession(); // the thread director's traces left by a crash
         FrameTrace.StopSession();
+        StutterTrace.CleanUp(); // and the session report's
         RuleExtras.RecoverAtStart();
         try { Log.Prune(); }
         catch (Exception ex) { Log.Warn($"The log folder could not be pruned: {ex.Message}"); } // housekeeping never stops the engine at start
@@ -172,8 +173,9 @@ public static class EngineHost
             if (engine.Gamemode) mice.Switch(false);
             if (engine.Gamemode) SwitchEqualizer(false);
             batteries.Stop();
-            phone.Dispose();
             fans.Shutdown();
+            engine.EndSession(); // only now: the fans, the card, the screen and the mouse are back; before the phone goes, which is told about it
+            phone.Dispose();
             firewall.Dispose();
             tray.Close();
 

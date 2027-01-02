@@ -263,6 +263,10 @@
                             <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Foreground="{StaticResource WarningBrush}" Margin="0,0,0,4" /></DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <StackPanel Visibility="{Binding LastStutters, Converter={StaticResource NotEmptyToVis}}" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding LastStutters}" TextWrapping="Wrap" ToolTip="{x:Static t:Txt.GameStutterNote}" />
+                        <Button Style="{StaticResource LinkButton}" FontSize="12" Content="{x:Static t:Txt.GameStutterSeeReport}" Command="{Binding OpenStabilityCommand}" HorizontalAlignment="Left" />
+                    </StackPanel>
                     <ItemsControl ItemsSource="{Binding HistoryLines}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" /></DataTemplate>

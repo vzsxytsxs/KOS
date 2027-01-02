@@ -14,6 +14,8 @@ public sealed class GamemodeSession
     /// <summary>One line, also the notification's text.</summary>
     public string Summary { get; set; } = "";
     public List<SessionSection> Sections { get; set; } = new();
+    /// <summary>The game's stutters and what was happening; null = no listed game, or a report from before they were recorded.</summary>
+    public SessionStutters? Stutters { get; set; }
 }
 
 public sealed class SessionSection

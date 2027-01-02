@@ -182,7 +182,7 @@ public sealed partial class ConfigViewModel : ObservableObject
     {
         foreach (var n in new[] { nameof(ProfileName), nameof(RuleRows), nameof(EnableRows), nameof(DisableRows), nameof(MaskRows), nameof(HotkeyText), nameof(KillswitchHotkeyText), nameof(GuiInterval), nameof(AutoGamemode),
                      nameof(AutoOffDelay), nameof(AutoOpensPrograms),
-                     nameof(EngineInterval), nameof(SessionReport), nameof(ProcessColumnOptions), nameof(ThreadColumnOptions), nameof(StartWithWindows), nameof(SignInProblem),
+                     nameof(EngineInterval), nameof(SessionReport), nameof(StutterPing), nameof(StutterPingHost), nameof(ProcessColumnOptions), nameof(ThreadColumnOptions), nameof(StartWithWindows), nameof(SignInProblem),
                      nameof(ScreenshotsOn), nameof(RegionHotkeyText), nameof(FullHotkeyText), nameof(ScreenshotFolderText), nameof(ScreenshotFormat) })
             Raise(n);
         foreach (var n in SystemNames) Raise(n);

@@ -61,7 +61,7 @@ public sealed class ReplayPanelSettingsTests
         }
         Assert.Equal(new[] { "ReplayOn", "ReplayOnlyGame", "ReplaySeparateTracks" }, Regex.Matches(Replay, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
         Assert.Equal(new[] { "PanelOn", "IsShown", "PanelInCaptures" }, Regex.Matches(Panel, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
-        Assert.Equal(new[] { "StartWithWindows", "SessionReport", "ScreenshotsOn" }, Regex.Matches(Settings, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
+        Assert.Equal(new[] { "StartWithWindows", "SessionReport", "StutterPing", "ScreenshotsOn" }, Regex.Matches(Settings, @"<CheckBox [^>]*IsChecked=""\{Binding (\w+)\}""").Select(m => m.Groups[1].Value));
     }
 
     static IEnumerable<string> Titles(string page) =>
