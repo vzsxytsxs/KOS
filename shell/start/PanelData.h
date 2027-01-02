@@ -3,7 +3,6 @@
 // follow Windows' own events, the monitors' brightness is found out when KosStart.exe starts and when the monitors change, and the rest
 // is read when the panel opens. The panel draws the last known values at once and again when newer ones arrive (WmPanelData).
 // Part of KosStart.cpp (its log, radios and quick buttons are used here).
-#include <deque>
 #include <set>
 #include <mutex>
 #include <audiopolicy.h>
@@ -62,38 +61,8 @@ namespace
     void PanelChanged() { if (g_panel) PostMessageW(g_panel, WmPanelData, 0, 0); }
     template <class F> void Share(F change) { { std::lock_guard g(g_sharedLock); change(g_shared); } PanelChanged(); }
 
-    /// One thread, started at its first job, that runs its jobs in order and sleeps without any.
-    struct Worker
-    {
-        std::mutex Lock; std::condition_variable Wake; std::deque<std::function<void()>> Jobs; bool Started = false;
-        void Post(std::function<void()> job)
-        {
-            {
-                std::lock_guard g(Lock);
-                Jobs.push_back(std::move(job));
-                if (!Started) { Started = true; std::thread([this] { Run(); }).detach(); }
-            }
-            Wake.notify_one();
-        }
-        void Run()
-        {
-            try { winrt::init_apartment(winrt::apartment_type::multi_threaded); } catch (...) { Log(L"quick panel: a worker has no COM"); } // its jobs then fail one by one, each logged
-            for (;;)
-            {
-                std::function<void()> job;
-                { std::unique_lock g(Lock); Wake.wait(g, [&] { return !Jobs.empty(); }); job = std::move(Jobs.front()); Jobs.pop_front(); }
-                try { job(); }
-                catch (...) { Log(L"quick panel: a read or a change failed"); }
-            }
-        }
-    };
-    Worker& g_soundWorker = *new Worker, & g_pcWorker = *new Worker, & g_lightWorker = *new Worker, & g_btWorker = *new Worker;
-
-    /// Posts a read unless the same one already waits.
-    void PostOnce(Worker& worker, std::atomic<bool>& waiting, void (*read)())
-    {
-        if (!waiting.exchange(true)) worker.Post([&waiting, read] { waiting = false; read(); });
-    }
+    void JobFailed() { Log(L"quick panel: a read or a change failed"); }
+    Worker& g_soundWorker = *new Worker{ .Failed = JobFailed }, & g_pcWorker = *new Worker{ .Failed = JobFailed }, & g_lightWorker = *new Worker{ .Failed = JobFailed }, & g_btWorker = *new Worker{ .Failed = JobFailed };
 
     // ---------- sound ----------
     // {8B0B2A57-3C5C-4E0E-9C1B-4B4F53534B50}: the mark of our own volume changes, so their events aren't taken for someone else's.

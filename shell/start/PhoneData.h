@@ -22,7 +22,7 @@ namespace
     PhoneShared& g_phoneShared = *new PhoneShared; // never destroyed, as g_shared
     HANDLE g_phonePipe = INVALID_HANDLE_VALUE; // under g_phoneLock
     std::atomic<bool> g_phoneReading;
-    Worker& g_phoneWorker = *new Worker;
+    Worker& g_phoneWorker = *new Worker{ .Failed = JobFailed };
 
     /// An overlapped read or write waited for; false when the pipe broke (or a write took over 30 s: the engine waits on the phone's network for a file's parts).
     bool PhoneIo(HANDLE pipe, void* data, DWORD size, DWORD& done, bool write)

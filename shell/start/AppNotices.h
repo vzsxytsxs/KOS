@@ -8,7 +8,7 @@
 namespace
 {
     AppNoticesView& g_appsShared = *new AppNoticesView; // under g_noticeLock; never destroyed, as g_shared
-    Worker& g_appsWorker = *new Worker;
+    Worker& g_appsWorker = *new Worker{ .Failed = JobFailed };
     std::atomic<bool> g_appsWaiting;
     // The worker's only.
     AppNoticeFile& g_appsFile = *new AppNoticeFile;
