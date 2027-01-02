@@ -1,6 +1,6 @@
 namespace KosToolbox.Core.Gpu;
 
-/// <summary>V/F curve editing like MSI Afterburner (no I/O, testable).</summary>
+/// <summary>V/F curve editing (no I/O, testable).</summary>
 public static class VfCurveEdit
 {
     /// <summary>
@@ -24,7 +24,7 @@ public static class VfCurveEdit
     }
 
     /// <summary>
-    /// Like Afterburner: no point stays below a point to its left; those that would rise to the highest one before
+    /// No point stays below a point to its left; those that would rise to the highest one before
     /// them (within the driver's range). Point 0 never changes.
     /// </summary>
     public static Dictionary<int, int> Flatten(IReadOnlyList<GpuVfPoint> points, IReadOnlyDictionary<int, int> deltas, int minDelta, int maxDelta)
@@ -40,5 +40,51 @@ public static class VfCurveEdit
             result[p.Index] = (int)d;
         }
         return result;
+    }
+
+    /// <summary>
+    /// Shifts the curve along the voltage axis by <paramref name="shiftUv"/> µV, always from <paramref name="baseDeltas"/> (the curve
+    /// before the first shift), so +5 then −5 mV gives the base back exactly. The driver only changes a point's clock, so each point
+    /// (except 0) takes the clock the base curve had at (its voltage − shift), interpolated between the two neighbours; beyond either
+    /// end, the clock of that end. The clock is then rounded to the driver's <paramref name="stepKhz"/> (nearest), clamped to the
+    /// driver's range and flattened. Negative = to the left: the same clock at a lower voltage (undervolt).
+    /// The driver rounds a point's clock down to its step (measured on a GTX 1650 SUPER, 581.80: 15 MHz, +14 MHz kept the point,
+    /// +15 moved it), so a clock already on the step is what the card gets. shortcut: the stock clock is read as clock − offset; a
+    /// point held at the card's top clock with an offset hides its real stock clock, so a shift there may read back higher than shown.
+    /// </summary>
+    public static Dictionary<int, int> Shift(IReadOnlyList<GpuVfPoint> points, IReadOnlyDictionary<int, int> baseDeltas, int shiftUv,
+        int stepKhz, int minDelta, int maxDelta)
+    {
+        var result = new Dictionary<int, int>(baseDeltas);
+        if (shiftUv == 0 || points.Count < 2) return result;
+        var clock = points.Select(p => (long)p.FrequencyKhz - p.DeltaKhz + baseDeltas.GetValueOrDefault(p.Index, p.DeltaKhz)).ToArray();
+        long At(long uv)
+        {
+            if (uv <= points[0].VoltageUv) return clock[0];
+            if (uv >= points[^1].VoltageUv) return clock[^1];
+            var j = 0;
+            while (points[j + 1].VoltageUv <= uv) j++;
+            var span = points[j + 1].VoltageUv - points[j].VoltageUv;
+            var rise = (clock[j + 1] - clock[j]) * (uv - points[j].VoltageUv);
+            return clock[j] + (long)Math.Round(rise / (double)span, MidpointRounding.AwayFromZero);
+        }
+        var step = Math.Max(1, stepKhz);
+        foreach (var p in points.Where(p => p.Index > 0))
+        {
+            var khz = (long)Math.Round(At((long)p.VoltageUv - shiftUv) / (double)step, MidpointRounding.AwayFromZero) * step;
+            result[p.Index] = (int)Math.Clamp(khz - ((long)p.FrequencyKhz - p.DeltaKhz), minDelta, maxDelta);
+        }
+        return Flatten(points, result, minDelta, maxDelta);
+    }
+
+    /// <summary>
+    /// The driver's clock step: the greatest common divisor of the clocks it reports (they are already rounded), in whole MHz
+    /// steps of at least 1 MHz.
+    /// </summary>
+    public static int ClockStepKhz(IReadOnlyList<GpuVfPoint> points)
+    {
+        static long Gcd(long a, long b) { while (b != 0) (a, b) = (b, a % b); return a; }
+        var gcd = points.Aggregate(0L, (g, p) => Gcd(g, Math.Abs((long)p.FrequencyKhz)));
+        return gcd >= 1000 && gcd % 1000 == 0 && gcd <= 100_000 ? (int)gcd : 1000;
     }
 }

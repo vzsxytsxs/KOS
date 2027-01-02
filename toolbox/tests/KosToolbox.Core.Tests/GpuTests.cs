@@ -347,4 +347,165 @@ public class GpuTests
         var later = new List<(ulong, uint)> { (1_000_000, 300), (60_000_000, 300), (61_500_000, 1900), (62_000_000, 1700) };
         Assert.Equal(1800u, GpuTuner.AverageMhz(later, 500));
     }
+
+    [Fact]
+    public void XbarAndSysClocksAreReadOnlyWhenTheDriverReportsThem()
+    {
+        // A GetAllClocks reply as read on a GTX 1650 SUPER at idle (kHz): XBAR 540 (effective 292.5), SYS 585 (effective 585).
+        var data = new byte[Nvapi.AllClocksSize];
+        void Domain(int i, int khz, int flags, int effective)
+        {
+            BitConverter.GetBytes(khz).CopyTo(data, 4 + i * 8);
+            BitConverter.GetBytes(flags).CopyTo(data, 8 + i * 8);
+            BitConverter.GetBytes(effective).CopyTo(data, Nvapi.AllClocksEffectiveAt + i * 28);
+        }
+        Domain(0, 300_000, 1, 161_015); // graphics, beside them
+        Domain(1, 540_000, 1, 292_539);
+        Domain(2, 585_000, 1, 584_999);
+        Domain(3, 147_272, 1, 147_272); // HUB
+        Assert.Equal(new GpuAuxClock(540, 292), Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Assert.Equal(new GpuAuxClock(585, 584), Nvapi.AuxClock(data, Nvapi.SysDomain));
+
+        Domain(1, 540_000, 0, 292_539);  // not present
+        Assert.Null(Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Domain(1, 0, 1, 0);              // present but no clock
+        Assert.Null(Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Domain(1, -1, 1, 0);             // not a clock
+        Assert.Null(Nvapi.AuxClock(data, Nvapi.XbarDomain));
+        Domain(2, 585_000, 1, 0);        // no effective clock: the clock alone
+        Assert.Equal(new GpuAuxClock(585, null), Nvapi.AuxClock(data, Nvapi.SysDomain));
+    }
+
+    // A real NvAPI_GPU_GetAllClocks reply (1156 bytes, version 2) from a GTX 1650 SUPER, driver 581.80, at idle; offsets checked by hand:
+    // XBAR at bytes 12/16 (540 000 kHz, flags 0x19), its effective clock at byte 288 (252 946 kHz); SYS at 20/24 and 316.
+    const string RealAllClocks =
+        "hAQCAOCTBAARAAAAYD0IABkAAAAo7QgAGQAAAEg/AgAZAAAACC4GAAkAAABgPQgAGQAAABBcDAARAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABg" +
+        "PQgAAQAAAGA9CAAZAAAA4KUBAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAQAAAAkAAAAgpgEAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEtwDAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACjtCAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAABIPwIABgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAb+ACACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGA9CAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAQXAwAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGA9CAAg" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgPQgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA4KUBACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAACAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+        "AA==";
+    [Fact]
+    public void ARealGetAllClocksReplyGivesXbarAndSys()
+    {
+        var data = Convert.FromBase64String(RealAllClocks);
+        Assert.Equal(1156, data.Length);
+        Assert.Equal(0x0002_0484, BitConverter.ToInt32(data, 0));                  // the version word NVAPI accepted
+        Assert.Equal(new GpuAuxClock(540, 252), Nvapi.AuxClock(data, 1));          // XBAR
+        Assert.Equal(new GpuAuxClock(585, 585), Nvapi.AuxClock(data, 2));          // SYS
+        Assert.Equal(new GpuAuxClock(300, 108), Nvapi.AuxClock(data, 0));          // graphics, as NVML reads it at idle
+        Assert.Null(Nvapi.AuxClock(data, 7));                                      // a domain this card doesn't report
+    }
+
+    // The clock control replies this card (GTX 1650 SUPER, 581.80) gave for XBAR (mask bit 1) and SYS (bit 3), byte for byte:
+    // 24996 bytes, zero except these dwords (offsets written out, not taken from Nvapi's constants).
+    static byte[] RealClockControl(int control)
+    {
+        var b = new byte[24996];
+        BitConverter.TryWriteBytes(b.AsSpan(0x000), 0x000261A4);          // version echoed
+        BitConverter.TryWriteBytes(b.AsSpan(0x008), 1 << control);        // mask echoed
+        BitConverter.TryWriteBytes(b.AsSpan(0x00C), 0x01010000);
+        BitConverter.TryWriteBytes(b.AsSpan(control == 1 ? 0x428 : 0xA30), 9); // the entry's mode: 9 = offset
+        return b;
+    }
+
+    [Theory]
+    [InlineData(1, 0x534)] // XBAR: entry 0x428, offset dword 0x10C into it
+    [InlineData(3, 0xB3C)] // SYS:  entry 0xA30
+    public void TheClockControlOffsetIsReadAndWrittenAtOneDword(int control, int at)
+    {
+        var block = RealClockControl(control);
+        Assert.Equal(0, Nvapi.ClockControlOffsetKhz(block, control));
+        BitConverter.TryWriteBytes(block.AsSpan(at), -45000);
+        Assert.Equal(-45000, Nvapi.ClockControlOffsetKhz(block, control));
+
+        var request = Nvapi.ClockControlRequest(RealClockControl(control), control, 15000);
+        Assert.Equal(15000, BitConverter.ToInt32(request, at));
+        var changed = Enumerable.Range(0, request.Length).Where(i => request[i] != RealClockControl(control)[i]).ToArray();
+        Assert.Equal(new[] { at }, changed.Select(i => i & ~3).Distinct()); // only that dword
+    }
+
+    [Fact]
+    public void AClockControlReplyWithAnotherLayoutIsRefused()
+    {
+        static byte[] With(int control, int at, int value) { var b = RealClockControl(control); BitConverter.TryWriteBytes(b.AsSpan(at), value); return b; }
+        Assert.Throws<NotSupportedException>(() => Nvapi.ClockControlOffsetKhz(With(1, 0, 0x00010964), 1));  // another version
+        Assert.Throws<NotSupportedException>(() => Nvapi.ClockControlOffsetKhz(With(1, 8, 0b110), 1));       // mask not echoed
+        Assert.Throws<NotSupportedException>(() => Nvapi.ClockControlOffsetKhz(With(1, 0x428, 1), 1));      // not in offset mode
+        Assert.Throws<NotSupportedException>(() => Nvapi.ClockControlRequest(With(3, 0xA30, 0), 3, 15000));
+        Assert.Throws<NotSupportedException>(() => Nvapi.ClockControlOffsetKhz(RealClockControl(1)[..0x61A3], 1)); // short
+        Assert.Throws<NotSupportedException>(() => Nvapi.ClockControlOffsetKhz(RealClockControl(1), 3));    // XBAR's reply read as SYS
+        Assert.Throws<ArgumentOutOfRangeException>(() => Nvapi.ClockControlOffsetKhz(RealClockControl(1), 2)); // not XBAR or SYS
+    }
+
+    [Theory]
+    [InlineData(6u, true)]   // Turing (this card)
+    [InlineData(7u, false)]  // Ampere: not measured (another offset mode in Druta's records)
+    [InlineData(8u, false)]  // Ada: not measured
+    [InlineData(10u, false)] // Blackwell: same version word, offset elsewhere
+    [InlineData(4u, false)]  // Pascal: another block
+    [InlineData(null, false)]
+    public void XbarAndSysAreOfferedOnlyOnArchitecturesWithTheKnownLayout(uint? arch, bool known) =>
+        Assert.Equal(known, GpuTuner.AuxLayoutKnown(arch));
+
+    static GpuState AuxState(int? xbarKhz = 0, int? sysKhz = 0, string? problem = null) => new()
+    {
+        BusId = Bus,
+        XbarOffsetKhz = xbarKhz, SysOffsetKhz = sysKhz, AuxOffsetProblem = problem,
+    };
+
+    [Theory]
+    [InlineData(2147483, true)]  // 2 147 483 000 kHz still fits the driver's signed field
+    [InlineData(-2147483, true)]
+    [InlineData(2147484, false)] // overflows it
+    [InlineData(-2147484, false)]
+    [InlineData(int.MaxValue, false)]
+    [InlineData(int.MinValue, false)]
+    [InlineData(5000, true)]     // no KOS range: past ±300 the page only warns
+    public void XbarAndSysHaveNoRangeButMustFitTheKhzField(int mhz, bool fits)
+    {
+        foreach (var t in new[] { new GpuTuning { PciBusId = Bus, XbarOffsetMhz = mhz }, new GpuTuning { PciBusId = Bus, SysOffsetMhz = mhz } })
+            Assert.Equal(fits ? null : Txt.GpuAuxOffsetTooLarge(2147483), GpuTuner.Problem(t, AuxState()));
+    }
+
+    [Fact]
+    public void XbarAndSysAreRefusedWhenTheCardDoesNotOfferThem()
+    {
+        Assert.Equal(Txt.GpuAuxOffsetUnavailable, GpuTuner.Problem(new GpuTuning { PciBusId = Bus, XbarOffsetMhz = 15 }, AuxState(null, null)));
+        Assert.Equal("not in offset mode", GpuTuner.Problem(new GpuTuning { PciBusId = Bus, SysOffsetMhz = 15 }, AuxState(null, null, "not in offset mode")));
+        Assert.Null(GpuTuner.Problem(new GpuTuning { PciBusId = Bus, XbarOffsetMhz = 15, SysOffsetMhz = 0 }, AuxState()));
+    }
+
+    [Fact]
+    public void XbarAndSysAreConfirmedFromTheReadBackAndUnchangedOnesAreNotWritten()
+    {
+        var t = new GpuTuning { PciBusId = Bus, XbarOffsetMhz = 15, SysOffsetMhz = -30 };
+        Assert.Equal(new[] { Txt.GpuXbarOffset, Txt.GpuSysOffset }, GpuTuner.Unconfirmed(t, AuxState()));
+        Assert.Empty(GpuTuner.Unconfirmed(t, AuxState(15000, -30000)));
+        Assert.Equal(new[] { Txt.GpuSysOffset }, GpuTuner.Unconfirmed(t, AuxState(15000, null)));
+        Assert.False(GpuTuner.AuxDiffers(0, 0));       // gamemode's restore of an untouched card writes nothing
+        Assert.True(GpuTuner.AuxDiffers(15, 0));
+        Assert.True(GpuTuner.AuxDiffers(0, null));
+    }
+
+    [Fact]
+    public void XbarAndSysSurviveTheTuningFileAndGamemodeTakesThemFromTheCard()
+    {
+        var saved = System.Text.Json.JsonSerializer.Serialize(new GpuTuning { PciBusId = Bus, XbarOffsetMhz = 15, SysOffsetMhz = -400 }, Persistence.KosJson.Default.GpuTuning);
+        var back = System.Text.Json.JsonSerializer.Deserialize(saved, Persistence.KosJson.Default.GpuTuning)!;
+        Assert.Equal((15, -400), (back.XbarOffsetMhz, back.SysOffsetMhz));
+        var current = GamemodeGpu.Current(AuxState(15000, -30000), fan: false);
+        Assert.Equal((15, -30), (current.XbarOffsetMhz, current.SysOffsetMhz));
+        current = GamemodeGpu.Current(AuxState(null, null, "unavailable"), fan: false);
+        Assert.Equal((null, null), (current.XbarOffsetMhz, current.SysOffsetMhz));
+    }
 }

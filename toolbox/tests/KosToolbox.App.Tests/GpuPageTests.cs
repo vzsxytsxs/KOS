@@ -62,6 +62,89 @@ public sealed class GpuPageTests : IDisposable
     }
 
     [Fact]
+    public void XbarAndSysShowWhenTheCardReportsThemAndNotOtherwise()
+    {
+        var rows = GpuPageViewModel.Format(new GpuSensors { GraphicsMhz = 300, Xbar = new GpuAuxClock(540, 292), Sys = new GpuAuxClock(585, null) });
+        Assert.Equal(Txt.GpuClockEffective(540, 292), rows.Single(r => r.Label == Txt.GpuXbarClock).Value);
+        Assert.Equal("585 MHz", rows.Single(r => r.Label == Txt.GpuSysClock).Value);
+        var none = GpuPageViewModel.Format(new GpuSensors { GraphicsMhz = 300 });
+        Assert.DoesNotContain(none, r => r.Label == Txt.GpuXbarClock || r.Label == Txt.GpuSysClock);
+    }
+
+    [Fact]
+    public void XbarAndSysOffsetsWait_WarnPast300WithoutBlocking_RefuseWhatOverflows_AndResetToZero()
+    {
+        var page = new GpuPageViewModel([]);
+        page.ShowState(new GpuState { BusId = "test", XbarOffsetKhz = 0, SysOffsetKhz = 0 });
+        page.SelectTab("overclock");
+        var bar = page.PendingBar!;
+        Assert.True(page.AuxEnabled);
+        Assert.Null(page.AuxProblem);
+        Assert.Equal(("0", "0", 0), (page.XbarText, page.SysText, bar.Count));
+
+        page.XbarText = "15";
+        Assert.Equal(1, bar.Count);
+        Assert.False(page.XbarHigh);
+        page.SysText = "-301";                                    // past 300: a warning, still applied
+        Assert.True(page.SysHigh);
+        Assert.Null(page.SysError);
+        Assert.Equal(2, bar.Count);
+        page.SysText = "-300";
+        Assert.False(page.SysHigh);
+
+        page.XbarText = "1.5";                                    // MHz only, whole numbers
+        Assert.Equal(Txt.GpuEnterMhz, page.XbarError);
+        page.XbarText = "2147484";                                // 2 147 484 000 kHz doesn't fit the driver's field
+        Assert.Equal(Txt.GpuAuxOffsetTooLarge(2147483), page.XbarError);
+        page.XbarText = "-99999999999999999999";
+        Assert.Equal(Txt.GpuEnterMhz, page.XbarError);
+        page.XbarText = long.MinValue.ToString();                 // parses as a long, then must not throw
+        Assert.Equal(Txt.GpuAuxOffsetTooLarge(2147483), page.XbarError);
+        page.XbarText = "−2147483";                               // the typographic minus too; the largest that fits
+        Assert.Null(page.XbarError);
+        Assert.True(page.XbarHigh);
+
+        page.UndoCommand.Execute(null);                           // edits go through the profile snapshot (Capture/Restore)
+        Assert.NotEqual("−2147483", page.XbarText);
+        page.ResetCommand.Execute(null);
+        Assert.Equal(("0", "0"), (page.XbarText, page.SysText));
+        Assert.Equal(0, bar.Count);                               // the card already holds 0
+        page.ShowState(new GpuState { BusId = "test", XbarOffsetKhz = 15000, SysOffsetKhz = -30000 });
+        Assert.Equal(("15", "-30"), (page.XbarText, page.SysText));
+        page.ResetCommand.Execute(null);                          // a card holding offsets: Reset stages 0 for both
+        Assert.Equal(("0", "0", 2), (page.XbarText, page.SysText, page.PendingCount));
+
+        Assert.Equal("+15 MHz", GpuPageViewModel.AuxRead(15000));
+        Assert.Equal("—", GpuPageViewModel.AuxRead(null));
+    }
+
+    [Fact]
+    public void AGamemodeOrGameProfilePast300MhzWarnsWithoutBlocking()
+    {
+        var card = new GpuState { BusId = "00000000:01:00.0", XbarOffsetKhz = 0, SysOffsetKhz = 0 };
+        var built = GpuPageViewModel.Build(new GpuProfile { Name = "Far", Xbar = "0", Sys = "-301" }, card);
+        Assert.Equal((0, -301), (built.Tuning.XbarOffsetMhz, built.Tuning.SysOffsetMhz));
+        Assert.Contains(("Far: " + Txt.GpuAuxOffsetHigh, ToastKind.Warning), _toasts);
+        _toasts.Clear();
+        GpuPageViewModel.Build(new GpuProfile { Name = "Near", Xbar = "300", Sys = "-300" }, card);
+        Assert.Empty(_toasts);
+    }
+
+    [Fact]
+    public void XbarAndSysAreOffWithTheReasonWhenTheCardDoesNotOfferThem()
+    {
+        var page = new GpuPageViewModel([]);
+        page.ShowState(new GpuState { BusId = "test", AuxOffsetProblem = "no clock control" });
+        Assert.False(page.AuxEnabled);
+        Assert.Equal("no clock control", page.AuxProblem);
+        page.XbarText = "abc";                                    // a disabled field never errors or counts
+        Assert.Null(page.XbarError);
+        Assert.Equal(0, page.PendingCount);
+        page.ShowState(new GpuState { BusId = "test" });
+        Assert.Equal(Txt.GpuAuxOffsetUnavailable, page.AuxProblem);
+    }
+
+    [Fact]
     public void OverclocksBarShowsOnItsTabOnly_CountsWhatWaits_HoldsUndo_AWrongEntryStopsApplyAndWaitsToo_DiscardEmptiesIt()
     {
         var page = Page();
@@ -106,5 +189,65 @@ public sealed class GpuPageTests : IDisposable
         bar.DiscardCommand.Execute(null);
         Assert.False(bar.IsVisible);
         Assert.Null(page.PowerError);
+    }
+
+    [Fact]
+    public void TheCurveShiftShowsItsTotal_PlusThenMinusLeavesNothingPending_AnyOtherEditOrResetStartsOver()
+    {
+        // A point every 6.25 mV, clocks in 15 MHz steps (as the driver reports them on a GTX 1650 SUPER).
+        var points = Enumerable.Range(0, 8).Select(i => new GpuVfPoint(i, 700_000 + i * 6_250, 1_365_000 + Math.Min(i, 5) * 30_000, 0)).ToList();
+        var page = new GpuPageViewModel([]);
+        page.ShowState(new GpuState { BusId = "test", Core = new GpuRange(0, -1000, 1000, true), Curve = new GpuVfCurve(points, -1_000_000, 1_000_000) });
+        page.SelectTab("overclock");
+        Assert.False(page.VfActive);
+        Assert.False(page.VfVoltShiftCommand.CanExecute("5"));     // only on a custom curve
+        page.VfActive = true;
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.Contains("6.25", page.VfShiftHint);                 // what the card has: point spacing and clock step
+        Assert.Contains("15", page.VfShiftHint);
+
+        page.VfVoltShiftCommand.Execute("-5");
+        Assert.Equal("-5", page.VfVoltShiftText);
+        Assert.True(page.PendingCount > 0);
+        Assert.Equal(1_425_000, page.VfPoints[1].FrequencyKhz);    // 80 % of the way to point 2's 1425, on the 15 MHz grid
+        page.VfVoltShiftCommand.Execute("-5");
+        Assert.Equal("-10", page.VfVoltShiftText);
+        page.VfVoltShiftCommand.Execute("5");
+        page.VfVoltShiftCommand.Execute("5");
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.Equal(0, page.PendingCount);                        // back to the curve as it was, nothing left to apply
+
+        page.VfVoltShiftText = "-25";                              // typed total, Enter
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal("-25", page.VfVoltShiftText);
+        Assert.Null(page.VfError);
+        Assert.All(page.VfPoints.Skip(1), p => Assert.Equal(0, p.FrequencyKhz % 15_000));
+        page.VfVoltShiftText = "abc";
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal(Txt.VfEnterShift(43), page.VfError);          // the curve spans 43.75 mV
+        page.VfVoltShiftText = "-50";
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.NotNull(page.VfError);
+        page.VfVoltShiftText = "79228162514264337593543950335";      // too big for µV: an error, not an exception
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal(Txt.VfEnterShift(43), page.VfError);
+        page.VfVoltShiftText = "-6.255";                              // three decimals: the message says two
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Equal(Txt.VfEnterShift(43), page.VfError);
+        page.VfVoltShiftText = "-6,25";                               // comma decimal, one point's spacing
+        page.VfVoltShiftTypedCommand.Execute(null);
+        Assert.Null(page.VfError);
+        Assert.Equal("-6.25", page.VfVoltShiftText);
+
+        page.VfVoltShiftText = "-25";
+        page.VfVoltShiftTypedCommand.Execute(null);
+        page.VfNudgeCommand.Execute("1");                          // another edit: the shift starts over from that curve
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.True(page.PendingCount > 0);
+
+        page.VfVoltShiftCommand.Execute("-5");
+        page.ResetCommand.Execute(null);                           // Reset puts the stock curve back and the shift at 0
+        Assert.Equal("0", page.VfVoltShiftText);
+        Assert.Equal(0, page.PendingCount);
     }
 }
