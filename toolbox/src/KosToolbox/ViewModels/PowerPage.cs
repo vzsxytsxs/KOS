@@ -208,7 +208,7 @@ public sealed class KosPlanRow : ObservableObject
     readonly PowerPageViewModel _page;
     bool _isOpen, _recommended, _installed, _active, _otherPc, _previous;
     IReadOnlyList<string> _differences = Array.Empty<string>();
-    string? _skipped;
+    string? _skipped, _error;
 
     internal KosPlanRow(PowerPageViewModel page, KosPowerPlan plan)
     {
@@ -230,7 +230,7 @@ public sealed class KosPlanRow : ObservableObject
     public string Line => Plan.Why;
     public string UseText => _active ? Txt.Active : Txt.KosPlanUse;
     public IReadOnlyList<string> Differences => _differences;
-    public string DifferencesText => !_installed ? Txt.KosPlanNotInstalled : _differences.Count == 0 ? Txt.KosPlanNoDifferences : Txt.KosPlanDifferences(_differences.Count);
+    public string DifferencesText => _error ?? (!_installed ? Txt.KosPlanNotInstalled : _differences.Count == 0 ? Txt.KosPlanNoDifferences : Txt.KosPlanDifferences(_differences.Count));
     public string? Skipped => _skipped;
     /// <summary>What to know before using it: made for another processor, never tried on a real one, the X3D's cores, the older KOS plan that stays.</summary>
     public string Notes => string.Join("\n", new[]
@@ -252,8 +252,10 @@ public sealed class KosPlanRow : ObservableObject
         Raise(string.Empty);
     }
 
-    internal void Show(IReadOnlyList<string> differences, IReadOnlyList<KosPlanSetting> skipped)
+    /// <param name="error">Why the comparison couldn't be made.</param>
+    internal void Show(IReadOnlyList<string> differences, IReadOnlyList<KosPlanSetting> skipped, string? error = null)
     {
+        _error = error;
         _differences = differences;
         _skipped = skipped.Count == 0 ? null : Txt.KosPlanSkipped(string.Join(", ", skipped.Select(s => s.Name)));
         Raise(string.Empty);
@@ -592,7 +594,7 @@ public sealed class PowerPageViewModel : PageViewModel
         catch (Exception ex)
         {
             Log.Error($"Comparing {row.Name} failed", ex);
-            row.Show([ex.Message], []);
+            row.Show([], [], ex.Message);
         }
 
         string Describe(KosPlanDifference d)

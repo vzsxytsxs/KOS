@@ -351,6 +351,23 @@ public sealed class PowerPageTests : IDisposable
     }
 
     [Fact]
+    public async Task AComparisonThatFailsSaysWhy_NotThatSomethingDiffers()
+    {
+        var rig = await Shown();
+        var row = Kos(rig, "intel");
+        await Run(rig.Page, row.UseCommand);
+        rig.Svc.DifferencesFail = true;
+        row.IsOpen = true;
+        await WaitUntil(() => row.DifferencesText == "no access");
+        Assert.Empty(row.Differences);
+
+        rig.Svc.DifferencesFail = false;
+        row.IsOpen = false;
+        row.IsOpen = true;
+        await WaitUntil(() => row.DifferencesText == Txt.KosPlanNoDifferences);
+    }
+
+    [Fact]
     public async Task TheOlderKosPlanIsSaidToStay()
     {
         var rig = NewRig();
