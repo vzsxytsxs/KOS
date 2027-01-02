@@ -31,6 +31,15 @@ public class EngineStatusTests
         }
     }
 
+    [Theory]
+    [InlineData(null, "Off", false)]
+    [InlineData("On · 7 names", "On · 7 names", true)]
+    public void TheFileIndexHasItsLine(string? state, string shown, bool on)
+    {
+        var line = EngineStatus.Build(new EngineFacts { FileIndex = state }, new TaskMeter.Sample(0, 0, new TaskMeter.Usage[Enum.GetValues<EngineTask>().Length])).Lines.Single(l => l.Name == "Instant file search");
+        Assert.Equal((shown, on), (line.State, line.Active));
+    }
+
     [Fact]
     public void NestedScopeIsTakenOutOfTheOuterOne() => WithFakeClock(work =>
     {

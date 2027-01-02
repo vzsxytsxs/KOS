@@ -161,6 +161,24 @@ public class DiskMapTests
 
     // ---------- the folder tree ----------
 
+    [Fact]
+    public void ABrokenRecordIsReadWithoutGoingOutsideIt()
+    {
+        var random = new Random(3);
+        var good = Record(3, 0, StandardInfo(0x10), FileName(5, "Documents"), DataNonResident(5));
+        for (var i = 0; i < 50_000; i++)
+        {
+            var bad = (byte[])good.Clone();
+            for (var n = 0; n < 4; n++) bad[random.Next(0x38, 0x140)] = (byte)random.Next(256);
+            if (i % 3 == 0) BitConverter.GetBytes((ushort)random.Next(1024)).CopyTo(bad, 0x14);
+            MftScanner.FindMftRuns(bad); // no exception
+            Parse(bad, wantName: true);
+        }
+        var far = Record(3, 0, DataNonResident(5));
+        BitConverter.GetBytes((ushort)0xFFFF).CopyTo(far, 0x38 + 0x20); // the run list outside its attribute
+        Assert.Null(MftScanner.FindMftRuns(far));
+    }
+
     static MftScanner.Entry Folder(int parent, string name, bool skip = false) =>
         new() { InUse = true, IsDirectory = true, HasName = true, Parent = parent, Name = name, Size = -1, Skip = skip };
 
@@ -206,6 +224,7 @@ public class DiskMapTests
         t[5] = Folder(5, ".");
         t[40] = new MftScanner.Entry { InUse = true, Size = -1, Parent = -1 };                                                   // a file whose $DATA lives elsewhere
         t[41] = new MftScanner.Entry { InUse = true, Base = 40, HasSize = true, Size = 777, HasName = true, Parent = 5, Name = "x" }; // its extension record
+        t[42] = new MftScanner.Entry { InUse = true, Base = -7, HasSize = true, Size = 1, Parent = -1 };                         // a broken one: of no file
         var r = MftScanner.Build(t, @"C:\", @"C:\", _ => "x", null)!;
         Assert.Equal(777, r.Root.Size);
     }

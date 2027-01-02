@@ -68,8 +68,9 @@ public static class EngineHost
         QuickPanelHost? panelState = null;
         BarHost? barState = null;
         CouchHost? couchState = null;
+        FileIndex? fileIndex = null;
         using var firewall = new FirewallWatch(a => shown?.Ask(a), (title, text) => shown?.Notice(new Notice(title, text, true, Important: true)));
-        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState, couchState), sample), firewall.Answer);
+        using var tray = new Tray(engine, stop, sample => EngineStatus.Build(Facts(engine, fans, firewall, shown, phoneApi, replayState, panelState, barState, couchState, fileIndex), sample), firewall.Answer);
         shown = tray;
         GamemodePeripheralHost.ShowWarnings((title, text) => tray.Notice(title, text, warning: true)); // with what the start recovery held
         engine.ConfigChanged += tray.Refresh;
@@ -119,6 +120,11 @@ public static class EngineHost
         CouchTyping.Shared.Changed = phone.Poke; // the phone shows its field as soon as couch mode's opens
         engine.SessionEnded += report => phone.Session(report, engine.LastGameSession);
 
+        // The instant file search's index, off until it is turned on: its own thread reads the drives' tables of names.
+        using var files = new FileIndex(() => engine.Gamemode);
+        fileIndex = files;
+        engine.GamemodeSwitched += _ => files.Poke();
+
         using (TaskMeter.Measure(EngineTask.Library)) library.Start(); // reads the launchers on a pool thread
 
         try { if (KosToolbox.Core.Settings.DarkMode.CarryOver()) Log.Info("Dark mode: the older switches are one now, on."); }
@@ -148,6 +154,7 @@ public static class EngineHost
                 catch (Exception ex) { Log.Error("Checking for a display driver reset failed", ex); }
                 SyncFirewall();
                 SyncReplay(replay);
+                files.Sync();
                 try { using (TaskMeter.Measure(EngineTask.Shell)) { tray.SetDarkApps(DarkApps.Wanted(), DarkApps.Wanted(DarkApps.FolderApps), DarkApps.Wanted(DarkApps.MenuApps)); shell.Sync(start.Sync()); } } // the switches first: neither throws
                 catch (Exception ex) { Log.Error("KOS Shell check failed", ex); }
                 try { if (KosToolbox.Core.Settings.TaskManagerApp.Heal(Environment.TickCount64)) Log.Info("KOS Tasks' file is gone: the task manager from before it is back"); }
@@ -264,7 +271,7 @@ public static class EngineHost
     }
 
     /// <summary>What the status window's lines are built from; the files are read only while it is open.</summary>
-    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel, BarHost? bar, CouchHost? couch)
+    static EngineFacts Facts(Engine engine, FanCurveHost fans, FirewallWatch firewall, Tray? tray, PhoneApiRunner? phone, ReplayHost? replay, QuickPanelHost? panel, BarHost? bar, CouchHost? couch, FileIndex? files)
     {
         static T? Try<T>(Func<T?> read) where T : class
         {
@@ -289,6 +296,7 @@ public static class EngineHost
             Killswitch = tray?.KillswitchOn == true, KillswitchBlocksLan = tray?.KillswitchBlocksLan == true,
             TransparentTaskbar = ShellHost.State,
             PhoneApi = phone?.On == true, PhoneClients = phone?.Clients ?? 0, LibraryGames = engine.Library?.Games.Count ?? 0, Replay = replay?.State ?? Txt.Off, Panel = panel?.State ?? Txt.Off, Bar = bar?.State ?? Txt.Off, Couch = couch?.State ?? Txt.Off,
+            FileIndex = files?.State,
             ReplayRecording = replay?.Recording == true, PanelOn = panel?.On == true,
         };
     }
