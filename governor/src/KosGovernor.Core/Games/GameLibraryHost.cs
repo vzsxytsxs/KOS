@@ -87,7 +87,7 @@ public sealed class GameLibraryHost : IDisposable
                 if (download && _covers is { } covers) _ = Download(covers, file);
             }
             catch (Exception ex) { Log.Error("Game library: reading the launchers failed", ex); }
-            finally { Volatile.Write(ref _scanning, 0); }
+            finally { Volatile.Write(ref _scanning, 0); EngineMemory.TrimSoon(); } // the launchers' files as text, and at the start all that starting left
         });
     }
 
