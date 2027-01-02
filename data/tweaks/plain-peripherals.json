@@ -7,11 +7,11 @@
     "id": "clipboard",
     "kind": "choice",
     "name": "Clipboard history",
-    "description": "Clipboard history (Win+V), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it's off. \"Off, with notifications\" also turns off the notification services and toasts, which the Notifications setting controls too.",
+    "description": "Clipboard history (Win+V), clipboard sync and the clipboard service (cbdhsvc). Copy and paste keep working when it's off. \"Off, with notifications\" also turns off the notification services and toasts, which the Notifications setting controls too. \"KOS\" keeps Windows' own off and Win+V opens KOS's history instead: search, pinned items, images, files and links. Only the pinned items stay after the PC is turned off, encrypted for your user; what a password manager marks as private is never kept. It needs KOS Engine running.",
     "pt": {
       "name": "Histórico da área de transferência",
-      "description": "O histórico da área de transferência (Win+V), a sincronização da área de transferência e o serviço da área de transferência (cbdhsvc). Copiar e colar continuam funcionando com ele desligado. \"Desligado, notificações também\" também desliga os serviços de notificação e os avisos (toasts), que o ajuste Notificações também controla.",
-      "options": {"history-off": "Desligado, manter notificações", "off": "Desligado, notificações também"}
+      "description": "O histórico da área de transferência (Win+V), a sincronização da área de transferência e o serviço da área de transferência (cbdhsvc). Copiar e colar continuam funcionando com ele desligado. \"Desligado, notificações também\" também desliga os serviços de notificação e os avisos (toasts), que o ajuste Notificações também controla. \"KOS\" mantém o do Windows desligado e o Win+V abre o histórico do KOS: pesquisa, itens fixados, imagens, arquivos e endereços. Só os itens fixados ficam depois de desligar o PC, criptografados para o seu usuário; o que um gerenciador de senhas marca como privado nunca é guardado. Precisa do KOS Engine rodando.",
+      "options": {"kos": "KOS", "history-off": "Desligado, manter notificações", "off": "Desligado, notificações também"}
     },
     "page": "windows",
     "tab": "Peripherals",
@@ -19,20 +19,48 @@
     "options": [
       {"key": "on", "label": "@Txt.Enabled"},
       {"key": "history-off", "label": "Off, keep notifications"},
-      {"key": "off", "label": "Off, with notifications"}
+      {"key": "off", "label": "Off, with notifications"},
+      {"key": "kos", "label": "KOS"}
     ],
     "settings": [
-      {"type": "service-start", "service": "cbdhsvc", "optional": true, "targets": {"on": "3", "history-off": "4", "off": "4"}},
-      {"type": "service-start", "service": "WpnService", "targets": {"on": "2", "history-off": "2", "off": "4"}},
-      {"type": "service-start", "service": "WpnUserService", "optional": true, "targets": {"on": "2", "history-off": "2", "off": "4"}},
-      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableCdp", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": "0", "off": "0"}},
-      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "AllowClipboardHistory", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": "0", "off": "0"}},
-      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "name": "ToastEnabled", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": {"any": true}, "off": "0"}}
+      {"type": "service-start", "service": "cbdhsvc", "optional": true, "targets": {"on": "3", "history-off": "4", "off": "4", "kos": "4"}},
+      {"type": "service-start", "service": "WpnService", "targets": {"on": "2", "history-off": "2", "off": "4", "kos": {"any": true}}},
+      {"type": "service-start", "service": "WpnUserService", "optional": true, "targets": {"on": "2", "history-off": "2", "off": "4", "kos": {"any": true}}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "EnableCdp", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": "0", "off": "0", "kos": "0"}},
+      {"type": "registry", "hive": "LocalMachine", "path": "SOFTWARE\\Policies\\Microsoft\\Windows\\System", "name": "AllowClipboardHistory", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": "0", "off": "0", "kos": "0"}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\Microsoft\\Windows\\CurrentVersion\\PushNotifications", "name": "ToastEnabled", "kind": "DWord", "targets": {"on": {"setOrAbsent": "1"}, "history-off": {"any": true}, "off": "0", "kos": {"any": true}}},
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Clip", "name": "Enabled", "kind": "DWord", "targets": {"on": {"setOrAbsent": "0"}, "history-off": {"setOrAbsent": "0"}, "off": {"setOrAbsent": "0"}, "kos": "1"}}
     ],
     "requiresReboot": true,
     "kosDefault": "history-off",
     "windowsDefault": "on",
     "source": "Setup\\3-Support\\Windows Features\\Clipboard Enable-Disable.cmd; RunOnce.cmd (cbdhsvc); building\\ntlite.xml; bin\\2\\TheKOS_reg.reg (EnableCdp)"
+  },
+  {
+    "type": "tweak",
+    "id": "clipboard-hotkey",
+    "kind": "choice",
+    "name": "Clipboard history: shortcut",
+    "description": "The keys that open KOS's clipboard history, when Clipboard history is KOS. Another choice is for when a program already uses Win+V; this line then says so. Applies at once.",
+    "pt": {
+      "name": "Histórico de copiar: atalho",
+      "description": "As teclas que abrem o histórico de copiar do KOS, quando o Histórico da área de transferência é o KOS. Outra escolha é para quando um programa já usa o Win+V; esta linha então avisa. Vale na hora.",
+      "options": {"win-v": "Win+V", "win-alt-v": "Win+Alt+V", "ctrl-alt-v": "Ctrl+Alt+V", "win-y": "Win+Y"}
+    },
+    "page": "windows",
+    "tab": "Peripherals",
+    "group": "Clipboard and capture",
+    "options": [
+      {"key": "win-v", "label": "Win+V"},
+      {"key": "win-alt-v", "label": "Win+Alt+V"},
+      {"key": "ctrl-alt-v", "label": "Ctrl+Alt+V"},
+      {"key": "win-y", "label": "Win+Y"}
+    ],
+    "settings": [
+      {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Clip", "name": "HotkeyChoice", "kind": "DWord", "targets": {"win-v": {"setOrAbsent": "0"}, "win-alt-v": "1", "ctrl-alt-v": "2", "win-y": "3"}}
+    ],
+    "warning": "ClipSettings.HotkeyWarning",
+    "source": "shell\\clip (ClipCore.cpp, HotkeyOf)"
   },
   {
     "type": "tweak",

@@ -150,7 +150,7 @@ public sealed class TweakViewModel : OperationViewModel, ICatalogItem
     public string? StatusText => _state is null ? Txt.Reading : _state.Status == TweakStatus.Matched ? null : Txt.StatusName(_state.Status, null);
     public bool IsProblem => _state?.Status is TweakStatus.ReadError or TweakStatus.Unavailable;
 
-    public string? StatusDetail => _scriptProblem ?? (_state?.Status is TweakStatus.Matched or null ? null : _state.Detail);
+    public string? StatusDetail => _scriptProblem ?? (_state?.Status is TweakStatus.Matched ? Tweak.Warning?.Invoke() : _state?.Detail);
     public bool ShowDetailLine => !string.IsNullOrEmpty(StatusDetail);
     public string? PartialTooltip => _state is { Status: TweakStatus.Partial } ? Txt.PartialTooltip : null;
 

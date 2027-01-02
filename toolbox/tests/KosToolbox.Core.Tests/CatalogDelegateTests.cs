@@ -33,11 +33,12 @@ public class CatalogDelegateTests
         ("firewall", "Refuse", typeof(KosCatalog), nameof(KosCatalog.KosFirewallRefuse)),
         ("vbs", "SecurityDetail", typeof(KosCatalog), nameof(KosCatalog.VbsSecurityDetail)),
         ("hvci", "SecurityDetail", typeof(KosCatalog), nameof(KosCatalog.HvciSecurityDetail)),
+        ("clipboard-hotkey", "Warning", typeof(ClipSettings), nameof(ClipSettings.HotkeyWarning)),
     };
 
     static Delegate? Of(Tweak t, string kind) => kind switch
     {
-        "Compatibility" => t.Compatibility, "Refuse" => t.Refuse, "Prepare" => t.Prepare, "SecurityDetail" => t.SecurityDetail, _ => throw new ArgumentException(kind),
+        "Compatibility" => t.Compatibility, "Refuse" => t.Refuse, "Prepare" => t.Prepare, "SecurityDetail" => t.SecurityDetail, "Warning" => t.Warning, _ => throw new ArgumentException(kind),
     };
 
     static Tweak Find(string id) => KosCatalog.Tweaks.Single(t => t.Id == id);
@@ -62,7 +63,7 @@ public class CatalogDelegateTests
         // a new delegate on an entry, or one dropped from it, must be a decision made here
         // the main list only: the GPU entries (NVIDIA, AMD Radeon) are built from the adapters, stay in C#, and have their own tests
         var main = KosCatalog.CatalogOrder().ToHashSet();
-        var actual = KosCatalog.Tweaks.Where(t => main.Contains(t.Id)).SelectMany(t => new[] { "Compatibility", "Refuse", "Prepare", "SecurityDetail" }.Where(k => Of(t, k) is not null).Select(k => (t.Id, k))).ToList();
+        var actual = KosCatalog.Tweaks.Where(t => main.Contains(t.Id)).SelectMany(t => new[] { "Compatibility", "Refuse", "Prepare", "SecurityDetail", "Warning" }.Where(k => Of(t, k) is not null).Select(k => (t.Id, k))).ToList();
         Assert.Equal(Expected.Select(e => (e.Id, e.Kind)).OrderBy(x => x).ToList(), actual.OrderBy(x => x).ToList());
     }
 
@@ -115,6 +116,19 @@ public class CatalogDelegateTests
         Assert.Equal(RwDriver.Blocked(), t.Refuse!("on"));
         Assert.Null(t.Refuse!("off"));
         Assert.Null(t.Refuse!(null));
+    }
+
+    /// <summary>"KOS" keeps Windows' history off as the image does, leaves the notifications as they are, and is told from it by KOS's own switch.</summary>
+    [Fact]
+    public void KossClipboardHistoryKeepsWindowsOff_AndEveryOtherOptionTurnsItOff()
+    {
+        var t = Find("clipboard");
+        var own = t.Specs.Single(s => s.Setting.Key.Contains(@"TheKOS\Clip", StringComparison.OrdinalIgnoreCase));
+        Assert.Equal("1", own.Targets["kos"].Value);
+        foreach (var o in new[] { "on", "history-off", "off" }) Assert.True(own.Targets[o].Matches(own.Setting, null) && own.Targets[o].Value == "0", o);
+        Assert.Equal("history-off", t.KosDefault); // nobody gets it without choosing it
+        foreach (var s in t.Specs.Where(s => s != own))
+            Assert.True(s.Targets["kos"] == s.Targets["history-off"] || (s.Targets["kos"].Ignore && s.Setting.Key.Contains("Wpn")), s.Setting.Key);
     }
 
     [Fact]

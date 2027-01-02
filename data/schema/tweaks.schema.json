@@ -201,6 +201,7 @@
         "refuse": { "$ref": "#/$defs/delegate" },
         "prepare": { "$ref": "#/$defs/delegate" },
         "securityDetail": { "$ref": "#/$defs/delegate" },
+        "warning": { "$ref": "#/$defs/delegate" },
         "notes": { "description": "Comments that sat around the entry in the C# it came from: why a value is what it is.", "type": "array", "items": { "type": "string", "minLength": 1 } }
       }
     }

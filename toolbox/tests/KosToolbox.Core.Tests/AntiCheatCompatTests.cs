@@ -426,6 +426,22 @@ public sealed class AntiCheatCompatTests(Xunit.Abstractions.ITestOutputHelper ou
     [Theory]
     [InlineData(1, true)]
     [InlineData(0, false)]
+    [InlineData(null, false)]
+    public void KosClip_IsListedAsInformationOnly_WhileItsSwitchIsOn(int? data, bool reported)
+    {
+        var f = Clean("vgc");
+        if (data is { } d) f.User[@"Software\TheKOS\Clip|Enabled"] = d;
+        var finding = Find(AntiCheatCompat.Check(f), "kos-clip");
+        Assert.Equal(reported, finding is not null);
+        if (finding is null) return;
+        Assert.Equal(AntiCheatSeverity.Info, finding.Severity);
+        Assert.Null(finding.Fix);
+        Assert.Contains("KosClip.exe", finding.Text);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0, false)]
     [InlineData(2, true)] // on only with a controller connected: the engine reads the controllers then too
     [InlineData(3, false)]
     [InlineData(null, false)]

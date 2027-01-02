@@ -23,6 +23,7 @@ public static partial class KosCatalog
         "windows-hello",
         "notifications",
         "clipboard",
+        "clipboard-hotkey",
         "printing",
         "ctfmon",
         "screen-capture",

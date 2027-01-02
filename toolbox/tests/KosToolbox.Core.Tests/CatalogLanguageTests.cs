@@ -22,6 +22,7 @@ public class CatalogLanguageTests
 
         // data entries: product and feature names, registry value and BCD names, numbers, date patterns, servers
         "Windows Update", "Firewall", "KOS Firewall", "IPv6", "Multi-Plane Overlay (MPO)", "SystemResponsiveness (MMCSS)", "20 (Windows)", "10 (KOS)", "100", "NoLazyMode (MMCSS)", "LazyModeTimeout (MMCSS)", "10000", "25000", "150000", "LargeSystemCache", "IoLatencyCap (StorPort)", "80 (KOS)", "0 (Windows)", "20", "25", "50", "500", "IOPageLockLimit", "1 MB", "2 MB", "4 MB", "8 MB", "2 (Windows)", "disabledynamictick (BCD)", "useplatformclock (BCD)", "useplatformtick (BCD)", "tscsyncpolicy (BCD)", "IncreaseUserVA 3072 (BCD)", "50 Hz (KOS)", "125 Hz (Windows)", "eXtended Flow Guard (XFG)", "Restricted (Windows)", "RemoteSigned", "Unrestricted (KOS)", "Microsoft Store", "M/d/yyyy", "dd/MM/yyyy", "dd.MM.yyyy", "yyyy-MM-dd", "time.windows.com (Windows)", "time.cloudflare.com", "time.google.com", "Windows", "Windows 11", "KOS Start", "Open-Shell", "Windows Search", "Hyper-V", "Wi-Fi", "Bluetooth", "Desktop", "60 Hz",
+        "KOS", "Win+V", "Win+Alt+V", "Ctrl+Alt+V", "Win+Y", // the clipboard history: whose it is, and key names
     };
 
     /// <summary>Tabs and groups whose heading is the same in Portuguese.</summary>

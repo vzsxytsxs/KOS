@@ -136,7 +136,7 @@ $RiskBcdElements = @('nx', 'testsigning', 'nointegritychecks', 'loadoptions', 'd
 # Registry values whose NAME holds a protection wherever the key is (the Spectre/Meltdown mitigations live in Memory Management with other tweaks)
 $RiskRegistryNames = @('FeatureSettings', 'FeatureSettingsOverride', 'FeatureSettingsOverrideMask')
 # The methods an entry may name (KosCatalog.Delegates.cs, or a method of another class): a new one is added here on purpose.
-$Delegates = @('IntelOnly', 'AmdOnly', 'StartMenus.SearchUnavailable', 'DefenderMode.Unavailable', 'XhciRefuse', 'XhciPrepare', 'StartMenuPrepare', 'DefenderRefuse', 'KosFirewallRefuse', 'VbsSecurityDetail', 'HvciSecurityDetail')
+$Delegates = @('IntelOnly', 'AmdOnly', 'StartMenus.SearchUnavailable', 'DefenderMode.Unavailable', 'XhciRefuse', 'XhciPrepare', 'StartMenuPrepare', 'DefenderRefuse', 'KosFirewallRefuse', 'VbsSecurityDetail', 'HvciSecurityDetail', 'ClipSettings.HotkeyWarning')
 $Hives = @('LocalMachine', 'CurrentUser')
 $ValueKinds = @('DWord', 'QWord', 'String', 'ExpandString', 'MultiString', 'Binary')
 
@@ -293,7 +293,7 @@ function Get-TweakText($e, [string]$file) {
         if ($e.measurable -isnot [bool]) { throw "$where : measurable is true or false." }
         if ($e.measurable) { $with += 't.Measurable = true;' }
     }
-    foreach ($d in @(@('compatibility', 'Compatibility'), @('refuse', 'Refuse'), @('prepare', 'Prepare'), @('securityDetail', 'SecurityDetail'))) {
+    foreach ($d in @(@('compatibility', 'Compatibility'), @('refuse', 'Refuse'), @('prepare', 'Prepare'), @('securityDetail', 'SecurityDetail'), @('warning', 'Warning'))) {
         if (Has $e $d[0]) { $with += "t.$($d[1]) = $(Get-DelegateName $e.($d[0]) $where);" }
     }
     if ($with) { $lines.Add('            .With(t => { ' + ($with -join ' ') + ' })') }

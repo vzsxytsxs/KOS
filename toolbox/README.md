@@ -404,7 +404,8 @@ The three DirectX settings are `name=value` pairs of one text value (`HKCU\Softw
 
 | Setting | Options | Applied by | Restart | KOS default | Source |
 |---|---|---|---|---|---|
-| Clipboard history | Enabled / Off, keep notifications / Off, with notifications | C# | yes | Off, keep notifications | Setup\3-Support\Windows Features\Clipboard Enable-Disable.cmd; RunOnce.cmd (cbdhsvc); data\image\registry.json; bin\2\TheKOS_reg.reg (`EnableCdp`) |
+| Clipboard history: shortcut | Win+V / Win+Alt+V / Ctrl+Alt+V / Win+Y | KosClip.exe | no | none (never written: Win+V) | `HKCU\Software\TheKOS\Clip` (`HotkeyChoice`); says so while another program has the shortcut (`HotkeyTaken`) |
+| Clipboard history | Enabled / Off, keep notifications / Off, with notifications / KOS | C# | yes | Off, keep notifications | KOS: `HKCU\Software\TheKOS\Clip` (`Enabled`), the engine runs `KosClip.exe` ([docs/shell.md](../docs/shell.md#kos-clip)). Setup\3-Support\Windows Features\Clipboard Enable-Disable.cmd; RunOnce.cmd (cbdhsvc); data\image\registry.json; bin\2\TheKOS_reg.reg (`EnableCdp`) |
 | Mouse input rate for background apps | 50 Hz (KOS) / 125 Hz (Windows) | C# | yes | 50 Hz | bin\2\TheKOS_reg.reg (`RawMouseThrottleDuration`) |
 | Enhance pointer precision (mouse acceleration) | Disabled / Enabled | C# | yes (next sign-in) | Disabled | RunOnce.cmd (`MouseSpeed`, `MouseThreshold1`, `MouseThreshold2`) |
 | Device software auto-install | Disabled / Enabled | C# | no | Enabled | bin\2\TheKOS_reg.reg (`DisableCoInstallers` = 0) |
