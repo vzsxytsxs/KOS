@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Threading;
 using KosToolbox.Core.Execution;
 using KosToolbox.Core.Persistence;
+using KosToolbox.Core.Settings;
 using KosToolbox.Core.Text;
 using KosToolbox.ViewModels;
 using KosToolbox.Views;
@@ -103,6 +104,7 @@ public partial class App : Application
         // Here and not in MainViewModel: the /ui-shot probe creates the MainViewModel and must not touch the graphics card.
         MainViewModel.Fire(vm.Pages.OfType<GpuPageViewModel>().First().ApplyProfileOnStartAsync());
         Phase("GPU settings");
+        MainViewModel.Fire(Task.Run(GameBarLinks.Sync)); // the Game Bar's links follow whether it is installed
         // KOS updates are opt-in: asks once on the first run; with the answer on, checks the signed manifest (at most every twelve hours). Nothing is installed here.
         MainViewModel.Fire(UpdateViewModel.Shared.StartupAsync());
         Phase("update check");

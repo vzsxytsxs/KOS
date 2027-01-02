@@ -78,6 +78,10 @@
       "preset": "microsoft.windowsterminal"
     },
     {
+      "displayName": "Microsoft.XboxGamingOverlay",
+      "preset": "microsoft.xboxgamingoverlay"
+    },
+    {
       "displayName": "Microsoft.XboxSpeechToTextOverlay",
       "preset": "microsoft.xboxspeechtotextoverlay"
     },

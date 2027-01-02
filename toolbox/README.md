@@ -300,7 +300,7 @@ Inside each Windows tab the settings are in groups, in the order of `Pages.Windo
 
 | Setting | Options | Applied by | Restart | KOS default | Source |
 |---|---|---|---|---|---|
-| Game Bar and game recording | Disabled / Enabled | C# | no | Disabled | Setup\4-Tweaking\FSE - FSO - GameBar\*.reg; bin\2\TheKOS_reg.reg (capture values, automatic Game Mode, the GameDVR policies and an IFEO `Debugger` = systray.exe for the 7 Game Bar processes) |
+| Game Bar and game recording | Disabled / Enabled | C# | no | Disabled | Setup\4-Tweaking\FSE - FSO - GameBar\*.reg; bin\2\TheKOS_reg.reg (capture values, automatic Game Mode, the GameDVR policies and an IFEO `Debugger` = systray.exe for the 7 Game Bar processes). The image comes without the Game Bar, with its `ms-gamebar:` and `ms-gamingoverlay:` links opening nothing (`GameBarLinks`); the Toolbox gives the links back when it opens and finds the Game Bar installed, and silences them again once it is gone |
 | Fullscreen mode | Fullscreen optimizations (FSO) / Exclusive fullscreen (FSE) | C# | no | FSO | Setup\4-Tweaking\FSE - FSO - GameBar\*.reg; bin\2\TheKOS_reg.reg (`GameConfigStore`; FSO also matches the Windows default, none of the values) |
 | Xbox services | Disabled / Enabled | C# | yes | — | Setup\3-Support\Windows Features\Xbox Services Enable-Disable.cmd (reimplemented: the script uses the ControlSet\Services path and the name XblAuthManage) |
 | Services for FiveM and Minecraft servers | Disabled / Enabled | C# | yes | Disabled | Setup\3-Support\Windows Features\Safe FiveM-Minecraft Services.cmd; RunOnce.cmd (PcaSvc, DPS, DiagTrack, SysMain and prefetch, DusmSvc, bam; EventLog, Dnscache and Appinfo only turned on) |

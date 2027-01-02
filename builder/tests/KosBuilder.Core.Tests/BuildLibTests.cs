@@ -487,16 +487,20 @@ public class BuildLibTests : IDisposable
     public async Task EveryOpenCommandLaterUsersGetIsAWholeCommandLine()
     {
         // kos-expected once cut 7zip-pexp.bat's /d "\"C:\Program Files\...\7zFM.exe\" \"%%1\"" at the first escaped quote: every later
-        // user's archives then opened with "\"C:\Program". Every shell command they get names an .exe and passes the file on.
+        // user's archives then opened with "\"C:\Program". Every shell command they get names an .exe and passes the file on, except the two
+        // Game Bar links, which are to open nothing: exactly systray.exe.
         var o = await Run($$"""
             $values = Get-Content -Raw (Join-Path $ImageData 'registry.json') | ConvertFrom-Json
             $expected = Get-Content -Raw '{{Path.GetFullPath(Path.Combine(Engine.Folder, "..", @"src\ProgramData\TheKOS\bin\2\kos-expected.json"))}}' | ConvertFrom-Json
             $all = Get-UserDefaults (Select-ImageValues $values 'USERLOGON') $expected
             $cmds = @($all | Where-Object { $_.key -match '\\shell\\[^\\]+\\command$' -and $_.type -in 'sz', 'string' })
             "commands=$($cmds.Count)"
-            $cmds | Where-Object { $_.value -notmatch '^"[A-Z]:\\[^"]+\.exe" "%1"$' } | ForEach-Object { "BAD $($_.key) = $($_.value)" }
+            $links = @($cmds | Where-Object { $_.key -in 'Software\Classes\ms-gamebar\shell\open\command', 'Software\Classes\ms-gamingoverlay\shell\open\command' -and $_.value -ceq '"C:\Windows\System32\systray.exe"' })
+            "links=$($links.Count)"
+            $cmds | Where-Object { $_ -notin $links -and $_.value -notmatch '^"[A-Z]:\\[^"]+\.exe" "%1"$' } | ForEach-Object { "BAD $($_.key) = $($_.value)" }
             """);
         Assert.Matches(@"commands=(3[8-9]|[4-9]\d)", o);   // the 38 7-Zip archive types at least
+        Assert.Contains("links=2", o);
         Assert.DoesNotContain("BAD ", o);
     }
 
