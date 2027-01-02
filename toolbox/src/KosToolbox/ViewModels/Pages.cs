@@ -45,7 +45,7 @@ public sealed class GroupViewModel : ObservableObject
     public bool IsExpanded { get => _isExpanded; set => Set(ref _isExpanded, value); }
 }
 
-public sealed record TabViewModel(string Title, IReadOnlyList<GroupViewModel> Groups);
+public record TabViewModel(string Title, IReadOnlyList<GroupViewModel> Groups);
 
 /// <summary>A chip of a page's filter row: its name with how many rows it shows.</summary>
 public class CountChip(string key, Func<int, string> text) : ObservableObject
@@ -77,20 +77,23 @@ public sealed class CatalogFilter(string key, Func<int, string> text, Func<ICata
 }
 
 /// <summary>Page generated from the catalog: tabs → expandable groups → cards.</summary>
-public sealed class CatalogPageViewModel : PageViewModel
+public class CatalogPageViewModel : PageViewModel
 {
     TabViewModel? _selectedTab;
     bool _refreshing;
 
     public CatalogPageViewModel(string key, string title, string glyph, string subtitle,
-        IEnumerable<ICatalogItem> items, Func<ICatalogItem, string>? groupOf = null, bool singleTab = false)
+        IEnumerable<ICatalogItem> items, Func<ICatalogItem, string>? groupOf = null, bool singleTab = false,
+        string[]? tabOrder = null, IEnumerable<string>? moreTabs = null, Func<string, IReadOnlyList<GroupViewModel>, TabViewModel>? makeTab = null)
         : base(key, title, glyph, subtitle)
     {
         groupOf ??= i => i.Group ?? "";
         Items = items.ToList();
-        Tabs = Items.GroupBy(i => singleTab ? "" : i.Tab ?? "")
-            .OrderBy(t => Array.IndexOf(Core.Catalog.Pages.WindowsTabs, t.Key))
-            .Select(t => new TabViewModel(Txt.CatalogHeading(t.Key), t.GroupBy(groupOf).OrderBy(g => GroupRank(g.Key))
+        makeTab ??= (tab, groups) => new TabViewModel(Txt.CatalogHeading(tab), groups);
+        var byTab = Items.ToLookup(i => singleTab ? "" : i.Tab ?? "");
+        Tabs = byTab.Select(t => t.Key).Union(moreTabs ?? []) // a tab can hold only rows that are not catalog entries (the KOS page)
+            .OrderBy(t => Array.IndexOf(tabOrder ?? Core.Catalog.Pages.WindowsTabs, t))
+            .Select(t => makeTab(t, byTab[t].GroupBy(groupOf).OrderBy(g => GroupRank(g.Key))
                 .Select(g => new GroupViewModel(g.Key, g.ToList())).ToList()))
             .ToList();
         _selectedTab = Tabs.FirstOrDefault();

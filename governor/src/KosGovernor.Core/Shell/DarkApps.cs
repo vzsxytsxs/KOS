@@ -6,7 +6,7 @@ using Microsoft.Win32.SafeHandles;
 namespace KosGovernor.Core;
 
 /// <summary>
-/// KOS Shell's dark mode for Windows' own programs, one switch on the toolbox's Tweaks › Visuals page
+/// KOS Shell's dark mode for Windows' own programs, one switch on the toolbox's KOS page
 /// (HKCU\Software\TheKOS\Shell: DarkWindows = 1; DarkModern = 1 with it: the Modern style, otherwise Classic), and a second one for the
 /// Open and Save windows of other programs (DarkFileDialogs = 1, only with the first).
 /// <list type="bullet">

@@ -14,7 +14,7 @@ call "%KOS_LIB%" --lib :KOSResult "7zip" "!KOS_RC!" "203" "7-Zip installer"
 if not exist "%programfiles%\7-Zip\7z.exe" call "%KOS_LIB%" --lib :KOSLog "7zip-postcheck" "WARN" "1" "7z.exe not found after installer" "408"
 cls
 
-:: KOS Start is the Start menu (KOS Engine starts it at sign-in; KOS Toolbox: Windows > Visuals > Start menu). Windows' own Start menu is
+:: KOS Start is the Start menu (KOS Engine starts it at sign-in; KOS Toolbox: KOS > Start menu). Windows' own Start menu is
 :: renamed away, as the toolbox's KOS Start choice does (user decision, 2026-12-06: it never opens in KOS Start's place). Open-Shell is no
 :: longer in the image: the toolbox installs it on demand.
 Reg.exe add "HKCU\Software\TheKOS\Start" /v "Enabled" /t REG_DWORD /d "1" /f >nul 2>&1

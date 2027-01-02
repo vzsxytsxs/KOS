@@ -53,7 +53,7 @@ public sealed class CouchInputTests
             Assert.Equal(@"reg:HKCU\" + CouchSettings.Path + @"\" + value, spec.Setting.Key);
             Assert.Null(entry.KosDefault);  // "Apply KOS defaults" leaves couch mode as the user has it
             Assert.False(entry.NeedsAdmin); // the user's own key: no elevated job
-            Assert.Equal(("windows", "Gaming", "Couch mode"), (entry.Page, entry.Tab, entry.Group));
+            Assert.Equal(("kos", "Couch mode", "Couch mode"), (entry.Page, entry.Tab, entry.Group));
             Assert.Equal(entry.Options.Select(o => o.Key).Order(), spec.Targets.Keys.Order());
             return (entry, spec.Targets);
         }

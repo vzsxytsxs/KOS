@@ -44,8 +44,8 @@
       "confirmationNote": "O menu Iniciar do próprio Windows está desligado agora: se o KOS Start não abrir, a tecla Windows não abre nada. Para trazê-lo de volta, escolha Windows aqui (Win+R e depois KOS Toolbox funciona sem menu Iniciar).",
       "options": {"kosstart": "KOS Start", "windows": "Windows", "openshell": "Open-Shell"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Start menu",
     "group": "Start menu",
     "options": [
       {"key": "kosstart", "label": "KOS Start"},
@@ -82,8 +82,8 @@
       "confirmationNote": "O B3 mostra os arquivos que o Windows lista como recentes. Enquanto o Windows não guarda arquivos recentes (Configurações, Personalização, Iniciar: Mostrar itens abertos recentemente), essa seção fica oculta e o menu mostra um botão para religá-los.",
       "options": {"B5c": "B5c (compacto)", "B1": "B1 (largo)", "B3": "B3 (arquivos recentes)"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Start menu",
     "group": "Start menu",
     "options": [
       {"key": "B5c", "label": "B5c (compact)"},
@@ -109,8 +109,8 @@
       "description": "As animações curtas do KOS Start: o menu abrindo e fechando, o fundo ao passar o mouse e a troca entre os itens fixados e os resultados da pesquisa. Duram no máximo 150 ms e nunca seguram uma tecla ou um clique. Com \"Igual ao KOS Toolbox\", segue a chave Ativar animações nas Configurações do Toolbox. Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que o menu abrir.",
       "options": {"kos": "Igual ao KOS Toolbox", "on": "Ligado", "off": "Desligado"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Start menu",
     "group": "Start menu",
     "options": [
       {"key": "kos", "label": "Same as KOS Toolbox"},
@@ -134,8 +134,8 @@
       "description": "Quantos quadros por segundo têm as animações do KOS Start e do painel rápido dele (Win+A). Taxa do monitor: quantos o monitor em que eles estão mostrar. 60 Hz: cerca de 60 em qualquer monitor. Muda só a fluidez, não a duração. Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que um deles abrir.",
       "options": {"monitor": "Taxa do monitor", "60": "60 Hz"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Start menu",
     "group": "Start menu",
     "options": [
       {"key": "monitor", "label": "Monitor refresh rate"},
@@ -158,8 +158,8 @@
       "description": "Como ficam os blocos do painel rápido do KOS Start (Win+A, ou um clique nos ícones de rede, volume e bateria). Duas colunas: o nome ao lado do ícone. Sem caixas: o ícone acende quando está ligado. Lista com chaves: um por linha. Salvo nas configurações do seu KOS Start (%LocalAppData%\\KOS\\Start\\start.json); vale na próxima vez que o painel abrir.",
       "options": {"columns": "Duas colunas", "plain": "Sem caixas", "list": "Lista com chaves"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Panels",
     "group": "Start menu",
     "options": [
       {"key": "columns", "label": "Two columns"},
@@ -183,8 +183,8 @@
       "description": "O que o KOS Start abre pelo relógio da barra de tarefas do Windows 11 e com Win+N. Separados: o relógio abre o calendário, Win+N abre as notificações. Juntos: qualquer um dos dois abre os dois, as notificações em cima do calendário. Vale na próxima vez que um deles abrir.",
       "options": {"separate": "Separados", "together": "Juntos"}
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Panels",
     "group": "Start menu",
     "options": [
       {"key": "separate", "label": "Separate"},
@@ -206,8 +206,8 @@
       "name": "Não perturbe no modo jogo (avisos do KOS)",
       "description": "Com o modo jogo ligado, os avisos do próprio KOS vão para a lista de notificações do KOS Start (Win+N) sem aparecer na tela; o Não perturbe ligado à mão continua ligado depois do jogo. Estes continuam aparecendo: os do killswitch da rede, os problemas do KOS Firewall e do KOS Start, o modo jogo ligando, uma ligação no celular ou o texto que ele copiou aqui e o que as capturas de tela, o replay, o painel rápido e o modo sofá do KOS dizem (um clipe salvo). Desligado, os avisos aparecem durante o jogo como sempre. Só com o KOS Start como menu Iniciar."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Panels",
     "group": "Start menu",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "QuietInGamemode", "kind": "DWord", "targets": {"on": null, "off": "0"}}
@@ -225,8 +225,8 @@
       "name": "Notificações dos outros apps no KOS Start",
       "description": "A lista de notificações do KOS Start (Win+N) também mostra as dos outros apps: ler inteiras, abrir o app, dispensar. O Windows continua mostrando os avisos na tela, e o Não perturbe do KOS não segura esses. Precisa das Notificações ligadas (Ajustes, Sistema), o que pede reiniciar. O KOS só lê o arquivo onde o Windows guarda os avisos, cujo formato a Microsoft não documenta: uma atualização do Windows pode fazer a lista parar de mostrá-los. Um aviso dispensado aqui pode continuar na lista do próprio Windows; Limpar esvazia essa também, só dos apps que estão na lista naquele momento. Vale na próxima vez que a lista abrir."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Panels",
     "group": "Start menu",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "AppNotices", "kind": "DWord", "targets": {"on": "1", "off": null}}
@@ -244,8 +244,8 @@
       "name": "KOS Start: desenhar pelo processador",
       "description": "O KOS Start, o menu dele na barra de tarefas e o painel rápido (Win+A) são desenhados pelo processador em vez da placa de vídeo, então o KOS Start não mantém o driver de vídeo carregado e usa menos memória; as animações podem ficar menos fluidas. O KOS Engine reinicia o KOS Start quando você muda isto: por alguns segundos a tecla Windows e Win+A não o abrem."
     },
-    "page": "windows",
-    "tab": "Visuals",
+    "page": "kos",
+    "tab": "Start menu",
     "group": "Start menu",
     "settings": [
       {"type": "registry", "hive": "CurrentUser", "path": "Software\\TheKOS\\Start", "name": "CpuDrawing", "kind": "DWord", "targets": {"on": "1", "off": {"setOrAbsent": "0"}}}

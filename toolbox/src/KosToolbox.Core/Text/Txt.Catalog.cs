@@ -32,6 +32,13 @@ public static partial class Txt
         "Dark mode" => "Modo escuro",
         "Start menu" => "Menu Iniciar",
         "File Explorer" => "Explorador de Arquivos",
+        // The KOS page's tabs
+        "Theme" => "Tema",
+        "Search" => "Pesquisa",
+        "Panels" => "Painéis",
+        "Explorer" => "Explorador",
+        "Shortcuts" => "Atalhos",
+        "KOS apps" => "Apps do KOS",
         "Updates" => "Atualizações",
         "Apps" => "Aplicativos",
         "Search and notifications" => "Pesquisa e notificações",

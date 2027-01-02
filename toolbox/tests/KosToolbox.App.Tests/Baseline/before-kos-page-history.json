@@ -1,0 +1,93 @@
+[
+  {
+    "At": "2026-12-01T12:00:00.0000000-03:00",
+    "TweakId": "transparent-taskbar",
+    "Before": {
+      "TakenAt": "2026-12-01T12:00:00.0000000-03:00",
+      "Option": "blur",
+      "Values": {
+        "reg:HKCU\\Software\\TheKOS\\Shell\\TransparentTaskbar": "2",
+        "reg:HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\EnableTransparency": "1"
+      }
+    },
+    "Option": "on",
+    "After": "on",
+    "AfterValues": {
+      "reg:HKCU\\Software\\TheKOS\\Shell\\TransparentTaskbar": "1",
+      "reg:HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize\\EnableTransparency": "1"
+    },
+    "Confirmed": true
+  },
+  {
+    "At": "2026-12-01T12:00:00.0000000-03:00",
+    "TweakId": "kos-start-layout",
+    "Before": {
+      "TakenAt": "2026-12-01T12:00:00.0000000-03:00",
+      "Option": "B3",
+      "Values": {
+        "kosstart:layout": "B3"
+      }
+    },
+    "Option": "B5c",
+    "After": "B5c",
+    "AfterValues": {
+      "kosstart:layout": "B5c"
+    },
+    "Confirmed": true
+  },
+  {
+    "At": "2026-12-01T12:00:00.0000000-03:00",
+    "TweakId": "start-menu",
+    "Before": {
+      "TakenAt": "2026-12-01T12:00:00.0000000-03:00",
+      "Option": null,
+      "Values": {
+        "file:start-menu-host": "on",
+        "openshell:autostart": "off",
+        "kosstart:menu": "on"
+      }
+    },
+    "Option": "kosstart",
+    "After": "kosstart",
+    "AfterValues": {
+      "file:start-menu-host": "off",
+      "openshell:autostart": "off",
+      "kosstart:menu": "on"
+    },
+    "Confirmed": true
+  },
+  {
+    "At": "2026-12-01T12:00:00.0000000-03:00",
+    "TweakId": "task-manager",
+    "Before": {
+      "TakenAt": "2026-12-01T12:00:00.0000000-03:00",
+      "Option": "off",
+      "Values": {
+        "kostasks:task-manager": "off"
+      }
+    },
+    "Option": "on",
+    "After": "on",
+    "AfterValues": {
+      "kostasks:task-manager": "on"
+    },
+    "Confirmed": true
+  },
+  {
+    "At": "2026-12-01T12:00:00.0000000-03:00",
+    "TweakId": "kos-couch",
+    "Before": {
+      "TakenAt": "2026-12-01T12:00:00.0000000-03:00",
+      "Option": "on",
+      "Values": {
+        "reg:HKCU\\Software\\TheKOS\\Couch\\Enabled": "1"
+      }
+    },
+    "Option": "controller",
+    "After": "controller",
+    "AfterValues": {
+      "reg:HKCU\\Software\\TheKOS\\Couch\\Enabled": "2"
+    },
+    "Confirmed": true
+  }
+]

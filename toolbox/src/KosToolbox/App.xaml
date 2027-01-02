@@ -25,6 +25,7 @@
                 <ResourceDictionary Source="Views/FramesTemplates.xaml" />
                 <ResourceDictionary Source="Views/PhoneTemplates.xaml" />
                 <ResourceDictionary Source="Views/GamesTemplates.xaml" />
+                <ResourceDictionary Source="Views/KosTemplates.xaml" />
 
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>

@@ -1071,7 +1071,7 @@ begin
   // with them) or anything is turned off or removed: a failure then stops the setup with nothing changed.
   if ((IsInstalled('engine') and not WizardIsComponentSelected('engine')) or (WizardIsComponentSelected('engine') and not WizardIsTaskSelected('signin')))
     and not RestoreWindowsStart then
-    RaiseException('Windows'' Start menu or quick settings couldn''t be turned back on (the setup log says why), so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > Windows > Visuals > Start menu and run the setup again.');
+    RaiseException('Windows'' Start menu or quick settings couldn''t be turned back on (the setup log says why), so KOS Engine and its sign-in task (which start KOS Start) stay. Choose Windows in KOS Toolbox > KOS > Start menu and run the setup again.');
   Changing := NeedRuntime;
   for I := 0 to PartCount - 1 do
     if Download[I] or (IsInstalled(Parts[I]) and not WizardIsComponentSelected(Parts[I])) then Changing := True;
@@ -1296,7 +1296,7 @@ begin
   PinPowerShellModules;
   if not RestoreWindowsStart then begin
     SuppressibleMsgBox('Windows'' Start menu or quick settings couldn''t be turned back on, so KOS wasn''t uninstalled: without KOS Start the PC would have neither. ' +
-      'Choose Windows in KOS Toolbox > Windows > Visuals > Start menu (or run KOS Setup again, which installs superUser64.exe) and uninstall again.', mbCriticalError, MB_OK, IDOK);
+      'Choose Windows in KOS Toolbox > KOS > Start menu (or run KOS Setup again, which installs superUser64.exe) and uninstall again.', mbCriticalError, MB_OK, IDOK);
     Result := False;
     Exit;
   end;

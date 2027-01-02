@@ -1611,7 +1611,7 @@ tweak transparent-taskbar
     TweakOption { Key = blur, Label = Blur }
     TweakOption { Key = acrylic, Label = Acrylic }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -1623,7 +1623,7 @@ tweak transparent-taskbar
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Taskbar style (KOS Shell) How the taskbar is drawn, Windows 10 or Windows 11 style: Windows\u0027 own look, transparent, blurred, or acrylic (frosted and mostly the tint, like Windows\u0027 own). Blur and Acrylic need Transparency effects, which choosing them turns on (Start and menus turn translucent too; going back to another style leaves it on); while it\u0027s off the taskbar stays transparent. KOS Engine applies it and keeps it while it runs; for the Windows 11 taskbar it loads KOS Shell (KosShell.dll, beside the engine) into Explorer. Windows gives the taskbar its own look back. If Explorer closes right after KOS Shell loads, it isn\u0027t loaded again until this is set to Windows and back. Visuals Taskbar"
+  SearchText = "Taskbar style (KOS Shell) How the taskbar is drawn, Windows 10 or Windows 11 style: Windows\u0027 own look, transparent, blurred, or acrylic (frosted and mostly the tint, like Windows\u0027 own). Blur and Acrylic need Transparency effects, which choosing them turns on (Start and menus turn translucent too; going back to another style leaves it on); while it\u0027s off the taskbar stays transparent. KOS Engine applies it and keeps it while it runs; for the Windows 11 taskbar it loads KOS Shell (KosShell.dll, beside the engine) into Explorer. Windows gives the taskbar its own look back. If Explorer closes right after KOS Shell loads, it isn\u0027t loaded again until this is set to Windows and back. Taskbar Taskbar"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -1669,7 +1669,7 @@ tweak transparent-taskbar
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = "off"
 tweak taskbar-tint
   Ask = null
@@ -1695,7 +1695,7 @@ tweak taskbar-tint
     TweakOption { Key = dark, Label = Black, dark }
     TweakOption { Key = accent, Label = Accent color }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -1707,7 +1707,7 @@ tweak taskbar-tint
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Taskbar tint (KOS Shell) A color over the taskbar style (not over Windows\u0027 own look): black at three strengths, or Windows\u0027 accent color at half strength. Acrylic with no tint is dark gray. With Transparent, the Windows 11 hidden icons flyout (^) gets the same: transparent with this tint. Visuals Taskbar"
+  SearchText = "Taskbar tint (KOS Shell) A color over the taskbar style (not over Windows\u0027 own look): black at three strengths, or Windows\u0027 accent color at half strength. Acrylic with no tint is dark gray. With Transparent, the Windows 11 hidden icons flyout (^) gets the same: transparent with this tint. Taskbar Taskbar"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -1734,7 +1734,7 @@ tweak taskbar-tint
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = "none"
 tweak taskbar-buttons
   Ask = null
@@ -1758,7 +1758,7 @@ tweak taskbar-buttons
     TweakOption { Key = white, Label = White }
     TweakOption { Key = accent, Label = Accent color }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -1770,7 +1770,7 @@ tweak taskbar-buttons
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Taskbar buttons and indicators (KOS Shell) With a taskbar style on, the Windows 11 taskbar\u0027s hover and active button backgrounds (apps, Start and the tray) and the line under open apps in white or Windows\u0027 accent color, at Windows\u0027 own strength. The Windows 10 taskbar keeps its own. Visuals Taskbar"
+  SearchText = "Taskbar buttons and indicators (KOS Shell) With a taskbar style on, the Windows 11 taskbar\u0027s hover and active button backgrounds (apps, Start and the tray) and the line under open apps in white or Windows\u0027 accent color, at Windows\u0027 own strength. The Windows 10 taskbar keeps its own. Taskbar Taskbar"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -1795,7 +1795,7 @@ tweak taskbar-buttons
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = "windows"
 tweak kos-bar
   Ask = null
@@ -1818,7 +1818,7 @@ tweak kos-bar
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -1830,7 +1830,7 @@ tweak kos-bar
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Taskbar widget (KOS Bar) Small readings on the taskbar, Windows 10 or Windows 11 style: what is playing, CPU, memory, GPU, temperatures and your devices\u0027 batteries; the switches below choose which. Each part stays where you drag it on the taskbar. While this is on, KOS Engine keeps KosBar.exe (beside the engine) running and closes it when it is turned off, within a couple of seconds. It is a window of its own on the taskbar: nothing is loaded into Explorer or a game. It needs KOS Engine running. Visuals Taskbar widget"
+  SearchText = "Taskbar widget (KOS Bar) Small readings on the taskbar, Windows 10 or Windows 11 style: what is playing, CPU, memory, GPU, temperatures and your devices\u0027 batteries; the switches below choose which. Each part stays where you drag it on the taskbar. While this is on, KOS Engine keeps KosBar.exe (beside the engine) running and closes it when it is turned off, within a couple of seconds. It is a window of its own on the taskbar: nothing is loaded into Explorer or a game. It needs KOS Engine running. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (BarHost) and shell\\bar (KosBar.exe)"
@@ -1854,7 +1854,7 @@ tweak kos-bar
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-now-playing
   Ask = null
@@ -1877,7 +1877,7 @@ tweak kos-bar-now-playing
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -1889,7 +1889,7 @@ tweak kos-bar-now-playing
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: now playing What is playing, from Windows\u0027 media controls: title, cover, back, play/pause and next. A click on the title or the cover brings the player\u0027s window forward. A program that doesn\u0027t show in Windows\u0027 media controls doesn\u0027t show here either. Visuals Taskbar widget"
+  SearchText = "KOS Bar: now playing What is playing, from Windows\u0027 media controls: title, cover, back, play/pause and next. A click on the title or the cover brings the player\u0027s window forward. A program that doesn\u0027t show in Windows\u0027 media controls doesn\u0027t show here either. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"
@@ -1908,7 +1908,7 @@ tweak kos-bar-now-playing
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-cpu
   Ask = null
@@ -1931,7 +1931,7 @@ tweak kos-bar-cpu
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -1943,7 +1943,7 @@ tweak kos-bar-cpu
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: CPU load The CPU\u0027s load, in percent. Visuals Taskbar widget"
+  SearchText = "KOS Bar: CPU load The CPU\u0027s load, in percent. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"
@@ -1962,7 +1962,7 @@ tweak kos-bar-cpu
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-memory
   Ask = null
@@ -1985,7 +1985,7 @@ tweak kos-bar-memory
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -1997,7 +1997,7 @@ tweak kos-bar-memory
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: memory The memory in use, in percent. Visuals Taskbar widget"
+  SearchText = "KOS Bar: memory The memory in use, in percent. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"
@@ -2016,7 +2016,7 @@ tweak kos-bar-memory
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-gpu
   Ask = null
@@ -2039,7 +2039,7 @@ tweak kos-bar-gpu
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2051,7 +2051,7 @@ tweak kos-bar-gpu
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: GPU load The GPU\u0027s load, in percent. KOS Engine reads it only while this part is shown. Visuals Taskbar widget"
+  SearchText = "KOS Bar: GPU load The GPU\u0027s load, in percent. KOS Engine reads it only while this part is shown. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"
@@ -2070,7 +2070,7 @@ tweak kos-bar-gpu
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-temperatures
   Ask = null
@@ -2093,7 +2093,7 @@ tweak kos-bar-temperatures
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2105,7 +2105,7 @@ tweak kos-bar-temperatures
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: temperatures The CPU\u0027s and the GPU\u0027s temperature. KOS Engine reads them only while this part is shown. Visuals Taskbar widget"
+  SearchText = "KOS Bar: temperatures The CPU\u0027s and the GPU\u0027s temperature. KOS Engine reads them only while this part is shown. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"
@@ -2124,7 +2124,7 @@ tweak kos-bar-temperatures
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-batteries
   Ask = null
@@ -2147,7 +2147,7 @@ tweak kos-bar-batteries
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2159,7 +2159,7 @@ tweak kos-bar-batteries
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: device batteries The battery of each device KOS Engine reads and that has Show on KOS Bar on (Peripherals page, on by default), with its level in percent. Visuals Taskbar widget"
+  SearchText = "KOS Bar: device batteries The battery of each device KOS Engine reads and that has Show on KOS Bar on (Peripherals page, on by default), with its level in percent. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.h, Parts)"
@@ -2178,7 +2178,7 @@ tweak kos-bar-batteries
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-all-monitors
   Ask = null
@@ -2201,7 +2201,7 @@ tweak kos-bar-all-monitors
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2213,7 +2213,7 @@ tweak kos-bar-all-monitors
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: on every monitor\u0027s taskbar On: the widget is on the taskbar of every monitor. Off: only on the main taskbar. Visuals Taskbar widget"
+  SearchText = "KOS Bar: on every monitor\u0027s taskbar On: the widget is on the taskbar of every monitor. Off: only on the main taskbar. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.cpp, ReadSettings)"
@@ -2237,7 +2237,7 @@ tweak kos-bar-all-monitors
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-backdrop
   Ask = null
@@ -2260,7 +2260,7 @@ tweak kos-bar-backdrop
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2272,7 +2272,7 @@ tweak kos-bar-backdrop
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: background behind each part A rounded background behind each part (dark, or light with Windows\u0027 light theme), so it stays readable over a transparent taskbar or a busy wallpaper. Visuals Taskbar widget"
+  SearchText = "KOS Bar: background behind each part A rounded background behind each part (dark, or light with Windows\u0027 light theme), so it stays readable over a transparent taskbar or a busy wallpaper. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.cpp, ReadSettings)"
@@ -2296,7 +2296,7 @@ tweak kos-bar-backdrop
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak kos-bar-cpu-drawing
   Ask = null
@@ -2319,7 +2319,7 @@ tweak kos-bar-cpu-drawing
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2331,7 +2331,7 @@ tweak kos-bar-cpu-drawing
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Bar: draw with the processor KOS Bar is drawn by the processor instead of the graphics card, so it doesn\u0027t keep the video driver loaded and uses less memory. KOS Engine starts KOS Bar again when you change this: it leaves the taskbar for a moment. Visuals Taskbar widget"
+  SearchText = "KOS Bar: draw with the processor KOS Bar is drawn by the processor instead of the graphics card, so it doesn\u0027t keep the video driver loaded and uses less memory. KOS Engine starts KOS Bar again when you change this: it leaves the taskbar for a moment. Taskbar Taskbar widget"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\bar (BarCore.cpp, ReadSettings)"
@@ -2355,7 +2355,7 @@ tweak kos-bar-cpu-drawing
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Taskbar"
   WindowsDefault = null
 tweak dark-windows
   Ask = <delegate>
@@ -2379,7 +2379,7 @@ tweak dark-windows
     TweakOption { Key = on, Label = Classic }
     TweakOption { Key = modern, Label = Modern }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2391,7 +2391,7 @@ tweak dark-windows
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Dark mode in Windows\u0027 own programs (KOS Shell) Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel and its pages, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folders and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Classic is Windows\u0027 own look, dark; Modern also draws the buttons, check boxes, text fields, tabs and sliders anew, in your accent color. Turning it off or choosing the other style reaches the windows already open (a few parts a program keeps drawn change when it\u0027s opened again). Visuals Dark mode"
+  SearchText = "Dark mode in Windows\u0027 own programs (KOS Shell) Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel and its pages, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folders and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Classic is Windows\u0027 own look, dark; Modern also draws the buttons, check boxes, text fields, tabs and sliders anew, in your accent color. Turning it off or choosing the other style reaches the windows already open (a few parts a program keeps drawn change when it\u0027s opened again). Dark mode Dark mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -2435,7 +2435,7 @@ tweak dark-windows
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Dark mode"
   WindowsDefault = "off"
 tweak dark-file-dialogs
   Ask = <delegate>
@@ -2458,7 +2458,7 @@ tweak dark-file-dialogs
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = <delegate>
@@ -2470,7 +2470,7 @@ tweak dark-file-dialogs
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Dark Open and Save in other programs too (KOS Shell) Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into the games KOS knows, anti-cheats or protected programs, and into nothing new while gamemode is on (a program that already has it keeps it until it closes). 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened. Visuals Dark mode"
+  SearchText = "Dark Open and Save in other programs too (KOS Shell) Windows\u0027 own Open and Save windows in dark mode also when another program opens them. Needs \u0022Dark mode in Windows\u0027 own programs\u0022 on. KOS Shell (KosShell.dll) is loaded into the program only when it shows one of these windows, and darkens only that window. Never into the games KOS knows, anti-cheats or protected programs, and into nothing new while gamemode is on (a program that already has it keeps it until it closes). 32-bit programs stay light, and so do Store apps and programs that draw their own Open and Save windows. Turning it off applies the next time each program is opened. Dark mode Dark mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -2494,7 +2494,7 @@ tweak dark-file-dialogs
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Dark mode"
   WindowsDefault = "off"
 tweak no-blank-folders
   Ask = null
@@ -2517,7 +2517,7 @@ tweak no-blank-folders
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2529,7 +2529,7 @@ tweak no-blank-folders
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "No blank between folders in File Explorer (KOS Shell) File Explorer keeps the folder you\u0027re leaving on screen until the next one is ready, instead of an empty view with \u0022Working on it...\u0022 each time a folder opens: what pressing F11 twice does, for every window and tab. KOS Shell (KosShell.dll) is loaded into File Explorer once a folder window opens and only holds the tab\u0027s redraw while Explorer swaps the folder view. Turning it off works at once (the DLL stays in Explorer until it restarts). Visuals File Explorer"
+  SearchText = "No blank between folders in File Explorer (KOS Shell) File Explorer keeps the folder you\u0027re leaving on screen until the next one is ready, instead of an empty view with \u0022Working on it...\u0022 each time a folder opens: what pressing F11 twice does, for every window and tab. KOS Shell (KosShell.dll) is loaded into File Explorer once a folder window opens and only holds the tab\u0027s redraw while Explorer swaps the folder view. Turning it off works at once (the DLL stays in Explorer until it restarts). Explorer File Explorer"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -2553,7 +2553,7 @@ tweak no-blank-folders
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Explorer"
   WindowsDefault = "off"
 tweak menu-icons
   Ask = null
@@ -2576,7 +2576,7 @@ tweak menu-icons
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2588,7 +2588,7 @@ tweak menu-icons
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Context menu icons (KOS Shell) A monochrome icon on the common commands of File Explorer\u0027s classic context menus that have none (Cut, Copy, Paste, Delete, Rename, Properties, Refresh, Sort by and others), in the menu\u0027s text color. English command names only. KOS Shell (KosShell.dll) is loaded into File Explorer at its first menu and only draws into its menus; the first menu after Explorer starts has no icons yet. Turning it off works at once. Visuals File Explorer"
+  SearchText = "Context menu icons (KOS Shell) A monochrome icon on the common commands of File Explorer\u0027s classic context menus that have none (Cut, Copy, Paste, Delete, Rename, Properties, Refresh, Sort by and others), in the menu\u0027s text color. English command names only. KOS Shell (KosShell.dll) is loaded into File Explorer at its first menu and only draws into its menus; the first menu after Explorer starts has no icons yet. Turning it off works at once. Explorer File Explorer"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -2612,7 +2612,7 @@ tweak menu-icons
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Explorer"
   WindowsDefault = "off"
 tweak context-menu
   Ask = null
@@ -2690,7 +2690,7 @@ tweak start-menu
     TweakOption { Key = windows, Label = Windows }
     TweakOption { Key = openshell, Label = Open-Shell }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = <delegate>
   ProfileDefaults = null
   Refuse = null
@@ -2706,7 +2706,7 @@ tweak start-menu
     openshell: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B | args "2" | stdin null | admin True | timeout 00:05:00 }
     windows: script { Setup\3-Support\Windows Features\Start Menu Enable-Disable.bat | sha256 F97E0555733123E016FCEC2DDC5E346468D8DE8DDEA75E239A9DD23A834E119B | args "1" | stdin null | admin True | timeout 00:05:00 }
   }
-  SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work), and Windows\u0027 quick settings the same way (ShellHost.exe), since KOS Start has its own panel; Win\u002BP (project), Win\u002BK (cast) and Ctrl\u002BWin\u002BV (sound output) then open nothing. Both are off for every account on this PC. It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu and quick settings. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old, brings back Windows\u0027 quick settings and starts Open-Shell. Visuals Start menu"
+  SearchText = "Start menu Which Start menu the Start button and the Windows key open. KOS Start is the KOS menu (its layout is the next setting); it renames the Windows Start menu app to .old, so Windows\u0027 own menu never opens in its place (if KOS Start can\u0027t open, the Windows key opens nothing; Win\u002BR, Win\u002BX and Win\u002BE still work), and Windows\u0027 quick settings the same way (ShellHost.exe), since KOS Start has its own panel; Win\u002BP (project), Win\u002BK (cast) and Ctrl\u002BWin\u002BV (sound output) then open nothing. Both are off for every account on this PC. It needs KOS Engine to start with Windows, which starts KOS Start. Windows brings back the Windows Start menu and quick settings. Both turn Open-Shell off for this account (it exits and stops starting at sign-in; it stays installed). Open-Shell is downloaded from its GitHub release when it isn\u0027t installed (a pinned file, checked before it runs), then renames the Windows Start menu app to .old, brings back Windows\u0027 quick settings and starts Open-Shell. Start menu Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "Setup\\3-Support\\Windows Features\\Start Menu Enable-Disable.bat; shell\\start (KOS Start)"
@@ -2767,7 +2767,7 @@ tweak start-menu
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Start menu"
   WindowsDefault = null
 tweak kos-start-layout
   Ask = null
@@ -2791,7 +2791,7 @@ tweak kos-start-layout
     TweakOption { Key = B1, Label = B1 (wide) }
     TweakOption { Key = B3, Label = B3 (recent files) }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2803,7 +2803,7 @@ tweak kos-start-layout
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Start layout How KOS Start looks. B5c: compact, the pins above the search box, which holds the quick buttons. B1: wide, with pins, quick buttons and folders. B3: round quick buttons, pins and your recent files. Pins and quick buttons are changed in the menu itself (right-click). Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Visuals Start menu"
+  SearchText = "KOS Start layout How KOS Start looks. B5c: compact, the pins above the search box, which holds the quick buttons. B1: wide, with pins, quick buttons and folders. B3: round quick buttons, pins and your recent files. Pins and quick buttons are changed in the menu itself (right-click). Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Start menu Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\StartCore.cpp (start.json)"
@@ -2822,7 +2822,7 @@ tweak kos-start-layout
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Start menu"
   WindowsDefault = null
 tweak kos-start-animations
   Ask = null
@@ -2846,7 +2846,7 @@ tweak kos-start-animations
     TweakOption { Key = on, Label = On }
     TweakOption { Key = off, Label = Off }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2858,7 +2858,7 @@ tweak kos-start-animations
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Start animations The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. With \u0022Same as KOS Toolbox\u0022 it follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Visuals Start menu"
+  SearchText = "KOS Start animations The short animations of KOS Start: the menu opening and closing, the hover background, and the change between the pins and the search results. They last at most 150 ms and never hold a key or a click back. With \u0022Same as KOS Toolbox\u0022 it follows the Animations switch in the toolbox\u0027s Settings. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the menu opens. Start menu Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\StartCore.cpp (start.json)"
@@ -2877,7 +2877,7 @@ tweak kos-start-animations
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Start menu"
   WindowsDefault = null
 tweak kos-start-frames
   Ask = null
@@ -2900,7 +2900,7 @@ tweak kos-start-frames
     TweakOption { Key = monitor, Label = Monitor refresh rate }
     TweakOption { Key = 60, Label = 60 Hz }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2912,7 +2912,7 @@ tweak kos-start-frames
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Start animation rate How many frames a second the animations of KOS Start and of its quick panel (Win\u002BA) have. Monitor refresh rate: as many as the monitor they are on shows. 60 Hz: about 60 on any monitor. It changes only how smooth they look, not how long they last. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time one of them opens. Visuals Start menu"
+  SearchText = "KOS Start animation rate How many frames a second the animations of KOS Start and of its quick panel (Win\u002BA) have. Monitor refresh rate: as many as the monitor they are on shows. 60 Hz: about 60 on any monitor. It changes only how smooth they look, not how long they last. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time one of them opens. Start menu Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\StartCore.cpp (start.json)"
@@ -2930,7 +2930,7 @@ tweak kos-start-frames
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Start menu"
   WindowsDefault = null
 tweak kos-start-panel
   Ask = null
@@ -2954,7 +2954,7 @@ tweak kos-start-panel
     TweakOption { Key = plain, Label = No boxes }
     TweakOption { Key = list, Label = List with switches }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -2966,7 +2966,7 @@ tweak kos-start-panel
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Quick panel style How the blocks of KOS Start\u0027s quick panel (Win\u002BA, or a click on the network, volume and battery icons) look. Two columns: the name beside the icon. No boxes: the icon lights up when it is on. List with switches: one per line. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the panel opens. Visuals Start menu"
+  SearchText = "Quick panel style How the blocks of KOS Start\u0027s quick panel (Win\u002BA, or a click on the network, volume and battery icons) look. Two columns: the name beside the icon. No boxes: the icon lights up when it is on. List with switches: one per line. Saved in your KOS Start settings (%LocalAppData%\\KOS\\Start\\start.json); applies the next time the panel opens. Panels Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\StartCore.cpp (start.json)"
@@ -2985,7 +2985,7 @@ tweak kos-start-panel
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Panels"
   WindowsDefault = null
 tweak kos-start-clock
   Ask = null
@@ -3008,7 +3008,7 @@ tweak kos-start-clock
     TweakOption { Key = separate, Label = Separate }
     TweakOption { Key = together, Label = Together }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -3020,7 +3020,7 @@ tweak kos-start-clock
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Calendar and notifications style What KOS Start opens from the Windows 11 taskbar\u0027s clock and with Win\u002BN. Separate: the clock opens the calendar, Win\u002BN the notifications. Together: either opens both, the notifications above the calendar. Applies the next time one opens. Visuals Start menu"
+  SearchText = "Calendar and notifications style What KOS Start opens from the Windows 11 taskbar\u0027s clock and with Win\u002BN. Separate: the clock opens the calendar, Win\u002BN the notifications. Together: either opens both, the notifications above the calendar. Applies the next time one opens. Panels Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\Panel.h (CalendarToggle)"
@@ -3044,7 +3044,7 @@ tweak kos-start-clock
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Panels"
   WindowsDefault = null
 tweak kos-quiet-gamemode
   Ask = null
@@ -3067,7 +3067,7 @@ tweak kos-quiet-gamemode
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -3079,7 +3079,7 @@ tweak kos-quiet-gamemode
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Do Not Disturb in gamemode (KOS notifications) While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, a call on the phone or the text it copied here, and what KOS\u0027s screenshots, instant replay, quick panel and couch mode say (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu. Visuals Start menu"
+  SearchText = "Do Not Disturb in gamemode (KOS notifications) While gamemode is on, KOS\u0027s own notices go to KOS Start\u0027s notifications list (Win\u002BN) without showing on the screen; Do Not Disturb turned on by hand stays on after the game. These still show: the network killswitch\u0027s, KOS Firewall\u0027s and KOS Start\u0027s own problems, gamemode turning on, a call on the phone or the text it copied here, and what KOS\u0027s screenshots, instant replay, quick panel and couch mode say (a clip saved). Off, notices show during a game as usual. Only with KOS Start as the Start menu. Panels Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "governor\\src\\KosGovernor.Core\\Ui\\NoticeList.cs (Quiet)"
@@ -3103,7 +3103,7 @@ tweak kos-quiet-gamemode
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Panels"
   WindowsDefault = null
 tweak kos-app-notices
   Ask = null
@@ -3126,7 +3126,7 @@ tweak kos-app-notices
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -3138,7 +3138,7 @@ tweak kos-app-notices
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Other apps\u0027 notifications in KOS Start KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list; Clear empties that one too, for the apps listed at that moment. Applies the next time the list opens. Visuals Start menu"
+  SearchText = "Other apps\u0027 notifications in KOS Start KOS Start\u0027s notifications list (Win\u002BN) also shows the other apps\u0027 notifications: read them whole, open the app, dismiss them. Windows still shows the pop-ups, and KOS\u0027s Do Not Disturb doesn\u0027t hold them back. Needs Notifications on (Tweaks, System), which takes a restart. KOS only reads the file where Windows keeps them, whose format Microsoft doesn\u0027t document: a Windows update can make the list stop showing them. One dismissed here can stay in Windows\u0027 own list; Clear empties that one too, for the apps listed at that moment. Applies the next time the list opens. Panels Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\AppNotices.h"
@@ -3162,7 +3162,7 @@ tweak kos-app-notices
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Panels"
   WindowsDefault = null
 tweak kos-start-cpu-drawing
   Ask = null
@@ -3185,7 +3185,7 @@ tweak kos-start-cpu-drawing
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -3197,7 +3197,7 @@ tweak kos-start-cpu-drawing
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Start: draw with the processor KOS Start, its taskbar menu and its quick panel (Win\u002BA) are drawn by the processor instead of the graphics card, so KOS Start doesn\u0027t keep the video driver loaded and uses less memory; the animations can be less smooth. KOS Engine starts KOS Start again when you change this: for a few seconds the Windows key and Win\u002BA don\u0027t open it. Visuals Start menu"
+  SearchText = "KOS Start: draw with the processor KOS Start, its taskbar menu and its quick panel (Win\u002BA) are drawn by the processor instead of the graphics card, so KOS Start doesn\u0027t keep the video driver loaded and uses less memory; the animations can be less smooth. KOS Engine starts KOS Start again when you change this: for a few seconds the Windows key and Win\u002BA don\u0027t open it. Start menu Start menu"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\start\\KosStart.cpp (CpuDrawing)"
@@ -3221,7 +3221,7 @@ tweak kos-start-cpu-drawing
         }
       }
   ]
-  Tab = "Visuals"
+  Tab = "Start menu"
   WindowsDefault = null
 tweak recent-files
   Ask = null
@@ -5084,7 +5084,7 @@ tweak task-manager
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -5096,7 +5096,7 @@ tweak task-manager
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "KOS Tasks as the Task Manager Ctrl\u002BShift\u002BEsc and the taskbar\u0027s menu open KOS Tasks instead of the program that opens there now (Windows\u0027 Task Manager, or another one set before). Off: that program is back. Nothing is removed, and if KOS Tasks is uninstalled or its file is gone, the other one opens again. System Apps"
+  SearchText = "KOS Tasks as the Task Manager Ctrl\u002BShift\u002BEsc and the taskbar\u0027s menu open KOS Tasks instead of the program that opens there now (Windows\u0027 Task Manager, or another one set before). Off: that program is back. Nothing is removed, and if KOS Tasks is uninstalled or its file is gone, the other one opens again. KOS apps Apps"
   SecurityDetail = null
   SecurityNote = null
   Source = "Image File Execution Options (Microsoft Learn), docs\\tasks.md"
@@ -5114,7 +5114,7 @@ tweak task-manager
         }
       }
   ]
-  Tab = "System"
+  Tab = "KOS apps"
   WindowsDefault = "off"
 tweak explorer-home
   Ask = null
@@ -6776,7 +6776,7 @@ tweak kos-couch
     TweakOption { Key = on, Label = On }
     TweakOption { Key = controller, Label = Only with a controller connected }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -6788,7 +6788,7 @@ tweak kos-couch
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode (KOS Couch) A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. On: KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once. Only with a controller connected: KosCouch.exe stays closed while no controller is connected (the engine still looks for one every two seconds), starts when one is connected, and closes 10 minutes after the last one is gone, unless couch mode is open; KOS Couch in the Start menu still opens it, within a couple of seconds. Off: both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running. Gaming Couch mode"
+  SearchText = "Couch mode (KOS Couch) A full screen for the TV or the couch, used with a controller: choose and open your games, mark favorites, and change the sound, the gamemode and the power without a keyboard or a mouse (they work too). The controller\u0027s logo button opens it; with a game open, a tap takes you to couch mode and another tap takes you back to the game. Holding the button over a game opens the quick panel over it, even when the quick panel is turned off, with the items chosen for it, the Stream Deck buttons and the GPU profile included. It is also in the Start menu, as KOS Couch. On: KOS Engine reads the controllers and keeps KosCouch.exe (beside the engine) ready and hidden, so it opens at once. Only with a controller connected: KosCouch.exe stays closed while no controller is connected (the engine still looks for one every two seconds), starts when one is connected, and closes 10 minutes after the last one is gone, unless couch mode is open; KOS Couch in the Start menu still opens it, within a couple of seconds. Off: both stop within a couple of seconds. It is a window of its own, without administrator rights: nothing is loaded into a game. It needs KOS Engine running. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchHost) and shell\\couch (KosCouch.exe)"
@@ -6813,7 +6813,7 @@ tweak kos-couch
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak kos-couch-hold
   Ask = null
@@ -6838,7 +6838,7 @@ tweak kos-couch-hold
     TweakOption { Key = 750, Label = 0.75 s }
     TweakOption { Key = 1000, Label = 1 s }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -6850,7 +6850,7 @@ tweak kos-couch-hold
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: holding the logo button How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open. Steam answers the logo button too: in a game it started, its own overlay can open on the same press. Steam has two options about it: Settings \u203A Controller \u203A \u0022Guide button focuses Steam\u0022, and Settings \u203A In Game \u203A \u0022Enable the Steam Overlay while in-game\u0022 (the whole overlay, the keyboard\u0027s too). Couch mode\u0027s Controllers card can switch the second one for you. Gaming Couch mode"
+  SearchText = "Couch mode: holding the logo button How long the logo button is held before it counts as a hold instead of a tap. A tap opens couch mode, or switches between it and the game. Holding it with a game in front opens the quick panel over the game, used with the controller; some games keep reading the controller\u0027s buttons while it is open. Steam answers the logo button too: in a game it started, its own overlay can open on the same press. Steam has two options about it: Settings \u203A Controller \u203A \u0022Guide button focuses Steam\u0022, and Settings \u203A In Game \u203A \u0022Enable the Steam Overlay while in-game\u0022 (the whole overlay, the keyboard\u0027s too). Couch mode\u0027s Controllers card can switch the second one for you. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchSettings, GuideButton)"
@@ -6876,7 +6876,7 @@ tweak kos-couch-hold
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak kos-couch-combo
   Ask = null
@@ -6900,7 +6900,7 @@ tweak kos-couch-combo
     TweakOption { Key = sticks, Label = Both sticks pressed }
     TweakOption { Key = off, Label = Off }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -6912,7 +6912,7 @@ tweak kos-couch-combo
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: button combination For a controller whose logo button can\u0027t be read, or that has none: holding this combination for 1 second does what a tap of the logo button does. View and Menu are the two small buttons in the middle of the controller; the other choice is pressing both sticks in at the same time. Off leaves only the logo button. Gaming Couch mode"
+  SearchText = "Couch mode: button combination For a controller whose logo button can\u0027t be read, or that has none: holding this combination for 1 second does what a tap of the logo button does. View and Menu are the two small buttons in the middle of the controller; the other choice is pressing both sticks in at the same time. Off leaves only the logo button. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchSettings, GuideButton)"
@@ -6937,7 +6937,7 @@ tweak kos-couch-combo
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak kos-couch-open-sound
   Ask = null
@@ -6960,7 +6960,7 @@ tweak kos-couch-open-sound
     TweakOption { Key = default, Label = Default }
     TweakOption { Key = alternative, Label = Alternative }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -6972,7 +6972,7 @@ tweak kos-couch-open-sound
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: opening sound The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode\u0027s Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu\u0027s sounds are turned off there, on the row above it. Gaming Couch mode"
+  SearchText = "Couch mode: opening sound The sound couch mode makes when it opens: one of two. It is the same choice as Opening sound on couch mode\u0027s Controls tab, which plays each one as you choose it; a change made here is heard the next time couch mode opens. The menu\u0027s sounds are turned off there, on the row above it. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\couch (KosCouch.exe reads it each time couch mode opens; CouchCore.h, Kept)"
@@ -6996,7 +6996,7 @@ tweak kos-couch-open-sound
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak kos-couch-capture
   Ask = null
@@ -7019,7 +7019,7 @@ tweak kos-couch-capture
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -7031,7 +7031,7 @@ tweak kos-couch-capture
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: capture button The capture button of a PlayStation controller (Share on a DualShock 4, Create on a DualSense): a tap saves a KOS screenshot, holding it (as long as the logo button\u0027s hold) saves the instant replay\u0027s clip; with the replay off, a notice says how to turn it on. It works over a game with couch mode closed, like the logo button, while couch mode is on. An Xbox controller\u0027s Share button can\u0027t be read without a driver, so it is left to Windows. Some games use this button as a menu or a map: they still get it. Gaming Couch mode"
+  SearchText = "Couch mode: capture button The capture button of a PlayStation controller (Share on a DualShock 4, Create on a DualSense): a tap saves a KOS screenshot, holding it (as long as the logo button\u0027s hold) saves the instant replay\u0027s clip; with the replay off, a notice says how to turn it on. It works over a game with couch mode closed, like the logo button, while couch mode is on. An Xbox controller\u0027s Share button can\u0027t be read without a driver, so it is left to Windows. Some games use this button as a menu or a map: they still get it. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchSettings, CaptureButton)"
@@ -7055,7 +7055,7 @@ tweak kos-couch-capture
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak kos-couch-dim
   Ask = null
@@ -7081,7 +7081,7 @@ tweak kos-couch-dim
     TweakOption { Key = 10, Label = 10 minutes }
     TweakOption { Key = 15, Label = 15 minutes }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -7093,7 +7093,7 @@ tweak kos-couch-dim
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: darken when idle After this long with no button, key or mouse, couch mode\u0027s window darkens over itself (its window only: the screen\u0027s brightness and gamma aren\u0027t touched); any button brings it back, and that first press does nothing else. While someone uses the controller, couch mode tells Windows the screen is in use, so it doesn\u0027t turn off mid-use (Windows doesn\u0027t count a controller as use); once idle it stops, and Windows turns the screen off at the power plan\u0027s time. If that time is shorter than this, couch mode darkens a little before it instead. A screen saver still starts at its own time. Nothing of this happens while a game is in front. Gaming Couch mode"
+  SearchText = "Couch mode: darken when idle After this long with no button, key or mouse, couch mode\u0027s window darkens over itself (its window only: the screen\u0027s brightness and gamma aren\u0027t touched); any button brings it back, and that first press does nothing else. While someone uses the controller, couch mode tells Windows the screen is in use, so it doesn\u0027t turn off mid-use (Windows doesn\u0027t count a controller as use); once idle it stops, and Windows turns the screen off at the power plan\u0027s time. If that time is shorter than this, couch mode darkens a little before it instead. A screen saver still starts at its own time. Nothing of this happens while a game is in front. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "shell\\couch (KosCouch.exe)"
@@ -7120,7 +7120,7 @@ tweak kos-couch-dim
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak kos-couch-tv-start
   Ask = null
@@ -7143,7 +7143,7 @@ tweak kos-couch-tv-start
     TweakOption { Key = off, Label = Disabled }
     TweakOption { Key = on, Label = Enabled }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -7155,7 +7155,7 @@ tweak kos-couch-tv-start
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: open in TV mode Couch mode opens in TV mode: the picture on the TV alone, the sound on its output and HDR as chosen (Controls \u203A TV mode \u203A Set up, in couch mode, where the TV and the output are chosen the first time). As with the button, it all goes back after 15 s unless you press A, and goes back as it was when couch mode closes; whatever was changed meanwhile by hand is left as it is, and said. Gaming Couch mode"
+  SearchText = "Couch mode: open in TV mode Couch mode opens in TV mode: the picture on the TV alone, the sound on its output and HDR as chosen (Controls \u203A TV mode \u203A Set up, in couch mode, where the TV and the output are chosen the first time). As with the button, it all goes back after 15 s unless you press A, and goes back as it was when couch mode closes; whatever was changed meanwhile by hand is left as it is, and said. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchSettings, CouchDisplay)"
@@ -7179,7 +7179,7 @@ tweak kos-couch-tv-start
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak kos-couch-tv-hdr
   Ask = null
@@ -7203,7 +7203,7 @@ tweak kos-couch-tv-hdr
     TweakOption { Key = on, Label = On }
     TweakOption { Key = off, Label = Off }
   ]
-  Page = "windows"
+  Page = "kos"
   Prepare = null
   ProfileDefaults = null
   Refuse = null
@@ -7215,7 +7215,7 @@ tweak kos-couch-tv-hdr
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Couch mode: TV mode\u0027s HDR What TV mode does with the TV\u0027s HDR: leave it as it is, turn it on, or turn it off. It is put back when TV mode ends. The TV and its sound output are chosen in couch mode (Controls \u203A TV mode \u203A Set up), from the screens and outputs connected then. Gaming Couch mode"
+  SearchText = "Couch mode: TV mode\u0027s HDR What TV mode does with the TV\u0027s HDR: leave it as it is, turn it on, or turn it off. It is put back when TV mode ends. The TV and its sound output are chosen in couch mode (Controls \u203A TV mode \u203A Set up), from the screens and outputs connected then. Couch mode Couch mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (CouchTvChoice)"
@@ -7240,7 +7240,7 @@ tweak kos-couch-tv-hdr
         }
       }
   ]
-  Tab = "Gaming"
+  Tab = "Couch mode"
   WindowsDefault = null
 tweak gpu-tdr
   Ask = null

@@ -126,11 +126,11 @@ public class BarSettingsTests
     }
 
     [Fact]
-    public void TheWidgetsSwitchesAreOneGroupOfTheVisualsTab_TheWidgetsOwnFirst()
+    public void TheWidgetsSwitchesAreOneGroupOfTheKosPagesTaskbarTab_TheWidgetsOwnFirst()
     {
         var group = KosCatalog.Tweaks.Where(t => t.Id.StartsWith("kos-bar", StringComparison.Ordinal)).ToList();
         Assert.Equal(10, group.Count);
         Assert.Equal("kos-bar", group[0].Id);
-        Assert.All(group, t => Assert.Equal(("windows", "Visuals", "Taskbar widget"), (t.Page, t.Tab, t.Group)));
+        Assert.All(group, t => Assert.Equal(("kos", "Taskbar", "Taskbar widget"), (t.Page, t.Tab, t.Group)));
     }
 }
