@@ -8,6 +8,7 @@
 #include <cwchar>
 #include <iterator>
 #include <numeric>
+#include "Colors.h"
 #include "Services.h"
 #include "TasksCore.h"
 
@@ -895,6 +896,14 @@ extern "C"
     }
 
     int KosTasksIsDrivePath(const wchar_t* path) { return IsDrivePath(path) ? 1 : 0; }
+    int KosTasksAppsAreLight(const wchar_t* key) { return AppsAreLight(key) ? 1 : 0; }
+    int KosTasksColors(int light, unsigned* colors)
+    {
+        const Colors& c = light ? LightColors : DarkColors;
+        int n = 0;
+        for (const COLORREF color : { c.Sheet, c.Control, c.Hover, c.Press, c.Quiet, c.HeatGroup, c.Heats[0], c.Heats[1], c.Heats[2], c.Heats[3], c.Heats[4], c.Alert[0], c.Alert[1], c.Button.Fill, c.HotButton.Fill, c.Ink, c.GroupInk, c.Accent, c.Muted, c.HeadInk, c.Warn }) colors[n++] = color;
+        return n;
+    }
     int KosTasksHeat(int column, double value) { return Heat(static_cast<Column>(column), value); }
     int KosTasksMemoryModules(const unsigned char* table, int size, wchar_t* out, int outLength)
     {

@@ -10,7 +10,8 @@ writes and `--unregister` takes back. Windows' own Task Manager stays as it is, 
 
 ## The window
 
-Black, with menus and tabs at the top, a chart of each color, cells from dark yellow to orange, a status column, and "Fewer details" at the
+Black, or white as Windows 10's Task Manager was: it follows the color Windows has for apps (Settings, Personalization, Colors), also while it is
+open. Menus and tabs at the top, a chart of each color, cells from yellow to orange, a status column, and "Fewer details" at the
 foot (the apps' names alone, in a small window). **Options** keeps the window on top; the views, the columns and the sorting are in the
 **View** menu. English and Portuguese, as KOS is set.
 
@@ -152,8 +153,8 @@ file (`Actions.cpp`), and a test holds that. A game an anti-cheat protects is li
 If KOS Tasks is ended by force, Windows keeps its session of network events until KOS Tasks opens again (as an administrator) or the PC restarts, and
 may hold events in a file only an administrator can read (`System32\LogFiles\WMI\RtBackup`). Closed normally, nothing stays.
 
-The menu bar is black through two messages Windows sends a window with a menu but doesn't document; without them it would only be
-light again.
+The menu bar has the window's color through two messages Windows sends a window with a menu but doesn't document; without them it would
+only be Windows' own again. The colors are in `shell/tasks/Colors.h`.
 
 Settings (columns, sorting, view, window place, always on top) are in `HKCU\Software\TheKOS\Tasks`. The language is KOS's (`HKCU\Software\TheKOS`,
 `Language`); every text is in `shell/tasks/Text.h`.

@@ -267,6 +267,10 @@ extern "C"
     /// devices: "device=drive" separated by "|".
     __declspec(dllexport) int KosTasksDosPath(const wchar_t* path, const wchar_t* devices, wchar_t* out, int outLength);
     __declspec(dllexport) int KosTasksIsDrivePath(const wchar_t* path);
+    /// Windows' choice for apps, as under this key of HKEY_CURRENT_USER (Colors.h).
+    __declspec(dllexport) int KosTasksAppsAreLight(const wchar_t* key);
+    /// Of the dark or the light colors: the 15 that are behind words, and then ink, a group's, a link's, the muted one, a column's name and the warning. Returns how many.
+    __declspec(dllexport) int KosTasksColors(int light, unsigned* colors);
     __declspec(dllexport) int KosTasksHeat(int column, double value);
     /// "slots|used|speed|type|form".
     __declspec(dllexport) int KosTasksMemoryModules(const unsigned char* table, int size, wchar_t* out, int outLength);

@@ -28,6 +28,7 @@
 namespace Gdiplus { using std::max; using std::min; } // its header wants the macros NOMINMAX takes away
 #include <gdiplus.h>
 #include "Actions.h"
+#include "Colors.h"
 #include "Details.h"
 #include "Register.h"
 #include "Services.h"
@@ -46,13 +47,12 @@ namespace
     enum class Page { Processes, Performance, Startup, Details, Services, Count };
     constexpr int Pages = static_cast<int>(Page::Count), PageIds[Pages] = { IdProcesses, IdPerformance, IdStartupTab, IdDetailsTab, IdServicesTab };
 
-    // ---------- colors (0xBBGGRR) ----------
+    // ---------- colors ----------
 
-    constexpr COLORREF Win = RGB(0, 0, 0), Sheet = Win, Control = RGB(24, 24, 24), Hover = RGB(26, 44, 62), Press = RGB(14, 66, 106), // the window, the lists, a box, under the mouse, the chosen row
-                       Quiet = RGB(60, 60, 60),                                                        // a chosen row without the keyboard
-                       Line = RGB(62, 62, 62), Line2 = RGB(104, 104, 104), Ink = RGB(255, 255, 255), Muted = RGB(168, 168, 168), Warn = RGB(252, 200, 96), Accent = RGB(102, 178, 255), GroupInk = RGB(120, 170, 255),
-                       Heats[] = { RGB(46, 39, 14), RGB(68, 57, 18), RGB(98, 75, 16), RGB(138, 92, 10), RGB(166, 100, 0) }, HeatGroup = RGB(26, 22, 8), HeatLine = RGB(84, 70, 30),
-                       Graphs[] = { RGB(30, 144, 212), RGB(178, 72, 214), RGB(98, 184, 36), RGB(214, 112, 24), RGB(30, 144, 212) }; // processor, memory, disk, network, graphics card
+    Colors g_colors = DarkColors; // the ones on screen (Wear); below, each by its name
+    const COLORREF &Win = g_colors.Win, &Sheet = g_colors.Sheet, &Control = g_colors.Control, &Box = g_colors.Box, &Hover = g_colors.Hover, &Press = g_colors.Press, &Quiet = g_colors.Quiet, &Line = g_colors.Line, &Line2 = g_colors.Line2,
+                   &Faint = g_colors.Faint, &Ink = g_colors.Ink, &Muted = g_colors.Muted, &HeadInk = g_colors.HeadInk, &Warn = g_colors.Warn, &Accent = g_colors.Accent, &GroupInk = g_colors.GroupInk, &HeatGroup = g_colors.HeatGroup, &HeatLine = g_colors.HeatLine;
+    const COLORREF (&Heats)[5] = g_colors.Heats, (&Graphs)[5] = g_colors.Graphs;
 
     COLORREF Mix(COLORREF a, COLORREF b, int percent) // percent of b
     {
@@ -744,7 +744,7 @@ namespace
     {
         const ProcessList::Node* node = row.IsGroup ? nullptr : &g_processes.Nodes()[row.Node];
         const bool chosen = ListView_GetItemState(g_list, index, LVIS_SELECTED) != 0, hot = index == g_hot && !row.IsGroup;
-        const COLORREF back = chosen ? Focused(g_list) ? Press : Quiet : hot ? Hover : Sheet, ink = node && node->Ended ? Line2 : Ink;
+        const COLORREF back = chosen ? Focused(g_list) ? Press : Quiet : hot ? Hover : Sheet, ink = node && node->Ended ? Faint : Ink;
         Fill(dc, all, back);
         int x = all.left;
         for (size_t i = 0; i < g_shown.size(); i++)
@@ -828,7 +828,7 @@ namespace
                 if (is == Column::Disk || is == Column::Network) total = Told(is) ? Fmt(L"%.0f%%", use = busiest) : L"";
             }
             // nearly all of it in use: the name's cell turns red
-            if (use >= 90 && !hot) for (LONG y = cell.top; y < cell.bottom; y++) Fill(dc, { cell.left, y, cell.right, y + 1 }, Mix(RGB(48, 18, 10), RGB(116, 40, 20), static_cast<int>(100 * (y - cell.top) / (cell.bottom - cell.top))));
+            if (use >= 90 && !hot) for (LONG y = cell.top; y < cell.bottom; y++) Fill(dc, { cell.left, y, cell.right, y + 1 }, Mix(g_colors.Alert[0], g_colors.Alert[1], static_cast<int>(100 * (y - cell.top) / (cell.bottom - cell.top))));
             Fill(dc, { cell.right - 1, cell.top + Px(2), cell.right, cell.bottom }, Line);
             const bool right = g_shown[i].Right;
             if (on) Write(dc, g_processes.Descending() ? L"\uE70D" : L"\uE70E", { cell.left, cell.top + Px(2), right ? cell.left + Px(24) : cell.right, cell.top + Px(12) }, g_icons, Muted, DT_CENTER);
@@ -836,7 +836,7 @@ namespace
             Put(dc, total, x, cell.top, g_big, Ink, right);
             if (!Told(is) && !IsElevated()) Write(dc, L"\uEA18", { cell.left, cell.top + Px(6), cell.right - Px(6), cell.top + Px(22) }, g_icons, Accent, DT_RIGHT); // a click asks for an administrator
             RECT name{ cell.left + Px(6), cell.top + Px(24), cell.right - Px(6), cell.top + Px(40) };
-            Write(dc, (*g_shown[i].Name)(), name, g_text, Muted, right ? DT_RIGHT : DT_LEFT);
+            Write(dc, (*g_shown[i].Name)(), name, g_text, HeadInk, right ? DT_RIGHT : DT_LEFT);
         }
         Fill(dc, { r.left, r.bottom - 1, r.right, r.bottom }, Line2);
     }
@@ -899,9 +899,10 @@ namespace
             }
             else
             {
-                Fill(dc, r, off ? RGB(30, 30, 30) : hot ? Press : RGB(51, 51, 51));
-                Frame(dc, r, off ? Line : hot ? Accent : RGB(112, 112, 112));
-                Write(dc, text, r, g_text, off ? Line2 : Ink, DT_CENTER);
+                const auto& face = off ? g_colors.OffButton : hot ? g_colors.HotButton : g_colors.Button;
+                Fill(dc, r, face.Fill);
+                Frame(dc, r, face.Edge);
+                Write(dc, text, r, g_text, off ? Faint : Ink, DT_CENTER);
             }
             if (ShowsFocus(button))
             {
@@ -1140,7 +1141,7 @@ namespace
     {
         Fill(dc, r, Sheet);
         const LONG wide = r.right - r.left - 1, high = r.bottom - r.top - 1;
-        const COLORREF grid = Mix(Sheet, color, 24);
+        const COLORREF grid = Mix(Sheet, color, g_colors.Grid);
         if (big)
         {
             for (int i = 1; i < 10; i++) { const LONG y = r.top + high * i / 10; Fill(dc, { r.left, y, r.right, y + 1 }, grid); }
@@ -1156,7 +1157,7 @@ namespace
             Gdiplus::Pen pen(c, width), broken(c, width);
             const Gdiplus::REAL dash[] = { 3, 2 };
             broken.SetDashPattern(dash, 2);
-            const Gdiplus::SolidBrush under(Gdiplus::Color(44, c.GetR(), c.GetG(), c.GetB()));
+            const Gdiplus::SolidBrush under(Gdiplus::Color(static_cast<BYTE>((g_colors.Under * 255 + 99) / 100), c.GetR(), c.GetG(), c.GetB()));
             const RECT inside{ r.left, r.top, r.right - 1, r.bottom - 1 };
             DrawLine(graphics, inside, solid, max, Seconds, pen, &under, 0);
             if (dashed) DrawLine(graphics, inside, *dashed, max, Seconds, broken, nullptr, 0);
@@ -1231,7 +1232,7 @@ namespace
         wide = (std::min)(wide, static_cast<int>((std::max)(x - chart.left, chart.right - x)) - Px(12));
         const LONG left = chart.right - x > x - chart.left ? x + Px(6) : x - Px(6) - wide; // the side with more room
         const RECT box{ left, chart.top + Px(6), left + wide, chart.top + Px(14) + height * static_cast<int>(lines.size()) };
-        Fill(dc, box, Control);
+        Fill(dc, box, Box);
         Frame(dc, box, color);
         for (size_t i = 0; i < lines.size(); i++)
         {
@@ -1337,7 +1338,7 @@ namespace
         {
             DrawMoment(dc, chart, resource, color);
             const int middle = left + WidthOf(dc, T::LastMinute(), g_caption) + Px(12);
-            if (MomentAge(resource) < 0 && middle < right - Px(20)) Write(dc, T::MomentHint(), { middle, chart.bottom + Px(1), right - Px(20), chart.bottom + Px(17) }, g_caption, Line2, DT_CENTER);
+            if (MomentAge(resource) < 0 && middle < right - Px(20)) Write(dc, T::MomentHint(), { middle, chart.bottom + Px(1), right - Px(20), chart.bottom + Px(17) }, g_caption, Faint, DT_CENTER);
         }
         int bottom = chart.bottom;
         if (second)
@@ -1350,13 +1351,13 @@ namespace
             else
             {
                 Fill(dc, box, Sheet);
-                const COLORREF inside[] = { Mix(Sheet, color, 22), Mix(Sheet, color, 38), Sheet, Sheet };
+                const COLORREF inside[] = { Mix(Sheet, color, g_colors.InUse), Mix(Sheet, color, g_colors.Modified), Sheet, Sheet };
                 double at = 0;
                 for (size_t i = 0; i < resource.Parts.size(); i++)
                 {
                     const LONG from = box.left + static_cast<LONG>(at * (box.right - box.left)), to = box.left + static_cast<LONG>((at += resource.Parts[i]) * (box.right - box.left));
                     Fill(dc, { from, box.top, to, box.bottom }, inside[i]);
-                    if (i) Fill(dc, { from, box.top, from + 1, box.bottom }, Mix(Sheet, color, 60));
+                    if (i) Fill(dc, { from, box.top, from + 1, box.bottom }, Mix(Sheet, color, g_colors.Parts));
                 }
                 Frame(dc, box, color);
             }
@@ -1571,36 +1572,58 @@ namespace
         InvalidateRect(g_window, nullptr, FALSE);
     }
 
-    /// Dark menus and scroll bars: the same uxtheme functions (by number, Windows 10 1903 and later) as KosDark.cpp uses.
-    void SetAppMode()
+    /// Dark or light menus and scroll bars: the same uxtheme functions (by number, Windows 10 1903 and later) as KosDark.cpp uses.
+    void SetAppMode(bool light)
     {
         const HMODULE theme = GetModuleHandleW(L"uxtheme.dll");
         using ModeFn = int(WINAPI*)(int);
         using FlushFn = void(WINAPI*)();
         const auto find = [&](int number) { return theme ? reinterpret_cast<void*>(GetProcAddress(theme, MAKEINTRESOURCEA(number))) : nullptr; };
-        if (const auto mode = reinterpret_cast<ModeFn>(find(135))) mode(2); // ForceDark
+        if (const auto mode = reinterpret_cast<ModeFn>(find(135))) mode(light ? 3 : 2); // ForceLight, ForceDark
         if (const auto flush = reinterpret_cast<FlushFn>(find(136))) flush();
     }
+
+    bool g_light = false; // which of the two g_colors is
+
+    /// A window's title bar, and a list's and a box's own colors.
+    void WearTitle(HWND window)
+    {
+        const BOOL dark = !g_light;
+        DwmSetWindowAttribute(window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
+        DwmSetWindowAttribute(window, DWMWA_CAPTION_COLOR, &Win, sizeof Win);
+    }
+    void WearTheme(HWND window) { SetWindowTheme(window, g_light ? L"Explorer" : L"DarkMode_Explorer", nullptr); }
+    void WearList(HWND list) { ListView_SetBkColor(list, Sheet); ListView_SetTextBkColor(list, Sheet); ListView_SetTextColor(list, Ink); }
+
+    /// The dark or the light colors, on everything of the window.
+    void Wear(bool light)
+    {
+        g_light = light;
+        g_colors = light ? LightColors : DarkColors;
+        SetAppMode(light);
+        for (const auto& [brush, color] : { std::pair{ &g_winBrush, Win }, std::pair{ &g_searchBrush, Box } })
+        {
+            const HBRUSH before = std::exchange(*brush, CreateSolidBrush(color));
+            if (before) DeleteObject(before);
+        }
+        WearTitle(g_window);
+        WearList(g_list);
+        for (const Table* t : Tables) WearList(t->List);
+        for (const HWND window : { g_list, g_resources, g_search, g_detailTable.List, g_startupTable.List, g_serviceTable.List }) WearTheme(window);
+        RedrawWindow(g_window, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+    }
+
+    /// Windows says a setting changed: whether its apps are light may be the one.
+    void FollowWindows() { if (const bool light = AppsAreLight(); light != g_light) Wear(light); }
 
     /// The colors, the menus, the fonts and the columns on the window, once.
     void Dress()
     {
-        SetAppMode();
-        g_winBrush = CreateSolidBrush(Win);
-        g_searchBrush = CreateSolidBrush(Control);
-        constexpr BOOL dark = TRUE;
-        constexpr COLORREF caption = Win;
-        DwmSetWindowAttribute(g_window, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof dark);
-        DwmSetWindowAttribute(g_window, DWMWA_CAPTION_COLOR, &caption, sizeof caption);
+        Wear(AppsAreLight());
         g_bar = CreateMenu();
         const T::Pair* names[] = { &T::MenuFile, &T::MenuOptions, &T::MenuView };
         for (int i = 0; i < 3; i++) SubMenu(g_bar, g_menus[i] = CreatePopupMenu(), (*names[i])());
         SetMenu(g_window, g_bar);
-        ListView_SetBkColor(g_list, Sheet);
-        ListView_SetTextBkColor(g_list, Sheet);
-        ListView_SetTextColor(g_list, Ink);
-        for (const Table* t : Tables) { ListView_SetBkColor(t->List, Sheet); ListView_SetTextBkColor(t->List, Sheet); ListView_SetTextColor(t->List, Ink); }
-        for (const HWND window : { g_list, g_resources, g_search, g_detailTable.List, g_startupTable.List, g_serviceTable.List }) SetWindowTheme(window, L"DarkMode_Explorer", nullptr);
         MakeFonts();
         MakeColumns();
         for (Table* t : Tables) MakeTableColumns(*t);
@@ -1927,7 +1950,7 @@ namespace
             if (g_page != Page::Performance)
             {
                 const RECT box = SearchPlace();
-                Fill(dc, box, Control);
+                Fill(dc, box, Box);
                 Frame(dc, box, Focused(g_search) ? Accent : Line);
             }
         }
@@ -1979,8 +2002,8 @@ namespace
         }
     }
 
-    // The menu bar in black. Windows has no public way to color one: its theme asks the window to paint the bar and each item with these
-    // messages, on every Windows since Vista, before it does it itself. If they ever stop coming, the bar is only light again.
+    // The menu bar in the window's color. Windows has no public way to color one: its theme asks the window to paint the bar and each item with these
+    // messages, on every Windows since Vista, before it does it itself. If they ever stop coming, the bar is only Windows' own again.
     constexpr UINT MenuBarMessage = 0x0091, MenuItemMessage = 0x0092; // WM_UAHDRAWMENU, WM_UAHDRAWMENUITEM
     struct MenuBarDraw { HMENU Menu; HDC Dc; DWORD Flags; };
     struct MenuItemDraw { DRAWITEMSTRUCT Item; MenuBarDraw Bar; int Position; };
@@ -2101,9 +2124,10 @@ namespace
             }
             case WM_MEASUREITEM: reinterpret_cast<MEASUREITEMSTRUCT*>(lParam)->itemHeight = static_cast<UINT>(ResourceHeight()); return TRUE;
             case WM_DRAWITEM: DrawResource(*reinterpret_cast<const DRAWITEMSTRUCT*>(lParam)); return TRUE;
+            case WM_SETTINGCHANGE: if (g_list) FollowWindows(); return DefWindowProcW(window, message, wParam, lParam);
             case WM_CTLCOLOREDIT:
                 SetTextColor(reinterpret_cast<HDC>(wParam), Ink);
-                SetBkColor(reinterpret_cast<HDC>(wParam), Control);
+                SetBkColor(reinterpret_cast<HDC>(wParam), Box);
                 return reinterpret_cast<LRESULT>(g_searchBrush);
             case WM_CTLCOLORLISTBOX: return reinterpret_cast<LRESULT>(g_winBrush);
             case WM_CTLCOLORBTN: return reinterpret_cast<LRESULT>(g_winBrush);
