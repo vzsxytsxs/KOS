@@ -35,11 +35,14 @@ public static class Toasts
 
     /// <summary>Tests set it to see every toast without a window (null in the app).</summary>
     internal static Action<string, ToastKind>? Observer { get; set; }
+    /// <summary>The same for a notice's button: its text and what it does.</summary>
+    internal static Action<string, Action>? ActionObserver { get; set; }
 
     public static void Show(string? message, ToastKind kind = ToastKind.Success, string? actionText = null, Action? action = null)
     {
         if (string.IsNullOrWhiteSpace(message)) return;
         Observer?.Invoke(message, kind);
+        if (actionText is not null && action is not null) ActionObserver?.Invoke(actionText, action);
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher is null) return;
         if (!dispatcher.CheckAccess()) { dispatcher.BeginInvoke(() => Show(message, kind, actionText, action)); return; }

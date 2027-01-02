@@ -40,6 +40,7 @@ public sealed class KosPageTests : IDisposable
     public void Dispose()
     {
         Toasts.Observer = null;
+        Toasts.ActionObserver = null;
         AppPaths.DataRoot = TestSandbox.DataRoot;
         Registry.CurrentUser.DeleteSubKeyTree(_key, throwOnMissingSubKey: false);
         try { Directory.Delete(_dir, true); } catch (IOException) { /* temp folder cleanup: a locked folder is left to the OS */ }
@@ -197,6 +198,8 @@ public sealed class KosPageTests : IDisposable
     {
         HistoryEntry? last = null;
         var undone = new List<HistoryEntry>();
+        (string Text, Action Do)? button = null;
+        Toasts.ActionObserver = (text, action) => button = (text, action);
         var t = Setting("kos-start-panel", "Panels", ["columns", "plain", "list"]);
         var o = new KosOption(t, _ => last, (tweak, e) => { undone.Add(e); Write(tweak, e.Before.Option!); return Task.FromResult<OperationResult?>(new(true, "Back", TweakEvaluator.Evaluate(tweak))); });
         await t.RefreshAsync();
@@ -210,7 +213,9 @@ public sealed class KosPageTests : IDisposable
         await o.SelectAsync("list"); // already the one chosen
         Assert.Single(_toasts);
 
-        await o.UndoAsync(last);
+        Assert.Equal(Txt.HistoryUndo, button?.Text);
+        button!.Value.Do(); // the notice's own button
+        for (var i = 0; i < 100 && o.Value != "columns"; i++) await Task.Delay(20);
         Assert.Same(last, Assert.Single(undone));
         Assert.Equal("columns", o.Value); // read back, not assumed
     }
