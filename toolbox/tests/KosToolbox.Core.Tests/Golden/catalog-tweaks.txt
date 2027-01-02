@@ -2363,12 +2363,12 @@ tweak dark-windows
   Compatibility = null
   ConfirmationNote = null
   ConfirmationOption = null
-  Description = "Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folder windows and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Turning it off applies the next time each program is opened (File Explorer: after it restarts)."
+  Description = "Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel and its pages, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folders and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Classic is Windows\u0027 own look, dark; Modern also draws the buttons, check boxes, text fields, tabs and sliders anew, in your accent color. Turning it off or choosing the other style reaches the windows already open (a few parts a program keeps drawn change when it\u0027s opened again)."
   Evidence = NotMeasured
   EvidenceNote = ""
   Group = "Dark mode"
   Id = "dark-windows"
-  Kind = Toggle
+  Kind = Choice
   KosDefault = "off"
   LessSecureOption = null
   Measurable = False
@@ -2376,7 +2376,8 @@ tweak dark-windows
   NeedsAdmin = False
   Options = [
     TweakOption { Key = off, Label = Disabled }
-    TweakOption { Key = on, Label = Enabled }
+    TweakOption { Key = on, Label = Classic }
+    TweakOption { Key = modern, Label = Modern }
   ]
   Page = "kos"
   Prepare = null
@@ -2390,7 +2391,7 @@ tweak dark-windows
   RiskNote = null
   RiskyOptions = []
   Scripts = {}
-  SearchText = "Dark mode in Windows\u0027 own programs (KOS Shell) Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folder windows and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Turning it off applies the next time each program is opened (File Explorer: after it restarts). Dark mode Dark mode"
+  SearchText = "Dark mode in Windows\u0027 own programs (KOS Shell) Registry Editor, the management consoles (Services, Device Manager, Disk Management...), classic Notepad, Control Panel and its pages, System Properties, the other programs that come with Windows, and File Explorer\u0027s dialogs (Properties, Folder Options, Run) in dark mode. When one of them opens a window, KOS Engine loads KOS Shell (KosShell.dll) into it, and it changes the colors as they are painted. Only programs in the Windows folder that Windows installed: never the sign-in or UAC screens, never games or other programs. 32-bit programs stay light. File Explorer\u0027s folders and the taskbar stay as Windows draws them, and with high contrast on nothing is changed. Classic is Windows\u0027 own look, dark; Modern also draws the buttons, check boxes, text fields, tabs and sliders anew, in your accent color. Turning it off or choosing the other style reaches the windows already open (a few parts a program keeps drawn change when it\u0027s opened again). Dark mode Dark mode"
   SecurityDetail = null
   SecurityNote = null
   Source = "KOS Engine (KOS Shell)"
@@ -2409,8 +2410,28 @@ tweak dark-windows
             RequiredKeyMessage = null
           }
         Targets = {
+          modern: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
           off: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
           on: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+        }
+      }
+    { SettingSpec
+        Optional = False
+        Setting = { RegistrySetting
+            Display = "HKCU\\Software\\TheKOS\\Shell \u2192 DarkModern"
+            Hive = CurrentUser
+            Key = "reg:HKCU\\Software\\TheKOS\\Shell\\DarkModern"
+            Kind = DWord
+            MachineWide = False
+            Name = "DarkModern"
+            Path = "Software\\TheKOS\\Shell"
+            RequiredKey = null
+            RequiredKeyMessage = null
+          }
+        Targets = {
+          modern: Target { Ignore = False, Value = 1, AbsentAlsoMatches = False }
+          off: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
+          on: Target { Ignore = False, Value = , AbsentAlsoMatches = False }
         }
       }
   ]

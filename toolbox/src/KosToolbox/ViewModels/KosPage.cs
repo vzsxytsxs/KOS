@@ -131,7 +131,10 @@ public sealed class KosPageViewModel : CatalogPageViewModel
                         blocks.Add(Cards(clock, 220, 3, v => (clock.Tweak.Label(v)!, v == "together" ? Txt.KosClockTogetherText : Txt.KosClockSeparateText), v => new ClockScene(v == "together")));
                     break;
                 case "Dark mode":
-                    Figures(("dark-windows", on => new DarkScene(on, Dialog: false)), ("dark-file-dialogs", on => new DarkScene(on && On("dark-windows"), Dialog: true)));
+                    if (Take("dark-windows") is { } dark)
+                        blocks.Add(Cards(dark, 220, 3, v => (dark.Tweak.Label(v)!, v switch { Tweak.Off => Txt.KosDarkOffText, "modern" => Txt.KosDarkModernText, _ => Txt.KosDarkClassicText }),
+                            v => new DarkScene(v != Tweak.Off, Dialog: false, Modern: v == "modern")));
+                    Figures(("dark-file-dialogs", on => new DarkScene(on && On("dark-windows"), Dialog: true, Modern: Find("dark-windows")?.Value == "modern")));
                     break;
                 case "Explorer":
                     Figures(("no-blank-folders", on => new FolderScene(on)), ("menu-icons", on => new ContextMenuScene(on)));

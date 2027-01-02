@@ -6,8 +6,8 @@
 // - what isn't painted through those functions is done here, window by window as they are created (a WinEvent hook inside this process
 //   only): title bars (DWM attribute 20), menu bars (the undocumented UAH messages), borders, scroll bars and tree and list views
 //   (Windows' own dark themes), tabs, status bars, group boxes, disabled text and what user32 paints by itself;
-// - in File Explorer only its dialogs (#32770), each when it's shown, and the windows inside them; in another program only the window
-//   the engine named. Their other windows, their app mode and the taskbar are left alone.
+// - in File Explorer only its dialogs (#32770), each when it's shown, and the windows inside them, and the pages of Control Panel its
+//   folder windows show; in another program only the window the engine named. Their other windows, their app mode and the taskbar are left alone.
 // With high contrast on nothing is touched. The pages some of them draw with the web page engine get a style
 // sheet (DarkPage.cpp); pictures stay as they are.
 // The DLL stays loaded until the program exits (its windows use it).
@@ -20,6 +20,9 @@
 #include <dwmapi.h>
 #include <psapi.h>
 #include <richedit.h>
+#include <shlobj.h>
+#include <shdeprecated.h>
+#include <shobjidl.h>
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -28,8 +31,8 @@
 namespace
 {
     using dark::Back, dark::Field, dark::Hot, dark::Text, dark::Dim, dark::Lines, dark::Mark;
-    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306, ClassicId = 0x4B4F5309, EdgeId = 0x4B4F5307, StaticId = 0x4B4F5308;
-    HBRUSH g_back, g_field, g_hot, g_lines;
+    constexpr UINT_PTR FrameId = 0x4B4F5301, StatusId = 0x4B4F5302, EraseId = 0x4B4F5303, ListId = 0x4B4F5304, TabId = 0x4B4F5305, GroupId = 0x4B4F5306, ClassicId = 0x4B4F5309, EdgeId = 0x4B4F5307, StaticId = 0x4B4F5308, PageId = 0x4B4F530A;
+    HBRUSH g_back, g_field, g_hot, g_lines, g_hair;
     std::atomic<bool> g_started{ false };
     enum class Scope { None, App, Dialogs, Files };
     HWND g_files; // another program: the Open or Save window KOS Engine named
@@ -60,14 +63,108 @@ namespace
         return target == dark::Program ? Scope::App : target == dark::ExplorerDialogs ? Scope::Dialogs : Scope::None;
     }
 
-    /// In File Explorer only dialogs and what's inside them: a dialog once it's shown (before its first paint), then whatever is inside a dialog that's dark.
+#ifdef KOS_SHELL_PROBE // test build: each step to %TEMP%\KosShell-probe.txt, opened per line so a crash keeps what came before it
+    void Probe(const char* what, HWND h)
+    {
+        char path[MAX_PATH], cls[64] = {}, line[200];
+        if (!GetTempPathA(MAX_PATH, path) || strcat_s(path, "KosShell-probe.txt") != 0) return;
+        GetClassNameA(h, cls, 64);
+        const int n = sprintf_s(line, "%lu/%lu %llu %s %p %s\r\n", GetCurrentProcessId(), GetCurrentThreadId(), GetTickCount64(), what, static_cast<void*>(h), cls);
+        if (const auto file = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, 0, nullptr); file != INVALID_HANDLE_VALUE)
+        {
+            DWORD written;
+            if (n > 0) WriteFile(file, line, static_cast<DWORD>(n), &written, nullptr);
+            CloseHandle(file);
+        }
+    }
+#else
+    void Probe(const char*, HWND) {}
+#endif
+
+    constexpr const wchar_t* Folder = L"CabinetWClass", * View = L"DUIViewWndClassName", * PageMark = L"KosShell.Page";
+
+    /// A folder window's tab shows Control Panel or one of its pages: by the folder's own name, the same in every language. Asked only on
+    /// the tab's own thread; no while it has no view yet.
+    enum class Shown { Unknown, Folder, Panel };
+    Shown ControlPanel(HWND tab)
+    {
+        static const auto named = reinterpret_cast<HRESULT(WINAPI*)(PCIDLIST_ABSOLUTE, SIGDN, PWSTR*)>(GetProcAddress(GetModuleHandleW(L"shell32.dll"), "SHGetNameFromIDList"));
+        const auto given = reinterpret_cast<IUnknown*>(SendMessageW(tab, WM_USER + 7, 0, 0)); // WM_GETISHELLBROWSER: not ours to release
+        IShellBrowser* browser = nullptr;
+        IShellView* view = nullptr;
+        IFolderView* shown = nullptr;
+        IPersistFolder2* folder = nullptr;
+        PIDLIST_ABSOLUTE path = nullptr;
+        PWSTR name = nullptr;
+        bool panel = false;
+        if (named && given && SUCCEEDED(given->QueryInterface(&browser)) && SUCCEEDED(browser->QueryActiveShellView(&view)) && view && SUCCEEDED(view->QueryInterface(&shown))
+            && SUCCEEDED(shown->GetFolder(IID_PPV_ARGS(&folder))) && SUCCEEDED(folder->GetCurFolder(&path)) && path && SUCCEEDED(named(path, SIGDN_DESKTOPABSOLUTEPARSING, &name)))
+            for (const auto root : { L"::{26EE0668-A00A-44D7-9371-BEB064C98683}", L"::{21EC2020-3AEA-1069-A2DD-08002B30309D}" }) // by category, and all its items
+                panel |= CompareStringOrdinal(name, (std::min)(lstrlenW(name), lstrlenW(root)), root, -1, TRUE) == CSTR_EQUAL;
+        Probe(panel ? "control panel" : name ? "another folder" : "no folder yet", tab);
+        const auto shownNow = panel ? Shown::Panel : name ? Shown::Folder : Shown::Unknown;
+        CoTaskMemFree(name);
+        CoTaskMemFree(path);
+        for (const auto held : { static_cast<IUnknown*>(folder), static_cast<IUnknown*>(shown), static_cast<IUnknown*>(view), static_cast<IUnknown*>(browser) }) if (held) held->Release();
+        return shownNow;
+    }
+
+    BOOL CALLBACK DarkenChild(HWND h, LPARAM);
+
+    /// A tab makes its view's window before it says which folder it is: asked again every 30 ms, 0.6 s at most; four times in all when it
+    /// named a folder, which may be the one it's leaving.
+    thread_local HWND t_asked;
+    thread_local int t_times;
+    thread_local UINT_PTR t_later; // one at a time: several windows of a view ask at once
+    void Later(HWND view, bool named)
+    {
+        if (view != t_asked) { t_asked = view; t_times = 0; }
+        if (t_later || t_times >= 20) return;
+        t_times += named ? 5 : 1;
+        t_later = SetTimer(nullptr, 0, named ? 120 : 30, [](HWND, UINT, UINT_PTR timer, DWORD)
+        {
+            KillTimer(nullptr, timer);
+            t_later = 0;
+            if (IsWindow(t_asked) && !GetPropW(t_asked, Mark)) DarkenChild(t_asked, 0);
+        });
+    }
+
+    /// The view of one of Control Panel's pages this window is in, asked again until it is one; then the windows it had already are taken too.
+    HWND Page(HWND h)
+    {
+        wchar_t cls[32] = {};
+        HWND view = nullptr;
+        bool asks = false; // the windows that come and go with a folder: not every one inside them
+        for (auto at = h; at; at = GetAncestor(at, GA_PARENT))
+        {
+            if (!GetClassNameW(at, cls, 32)) return nullptr;
+            if (at == h) asks = Is(cls, View) || Is(cls, L"DirectUIHWND");
+            if (Is(cls, View)) view = at;
+            else if (Is(cls, L"ShellTabWindowClass"))
+            {
+                if (!view || GetPropW(view, PageMark)) return view;
+                if (!asks || GetWindowThreadProcessId(at, nullptr) != GetCurrentThreadId()) return nullptr;
+                if (const auto shown = ControlPanel(at); shown != Shown::Panel) { Later(view, shown == Shown::Folder); return nullptr; }
+                if (!SetPropW(view, PageMark, reinterpret_cast<HANDLE>(1))) return nullptr;
+                DarkenChild(view, 0);
+                EnumChildWindows(view, DarkenChild, 0);
+                RedrawWindow(view, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
+                return view;
+            }
+        }
+        return nullptr;
+    }
+
+    /// In File Explorer only Control Panel's pages, dialogs and what's inside them: a dialog once it's shown (before its first paint), then whatever is inside a dialog that's dark.
     bool InScope(HWND h)
     {
         if (g_scope == Scope::App) return true;
         if (g_scope == Scope::Files) return h == g_files || (GetAncestor(h, GA_ROOT) != h && GetPropW(GetAncestor(h, GA_ROOT), Mark));
         wchar_t cls[16] = {};
         const auto root = GetAncestor(h, GA_ROOT);
-        if (!root || !GetClassNameW(root, cls, 16) || !Is(cls, L"#32770")) return false;
+        if (!root || !GetClassNameW(root, cls, 16)) return false;
+        if (root != h && Is(cls, Folder)) return Page(h) != nullptr;
+        if (!Is(cls, L"#32770")) return false;
         return root == h ? IsWindowVisible(h) : GetPropW(root, Mark) != nullptr;
     }
 
@@ -168,7 +265,11 @@ namespace
     /// Top-level windows, dialogs and the parents of plain controls: control colors, background, menu bar.
     LRESULT CALLBACK FrameProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
-        if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED) dark::ReadContrast();
+        if (msg == WM_SETTINGCHANGE || msg == WM_THEMECHANGED)
+        {
+            dark::ReadContrast();
+            if (dark::Modern()) dark::ReadAccent();
+        }
         if (!dark::On() && msg != WM_NCDESTROY) return DefSubclassProc(h, msg, w, l); // high contrast: as Windows draws it
         switch (msg)
         {
@@ -350,7 +451,9 @@ namespace
             RECT body = client;
             SendMessageW(h, TCM_ADJUSTRECT, FALSE, reinterpret_cast<LPARAM>(&body));
             InflateRect(&body, 2, 2);
-            FrameRect(dc, &body, g_lines);
+            const bool modern = dark::Modern();
+            if (modern) body.bottom = body.top + 1;
+            FrameRect(dc, &body, modern ? g_hair : g_lines);
             auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
             SetBkMode(dc, TRANSPARENT);
             SetTextColor(dc, IsWindowEnabled(h) ? Text : Dim);
@@ -366,8 +469,23 @@ namespace
                 info.pszText = text;
                 info.cchTextMax = 127;
                 SendMessageW(h, TCM_GETITEMW, i, reinterpret_cast<LPARAM>(&info));
-                FillRect(dc, &item, i == selected ? g_field : g_back);
-                FrameRect(dc, &item, g_lines);
+                if (modern)
+                {
+                    // Only the name, and the accent color under the one that's open.
+                    SetTextColor(dc, IsWindowEnabled(h) ? i == selected ? Text : dark::modern::Quiet : Dim);
+                    RECT words{};
+                    DrawTextW(dc, text, -1, &words, DT_CALCRECT | DT_SINGLELINE | DT_HIDEPREFIX);
+                    const int line = (std::max)(2, static_cast<int>(2 * dark::Scale(dc))), middle = (item.left + item.right) / 2;
+                    if (i == selected)
+                        dark::Put(dc, { middle - words.right / 2, item.bottom - line, middle + words.right / 2, item.bottom }, [&](dark::modern::Picture to)
+                            { dark::modern::Box(to, 0, 0, to.w, to.h, line / 2.0, dark::Accent(), dark::Accent()); });
+                    item.bottom -= line;
+                }
+                else
+                {
+                    FillRect(dc, &item, i == selected ? g_field : g_back);
+                    FrameRect(dc, &item, g_lines);
+                }
                 DrawTextW(dc, text, -1, &item, DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_HIDEPREFIX);
             }
             SelectObject(dc, font);
@@ -394,7 +512,8 @@ namespace
         if (text[0]) DrawTextW(dc, text, -1, &title, DT_CALCRECT | DT_SINGLELINE | prefix);
         RECT frame = rc;
         frame.top += metrics.tmHeight / 2;
-        FrameRect(dc, &frame, g_lines);
+        if (dark::Modern()) dark::Put(dc, frame, [&](dark::modern::Picture to) { dark::modern::Box(to, 0, 0, to.w, to.h, 6 * dark::Scale(dc), dark::modern::None, dark::modern::Hair); });
+        else FrameRect(dc, &frame, g_lines);
         if (text[0])
         {
             RECT gap{ title.left - 2, frame.top, (std::min)(title.right + 2, rc.right - 6), frame.top + 1 };
@@ -470,21 +589,30 @@ namespace
         const UINT prefix = SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEACCEL ? DT_HIDEPREFIX : 0;
         wchar_t text[256] = {};
         GetWindowTextW(h, text, 256);
-        FillRect(dc, &rc, !push ? g_back : state & BST_PUSHED ? g_hot : g_field);
+        const bool modern = dark::Modern();
+        const dark::modern::State now{ enabled, (state & BST_HOT) != 0, (state & BST_PUSHED) != 0 };
+        FillRect(dc, &rc, !push || modern ? g_back : state & BST_PUSHED ? g_hot : g_field);
         RECT words = rc;
-        if (push) Frame(dc, rc, type == BS_DEFPUSHBUTTON || (state & BST_FOCUS) ? RGB(150, 150, 150) : Lines);
+        if (push && modern) dark::Put(dc, rc, [&](dark::modern::Picture to) { dark::modern::Push(to, now, type == BS_DEFPUSHBUTTON, dark::Accent(), dark::Scale(dc)); });
+        else if (push) Frame(dc, rc, type == BS_DEFPUSHBUTTON || (state & BST_FOCUS) ? RGB(150, 150, 150) : Lines);
         else
         {
             const int size = (std::min)(MulDiv(13, GetDeviceCaps(dc, LOGPIXELSX), 96), static_cast<int>(rc.bottom));
             RECT box{ 0, (rc.bottom - size) / 2, size, (rc.bottom - size) / 2 + size };
-            FillRect(dc, &box, g_field);
-            Frame(dc, box, enabled ? RGB(150, 150, 150) : Lines);
-            if (state & (BST_CHECKED | BST_INDETERMINATE)) Glyph(dc, box, L"b", state & BST_CHECKED ? color : Dim);
+            if (modern)
+                dark::Put(dc, box, [&](dark::modern::Picture to)
+                    { dark::modern::Check(to, state & BST_CHECKED ? dark::modern::Mark::Full : state & BST_INDETERMINATE ? dark::modern::Mark::Part : dark::modern::Mark::Empty, now, false, dark::Accent()); });
+            else
+            {
+                FillRect(dc, &box, g_field);
+                Frame(dc, box, enabled ? RGB(150, 150, 150) : Lines);
+                if (state & (BST_CHECKED | BST_INDETERMINATE)) Glyph(dc, box, L"b", state & BST_CHECKED ? color : Dim);
+            }
             words.left = size + 4;
         }
         const auto font = SelectObject(dc, reinterpret_cast<HGDIOBJ>(SendMessageW(h, WM_GETFONT, 0, 0)));
         SetBkMode(dc, TRANSPARENT);
-        SetTextColor(dc, color);
+        SetTextColor(dc, push && modern ? dark::modern::PushText(enabled, type == BS_DEFPUSHBUTTON, dark::Accent()) : color);
         DrawTextW(dc, text, -1, &words, DT_VCENTER | DT_SINGLELINE | prefix | (push ? DT_CENTER : DT_LEFT));
         if ((state & BST_FOCUS) && !(SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
         {
@@ -538,11 +666,22 @@ namespace
         return result;
     }
 
+    /// A page of Control Panel draws into pictures of its own, now and then outside its painting (what moves or fades): while it answers a
+    /// message, what it draws is its.
+    LRESULT CALLBACK PageProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
+    {
+        if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, PageProc, PageId);
+        const auto before = dark::Inside(h);
+        const auto result = DefSubclassProc(h, msg, w, l);
+        dark::Inside(before);
+        return result;
+    }
+
     /// A window's sunken or raised border, which Windows draws outside the program's own painting, in white and gray.
     LRESULT CALLBACK EdgeProc(HWND h, UINT msg, WPARAM w, LPARAM l, UINT_PTR, DWORD_PTR)
     {
         const auto result = DefSubclassProc(h, msg, w, l);
-        if (msg == WM_NCPAINT && dark::On()) dark::Edge(h);
+        if (dark::On() && (msg == WM_NCPAINT || (dark::Modern() && (msg == WM_SETFOCUS || msg == WM_KILLFOCUS || msg == WM_ENABLE)))) dark::Edge(h); // a field's lower line says it has the focus
         if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, EdgeProc, EdgeId);
         return result;
     }
@@ -585,24 +724,6 @@ namespace
         return DefSubclassProc(h, msg, w, l);
     }
 
-#ifdef KOS_SHELL_PROBE // test build: each step to %TEMP%\KosShell-probe.txt, opened per line so a crash keeps what came before it
-    void Probe(const char* what, HWND h)
-    {
-        char path[MAX_PATH], cls[64] = {}, line[200];
-        if (!GetTempPathA(MAX_PATH, path) || strcat_s(path, "KosShell-probe.txt") != 0) return;
-        GetClassNameA(h, cls, 64);
-        const int n = sprintf_s(line, "%lu/%lu %llu %s %p %s\r\n", GetCurrentProcessId(), GetCurrentThreadId(), GetTickCount64(), what, static_cast<void*>(h), cls);
-        if (const auto file = CreateFileA(path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS, 0, nullptr); file != INVALID_HANDLE_VALUE)
-        {
-            DWORD written;
-            if (n > 0) WriteFile(file, line, static_cast<DWORD>(n), &written, nullptr);
-            CloseHandle(file);
-        }
-    }
-#else
-    void Probe(const char*, HWND) {}
-#endif
-
     /// A Windows Forms control (the managed snap-ins in consoles, e.g. Task Scheduler's task list and details: classes
     /// "WindowsForms10.<native class>.app..."), or a window inside one. Forms paints its panels, labels and check boxes itself with
     /// the system colors read through .NET, which this DLL doesn't reach: darkening only some of its controls left dark headers with
@@ -618,25 +739,36 @@ namespace
         return false;
     }
 
+    /// Windows' drawing functions replaced, once. In File Explorer only when it first has something to darken: until then a folder
+    /// window is drawn by Windows alone.
+    bool Painting()
+    {
+        static const bool started = dark::StartPaint(g_scope == Scope::App ? dark::Reach::Program : g_scope == Scope::Dialogs ? dark::Reach::Dialogs : dark::Reach::FileDialogs);
+        return started;
+    }
+
     void ParentColors(HWND h)
     {
         if (auto parent = GetParent(h)) Subclass(parent, FrameProc, FrameId);
     }
 
-    BOOL CALLBACK DarkenChild(HWND h, LPARAM);
+    constexpr INT_PTR Textured = 2, WasDark = 4, InModern = 8;
 
     /// Once per window, on its own thread (subclassing works only there).
     void Darken(HWND h)
     {
         // A window shown by another thread (EVENT_OBJECT_SHOW runs there) or a child of another thread's: not marked, so its own
         // thread can still take it.
-        if (!IsWindow(h) || GetWindowThreadProcessId(h, nullptr) != GetCurrentThreadId() || GetPropW(h, Mark) || !InScope(h)) return;
-        SetPropW(h, Mark, reinterpret_cast<HANDLE>(1));
+        if (!IsWindow(h) || GetWindowThreadProcessId(h, nullptr) != GetCurrentThreadId() || GetPropW(h, Mark) || !dark::On() || !InScope(h) || GetPropW(h, Mark) || !Painting()) return; // asked twice: InScope may have taken a whole page, this window with it
+        // With what Undo puts back: a page's light texture, a title bar that was dark already (File Explorer's newer dialogs).
+        BOOL was = FALSE;
+        if (GetAncestor(h, GA_ROOT) == h) DwmGetWindowAttribute(h, 20, &was, sizeof was);
+        SetPropW(h, Mark, reinterpret_cast<HANDLE>(static_cast<INT_PTR>(1 | (IsThemeDialogTextureEnabled(h) ? Textured : 0) | (was ? WasDark : 0) | (dark::Modern() ? InModern : 0))));
         Probe(IsWindowVisible(h) ? "darken (visible)" : "darken (hidden)", h);
         wchar_t cls[128] = {};
         // A task dialog's buttons and links sit in DirectUI, which draws the dialog's body light whatever its theme (text colors are
         // read when it's built): left as they are, so the dialog stays readable with only its title bar dark.
-        if (const auto parent = GetParent(h); parent && GetClassNameW(parent, cls, 128) && Is(cls, L"CtrlNotifySink")) return;
+        if (const auto parent = GetParent(h); parent && GetClassNameW(parent, cls, 128) && Is(cls, L"CtrlNotifySink") && GetPropW(GetAncestor(h, GA_ROOT), Mark)) return;
         GetClassNameW(h, cls, 128);
         const bool top = GetAncestor(h, GA_ROOT) == h;
         if (InWinForms(h))
@@ -679,6 +811,7 @@ namespace
             TreeView_SetBkColor(h, Back);
             TreeView_SetTextColor(h, Text);
             TreeView_SetLineColor(h, Lines);
+            dark::Restyle(h); // dark mode back on: its boxes were given back when it went off
         }
         else if (Is(cls, WC_LISTVIEWW))
         {
@@ -686,6 +819,7 @@ namespace
             ListView_SetBkColor(h, Back);
             ListView_SetTextBkColor(h, Back);
             ListView_SetTextColor(h, Text);
+            dark::Restyle(h);
             Subclass(h, ListProc, ListId);
             if (auto header = ListView_GetHeader(h)) Darken(header);
         }
@@ -757,6 +891,7 @@ namespace
             ParentColors(h);
         }
         else if (Is(cls, WC_SCROLLBARW)) SetWindowTheme(h, L"DarkMode_Explorer", nullptr);
+        else if (g_scope == Scope::Dialogs && Is(cls, L"DirectUIHWND") && !GetPropW(GetAncestor(h, GA_ROOT), Mark)) Subclass(h, PageProc, PageId);
         else return;
         InvalidateRect(h, nullptr, TRUE);
     }
@@ -768,6 +903,8 @@ namespace
         {
             RemovePropW(h, Mark);
             RemovePropW(h, Taken);
+            RemovePropW(h, PageMark);
+            dark::Forget(h);
             if (h == g_files) g_files = nullptr; // the handle may be another window's next
         }
         else
@@ -786,6 +923,7 @@ namespace
         {
             Darken(h);
             EnumChildWindows(h, DarkenChild, 0);
+            if (g_scope == Scope::Dialogs && !GetPropW(h, Mark)) return TRUE; // a folder window: its page's windows were asked to paint again one by one
             // A console's pane on a thread that is still loading can't paint yet: what the window shows meanwhile, white, is painted over,
             // its children too (they share one picture), and each paints itself when it can.
             if (const auto dc = g_scope == Scope::App ? GetDCEx(h, nullptr, DCX_CACHE) : nullptr)
@@ -798,18 +936,132 @@ namespace
         return TRUE;
     }
 
-    void Start(Scope scope)
+    /// The switch went off with the window open: what Darken gave it, back to Windows' own. The functions in front of its messages stay and
+    /// pass everything on. shortcut: what the program itself keeps (pictures and GDI+ brushes it made meanwhile) and a theme of its own
+    /// choosing come back when it's opened again; children of another thread's are left to that thread's windows.
+    BOOL CALLBACK Undo(HWND h, LPARAM)
+    {
+        const auto mark = reinterpret_cast<INT_PTR>(GetPropW(h, Mark));
+        if (!mark || GetWindowThreadProcessId(h, nullptr) != GetCurrentThreadId()) return TRUE;
+        RemovePropW(h, Mark);
+        RemovePropW(h, PageMark);
+        wchar_t cls[32] = {};
+        GetClassNameW(h, cls, 32);
+        if (GetAncestor(h, GA_ROOT) == h)
+        {
+            BOOL dark = (mark & WasDark) != 0;
+            DwmSetWindowAttribute(h, 20, &dark, sizeof dark);
+        }
+        if (Is(cls, L"Internet Explorer_Server")) { dark::PageShown(h); return TRUE; }
+        if (InWinForms(h)) return TRUE;
+        if (g_allowDark && !(mark & WasDark)) g_allowDark(h, FALSE);
+        if (mark & Textured) EnableThemeDialogTexture(h, ETDT_ENABLETAB);
+        for (const auto themed : { WC_TREEVIEWW, WC_LISTVIEWW, WC_HEADERW, WC_EDITW, WC_COMBOBOXW, WC_LISTBOXW, L"ComboLBox", WC_BUTTONW, TRACKBAR_CLASSW, WC_SCROLLBARW, REBARCLASSNAMEW })
+            if (Is(cls, themed)) SetWindowTheme(h, nullptr, nullptr);
+        const auto ground = GetSysColor(COLOR_WINDOW), face = GetSysColor(COLOR_BTNFACE);
+        if (Is(cls, WC_TREEVIEWW))
+        {
+            TreeView_SetBkColor(h, -1);
+            TreeView_SetTextColor(h, -1);
+            TreeView_SetLineColor(h, CLR_DEFAULT);
+        }
+        else if (Is(cls, WC_LISTVIEWW))
+        {
+            ListView_SetBkColor(h, ground);
+            ListView_SetTextBkColor(h, ground);
+            ListView_SetTextColor(h, GetSysColor(COLOR_WINDOWTEXT));
+        }
+        else if (Is(cls, REBARCLASSNAMEW))
+        {
+            SendMessageW(h, RB_SETBKCOLOR, 0, face);
+            SendMessageW(h, RB_SETTEXTCOLOR, 0, GetSysColor(COLOR_BTNTEXT));
+            COLORSCHEME scheme{ sizeof scheme, CLR_DEFAULT, CLR_DEFAULT };
+            SendMessageW(h, RB_SETCOLORSCHEME, 0, reinterpret_cast<LPARAM>(&scheme));
+        }
+        else if (Is(cls, L"RICHEDIT50W") || Is(cls, L"RichEdit20W"))
+        {
+            SendMessageW(h, EM_SETBKGNDCOLOR, TRUE, 0);
+            CHARFORMAT2W format{};
+            format.cbSize = sizeof format;
+            format.dwMask = CFM_COLOR;
+            format.dwEffects = CFE_AUTOCOLOR;
+            SendMessageW(h, EM_SETCHARFORMAT, SCF_DEFAULT, reinterpret_cast<LPARAM>(&format));
+            SendMessageW(h, EM_SETCHARFORMAT, SCF_ALL, reinterpret_cast<LPARAM>(&format));
+        }
+        dark::Restyle(h);
+        return TRUE;
+    }
+
+    constexpr UINT Everything = RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN;
+
+    /// Popup menus and scroll bars of one of Windows' own programs: dark or as Windows has them. uxtheme by ordinal (Windows 10 1903 and
+    /// later): 135 SetPreferredAppMode, 104 RefreshImmersiveColorPolicyState, 136 FlushMenuThemes. File Explorer keeps its own app mode.
+    void AppMode(int mode)
+    {
+        const auto ux = g_scope == Scope::App ? GetModuleHandleW(L"uxtheme.dll") : nullptr;
+        if (!ux) return;
+        using ModeFn = int(WINAPI*)(int);
+        using VoidFn = void(WINAPI*)();
+        if (auto setMode = reinterpret_cast<ModeFn>(GetProcAddress(ux, MAKEINTRESOURCEA(135)))) setMode(mode);
+        if (auto refresh = reinterpret_cast<VoidFn>(GetProcAddress(ux, MAKEINTRESOURCEA(104)))) refresh();
+        if (auto flush = reinterpret_cast<VoidFn>(GetProcAddress(ux, MAKEINTRESOURCEA(136)))) flush();
+    }
+
+    /// The switch went off (KOS Engine tells each thread that has a window): this thread's windows back to Windows' own look.
+    void Stop()
+    {
+        if (!g_started || g_scope == Scope::Files) return;
+        dark::SetOff(true);
+        dark::ReadContrast();
+        AppMode(0);
+        EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM) -> BOOL
+        {
+            Undo(h, 0);
+            EnumChildWindows(h, Undo, 0);
+            SetWindowPos(h, nullptr, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+            RedrawWindow(h, nullptr, nullptr, Everything);
+            return TRUE;
+        }, 0);
+    }
+
+    /// The other style, asked for while the program runs: this thread's windows that have the one before, again (KOS Engine tells each thread).
+    void Restyle(bool modern)
+    {
+        if (dark::Modern() != modern) dark::SetModern(modern);
+        EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM) -> BOOL
+        {
+            const auto again = [](HWND window, LPARAM) -> BOOL
+            {
+                const auto mark = reinterpret_cast<INT_PTR>(GetPropW(window, Mark));
+                if (!mark || ((mark & InModern) != 0) == dark::Modern() || GetWindowThreadProcessId(window, nullptr) != GetCurrentThreadId()) return TRUE;
+                SetPropW(window, Mark, reinterpret_cast<HANDLE>(mark ^ InModern));
+                dark::Restyle(window);
+                RedrawWindow(window, nullptr, nullptr, Everything);
+                return TRUE;
+            };
+            again(h, 0);
+            EnumChildWindows(h, again, 0);
+            return TRUE;
+        }, 0);
+    }
+
+    void Start(Scope scope, bool modern)
     {
         if (scope == Scope::None) return;
+        dark::SetOff(false);
         dark::ReadContrast();
         if (!dark::On()) return; // high contrast: nothing is touched
         if (g_started.exchange(true))
         {
             // Already here, asked again for a window: one shown while the first was being set up, on another thread, was missed.
-            if (g_scope == scope) EnumWindows(DarkenOpen, 0);
+            if (g_scope != scope) return;
+            AppMode(2);
+            Restyle(modern);
+            EnumWindows(DarkenOpen, 0);
             return;
         }
         g_scope = scope;
+        dark::SetModern(modern);
         // The app's windows keep using this code until they close: never unloaded (KOS Engine removes its hook right away).
         HMODULE self;
         if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, reinterpret_cast<LPCWSTR>(&Start), &self)) return;
@@ -817,21 +1069,10 @@ namespace
         g_field = CreateSolidBrush(Field);
         g_hot = CreateSolidBrush(Hot);
         g_lines = CreateSolidBrush(Lines);
-        // uxtheme by ordinal (Windows 10 1903 and later): 135 SetPreferredAppMode, 104 RefreshImmersiveColorPolicyState,
-        // 136 FlushMenuThemes, 133 AllowDarkModeForWindow. File Explorer keeps its own app mode (it follows Windows' setting).
-        if (auto ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
-        {
-            using ModeFn = int(WINAPI*)(int);
-            using VoidFn = void(WINAPI*)();
-            g_allowDark = reinterpret_cast<AllowDarkFn>(GetProcAddress(ux, MAKEINTRESOURCEA(133)));
-            if (g_scope == Scope::App)
-            {
-                if (auto setMode = reinterpret_cast<ModeFn>(GetProcAddress(ux, MAKEINTRESOURCEA(135)))) setMode(2); // ForceDark
-                if (auto refresh = reinterpret_cast<VoidFn>(GetProcAddress(ux, MAKEINTRESOURCEA(104)))) refresh();
-                if (auto flush = reinterpret_cast<VoidFn>(GetProcAddress(ux, MAKEINTRESOURCEA(136)))) flush();
-            }
-        }
-        if (!dark::StartPaint(g_scope == Scope::App ? dark::Reach::Program : g_scope == Scope::Dialogs ? dark::Reach::Dialogs : dark::Reach::FileDialogs)) return;
+        g_hair = CreateSolidBrush(dark::modern::Hair);
+        if (auto ux = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32)) g_allowDark = reinterpret_cast<AllowDarkFn>(GetProcAddress(ux, MAKEINTRESOURCEA(133))); // AllowDarkModeForWindow
+        AppMode(2); // ForceDark
+        if (g_scope != Scope::Dialogs && !Painting()) return;
         // New windows of this process, on whichever thread creates them (in context: the callback runs on that thread). Installed
         // from a thread of its own that never ends: Windows removes a hook when its thread exits, and in File Explorer the hooked
         // thread is the first dialog's, gone when that dialog closes.
@@ -856,30 +1097,42 @@ namespace
     }
 }
 
-/// KOS Engine's thread hook: its WM_NULL starts dark mode in this process (once). Only that one: the hook also sees every message
+/// In the lParam of KOS Engine's WM_NULL (DarkApps.Style). 0 is an engine from before the styles: Classic.
+enum class Style : LPARAM { Classic = 1, Modern = 2, Off = 3 };
+constexpr WPARAM EngineMark = 0x4B4F53; // DarkApps.Mark: another program's WM_NULL to this thread isn't the engine's
+
+/// KOS Engine's thread hook: its WM_NULL starts dark mode in this process (once), and later tells it the style or that it's off. Only that one: the hook also sees every message
 /// the app sends its own windows, and starting in the middle of the app's setup darkened controls it hadn't finished (the ODBC
 /// administrator crashed in odbccp32.dll). A message from another thread arrives only where the app takes messages.
 extern "C" LRESULT CALLBACK DarkHook(int code, WPARAM w, LPARAM l)
 {
-    if (code == HC_ACTION && reinterpret_cast<const CWPSTRUCT*>(l)->message == WM_NULL) Start(Allowed());
+    if (const auto message = reinterpret_cast<const CWPSTRUCT*>(l); code == HC_ACTION && message->message == WM_NULL && message->wParam == EngineMark)
+    {
+        if (static_cast<Style>(message->lParam) == Style::Off) Stop();
+        else Start(Allowed(), static_cast<Style>(message->lParam) == Style::Modern);
+    }
     return CallNextHookEx(nullptr, code, w, l);
 }
 
 /// The same for the Open or Save window of a program that isn't Windows': the window the message was sent to, and only that one.
 extern "C" LRESULT CALLBACK FileDialogHook(int code, WPARAM w, LPARAM l)
 {
-    constexpr WPARAM EngineMark = 0x4B4F53; // DarkApps.Mark: another program's WM_NULL to this thread isn't the engine's
     wchar_t cls[8] = {};
     if (const auto message = reinterpret_cast<const CWPSTRUCT*>(l); code == HC_ACTION && message->message == WM_NULL && message->wParam == EngineMark
         && GetClassNameW(message->hwnd, cls, 8) && Is(cls, L"#32770") && Allowed() == Scope::None && !dark::IsSystem())
     {
         g_files = message->hwnd;
-        if (g_started) { dark::PatchNew(); Darken(message->hwnd); }
-        else Start(Scope::Files);
+        if (g_started)
+        {
+            dark::PatchNew();
+            if (g_scope == Scope::Files) Restyle(static_cast<Style>(message->lParam) == Style::Modern);
+            Darken(message->hwnd);
+        }
+        else Start(Scope::Files, static_cast<Style>(message->lParam) == Style::Modern);
         RedrawWindow(message->hwnd, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN);
     }
     return CallNextHookEx(nullptr, code, w, l);
 }
 
-/// KOS Engine asks this before it loads the DLL anywhere: 0 no, 1 one of Windows' own programs, 2 File Explorer (its dialogs only).
+/// KOS Engine asks this before it loads the DLL anywhere: 0 no, 1 one of Windows' own programs, 2 File Explorer (its dialogs and Control Panel's pages).
 extern "C" int WINAPI DarkTarget(const wchar_t* exe, const wchar_t* commandLine) { return dark::Decide(exe, commandLine); }

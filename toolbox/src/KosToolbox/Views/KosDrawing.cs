@@ -63,6 +63,8 @@ internal sealed class KosInk(DrawingContext d, double dpi)
     public static readonly Brush Dark = Solid("#0A0A0B"), Light = Solid("#F2F2F2"), Surface = Solid("#151517"), Raised = Solid("#222226"), Dim = Solid("#94949B"), Black = Solid("#000000"), White = Solid("#FFFFFF");
 
     public static Brush Solid(string hex) => Solid((Color)ColorConverter.ConvertFromString(hex));
+    /// <summary>Text on a color: black or white, whichever reads better.</summary>
+    public static Brush On(Color c) => (c.ScR * 0.2126 + c.ScG * 0.7152 + c.ScB * 0.0722) > 0.179 ? Black : White;
     public static Brush Solid(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
     public static Brush Slope(string from, string to, double angle = 45) { var b = new LinearGradientBrush((Color)ColorConverter.ConvertFromString(from), (Color)ColorConverter.ConvertFromString(to), angle); b.Freeze(); return b; }
 
@@ -407,8 +409,8 @@ public sealed record ClockScene(bool Together) : KosScene(420, 300)
     }
 }
 
-/// <summary>One of Windows' old windows (the registry editor), or a program's Open dialog, light or dark.</summary>
-public sealed record DarkScene(bool On, bool Dialog) : KosScene(560, 250)
+/// <summary>One of Windows' old windows (the registry editor), or a program's Open dialog: light, dark, or dark in the Modern style.</summary>
+public sealed record DarkScene(bool On, bool Dialog, bool Modern = false) : KosScene(560, 250)
 {
     internal override void Draw(KosInk k)
     {
@@ -437,9 +439,7 @@ public sealed record DarkScene(bool On, bool Dialog) : KosScene(560, 250)
         {
             var files = Txt.KosDrawFileNames.Split('|');
             for (var i = 0; i < files.Length; i++) { k.Glyph("\uE8A5", split + 22, 92 + i * 22, 12, dim); k.Text(files[i], split + 36, 92 + i * 22, 12, text); }
-            k.Box(split + 14, 196, 210, 24, body, 0, line);
-            k.Box(Width - 130, 196, 90, 24, bar, 3, line);
-            k.Text(Txt.KosDrawOpen, Width - 85, 208, 12, text, 0.5);
+            Entry();
             return;
         }
         (string, string, string)[] rows = [(Txt.KosDrawName, Txt.KosDrawType, Txt.KosDrawData), ("Enabled", "REG_DWORD", "0x00000001"), ("Layout", "REG_SZ", "B5c"), ("Style", "REG_SZ", "plain")];
@@ -450,6 +450,16 @@ public sealed record DarkScene(bool On, bool Dialog) : KosScene(560, 250)
             k.Text(rows[i].Item1, split + 12, y, 12, i == 0 ? dim : text);
             k.Text(rows[i].Item2, split + 92, y, 12, i == 0 ? dim : text);
             k.Text(rows[i].Item3, split + 190, y, 12, i == 0 ? dim : text);
+        }
+        Entry();
+
+        // A text field and the button Enter presses: where the two dark styles differ (DarkModern.h).
+        void Entry()
+        {
+            var modern = On && Modern;
+            k.Box(split + 14, 196, 160, 24, body, modern ? 4 : 0, line);
+            k.Box(Width - 130, 196, 90, 24, modern ? KosDrawing.Accent : bar, modern ? 5 : 0, modern ? null : line);
+            k.Text(Dialog ? Txt.KosDrawOpen : "OK", Width - 85, 208, 12, modern ? KosInk.On(((SolidColorBrush)KosDrawing.Accent).Color) : text, 0.5);
         }
     }
 }

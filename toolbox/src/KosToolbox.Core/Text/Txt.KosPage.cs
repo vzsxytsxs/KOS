@@ -49,6 +49,9 @@ public static partial class Txt
     public static string KosPanelListText => L("One per line.", "Um por linha.");
     public static string KosClockSeparateText => L("The clock opens the calendar, Win+N the notifications.", "O relógio abre o calendário, Win+N as notificações.");
     public static string KosClockTogetherText => L("Either one opens both.", "Qualquer um dos dois abre os dois.");
+    public static string KosDarkOffText => L("Light, as Windows has them.", "Claras, como no Windows.");
+    public static string KosDarkClassicText => L("Windows' own look, dark.", "O visual do próprio Windows, escuro.");
+    public static string KosDarkModernText => L("Buttons and boxes drawn anew, in your accent color.", "Botões e caixas redesenhados, na sua cor de destaque.");
 
     // The apps
     public static string KosAppGovernor => L("Process rules, gamemode and the fan curve", "Regras de processos, gamemode e curva da ventoinha");

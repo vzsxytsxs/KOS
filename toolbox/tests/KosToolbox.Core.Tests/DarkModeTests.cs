@@ -72,6 +72,7 @@ public class DarkModeTests
     {
         object? Left(string name) => name == "DarkFileDialogs" ? 1 : null;
         Assert.Equal(Txt.DarkWindowsAsk, DarkMode.MainQuestion(Tweak.On, true, Left));
+        Assert.Equal(Txt.DarkWindowsAsk, DarkMode.MainQuestion("modern", true, Left));
         Assert.Null(DarkMode.MainQuestion(Tweak.On, false, Left));
         Assert.Null(DarkMode.MainQuestion(Tweak.Off, true, Left));
         Assert.Null(DarkMode.MainQuestion(Tweak.On, true, _ => null)); // never into other programs: nothing to ask

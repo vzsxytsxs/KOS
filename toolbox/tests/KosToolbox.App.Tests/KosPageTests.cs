@@ -309,7 +309,7 @@ public sealed class KosPageTests : IDisposable
             [new TaskbarStyleScene("off", "none"), new TaskbarStyleScene("on", "none"), new TaskbarStyleScene("blur", "none"), new TaskbarStyleScene("acrylic", "none")],
             [new PanelScene("columns"), new PanelScene("plain"), new PanelScene("list")],
             [new ClockScene(false), new ClockScene(true)],
-            [new DarkScene(false, false), new DarkScene(true, false)], [new DarkScene(false, true), new DarkScene(true, true)],
+            [new DarkScene(false, false), new DarkScene(true, false), new DarkScene(true, false, true)], [new DarkScene(false, true), new DarkScene(true, true), new DarkScene(true, true, true)],
             [new FolderScene(false), new FolderScene(true)], [new ContextMenuScene(false), new ContextMenuScene(true)], [new CouchScene(false), new CouchScene(true)],
         ];
         foreach (var set in sets)
